@@ -162,7 +162,6 @@ describeFn("a completed checklist record's filed PDF", () => {
         const evidence = await prisma.storedFile.findFirstOrThrow({ where: { tenantId: world.a, uploadedByUserId: member().userId }, orderBy: { createdAt: 'desc' } });
         const wanted = ['Seen:Alarmset', 'Аларма.png', evidence.sha256!, (await getChecklistRecord(member(), recordId)).contentHash!];
         expect(wanted.filter((w) => !text.includes(w))).toEqual([]);
-        expect(text).not.toMatch(/confidential|compliance/i); // often made for a client (#6818)
         expect(bytes.toString('latin1')).toMatch(/\/Subtype\s*\/Image/);
 
         // Through its own record alone; nobody takes it away; it is filed once.

@@ -126,7 +126,6 @@ export function TaskSheet({
                                     {task.canWork && open && (
                                         <DatePicker
                                             id="crm-task-sheet-reschedule"
-                                            aria-label={t('crm.tasks.sheet.reschedule')}
                                             className="w-full md:w-64"
                                             clearable
                                             align="start"

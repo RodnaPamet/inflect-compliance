@@ -17,7 +17,6 @@ import { useCallback, useMemo } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { GoalData, GoalDetail, GoalStatusValue, GoalSummary, HealthValue, InitiativeData, InitiativeDetail, InitiativeSummary } from '@/lib/pm/goals/types';
@@ -121,23 +120,24 @@ export function useGoalWrites() {
 
     /** Take a project off an initiative through the undo toast; the PUT is sent when the window closes. */
     const unlinkProject = useCallback(
-        (project: { id: string; name: string }, initiativeId: string) => {
+        (project: { id: string; name: string }, hooks: { onLeave?: () => void; onUndo?: () => void } = {}) => {
+            hooks.onLeave?.();
             triggerUndo({
                 message: tInitiatives('detail.unlinked', { project: project.name }),
                 undoMessage: t('undo'),
-                subject: GOAL_PATHS.projectInitiative(project.id),
-                removedFrom: [{ key: pathOf('initiative', initiativeId), without: (d: InitiativeDetail) => ({ ...d, projects: d.projects.filter((p) => p.id !== project.id) }) }],
                 action: () => pmSend('PUT', apiUrl(GOAL_PATHS.projectInitiative(project.id)), { initiativeId: null }),
+                undoAction: () => hooks.onUndo?.(),
                 onCommit: () => {
                     void revalidate();
                 },
                 onError: (err) => {
+                    hooks.onUndo?.();
                     void revalidate();
                     toast.error(goalRefusal(err, t('failed')));
                 },
             });
         },
-        [apiUrl, pathOf, revalidate, t, tInitiatives, toast, triggerUndo],
+        [apiUrl, revalidate, t, tInitiatives, toast, triggerUndo],
     );
 
     return useMemo(
@@ -191,8 +191,6 @@ export function useGoalWrites() {
                 await revalidate();
             },
             linkProject: async (projectId: string, initiativeId: string) => {
-                // Taken off another a moment ago: that would be sent after this and clear it.
-                takeBackRemoval(GOAL_PATHS.projectInitiative(projectId));
                 await pmSend('PUT', apiUrl(GOAL_PATHS.projectInitiative(projectId)), { initiativeId });
                 await revalidate();
             },

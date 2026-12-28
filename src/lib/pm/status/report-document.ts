@@ -47,9 +47,8 @@ export interface ReportSection {
     title: string;
     /** How many items the section is about; absent when it counts none or does not know. */
     count?: number;
+    /** What a person wrote. */
     text: string | null;
-    /** That a model drafted the text (7.4d), in a sentence; absent from a person's own. */
-    drafted?: string;
     figures: Array<{ key: keyof StatusReportFigures; label: string; value: string }>;
     blocks: ReportBlock[];
 }
@@ -60,13 +59,6 @@ const kinds = <K extends string>(all: readonly K[], byHow: Record<K, number>, sa
         .filter((how) => byHow[how] > 0)
         .map((how) => say(how, byHow[how]))
         .join(' · ');
-
-/** Which of a report's texts a model drafted (7.4d), and which model, for the head of the report; null where people wrote them all. `report` reads the keys below `modules.pm.statusReports`. */
-export function draftedText(sections: readonly StatusReportSectionData[], report: ReportWords): string | null {
-    const by = sections.flatMap((s) => (s.drafted ? [{ title: report(`sections.${s.key}`), model: s.drafted.by }] : []));
-    if (by.length === 0) return null;
-    return report('report.aiSections', { sections: by.map((s) => s.title).join(', '), models: [...new Set(by.map((s) => s.model))].join(', ') });
-}
 
 /** The document of a report's sections. */
 export function reportDocument(sections: readonly StatusReportSectionData[], facts: StatusReportFacts, w: ReportWords, date: ReportDate): ReportSection[] {
@@ -200,5 +192,5 @@ export function reportDocument(sections: readonly StatusReportSectionData[], fac
             };
         },
     };
-    return sections.map(({ key, text, drafted }) => ({ key, title: report(`sections.${key}`), text, ...(drafted ? { drafted: report(drafted.changed ? 'report.aiChanged' : 'report.aiWritten') } : {}), figures: [], blocks: [], ...contents[key]() }));
+    return sections.map(({ key, text }) => ({ key, title: report(`sections.${key}`), text, figures: [], blocks: [], ...contents[key]() }));
 }

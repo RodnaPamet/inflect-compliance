@@ -42,12 +42,9 @@ export interface EstimateInputProps {
     /** Saved on blur or Enter (the detail); with `live`, every valid change is reported at once (a form). */
     onChange: (value: number | null) => void;
     live?: boolean;
-    /** Both put here by a `FormField`. */
-    'aria-describedby'?: string;
-    'aria-required'?: boolean;
 }
 
-export function EstimateInput({ id, unit, value, disabled, onChange, live, ...aria }: EstimateInputProps) {
+export function EstimateInput({ id, unit, value, disabled, onChange, live }: EstimateInputProps) {
     const t = useTranslations('modules.pm.workItems.estimate');
     const duration = useDurationText();
     const textOf = (v: number | null) => (v === null ? '' : unit === 'POINTS' ? String(v) : duration(v));
@@ -81,8 +78,7 @@ export function EstimateInput({ id, unit, value, disabled, onChange, live, ...ar
                 inputMode={unit === 'POINTS' ? 'numeric' : 'text'}
                 placeholder={unit === 'POINTS' ? t('pointsPlaceholder') : t('hoursPlaceholder')}
                 aria-invalid={invalid || undefined}
-                aria-describedby={[aria['aria-describedby'], hintId].filter(Boolean).join(' ')}
-                aria-required={aria['aria-required']}
+                aria-describedby={hintId}
                 onChange={(e) => {
                     setDraft(e.target.value);
                     if (!live) return;

@@ -125,8 +125,7 @@ Entra **security-group** membership. Configure it at **Admin → Entra ID**.
    `groups` claim — or, for users in **> ~200 groups**, from a Microsoft Graph
    `/me/memberOf/microsoft.graph.group` fetch (the "overage" path). A Graph
    outage fails open to "no groups" and never blocks sign-in.
-2. Each group is matched against the tenant's `group → role` mappings, whatever
-   the case of the id (Microsoft writes it in lower case).
+2. Each group is matched against the tenant's `group → role` mappings.
 3. The **winning** mapping sets the role, and the user's existing membership
    role is updated to match (audited as `MEMBER_ROLE_CHANGED`,
    `source: entra_group_sync`).

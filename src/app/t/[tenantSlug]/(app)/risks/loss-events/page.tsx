@@ -189,22 +189,22 @@ export default function LossEventsPage() {
      * Admin's control.
      */
     const removeLossEvent = (row: Row) => {
-        // Every length the register has been read at ("Show more").
-        const registers = apiUrl('/loss-events?take=');
+        const previous = listQuery.data;
+        if (previous) {
+            void listQuery.mutate({ ...previous, events: previous.events.filter((r) => r.id !== row.id) }, { revalidate: false });
+        }
         triggerUndoToast({
             message: t('lossEvents.removedToast', { money: money(row.amount) }),
             undoMessage: t('lossEvents.undo'),
-            removedFrom: [{
-                key: (key) => key.startsWith(registers),
-                without: (a: { events: Row[] }) => ({ ...a, events: a.events.filter((r) => r.id !== row.id) }),
-            }],
             action: async () => {
                 const res = await fetch(apiUrl(`/loss-events/${row.id}`), { method: 'DELETE' }).catch(() => null);
                 if (!res || !res.ok) throw new Error(await refusalOf(res, t('lossEvents.removeFailed')));
-                await Promise.all([aggQuery.mutate(), runQuery.mutate()]);
+                await load();
             },
+            undoAction: () => { if (previous) void listQuery.mutate(previous, { revalidate: false }); },
             onError: (e) => {
                 toast.error(messageOf(e, t('lossEvents.removeFailed')));
+                if (previous) void listQuery.mutate(previous, { revalidate: false });
             },
         });
     };
@@ -389,9 +389,8 @@ export default function LossEventsPage() {
                 <Heading level={2}>{t('lossEvents.recordLoss')}</Heading>
                 <div className="flex flex-wrap items-end gap-default">
                     <div className="block">
-                        <span id="loss-event-date-label" className="mb-0.5 block text-xs text-content-muted">{t('lossEvents.date')}</span>
+                        <span className="mb-0.5 block text-xs text-content-muted">{t('lossEvents.date')}</span>
                         <DatePicker
-                            aria-labelledby="loss-event-date-label"
                             value={occurredAt}
                             onChange={setOccurredAt}
                             placeholder={t('lossEvents.datePlaceholder')}

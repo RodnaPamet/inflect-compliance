@@ -25,7 +25,6 @@ import { usePathname } from 'next/navigation';
 import { ArrowLeft } from '@inflect/ui/components/ui/icons/glyphs';
 import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
 import { cn } from '@inflect/ui/lib/cn';
-import type { BreadcrumbItem } from '@/components/ui/breadcrumbs';
 import { BACK_LINK_ATTR, useCrumbRule } from '@/components/layout/breadcrumbs-store';
 import {
     usePreviousPath,
@@ -87,11 +86,9 @@ export interface BackAffordanceProps {
      * "where you came from" arm remains.
      */
     noFallback?: boolean;
-    /** The page's own trail: a way up where the reader is not offered the canonical parent. */
-    trail?: ReadonlyArray<BreadcrumbItem>;
 }
 
-export function BackAffordance({ override, noFallback, trail }: BackAffordanceProps) {
+export function BackAffordance({ override, noFallback }: BackAffordanceProps) {
     const t = useTranslations('common');
     const sectionLabels = buildSectionLabels(t);
     const pathname = usePathname() ?? '';
@@ -109,7 +106,6 @@ export function BackAffordance({ override, noFallback, trail }: BackAffordancePr
             labelFromPathname(p, sectionLabels, t('ui.previousPage')),
         labelForKey: (key: BackLabelKey) => t(key),
         offers,
-        trail: trail?.flatMap(({ href, label }) => (href && typeof label === 'string' ? [{ href, label }] : [])),
     });
 
     if (!destination) return null;

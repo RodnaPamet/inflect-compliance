@@ -23,10 +23,7 @@ import { orNotFound } from './work-item-pages.server';
 export async function notificationPreferencesPageContext(tenantSlug: string): Promise<{ preferences: PreferencesData; calendarSync: boolean; linkedAccounts: boolean }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
-        const preferences = await getMyPmNotificationPreferences(ctx);
-        // A guest connects nothing of theirs to the workspace: those routes are not on their list (8.4g).
-        if (ctx.projectGuest) return { preferences, calendarSync: false, linkedAccounts: false };
-        return { preferences, calendarSync: isPmCalendarSyncOpen() && mayConnectCalendar(ctx), linkedAccounts: isPmSlackAvailable() && mayLinkChatAccount(ctx) };
+        return { preferences: await getMyPmNotificationPreferences(ctx), calendarSync: isPmCalendarSyncOpen() && mayConnectCalendar(ctx), linkedAccounts: isPmSlackAvailable() && mayLinkChatAccount(ctx) };
     });
 }
 

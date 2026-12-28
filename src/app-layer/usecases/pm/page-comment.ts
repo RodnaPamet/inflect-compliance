@@ -57,7 +57,6 @@ import { recordPageEvent } from './automation-events';
 import { ringPageCommented, ringPageMentioned } from './bells';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { planMentionChange, writesAsPerson } from './mention';
-import { offeredIn } from './guest-offers';
 import { loadReadablePage, logPageWatch } from './page';
 import type { PageRef } from './page-mention';
 import { refusePm } from './policy';
@@ -67,7 +66,7 @@ export const PAGE_COMMENT_REPLIES_MAX = 200;
 
 type CommentRow = NonNullable<Awaited<ReturnType<typeof PageCommentRepository.get>>>;
 
-function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[], attachments: AttachmentData[] = [], mayChange = true): PageCommentData {
+function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[], attachments: AttachmentData[] = []): PageCommentData {
     return {
         id: row.id,
         pageId: row.pageId ?? '',
@@ -81,7 +80,7 @@ function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[]
         editedAt: row.editedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         attachments,
-        affordances: { edit: mayChange && mayEditComment(ctx, row), deleteBasis: mayChange ? commentDeleteBasis(ctx, row) : null },
+        affordances: { edit: mayEditComment(ctx, row), deleteBasis: commentDeleteBasis(ctx, row) },
     };
 }
 
@@ -176,13 +175,10 @@ export async function listPageComments(ctx: RequestContext, pageId: string): Pro
         const mentions = await MentionRepository.listForComments(db, ctx, shown.map((r) => r.id));
         const archived = scope.kind === 'project' && scope.archived;
         const files = await filesOf(db, ctx, page.id, shown, archived);
-        // A guest whose level has been lowered since keeps what they wrote, and changes it no more (8.4g).
-        const mayComment = mayCommentOnPages(page.projectId ? await offeredIn(db, ctx, page.projectId) : ctx);
-        const mayChange = mayComment || !ctx.projectGuest;
         return {
-            comments: shown.map((r) => toDto(ctx, r, mentions.get(r.id) ?? [], files.get(r.id), mayChange)),
+            comments: shown.map((r) => toDto(ctx, r, mentions.get(r.id) ?? [], files.get(r.id))),
             truncated: rows.length > PAGE_COMMENTS_MAX,
-            mayComment: !archived && mayComment,
+            mayComment: !archived && mayCommentOnPages(ctx),
         };
     });
 }

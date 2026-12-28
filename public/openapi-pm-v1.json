@@ -5160,30 +5160,6 @@
               }
             ]
           },
-          "waitingOnFirm": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "parentId": {
             "anyOf": [
               {
@@ -5334,7 +5310,6 @@
           "priority",
           "assigneeId",
           "waitingOnId",
-          "waitingOnFirm",
           "parentId",
           "cycleId",
           "milestoneId",
@@ -5467,30 +5442,6 @@
               {
                 "type": "string",
                 "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "waitingOnFirm": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name"
-                ],
-                "additionalProperties": false
               },
               {
                 "type": "null"
@@ -5631,7 +5582,6 @@
           "priority",
           "assigneeId",
           "waitingOnId",
-          "waitingOnFirm",
           "parentId",
           "cycleId",
           "milestoneId",

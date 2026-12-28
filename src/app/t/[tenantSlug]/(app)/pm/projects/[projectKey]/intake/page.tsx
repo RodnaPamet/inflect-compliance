@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function PmProjectIntakePage({ params }: { params: Promise<{ tenantSlug: string; projectKey: string }> }) {
     const { tenantSlug, projectKey } = await params;
     const prefix = decodeURIComponent(projectKey).toUpperCase();
-    const { config, workItemAffordances, affordances, suggestion, project } = await intakePageContext(tenantSlug, { projectKeyPrefix: prefix });
+    const { config, workItemAffordances, affordances, project } = await intakePageContext(tenantSlug, { projectKeyPrefix: prefix });
     const t = await getTranslations('modules.pm.intake');
     return (
         <WorkConfigProvider config={config} affordances={workItemAffordances}>
@@ -20,7 +20,6 @@ export default async function PmProjectIntakePage({ params }: { params: Promise<
                 description={<ProjectName isPrivate={project!.isPrivate}>{project!.keyPrefix}</ProjectName>}
                 projectId={project!.id}
                 affordances={affordances}
-                suggestion={suggestion}
                 back={{ smart: true }}
             />
         </WorkConfigProvider>

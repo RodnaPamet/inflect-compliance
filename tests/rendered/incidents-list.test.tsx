@@ -35,7 +35,7 @@ jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn() }),
     usePathname: () => '/t/acme/incidents',
-    useSearchParams: () => new URLSearchParams(window.location.search),
+    useSearchParams: () => new URLSearchParams(),
 }));
 
 const mockSWR = jest.fn();

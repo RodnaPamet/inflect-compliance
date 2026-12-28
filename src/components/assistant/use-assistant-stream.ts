@@ -18,7 +18,7 @@ import type { AnswerRecords } from '@/app-layer/ai/assistant/records';
 import { knownSentence, type AssistantSentence } from '@/app-layer/ai/assistant/sentences';
 import type { AnswerProposal, AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { AssistantHistoryTurn } from '@/app-layer/ai/assistant/limits';
-import { LIVE_QUESTION_STATUSES, QUESTION_POLL_MS, type AskResult } from '@/components/agentic/question-run';
+import { answerAsText, LIVE_QUESTION_STATUSES, QUESTION_POLL_MS, type AskResult } from '@/components/agentic/question-run';
 import { apiErrorMessage } from '@/lib/api-error';
 
 /** What the UI needs to render, accumulated from the event stream. */
@@ -47,8 +47,8 @@ export interface AssistantTurnState {
     refusalSentence: AssistantSentence | null;
     /** A bound was hit and the turn stopped early. */
     halt: string | null;
-    /** Which bound, the number `halt` names, and the records the content guard flagged, by their keys. */
-    haltedBy: { outcome: string; limit: number | null; flagged: readonly string[] } | null;
+    /** Which bound, and the number `halt` names. */
+    haltedBy: { outcome: string; limit: number | null } | null;
     /**
      * Any tool result was truncated (#3850). Surfaced separately from the
      * per-call flag so the answer can be labelled even when the user has not
@@ -216,7 +216,7 @@ export function applyAssistantEvent(
                 callingTool: null,
             };
         case 'halt':
-            return { ...state, halt: event.notice, haltedBy: { outcome: event.outcome, limit: event.limit ?? null, flagged: event.flagged ?? [] } };
+            return { ...state, halt: event.notice, haltedBy: { outcome: event.outcome, limit: event.limit ?? null } };
         case 'done':
             return {
                 ...state,
@@ -237,7 +237,7 @@ export function applyAssistantEvent(
 
 /** An agent's run, once it has settled, as a turn. */
 export function agentTurnState(state: AssistantTurnState, run: AskResult): AssistantTurnState {
-    const answer = run.catalogueWasEmpty ? null : run.answer;
+    const answer = run.catalogueWasEmpty || run.answer === null ? null : answerAsText(run.answer);
     return {
         ...state,
         phase: 'done',

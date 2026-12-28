@@ -31,7 +31,6 @@
 
 import * as React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 let mockBelowMd = false;
 jest.mock("@/components/ui/table/use-is-below-md", () => ({
@@ -167,8 +166,7 @@ describe("DataTableCards — a clickable card is operable by keyboard", () => {
         const buttons = within(cards).getAllByRole("button");
         expect(buttons).toHaveLength(data.length);
         for (const button of buttons) {
-            expect(button.tagName).toBe("BUTTON");
-            expect(button).not.toHaveAttribute("tabindex");
+            expect(button).toHaveAttribute("tabindex", "0");
         }
     });
 
@@ -187,21 +185,48 @@ describe("DataTableCards — a clickable card is operable by keyboard", () => {
         }
     });
 
-    // Enter, Space and nothing else: a real `<button>` sends its click for
-    // those two and swallows the page scroll itself.
-    it.each([
-        ["Enter", "{Enter}", 1],
-        ["Space", " ", 1],
-        ["any other key", "a{ArrowDown}{Escape}", 0],
-    ])("answers %s as a button does", async (_name, keys, times) => {
-        const user = userEvent.setup();
+    it("activates the row on Enter", () => {
         const { onRowClick, cards } = clickableCards();
 
-        within(cards).getAllByRole("button")[1].focus();
-        await user.keyboard(keys);
+        fireEvent.keyDown(within(cards).getAllByRole("button")[0], {
+            key: "Enter",
+        });
 
-        expect(onRowClick).toHaveBeenCalledTimes(times);
-        if (times) expect(onRowClick.mock.calls[0][0].id).toBe("r2");
+        expect(onRowClick).toHaveBeenCalledTimes(1);
+        expect(onRowClick.mock.calls[0][0].id).toBe("r1");
+    });
+
+    it("activates the row on Space, and swallows the page scroll", () => {
+        // Space is the key people forget, and it is the one most users press
+        // on something announced as a button. Without `preventDefault()` the
+        // list scrolls out from under the user instead of opening the row —
+        // which is worse than a row that does nothing, because it looks like
+        // the tap went somewhere.
+        const { onRowClick, cards } = clickableCards();
+
+        const event = new KeyboardEvent("keydown", {
+            key: " ",
+            bubbles: true,
+            cancelable: true,
+        });
+        within(cards).getAllByRole("button")[1].dispatchEvent(event);
+
+        expect(onRowClick).toHaveBeenCalledTimes(1);
+        expect(onRowClick.mock.calls[0][0].id).toBe("r2");
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("ignores keys that are not Enter or Space", () => {
+        // A card that fired on every keystroke would make arrow-key scrolling
+        // open rows at random.
+        const { onRowClick, cards } = clickableCards();
+        const button = within(cards).getAllByRole("button")[0];
+
+        for (const key of ["a", "Tab", "ArrowDown", "Escape"]) {
+            fireEvent.keyDown(button, { key });
+        }
+
+        expect(onRowClick).not.toHaveBeenCalled();
     });
 
     it("still activates on a pointer click", () => {
@@ -220,10 +245,10 @@ describe("DataTableCards — a clickable card is operable by keyboard", () => {
         // same affordance: a reachable row that shows nothing when focused is
         // reachable in name only.
         const { cards } = clickableCards();
-        const card = within(cards).getAllByRole("listitem")[0];
+        const button = within(cards).getAllByRole("button")[0];
 
-        expect(card).toHaveClass("min-h-11");
-        expect(within(card).getByRole("button")).toHaveClass("inset-0", "focus-visible:ring-2");
+        expect(button).toHaveClass("min-h-11");
+        expect(button).toHaveClass("focus-visible:ring-2");
     });
 
     it("renders ONE decorative trailing chevron, so the row reads as actionable", () => {
@@ -234,12 +259,12 @@ describe("DataTableCards — a clickable card is operable by keyboard", () => {
         // The count is `1`, not `>= 1`, and that is the load-bearing part —
         // see the exclusion test below.
         const { cards } = clickableCards();
-        const card = within(cards).getAllByRole("listitem")[0];
+        const button = within(cards).getAllByRole("button")[0];
 
         // `svg[aria-hidden]` rather than every `svg`: the selection
         // checkbox's own glyphs are not aria-hidden, and whether Radix mounts
         // them for an unchecked row is its business, not this test's.
-        const chevrons = card.querySelectorAll("svg[aria-hidden='true']");
+        const chevrons = button.querySelectorAll("svg[aria-hidden='true']");
         expect(chevrons).toHaveLength(1);
         expect(chevrons[0]).toHaveClass("pointer-events-none");
     });

@@ -38,7 +38,6 @@ import type { EpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
-import { firmKey } from '@/lib/pm/firms/firm';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
@@ -417,7 +416,7 @@ export class WorkItemTransitionRepository {
                 last: boolean | null;
                 ord: bigint | number | null;
                 open: boolean | null;
-                waitsOn: string | null;
+                userId: string | null;
                 n: number | null;
                 number: number | null;
                 title: string | null;
@@ -434,7 +433,7 @@ export class WorkItemTransitionRepository {
             ), counted AS (
                 SELECT count(*)::int AS "n" FROM items
             ), r AS (
-                SELECT t."workItemId", t."teamId", t."at", t."stateCategory", COALESCE(t."waitingOnUserId", ${firmKey('')}::text || t."waitingOnFirmId") AS "waitsOn",
+                SELECT t."workItemId", t."teamId", t."at", t."stateCategory", t."waitingOnUserId",
                        (NOT t."deleted" AND COALESCE((${scopeSql(ctx, 't', s)}), false)) AS "live",
                        row_number() OVER w AS "ord",
                        LEAD(t."at") OVER w AS "nextAt"
@@ -445,22 +444,22 @@ export class WorkItemTransitionRepository {
                 WINDOW w AS (PARTITION BY t."workItemId" ORDER BY t."at", t."id")
             )
             SELECT 'n' AS "kind", NULL AS "workItemId", NULL AS "teamId", NULL::timestamp AS "start", NULL::timestamp AS "end",
-                   NULL::boolean AS "last", NULL::bigint AS "ord", NULL::boolean AS "open", NULL AS "waitsOn", c."n",
+                   NULL::boolean AS "last", NULL::bigint AS "ord", NULL::boolean AS "open", NULL AS "userId", c."n",
                    NULL::int AS "number", NULL AS "title", NULL AS "keyPrefix"
               FROM counted c
             UNION ALL
             SELECT 's', r."workItemId", r."teamId", r."at", COALESCE(r."nextAt", ${R}), r."nextAt" IS NULL, r."ord",
-                   r."stateCategory" IN ('UNSTARTED', 'STARTED'), r."waitsOn", NULL,
+                   r."stateCategory" IN ('UNSTARTED', 'STARTED'), r."waitingOnUserId", NULL,
                    w."number", w."title", p."keyPrefix"
               FROM r
               LEFT JOIN "pm"."WorkItem" w
                      ON r."nextAt" IS NULL
-                    AND (r."waitsOn" IS NOT NULL OR r."workItemId" = ANY(${[...window.openReviewItemIds]}::text[]))
+                    AND (r."waitingOnUserId" IS NOT NULL OR r."workItemId" = ANY(${[...window.openReviewItemIds]}::text[]))
                     AND w."tenantId" = ${t} AND w."id" = r."workItemId" AND w."deletedAt" IS NULL
                     AND (${all}::boolean OR w."projectId" = ANY(${granted}::text[]))
               LEFT JOIN "pm"."Project" p ON p."tenantId" = ${t} AND p."id" = w."projectId" AND p."deletedAt" IS NULL
              WHERE r."live"
-               AND (r."waitsOn" IS NOT NULL
+               AND (r."waitingOnUserId" IS NOT NULL
                     OR (r."stateCategory" IN ('UNSTARTED', 'STARTED') AND COALESCE(r."nextAt", ${R}) > ${start})
                     OR r."workItemId" = ANY(${[...window.reviewItemIds]}::text[]))`);
         let items = 0;
@@ -478,7 +477,7 @@ export class WorkItemTransitionRepository {
                     end: row.end!.getTime(),
                     last: row.last === true,
                     open: row.open === true,
-                    waitsOn: row.waitsOn,
+                    waitingOnUserId: row.userId,
                 });
             }
         }

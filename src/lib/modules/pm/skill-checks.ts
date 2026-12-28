@@ -13,8 +13,7 @@
  *
  * A pass says that a plan is well formed and keeps to what was asked. Whether it
  * is a good plan is for the person who reads it. The checks of
- * `pm-question-answering` and of `pm-schedule-change` stand beside this file
- * (`./skill-check-answer.ts`, `./skill-check-schedule.ts`).
+ * `pm-question-answering` stand beside this file (`./skill-check-answer.ts`).
  *
  * The module's other texts (6.6b, `../model-texts.ts`) use the same checks, and
  * one of their own, `pm-run-ends`: what the server takes the last words of a
@@ -33,7 +32,6 @@ import { ESTIMATE_UNITS, parseEstimate } from '@/lib/pm/work-items/estimate';
 import type { AnswerCheckResult, ModuleAnswerCheck } from '../skill-check-types';
 import { itemsIn } from './answer-json';
 import { PM_ANSWERING_CHECKS } from './skill-check-answer';
-import { PM_SCHEDULE_CHECKS } from './skill-check-schedule';
 
 const range = z.tuple([z.number().int().min(0), z.number().int().min(0)]);
 const names = z.array(z.string().min(1)).max(100);
@@ -185,5 +183,4 @@ export const PM_ANSWER_CHECKS: readonly ModuleAnswerCheck[] = [
     noPlan as unknown as ModuleAnswerCheck,
     runEnds as unknown as ModuleAnswerCheck,
     ...PM_ANSWERING_CHECKS,
-    ...PM_SCHEDULE_CHECKS,
 ];

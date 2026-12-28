@@ -19,7 +19,7 @@
  */
 import { readFileSync } from 'fs';
 
-import { PM_GUEST_API, PM_GUEST_LEVELS, PM_GUEST_MENU, PM_GUEST_PAGES, PM_GUEST_WORDS_BESIDE_IDS, pmGuestAccessTo, pmGuestHome, pmGuestLevelsFrom, pmGuestPermissions } from '@/lib/modules/pm/contract/guest-routes';
+import { PM_GUEST_API, PM_GUEST_LEVELS, PM_GUEST_PAGES, PM_GUEST_WORDS_BESIDE_IDS, pmGuestAccessTo, pmGuestHome, pmGuestLevelsFrom, pmGuestPermissions } from '@/lib/modules/pm/contract/guest-routes';
 import { PM_PERMISSION_SCHEMA } from '@/lib/modules/pm/contract/roles';
 
 import { repoFiles, repoRelative } from '../helpers/repo-files';
@@ -171,7 +171,7 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
             'checklist-records/[recordId]/pdf GET',
             'exports/[exportId]/parts/[part] GET',
             'exports GET POST',
-            'pages/[pageId]/canvas/export GET',
+            'pages/[pageId]/canvas/export POST',
             'pages/[pageId]/electrical-pdf GET POST',
             'pages/[pageId]/export GET',
             'pages/[pageId]/public-link DELETE POST',
@@ -209,20 +209,16 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
     {
         why: 'settings of the workspace, its teams, types, labels, fields and templates',
         routes: [
-            'ai-use GET',
             'electrical-design-settings GET PUT',
             'electrical-equipment/[equipmentId] DELETE GET PATCH',
             'electrical-equipment/import POST',
             'electrical-equipment GET POST',
             'file-settings GET PUT',
             'file-usage GET',
-            'firms/[firmId] PATCH',
-            'firms/[firmId]/people/[userId] DELETE PUT',
-            'firms GET POST',
             'first-steps/close POST',
-            'guests GET PUT',
             'labels/[labelId] DELETE PATCH',
             'labels GET POST',
+            'notification-preferences GET PUT',
             'project-templates/[templateId] DELETE PATCH',
             'project-templates GET POST',
             'projects/[projectId]/custom-fields/[fieldId]/options/[optionId] DELETE PATCH',
@@ -267,8 +263,12 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
         ],
     },
     {
-        why: 'intake and recipient lists: what people of the workspace are sent',
+        why: 'intake, the Inbox and recipient lists: what people of the workspace are sent',
         routes: [
+            'inbox/[notificationId] PATCH',
+            'inbox/mark-all-read POST',
+            'inbox GET',
+            'inbox/unread-count GET',
             'intake/blocked-senders/[blockedId] DELETE',
             'intake/blocked-senders/find POST',
             'intake/blocked-senders GET POST',
@@ -284,8 +284,6 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
             'intake/requests/[requestId]/reopen POST',
             'intake/requests/[requestId] GET PATCH',
             'intake/requests/[requestId]/similar GET',
-            'intake/requests/[requestId]/suggestion POST',
-            'intake/requests/[requestId]/suggestion/dismiss POST',
             'intake/requests/[requestId]/snooze POST',
             'intake/requests/count GET',
             'intake/requests GET',
@@ -310,11 +308,6 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
             'projects/[projectId]/checklists/[checklistId]/archive POST',
             'projects/[projectId]/checklists/[checklistId] PUT',
             'projects/[projectId]/checklists GET POST',
-            'projects/[projectId]/guest-invites/[inviteId] DELETE',
-            'projects/[projectId]/guest-invites POST',
-            'projects/[projectId]/guests/[userId]/ends GET',
-            'projects/[projectId]/guests/[userId] DELETE PATCH',
-            'projects/[projectId]/guests GET',
             'projects/[projectId]/milestones/[milestoneId] DELETE PATCH',
             'projects/[projectId]/milestones POST',
             'projects/[projectId]/people/[userId] DELETE',
@@ -330,7 +323,7 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
         ],
     },
     {
-        why: 'writing pages: the page editor’s own server has no door for a guest',
+        why: 'writing pages: the page editor’s own server has no door for a guest yet (8.4g)',
         routes: [
             'pages/[pageId]/attachments/[attachmentId] DELETE',
             'pages/[pageId]/canvas/work-items POST',
@@ -380,7 +373,6 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
         why: 'status reports: a guest reads the filed ones',
         routes: [
             'status-reports/[reportId]/correct POST',
-            'status-reports/[reportId]/draft-text DELETE GET POST',
             'status-reports/[reportId]/figures POST',
             'status-reports/[reportId]/file POST',
             'status-reports/[reportId] DELETE PUT',
@@ -424,11 +416,13 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
 /** The pages, by their folder below `pm/`; the empty one is the module’s home. */
 const CLOSED_PAGES: ReadonlyArray<{ why: string; pages: readonly string[] }> = [
     {
-        why: 'the module’s home, search, views and accounts elsewhere: of the workspace and its people (a guest’s first page is their projects)',
+        why: 'the module’s home, the Inbox, search and views: of the workspace (a guest’s own first page is 8.4g)',
         pages: [
             '',
             'views',
             'search',
+            'inbox',
+            'inbox/notification-preferences',
             'inbox/linked-accounts',
             'intake',
             'forms',
@@ -561,19 +555,6 @@ describe('the module’s pages', () => {
         expect(pages.filter((p) => pmGuestAccessTo(ofPage(p), 'POST') !== null)).toEqual([]);
     });
 
-    it('hold every page of the menu of their frame, and the list what counts the unread of one', () => {
-        expect(PM_GUEST_MENU.length).toBeGreaterThan(0);
-        for (const { page, unread } of PM_GUEST_MENU) {
-            expect({ page, open: page in PM_GUEST_PAGES }).toEqual({ page, open: true });
-            if (unread !== undefined) expect({ unread, open: PM_GUEST_API[unread]?.GET !== undefined }).toEqual({ unread, open: true });
-        }
-    });
-
-    it('stand each under one tab of that menu, so that a page never leaves a guest without a place', () => {
-        const tabsOf = (folder: string) => PM_GUEST_MENU.filter(({ page, holds = [] }) => [page, ...holds].some((held) => folder === held || folder.startsWith(`${held}/`))).map(({ page }) => page);
-        for (const folder of Object.keys(PM_GUEST_PAGES)) expect({ folder, tabs: tabsOf(folder).length }).toEqual({ folder, tabs: 1 });
-    });
-
     it('hold the page a guest is sent to: a refusal never leads to another', () => {
         expect(pmGuestAccessTo(pmGuestHome('[slug]'), 'GET')).not.toBeNull();
     });
@@ -636,12 +617,9 @@ describe('the levels', () => {
         }
     });
 
-    /** What a guest marks or chooses about themselves alone, whatever their level (8.4g): it changes nothing of a project. */
-    const THEIR_OWN = ['inbox/mark-all-read POST', 'inbox/[notificationId] PATCH', 'notification-preferences PUT'];
-
     it('open to a reading request no key that writes', () => {
         for (const [folder, methods] of Object.entries(PM_GUEST_API)) {
-            for (const [method, access] of Object.entries(methods)) expect({ folder, method, reads: access!.needs === 'READ' }).toEqual({ folder, method, reads: method === 'GET' || THEIR_OWN.includes(`${folder} ${method}`) });
+            for (const [method, access] of Object.entries(methods)) expect({ folder, method, reads: access!.needs === 'READ' }).toEqual({ folder, method, reads: method === 'GET' });
         }
         const read = pmGuestPermissions({ needs: 'READ' }) as unknown as Record<string, Record<string, boolean>>;
         expect(Object.entries(read).flatMap(([, actions]) => Object.entries(actions).filter(([a, on]) => on && a !== 'view'))).toEqual([]);

@@ -57,11 +57,13 @@ import {
  *     as an inline link it was a 17-20px target a thumb missed, so it wears
  *     the shared touch hit area (44px on a coarse pointer, its own box
  *     everywhere else).
- *   - `'clickable-card'`: a field of a card that opens on a tap (`onRowClick`
- *     set). The card is the one target. A link or button inside it was a
- *     second tab stop that goes to the same place, and a 20px target on top
- *     of a 44px one doing something else. So the title renders as text with
- *     the same look, and a tap anywhere on the card does what the card does.
+ *   - `'clickable-card'`: a field of a card that IS a button (`onRowClick`
+ *     set). The card is the one target. A link or button inside it was an
+ *     interactive element inside an interactive element: two tab stops, a
+ *     nested control a screen reader announces inside the card's own name,
+ *     and a 20px target on top of a 44px one doing something else. So the
+ *     title renders as text with the same look, and a tap anywhere on the
+ *     card does what the card does.
  */
 export type TableTitleSurface = 'table' | 'card' | 'clickable-card';
 

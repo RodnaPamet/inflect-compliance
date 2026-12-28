@@ -26,7 +26,6 @@ import { guestsWhoSee, visibleProjects, whoWouldSee, seesEveryPrivateProject, se
 import { mayManageWebhooks } from '@/app-layer/policies/pm/webhook';
 import { assertCanReadWorkConfig, mayManageWhoSees } from '@/app-layer/policies/pm/work-config';
 import { ChatRepository } from '@/app-layer/repositories/pm/ChatRepository';
-import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
@@ -88,10 +87,9 @@ async function shown(db: PrismaTx, ctx: RequestContext, { project, standing, can
     // Not its guests, who are no members of it: 8.4g lists them, in their own words.
     const seeing = (await PmMemberRepository.roster(db, ctx, project.id)).filter((m) => m.role !== 'GUEST');
     const away = await PmMemberRepository.contactsOf(db, ctx, standing.people.filter((id) => !seeing.some((m) => m.user.id === id)));
-    const firmOf = await FirmRepository.firmNamesOfPeople(db, ctx, [...seeing.map((m) => m.user.id), ...away.keys()]);
     const people = [
-        ...seeing.map(({ user, role }) => ({ userId: user.id, name: user.name, email: user.email, image: user.image, isIn: inIt.has(user.id), isOwner: seesEveryPrivateProject(role), isAway: false, firm: firmOf.get(user.id) ?? null })),
-        ...[...away].map(([userId, { name, email }]) => ({ userId, name, email, image: null, isIn: true, isOwner: false, isAway: true, firm: firmOf.get(userId) ?? null })),
+        ...seeing.map(({ user, role }) => ({ userId: user.id, name: user.name, email: user.email, image: user.image, isIn: inIt.has(user.id), isOwner: seesEveryPrivateProject(role), isAway: false })),
+        ...[...away].map(([userId, { name, email }]) => ({ userId, name, email, image: null, isIn: true, isOwner: false, isAway: true })),
     ];
     const called = (p: { name: string | null; email: string }) => p.name ?? p.email;
     people.sort((a, b) => Number(b.isIn) - Number(a.isIn) || Number(a.isAway) - Number(b.isAway) || called(a).localeCompare(called(b)) || (a.userId < b.userId ? -1 : 1));

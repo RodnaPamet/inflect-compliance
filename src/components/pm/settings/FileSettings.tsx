@@ -30,7 +30,6 @@ import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { refusalText } from './settings-data';
-import { WhoMayChange } from './WhoMayChange';
 
 const PATHS = { settings: '/pm/file-settings', usage: '/pm/file-usage' } as const;
 const MB = 1_048_576;
@@ -77,7 +76,7 @@ export function FileSettings({ canManage, open, back }: { /** `pm_admin.manage`.
     return (
         <DashboardLayout header={{ title: t('title'), description: t('description'), back }} data-testid="pm-file-settings">
             {!open && <p className="text-sm text-content-muted">{t('closed')}</p>}
-            {open && !canManage && <WhoMayChange>{t('readOnly')}</WhoMayChange>}
+            {open && !canManage && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
             {(settings.error || usage.error) && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}

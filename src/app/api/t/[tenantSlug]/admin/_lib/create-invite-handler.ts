@@ -20,13 +20,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Role } from '@prisma/client';
 import { createInviteToken } from '@/app-layer/usecases/tenant-invites';
 import type { RequestContext } from '@/app-layer/types';
-import { chargeInviteBudget, inviterLocale } from '@/lib/security/invite-budget';
+import { TENANT_INVITE_CREATE_LIMIT } from '@/lib/security/rate-limit';
+import { enforceRateLimit, getClientIp, isRateLimitBypassed } from '@/lib/security/rate-limit-middleware';
 import { jsonResponse } from '@/lib/api-response';
 import { publicBaseUrl } from '@/lib/http/public-base-url';
 import { sendInviteEmail } from '@/lib/email/invite-email';
-import type { Locale } from '@/lib/locale-constants';
+import { LOCALE_COOKIE, resolveLocale, type Locale } from '@/lib/locale-constants';
 
-export { chargeInviteBudget, inviterLocale };
+/** The inviter's language: the `inflect_locale` cookie of the request that invited. */
+export function inviterLocale(req: NextRequest): Locale {
+    return resolveLocale(req.cookies.get(LOCALE_COOKIE)?.value);
+}
 
 type CreateInviteInput = Parameters<typeof createInviteToken>[1];
 
@@ -39,6 +43,25 @@ const TENANT_ROLE_LABEL: Record<string, string> = {
     EXTERNAL_AUDITOR: 'External auditor',
     CLIENT: 'Client',
 };
+
+/**
+ * Charge the per-tenant invite budget: 20/hr per (tenantId, IP). Keyed on
+ * tenant so a multi-IP attacker with one compromised ADMIN session still
+ * burns the shared tenant budget — and shared by every invite route
+ * (members, invites, External auditors), since each sends an email.
+ *
+ * @returns the 429 response to answer with, or null when within budget.
+ */
+export function chargeInviteBudget(req: NextRequest, ctx: RequestContext): NextResponse | null {
+    if (isRateLimitBypassed()) return null;
+    const enforcement = enforceRateLimit(req, {
+        scope: `invite-create:${ctx.tenantId}`,
+        config: TENANT_INVITE_CREATE_LIMIT,
+        ip: getClientIp(req),
+        userId: ctx.userId,
+    });
+    return enforcement.response ?? null;
+}
 
 /**
  * Email an invite's acceptance link. Best-effort: the invite is already

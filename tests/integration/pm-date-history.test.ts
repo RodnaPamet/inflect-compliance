@@ -97,14 +97,12 @@ describeFn("a work item's dates in the transition record", () => {
             const cycle = await prisma.cycle.create({ data: { tenantId: w.tenantId, teamId: w.teamId, number: 90, startsOn: new Date('2032-01-05'), endsOn: new Date('2032-01-18') } });
             const milestone = await prisma.milestone.create({ data: { tenantId: w.tenantId, projectId, name: 'Beta', sortKey: 'a0' } });
             const sibling = await createProject(owner, { teamId: w.teamId, name: 'Sibling', keyPrefix: 'SIB' });
-            const firm = await prisma.firm.create({ data: { tenantId: w.tenantId, firmName: 'Acme', nameHash: 'acme', createdByUserId: w.users.owner! } });
             const id = await make('Beside');
             /** One change of each watched column; `milestoneId` goes before the move, which clears it. */
             const beside: Record<string, Record<string, unknown>> = {
                 stateId: { stateId: w.states.STARTED, stateCategory: 'STARTED' },
                 cycleId: { cycleId: cycle.id },
                 milestoneId: { milestoneId: milestone.id },
-                waitingOnFirmId: { waitingOnFirmId: firm.id },
                 waitingOnUserId: { waitingOnUserId: w.users.member },
                 estimatePoints: { estimatePoints: 3 },
                 estimateMinutes: { estimateMinutes: 90 },

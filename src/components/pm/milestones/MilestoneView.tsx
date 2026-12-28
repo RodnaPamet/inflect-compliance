@@ -16,7 +16,6 @@ import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
-import { useIsGuest } from '@/components/guest/guest-view';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
@@ -101,8 +100,7 @@ export function MilestoneView({
     // The project's list is the one read the milestone pages share.
     const { data } = useMilestones(project.id);
     const milestone = data?.find((m) => m.id === initialMilestone.id) ?? initialMilestone;
-    const guest = useIsGuest();
-    const asksWhyLate = !guest && !project.archived && milestone.dueDate !== null && milestone.progress.done < milestone.progress.scope;
+    const asksWhyLate = !project.archived && milestone.dueDate !== null && milestone.progress.done < milestone.progress.scope;
     return (
         <WorkItemsView
             scope={{ projectId: project.id, teamId: project.teamId, milestoneId: milestone.id }}

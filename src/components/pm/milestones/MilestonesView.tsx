@@ -153,7 +153,7 @@ export function MilestonesView({
                                 onEdit={() => setEditing(m)}
                                 onUp={() => void writes.move(m.id, { beforeId: milestones[i - 1]!.id })}
                                 onDown={() => void writes.move(m.id, { afterId: milestones[i + 1]!.id })}
-                                onDelete={() => writes.remove(m)}
+                                onDelete={() => writes.remove(m, milestones)}
                             />
                         ))}
                     </ul>

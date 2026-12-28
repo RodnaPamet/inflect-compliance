@@ -20,15 +20,16 @@
  *     theme toggle flips the modal in lock-step with the rest of the app.
  *
  * Accessibility:
- *   - Always ships a `Dialog.Title`: a visually-hidden one with the `title`
- *     prop, or, without that prop, the one of `<Modal.Header title=…>`, or,
- *     with neither, a hidden "Dialog" (`overlay-name.tsx`).
- *   - `description` is wired to `aria-describedby`, by the same rule.
+ *   - Always ships a `Dialog.Title` — either the `<Modal.Header title=…>`
+ *     the consumer renders, or a visually-hidden fallback using the
+ *     `title` prop. Radix refuses to mount without a title, so the
+ *     fallback also prevents runtime warnings.
+ *   - `description` is wired to `aria-describedby`.
  *   - Floating close button carries `aria-label="Close"` and focus-visible
  *     ring via the shared `focus-visible:ring-ring` token.
- *   - Focus moves INTO the dialog on open and back on close: to the control
- *     it was opened from, or, where that is gone, to the page's heading.
- *     `preventAutoFocus` opts a caller out of both.
+ *   - Radix's own open/close auto-focus is left in place: focus moves INTO
+ *     the dialog on open and back to the trigger on close. `preventAutoFocus`
+ *     opts a caller out of both.
  *   - Escape, backdrop click, and drag-to-dismiss all route through the
  *     same `closeModal` path so `preventDefaultClose` works for unsaved-
  *     state guards regardless of surface.
@@ -36,6 +37,7 @@
 
 import { cn } from "@inflect/ui/lib/cn";
 import * as Dialog from "@radix-ui/react-dialog";
+import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import { cva, type VariantProps } from "class-variance-authority";
 import { AlertTriangle, Info, X } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -46,6 +48,7 @@ import {
     FormEventHandler,
     ReactNode,
     SetStateAction,
+    useRef,
     useState,
     type HTMLAttributes,
 } from "react";
@@ -53,8 +56,6 @@ import { Drawer } from "vaul";
 import { Button } from "./button";
 import { useMediaQuery } from "@inflect/ui/components/ui/hooks/use-media-query";
 import { OverlayDepthProvider } from "./overlay-depth";
-import { focusSurface, useOverlayOpener } from "./overlay-focus";
-import { OverlayDescription, OverlayTitle, useOverlayName } from "./overlay-name";
 import { ProgressiveBlur } from "./progressive-blur";
 import { Tooltip } from "./tooltip";
 import { Heading } from '@/components/ui/typography';
@@ -193,10 +194,9 @@ function ModalRoot({
     // near the bottom of a long form then sits behind the keyboard.
     const keyboard = useKeyboardInset();
 
-    // What the dialog was opened from, so focus can go back to it. See
+    // The control the dialog was opened from, so focus can go back to it. See
     // restoreOpener for why Radix cannot do this for us.
-    const open = setShowModal ? showModal === true : true;
-    const { surface, returnToOpener } = useOverlayOpener(open);
+    const restoreFocusRef = useRef<HTMLElement | null>(null);
 
     // ─── Focus, both halves, on BOTH surfaces ───────────────────────────
     //
@@ -220,7 +220,15 @@ function ModalRoot({
     // underneath, so it fires the same two events, and it has the same
     // missing trigger, so it lost focus to <body> on close exactly as the
     // Dialog did before it got this handler.
-    const enterDialog = (event: Event) => {
+    const recordOpener = (event: Event) => {
+        // Radix's FocusScope reads the outgoing `document.activeElement` and
+        // THEN dispatches this event, so focus has not moved yet: this is
+        // still the control the user opened the dialog from. Recorded here
+        // because the close handler below has to put it back by hand.
+        restoreFocusRef.current =
+            document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
         // On the drawer, vaul then prevents the open half itself unless its
         // Root gets `autoFocus`: see enterSheet below.
         if (preventAutoFocus) event.preventDefault();
@@ -242,8 +250,10 @@ function ModalRoot({
     // focus passes `drawerRootProps={{ autoFocus: true }}`; vaul then leaves
     // the event alone and Radix moves on from here.
     const enterSheet = (event: Event) => {
-        enterDialog(event);
-        if (!preventAutoFocus) focusSurface(event);
+        recordOpener(event);
+        if (preventAutoFocus) return;
+        const sheet = event.currentTarget;
+        if (sheet instanceof HTMLElement) sheet.focus({ preventScroll: true });
     };
     const restoreOpener = (event: Event) => {
         // Not simply "let Radix do it". Radix's own onCloseAutoFocus
@@ -259,7 +269,12 @@ function ModalRoot({
         // composeEventHandlers skips Radix's once the default is prevented)
         // and do the restore ourselves.
         event.preventDefault();
-        if (!preventAutoFocus) returnToOpener();
+        if (preventAutoFocus) return;
+        const target = restoreFocusRef.current;
+        // An intercepting-route modal's trigger can be gone by now; focusing a
+        // detached node is a silent no-op, so check rather than pretend it
+        // worked.
+        if (target?.isConnected) target.focus();
     };
 
     // `preventDefaultClose` refuses EVERY dismissal while it is set — on the
@@ -277,12 +292,23 @@ function ModalRoot({
 
     const presentation = resolveModalPresentation({ isMobile, desktopOnly });
 
-    const { hiddenName, named } = useOverlayName({ title, description, fallback: t("ui.dialog") });
+    const fallbackDialogTitle = (
+        <VisuallyHidden.Root>
+            <Dialog.Title>{title ?? t("ui.dialog")}</Dialog.Title>
+            <Dialog.Description>{description ?? ""}</Dialog.Description>
+        </VisuallyHidden.Root>
+    );
+    const fallbackDrawerTitle = (
+        <VisuallyHidden.Root>
+            <Drawer.Title>{title ?? t("ui.dialog")}</Drawer.Title>
+            <Drawer.Description>{description ?? ""}</Drawer.Description>
+        </VisuallyHidden.Root>
+    );
 
     if (presentation === "drawer") {
         return (
             <Drawer.Root
-                open={open}
+                open={setShowModal ? showModal : true}
                 onOpenChange={(open) => {
                     if (!open) closeModal();
                 }}
@@ -294,7 +320,6 @@ function ModalRoot({
                         className="fixed inset-0 z-50 bg-bg-overlay backdrop-blur"
                     />
                     <Drawer.Content
-                        ref={surface}
                         // Into the sheet on open, back to the opener on
                         // close: see enterSheet / restoreOpener above.
                         onOpenAutoFocus={enterSheet}
@@ -342,7 +367,7 @@ function ModalRoot({
                         )}
                     >
                         <DrawerHandle />
-                        {hiddenName}
+                        {fallbackDrawerTitle}
                         <div
                             data-modal-body-wrapper
                             className="flex flex-1 flex-col overflow-hidden rounded-t-[10px] bg-inherit"
@@ -350,7 +375,7 @@ function ModalRoot({
                             {/* Mobile modal IS a drawer. A Combobox rendered in
                                 here must not open a second one. */}
                             <OverlayDepthProvider>
-                                {named(children)}
+                                {children}
                             </OverlayDepthProvider>
                         </div>
                     </Drawer.Content>
@@ -361,7 +386,7 @@ function ModalRoot({
 
     return (
         <Dialog.Root
-            open={open}
+            open={setShowModal ? showModal : true}
             onOpenChange={(open) => {
                 if (!open) closeModal();
             }}
@@ -373,10 +398,9 @@ function ModalRoot({
                     className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out fixed inset-0 z-40 bg-bg-overlay backdrop-blur-md"
                 />
                 <Dialog.Content
-                    ref={surface}
                     // Focus in on open, back to the opener on close: see
-                    // enterDialog / restoreOpener above.
-                    onOpenAutoFocus={enterDialog}
+                    // recordOpener / restoreOpener above.
+                    onOpenAutoFocus={recordOpener}
                     onCloseAutoFocus={restoreOpener}
                     onPointerDownOutside={(e) => {
                         if (
@@ -388,8 +412,8 @@ function ModalRoot({
                     }}
                     className={cn(modalContentVariants({ size }), className)}
                 >
-                    {hiddenName}
-                    {named(children)}
+                    {fallbackDialogTitle}
+                    {children}
                     {showCloseButton && !preventDefaultClose ? (
                         <Tooltip content={t("close")} shortcut="Esc">
                             <Dialog.Close asChild>
@@ -421,8 +445,8 @@ function DrawerHandle() {
 }
 
 /**
- * Pinned header. Its title and description are the dialog's, unless <Modal>
- * itself was given one. Long body content scrolls
+ * Pinned header. Rendering this automatically declares the Dialog.Title
+ * (so you don't need `title=` on <Modal>). Long body content scrolls
  * underneath the header stays visible. A title that names a file or a record
  * breaks inside a long word rather than running off a phone.
  */
@@ -446,16 +470,16 @@ function Header({
             {...rest}
         >
             {title ? (
-                <OverlayTitle asChild>
+                <Dialog.Title asChild>
                     <Heading level={2} className="wrap-anywhere">
                         {title}
                     </Heading>
-                </OverlayTitle>
+                </Dialog.Title>
             ) : null}
             {description ? (
-                <OverlayDescription asChild>
+                <Dialog.Description asChild>
                     <p className="text-sm text-content-muted wrap-anywhere">{description}</p>
-                </OverlayDescription>
+                </Dialog.Description>
             ) : null}
             {children}
         </div>
@@ -694,17 +718,17 @@ function Confirm({
                 <div className="flex items-start gap-compact">
                     <span className="mt-0.5 shrink-0">{toneIcon[tone]}</span>
                     <div className="flex min-w-0 flex-col gap-1">
-                        <OverlayTitle asChild>
+                        <Dialog.Title asChild>
                             <Heading level={2} className="wrap-anywhere">
                                 {title}
                             </Heading>
-                        </OverlayTitle>
+                        </Dialog.Title>
                         {description ? (
-                            <OverlayDescription asChild>
+                            <Dialog.Description asChild>
                                 <p className="text-sm text-content-muted wrap-anywhere">
                                     {description}
                                 </p>
-                            </OverlayDescription>
+                            </Dialog.Description>
                         ) : null}
                     </div>
                 </div>

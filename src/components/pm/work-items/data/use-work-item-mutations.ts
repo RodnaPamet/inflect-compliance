@@ -24,10 +24,8 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { waitingOnColumns } from '@/lib/pm/firms/firm';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import { estimateColumnOf, type EstimateUnitValue } from '@/lib/pm/work-items/estimate';
@@ -38,7 +36,7 @@ import { waitsOnMe } from './list-filters';
 import { useRefusalText } from './use-field-sets';
 import { useWorkConfig, type WorkConfigIndex } from './use-work-config';
 import { itemPaths } from './use-work-item-collab';
-import { itemsLeftOut, useWorkItemCache, workItemDetailPath, type WorkItemCache } from './work-item-cache';
+import { useWorkItemCache, type WorkItemCache } from './work-item-cache';
 
 /** The row fields of a detail (or a row) answer. */
 export function toRow(item: WorkItemRow): WorkItemRow {
@@ -60,7 +58,6 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         milestoneId: item.milestoneId ?? null,
         goalId: item.goalId ?? null,
         waitingOnUserId: item.waitingOnUserId ?? null,
-        waitingOnFirm: item.waitingOnFirm ?? null,
         answerCommentId: item.answerCommentId ?? null,
         recurrenceId: item.recurrenceId ?? null,
         occurrenceOn: item.occurrenceOn ?? null,
@@ -176,7 +173,7 @@ export interface BulkResult {
 function stateRowFields(state: { category: WorkflowStateCategory } | undefined): Partial<WorkItemRow> {
     if (!state) return {};
     const closed = state.category === 'DONE' || state.category === 'CANCELLED';
-    return { stateCategory: state.category, ...(closed ? { waitingOnUserId: null, waitingOnFirm: null } : {}) };
+    return { stateCategory: state.category, ...(closed ? { waitingOnUserId: null } : {}) };
 }
 
 export function useWorkItemMutations() {
@@ -236,8 +233,6 @@ export function useWorkItemMutations() {
              * then offers.
              */
             markAnswer(item: WorkItemRow, commentId: string, stateId: string | null) {
-                // Of whichever comment: a clearing sent after this write would clear it.
-                takeBackRemoval(url(`/${item.id}/answer`));
                 const state = stateId ? config.stateById.get(stateId) : undefined;
                 const fields: Partial<WorkItemRow> = { answerCommentId: commentId, ...(state ? { stateId: state.id, ...stateRowFields(state) } : {}) };
                 return write(item, fields, (version) =>
@@ -251,25 +246,21 @@ export function useWorkItemMutations() {
             /**
              * Clear the answer (A10c): the state stays. A removal, so it
              * leaves the detail at once and is sent when the undo window
-             * closes, unless another comment was marked meanwhile.
+             * closes.
              */
-            clearAnswer(item: WorkItemRow) {
-                const cleared = (detail: WorkItemDetailData | undefined) => detail?.answerCommentId === item.answerCommentId;
+            clearAnswer(item: WorkItemRow, answer: WorkItemDetailData['answer']) {
+                cache.applyRow({ ...item, answerCommentId: null }, { answer: null });
                 triggerUndo({
                     message: t('answerCleared', { key: item.key }),
-                    subject: url(`/${item.id}/answer`),
                     undoMessage: t('undo'),
-                    removedFrom: [{ key: url(`/${item.id}`), without: (detail: WorkItemDetailData) => (cleared(detail) ? { ...detail, answerCommentId: null, answer: null } : detail) }],
-                    action: async () => {
-                        // None in the cache is no reason to stop: another field saved meanwhile writes there the row it was given, which lacks this answer.
-                        const now = cache.held<WorkItemDetailData>(workItemDetailPath(item.id))?.answerCommentId;
-                        if (!now || now === item.answerCommentId) await pmSend('DELETE', url(`/${item.id}/answer`));
-                    },
+                    action: () => pmSend('DELETE', url(`/${item.id}/answer`)),
+                    undoAction: () => cache.applyRow(item, { answer }),
                     onCommit: () => {
                         void cache.revalidateItem(item.id);
                         void cache.revalidatePath(itemPaths(item.id).comments);
                     },
                     onError: (err) => {
+                        cache.applyRow(item, { answer });
                         void cache.revalidateItem(item.id);
                         notify(reason(err));
                     },
@@ -318,12 +309,10 @@ export function useWorkItemMutations() {
                 });
             },
 
-            /** Name whom the open item waits on: a person's id, a firm's key (8.4h), or nobody (A10a; `PUT`, `If-Match`). */
-            setWaitingOn(item: WorkItemRow, key: string | null) {
-                const { waitingOnUserId, waitingOnFirmId } = waitingOnColumns(key);
-                const firm = waitingOnFirmId === null ? null : { id: waitingOnFirmId, name: config.firms?.find((f) => f.id === waitingOnFirmId)?.name ?? '' };
-                return write(item, { waitingOnUserId, waitingOnFirm: firm }, (version) =>
-                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), firm ? { firmId: firm.id } : { userId: waitingOnUserId }, { ifMatch: version }),
+            /** Name whom the open item waits on, or nobody (A10a; `PUT`, `If-Match`). */
+            setWaitingOn(item: WorkItemRow, userId: string | null) {
+                return write(item, { waitingOnUserId: userId }, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }),
                 ).then((saved) => {
                     // "Waiting on me" lists cannot place the row on the client (A12a): read them again.
                     if (saved) cache.revalidateLists(waitsOnMe);
@@ -357,14 +346,18 @@ export function useWorkItemMutations() {
 
             /** Delete with undo: the row leaves every view now, the request goes when the window closes. */
             remove(item: WorkItemRow, onDeleted?: () => void) {
+                cache.removeRow(item.id);
                 onDeleted?.();
                 triggerUndo({
                     message: t('deleted', { key: item.key }),
                     undoMessage: t('undo'),
-                    removedFrom: [itemsLeftOut(url(''), [item.id])],
-                    action: () => pmSend('DELETE', url(`/${item.id}`)).then(() => cache.removeRow(item.id)),
+                    action: () => pmSend('DELETE', url(`/${item.id}`)),
+                    undoAction: () => cache.applyRow(item),
                     onCommit: () => cache.revalidateLists(),
-                    onError: (err) => notify(reason(err)),
+                    onError: (err) => {
+                        cache.applyRow(item);
+                        notify(reason(err));
+                    },
                 });
             },
 
@@ -399,17 +392,19 @@ export function useWorkItemMutations() {
 
             /** Bulk delete with undo. */
             bulkRemove(items: WorkItemRow[]) {
-                const ids = items.map((i) => i.id);
+                for (const item of items) cache.removeRow(item.id);
                 triggerUndo({
                     message: t('bulkDeleted', { count: items.length }),
                     undoMessage: t('undo'),
-                    removedFrom: [itemsLeftOut(url(''), ids)],
-                    action: () =>
-                        pmSend<BulkResult>('POST', url('/bulk/delete'), { workItemIds: ids }).then(() => {
-                            for (const id of ids) cache.removeRow(id);
-                        }),
+                    action: () => pmSend<BulkResult>('POST', url('/bulk/delete'), { workItemIds: items.map((i) => i.id) }),
+                    undoAction: () => {
+                        for (const item of items) cache.applyRow(item);
+                    },
                     onCommit: () => cache.revalidateLists(),
-                    onError: (err) => notify(reason(err)),
+                    onError: (err) => {
+                        for (const item of items) cache.applyRow(item);
+                        notify(reason(err));
+                    },
                 });
             },
 

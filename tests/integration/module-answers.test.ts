@@ -22,7 +22,6 @@ import { askModuleQuestion, MODULE_ANSWERS_BUDGET, moduleQuestionRefusal, record
 import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
-import type { ModuleAiStanding } from '@/lib/agentic/module-ai-use';
 import { runInTenantContext } from '@/lib/db-context';
 import { AppError } from '@/lib/errors/types';
 import type { WrittenClaim } from '@/lib/modules/question-message';
@@ -37,13 +36,6 @@ import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
 import { statusFacts } from '../helpers/pm-status-facts';
 import { SpansInMemory } from '../helpers/spans-in-memory';
 import { DB_AVAILABLE } from './db-helper';
-
-/** How the month stands (8.1c): nobody has a limit today, so the order of the refusals is held with one of the test's own. What it is counted from is `module-ai-use.test.ts`'s matter. */
-let mockMonth: ModuleAiStanding | null = null;
-jest.mock('@/lib/agentic/module-ai-use', () => {
-    const actual = jest.requireActual<typeof import('@/lib/agentic/module-ai-use')>('@/lib/agentic/module-ai-use');
-    return { ...actual, moduleAiStanding: async (...asked: Parameters<typeof actual.moduleAiStanding>) => mockMonth ?? actual.moduleAiStanding(...asked) };
-});
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 jest.setTimeout(300_000);
@@ -276,7 +268,6 @@ describeFn('a module asks a model one question', () => {
         /** From the last step to the first: each case leaves in force every obstacle before it in this list, so what it is told is the FIRST that stands in the way. */
         const STEPS: Array<[reason: string, status: number, put: () => unknown, undo: () => unknown]> = [
             ['AI_DAILY_LIMIT_REACHED', 429, () => Promise.all(Array.from({ length: 100 }, () => countOne('somebody'))), forgetEarlierQuestions],
-            ['AI_MONTH_USED_UP', 409, () => { mockMonth = { used: 10, allowance: 10, standing: 'USED_UP', renewsAt: new Date() }; }, () => { mockMonth = null; }],
             ['MODEL_NOT_CONFIGURED', 409, () => delete process.env.ANTHROPIC_API_KEY, () => undefined],
             ['LOCAL_ONLY_RESIDENCY', 403, () => settings({ aiResidency: 'LOCAL_ONLY' }), () => settings({ aiResidency: 'EXTERNAL' })],
             ['AI_STOPPED', 409, stop, () => prisma.agentKillSwitch.deleteMany({ where: { tenantId: w.tenantId } })],
@@ -375,7 +366,7 @@ describeFn('a module asks a model one question', () => {
             const before = (await rows()).length;
             facts.mockResolvedValueOnce([{ ref: 'good', values: { title: 'Paint the fence' } }, { ref: 'item-7', values: { title } }]);
             const told = await refusal(ask());
-            expect(told).toMatchObject({ status: 403, reason, details: { facts: ['item-7'] } });
+            expect(told).toMatchObject({ status: 403, reason, ...(reason === 'AI_FACT_READS_AS_ORDER' ? { details: { facts: ['item-7'] } } : {}) });
             expect(JSON.stringify(told)).not.toContain(title.slice(0, 20));
             expect(model.sent).toHaveLength(0);
             expect(await rows()).toHaveLength(before);

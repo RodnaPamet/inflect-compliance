@@ -40,13 +40,13 @@ The `pm_time` permission domain (decision 265): `pm_time.view`, `pm_time.track`,
 The roles are the module's. The key decides (`src/app-layer/policies/pm/time.ts`), and nothing rides on `pm_work_items.edit`.
 
 - **Only a signed-in person records, changes or deletes time, and only their own** (decisions 267 and 278). An API key, an agent, a job and the workspace system user are refused with a hash-chained `AUTHZ_DENIED` entry and a 403 `NOT_A_PERSON`; another person's entry is a 404. The CHECK `TimeEntry_own_time` holds the author equal to the person.
-- **Who sees what** (decision 266). A `pm_time.view` holder sees who recorded how much on items they can see, with descriptions. A caller with `pm_time.track` and not `pm_time.view` sees only their own entries and total on an item. Another member's whole week is read only with `pm_time.approve` (refused past the route's key with an audited 403 `TIME_APPROVE_REQUIRED`). One's own week is read with either key: while the module may only be read (its plan lapsed), `pm_time.track` is off, as every key that writes, and a person's hours stay theirs to read. The approvers' page is closed then, and Time totals has the hours of others. Money (rates and amounts) is shown only to `pm_time.rates` (decision 274): a Member sees hours and billable flags, never money, their own included.
+- **Who sees what** (decision 266). A `pm_time.view` holder sees who recorded how much on items they can see, with descriptions. A caller with `pm_time.track` and not `pm_time.view` sees only their own entries and total on an item. Another member's whole week is read only with `pm_time.approve` (refused past the route's key with an audited 403 `TIME_APPROVE_REQUIRED`). Money (rates and amounts) is shown only to `pm_time.rates` (decision 274): a Member sees hours and billable flags, never money, their own included.
 
 ## Routes
 
 | Route | Key | What |
 |---|---|---|
-| `GET /pm/time-entries?week=YYYY-MM-DD[&userId=]` | `pm_time.track` or `pm_time.view` (another member's week also `pm_time.approve`) | The Monday-to-Sunday week holding the date: entries with their items (a deleted one reads "Deleted item", one out of sight "Item you cannot see"), day totals, the week's total, `viewer.edit`. At most 1,000 entries (422 `TIME_WEEK_TOO_LARGE`). |
+| `GET /pm/time-entries?week=YYYY-MM-DD[&userId=]` | `pm_time.track` (another member's week also `pm_time.approve`) | The Monday-to-Sunday week holding the date: entries with their items (a deleted one reads "Deleted item", one out of sight "Item you cannot see"), day totals, the week's total, `viewer.edit`. At most 1,000 entries (422 `TIME_WEEK_TOO_LARGE`). |
 | `POST /pm/time-entries` | `pm_time.track` | Add time by hand. |
 | `PATCH /pm/time-entries/:id` | `pm_time.track` | Change one's own finished entry; `If-Match` optional (409 `VERSION_CONFLICT` with the current entry). |
 | `DELETE /pm/time-entries/:id` | `pm_time.track` | Delete one's own entry for good, or discard a running timer. |
@@ -79,7 +79,7 @@ A timesheet (`Timesheet`) is one person's week, Monday to Sunday by each entry's
 | `GET`/`PUT /pm/time-settings` | `pm_time.view` / `pm_admin.manage` | "Timesheets need approval", the recipient list (a live workspace list, 400 `RECIPIENT_LIST_UNKNOWN`) and the currency (also `pm_time.rates`). |
 | `POST /pm/timesheets { week }` | `pm_time.track` | Submit one's own week. |
 | `GET /pm/timesheets?status=SUBMITTED\|DECIDED&cursor=` | `pm_time.approve` | 50 weeks a page with their sums (minutes, billable, entries) and who decided. |
-| `GET /pm/timesheets/week?week=[&userId=]` | As the week's entries (another member's also `pm_time.approve`) | A week's status line: the switch, the row, the sums, `timerOn`, `viewer` (`submit`, `withdraw`, `edit`). |
+| `GET /pm/timesheets/week?week=[&userId=]` | `pm_time.track` (another member's also `pm_time.approve`) | A week's status line: the switch, the row, the sums, `timerOn`, `viewer` (`submit`, `withdraw`, `edit`). |
 | `GET /pm/timesheets/:id` | `pm_time.approve` | A member's week with its entries, read-only, and `viewer` (`approve`, `return`, `reopen`). |
 | `POST /pm/timesheets/:id/withdraw` | `pm_time.track` | Take one's own submitted week back; another person's is a 404. |
 | `POST /pm/timesheets/:id/approve`, `/return { explanation }`, `/reopen { explanation }` | `pm_time.approve` | Decide a member's week. |
@@ -131,7 +131,7 @@ Audited `BILLABLE_RATE_SET` (created or updated; the level, scope and date, neve
 
 ## The pages
 
-- **The Time entry** in the sidebar for a holder of `pm_time.track`, `pm_time.approve` or `pm_time.view`, current on every page under `/pm/time`: it opens My time (`/pm/time`) for whoever records or approves time, else Time totals; the tabs are My time, Timesheets (`pm_time.approve`) and Time totals (`pm_time.view`), shown when there are two or more. A `pm_time.view` holder alone opening `/pm/time` is sent to Time totals, but not while the module may only be read: they may have recorded time before.
+- **The Time entry** in the sidebar for a holder of `pm_time.track`, `pm_time.approve` or `pm_time.view`, current on every page under `/pm/time`: it opens My time (`/pm/time`) for whoever records or approves time, else Time totals; the tabs are My time, Timesheets (`pm_time.approve`) and Time totals (`pm_time.view`), shown when there are two or more. A `pm_time.view` holder alone opening `/pm/time` is sent to Time totals.
 - **Time totals** (`/pm/time/totals`): the window (this month to today by default), a project, a person and billable as filters, "Add up by" Project, Person, Item or Week, the shared `DataTable` with time spent, billable time, entries and (a rates holder) the amount with its "No rate" part, the total line, and "Export CSV" and "Export Excel".
 - **Rates** for a rates holder: Settings → Time tracking's Rates section (the currency, fixed once rates exist; the workspace rate's history; members' rates, `RateHistory`), and a project's billable default and rates (`ProjectTimeDialog`) from Settings → Projects' "Time" and the project page's "Time". A new entry's billable box starts at its project's default where the page knows it; an item just picked leaves it to the server ("Left as it is, the project's default applies").
 - **My time** (`/pm/time?week=`): the person's week as a `role=grid` with a roving tabindex (arrow keys, Home and End; Enter or Space opens a cell), one row per item recorded that week, seven day cells and a total, the day totals beneath. An empty cell adds time on that item and day, a cell with one entry changes it, a cell with several lists them in a sheet. "Add time" picks an item through the work-item typeahead. It opens on the week of today in `NOTIFICATIONS_TZ` (the clock seam).

@@ -59,20 +59,6 @@ describe('entra-group-mappings usecase', () => {
         );
     });
 
-    it('stores the id in lower case, as Microsoft writes it, and takes no group twice in two cases (#6822)', async () => {
-        const PASTED = 'ABCDEF01-1111-4111-8111-11111111ABCD';
-        mockDb.tenantEntraGroupMapping.findFirst.mockResolvedValueOnce(null);
-        mockDb.tenantEntraGroupMapping.create.mockResolvedValue({ id: 'm1' });
-        await createEntraGroupMapping(admin, { aadGroupId: PASTED, role: 'READER' });
-        expect(mockDb.tenantEntraGroupMapping.create.mock.calls[0][0].data.aadGroupId).toBe(PASTED.toLowerCase());
-
-        // One stored before that, as it was pasted.
-        mockDb.tenantEntraGroupMapping.create.mockClear();
-        mockDb.tenantEntraGroupMapping.findFirst.mockResolvedValueOnce({ id: 'older' });
-        await expect(createEntraGroupMapping(admin, { aadGroupId: PASTED, role: 'READER' })).rejects.toMatchObject({ status: 409 });
-        expect(mockDb.tenantEntraGroupMapping.create).not.toHaveBeenCalled();
-    });
-
     it('maps a duplicate (P2002) to a 409 conflict', async () => {
         mockDb.tenantEntraGroupMapping.create.mockRejectedValue(
             new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' } as any),

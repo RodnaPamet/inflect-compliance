@@ -7,7 +7,7 @@
  * module's clock seam. A person a page is not for gets a 404.
  */
 import { getTenantCtx } from '@/app-layer/context';
-import { assertCanApproveTime, assertCanReadOwnTime, assertCanViewTime, timeAffordances } from '@/app-layer/policies/pm/time';
+import { assertCanApproveTime, assertCanTrackTime, assertCanViewTime, timeAffordances } from '@/app-layer/policies/pm/time';
 import { cycleToday } from '@/app-layer/usecases/pm/cycle';
 import { listProjects } from '@/app-layer/usecases/pm/project';
 import { isCalendarDate } from '@/lib/pm/clock';
@@ -17,9 +17,8 @@ import { dateKeyOf, weekStartOf } from '@/lib/pm/time/week';
 import { orNotFound } from './work-item-pages.server';
 
 /**
- * My time (`pm_time.track`): the week the address names, else this one. While
- * the module may only be read, whoever sees time has theirs here to read. At any
- * other time a person who only sees others' has no week here, so the module's Time
+ * My time (`pm_time.track`): the week the address names, else this one. A
+ * person who only sees others' time has no week here, so the module's Time
  * entry takes them on to Time totals.
  */
 export async function myTimePageContext(tenantSlug: string, week: string | string[] | undefined): Promise<{ affordances: TimeAffordances; today: string; weekStart: string }> {
@@ -27,7 +26,7 @@ export async function myTimePageContext(tenantSlug: string, week: string | strin
     const affordances = timeAffordances(ctx);
     if (!affordances.track && affordances.view) (await import('next/navigation')).redirect(`/t/${tenantSlug}/pm/time/totals`);
     return orNotFound(async () => {
-        await assertCanReadOwnTime(ctx);
+        await assertCanTrackTime(ctx);
         const today = dateKeyOf(cycleToday());
         const asked = typeof week === 'string' && isCalendarDate(week) ? week : today;
         return { affordances, today, weekStart: weekStartOf(asked) };

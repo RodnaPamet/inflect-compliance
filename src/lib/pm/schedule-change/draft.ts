@@ -8,7 +8,7 @@
  * timeline page shows before and after.
  */
 import { fromEpochDay, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
-import { solveSchedule, type ConstraintHold, type ConstraintKind, type MoveCause, type ScheduleMove } from '@/app-layer/domain/pm/schedule/solve';
+import { solveSchedule, type ConstraintHold, type ConstraintKind, type MoveCause } from '@/app-layer/domain/pm/schedule/solve';
 import { itemTree } from '@/app-layer/domain/pm/schedule/tree';
 import { computeTimelineSchedule, scheduleInputOf, scheduleStatusOf, scopeFinishOf, withRowDates, type TimelineData, type TimelineRow } from '@/lib/pm/work-items/timeline';
 
@@ -42,29 +42,13 @@ export function staysBecause(row: TimelineRow, ground: ScheduleGround): StayReas
 
 export type DraftedChange =
     | { ok: true; change: ScheduleChange }
-    /** `keys`: the items that block each other in a loop. */
-    | { ok: false; error: 'CYCLE'; keys: string[] }
-    | { ok: false; error: 'TOO_LARGE' }
-    /** `by`: how many of them each constraint moves, the most first. */
-    | { ok: false; error: 'TOO_MANY_MOVES'; count: number; by: Array<{ constraint: number; count: number }> }
+    | { ok: false; error: 'CYCLE' | 'TOO_LARGE' }
+    | { ok: false; error: 'TOO_MANY_MOVES'; count: number }
     /** Nothing would move; `unmet` still says which constraints cannot be met. */
     | { ok: false; error: 'NOTHING_MOVES'; unmet: ScheduleChange['unmet'] };
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const dateOf = (day: number | null): string | null => (day === null ? null : fromEpochDay(day));
-
-/** How many items each constraint moves, an item that waits for a moved one counted to the constraint that moved that one. */
-function movedBy(moves: readonly ScheduleMove[]): Array<{ constraint: number; count: number }> {
-    const causes = new Map(moves.map((m) => [m.id, m.cause]));
-    const counts = new Map<number, number>();
-    for (const { cause } of moves) {
-        let at: MoveCause | undefined = cause;
-        // Along what waits for what, which the engine found to have no loop.
-        while (at?.kind === 'AFTER') at = causes.get(at.id);
-        if (at) counts.set(at.constraint, (counts.get(at.constraint) ?? 0) + 1);
-    }
-    return [...counts].map(([constraint, count]) => ({ constraint, count })).sort((a, b) => b.count - a.count || a.constraint - b.constraint);
-}
 
 export function draftScheduleChange(timeline: TimelineData, asked: readonly AskedConstraint[], ground: ScheduleGround): DraftedChange {
     const schedule = scheduleInputOf(timeline);
@@ -75,7 +59,7 @@ export function draftScheduleChange(timeline: TimelineData, asked: readonly Aske
         constraints: asked.map((c) => ({ ...c, date: c.date === null ? null : toEpochDay(c.date) })),
         movable: new Set(schedule.items.filter((i) => i.status === 'open' && !parents.has(i.id) && staysBecause(rows.get(i.id)!, ground) === null).map((i) => i.id)),
     });
-    if (!answer.ok) return answer.error === 'CYCLE' ? { ok: false, error: answer.error, keys: answer.cycle.map((id) => rows.get(id)!.key) } : answer;
+    if (!answer.ok) return answer;
 
     const itemOf = (id: string): ChangedItem => {
         const { key, title } = rows.get(id)!;
@@ -92,7 +76,7 @@ export function draftScheduleChange(timeline: TimelineData, asked: readonly Aske
 
     const unmet = answer.unmet.map((u) => ({ constraint: u.constraint, workItem: restingOn(u.id), day: fromEpochDay(u.day), hold: holdOf(u.hold) }));
     if (answer.moves.length === 0) return { ok: false, error: 'NOTHING_MOVES', unmet };
-    if (answer.moves.length > SCHEDULE_CHANGE_LIMITS.moves) return { ok: false, error: 'TOO_MANY_MOVES', count: answer.moves.length, by: movedBy(answer.moves) };
+    if (answer.moves.length > SCHEDULE_CHANGE_LIMITS.moves) return { ok: false, error: 'TOO_MANY_MOVES', count: answer.moves.length };
 
     const moves = answer.moves
         .map(({ id, to, cause }) => {

@@ -38,7 +38,6 @@ import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
 import { enqueueConnectionSync, enqueueTeardowns } from './calendar-sync-enqueue';
 import { syncWindow } from './calendar-sync-run';
 import { providerRefusals, providerStanding } from './calendar-sync-settings';
-import { assertPmTakesWrites } from './policy';
 
 function refuse(reason: ProviderUnavailableReason): never {
     if (reason === 'SYNC_OFF') throw new ConflictError('Calendar sync is off for this workspace. An Owner or Admin turns it on in Settings.', { reason: 'CALENDAR_SYNC_OFF' });
@@ -114,16 +113,14 @@ export type ConnectOutcome = 'connected' | 'no_refresh_token' | 'refused';
 
 /**
  * The callback's work, after the route checked the sealed state, its single
- * use and that its user is the session's: the module, the switch and the consent
- * asked again (any may have changed in the ten minutes), the code exchanged with
+ * use and that its user is the session's: the switch and the consent asked
+ * again (either may have changed in the ten minutes), the code exchanged with
  * the verifier, the dedicated calendar created (or the earlier one reused on a
  * reconnect), the connection stored, the first run queued.
  */
 export async function completeCalendarConnect(ctx: RequestContext, input: { provider: CalendarProvider; code: string; codeVerifier: string; redirectUri: string }): Promise<ConnectOutcome> {
-    // The provider returns outside the workspace's tree, where the module gate does not sit: asked here,
-    // before the code is exchanged and a calendar made that nothing would be written to.
+    // The provider returns outside the workspace's tree, where the module gate does not sit: asked here.
     await assertTenantHoldsModule(ctx, 'PM');
-    assertPmTakesWrites(ctx);
     await assertCanConnectCalendar(ctx);
     const { provider } = input;
     const { existing, entraTenantId } = await connectable(ctx, provider);

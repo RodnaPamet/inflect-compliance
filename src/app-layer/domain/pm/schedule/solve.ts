@@ -102,9 +102,7 @@ export type SolveResult =
           /** Parents whose own dates no longer hold their sub-items, and did before. By id. */
           outgrown: readonly string[];
       }
-    /** `cycle`: the items that wait for each other, as the engine names one loop. */
-    | { ok: false; error: 'CYCLE'; cycle: readonly string[] }
-    | { ok: false; error: 'TOO_LARGE' };
+    | { ok: false; error: 'CYCLE' | 'TOO_LARGE' };
 
 type OkSchedule = Extract<ScheduleResult, { ok: true }>;
 /** One run of the engine, and its answer by item. */
@@ -192,7 +190,7 @@ export function solveSchedule({ schedule, constraints, movable }: SolveInput): S
     };
 
     const before = place(planned, new Map());
-    if (!('at' in before)) return before.error === 'CYCLE' ? before : { ok: false, error: before.error };
+    if (!('at' in before)) return { ok: false, error: before.error };
 
     // ── Later: what must not start before a day is planned from it on ──
     const raised = new Set<string>();

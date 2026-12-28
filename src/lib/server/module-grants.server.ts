@@ -335,29 +335,6 @@ async function isGuestOfProjects(tenantId: string, person: SeatPerson): Promise<
     return membership?.role === 'PROJECT_GUEST';
 }
 
-/** What the number of a workspace's guests is limited by (module map, 8.4g). */
-export interface GuestTerms {
-    /** The seats the organization pays for in the module; null: it does not buy it by the seat. */
-    readonly seats: number | null;
-    /** Guests and waiting invitations of the organization's other workspaces, which share those seats; 0 where nothing is bought by the seat. */
-    readonly elsewhere: number;
-}
-
-/**
- * The seats are the organization's, so its other workspaces' guests count against them
- * too: as a number and nothing else. Two workspaces that let somebody in at the same
- * moment may go one over; within one the count is exact (`countGuestsHere` of
- * `usecases/module-guests.ts`, under its caller's lock).
- */
-export async function readGuestSeatTerms(tenantId: string, now: Date): Promise<GuestTerms> {
-    const { organizationId } = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { organizationId: true } });
-    const seats = organizationId ? (await readModuleSeatTerms(organizationId, 'PM')).seats : null;
-    if (seats === null || !organizationId) return { seats: null, elsewhere: 0 };
-    const others = { tenantId: { not: tenantId }, tenant: { organizationId, deletedAt: null }, role: { equals: 'PROJECT_GUEST' as const } };
-    const there = await prisma.tenantMembership.count({ where: others });
-    return { seats, elsewhere: there + (await prisma.tenantInvite.count({ where: { ...others, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } } })) };
-}
-
 /**
  * A membership that keeps a seat: ACTIVE, in a live workspace of the
  * organization, and not a confined role's (an External auditor or a Client
@@ -444,12 +421,7 @@ export type ModuleExportRefusal =
     | 'MODULE_EXPORT_WINDOW_CLOSED';
 
 export type ModuleExportStanding =
-    | {
-          readonly open: true;
-          readonly phase: CommercialPhase;
-          /** In the exit window after an end: when it closes. */
-          readonly until?: Date;
-      }
+    | { readonly open: true; readonly phase: CommercialPhase }
     | { readonly open: false; readonly reason: ModuleExportRefusal };
 
 /**
@@ -481,12 +453,7 @@ export async function readModuleExportStanding(
     if (!grant) return { open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' };
     const subscriptions = await readOrganizationSubscriptions(tenant.organizationId);
     const [term] = commercialTermsOf(subscriptions, new Date(), getBillingMode(), [moduleId]);
-    if (term && term.access !== 'NONE') return { open: true, phase: term.phase };
-    if (term?.exportOpen) {
-        // The plans that covered it have all ended: the last of their windows is the module's.
-        const ends = subscriptions.flatMap((s) => (s.exportUntil && term.decidedBy.some((o) => o === s.offer) ? [s.exportUntil.getTime()] : []));
-        return { open: true, phase: term.phase, until: new Date(Math.max(...ends)) };
-    }
+    if (term && (term.access !== 'NONE' || term.exportOpen)) return { open: true, phase: term.phase };
     return { open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED' };
 }
 

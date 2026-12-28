@@ -32,7 +32,7 @@ import { autoColumnWidths, renderTable } from '@/lib/pdf/table';
 import type { ReportMeta } from '@/lib/pdf/types';
 import { reportDates, type ReportWording } from '@/lib/pdf/wording';
 import type { CanvasRecord } from '@/lib/pm/canvas/schema';
-import { line, PDF_MADE_WITH, pdfBytesOf, room, say } from '@/lib/pm/pdf-draw';
+import { line, pdfBytesOf, room, say } from '@/lib/pm/pdf-draw';
 
 import { PACK_DEVICE_SECTION_IDS, type ElectricalPack, type PackDatasheet, type PackUnderlayLine } from './pack';
 import { drawElectricalDrawing, type DrawingItemRef, type DrawingUnderlayImage, type ElectricalDrawingWords } from './pack-drawing';
@@ -219,7 +219,6 @@ export function renderElectricalPackPdf(input: ElectricalPackPdfInput): Promise<
     const title = line(input.pageTitle);
     const meta: ReportMeta = {
         wording,
-        madeWith: PDF_MADE_WITH,
         tenantName: line(input.workspaceName),
         reportTitle: t('pack.heading'),
         reportSubtitle: short(title),

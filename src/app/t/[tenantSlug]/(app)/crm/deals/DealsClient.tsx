@@ -15,7 +15,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useSearchParams } from 'next/navigation';
 import { Columns3, List, Plus } from 'lucide-react';
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { ListPageShell } from '@/components/layout/ListPageShell';
@@ -31,7 +30,6 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useTenantMembers } from '@/components/ui/user-combobox';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { OfficeBuilding } from '@inflect/ui/components/ui/icons/glyphs/office-building';
-import { useFollowedAddress } from '@/lib/hooks/use-followed-address';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantContext } from '@/lib/tenant-context-provider';
@@ -82,9 +80,10 @@ interface Props {
     mayAssign: boolean;
 }
 
-/** What an address says about the view and the open deal. */
-function locationOf(address: string): { view: DealView; deal: string | null } {
-    const params = new URLSearchParams(address);
+/** What the URL says about the view and the open deal. */
+function readLocation(): { view: DealView; deal: string | null } {
+    if (typeof window === 'undefined') return { view: 'board', deal: null };
+    const params = new URLSearchParams(window.location.search);
     const deal = params.get('deal');
     return { view: params.get('view') === 'list' ? 'list' : 'board', deal: deal && /^[A-Za-z0-9_-]{1,64}$/.test(deal) ? deal : null };
 }
@@ -95,8 +94,7 @@ function writeLocation(next: { view: DealView; deal: string | null }): void {
     else url.searchParams.delete('view');
     if (next.deal) url.searchParams.set('deal', next.deal);
     else url.searchParams.delete('deal');
-    // `null`, so that the router hears of it: a link to the deal that was closed here is then a change.
-    window.history.replaceState(null, '', url.toString());
+    window.history.replaceState(window.history.state, '', url.toString());
 }
 
 /** One filter definition for the provider and the toolbar, so the two cannot drift. */
@@ -194,25 +192,17 @@ function DealsInner({
     const deals = useMemo(() => effectiveDeals(list.rows, overrides), [list.rows, overrides]);
     const pendingIds = useMemo(() => new Set([...overrides].filter(([, o]) => o.pending).map(([id]) => id)), [overrides]);
 
-    // The view and the open deal, from the URL, kept there as they change. The
-    // router's address, not `window.location`: that is still the page a link
-    // here is being followed from (#6857).
-    const address = useSearchParams()?.toString() ?? '';
-    const [location, setLocation] = useState(() => locationOf(address));
-    const wrote = useFollowedAddress(JSON.stringify(locationOf(address)), () => setLocation(locationOf(address)));
+    // The view and the open deal, from the URL, kept there as they change.
+    const [location, setLocation] = useState(readLocation);
     useEffect(() => {
-        const sync = () => setLocation(locationOf(window.location.search));
+        const sync = () => setLocation(readLocation());
         window.addEventListener('popstate', sync);
         return () => window.removeEventListener('popstate', sync);
     }, []);
-    const go = useCallback(
-        (next: { view: DealView; deal: string | null }) => {
-            wrote(JSON.stringify(next));
-            writeLocation(next);
-            setLocation(next);
-        },
-        [wrote],
-    );
+    const go = useCallback((next: { view: DealView; deal: string | null }) => {
+        writeLocation(next);
+        setLocation(next);
+    }, []);
     const openDeal = useCallback((id: string) => go({ ...location, deal: id }), [go, location]);
 
     const [moveRequest, setMoveRequest] = useState<MoveRequest | null>(null);

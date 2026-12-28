@@ -26,7 +26,7 @@ The caps are in `src/lib/pm/files/attachments.ts`: 200 listed files an item or p
 
 - **The deployment's ceilings**: `PM_FILE_MAX_BYTES` (100 MB a file unless set) and `PM_FILE_WORKSPACE_MAX_BYTES` (10 GB a workspace unless set).
 - **The workspace's limits**, on Settings → Files (`/admin/pm/files`): each at or below the ceiling, never above; empty means the ceiling. A lower limit refuses new uploads only. The same page holds the switch that stops new files, and the usage.
-- **Bytes are reserved** when an upload starts, on the workspace's counter row and under its lock, so two uploads that together pass the total leave one refused (413 `FILE_LIMIT_REACHED`). A guest's own uploads and files together stop at a tenth of that total ([guests.md](guests.md)).
+- **Bytes are reserved** when an upload starts, on the workspace's counter row and under its lock, so two uploads that together pass the total leave one refused (413 `FILE_LIMIT_REACHED`).
 - **Rates**, a person: 60 uploads started an hour and 600 chunks a minute (`PM_UPLOAD_START_LIMIT`, `PM_UPLOAD_CHUNK_LIMIT`).
 
 ## An upload

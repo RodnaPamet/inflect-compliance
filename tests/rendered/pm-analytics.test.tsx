@@ -225,22 +225,12 @@ describe('the PM Analytics page', () => {
         const section = await region('Time waiting');
         expect(await within(section).findByText(/Unstarted and started items spent 25% of their time waiting on someone \(4\.5 of 18 working days\)/)).toBeInTheDocument();
         expect(within(section).getByText(/3 waits ended: a median of 1 working days, 85% within 2\.5\. 1 item waits on someone now\./)).toBeInTheDocument();
-        const table = within(section).getByRole('table', { name: 'Time waited on each person and firm in the window, in working days' });
+        const table = within(section).getByRole('table', { name: 'Time waited on each person in the window, in working days' });
         expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Ana', 'Deb (deactivated)', 'Former members']);
         expect(within(table).getByRole('cell', { name: '2: median 1 days, 85% within 2.5' })).toBeInTheDocument();
         const now = within(section).getByRole('table', { name: 'What waits now, the oldest first' });
         expect(within(now).getAllByRole('cell').map((c) => c.textContent)).toEqual(['WEB-9', 'Sign it off', '4.2 days', 'Reviewer']);
         expect(within(section).getByRole('img', { name: /Work waited on Ana for 3\.5 working days, 2 of them as a reviewer\./ })).toBeInTheDocument();
-    });
-
-    it('gives a firm that was waited on a row of its own, and names the firm somebody is from beside them (8.4h)', async () => {
-        const acme: WaitingPartyRow = { ...deb, party: { kind: 'firm', firmId: 'f-acme', name: 'Acme' }, waited: 6, waitingNow: 1, waitingNowItems: [{ workItemId: 'w8', key: 'WEB-8', title: 'The permit', asReviewer: false, age: 6 }] };
-        installFetch({ ...ROUTES, 'GET /analytics/waiting': { body: { ...waitingAll, people: [acme, { ...ana, party: { ...ana.party, firm: 'Acme' } }] } } });
-        show();
-        const section = await region('Time waiting');
-        const table = await within(section).findByRole('table', { name: 'Time waited on each person and firm in the window, in working days' });
-        expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Acme (firm)', 'Ana · Acme']);
-        expect(within(within(section).getByRole('table', { name: 'What waits now, the oldest first' })).getByText('The permit').closest('tr')).toHaveTextContent('Acme (firm)');
     });
 
     it("shows the reader's own row alone and no totals, and says so, when the server gives no one else's", async () => {
@@ -249,7 +239,7 @@ describe('the PM Analytics page', () => {
         const section = await region('Time waiting');
         expect(await within(section).findByText("You see your own row. Other people's figures and the totals are shown to the module's owners and admins.")).toBeInTheDocument();
         expect(within(section).queryByText(/of their time waiting/)).not.toBeInTheDocument();
-        const table = within(section).getByRole('table', { name: 'Time waited on each person and firm in the window, in working days' });
+        const table = within(section).getByRole('table', { name: 'Time waited on each person in the window, in working days' });
         expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Ana']);
     });
 

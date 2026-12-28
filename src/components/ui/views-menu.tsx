@@ -224,20 +224,11 @@ export function ViewsMenu({ groups, label, ariaLabel, id, className }: ViewsMenu
                 </Popover.Menu>
             }
         >
-            <Button
-                variant="secondary"
-                size="sm"
-                id={id}
-                className={className}
-                // Beside the label, not in it: a button cuts what does not fit
-                // its label, and that took the right half of the arrow away.
-                right={
-                    <span aria-hidden="true" className="-mr-0.5 opacity-60">
-                        ▾
-                    </span>
-                }
-            >
+            <Button variant="secondary" size="sm" id={id} className={className}>
                 {triggerLabel}
+                <span aria-hidden="true" className="ml-1 -mr-0.5 opacity-60">
+                    ▾
+                </span>
             </Button>
         </Popover>
     );

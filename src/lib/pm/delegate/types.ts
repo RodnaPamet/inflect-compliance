@@ -95,8 +95,6 @@ export interface DelegateOption {
     ownerUserId: string;
     /** Whether handing it an item starts it here (6.3c); one that runs elsewhere looks for its work itself. */
     runsHere: boolean;
-    /** What the plan includes for the month is used up (8.1c), so one that runs here cannot start before the next. */
-    monthUsedUp?: true;
 }
 
 /** An item's agent as a list shows it (6.3b): on every list row and on the item's own read. */
@@ -193,6 +191,4 @@ export interface WorkItemDelegateDto {
     proposals: DelegateProposalDto[];
     /** What the reader may do here; `decide`: approve and reject what the item's agent proposes, as far as each proposal allows. */
     affordances: { delegate: boolean; steer: boolean; decide: boolean };
-    /** What the reader writes to the live session's agent would start it, and it cannot start before the next month (8.1c). */
-    monthUsedUp?: true;
 }

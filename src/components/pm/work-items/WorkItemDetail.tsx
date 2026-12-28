@@ -20,9 +20,7 @@
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
  * refusal; a delete leaves every view at once and is sent when the undo window
  * closes. What the reader may change is the server's answer
- * (`WorkItemAffordances`), never a role read here. A guest is offered what their level
- * in the item's own project gives, and none of what no guest has: the agent, the reviews,
- * who watches, the repeating, why it is late, who is here (8.4g).
+ * (`WorkItemAffordances`), never a role read here.
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
@@ -30,7 +28,6 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { EntityDetailLayout, type EntityDetailLayoutProps } from '@/components/layout/EntityDetailLayout';
-import { useIsGuest } from '@/components/guest/guest-view';
 import { TimePanel } from '@/components/pm/time/TimePanel';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
@@ -40,7 +37,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
-import { waitingOnKeyOf } from '@/lib/pm/firms/firm';
 import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
@@ -54,7 +50,7 @@ import { ProjectName } from '../projects/access/PrivateMark';
 import { WhoCanSeeLink } from '../projects/access/WhoCanSeeLink';
 import { PriorityBadge, StateBadge } from './badges';
 import { useReviewWaitingOn } from './data/use-review';
-import { memberLabel, OffersInProject, useMembers, useWorkConfig } from './data/use-work-config';
+import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { useWorkItem, useWorkItemCollab } from './data/use-work-item-collab';
 import { toRow, useWorkItemMutations } from './data/use-work-item-mutations';
 import { useProjectCustomFields } from './data/use-custom-fields';
@@ -113,11 +109,10 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const push = useGuardedPush();
     const tenantHref = useTenantHref();
     const config = useWorkConfig();
-    const guest = useIsGuest();
+    const can = config.affordances;
     const mutations = useWorkItemMutations();
     const collab = useWorkItemCollab(workItemId);
     const { data: item, error, isLoading } = useWorkItem(workItemId);
-    const can = (item && config.projectById.get(item.projectId)?.offers) ?? config.affordances;
     const viewerId = useCurrentUserId();
     // While a review round is open the item waits on its open step's reviewers, read-only (A13d).
     const reviewWaitingOn = useReviewWaitingOn(item ? workItemId : null);
@@ -182,14 +177,14 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const mayEdit = can.edit && !archived;
     const isClosed = item?.stateCategory === 'DONE' || item?.stateCategory === 'CANCELLED';
     // Its own page only, and only an item that can be late: open, and with a date, a milestone or sub-items to be dated by.
-    const asksWhyLate = variant === 'page' && !guest && !!item && !isClosed && !archived && Boolean(item.startDate || item.dueDate || item.milestoneId || item.counts.subItems > 0);
+    const asksWhyLate = variant === 'page' && !!item && !isClosed && !archived && Boolean(item.startDate || item.dueDate || item.milestoneId || item.counts.subItems > 0);
     const project = item ? config.projectById.get(item.projectId) : undefined;
     const serverDescription = item?.description ? itemTextPlainText(item.description) : '';
     const fieldValues: FieldValues = item
         ? {
               description: serverDescription,
               assigneeId: item.assigneeId,
-              waitingOnUserId: waitingOnKeyOf(item),
+              waitingOnUserId: item.waitingOnUserId ?? null,
               priority: item.priority,
               labelIds: item.labelIds,
               startDate: item.startDate,
@@ -248,10 +243,10 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     <AssigneePicker id={`pm-assignee-${item.id}`} projectId={item.projectId} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
                 </PropertyRow>
             )}
-            {!guest && <DelegateProperty item={item} />}
+            <DelegateProperty item={item} />
             {/* A10a: whom the open item waits on; a closed one waits on nobody. */}
             {offers('waitingOn') && (
-                <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn || (guest && item.waitingOnFirm) ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
+                <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
                     {isClosed ? (
                         <span className="text-sm text-content-muted">{t('detail.waitingOnClosed')}</span>
                     ) : reviewWaitingOn ? (
@@ -264,14 +259,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </span>
                             <p className="text-xs text-content-muted">{t('review.waitingOnHint')}</p>
                         </div>
-                    ) : guest && item.waitingOnFirm ? (
-                        // 8.4h: a wait on a firm is the workspace's to set and to end.
-                        <div className="space-y-tight">
-                            <span className="text-sm">{item.waitingOnFirm.name}</span>
-                            <p className="text-xs text-content-muted">{t('detail.waitingOnFirmGuest')}</p>
-                        </div>
                     ) : (
-                        <WaitingOnPicker firms firm={item.waitingOnFirm} id={`pm-waiting-on-${item.id}`} projectId={item.projectId} value={waitingOnKeyOf(item)} disabled={!mayEdit} onChange={(key) => void mutations.setWaitingOn(row, key)} />
+                        <WaitingOnPicker id={`pm-waiting-on-${item.id}`} projectId={item.projectId} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
                     )}
                 </PropertyRow>
             )}
@@ -285,10 +274,10 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             </PropertyRow>
             {offers('labels') && (
                 <PropertyRow label={t('fields.labels')} htmlFor={`pm-labels-${item.id}`} required={requiredMark('labels')}>
-                    <LabelsPicker id={`pm-labels-${item.id}`} teamId={item.teamId} value={item.labelIds} disabled={!mayEdit || guest} onChange={changeLabels} />
+                    <LabelsPicker id={`pm-labels-${item.id}`} teamId={item.teamId} value={item.labelIds} disabled={!mayEdit} onChange={changeLabels} />
                 </PropertyRow>
             )}
-            {!guest && (config.openCyclesOfTeam(item.teamId).length > 0 || item.cycleId || requiredMark('cycle')) && offers('cycle') && (
+            {(config.openCyclesOfTeam(item.teamId).length > 0 || item.cycleId || requiredMark('cycle')) && offers('cycle') && (
                 <PropertyRow label={t('fields.cycle')} htmlFor={`pm-cycle-${item.id}`} required={requiredMark('cycle')}>
                     <CyclePicker id={`pm-cycle-${item.id}`} label={t('fields.cycle')} teamId={item.teamId} value={item.cycleId} disabled={!mayEdit} onChange={(cycleId) => void mutations.setCycle(row, cycleId)} />
                 </PropertyRow>
@@ -299,7 +288,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 </PropertyRow>
             )}
             {/* A16c: the item's own goal, once the workspace has one to name. */}
-            {!guest && ((config.goals?.length ?? 0) > 0 || item.goalId || requiredMark('goal')) && offers('goal') && (
+            {((config.goals?.length ?? 0) > 0 || item.goalId || requiredMark('goal')) && offers('goal') && (
                 <PropertyRow label={t('fields.goal')} htmlFor={`pm-goal-${item.id}`} required={requiredMark('goal')}>
                     <GoalPicker id={`pm-goal-${item.id}`} label={t('fields.goal')} value={item.goalId ?? null} disabled={!mayEdit || !can.nameGoals} onChange={(goalId) => void mutations.setGoal(row, goalId)} />
                 </PropertyRow>
@@ -319,11 +308,9 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     <DatePicker id={`pm-start-${item.id}`} value={parseYMD(item.startDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { startDate: toYMD(d) })} />
                 </PropertyRow>
             )}
-            {!guest && (
-                <PropertyRow label={t('fields.repeat')}>
-                    <RepeatControl itemId={item.id} hasDueDate={item.dueDate !== null} />
-                </PropertyRow>
-            )}
+            <PropertyRow label={t('fields.repeat')}>
+                <RepeatControl itemId={item.id} hasDueDate={item.dueDate !== null} />
+            </PropertyRow>
             {liveFields
                 .filter((f) => offers(`cf:${f.id}`))
                 .map((field) => (
@@ -401,13 +388,13 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         {asksWhyLate && <WhyLatePanel about={{ kind: 'ITEM', workItemId: item.id }} stamp={String(item.version)} />}
-                        <PinnedAnswer item={item} row={row} canEdit={mayEdit && !guest} />
-                        {!guest && <LazyDelegatePanel item={item} {...arriving('session')} onOpenComment={(id) => goTo('comment', id)} />}
+                        <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        <LazyDelegatePanel item={item} {...arriving('session')} onOpenComment={(id) => goTo('comment', id)} />
                         {can.files && <AttachmentsPanel workItemId={item.id} />}
-                        {!guest && <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />}
+                        <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
                         <WorkItemChecklistRecords workItemId={item.id} project={archived ? null : (config.projectById.get(item.projectId) ?? null)} />
                         {(can.time?.view || can.time?.track) && <TimePanel itemId={item.id} itemKey={item.key} tracks={can.time.track} estimateMinutes={estimateUnit === 'HOURS' ? (item.estimateMinutes ?? null) : null} />}
-                        {!guest && <WatchersPanel workItemId={item.id} projectId={item.projectId} canEdit={mayEdit} />}
+                        <WatchersPanel workItemId={item.id} projectId={item.projectId} canEdit={mayEdit} />
                     </div>
                 );
             case 'sub-items':
@@ -436,7 +423,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 return (
                     <div className="space-y-section">
                         <ActivityPanel workItemId={item.id} />
-                        {!guest && <ImportedChanges workItemId={item.id} />}
+                        <ImportedChanges workItemId={item.id} />
                     </div>
                 );
         }
@@ -458,7 +445,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 <PriorityBadge priority={item.priority} />
                 {item.type && <span>{item.type.name}</span>}
                 {project && <ProjectName isPrivate={project.isPrivate}>{project.name}</ProjectName>}
-                {project && !guest && <WhoCanSeeLink keyPrefix={project.keyPrefix} />}
+                {project && <WhoCanSeeLink keyPrefix={project.keyPrefix} />}
                 {archived && <span>{t('detail.archivedProject')}</span>}
                 {item.parent && (
                     <span>
@@ -468,7 +455,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         </button>
                     </span>
                 )}
-                {!guest && <LazyItemHereNow key={item.id} workItemId={item.id} doing={doing} />}
+                <LazyItemHereNow key={item.id} workItemId={item.id} doing={doing} />
             </div>
         </div>
     );
@@ -477,44 +464,40 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
 
     if (variant === 'sheet') {
         return (
-            <OffersInProject projectId={item!.projectId}>
-                <div className="space-y-section" data-testid="pm-work-item-sheet-body">
-                    <div className="space-y-tight">
-                        {meta}
-                        <Heading level={2}>{item!.title}</Heading>
-                        <div className="flex flex-wrap gap-tight">
-                            <TextLink external href={tenantHref(workItemPagePath(item!.key))} tone="underline" className="text-sm">
-                                {t('detail.openFullPage')}
-                            </TextLink>
-                            {actions}
-                        </div>
+            <div className="space-y-section" data-testid="pm-work-item-sheet-body">
+                <div className="space-y-tight">
+                    {meta}
+                    <Heading level={2}>{item!.title}</Heading>
+                    <div className="flex flex-wrap gap-tight">
+                        <TextLink external href={tenantHref(workItemPagePath(item!.key))} tone="underline" className="text-sm">
+                            {t('detail.openFullPage')}
+                        </TextLink>
+                        {actions}
                     </div>
-                    <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => openTab(v as DetailTab)} />
-                    {sectionFor(tab)}
-                    {markAnswer.dialog}
                 </div>
-            </OffersInProject>
+                <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => openTab(v as DetailTab)} />
+                {sectionFor(tab)}
+                {markAnswer.dialog}
+            </div>
         );
     }
 
     return (
-        <OffersInProject projectId={item?.projectId}>
-            <EntityDetailLayout<DetailTab>
-                back={back}
-                title={item?.title ?? ''}
-                meta={meta}
-                actions={actions || undefined}
-                loading={isLoading && !item}
-                error={notFound ? null : error ? t('detail.loadFailed') : null}
-                empty={notFound ? { message: t('detail.notFound') } : null}
-                tabs={tabs}
-                activeTab={tab}
-                onTabChange={openTab}
-                rail={properties || undefined}
-            >
-                {sectionFor(tab)}
-                {markAnswer.dialog}
-            </EntityDetailLayout>
-        </OffersInProject>
+        <EntityDetailLayout<DetailTab>
+            back={back}
+            title={item?.title ?? ''}
+            meta={meta}
+            actions={actions || undefined}
+            loading={isLoading && !item}
+            error={notFound ? null : error ? t('detail.loadFailed') : null}
+            empty={notFound ? { message: t('detail.notFound') } : null}
+            tabs={tabs}
+            activeTab={tab}
+            onTabChange={openTab}
+            rail={properties || undefined}
+        >
+            {sectionFor(tab)}
+            {markAnswer.dialog}
+        </EntityDetailLayout>
     );
 }

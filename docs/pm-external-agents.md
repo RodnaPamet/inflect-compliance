@@ -40,13 +40,11 @@ An administrator does this once.
    `pm_search`, `pm_list_work_items`, `pm_get_work_item`,
    `pm_list_work_item_comments`, `pm_get_setup`, and the proposing tools
    `pm_propose_comment`, `pm_propose_work_item_change`, `pm_propose_work_item`
-   and `pm_propose_assignment`. Three more can be granted once a model has passed
+   and `pm_propose_assignment`. Two more can be granted once a model has passed
    the evaluation of the skill behind them, and are on no list before that:
    `pm_propose_plan` proposes a whole plan of one project
-   ([below](#proposing-a-plan-of-a-project)), `pm_propose_answer` an answer to
-   a question with its sources ([below](#answering-a-question)), and
-   `pm_propose_schedule_change` new dates for the work items of one project
-   ([below](#proposing-new-dates)).
+   ([below](#proposing-a-plan-of-a-project)), and `pm_propose_answer` an answer to
+   a question with its sources ([below](#answering-a-question)).
 2. **Create an API key** under **Admin → API Keys**, bound to that agent. A key's
    agent is chosen when it is created and never changes. Give it the scopes
    `mcp:read` and `pm_work_items:read`; `mcp:propose` if it proposes changes;
@@ -204,49 +202,6 @@ each need the rights to create and edit work items and to edit projects.
 
 An agent at `/api/mcp` is taught none of the product's skills, so what it should
 keep to belongs in its own instructions.
-
-## Proposing new dates
-
-`pm_propose_schedule_change` takes one item: what has to hold for work items of one
-project. Inflect computes every new date from that, from what waits for what and
-from the teams' working calendars. A person sees the old and the new date of each
-work item, and approves or rejects all of it.
-
-```json
-{
-  "items": [
-    {
-      "constraints": [
-        { "workItem": "WEB-42", "notBefore": "2027-03-08" },
-        { "workItem": "WEB-60", "finishBy": "2027-03-26" },
-        { "workItem": "WEB-61", "fixed": true }
-      ]
-    }
-  ]
-}
-```
-
-The call needs the scopes `mcp:propose` and `pm_work_items:read`. The person who
-created the key, and the one who approves, each need the right to edit work items.
-
-- **Read first.** `pm_get_work_item` gives an item's two dates, its status and, in
-  `relations`, what it waits for: `BLOCKS` with the direction `incoming`.
-  `pm_get_setup` gives today's date.
-- **Each item gets `fixed: true`** (it keeps its dates), **`notBefore`, `finishBy`,
-  or both of these two.** Name 1 to 100 items, each once, all of one project.
-- **Name what was asked for and no more.** What waits for an item that moves is
-  moved with it, and what an item to be done by a day waits for is moved earlier.
-- **Send no new date of an item and name no person.** A call with `startDate`,
-  `dueDate` or an assignee is refused, and nobody is ever reassigned.
-- **What has started, is closed or belongs to another project does not move.** One
-  change moves at most 100 items.
-- **A refusal names each item at fault, the constraint and why.** Correct all of
-  them and send the whole change again. `WEB-42 cannot be done by 2027-03-05:
-  2027-03-10 is the earliest` is an answer for the person who asked, not a day to
-  choose yourself.
-- **A proposal grows old.** Once somebody edits a work item that it moves or rests
-  on, be it only the title, it can no longer be approved. Read the items again,
-  propose the change anew, and say that the earlier proposal is to be rejected.
 
 ## Rules worth keeping in the agent's instructions
 

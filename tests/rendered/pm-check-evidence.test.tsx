@@ -30,8 +30,8 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn() };
-jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => mockToast }));
-jest.mock('sonner', () => jest.requireActual('../helpers/undo-toasts').sonnerDouble);
+const mockUndo = jest.fn();
+jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => mockToast, useToastWithUndo: () => mockUndo }));
 const mockReads: Record<string, unknown> = {};
 const mockAsked: string[] = [];
 jest.mock('@/lib/api-client', () => ({
@@ -80,7 +80,6 @@ jest.mock('@uppy/core', () => ({
 import { CheckCard, type CheckCardProps } from '@/components/pm/checklists/record/CheckCard';
 import type { ChecklistRecordCheckData, EvidenceCounts, ResultGap } from '@/lib/pm/checklists/record-types';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
-import { closeUndoWindows } from '../helpers/undo-toasts';
 
 const RECORD = '/api/t/acme/pm/checklist-records/rec-1';
 const EVIDENCE = `${RECORD}/results/chk-1/attachments`;
@@ -161,7 +160,8 @@ describe("a check's evidence", () => {
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', `${RECORD}/files/bad/recheck`, {}));
         fireEvent.click(within(plan!).getByRole('button', { name: 'Remove plan.pdf' }));
         await waitFor(() => expect(screen.queryByText('plan.pdf')).toBeNull());
-        await closeUndoWindows();
+        const undo = mockUndo.mock.calls[0]![0] as { action: () => Promise<unknown> };
+        await act(async () => void (await undo.action()));
         expect(mockSend).toHaveBeenLastCalledWith('DELETE', `${EVIDENCE}/plan`);
     });
 

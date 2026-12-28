@@ -14,8 +14,7 @@
  *
  * Every row comes from the server's cursor pages through `useWorkItemList`,
  * and every mutation is optimistic with rollback (`useWorkItemMutations`).
- * What the page offers comes from the server (`WorkItemAffordances`). Writing on many
- * items at once is no guest's (8.4g): they change an item where it opens.
+ * What the page offers comes from the server (`WorkItemAffordances`).
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -24,7 +23,6 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
-import { useIsGuest } from '@/components/guest/guest-view';
 import { ForecastAction } from '@/components/pm/analytics/forecast';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -215,8 +213,6 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const tBody = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const can = config.affordances;
-    const guest = useIsGuest();
-    const editsHere = can.edit && !guest;
     const [creating, setCreating] = useState<{ stateId?: string } | null>(null);
     const [sheetId, setSheetId] = useState<string | null>(null);
     const [showDeleted, setShowDeleted] = useState(false);
@@ -455,7 +451,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                         onModeChange={setTimelineMode}
                         onOpen={setSheetId}
                         highlightRange={cycleRange}
-                        canEdit={editsHere}
+                        canEdit={can.edit}
                     />
                 }
             >
@@ -469,7 +465,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 header={header}
                 kpis={summary}
                 filters={filterBar}
-                body={<CalendarView filters={filters} settings={calendarSettings} onSettingsChange={setCalendarSettings} onOpen={setSheetId} canEdit={editsHere} />}
+                body={<CalendarView filters={filters} settings={calendarSettings} onSettingsChange={setCalendarSettings} onOpen={setSheetId} canEdit={can.edit} />}
             >
                 {overlays}
             </EntityListPage>
@@ -488,8 +484,8 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                         laneBy={laneBy}
                         onOpen={(row) => setSheetId(row.id)}
                         onCreate={can.create ? (stateId) => setCreating({ stateId }) : undefined}
-                        canEdit={editsHere}
-                        canAssign={can.assign && !guest}
+                        canEdit={can.edit}
+                        canAssign={can.assign}
                     />
                 }
             >
@@ -512,7 +508,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 getRowId: (r) => r.id,
                 onRowClick: (row) => setSheetId(row.original.id),
                 onReachEnd: list.hasMore ? list.loadMore : undefined,
-                selectionEnabled: !guest && (can.edit || can.assign || can.delete),
+                selectionEnabled: can.edit || can.assign || can.delete,
                 selectionControls: (table) => <BulkBar table={table} teamId={scope.teamId} />,
                 emptyState: search ? tBody('list.noMatches') : tBody('list.empty'),
                 resourceName: (plural) => (plural ? tBody('list.resourcePlural') : tBody('list.resource')),

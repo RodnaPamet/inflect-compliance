@@ -282,17 +282,6 @@ describe('askAssistant — the Art 12 decision row (#3828)', () => {
         expect(input.outputSummary).toMatch(/open finding/);
     });
 
-    it('counts and records an answer the egress guard withheld, without a word of it (issue 6849)', async () => {
-        (guardEgress as jest.Mock).mockResolvedValue({ blocked: true });
-        await expect(askAssistant(ctx, { question: 'how many open findings?' })).rejects.toThrow('ai_guard_blocked');
-        // The model was asked, so the limit sees the turn as it sees any other.
-        expect(recordGeneration).toHaveBeenCalledTimes(1);
-        expect(logAiDecisionMock).toHaveBeenCalledTimes(1);
-        const [, , input] = logAiDecisionMock.mock.calls[0] as unknown as [unknown, unknown, { outputSummary: string }];
-        expect(input.outputSummary).toContain('withheld');
-        expect(input.outputSummary).not.toMatch(/open finding/);
-    });
-
     it('still answers when the row cannot be written', async () => {
         // Best-effort by design: the row records a decision already made, so a
         // logging failure must not deny the user their answer. Asserted so the

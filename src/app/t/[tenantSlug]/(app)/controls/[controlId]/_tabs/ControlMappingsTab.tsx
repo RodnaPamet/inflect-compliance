@@ -18,7 +18,6 @@ import { useTranslations } from 'next-intl';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { Button } from '@/components/ui/button';
@@ -188,12 +187,6 @@ export function ControlMappingsTab({
 
     const mapRequirement = async () => {
         if (!selectedReq) return;
-        // Unmapped a moment ago: the server still has it, with what was said of whether it applies.
-        if (takeBackRemoval(`/controls/${controlId}/requirements/${selectedReq}`)) {
-            setSelectedReq('');
-            setShowMapForm(false);
-            return;
-        }
         setSavingMap(true);
         try {
             const res = await fetch(apiUrl(`/controls/${controlId}/requirements`), {
@@ -217,18 +210,24 @@ export function ControlMappingsTab({
         }
     };
 
-    // Epic 67 — delayed-commit unmap of this tab's own list. The row is
-    // left out of it at once; the DELETE fires after the 5 s undo window.
+    // Epic 67 — delayed-commit unmap against this tab's own SWR
+    // cache. Optimistically drop the row; the DELETE fires after the
+    // 5 s undo window.
     const unmapRequirement = (reqId: string) => {
+        const previous = mappingsSWR.data;
+        if (previous) {
+            void mappingsSWR.mutate(
+                previous.filter(
+                    (m) =>
+                        m.fromRequirement?.id !== reqId &&
+                        m.fromRequirementId !== reqId,
+                ),
+                { revalidate: false },
+            );
+        }
         triggerUndoToast({
             message: t('mappingsTab.unmapped'),
-            subject: `/controls/${controlId}/requirements/${reqId}`,
             undoMessage: t('mappingsTab.undo'),
-            removedFrom: [{
-                key: apiUrl(CACHE_KEYS.controls.mappings(controlId)),
-                without: (a: MappingRow[]) =>
-                    a.filter((m) => m.fromRequirement?.id !== reqId && m.fromRequirementId !== reqId),
-            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(`/controls/${controlId}/requirements`),
@@ -239,7 +238,18 @@ export function ControlMappingsTab({
                     },
                 );
                 if (!res.ok) throw new Error(t('mappingsTab.unmapFailed'));
+                await mappingsSWR.mutate();
                 onMutated();
+            },
+            undoAction: () => {
+                if (previous) {
+                    void mappingsSWR.mutate(previous, { revalidate: false });
+                }
+            },
+            onError: () => {
+                if (previous) {
+                    void mappingsSWR.mutate(previous, { revalidate: false });
+                }
             },
         });
     };

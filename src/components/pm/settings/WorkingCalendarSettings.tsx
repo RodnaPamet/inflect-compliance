@@ -33,7 +33,6 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Input } from '@/components/ui/input';
 import { createColumns, DataTable } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
@@ -61,7 +60,6 @@ import {
     useWorkingCalendars,
 } from './settings-data';
 import { useUndoDelete } from './use-undo-delete';
-import { WhoMayChange } from './WhoMayChange';
 
 /** The IANA zones the browser knows, with the calendar's own first if the list lacks it. */
 function timeZoneOptions(current: string): ComboboxOption[] {
@@ -198,7 +196,6 @@ function HolidaysPanel({ calendar, idPrefix, cachePath, basePath, canManage, ext
                                                   path: cachePath,
                                                   without: (current) => withoutHoliday(current, h.id),
                                                   deletePath: `${basePath}/holidays/${encodeURIComponent(h.id)}`,
-                                                  subject: `${basePath}/holidays/${h.day}`,
                                                   message: tHolidays('holidayRemoved', { name: h.name, day: formatDate(h.day) }),
                                               })
                                           }
@@ -216,8 +213,6 @@ function HolidaysPanel({ calendar, idPrefix, cachePath, basePath, canManage, ext
     const lastYear = years[years.length - 1];
 
     const add = async (holidays: Array<{ day: string; name: string }>, okMessage?: (r: HolidaysAdded) => string) => {
-        // One holiday a day: the server passes over a day whose holiday still waits to be removed.
-        for (const h of holidays) takeBackRemoval(`${basePath}/holidays/${h.day}`);
         setBusy(true);
         try {
             const result = await send<HolidaysAdded>('POST', `${basePath}/holidays`, { holidays });
@@ -356,7 +351,7 @@ export function WorkingCalendarsSettings({ affordances, back }: { affordances: P
 
     return (
         <DashboardLayout header={{ title: tPage('title'), description: tPage('description'), back }} data-testid="pm-working-calendars-page">
-            {!canManage && <WhoMayChange>{tPage('readOnly')}</WhoMayChange>}
+            {!canManage && <p className="text-sm text-content-muted">{tPage('readOnly')}</p>}
             {error && <p role="alert">{refusalText(error, tPage('loadFailed'))}</p>}
             {data && (
                 <>
@@ -430,8 +425,6 @@ export function TeamWorkingCalendarSettings({ teamId, affordances, back }: { tea
     };
 
     const giveOwn = async () => {
-        // Given up a moment ago: the server still has it, with its holidays.
-        if (takeBackRemoval(path)) return;
         const ws = overview?.workspace;
         setBusy(true);
         const failure = await save({

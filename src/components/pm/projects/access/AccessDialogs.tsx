@@ -11,7 +11,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useId, useMemo, useState } from 'react';
 
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
-import { memberChoice, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
@@ -27,7 +27,7 @@ export function PeopleChooser({ id, label, hint, value, exclude, onChange }: { i
     const tChooser = useTranslations('modules.pm.projectAccess');
     const { members, isLoading } = useMembers();
     const options = useMemo<ComboboxOption[]>(
-        () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberChoice(m) ?? tChooser('someone') })),
+        () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? tChooser('someone') })),
         [members, exclude, tChooser],
     );
     return (

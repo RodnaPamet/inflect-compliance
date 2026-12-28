@@ -23,7 +23,6 @@ import useSWRInfinite, { unstable_serialize } from 'swr/infinite';
 
 import { useLiveResync } from '@/components/pm/live/live-updates';
 import { apiGet, type ApiClientError } from '@/lib/api-client';
-import { useWithoutHeldFromPages } from '@/lib/hooks/pending-removals';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
 
@@ -68,16 +67,13 @@ export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkIt
         [apiUrl, enabled, path, query],
     );
 
-    const { data: read, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<WorkItemPage, ApiClientError | Error>(getKey, (url: string) => apiGet<WorkItemPage>(url), {
+    const { data, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<WorkItemPage, ApiClientError | Error>(getKey, (url: string) => apiGet<WorkItemPage>(url), {
         revalidateFirstPage: false,
         revalidateOnFocus: true,
         dedupingInterval: 5_000,
         errorRetryCount: 2,
         errorRetryInterval: 2_000,
     });
-
-    // Without the items behind an open undo toast (#6731).
-    const data = useWithoutHeldFromPages(getKey(0, null), read);
 
     const mutateRef = useRef(mutate);
     useEffect(() => {
@@ -122,8 +118,8 @@ export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkIt
 
     // The first answer is in: apply what was held for it.
     useEffect(() => {
-        if (read !== undefined && held.current.length > 0) apply();
-    }, [read, apply]);
+        if (data !== undefined && held.current.length > 0) apply();
+    }, [data, apply]);
 
     const items = useMemo(() => {
         const seen = new Set<string>();

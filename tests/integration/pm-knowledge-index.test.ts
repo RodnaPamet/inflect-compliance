@@ -297,21 +297,6 @@ describeFn('the PM module’s texts in the knowledge store', () => {
             expect(embedder.calls).toEqual([[expect.stringContaining('another')]]);
         });
 
-        it('says nothing in the audit log, where the item itself is told by its own entries', async () => {
-            const i = await newItem('Not a word of its passages', paragraphs(3, 'quiet'));
-            await index([item(i)]);
-            const { version } = await prisma.workItem.findUniqueOrThrow({ where: { id: i } });
-            await updateWorkItem(olive(), i, { description: paragraphs(2, 'changed') }, version);
-            await index([item(i)]);
-            expect(await stored(i)).toHaveLength(2);
-            await deleteWorkItem(olive(), i);
-            await index([item(i)]);
-            expect(await stored(i)).toEqual([]);
-            const rows = await prisma.auditLog.findMany({ where: { tenantId: A }, select: { entity: true, entityId: true, action: true } });
-            expect(rows.filter((r) => r.entity.startsWith('Knowledge'))).toEqual([]);
-            expect(rows.filter((r) => r.entityId === i).map((r) => r.action)).toEqual(expect.arrayContaining(['WORK_ITEM_CREATED', 'WORK_ITEM_UPDATED', 'WORK_ITEM_DELETED']));
-        });
-
         it('a deleted item, comment or page loses its passages', async () => {
             const i = await newItem('An item that is deleted');
             const j = await newItem('An item that stays');

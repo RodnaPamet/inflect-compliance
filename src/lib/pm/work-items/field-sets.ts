@@ -64,7 +64,6 @@ export interface ResolvedFieldSet {
 export interface FieldValues {
     description?: string | null;
     assigneeId?: string | null;
-    /** Whom it waits on: a person's id, or a firm's key (8.4h, `waitingOnKeyOf`). Either fills the field. */
     waitingOnUserId?: string | null;
     priority?: string | null;
     labelIds?: readonly string[] | null;

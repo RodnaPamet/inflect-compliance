@@ -23,7 +23,7 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
     );
 }
 
-export function LineList({ lines }: { lines: Lines }) {
+function LineList({ lines }: { lines: Lines }) {
     return (
         <ul className="list-disc space-y-tight ps-5 text-sm">
             {lines.map((l) => (
@@ -36,7 +36,7 @@ export function LineList({ lines }: { lines: Lines }) {
 }
 
 /** One line for each way of being named that somebody holds: "Work items they watch: 4". */
-export function useHeldLines() {
+function useHeldLines() {
     const tHeld = useTranslations('modules.pm.projectAccess');
     return (held: Held, ways: readonly HeldAs[]): Lines => ways.flatMap((as) => ((held[as] ?? 0) > 0 ? [{ key: as, text: tHeld(`held.${as}`, { count: held[as]! }) }] : []));
 }
@@ -140,13 +140,10 @@ export function MoveSightNotice({ sight }: { sight: MoveChangesSight }) {
             <p className="font-medium">{t('move.heading')}</p>
             {sight.losing.count > 0 && (
                 <p className="wrap-anywhere">
-                    {t('move.losing', { count: sight.losing.count })}
-                    {sight.losing.names.length > 0 && <>: {namesOf(sight.losing.names, sight.losing.count)}</>}
+                    {t('move.losing', { count: sight.losing.count })}: {namesOf(sight.losing.names, sight.losing.count)}
                 </p>
             )}
             {sight.gaining > 0 && <p>{t('move.gaining', { count: sight.gaining })}</p>}
-            {(sight.guests?.gaining ?? 0) > 0 && <p className="font-medium">{t('move.guestsGaining', { count: sight.guests!.gaining })}</p>}
-            {(sight.guests?.losing ?? 0) > 0 && <p>{t('move.guestsLosing', { count: sight.guests!.losing })}</p>}
             {taken.length > 0 && (
                 <>
                     <p>{t('move.takenOff')}</p>

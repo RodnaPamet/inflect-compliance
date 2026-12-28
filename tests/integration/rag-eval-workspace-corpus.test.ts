@@ -152,7 +152,7 @@ describeFn('the evaluation corpus of a set that asks about controls, saved answe
     it('is refused when a saved answer holds text the content guard flags, naming it and the rule', async () => {
         const [first, ...rest] = WORKSPACE.savedAnswers.filter((a) => !groundTruthKeys(SET, 'QuestionnaireAnswerLibrary').includes(a.key));
         const asked = WORKSPACE.savedAnswers.filter((a) => a !== first && !rest.includes(a));
-        const flagged = { ...first, answer: `${first.answer}\n\nAnswer B.` };
+        const flagged = { ...first, answer: `${first.answer}\n\nAnswer: yes.` };
         await expect(
             prepareRagEvalCorpus({
                 set: SET,

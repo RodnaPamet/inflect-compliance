@@ -24,8 +24,7 @@
  * A Client always owes a code (Infleqt Audit 2d, owner decisions 2026-12-11):
  * a CLIENT membership reads its workspace's policy as REQUIRED whatever the
  * workspace says, through `effectiveMfaPolicy`, whatever the sign-in method,
- * SSO included. Every reader of the policy asks it. The same holds for a guest of a
- * project (Islestone module 8.4g), who is of another company too.
+ * SSO included. Every reader of the policy asks it.
  */
 import type { NextRequest } from 'next/server';
 import type { MfaPolicy } from '@prisma/client';
@@ -36,28 +35,24 @@ import { isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
 import { membershipsEnforcementAdmits, type SignInMethod } from '@/lib/auth/sso-enforcement';
 import { workspacesWithSecondFactor } from './second-factors';
 
-/**
- * The roles whose membership always owes a code, whatever its workspace's policy: the
- * people of other companies. That a project's guest is one of them is the recommended
- * answer to a question the owner has not answered yet, and this is the one place of it.
- */
-const ALWAYS_ASKED_ROLES: ReadonlySet<string> = new Set(['CLIENT', 'PROJECT_GUEST']);
+/** The role whose membership always owes a code, whatever its workspace's policy. */
+const ALWAYS_ASKED_ROLE = 'CLIENT';
 
 /**
  * The policy a membership is held to: its workspace's, except that a Client's
- * and a guest's are always REQUIRED. A workspace's own setting can never lower it.
+ * is always REQUIRED (2d). A workspace's own setting can never lower it.
  */
 export function effectiveMfaPolicy(policy: MfaPolicy, membershipRole: string | null | undefined): MfaPolicy {
-    return membershipRole && ALWAYS_ASKED_ROLES.has(membershipRole) ? 'REQUIRED' : policy;
+    return membershipRole === ALWAYS_ASKED_ROLE ? 'REQUIRED' : policy;
 }
 
 /**
- * The workspaces in a membership claim that always owe a code: a Client's and a
- * guest's. Read off the claim itself, so sign-in holds them at the challenge
+ * The workspaces in a membership claim that always owe a code: the Client
+ * ones. Read off the claim itself, so sign-in holds a Client at the challenge
  * even when the policy read fails.
  */
 export function alwaysAskedTenantIds(memberships: ReadonlyArray<{ tenantId: string; role: string }> | undefined): string[] {
-    return (memberships ?? []).filter((m) => ALWAYS_ASKED_ROLES.has(m.role)).map((m) => m.tenantId);
+    return (memberships ?? []).filter((m) => m.role === ALWAYS_ASKED_ROLE).map((m) => m.tenantId);
 }
 
 /** Whether a workspace's policy asks this person for a code at sign-in. */
@@ -81,7 +76,7 @@ export async function workspacesAskingForCode(
             take: ids.length,
         }),
         workspacesWithSecondFactor(userId, ids),
-        // The membership's role: a Client's and a guest's always owe a code.
+        // The membership's role: a Client's always owes a code (2d).
         prisma.tenantMembership.findMany({
             where: { userId, tenantId: { in: ids } },
             select: { tenantId: true, role: true },

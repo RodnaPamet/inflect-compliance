@@ -171,23 +171,28 @@ export function RuleDetailSheet({ rule, open, onOpenChange, onEdit, canManage = 
     /**
      * Archive the rule after a 5-second undo window (Epic 67).
      *
-     * The sheet closes immediately and the row reads ARCHIVED at once; Undo
-     * shows it as it was. Because `useToastWithUndo` DEFERS the
+     * The sheet closes immediately and the row is optimistically restamped
+     * ARCHIVED, so the outcome is visible at once; `undoAction` puts the list
+     * back if the user takes it back. Because `useToastWithUndo` DEFERS the
      * commit rather than compensating for it, an undo means the DELETE never
      * happens at all — no un-archive endpoint is required.
      */
     const archiveRule = useCallback(() => {
         if (!rule) return;
+        const listKey = apiUrl(CACHE_KEYS.automation.rules.list());
         const ruleId = rule.id;
         onOpenChange(false);
+        void globalMutate(
+            listKey,
+            (current?: AutomationRuleRow[]) =>
+                (current ?? []).map((r) =>
+                    r.id === ruleId ? { ...r, status: 'ARCHIVED' as const } : r,
+                ),
+            { revalidate: false },
+        );
         triggerUndoToast({
             message: t('rules.archived'),
             undoMessage: t('rules.undo'),
-            removedFrom: [{
-                key: apiUrl(CACHE_KEYS.automation.rules.list()),
-                without: (rows: AutomationRuleRow[]) =>
-                    rows.map((r) => (r.id === ruleId ? { ...r, status: 'ARCHIVED' as const } : r)),
-            }],
             action: async () => {
                 const res = await fetch(apiUrl(CACHE_KEYS.automation.rules.detail(ruleId)), {
                     method: 'DELETE',
@@ -197,12 +202,19 @@ export function RuleDetailSheet({ rule, open, onOpenChange, onEdit, canManage = 
                     throw new Error(apiErrorMessage(refusal, t('rules.archiveFailed')));
                 }
             },
+            undoAction: () => {
+                void globalMutate(listKey);
+            },
+            onCommit: () => {
+                void globalMutate(listKey);
+            },
             onError: (err) => {
                 // The server's reason when it gave one (#4987).
                 toast.error(extractMutationError(err, t('rules.archiveFailed')));
+                void globalMutate(listKey);
             },
         });
-    }, [rule, apiUrl, triggerUndoToast, t, toast, onOpenChange]);
+    }, [rule, apiUrl, globalMutate, triggerUndoToast, t, toast, onOpenChange]);
     const isEnabled = live?.status === 'ENABLED';
 
     const triggerSummary = useMemo(

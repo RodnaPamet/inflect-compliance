@@ -24,8 +24,6 @@ import { Heading } from '@/components/ui/typography';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
-import { useWithoutHeld } from '@/lib/hooks/pending-removals';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { apiErrorMessage } from '@/lib/api-error';
 import { unwrapCappedList, type CappedList } from '@/lib/list-backfill-cap';
@@ -114,8 +112,7 @@ export default function PolicyTraceabilityPanel({
      */
     canWrite?: boolean;
 }) {
-    const [read, setRead] = useState<PolicyTraceData | null>(null);
-    const data = useWithoutHeld(endpoint, read);
+    const [data, setData] = useState<PolicyTraceData | null>(null);
     const [loading, setLoading] = useState(true);
     const [availableControls, setAvailableControls] = useState<ControlOption[]>([]);
     const [linking, setLinking] = useState(false);
@@ -154,9 +151,9 @@ export default function PolicyTraceabilityPanel({
     const load = useCallback(async () => {
         try {
             const res = await fetch(endpoint);
-            setRead(res.ok ? await res.json() : null);
+            setData(res.ok ? await res.json() : null);
         } catch {
-            setRead(null);
+            setData(null);
         } finally {
             setLoading(false);
         }
@@ -189,8 +186,6 @@ export default function PolicyTraceabilityPanel({
 
     const handleLink = async (controlId: string) => {
         if (!controlLinksUrl || linking) return;
-        // Linked again while the undo toast is open: the link never left, and the removal is not sent.
-        if (takeBackRemoval(`${controlLinksUrl}#${controlId}`)) return;
         setLinking(true);
         try {
             const res = await fetch(controlLinksUrl, {
@@ -211,15 +206,14 @@ export default function PolicyTraceabilityPanel({
         }
     };
 
-    // Unlink — Epic 67 delayed-commit undo-toast. The DELETE is deferred 5s; the
-    // row is left out of what is shown meanwhile, and Undo or a refusal shows it again.
+    // Unlink — Epic 67 delayed-commit undo-toast. Optimistic removal; the DELETE
+    // is deferred 5s, and Undo (or a failure) restores the snapshot.
     const handleUnlink = (controlId: string) => {
         if (!controlLinksUrl) return;
-        const without = (d: PolicyTraceData | null) => d && { ...d, controls: d.controls.filter((c) => c.control.id !== controlId) };
+        const previous = data;
+        if (previous) setData({ ...previous, controls: previous.controls.filter((c) => c.control.id !== controlId) });
         triggerUndoToast({
             message: t('policyTrace.controlUnlinked'),
-            subject: `${controlLinksUrl}#${controlId}`,
-            removedFrom: [{ key: endpoint, without }],
             undoMessage: t('policyTrace.undo'),
             action: async () => {
                 const res = await fetch(controlLinksUrl, {
@@ -228,10 +222,10 @@ export default function PolicyTraceabilityPanel({
                     body: JSON.stringify({ controlIds: [controlId] }),
                 });
                 if (!res.ok) throw new Error('Unlink failed');
-                setRead(without);
                 await load();
             },
-            onError: () => toast.error(t('policyTrace.unlinkFailed')),
+            undoAction: () => { if (previous) setData(previous); },
+            onError: () => { if (previous) setData(previous); },
         });
     };
 

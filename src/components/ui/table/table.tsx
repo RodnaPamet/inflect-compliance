@@ -1469,14 +1469,9 @@ export function Table<T extends TableRowData>({
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     {headerGroup.headers.map((header) => {
-                      // A grouped header (the evidence list's "Actions" over
-                      // four columns) draws a row above the names, and every
-                      // column outside the group has a cell there that only
-                      // fills the place. It has no name, so it offers no
-                      // sorting either: the named cell below it does.
-                      const isSortableColumn =
-                        !header.isPlaceholder &&
-                        sortableColumns.includes(header.column.id);
+                      const isSortableColumn = sortableColumns.includes(
+                        header.column.id,
+                      );
                       const ButtonOrDiv = isSortableColumn ? "button" : "div";
                       const isColumnAfterSelect = columnsAfterSelect.has(
                         header.column.id,

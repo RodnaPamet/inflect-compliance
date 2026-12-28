@@ -82,12 +82,6 @@ export const PM_GUEST_API: Readonly<Record<string, Readonly<Partial<Record<Metho
     // The frame: whether the module is there, and what changes in what the guest sees.
     access: { GET: READ },
     'change-notices': { GET: READ },
-    // What they are told, each reading and marking their own (8.4g): a row whose record is out of their sight is not shown.
-    inbox: { GET: READ },
-    'inbox/unread-count': { GET: READ },
-    'inbox/mark-all-read': { POST: READ },
-    'inbox/[notificationId]': { PATCH: READ },
-    'notification-preferences': { GET: READ, PUT: READ },
     // The people of their projects, by name (`listPmMembers`).
     members: { GET: READ },
 
@@ -151,8 +145,8 @@ export const PM_GUEST_API: Readonly<Record<string, Readonly<Partial<Record<Metho
 
 /**
  * The module's pages a guest may open, by the folder below `/t/[tenantSlug]/pm/`.
- * A page reads and never writes, so each asks READ. What it offers to do is not this
- * request's to say, but the guest's level in each project (`guestOffers`, 8.4g).
+ * A page reads and never writes, so each asks READ and offers no act: what a guest
+ * is offered to do comes with 8.4g.
  */
 export const PM_GUEST_PAGES: Readonly<Record<string, PmGuestAccess>> = {
     projects: READ,
@@ -165,22 +159,9 @@ export const PM_GUEST_PAGES: Readonly<Record<string, PmGuestAccess>> = {
     'projects/[projectKey]/status/reports/[reportId]': REPORT,
     'work-items': READ,
     'work-items/[workItemKey]': READ,
-    inbox: READ,
-    'inbox/notification-preferences': READ,
     'pages/[pageId]': READ,
     'checklists/records/[recordId]': READ,
 };
-
-/**
- * The menu of a guest's frame: pages of the list above, what counts the unread of one, and
- * the folders that belong to one though their addresses do not begin with it: a page and a
- * checklist record are a project's, at an address of their own.
- */
-export const PM_GUEST_MENU: ReadonlyArray<{ page: 'projects' | 'work-items' | 'inbox'; unread?: string; holds?: readonly string[] }> = [
-    { page: 'projects', holds: ['pages', 'checklists'] },
-    { page: 'work-items' },
-    { page: 'inbox', unread: 'inbox/unread-count' },
-];
 
 /** The page a guest is sent to who opens anything else: the projects that name them. */
 export function pmGuestHome(tenantSlug: string): string {

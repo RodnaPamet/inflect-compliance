@@ -10,12 +10,17 @@ import { useTranslations } from 'next-intl';
 import { useMemo, type ReactNode } from 'react';
 
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
-import { type FirmChoice, firmKey } from '@/lib/pm/firms/firm';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
 
-import { memberChoice, useMembersOf, useWorkConfig, type PeopleOf } from './data/use-work-config';
-import { fieldProps, type PickerField } from './picker-field';
+import { memberLabel, useMembersOf, useWorkConfig, type PeopleOf } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
+
+interface PickerCommon {
+    id?: string;
+    /** The accessible name of the trigger when no `<label>` points at it. */
+    label?: string;
+    disabled?: boolean;
+}
 
 export function StatePicker({
     teamId,
@@ -23,7 +28,7 @@ export function StatePicker({
     current,
     onChange,
     ...common
-}: PickerField & {
+}: PickerCommon & {
     teamId: string;
     value: string;
     /** The item's current state, offered even when it is archived. */
@@ -38,12 +43,14 @@ export function StatePicker({
     }, [config, teamId, current]);
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value)}
             options={options}
             caret
             matchTriggerWidth
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
@@ -54,22 +61,24 @@ export function StatePicker({
  * every choice is told, "Unassigned" included. `projectId` is whose people it offers,
  * here and below: the item's project, or those of all the items.
  */
-export function AssigneePicker({ projectId, value, onChange, trigger, ...common }: PickerField & { projectId: PeopleOf; value: string | null; onChange: (userId: string | null) => void; trigger?: ReactNode }) {
+export function AssigneePicker({ projectId, value, onChange, trigger, ...common }: PickerCommon & { projectId: PeopleOf; value: string | null; onChange: (userId: string | null) => void; trigger?: ReactNode }) {
     const tAssignee = useTranslations('modules.pm.workItems');
     const { members, isLoading } = useMembersOf(projectId);
     const options = useMemo<ComboboxOption[]>(
-        () => [{ value: '', label: tAssignee('detail.unassigned') }, ...members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tAssignee('detail.unknownMember') }))],
+        () => [{ value: '', label: tAssignee('detail.unassigned') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tAssignee('detail.unknownMember') }))],
         [members, tAssignee],
     );
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={trigger ? null : (options.find((o) => o.value === (value ?? '')) ?? null)}
             setSelected={(o) => o && (trigger || (o.value || null) !== value) && onChange(o.value || null)}
             options={isLoading ? undefined : options}
             caret
             trigger={trigger}
             searchPlaceholder={tAssignee('detail.searchMembers')}
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
@@ -79,7 +88,7 @@ export function AddMemberPicker({ projectId, label, exclude, onAdd, id, disabled
     const tAdd = useTranslations('modules.pm.workItems');
     const { members, isLoading } = useMembersOf(projectId);
     const options = useMemo<ComboboxOption[]>(
-        () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberChoice(m) ?? tAdd('detail.unknownMember') })),
+        () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? tAdd('detail.unknownMember') })),
         [members, exclude, tAdd],
     );
     return (
@@ -99,69 +108,65 @@ export function AddMemberPicker({ projectId, label, exclude, onAdd, id, disabled
 /**
  * Whom an open item waits on (A10a; Islestone's 2.4b): an active member, or
  * nobody. The assignee's roster (its owner decision 103); it never makes the
- * person accountable. With `firms` (8.4h) the workspace's firms stand after the
- * people, and the value is a person's id or a firm's key (`waitingOnKeyOf`); a retired
- * one is offered only where it is the value. `firm` is the one the item waits on, for a
- * page opened before the workspace had it.
+ * person accountable.
  */
-export function WaitingOnPicker({ projectId, value, onChange, firms = false, firm = null, ...common }: PickerField & { projectId: PeopleOf; value: string | null; onChange: (key: string | null) => void; firms?: boolean; firm?: { id: string; name: string } | null }) {
+export function WaitingOnPicker({ projectId, value, onChange, ...common }: PickerCommon & { projectId: PeopleOf; value: string | null; onChange: (userId: string | null) => void }) {
     const tWaiting = useTranslations('modules.pm.workItems');
-    const config = useWorkConfig();
     const { members, isLoading } = useMembersOf(projectId);
-    const options = useMemo<ComboboxOption[]>(() => {
-        const people = members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tWaiting('detail.unknownMember') }));
-        const known = firms ? (config.firms ?? []) : [];
-        const offered: readonly FirmChoice[] = [...known.filter((f) => !f.retired || firmKey(f.id) === value), ...(firm && !known.some((f) => f.id === firm.id) ? [firm] : [])];
-        return [
-            { value: '', label: tWaiting('detail.waitingOnNobody') },
-            ...people,
-            ...offered.map((f) => ({ value: firmKey(f.id), label: tWaiting(f.retired ? 'detail.waitingOnRetiredFirm' : 'detail.waitingOnFirm', { name: f.name }) })),
-        ];
-    }, [members, config, firms, firm, value, tWaiting]);
+    const options = useMemo<ComboboxOption[]>(
+        () => [{ value: '', label: tWaiting('detail.waitingOnNobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tWaiting('detail.unknownMember') }))],
+        [members, tWaiting],
+    );
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === (value ?? '')) ?? null}
             setSelected={(o) => o && (o.value || null) !== value && onChange(o.value || null)}
             options={isLoading ? undefined : options}
             caret
             searchPlaceholder={tWaiting('detail.searchMembers')}
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
 
-export function PriorityPicker({ value, onChange, ...common }: PickerField & { value: WorkItemPriority; onChange: (p: WorkItemPriority) => void }) {
+export function PriorityPicker({ value, onChange, ...common }: PickerCommon & { value: WorkItemPriority; onChange: (p: WorkItemPriority) => void }) {
     const tPriority = useTranslations('modules.pm.workItems');
     const options = useMemo<ComboboxOption[]>(() => PRIORITY_ORDER.map((p) => ({ value: p, label: tPriority(`priority.${p}`) })), [tPriority]);
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value as WorkItemPriority)}
             options={options}
             caret
             hideSearch
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
 
-export function TypePicker({ value, onChange, ...common }: PickerField & { value: string; onChange: (typeId: string) => void }) {
+export function TypePicker({ value, onChange, ...common }: PickerCommon & { value: string; onChange: (typeId: string) => void }) {
     const config = useWorkConfig();
     const options = useMemo<ComboboxOption[]>(() => config.types.map((ty) => ({ value: ty.id, label: ty.name })), [config]);
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value)}
             options={options}
             caret
             hideSearch
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
 
 /** Labels usable on an item of `teamId`: workspace labels and the team's. */
-export function LabelsPicker({ teamId, value, onChange, ...common }: PickerField & { teamId: string | null; value: string[]; onChange: (next: string[]) => void }) {
+export function LabelsPicker({ teamId, value, onChange, ...common }: PickerCommon & { teamId: string | null; value: string[]; onChange: (next: string[]) => void }) {
     const tLabels = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const options = useMemo<ComboboxOption[]>(
@@ -170,13 +175,15 @@ export function LabelsPicker({ teamId, value, onChange, ...common }: PickerField
     );
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             multiple
             selected={options.filter((o) => value.includes(o.value))}
             setSelected={(opts) => onChange(opts.map((o) => o.value))}
             options={options}
             caret
             placeholder={tLabels('detail.noLabels')}
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
@@ -191,7 +198,7 @@ export function CyclePicker({
     value,
     onChange,
     ...common
-}: PickerField & { teamId: string; value: string | null; onChange: (cycleId: string | null) => void }) {
+}: PickerCommon & { teamId: string; value: string | null; onChange: (cycleId: string | null) => void }) {
     const tCycle = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const options = useMemo<ComboboxOption[]>(() => {
@@ -203,12 +210,14 @@ export function CyclePicker({
     }, [config, teamId, value, tCycle]);
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === (value ?? '')) ?? null}
             setSelected={(o) => o && (o.value || null) !== value && onChange(o.value || null)}
             options={options}
             caret
             hideSearch
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
@@ -218,7 +227,7 @@ export function CyclePicker({
  * reader may see, nested by their parents, and "No goal". A goal the item
  * names that is no longer offered stays shown as such.
  */
-export function GoalPicker({ value, onChange, ...common }: PickerField & { value: string | null; onChange: (goalId: string | null) => void }) {
+export function GoalPicker({ value, onChange, ...common }: PickerCommon & { value: string | null; onChange: (goalId: string | null) => void }) {
     const tGoal = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const options = useMemo<ComboboxOption[]>(() => {
@@ -232,11 +241,13 @@ export function GoalPicker({ value, onChange, ...common }: PickerField & { value
     }, [config, tGoal, value]);
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === (value ?? '')) ?? null}
             setSelected={(o) => o && (o.value || null) !== value && onChange(o.value || null)}
             options={options}
             caret
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }
@@ -250,7 +261,7 @@ export function MilestonePicker({
     value,
     onChange,
     ...common
-}: PickerField & { projectId: string; value: string | null; onChange: (milestoneId: string | null) => void }) {
+}: PickerCommon & { projectId: string; value: string | null; onChange: (milestoneId: string | null) => void }) {
     const tMilestone = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const options = useMemo<ComboboxOption[]>(
@@ -259,12 +270,14 @@ export function MilestonePicker({
     );
     return (
         <Combobox
-            {...fieldProps(common)}
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === (value ?? '')) ?? null}
             setSelected={(o) => o && (o.value || null) !== value && onChange(o.value || null)}
             options={options}
             caret
             hideSearch
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );
 }

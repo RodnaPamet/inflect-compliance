@@ -71,24 +71,31 @@ export function useCustomFields(projectId: string, enabled = true) {
 
     const removeOption = useCallback(
         (field: ManagedField, option: ManagedOption) => {
+            let before: ManagedField[] | undefined;
+            void mutate(
+                (current) => {
+                    before = current;
+                    return current?.map((f) => (f.id === field.id ? { ...f, options: f.options.filter((o) => o.id !== option.id) } : f));
+                },
+                { revalidate: false },
+            );
             triggerUndo({
                 message: t('optionDeleted', { name: option.name }),
                 undoMessage: t('undo'),
-                removedFrom: [{
-                    key: apiUrl(managedFieldsPath(projectId)),
-                    without: (fields: ManagedField[]) => fields.map((f) => (f.id === field.id ? { ...f, options: f.options.filter((o) => o.id !== option.id) } : f)),
-                }],
                 action: () => pmSend('DELETE', apiUrl(`${fieldsPath(projectId)}/${field.id}/options/${option.id}`)),
+                undoAction: () => {
+                    void mutate(before, { revalidate: false });
+                },
                 onCommit: () => {
-                    void mutateKey(apiUrl(fieldsPath(projectId)));
+                    void refresh();
                 },
                 onError: (err) => {
-                    void mutate();
+                    void mutate(before, { revalidate: true });
                     toast.error(err instanceof ApiClientError && err.reason ? err.reason : t('failed'));
                 },
             });
         },
-        [mutate, mutateKey, triggerUndo, t, apiUrl, projectId, toast],
+        [mutate, refresh, triggerUndo, t, apiUrl, projectId, toast],
     );
 
     return useMemo(

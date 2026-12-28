@@ -32,7 +32,6 @@ import { randomUUID } from 'crypto';
 
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
-import { withPmPlanLapsed } from '../helpers/pm-plan-lapsed';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import {
@@ -55,11 +54,10 @@ import {
     RESULT_BACKOFF_MS,
     RESULT_CLAIM_LEASE_MS,
     RESULT_MAX_ATTEMPTS,
-    RESULT_READ_ONLY_WAIT_MS,
 } from '@/app-layer/usecases/module-agent-run-results';
 import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile.schemas';
 import type { RequestContext } from '@/app-layer/types';
-import { haltRunAtGuard, MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
+import { MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
 import { runInTenantContext } from '@/lib/db-context';
 import { MODULE_AGENT_RUN_RETENTION_DAYS, MODULE_RUN_TEXT_MAX, type ModuleRunRequest, type ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -449,29 +447,9 @@ describe('where a run stands', () => {
             [one.req.id]: { runId: one.runId, state: 'WORKING' },
             [two.req.id]: { runId: two.runId, state: 'WAITING_FOR_APPROVAL' },
             [three.req.id]: { runId: three.runId, state: 'PAUSED' },
-            [four.req.id]: { runId: four.runId, state: 'ENDED', untold: true },
+            [four.req.id]: { runId: four.runId, state: 'ENDED' },
         });
-        // Told, it is only over.
-        await sweep(listener());
-        expect((await standing([four.req.id])).get(four.req.id)).toEqual({ runId: four.runId, state: 'ENDED' });
         expect((await standing([])).size).toBe(0);
-    });
-
-    it('tells a run that the content guard stopped from one with a step to approve, also after it went on', async () => {
-        const { req, runId } = await started();
-        const ctx = olive();
-        expect(await haltRunAtGuard(ctx, runId, 'FLAGGED', ['inj.x'], 'tool_runner')).toBe('AWAITING_APPROVAL');
-        const { updatedAt: heldAt } = await prisma.workflowRun.findUniqueOrThrow({ where: { id: runId }, select: { updatedAt: true } });
-        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'HELD_BY_GUARD', heldAt });
-        // Somebody let it go on; the message stays on the run, and now a proposal waits.
-        await prisma.workflowRun.update({ where: { id: runId }, data: { status: 'RUNNING' } });
-        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'WORKING' });
-        const { id: proposalId } = await prisma.agentProposal.create({ data: { tenantId: A, agentId: agents.helper, runId, kind: 'RISK', payloadJson: '{"title":"x"}' } });
-        await prisma.workflowRunDeferral.create({
-            data: { tenantId: A, runId, stepSeq: 1, toolUseId: 'tu-1', toolCalled: 'propose_risks', proposalId, transcriptJson: '{}', transcriptHash: 'a'.repeat(64), model: 'm', elapsedMsAtPark: 1 },
-        });
-        await prisma.workflowRun.update({ where: { id: runId }, data: { status: 'AWAITING_APPROVAL' } });
-        expect((await standing([req.id])).get(req.id)).toEqual({ runId, state: 'WAITING_FOR_APPROVAL' });
     });
 });
 
@@ -598,8 +576,7 @@ describe('how it ended', () => {
         ['STOPPED', 'ABORTED', OPERATOR_ABORT_MESSAGE],
         ['STOPPED', 'ABORTED', MODULE_STOP_MESSAGE],
         ['STOPPED', 'ABORTED', 'tool_runner_run_agent_killed: the agent was stopped.'],
-        ['WITHHELD', 'ABORTED', 'tool_runner_run_guard_blocked: the content guard refused this run.'],
-        ['WITHHELD', 'ABORTED', 'managed_agents_run_guard_blocked: the content guard refused this run.'],
+        ['FAILED', 'ABORTED', 'tool_runner_guard_blocked: the guard refused the input.'],
         ['FAILED', 'ABORTED', null],
         ['FAILED', 'FAILED', 'monthly_token_budget_exceeded: no budget left.'],
         ['FAILED', 'EMPTY_CATALOGUE', 'no tool is reachable.'],
@@ -707,26 +684,6 @@ describe('telling the module', () => {
         }
         expect(l.heard).toEqual([]);
         expect(await rowOf(req.id)).toMatchObject({ closedAs: 'MODULE_GONE', deliveredAt: null });
-    });
-
-    it('a workspace that may only read the module is told nothing yet: the result waits, untried, and is told once the plan is paid (8.1b)', async () => {
-        const { req, runId } = await started();
-        await settle(runId, 'COMPLETED');
-        const l = listener();
-        await withPmPlanLapsed(prisma, A, async (paid) => {
-            for (const turn of [0, 1, 2]) {
-                expect(await sweep(l, later(turn * (RESULT_READ_ONLY_WAIT_MS + 1_000)))).toMatchObject({ due: 1, delivered: 0, retrying: 0, closedUnheard: 0 });
-                expect(await rowOf(req.id)).toMatchObject({ closedAt: null, attempts: 0 });
-            }
-            expect(l.heard).toEqual([]);
-            // A new run is refused, and the ended one is known to be still untold.
-            expect(await startModuleAgentRun(olive(), request())).toEqual({ started: false, refusal: 'NOT_ALLOWED' });
-            expect((await standing([req.id])).get(req.id)).toMatchObject({ state: 'ENDED', untold: true });
-            await paid();
-            expect(await sweep(l, later(4 * RESULT_READ_ONLY_WAIT_MS))).toMatchObject({ delivered: 1 });
-        });
-        expect(l.heard).toMatchObject([{ id: req.id, runId }]);
-        expect(await rowOf(req.id)).toMatchObject({ closedAs: 'DELIVERED', attempts: 1 });
     });
 
     it('deletes what was closed longer ago than it is kept, and nothing that is open', async () => {

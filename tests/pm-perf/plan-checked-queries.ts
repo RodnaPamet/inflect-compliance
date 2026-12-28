@@ -131,8 +131,6 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // A10a: the "Waiting on" filter naming a person, Islestone's budgets for the same read
     // (its "my work: waiting on me", whose `me` section arrives with its area).
     { name: 'list: workspace, waiting on a person', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
-    // 8.4h: the same filter naming a firm, held to the person's budgets.
-    { name: 'list: workspace, waiting on a firm', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnFirmId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
     // 6.3b: the "Delegate" filter naming an agent, and its options, which read an entry for each item handed over.
     // Measured at 10k: 216, 94 and, below, 341. The 100k budgets are estimates.
     { name: "list: workspace, an agent's items", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_delegated'], maxBuffers: 450, maxBuffers100k: 550 },
@@ -770,7 +768,6 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CalendarSyncRepository.connectedOfAssignees':
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
     'FileRepository.attachment': 'Not a list read: one attachment by primary key (a read, a download or a removal re-reads it, A31b).',
-    'FileRepository.exportedFile': "Not a list read: one attachment by primary key, with what it hangs on (the owner's export hands one file out, 8.1b).",
     'FileRepository.lockAttachment': 'Not a list read: one attachment by primary key, locked FOR UPDATE (a removal, A31b).',
     'ChecklistRecordRepository.recordOfResult': "Not a list read: one check result's record by primary key (an evidence file's read and its re-check, A32d).",
     'ChecklistRecordRepository.recordAndProjectOfResult': "Not a list read: one check result's record by primary key, with its project (the bell about its evidence file, 8.4a).",
