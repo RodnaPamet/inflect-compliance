@@ -44,7 +44,6 @@ The metric is `pm.live.notices`, by kind and outcome, with no workspace or perso
 
 - **One stream a tab** (`LiveUpdatesProvider`, `src/components/pm/live/live-updates.tsx`), opened by the module's layout, so no other product's page opens one. It closes after the tab has been hidden for five minutes and opens again when the tab is shown. `tests/guards/pm-change-notice-client-seam.test.ts` keeps `EventSource` to it.
 - **Catching up.** After a gap the module's reads are made again, spread over three seconds. The planned 15-minute renewal is not a gap. A change of the person's own access refreshes the page as well.
-- **Refused.** The notice that a person's access changed can be lost with the connection. So when the browser gives up on a stream that was open once, the client asks the same address for the status alone. A 403 or 404 refreshes the page once and ends the asking. A 401 ends it too, and the app's own notice offers the sign-in, so nothing being typed is lost. Any other answer, or none (a 429, a restart, a lost network), is only retried.
 - **"Updates paused"** shows after 30 seconds without the stream.
 
 A notice is never data: what changed is read again under the reader's own key and visibility.

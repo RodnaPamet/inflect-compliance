@@ -114,16 +114,6 @@ describe('the drawing', () => {
         expect(marks(MULTI_LINE_RECORDS)).toBeGreaterThan(marks([DOCUMENT, ...MULTI_LINE_RECORDS.slice(1)]));
     });
 
-    it("writes the names of a circuit's cores apart", () => {
-        const doc = createPdfDocument({ reportTitle: 'T', tenantName: 'W', generatedAt: '2026-12-02T10:00:00.000Z' });
-        const written = jest.spyOn(doc, 'text');
-        const words = { noAccess: '', notToScale: '', titleBlock: {} as ElectricalDrawingInput['words']['titleBlock'], facing: () => '' };
-        drawElectricalDrawing(doc, { itemRef: () => null, words, records: stored(MULTI_LINE_RECORDS) }, AREA);
-        doc.end();
-        const row = (name: string) => Number((written.mock.calls as unknown[][]).find(([text]) => text === name)![2]);
-        expect(Math.abs(row('W1+') - row('W1-'))).toBeGreaterThanOrEqual(11);
-    });
-
     it('has nothing to draw on an empty canvas, and never draws one larger than it is', () => {
         expect(drawn({ records: stored([DOCUMENT, PAGE]) }).answer).toBeNull();
         expect(drawn({ records: RECORDS }).answer!.scale).toBeLessThanOrEqual(1);
@@ -145,10 +135,9 @@ describe('the PDF', () => {
         expect(pages[1]).toContain('System data');
         expect(pages[2]).toContain('Single-line diagram');
         expect(pages[2]).toContain('INV1');
-        // The drawing is wider than high, so its page lies sideways and the tables start an upright one.
-        expect(pages[3]).toContain('Not drawn: held');
-        expect(pages[4]).toContain('String table');
-        expect(pages[4]).toContain('Insulation resistance (MΩ)');
+        expect(pages[2]).toContain('Not drawn: held');
+        expect(pages[3]).toContain('String table');
+        expect(pages[3]).toContain('Insulation resistance (MΩ)');
         expect(text).toContain('Equipment list');
         expect(text).toContain('1 underlay on the drawing is not drawn in this pack');
         expect(text.replace(/ /g, '')).toContain('e'.repeat(64));
@@ -169,37 +158,6 @@ describe('the PDF', () => {
         expect(text).toContain('Изолационно съпротивление (MΩ)');
         expect(text).toContain('Защитни проводници (PE)');
         expect(text).not.toContain('modules.pm');
-    });
-
-    it('names a multi-line drawing as one', async () => {
-        const records = stored(MULTI_LINE_RECORDS);
-        const over = { records, pack: electricalPackOf(records), underlays: [], underlayImages: new Map() };
-        const [en, bg] = [await render('en', over), await render('bg', over)];
-        expect(en.pages[2]).toContain('Multi-line diagram');
-        expect(bg.pages[2]).toContain('Многолинейна схема');
-        expect(en.text + bg.text).not.toMatch(/Single-line diagram|Еднолинейна схема/);
-    });
-
-    it('turns the page of a wide drawing sideways, and no other', async () => {
-        const pagesOf = (raw: string) => [...raw.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map(([, w, h]) => (Number(w) > Number(h) ? 'sideways' : 'upright'));
-        const over = { underlays: [], underlayImages: new Map() };
-        const high = stored(MULTI_LINE_RECORDS);
-        const upright = pagesOf((await render('en', { ...over, records: high })).raw);
-        expect(new Set(upright)).toEqual(new Set(['upright']));
-        const inverter = high.find((r) => r.typeName === 'shape' && r.type === 'islestone-electrical')!;
-        const wide = await render('en', { ...over, records: [...high, { ...inverter, id: 'shape:far', x: 1_400 } as CanvasRecord] });
-        expect(pagesOf(wide.raw)).toEqual(['upright', 'upright', 'sideways', ...upright.slice(3)]);
-        // Headed and numbered as the others are.
-        expect(wide.pages[2]).toMatch(/Multi-line diagram .* Page 2 of \d+/);
-    });
-
-    it('says the scale under the drawing, also where the drawing fills its page', async () => {
-        const high = stored(MULTI_LINE_RECORDS);
-        const inverter = high.find((r) => r.typeName === 'shape' && r.type === 'islestone-electrical')!;
-        for (const at of [{ y: 2_400 }, { x: 2_400 }, {}]) {
-            const { pages } = await render('en', { underlays: [], underlayImages: new Map(), records: [...high, { ...inverter, id: 'shape:far', ...at } as CanvasRecord] });
-            expect(pages[2]).toMatch(/Multi-line diagram .*Drawn at \d+ % of the canvas's size/);
-        }
     });
 
     it('says when nothing is on the drawing yet', async () => {

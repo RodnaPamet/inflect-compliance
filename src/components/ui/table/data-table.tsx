@@ -33,7 +33,6 @@ import type {
 // See the note in `./types`: `PaginationState` is not re-exported from the
 // platform because `./pagination-utils` owns that name on the barrel.
 import type { PaginationState } from "@tanstack/react-table";
-import { useTranslations } from "next-intl";
 import { Dispatch, HTMLAttributes, MouseEvent, ReactNode, SetStateAction, useEffect, useRef, useState } from "react";
 import { type BatchAction, renderBatchActions, SelectionToolbar } from "./selection-toolbar";
 import { InfiniteScrollSentinel } from "./infinite-scroll-sentinel";
@@ -135,17 +134,8 @@ export interface DataTableProps<T extends TableRowData> {
   /** Custom empty state content. */
   emptyState?: ReactNode;
 
-  /** Human-readable resource name for empty/pagination text, and in the scroll region's name. */
+  /** Human-readable resource name for empty/pagination text. */
   resourceName?: (plural: boolean) => string;
-
-  /**
-   * The name of the table's scroll region, which is a landmark: exactly what
-   * a screen reader says. Without it the region is named after `resourceName`.
-   * Give it where a page holds several tables of the same thing, and never
-   * the name of a section the table stands in: that is a landmark too, and
-   * two with one name cannot be told apart.
-   */
-  "aria-label"?: string;
 
   // ── Sorting ──
 
@@ -401,7 +391,6 @@ export function DataTable<T extends TableRowData>({
   error,
   emptyState,
   resourceName,
-  "aria-label": ariaLabel,
   sortableColumns,
   sortBy,
   sortOrder,
@@ -439,13 +428,6 @@ export function DataTable<T extends TableRowData>({
   // no fixed layout, no measure-freeze, no horizontal scroll.
   enableColumnResizing = false,
 }: DataTableProps<T>) {
-  const t = useTranslations("common.table");
-  // Named here, once for both renderers: a table that grows past the
-  // virtualization threshold keeps its name. Undefined is each one's own default.
-  // By what a row is: a language's plural may be the form that follows a number
-  // ("50 риска"), and read alone it says something else.
-  const item = resourceName?.(false);
-  const regionName = ariaLabel ?? (item ? t("tableContentsOf", { item }) : undefined);
   // Compose the viewport-fill classes onto the existing className /
   // scrollWrapperClassName slots. Tailwind's `md:` prefixes mean
   // mobile keeps natural document scroll; desktop gets the flex
@@ -762,7 +744,6 @@ export function DataTable<T extends TableRowData>({
         {selectionToolbar}
         <VirtualTable<T>
           table={table}
-          aria-label={regionName}
           rowHeight={virtualRowHeight}
           height={virtualHeight}
           onRowClick={onRowClick}
@@ -783,7 +764,6 @@ export function DataTable<T extends TableRowData>({
     <div id={dataTestId} data-testid={dataTestId} className={wrapperClassName}>
       <Table
         {...rest}
-        aria-label={regionName}
         table={table}
         data={data}
         rowProps={prefetchRowProps}

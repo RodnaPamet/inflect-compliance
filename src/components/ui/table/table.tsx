@@ -959,7 +959,6 @@ export function Table<T extends TableRowData>({
   pagination,
   paginationAllRowsHref, // to show all rows link in the pagination
   resourceName,
-  "aria-label": ariaLabel,
   onRowClick,
   onRowAuxClick,
   onRowSelectionChange,
@@ -1316,7 +1315,7 @@ export function Table<T extends TableRowData>({
             // meaningful announce-name for the table viewport.
             tabIndex={0}
             role="region"
-            aria-label={ariaLabel ?? t("table.tableContents")}
+            aria-label={t("table.tableContents")}
             className={cn(
               "relative overflow-x-auto rounded-[inherit]",
               // B6 (2026-06-07): the 400px floor is for the EMPTY state only

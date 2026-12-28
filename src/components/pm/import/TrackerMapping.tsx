@@ -30,7 +30,6 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { importKey } from './ImportCounts';
 import { ImportDefaults } from './ImportDefaults';
 import { ImportTarget } from './ImportTarget';
-import { mappingNeeds, sayMappingNeeds } from './mapping-needs';
 import { useImportWrites, useSourceWrites } from './use-imports';
 
 interface ValueRow {
@@ -120,7 +119,7 @@ export function TrackerMappingEditor<M extends JiraMapping | LinearMapping>({ im
     const save = async () => {
         const parsed = parse(draft);
         if (!parsed) {
-            toast.error(sayMappingNeeds(t, mappingNeeds(draft, `${own}.defaultType`)));
+            toast.error(t('mappingInvalid'));
             return;
         }
         setBusy(true);

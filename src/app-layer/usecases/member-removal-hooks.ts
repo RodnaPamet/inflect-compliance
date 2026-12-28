@@ -9,24 +9,16 @@
  * registers a hook here, and the removal runs it inside its own transaction:
  *
  *   1. `lockTenantOwners`, then the guards (who may remove whom);
- *   2. every module's rows that name the person, held (`rowsNaming`), nothing
- *      written yet;
- *   3. the membership row locked `FOR UPDATE` (`lockMembershipForRemoval`): a
- *      writer that read the person `FOR KEY SHARE` before it has committed, and
- *      one that comes later waits and finds the person gone;
- *   4. those rows read again. One that such a writer has just made theirs is not
- *      held, so everything is let go and 2 and 3 begin again (issue #6908);
- *   5. every module's `afterMembershipLock`: its rows cleared;
- *   6. the membership deleted;
- *   7. once that has committed, the work the clearing left for then (what it
+ *   2. every module's `beforeMembershipLock` (Islestone's first pass of
+ *      `clearRowsNamingMember`);
+ *   3. the membership row locked `FOR UPDATE` (`lockMembershipForRemoval`);
+ *   4. every module's `afterMembershipLock` (the second pass: a writer that
+ *      read the person `FOR KEY SHARE` before the lock has committed, and one
+ *      that comes later waits and finds the person gone);
+ *   5. the membership deleted;
+ *   6. once that has committed, the work each pass left for then (what it
  *      answers: an `AfterRemovalWork`), then every module's `afterCommit` (whom
  *      the module tells about it). The removal stands whatever comes of it.
- *
- * ONE LOCK ORDER: THE ROWS, THEN THE MEMBERSHIP. A writer holds the row it
- * changes when it asks for the person's membership, so a removal that asked for
- * a row while it held the membership would wait for that writer and be waited
- * for: PostgreSQL ends one of the two (40P01). The savepoint of step 2 is what
- * lets the membership go again.
  *
  * A hook runs whether or not the workspace still holds its module: withdrawing
  * a module leaves its rows, and they still name the person. A hook that throws
@@ -55,17 +47,13 @@ export interface RemovedMember {
     readonly membershipId: string;
 }
 
-/** What the clearing leaves for after the removal's commit: never run when the removal rolls back. */
+/** What a pass leaves for after the removal's commit: never run when the removal rolls back. */
 export type AfterRemovalWork = () => Promise<void>;
 
 export interface MemberRemovalHook {
-    /**
-     * The module's rows that name the person and that a writer may hold while it asks for
-     * the membership, each by an id. With `lock` they are held as well, in the module's own
-     * lock order. Writes nothing, an audit entry included: it may run more than once.
-     */
-    rowsNaming?(db: PrismaTx, ctx: RequestContext, member: RemovedMember, lock: boolean): Promise<readonly string[]>;
-    /** Once those rows and the membership are held, before its delete: the module's rows are cleared. */
+    /** Before the membership row is locked: the first pass. */
+    beforeMembershipLock?(db: PrismaTx, ctx: RequestContext, member: RemovedMember): Promise<AfterRemovalWork | void>;
+    /** After the membership row is locked, before its delete: the second pass. */
     afterMembershipLock?(db: PrismaTx, ctx: RequestContext, member: RemovedMember): Promise<AfterRemovalWork | void>;
     /** After the removal's commit: what the module tells others. A failure is logged and changes nothing. */
     afterCommit?(ctx: RequestContext, member: RemovedMember): Promise<void>;
@@ -73,7 +61,8 @@ export interface MemberRemovalHook {
 
 /**
  * Each granted module's hook, or `null` where none of its tables names a
- * member. PM's arrived with its work core (A1): `pm."WorkItem"`'s assignee.
+ * member. PM's arrived with its work core (A1): `pm."WorkItem"`'s assignee,
+ * cleared with Islestone's lock order.
  */
 export const MEMBER_REMOVAL_HOOKS: Readonly<Record<GrantedModuleId, MemberRemovalHook | null>> = {
     CRM: null,
@@ -97,36 +86,8 @@ export async function lockMembershipForRemoval(db: PrismaTx, member: RemovedMemb
 }
 
 /**
- * How often the rows are looked for anew. Every time but the first, somebody named
- * the person in the moment between; a workspace where that goes on is not kept from
- * removing them, so the last time what is new is asked for with the membership held.
- */
-const LOOKS = 5;
-
-/** Steps 2 to 4 above: every row that names the person held, then their membership. */
-async function holdRowsAndMembership(db: PrismaTx, ctx: RequestContext, member: RemovedMember, hooks: readonly MemberRemovalHook[]): Promise<void> {
-    const rowsNaming = async (lock: boolean): Promise<string[]> => {
-        const ids: string[] = [];
-        for (const hook of hooks) ids.push(...((await hook.rowsNaming?.(db, ctx, member, lock)) ?? []));
-        return ids;
-    };
-    await db.$executeRawUnsafe('SAVEPOINT member_removal');
-    for (let look = 1; ; look += 1) {
-        const held = new Set(await rowsNaming(true));
-        await lockMembershipForRemoval(db, member);
-        if ((await rowsNaming(false)).every((id) => held.has(id))) break;
-        if (look === LOOKS) {
-            await rowsNaming(true);
-            break;
-        }
-        await db.$executeRawUnsafe('ROLLBACK TO SAVEPOINT member_removal');
-    }
-    await db.$executeRawUnsafe('RELEASE SAVEPOINT member_removal');
-}
-
-/**
- * Steps 2 to 5 above, in order. `hooks` is the registry's unless a test names
- * others. Answers what the clearing left for after the commit, in the order it
+ * Steps 2 to 4 above, in order. `hooks` is the registry's unless a test names
+ * others. Answers what the passes left for after the commit, in the order they
  * ran, for `runAfterMemberRemoved`.
  */
 export async function runMemberRemovalHooks(
@@ -136,12 +97,13 @@ export async function runMemberRemovalHooks(
     hooks: readonly MemberRemovalHook[] = memberRemovalHooks(),
 ): Promise<AfterRemovalWork[]> {
     const left: Array<AfterRemovalWork | void> = [];
-    await holdRowsAndMembership(db, ctx, member, hooks);
+    for (const hook of hooks) left.push(await hook.beforeMembershipLock?.(db, ctx, member));
+    await lockMembershipForRemoval(db, member);
     for (const hook of hooks) left.push(await hook.afterMembershipLock?.(db, ctx, member));
     return left.filter((work) => work !== undefined);
 }
 
-/** Step 7 above. Never throws: the member is gone. */
+/** Step 6 above. Never throws: the member is gone. */
 export async function runAfterMemberRemoved(
     ctx: RequestContext,
     member: RemovedMember,

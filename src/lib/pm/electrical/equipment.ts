@@ -6,12 +6,11 @@
  *
  * A workspace keeps its equipment's datasheet values once: an entry is a kind
  * (`EQUIPMENT_KINDS` in the spec), a manufacturer, a model and the kind's
- * values. Picking an entry in a symbol's inspector, or a PV module's in an
- * array layout's (#6913), COPIES its values onto the shape and keeps the
- * entry's id as `equipmentId`; the drawing then holds the values (versions, the
- * diff and 4.6c's checks read them from the shape), so editing or removing the
- * entry changes no drawing until a person chooses "Update from library" on that
- * shape.
+ * values. Picking an entry in a symbol's inspector COPIES its values onto the
+ * shape and keeps the entry's id as `equipmentId`; the drawing then holds the
+ * values (versions, the diff and 4.6c's checks read them from the shape), so
+ * editing or removing the entry changes no drawing until a person chooses
+ * "Update from library" on that symbol.
  *
  * Everything an entry may hold comes from the spec (`src/lib/pm/electrical/spec.ts`):
  * an entry of a kind holds the kind's own symbol's fields less its manufacturer
@@ -159,17 +158,16 @@ export const EquipmentImportSchema = z
 export type EquipmentImportInput = z.infer<typeof EquipmentImportSchema>;
 
 /**
- * What picking an entry, or "Update from library", writes onto a shape that
- * takes `fields` from the library (a symbol's `libraryFieldsOf`, an array
- * layout's `ARRAY_LAYOUT_LIBRARY_FIELDS`): the entry's manufacturer and model,
- * each other field set to the entry's value or taken off when the entry has none
- * (two products' datasheets are never mixed), and `equipmentId`. The shape's
- * designation and per-design fields are left as the drawing has them, and the
- * entry's remark is never copied (decision 567).
+ * What picking an entry, or "Update from library", writes onto a symbol: the
+ * entry's manufacturer and model, each library field of the symbol set to the
+ * entry's value or taken off when the entry has none (two products'
+ * datasheets are never mixed), and `equipmentId`. The symbol's designation and
+ * per-design fields are left as the drawing has them, and the entry's remark
+ * is never copied (decision 567).
  */
-export function equipmentChange(fields: readonly ElectricalFieldName[], entry: Pick<EquipmentEntry, 'id' | 'manufacturer' | 'model' | 'values'>): Record<string, string | number | undefined> {
+export function equipmentChange(symbol: string, entry: Pick<EquipmentEntry, 'id' | 'manufacturer' | 'model' | 'values'>): Record<string, string | number | undefined> {
     const change: Record<string, string | number | undefined> = {};
-    for (const name of fields) {
+    for (const name of libraryFieldsOf(symbol)) {
         if (name === 'manufacturer') change.manufacturer = entry.manufacturer;
         else if (name === 'model') change.model = entry.model;
         else change[name] = entry.values[name];
@@ -178,10 +176,10 @@ export function equipmentChange(fields: readonly ElectricalFieldName[], entry: P
     return change;
 }
 
-/** Those of `fields` where a shape's values differ from an entry's (none when the drawing matches it). */
-export function equipmentDifferences(fields: readonly ElectricalFieldName[], props: Readonly<Record<string, unknown>>, entry: Pick<EquipmentEntry, 'id' | 'manufacturer' | 'model' | 'values'>): ElectricalFieldName[] {
-    const change = equipmentChange(fields, entry);
-    return fields.filter((name) => props[name] !== change[name]);
+/** The library fields where a symbol's values differ from an entry's (none when the drawing matches it). */
+export function equipmentDifferences(symbol: string, props: Readonly<Record<string, unknown>>, entry: Pick<EquipmentEntry, 'id' | 'manufacturer' | 'model' | 'values'>): ElectricalFieldName[] {
+    const change = equipmentChange(symbol, entry);
+    return libraryFieldsOf(symbol).filter((name) => props[name] !== change[name]);
 }
 
 // ─── Typed values ─────────────────────────────────────────────────────────

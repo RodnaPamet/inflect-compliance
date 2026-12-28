@@ -41,10 +41,10 @@ A panel beside the canvas, never over it (`src/components/pm/canvas/electrical/E
 
 ## The equipment library
 
-A workspace types its products' datasheet values once, on Settings → Equipment library (`/admin/pm/electrical-equipment`), and a person copies them onto a symbol, or a PV module's onto an array layout.
+A workspace types its products' datasheet values once, on Settings → Equipment library (`/admin/pm/electrical-equipment`), and a person copies them onto a symbol.
 
 - **An entry** (`ElectricalEquipment`): a kind, a manufacturer, a model, the kind's values as the spec bounds them, and an encrypted remark. The names are unique in their kind, whatever the case. At most 2,000 entries. There is no shared catalogue of products.
-- **Copied, not linked** (decision 413): a drawing holds the values, so a change in the library changes no drawing until a person chooses "Update from library" on the shape. The shape keeps the entry's id. Two products' values are never mixed. A deleted entry leaves what was copied from it.
+- **Copied, not linked** (decision 413): a drawing holds the values, so a change in the library changes no drawing until a person chooses "Update from library" on a symbol. Two products' values are never mixed. A deleted entry leaves what was copied from it.
 - **Import**: a CSV of one kind, previewed by the parser the server uses, at most 500 rows, all or nothing; a row that names an entry replaces it.
 - **Who**: `pm_pages.view` reads, `pm_admin.manage` changes. The audit names no product and no value.
 
@@ -93,7 +93,7 @@ A symbol names at most one work item, by its id (decision 409), linked and unlin
 
 ## The array layout and the underlay
 
-- **An array layout** (decision 414) is a grid of modules on the plan, at most 100 by 100 and 2,000 modules, upright or on its side, each module in one string or in none. The string table says how many of a string's modules are placed. The module's manufacturer, model, width and height are typed, or copied from a PV module of the equipment library (decision 579); its gaps, tilt and azimuth are the design's own.
+- **An array layout** (decision 414) is a grid of modules on the plan, at most 100 by 100 and 2,000 modules, upright or on its side, each module in one string or in none. The string table says how many of a string's modules are placed.
 - **The scale** belongs to the drawing: drag a line over something of known length and type the length. Without a scale, or without the module's size, a layout is drawn "Not to scale".
 - **The underlay**: every image on an electrical design is a photo or a plan under the drawing, placed at the back and locked. It is an `EMBEDDED` file of the page, checked like any other ([files.md](files.md)).
 

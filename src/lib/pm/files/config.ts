@@ -15,7 +15,6 @@
  * The store (`STORAGE_PROVIDER`, the bucket) and the scanner (`CLAMAV_HOST`)
  * are Platform's settings. Server-only.
  */
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 import { env } from '@/env';
@@ -56,21 +55,4 @@ const UPLOAD_ID = /^[a-z0-9]{20,40}$/;
 export function stagedUploadPath(uploadId: string): string {
     if (!UPLOAD_ID.test(uploadId)) throw new Error('Not an upload id');
     return path.join(/*turbopackIgnore: true*/ uploadStagingRoot(), uploadId);
-}
-
-/**
- * A new name in the staging directory for bytes that no row names yet: a PDF the module made (`pdf`), or a file an
- * import is taking in (`import`). Whoever writes it renames it into its place or removes it; what a stopped process
- * left is the file sweep's, which knows it by {@link isTemporaryStagedName} (#6906).
- */
-export function temporaryStagedPath(kind: 'pdf' | 'import'): string {
-    return path.join(/*turbopackIgnore: true*/ uploadStagingRoot(), kind === 'pdf' ? `pdf-${randomUUID()}` : `import-${randomUUID()}.part`);
-}
-
-const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const TEMPORARY_NAME = new RegExp(`^(?:pdf-${UUID}|import-${UUID}\\.part)$`);
-
-/** Whether a name in the staging directory is one {@link temporaryStagedPath} gives: never an upload's, nor a folder's. */
-export function isTemporaryStagedName(name: string): boolean {
-    return TEMPORARY_NAME.test(name);
 }

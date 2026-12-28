@@ -46,68 +46,40 @@ function mentionOf(node: ItemTextNode, names: CommentNames): string | null {
 
 const TEXTBLOCKS: ReadonlySet<string> = new Set(['paragraph', 'heading', 'codeBlock']);
 
-/** Where a mark leads to, for a link with an absolute address that the module's schemes allow. */
-function linkOf(mark: ItemTextMark): string | null {
-    const href = mark.type === 'link' ? mark.attrs?.href : null;
-    return typeof href === 'string' && isAllowedPageUri(href) && !href.trim().startsWith('/') ? href.trim() : null;
-}
-const addressOf = (node: ItemTextNode | undefined): string | null => (node?.marks ?? []).map(linkOf).find((href) => href !== null) ?? null;
-
-/** How a comment is written as text: whom it names, and whether a link's address follows its words. */
-interface Writing {
-    names: CommentNames;
-    addresses: boolean;
-}
-
-function inlineText(node: ItemTextNode, { names, addresses }: Writing): string {
+function inlineText(node: ItemTextNode, names: CommentNames): string {
     let out = '';
-    let words = '';
-    const inside = node.content ?? [];
-    for (const [i, child] of inside.entries()) {
-        if (child.type !== 'text') {
-            out += child.type === 'hardBreak' ? '\n' : (mentionOf(child, names) ?? '');
-            continue;
-        }
-        out += child.text ?? '';
-        const address = addresses ? addressOf(child) : null;
-        // One link's words may be several texts, a bold one among them: its address stands once, after the last.
-        words = address ? words + (child.text ?? '') : '';
-        if (!address || addressOf(inside[i + 1]) === address) continue;
-        if (words !== address && `mailto:${words}` !== address) out += ` (${address})`;
-        words = '';
+    for (const child of node.content ?? []) {
+        if (child.type === 'text') out += child.text ?? '';
+        else if (child.type === 'hardBreak') out += '\n';
+        else out += mentionOf(child, names) ?? '';
     }
     return out;
 }
 
-function collect(node: ItemTextNode, how: Writing, out: string[], prefix: string): void {
+function collect(node: ItemTextNode, names: CommentNames, out: string[], prefix: string): void {
     if (TEXTBLOCKS.has(node.type)) {
-        out.push(prefix + inlineText(node, how));
+        out.push(prefix + inlineText(node, names));
         return;
     }
     if (node.type === 'listItem') {
         const [first, ...rest] = node.content ?? [];
-        if (first) collect(first, how, out, `${prefix}- `);
-        for (const child of rest) collect(child, how, out, `${prefix}  `);
+        if (first) collect(first, names, out, `${prefix}- `);
+        for (const child of rest) collect(child, names, out, `${prefix}  `);
         return;
     }
     const inside = node.type === 'blockquote' ? `${prefix}> ` : prefix;
-    for (const child of node.content ?? []) collect(child, how, out, inside);
-}
-
-function written(doc: ItemTextDocument, how: Writing): string {
-    const out: string[] = [];
-    for (const node of doc.content) collect(node, how, out, '');
-    return out.join('\n\n').trim();
+    for (const child of node.content ?? []) collect(child, names, out, inside);
 }
 
 /** The comment as plain text, as a person reads it: whom it mentions by name, a list's lines and a quote's marked. Whole. */
 export function commentAsRead(doc: ItemTextDocument, names: CommentNames): string {
-    return written(doc, { names, addresses: false });
+    const out: string[] = [];
+    for (const node of doc.content) collect(node, names, out, '');
+    return out.join('\n\n').trim();
 }
 
-/** The email's text part, where a link can only be followed by its address. */
 function plainText(doc: ItemTextDocument, names: CommentNames): string {
-    const text = written(doc, { names, addresses: true });
+    const text = commentAsRead(doc, names);
     return text.length > COMMENT_EMAIL_TEXT_MAX ? `${text.slice(0, COMMENT_EMAIL_TEXT_MAX)}…` : text;
 }
 
@@ -116,8 +88,9 @@ const MARK_TAGS: Readonly<Record<string, string>> = { bold: 'strong', italic: 'e
 function marked(mark: ItemTextMark, inner: string): string {
     const tag = MARK_TAGS[mark.type];
     if (tag) return `<${tag}>${inner}</${tag}>`;
-    const href = linkOf(mark);
-    return href === null ? inner : `<a href="${escapeHtml(href)}">${inner}</a>`;
+    const href = mark.type === 'link' ? mark.attrs?.href : null;
+    if (typeof href !== 'string' || !isAllowedPageUri(href) || href.trim().startsWith('/')) return inner;
+    return `<a href="${escapeHtml(href.trim())}">${inner}</a>`;
 }
 
 const BLOCK_TAGS: Readonly<Record<string, string>> = { paragraph: 'p', blockquote: 'blockquote', bulletList: 'ul', listItem: 'li' };

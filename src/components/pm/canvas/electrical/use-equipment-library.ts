@@ -49,16 +49,7 @@ export function useEquipmentWrites() {
         const prefix = apiUrl(EQUIPMENT_PATH);
         return mutate((key) => typeof key === 'string' && key.startsWith(prefix));
     }, [apiUrl, mutate]);
-    const fetchEntry = useCallback(
-        async (id: string) => {
-            const key = apiUrl(entryPath(id));
-            const entry = await apiGet<EquipmentEntry>(key);
-            // Kept under its own id, so whoever shows this entry shows what was just read.
-            void mutate(key, entry, { revalidate: false });
-            return entry;
-        },
-        [apiUrl, mutate],
-    );
+    const fetchEntry = useCallback((id: string) => apiGet<EquipmentEntry>(apiUrl(entryPath(id))), [apiUrl]);
     const create = useCallback(
         async (input: EquipmentInput) => {
             const entry = await pmSend<EquipmentEntry>('POST', apiUrl(EQUIPMENT_PATH), input);

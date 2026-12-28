@@ -19,9 +19,7 @@
  *      for a reader of rules (A35e).
  *  10. A comment that asked an agent and the agent's session lead to each other,
  *      with the focus (6.3d).
- *  11. What an import's source recorded is asked for only where the item says an
- *      import brought it (#6904; the list itself is `pm-import.test.tsx`).
- *  12. What is near in meaning is in the Links tab where the deployment opened
+ *  11. What is near in meaning is in the Links tab where the deployment opened
  *      that search (6.5c; the list itself is `pm-related.test.tsx`).
  */
 import * as React from 'react';
@@ -60,12 +58,8 @@ jest.mock('next/navigation', () => ({
 
 
 const mockReads: Record<string, unknown> = {};
-const mockAsked = new Set<string>();
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: (path: string | null) => {
-        if (path) mockAsked.add(path);
-        return { data: path ? mockReads[path] : undefined, error: undefined, isLoading: false, mutate: jest.fn() };
-    },
+    useTenantSWR: (path: string | null) => ({ data: path ? mockReads[path] : undefined, error: undefined, isLoading: false, mutate: jest.fn() }),
 }));
 jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
@@ -580,42 +574,6 @@ describe('the PM work-item detail', () => {
             ]);
         } finally {
             delete mockReads['/pm/work-items/w-1/activity'];
-        }
-    });
-
-    it('asks for what a source recorded only on an item that an import brought (#6904)', async () => {
-        const history = '/pm/work-items/w-1/imported-changes';
-        mockReads[history] = {
-            changes: [{ id: 'i-1', occurredAt: '2025-12-18T12:00:00.000Z', who: 'Ana', field: 'status', from: 'Open', to: 'Done', sourceKind: 'JIRA' }],
-            next: null,
-            source: { sourceKind: 'JIRA', sourceKey: 'ALP-7' },
-        };
-        const openActivity = async (over: Partial<WorkItemDetailData>) => {
-            mockAsked.clear();
-            const { unmount } = renderSheet(ALL, CONFIG, over);
-            fireEvent.click(screen.getByRole('radio', { name: 'Activity' }));
-            // A lazily loaded part has had its turns.
-            await act(async () => {
-                for (let i = 0; i < 20; i++) await Promise.resolve();
-                await new Promise((r) => setTimeout(r, 0));
-            });
-            return unmount;
-        };
-        try {
-            const close = await openActivity({ imported: true });
-            expect(await screen.findByText(/ALP-7/)).toBeInTheDocument();
-            expect(mockAsked).toContain(history);
-            close();
-            const closeOther = await openActivity({ imported: false });
-            expect(mockAsked).toContain('/pm/work-items/w-1/activity');
-            expect(mockAsked).not.toContain(history);
-            closeOther();
-            // A server of the release before, for the minutes that the two run side by side.
-            const closeOlder = await openActivity({});
-            expect(mockAsked).toContain(history);
-            closeOlder();
-        } finally {
-            delete mockReads[history];
         }
     });
 });

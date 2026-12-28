@@ -33,7 +33,6 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { KnowledgeSourceRepository } from '@/app-layer/repositories/pm/KnowledgeSourceRepository';
-import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { pmTenantPurgeHook } from '@/app-layer/usecases/pm/file-tenant-purge';
@@ -56,18 +55,14 @@ import {
     undoImport,
 } from '@/app-layer/usecases/pm/work-import';
 import { setWorkItemState, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
-import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { verifyAuditChain } from '@/lib/audit';
 import { runInPmReadContext } from '@/lib/pm/db-context';
-import { runPmImportWatchdog } from '@/lib/modules/pm/jobs';
-import { temporaryStagedPath } from '@/lib/pm/files/config';
 import type { CsvMapping } from '@/lib/pm/import/csv-mapping';
 import type { WorkImportDto } from '@/lib/pm/import/types';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
 import { withKnowledgeOpen } from '../helpers/pm-knowledge-open';
-import { outcomeOf, reaches, stopAt, untilWaiting } from '../helpers/two-at-once';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -121,7 +116,6 @@ describeFn('CSV imports into the PM module', () => {
     beforeEach(() => {
         mockQueued.length = 0;
     });
-    afterEach(() => jest.restoreAllMocks());
 
     const reason = async (p: Promise<unknown>) =>
         p.then(
@@ -255,17 +249,6 @@ describeFn('CSV imports into the PM module', () => {
             const at = (await cursorOf(big.id)).cursorJson!.ordinal!;
             expect(await restartStuckImports(system)).toEqual({ restarted: 1 });
             expect(mockQueued).toEqual([{ name: 'pm-import-write', data: { tenantId: w.tenantId, importId: big.id, ordinal: at }, jobId: `pm-import-${big.id}-${at}` }]);
-        });
-
-        it('the watchdog deletes what a stopped upload left a day ago, where files are closed too (#6906)', async () => {
-            const [old, fresh] = [temporaryStagedPath('import'), temporaryStagedPath('import')];
-            fs.mkdirSync(path.dirname(old), { recursive: true });
-            for (const file of [old, fresh]) fs.writeFileSync(file, 'half');
-            const dayAgo = new Date(Date.now() - 25 * 3_600_000);
-            fs.utimesSync(old, dayAgo, dayAgo);
-            expect(await runPmImportWatchdog({ tenantId: w.tenantId })).toMatchObject({ leftovers: 1 });
-            expect([old, fresh].map((file) => fs.existsSync(file))).toEqual([false, true]);
-            fs.rmSync(fresh);
         });
 
         it('completes with the counts of its dry run, the numbers, the order and the parents of the file', async () => {
@@ -481,38 +464,6 @@ describeFn('CSV imports into the PM module', () => {
             expect((await itemsOf(w.projectId)).slice(-2).map((i) => i.assigneeId)).toEqual([w.users.member, null]);
             // The one bell is the import's own end.
             expect(await prisma.notification.count({ where: { tenantId: w.tenantId } })).toBe(before + 1);
-        });
-
-        /** What a member's removal and an import again ask for: an item of theirs, and their membership (#6908). */
-        it.each<[string, ...string[][]]>([
-            ['changes an item of theirs', ['LVG-1', 'First, changed', 'LEAVER', '', '']],
-            ['comments on one', ['LVG-1', 'First', 'LEAVER', '', 'A word']],
-            ['puts an item under one', ['LVG-1', 'First', 'LEAVER', '', ''], ['LVG-9', 'New', 'LEAVER', 'LVG-1', '']],
-        ])('that %s while they are removed takes its turn, and they are gone after it', async (what, ...rows) => {
-            const key = `leaver${what.length}`;
-            await w.addMember(key, 'EDITOR');
-            const head = ['Issue key', 'Summary', 'Assignee', 'Parent', 'Comment'];
-            const theirs = (r: string[]) => r.map((v) => (v === 'LEAVER' ? `${key}-${w.tenantId}@example.com` : v));
-            const mapping = mappingFor(intoNew(`Leaving ${what.length}`, `LV${what.length}`), [{ target: 'sourceKey' }, { target: 'title' }, { target: 'assignee' }, { target: 'parent' }, { target: 'comment' }]);
-            const ready = async (rows: string[][], previousImportId?: string) => {
-                const imp = await checked([head, ...rows.map(theirs)], mapping, { previousImportId });
-                const people = await listImportPeople(owner, imp.id);
-                return dryRun(owner, await setImportPeople(owner, imp.id, people.map((p) => ({ sourceUserId: p.sourceUserId, userId: w.users[key]! })), imp.version));
-            };
-            const first = await imported(await ready([['LVG-1', 'First', 'LEAVER', '', '']]));
-            const again = await ready(rows, first.id);
-            await startImport(owner, again.id, again.version);
-            await runChunks(again.id, 1);
-            const [named] = stopAt(PmMemberRepository, 'lockActiveUserIds', ['after']);
-            const writes = outcomeOf(chunk(again.id));
-            await reaches(named!, writes);
-            const { id: membershipId } = await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: w.tenantId, userId: w.users[key]! } });
-            const removal = outcomeOf(removeTenantMember(owner, { membershipId }));
-            await untilWaiting(prisma, 1);
-            named!.goOn();
-            expect([await writes, await removal]).toEqual(['done', 'done']);
-            expect((await runChunks(again.id)).status).toBe('COMPLETED');
-            expect((await itemsOf(first.project!.id)).map((i) => i.assigneeId)).toEqual(rows.map(() => null));
         });
 
         it('stops when the person it acts for has left the workspace', async () => {

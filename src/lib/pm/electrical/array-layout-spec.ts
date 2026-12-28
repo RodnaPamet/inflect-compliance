@@ -19,16 +19,12 @@ import {
     check,
     designation,
     ELECTRICAL_FIELDS,
-    EQUIPMENT_ID_PROP,
-    equipmentIdSchema,
     fieldCheck,
     isDesignation,
     optional,
     zodOf,
-    type ElectricalFieldName,
     type ElectricalFieldSpec,
     type ElectricalPropValidator,
-    type EquipmentKind,
 } from './spec';
 
 /** The array layout's tldraw shape type (Islestone's ADR 0006 "Array layout"; decision 414). */
@@ -60,22 +56,14 @@ export const ARRAY_LAYOUT_FIELDS = {
     azimuthDeg: ELECTRICAL_FIELDS.azimuthDeg,
 } as const satisfies Record<string, ElectricalFieldSpec>;
 export type ArrayLayoutFieldName = keyof typeof ARRAY_LAYOUT_FIELDS;
-/** The equipment library's kinds picked onto a layout (decision 579, #6913): its module, no other equipment. */
-export const ARRAY_LAYOUT_EQUIPMENT_KINDS: readonly EquipmentKind[] = ['pv-module'];
-/** The values a layout takes from a module's entry: those that say what the module is, never its gaps or how it faces. */
-export const ARRAY_LAYOUT_LIBRARY_FIELDS = Object.keys(ARRAY_LAYOUT_FIELDS).filter(
-    (name): name is ElectricalFieldName => name in ELECTRICAL_FIELDS && (ELECTRICAL_FIELDS[name as ElectricalFieldName] as ElectricalFieldSpec).perDesign !== true,
-);
 /**
  * An array layout's props: its designation, its grid (`rows` × `columns`,
  * `orientation`), its typed values, the strings its modules belong to
  * (`strings`: string symbols' shape ids, each once) and, for every module in
  * reading order (row by row, left to right), the string it belongs to
- * (`cells`: 0 for none, `n` for `strings[n - 1]`), its drawn size
+ * (`cells`: 0 for none, `n` for `strings[n - 1]`), and its drawn size
  * (`w`, `h`: canvas units, from the grid, the module's size and the drawing's
- * scale; `src/lib/pm/electrical/layout.ts`), and the equipment library's entry
- * its module's values were copied from (`equipmentId`, as a symbol's; decision
- * 579, #6913).
+ * scale; `src/lib/pm/electrical/layout.ts`).
  */
 export type ArrayLayoutShapeProps = {
     designation: string;
@@ -86,7 +74,6 @@ export type ArrayLayoutShapeProps = {
     cells: number[];
     w: number;
     h: number;
-    equipmentId?: string;
 } & Partial<Record<ArrayLayoutFieldName, number | string>>;
 /** A string symbol's shape id as a layout names it (tldraw's `shape:` id form). */
 export const ARRAY_LAYOUT_STRING_ID_PATTERN = /^shape:[A-Za-z0-9_-]{1,64}$/;
@@ -114,7 +101,6 @@ export const arrayLayoutPropsSchema = z
         cells: z.array(z.number().int().gte(0).lte(ARRAY_LAYOUT_LIMITS.strings)).max(ARRAY_LAYOUT_LIMITS.modules),
         w: layoutSize,
         h: layoutSize,
-        equipmentId: equipmentIdSchema.optional(),
         ...Object.fromEntries(Object.entries(ARRAY_LAYOUT_FIELDS).map(([name, spec]) => [name, zodOf(spec).optional()])),
     })
     .strict()
@@ -152,6 +138,5 @@ export const ARRAY_LAYOUT_SHAPE_PROPS: Record<string, ElectricalPropValidator<un
     ),
     w: check('a width', isLayoutSize),
     h: check('a height', isLayoutSize),
-    equipmentId: EQUIPMENT_ID_PROP,
     ...Object.fromEntries(Object.entries(ARRAY_LAYOUT_FIELDS).map(([name, spec]) => [name, check(`a valid ${name}`, optional(fieldCheck(spec)))])),
 };

@@ -10,8 +10,6 @@
  *   - a widget's removal through the undo toast: Undo sends nothing, the
  *     window's close sends the list without it, and an earlier write's answer
  *     never brings it back;
- *   - a widget is moved and resized without a drag (#6905): one write when it
- *     is put down, and the button is the shared grid's;
  *   - a version conflict shows the server's layout and says so; another
  *     refusal is shown in the dialog and puts the page back;
  *   - "Customise" and "Duplicate" save personal copies and open them in edit
@@ -190,56 +188,6 @@ describe('a dashboard', () => {
         }
     });
 
-    it('moves and resizes a widget by keyboard, sending the whole list once when it is put down (#6905)', async () => {
-        const { calls } = installFetch({
-            ...ROUTES,
-            [WIDGETS]: (request) => ({ body: dashboard({ version: 4, widgets: [openWork, cycleWidget].map((w, i) => ({ ...w, ...(request.body as { widgets: DashboardWidgetData[] }).widgets[i], shape: w.shape })) }) }),
-        });
-        renderTimeline(<DashboardView dashboard={dashboard({ widgets: [openWork, { ...cycleWidget, position: { x: 0, y: 3 } }] })} {...PAGE} startEditing />);
-        const button = await screen.findByRole('button', { name: 'Move or resize Open work' });
-        button.focus();
-        fireEvent.click(button);
-        const putDown = screen.getByRole('button', { name: 'Put down Open work' });
-        expect(putDown).toHaveFocus();
-        fireEvent.keyDown(putDown, { key: 'ArrowDown' });
-        fireEvent.keyDown(putDown, { key: 'ArrowLeft', shiftKey: true });
-        expect(screen.getByRole('status', { name: 'Moves on the dashboard' })).toHaveTextContent('Resizing Open work. 11 columns wide, 3 rows high.');
-        expect(puts(calls)).toEqual([]);
-        fireEvent.click(putDown);
-        await waitFor(() => expect(puts(calls)).toHaveLength(1));
-        expect(puts(calls)[0]!.ifMatch).toBe('"3"');
-        const placed = (call: { body: unknown }) => (call.body as { widgets: DashboardWidgetData[] }).widgets.map((w) => [w.id, w.position, w.size]);
-        expect(placed(puts(calls)[0]!)).toEqual([
-            ['w-counts', { x: 0, y: 3 }, { w: 11, h: 3 }],
-            ['w-cycle', { x: 0, y: 0 }, { w: 12, h: 3 }],
-        ]);
-        // The button is the widget's own still, and the server's answer brings no second write.
-        expect(screen.getByRole('button', { name: 'Move or resize Open work' })).toHaveFocus();
-        await act(async () => undefined);
-        expect(puts(calls)).toHaveLength(1);
-    });
-
-    it('sends a widget placed while a removal waited with the Undo of that removal', async () => {
-        const { calls } = installFetch({
-            ...ROUTES,
-            [WIDGETS]: (request) => ({ body: dashboard({ version: 4, widgets: [openWork, cycleWidget].map((w, i) => ({ ...w, ...(request.body as { widgets: DashboardWidgetData[] }).widgets[i], shape: w.shape })) }) }),
-        });
-        renderTimeline(<DashboardView dashboard={dashboard({ widgets: [openWork, { ...cycleWidget, position: { x: 0, y: 3 } }] })} {...PAGE} startEditing />);
-        fireEvent.click(await screen.findByRole('button', { name: /^Remove (?!Open work)/ }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Move or resize Open work' }));
-        const putDown = screen.getByRole('button', { name: 'Put down Open work' });
-        fireEvent.keyDown(putDown, { key: 'ArrowLeft', shiftKey: true });
-        fireEvent.click(putDown);
-        await act(async () => undefined);
-        expect(puts(calls)).toEqual([]);
-        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-        await waitFor(() => expect(puts(calls)).toHaveLength(1));
-        expect((puts(calls)[0]!.body as { widgets: DashboardWidgetData[] }).widgets.map((w) => [w.id, w.size.w])).toEqual([
-            ['w-counts', 11],
-            ['w-cycle', 12],
-        ]);
-    });
-
     it('sends a removed widget with the page that is left while its toast is open (#6731)', async () => {
         installFetch({ ...ROUTES, [WIDGETS]: { body: dashboard({ version: 4, widgets: [] }) } });
         renderTimeline(<DashboardView dashboard={dashboard()} {...PAGE} startEditing />);
@@ -409,7 +357,6 @@ describe("a dashboard's page", () => {
         expect(within(await region('Open work')).getByText('Последните 12 седмици, 1 филтър')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Добави уиджет' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Премахни Open work' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Премести или преоразмери Open work' })).toBeInTheDocument();
         // No sentence fell back to its key.
         expect(container.textContent!.match(/modules\.pm\.\S+/g)).toBeNull();
     });

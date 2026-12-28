@@ -25,7 +25,9 @@
  *     malware check. A file the import brings rings nobody (decision 734;
  *     `file-check.ts` asks its record).
  */
+import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
 
 import type { ImportEntityKind, ImportEntityOutcome, ImportSourceKind } from '@prisma/client';
 
@@ -45,7 +47,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { ATTACHMENTS_PER_PARENT } from '@/lib/pm/files/attachments';
-import { fileCeilings, isPmFilesOpen, stagedUploadPath, temporaryStagedPath, uploadStagingRoot } from '@/lib/pm/files/config';
+import { fileCeilings, isPmFilesOpen, stagedUploadPath, uploadStagingRoot } from '@/lib/pm/files/config';
 import { effectiveLimits } from '@/lib/pm/files/limits';
 import { configuredFileStore } from '@/lib/pm/files/storage';
 import { addCount, countOf, IMPORT_LIMITS, mergeCounts, normaliseCounts, parseCounts, type ImportCounts } from '@/lib/pm/import/counts';
@@ -848,7 +850,7 @@ async function fetchAttachments(ctx: RequestContext, row: WorkImportRow, source:
     const limits = effectiveLimits(fileCeilings(), await runInPmContext(ctx, (db) => FileRepository.settings(db, ctx)));
     await mkdir(uploadStagingRoot(), { recursive: true, mode: 0o700 });
     for (const r of rows) {
-        const temp = temporaryStagedPath('import');
+        const temp = path.join(uploadStagingRoot(), `import-${randomUUID()}.part`);
         into.set(r.sourceEntityId, { temp, bytes: BigInt(0) });
         // guardrail-allow: n+1 — one download per attachment, at most ten a chunk.
         const bytes = await source.download(conn, r.payload as StagedAttachment, temp, limits.maxFileBytes);

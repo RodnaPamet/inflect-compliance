@@ -32,7 +32,7 @@ The page is a column of cards, and each appears when the import reaches it. It r
 **{{ui:modules.pm.import.mappingHeading}}.** Where the items go and what each thing becomes:
 
 - **{{ui:modules.pm.import.target}}:** a new project with a team, a name and a key prefix, or an existing one. Only a new project can keep the old keys.
-- For a file, **{{ui:modules.pm.import.columns}}**, then the values of its status, type and priority columns. Several labels in one cell stand apart by a comma or a semicolon.
+- For a file, **{{ui:modules.pm.import.columns}}**, then the values of its status, type and priority columns.
 - For Jira, its statuses, issue types, priorities and link types. For Linear, its statuses and relations.
 - **{{ui:modules.pm.import.defaults}}:** {{ui:modules.pm.import.defaultsHint}}
 

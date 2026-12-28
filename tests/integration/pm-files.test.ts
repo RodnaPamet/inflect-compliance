@@ -509,48 +509,6 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             expect(await check(forgotten)).toBe('CLEAN');
         });
 
-        it('deletes what a stopped process left on the staging volume a day ago, and nothing else there (#6906)', async () => {
-            const staging = path.dirname(stagedUploadPath('a'.repeat(25)));
-            const outside = path.join(ROOT, 'outside');
-            fs.mkdirSync(outside);
-            const now = Date.now();
-            const at = (hours: number) => new Date(now - hours * 3_600_000);
-            const write = (file: string, hours: number) => {
-                fs.mkdirSync(path.dirname(file), { recursive: true });
-                fs.writeFileSync(file, 'left');
-                fs.utimesSync(file, at(hours), at(hours));
-                return file;
-            };
-            const old = [`pdf-${randomUUID()}`, `import-${randomUUID()}.part`].map((name) => write(path.join(staging, name), 25));
-            const kept = [
-                // Still being written, or waiting for its transaction.
-                write(path.join(staging, `pdf-${randomUUID()}`), 23),
-                write(path.join(staging, `import-${randomUUID()}.part`), 23),
-                // Not a name the module gives a temporary file.
-                write(path.join(staging, 'pdf-invoice'), 900),
-                write(path.join(staging, `pdf-${randomUUID()}.json`), 900),
-                write(path.join(staging, `import-${randomUUID()}`), 900),
-                write(path.join(staging, 'b'.repeat(25)), 900),
-                // Not directly in the folder, and not in it at all.
-                write(path.join(staging, 'imports', `import-${randomUUID()}.part`), 900),
-                write(path.join(outside, `pdf-${randomUUID()}`), 900),
-            ];
-            const target = kept.at(-1)!;
-            const link = path.join(staging, `pdf-${randomUUID()}`);
-            fs.symlinkSync(target, link);
-            fs.lutimesSync(link, at(900), at(900));
-            const folder = path.join(staging, `import-${randomUUID()}.part`);
-            write(path.join(folder, 'inside'), 900);
-            fs.utimesSync(folder, at(900), at(900));
-
-            // Whoever's sweep comes first: the files name no workspace.
-            expect((await sweepWorkspaceFiles(await system(B), new Date(now))).leftovers).toBe(2);
-            expect(old.filter((f) => fs.existsSync(f))).toEqual([]);
-            expect([...kept, link, path.join(folder, 'inside')].filter((f) => !fs.existsSync(f))).toEqual([]);
-            expect((await sweepWorkspaceFiles(await system(), new Date(now))).leftovers).toBe(0);
-            for (const f of [...kept, link, folder]) fs.rmSync(f, { recursive: true });
-        });
-
         it('a removed attachment and a held file go after thirty days, then their files, then their objects', async () => {
             const id = await finished(PDF, 'removed.pdf');
             await check(id);

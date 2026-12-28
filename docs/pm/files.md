@@ -85,7 +85,6 @@ A page's text holds the attachment's id and no address; a canvas's image holds `
 
 - **Remove** is soft, audited (`ATTACHMENT_REMOVED`), and can be undone from the toast before it is sent. The nightly `pm-attachment-purge` deletes the row 30 days later, then the stored files that no attachment names.
 - **The object** is deleted by the quarter-hour `pm-file-sweep`, from the queue that a trigger fills whenever a stored file's row goes, whatever deleted it. The sweep also queues again a check nobody is running and ends abandoned uploads.
-- **What a stopped process left** on the staging volume before any row named it (a PDF being filed, an attachment or a CSV file an import was taking in) is deleted by the same sweep once it is 24 hours old, and by the imports' watchdog, which runs where only imports are open. It goes by the names the module gives such files, `pdf-<uuid>` and `import-<uuid>.part`, directly in the staging directory (`temporaryStagedPath` in `src/lib/pm/files/config.ts`), and touches nothing else there.
 - **A signed section's evidence is frozen**: the trigger `check_result_attachment_frozen` refuses to add or remove one.
 - **A purged workspace** loses its files through the Platform's purge hook (`src/app-layer/usecases/pm/file-tenant-purge.ts`).
 

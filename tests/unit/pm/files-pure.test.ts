@@ -8,12 +8,11 @@
  * check a file does not start; what may be served, the local store's token and
  * the headers of a streamed file.
  */
-import path from 'node:path';
 import { Readable } from 'node:stream';
 
 import { cleanFileName } from '@/app-layer/usecases/pm/file-upload';
 import { fileCheckSlot } from '@/lib/pm/files/check-slots';
-import { FILE_CHECK_CONCURRENCY, isTemporaryStagedName, stagedUploadPath, temporaryStagedPath } from '@/lib/pm/files/config';
+import { FILE_CHECK_CONCURRENCY, stagedUploadPath } from '@/lib/pm/files/config';
 import { previewKindOf } from '@/lib/pm/files/attachments';
 import { createDownloadToken, downloadTokenHolds } from '@/lib/pm/files/download-token';
 import { fileResponse } from '@/lib/pm/files/http';
@@ -145,17 +144,6 @@ describe('the object keys', () => {
         ['a derived key with no kind', 'tenants/tenant-a/pm-derived/2026/12/clfile1'],
     ])('refuse %s', (_what, key) => {
         expect(() => assertPmFileKey(key, 'tenant-a')).toThrow();
-    });
-
-    it('a temporary file on the staging volume is known by its name, and an upload is not one (#6906)', () => {
-        const root = path.dirname(stagedUploadPath('a'.repeat(25)));
-        for (const kind of ['pdf', 'import'] as const) {
-            const file = temporaryStagedPath(kind);
-            expect(path.dirname(file)).toBe(root);
-            expect(isTemporaryStagedName(path.basename(file))).toBe(true);
-            expect([`${path.basename(file)}.json`, `x${path.basename(file)}`, `${path.basename(file)}\n`].filter(isTemporaryStagedName)).toEqual([]);
-        }
-        expect(['a'.repeat(25), 'imports', 'pdf-', 'import-1.part'].filter(isTemporaryStagedName)).toEqual([]);
     });
 
     it('are never built from an id with a separator in it', () => {

@@ -8,10 +8,8 @@
  *   3. A repeat on hold says why and offers Resume, which sends the rule
  *      running again; a viewer the read does not let change it sees no button.
  *   4. A copy names its date and links to the item where the repeat was set.
- *   5. Every reason the database knows has its sentence, in both languages.
  */
 import * as React from 'react';
-import { RecurrenceHold } from '@prisma/client';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
@@ -68,9 +66,6 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 import { RepeatControl } from '@/components/pm/work-items/detail/RepeatControl';
 import type { RecurrenceData, WorkItemSeriesData } from '@/lib/pm/work-items/types';
-
-import bg from '../../messages/bg.json';
-import en from '../../messages/en.json';
 
 const PATH = '/pm/work-items/w-1/recurrence';
 const RULE: RecurrenceData = {
@@ -145,15 +140,6 @@ describe('the Repeat control', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
         expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toMatchObject({ onHold: false, weekdays: [1, 5], maxOccurrences: 5 });
-    });
-
-    it.each(Object.values(RecurrenceHold))('says %s in a sentence, in both languages', (heldReason) => {
-        mockReads[PATH] = series({ rule: { ...RULE, heldAt: '2026-12-20T00:00:00.000Z', heldReason }, viewer: { set: true, stop: true } });
-        renderControl();
-        const said = { en: en.modules.pm.workItems.repeat.held, bg: bg.modules.pm.workItems.repeat.held };
-        expect(screen.getByRole('status')).toHaveTextContent(said.en[heldReason]);
-        expect(said.bg[heldReason]).toMatch(/[а-я]{4}/);
-        expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
     });
 
     it('offers nothing to change a repeat to a viewer the server does not let change it', () => {

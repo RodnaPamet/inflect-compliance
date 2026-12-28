@@ -5,21 +5,19 @@
  * selected layout's grid and values and sends a change, says when the layout
  * cannot take one, puts a pressed module (or every module) in the chosen string
  * and moves between modules by keys alone, offers "Apply tilt and azimuth to its
- * strings" and says what it changed, and names the equipment library's entry its
- * module was copied from (#6913); the plan places a layout, turns the
+ * strings" and says what it changed; the plan places a layout, turns the
  * measuring tool on, sets the scale from the measured line's length, takes a
  * typed scale, takes underlays and locks or unlocks them (A34i), and is
  * read-only for a reader.
  */
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock());
 
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 
 import type { ElectricalPanelProps } from '@/components/pm/canvas/electrical/ElectricalPanel';
 import type { ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
 
 import { planProps as plan, renderElectricalPanel } from '../helpers/pm-electrical-panel';
-import { installFetch } from '../helpers/pm-timeline-harness';
 
 const LAYOUT: ArrayLayoutShapeProps = {
     designation: 'Roof A',
@@ -37,9 +35,6 @@ const STRINGS = [
     { id: 'shape:pv1', designation: 'PV1' },
     { id: 'shape:pv2', designation: 'PV2' },
 ];
-
-const MODULE = { id: 'eq-1', kind: 'pv-module', manufacturer: 'Example Solar', model: 'ES-440', version: 1, updatedAt: '2026-12-01T00:00:00.000Z', remark: null, values: { moduleWidthMm: 1134, moduleHeightMm: 1762 } };
-beforeEach(() => void installFetch({ 'GET /electrical-equipment': { body: { entries: [MODULE], limit: 2000 } }, 'GET /electrical-equipment/eq-1': { body: MODULE } }));
 
 const panel = (over: Partial<ElectricalPanelProps> = {}) =>
     renderElectricalPanel({ selection: { kind: 'arrayLayout', id: 'shape:al1', props: LAYOUT }, selectedCount: 1, layoutStrings: STRINGS, ...over });
@@ -123,42 +118,6 @@ describe('the array layout in the inspector', () => {
         fireEvent.click(within(screen.getByRole('grid')).getAllByRole('button')[4]!);
         expect(props.layout.onAssign).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'Apply tilt and azimuth to its strings' })).toBeNull();
-    });
-});
-
-describe("the array layout's module from the equipment library (#6913)", () => {
-    const from = (equipmentId?: string, over: Partial<ElectricalPanelProps> = {}) =>
-        panel({ selection: { kind: 'arrayLayout', id: 'shape:al1', props: { ...LAYOUT, manufacturer: 'Example Solar', model: 'ES-440', moduleWidthMm: 1134, moduleHeightMm: 1700, equipmentId } }, ...over });
-    const section = async () => within(await screen.findByRole('region', { name: 'Equipment library' }));
-
-    it('is offered, saying what is copied, and a layout too large said before is no longer said once it is', async () => {
-        const onChange = jest.fn((_id: string, change: object) => !('columns' in change));
-        from(undefined, { layout: { onChange, onAssign: jest.fn(() => true), onApplyFacing: jest.fn(() => 0) } });
-        const columns = screen.getByLabelText('Columns');
-        fireEvent.change(columns, { target: { value: '60' } });
-        fireEvent.blur(columns);
-        expect(screen.getByTestId('electrical-layout-too-many')).toBeInTheDocument();
-        const picker = (await section()).getByRole('combobox', { name: /From the library/ });
-        expect((await section()).getByText("Copies a PV module's manufacturer, model, width and height onto this array layout. What the entry does not give is left empty.")).toBeInTheDocument();
-        fireEvent.click(picker);
-        fireEvent.click(await screen.findByRole('option', { name: 'Example Solar ES-440' }));
-        await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('shape:al1', { manufacturer: 'Example Solar', model: 'ES-440', moduleWidthMm: 1134, moduleHeightMm: 1762, equipmentId: 'eq-1' }));
-        expect(screen.queryByTestId('electrical-layout-too-many')).toBeNull();
-    });
-
-    it('names the entry and what differs from it to a reader, who is offered nothing', async () => {
-        from('eq-1', { editable: false });
-        expect(await screen.findByText('Values copied from Example Solar ES-440.')).toBeInTheDocument();
-        expect(screen.getByText('1 value differs from the library entry.')).toBeInTheDocument();
-        expect((await section()).queryByRole('button')).toBeNull();
-        expect((await section()).queryByRole('combobox')).toBeNull();
-    });
-
-    it('says when the entry has left the library; the values stay', async () => {
-        from('eq-gone');
-        expect(await screen.findByText('The library entry these values came from has been removed. The values stay as they are.')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Update from library' })).toBeNull();
-        expect(screen.getByLabelText('Module width (mm)')).toHaveValue('1134');
     });
 });
 

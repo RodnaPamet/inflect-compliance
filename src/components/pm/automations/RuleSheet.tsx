@@ -184,20 +184,20 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
                     </div>
                 )}
             </section>
-            {rule.status !== 'ARCHIVED' && <ItemTools rule={rule} manage={affordances.manage} filtered={filters.length > 0} />}
+            {rule.status !== 'ARCHIVED' && <ItemTools rule={rule} manage={affordances.manage} />}
             <RecentExecutions ruleId={rule.id} />
         </>
     );
 }
 
 /** "Test" (every reader) and "Run now" (who makes rules), over a work item named by its key. */
-function ItemTools({ rule, manage, filtered }: { rule: AutomationRuleData; manage: boolean; filtered: boolean }) {
+function ItemTools({ rule, manage }: { rule: AutomationRuleData; manage: boolean }) {
     const t = useTranslations('modules.pm.automations');
     const writes = useAutomationWrites();
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
     const [key, setKey] = useState('');
-    const [result, setResult] = useState<{ said: AutomationDryRunData; named: boolean } | null>(null);
+    const [result, setResult] = useState<AutomationDryRunData | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState<'test' | 'run' | null>(null);
     const hasItem = triggerHasItem(rule.triggerEvent);
@@ -215,8 +215,6 @@ function ItemTools({ rule, manage, filtered }: { rule: AutomationRuleData; manag
     };
     const act = async (what: 'test' | 'run', send: (itemId: string | null) => Promise<void>) => {
         setProblem(null);
-        // An answer about another item, or from before the rule was changed, is none to this question.
-        setResult(null);
         setBusy(what);
         try {
             const itemId = typed ? await findItem() : null;
@@ -230,7 +228,7 @@ function ItemTools({ rule, manage, filtered }: { rule: AutomationRuleData; manag
     };
     const test = (e: FormEvent) => {
         e.preventDefault();
-        void act('test', async (itemId) => setResult({ said: await writes.dryRun(rule.id, itemId ? { workItemId: itemId } : {}), named: itemId !== null }));
+        void act('test', async (itemId) => setResult(await writes.dryRun(rule.id, itemId ? { workItemId: itemId } : {})));
     };
     const run = () =>
         void act('run', async (itemId) => {
@@ -260,23 +258,19 @@ function ItemTools({ rule, manage, filtered }: { rule: AutomationRuleData; manag
                     {problem}
                 </p>
             )}
-            {result && <DryRunResult result={result.said} named={result.named} filtered={filtered} />}
+            {result && <DryRunResult result={result} />}
         </section>
     );
 }
 
-/**
- * What a test found. The trigger's filter is over an event, so only an execution can
- * be held against it: a named item is not, and a rule without a filter says nothing of one.
- */
-function DryRunResult({ result, named, filtered }: { result: AutomationDryRunData; named: boolean; filtered: boolean }) {
+function DryRunResult({ result }: { result: AutomationDryRunData }) {
     const t = useTranslations('modules.pm.automations');
-    const filter = result.trigger.matches === null ? (named ? 'filterNotForItem' : 'filterUntested') : result.trigger.matches ? 'filterMatched' : 'filterNotMatched';
+    const filter = result.trigger.matches === null ? 'filterUntested' : result.trigger.matches ? 'filterMatched' : 'filterNotMatched';
     return (
         <div role="status" className="space-y-tight rounded-md border border-border-subtle p-3 text-sm" data-testid="pm-automation-dry-run">
             <p className="font-medium text-content-emphasis">{result.wouldAct || !result.reason ? t('tools.result.wouldAct') : t(`tools.result.reason.${result.reason}`)}</p>
             {result.item && <p>{t('tools.result.item', { key: result.item.key, title: result.item.title })}</p>}
-            {filtered && <p className="text-content-muted">{t(`tools.result.${filter}`)}</p>}
+            <p className="text-content-muted">{t(`tools.result.${filter}`)}</p>
             {result.conditions && <p className="text-content-muted">{result.conditions.met ? t('tools.result.conditionsMet') : t('tools.result.conditionsNotMet')}</p>}
             <p className="text-xs text-content-muted">{t('tools.result.unwritten')}</p>
         </div>

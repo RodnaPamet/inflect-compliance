@@ -51,8 +51,6 @@ describe('canvasVersionRecords', () => {
     it('falls back to the stored projection when the version holds no state, and refuses one that does not parse', () => {
         const contentJson = JSON.stringify(projectCanvasDoc(docWith([DOCUMENT, PAGE, TEXT])).content);
         expect([...canvasVersionRecords({ yjsState: null, contentJson })!.keys()].sort()).toEqual([DOCUMENT.id, PAGE.id, TEXT.id].sort());
-        // An electrical design whole: one record refused would refuse them all (#6913, a layout that names a library entry).
-        expect(canvasContentRecords(JSON.stringify({ records: ELECTRICAL_RECORDS }))?.size).toBe(ELECTRICAL_RECORDS.length);
         expect(canvasContentRecords('not json')).toBeNull();
         expect(canvasContentRecords(JSON.stringify({ records: [{ id: 'shape:x', typeName: 'shape', type: 'image' }] }))).toBeNull();
         expect(canvasContentRecords(JSON.stringify({ revision: 2 }))).toBeNull();

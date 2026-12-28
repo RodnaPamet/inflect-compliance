@@ -18,13 +18,9 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 interface Drawing {
     readonly token: string;
     readonly t: WorkspaceTranslator;
-    /** The next table's number: its box is a landmark, and two of one name cannot be told apart. */
-    readonly nextTable: () => number;
 }
 
-export function PublicPage({ view, token, t }: { view: PublicPageView } & Pick<Drawing, 'token' | 't'>) {
-    let tables = 0;
-    const drawing: Drawing = { token, t, nextTable: () => ++tables };
+export function PublicPage({ view, ...drawing }: { view: PublicPageView } & Drawing) {
     return (
         <article className="space-y-default">
             <Heading level={1} className="break-words">
@@ -34,7 +30,7 @@ export function PublicPage({ view, token, t }: { view: PublicPageView } & Pick<D
                 // The text's own padding is the editor's; here it stands on the title's line.
                 <div className="pm-page-text -mx-4">{drawBlocks(view.blocks, drawing)}</div>
             ) : (
-                <p className="text-sm text-content-muted">{t('emptyPage')}</p>
+                <p className="text-sm text-content-muted">{drawing.t('emptyPage')}</p>
             )}
         </article>
     );
@@ -85,7 +81,7 @@ function drawBlock(block: PublicBlock, d: Drawing): ReactNode {
         case 'rule':
             return <hr />;
         case 'table':
-            return <Table rows={block.rows} number={d.nextTable()} d={d} />;
+            return <Table rows={block.rows} d={d} />;
         case 'toggle':
             return (
                 <details>
@@ -131,10 +127,10 @@ function drawBlock(block: PublicBlock, d: Drawing): ReactNode {
 }
 
 /** A wide table scrolls in its own box, by touch and by keyboard, so that the page never does. */
-function Table({ rows, number, d }: { rows: readonly PublicCell[][]; number: number; d: Drawing }) {
+function Table({ rows, d }: { rows: readonly PublicCell[][]; d: Drawing }) {
     const columns = Math.max(1, ...rows.map((row) => row.reduce((n, cell) => n + (cell.colspan ?? 1), 0)));
     return (
-        <div className="tableWrapper" role="region" aria-label={d.t('table', { number })} tabIndex={0}>
+        <div className="tableWrapper" role="region" aria-label={d.t('table')} tabIndex={0}>
             <table style={{ minWidth: `${columns * 7}rem` }}>
                 <tbody>
                     {rows.map((row, i) => (

@@ -39,7 +39,6 @@ import {
 } from '@/app-layer/policies/pm/work-item';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
-import { ImportedEntityRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -173,23 +172,6 @@ export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, proj
     if (who === 'assignee') throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
     if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
     throw badRequest(`${who.fieldName} must be an active member who can see this project.`, { reason: 'NOT_A_MEMBER' });
-}
-
-/**
- * Make items whose people a template or a repeat's source names. Whether those are
- * still members is read before the rows a create locks, and each is locked after them
- * (a removal's order), so one may leave in between and `assertActiveMember` refuses.
- * `make`, a transaction of its own, is then run once more: it reads that they are gone
- * and leaves them out, as it does anybody who had left before. Somebody the request
- * itself names is refused again.
- */
-export async function againWithoutWhoLeft<T>(make: () => Promise<T>): Promise<T> {
-    try {
-        return await make();
-    } catch (err) {
-        if (!(err instanceof AppError) || (err.details as { reason?: unknown } | undefined)?.reason !== 'NOT_A_MEMBER') throw err;
-        return make();
-    }
 }
 
 /** Naming whom a closed item waits on is refused: its work is over (A10a; owner decision 104). */
@@ -543,8 +525,6 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
         labels: item.labels.map((l) => l.label),
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
         customFields: customFieldsOf(item.customFieldValues),
-        // Whether there are imported changes to ask for (#6904): on the detail alone, never on a list's row.
-        imported: await ImportedEntityRepository.namesItem(db, ctx, item.id),
         answer: answer
             ? {
                   id: answer.id,
@@ -945,7 +925,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (number === 1 && !opts.import && !project.isSample) noteFirstItemOf(db, ctx, project.id, 'created');
     // The people it names, after the rows the insert's keys will hold: the
     // parent first, after the sequence row, then each person's membership.
-    if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockForKeyShare(db, ctx, [input.parentId]);
+    if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
     if (plan.assigneeId) await assertActiveMember(db, ctx, project.id, plan.assigneeId);
     if (plan.waitingOnUserId) await assertActiveMember(db, ctx, project.id, plan.waitingOnUserId, 'waitingOn');
     if (plan.waitingOnFirmId) await offeredFirmInTx(db, ctx, plan.waitingOnFirmId);
@@ -1200,14 +1180,12 @@ export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemI
     if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
     // The cycles are closed to a guest (8.4f), who names none and is not told whose one is.
     if (input.cycleId && ctx.projectGuest) await assertCanReadCycles(ctx, input.cycleId);
-    const make = () =>
-        inCreateTurn(ctx, input, async (db) => {
-            await steps?.before(db);
-            const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
-            await steps?.after(db, made);
-            return made;
-        });
-    return input.templateId ? againWithoutWhoLeft(make) : make();
+    return inCreateTurn(ctx, input, async (db) => {
+        await steps?.before(db);
+        const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
+        await steps?.after(db, made);
+        return made;
+    });
 }
 
 // ─── Update ───────────────────────────────────────────────────────────────

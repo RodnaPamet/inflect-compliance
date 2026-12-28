@@ -30,14 +30,6 @@
  *     already opts out of the handle when `showResizeHandle=false`,
  *     and consumers should set that based on the same flag).
  *
- *   - In editable mode each widget also gets a button that moves and
- *     resizes it without a drag (#6905), handed to `renderWidget` for
- *     its actions row. A widget that is picked up shows its steps in
- *     the grid and is written once, when it is put down: the same diff,
- *     through the same `onLayoutChange`, as a drag. Every step is
- *     announced, and the focus stays on the widget. The stack below
- *     `md` has no places to give, so it has no button either.
- *
  * CSS imports:
  *
  *   - `react-grid-layout/css/styles.css`  — placement / transitions
@@ -66,14 +58,11 @@ import RGL, {
     type Layout,
     type LayoutItem,
 } from 'react-grid-layout/legacy';
-import { useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import { cn } from '@inflect/ui/lib/cn';
 import { useIsBelowMd } from '@/components/ui/hooks';
-import { MAX_WIDGET_ROWS, MOVE_STEPS, sameCells, stepLayout, type PlacementStep } from './placement';
-import { PLACEMENT_CONTROLS, PlacementBar, PlacementContext, PlacementTrigger } from './PlacementControls';
 
 const ResponsiveGridLayout = WidthProvider(RGL);
 
@@ -103,16 +92,11 @@ export interface DashboardGridProps<T extends DashboardGridWidget> {
     /**
      * Render the contents of one grid tile. The grid wraps the
      * returned node in a positioned `<div>`; the callback should
-     * NOT add its own absolute positioning. `placement` is the button
-     * that moves and resizes the widget without a drag: put it among
-     * the widget's actions. Null where widgets have no place to change.
+     * NOT add its own absolute positioning.
      */
-    renderWidget: (widget: T, placement: ReactNode) => ReactNode;
-    /** The widget's name, for the names of its controls and the announcements. */
-    widgetName: (widget: T) => string;
+    renderWidget: (widget: T) => ReactNode;
     /**
-     * Fires after a drag or resize ends, or a widget picked up by its
-     * button is put down, with the diffed set of
+     * Fires after a drag or resize ends with the diffed set of
      * widgets whose `(x, y, w, h)` changed. Empty array fires when
      * the user drags an item back to its origin — callers can
      * short-circuit a no-op PATCH cycle on `changes.length === 0`.
@@ -153,7 +137,6 @@ function widgetToLayoutItem<T extends DashboardGridWidget>(
         y: widget.position.y,
         w: widget.size.w,
         h: widget.size.h,
-        maxH: MAX_WIDGET_ROWS,
         // RGL treats per-item `static` as forcing isDraggable +
         // isResizable to false. We hoist the editable flag here so a
         // global toggle works without re-cloning every widget tile.
@@ -194,13 +177,6 @@ function diffLayoutChanges<T extends DashboardGridWidget>(
     return changes;
 }
 
-/** A layout made without a pointer, shown until the host's rows change. */
-interface PlacedLayout {
-    layout: Layout;
-    /** The widget that is picked up, and the layout it goes back to. */
-    held: { id: string; from: Layout } | null;
-}
-
 // ─── Component ──────────────────────────────────────────────────────
 
 export function DashboardGrid<T extends DashboardGridWidget>(
@@ -209,7 +185,6 @@ export function DashboardGrid<T extends DashboardGridWidget>(
     const {
         widgets,
         renderWidget,
-        widgetName,
         onLayoutChange,
         editable = false,
         rowHeight = 64,
@@ -224,7 +199,7 @@ export function DashboardGrid<T extends DashboardGridWidget>(
         [widgets],
     );
 
-    const rows = useMemo<Layout>(
+    const layout = useMemo<Layout>(
         () => visibleWidgets.map((w) => widgetToLayoutItem(w, editable)),
         [visibleWidgets, editable],
     );
@@ -235,94 +210,6 @@ export function DashboardGrid<T extends DashboardGridWidget>(
     // so desktop + tests keep the grid. Widget order follows the laid-out
     // top-to-bottom / left-to-right reading order.
     const belowMd = useIsBelowMd();
-
-    const t = useTranslations('common.dashboardGrid');
-    const [placed, setPlaced] = useState<PlacedLayout | null>(null);
-    const [announcement, setAnnouncement] = useState('');
-    /** The layout RGL last reported for these rows: ahead of them while the host writes a drag. */
-    const reportedRef = useRef<{ rows: Layout; layout: Layout } | null>(null);
-
-    // Rows in other places are what is shown now. A widget stays picked up when
-    // they only caught up with the layout it was picked up from.
-    const [rowsSeen, setRowsSeen] = useState(rows);
-    if (rowsSeen !== rows) {
-        setRowsSeen(rows);
-        const kept = sameCells(rows, rowsSeen) || (placed?.held && sameCells(rows, placed.held.from));
-        if (placed && !(editable && kept)) setPlaced(null);
-    }
-
-    const layout = useMemo<Layout>(
-        () => (placed ? placed.layout.map(({ i, x, y, w, h }) => ({ i, x, y, w, h, maxH: MAX_WIDGET_ROWS, static: !editable })) : rows),
-        [placed, rows, editable],
-    );
-    const held = placed?.held ?? null;
-
-    /** What is announced of the widget: `sentence`, then its place, its size or both. */
-    const announce = (sentence: string, id: string, of: Layout, tell: 'place' | 'size' | 'both') => {
-        const item = of.find((l) => l.i === id);
-        if (!item) return;
-        const place = t('place', { column: item.x + 1, columns: cols, row: item.y + 1 });
-        const size = t('size', { width: item.w, height: item.h });
-        setAnnouncement([sentence, tell !== 'size' && place, tell !== 'place' && size].filter(Boolean).join(' '));
-    };
-    const nameOf = (id: string) => {
-        const widget = visibleWidgets.find((w) => w.id === id);
-        return widget ? widgetName(widget) : '';
-    };
-
-    const pickUp = (id: string) => {
-        if (held) putDown();
-        const reported = reportedRef.current;
-        const from = placed?.layout ?? (reported?.rows === rows ? reported.layout : rows);
-        setPlaced({ layout: from, held: { id, from } });
-        announce(t('pickedUp', { name: nameOf(id) }), id, from, 'both');
-    };
-    const step = (to: PlacementStep) => {
-        if (!placed || !held) return;
-        const name = nameOf(held.id);
-        const next = stepLayout(placed.layout, held.id, to, cols);
-        if (!next) {
-            setAnnouncement(t(`blocked.${to}`, { name }));
-            return;
-        }
-        setPlaced({ layout: next, held });
-        const moves = (MOVE_STEPS as readonly PlacementStep[]).includes(to);
-        announce(t(moves ? 'moving' : 'resizing', { name }), held.id, next, moves ? 'place' : 'size');
-    };
-    const putDown = () => {
-        if (!placed || !held) return;
-        setPlaced({ layout: placed.layout, held: null });
-        announce(t('droppedAt', { name: nameOf(held.id) }), held.id, placed.layout, 'both');
-        const changes = placed.layout === held.from ? [] : diffLayoutChanges(placed.layout, visibleWidgets);
-        if (changes.length > 0) onLayoutChange?.(changes);
-    };
-    const cancel = () => {
-        if (!held) return;
-        setPlaced({ layout: held.from, held: null });
-        setAnnouncement(t('cancelled', { name: nameOf(held.id) }));
-    };
-
-    // A window that becomes too narrow for the grid takes the bar away with it: the
-    // widget is put down where it is seen, as when the person goes on to something else.
-    useEffect(() => {
-        if (belowMd && held) putDown();
-    });
-
-    // The widgets' contents, kept while only a step of the picked-up one changes.
-    const contents = useMemo(
-        () =>
-            new Map(
-                visibleWidgets.map((widget) => [
-                    widget.id,
-                    renderWidget(
-                        widget,
-                        editable && !belowMd ? <PlacementTrigger id={widget.id} name={widgetName(widget)} /> : null,
-                    ),
-                ]),
-            ),
-        [visibleWidgets, renderWidget, widgetName, editable, belowMd],
-    );
-
     if (belowMd) {
         const stacked = [...visibleWidgets].sort((a, b) => {
             const la = widgetToLayoutItem(a, false);
@@ -336,7 +223,7 @@ export function DashboardGrid<T extends DashboardGridWidget>(
             >
                 {stacked.map((widget) => (
                     <div key={widget.id} data-widget-id={widget.id}>
-                        {contents.get(widget.id)}
+                        {renderWidget(widget)}
                     </div>
                 ))}
             </div>
@@ -344,71 +231,37 @@ export function DashboardGrid<T extends DashboardGridWidget>(
     }
 
     return (
-        <PlacementContext.Provider
-            value={{ heldId: held?.id ?? null, onToggle: (id) => (held?.id === id ? putDown() : pickUp(id)) }}
+        <ResponsiveGridLayout
+            className={[
+                'dashboard-grid',
+                editable ? 'dashboard-grid--editable' : 'dashboard-grid--locked',
+                className ?? '',
+            ]
+                .filter(Boolean)
+                .join(' ')}
+            layout={layout}
+            cols={cols}
+            rowHeight={rowHeight}
+            margin={margin}
+            isDraggable={editable}
+            isResizable={editable}
+            draggableHandle={draggableHandle}
+            // `compactType="vertical"` (RGL's default) is what users
+            // expect — a removed widget closes the gap above. Setting
+            // it explicitly so a future RGL-default change doesn't
+            // silently shift our UX.
+            compactType="vertical"
+            onLayoutChange={(newLayout) => {
+                const changes = diffLayoutChanges(newLayout, visibleWidgets);
+                if (changes.length === 0) return;
+                onLayoutChange?.(changes);
+            }}
         >
-            <ResponsiveGridLayout
-                className={[
-                    'dashboard-grid',
-                    editable ? 'dashboard-grid--editable' : 'dashboard-grid--locked',
-                    className ?? '',
-                ]
-                    .filter(Boolean)
-                    .join(' ')}
-                layout={layout}
-                cols={cols}
-                rowHeight={rowHeight}
-                margin={margin}
-                isDraggable={editable && !held}
-                isResizable={editable && !held}
-                draggableHandle={draggableHandle}
-                draggableCancel={`[${PLACEMENT_CONTROLS}]`}
-                // `compactType="vertical"` (RGL's default) is what users
-                // expect — a removed widget closes the gap above. Setting
-                // it explicitly so a future RGL-default change doesn't
-                // silently shift our UX.
-                compactType="vertical"
-                onLayoutChange={(newLayout) => {
-                    reportedRef.current = { rows, layout: newLayout };
-                    if (placed) {
-                        // RGL reports the grid's own layout too: `putDown` writes it.
-                        if (held || sameCells(newLayout, placed.layout)) return;
-                        setPlaced({ layout: newLayout, held: null });
-                    }
-                    const changes = diffLayoutChanges(newLayout, visibleWidgets);
-                    if (changes.length === 0) return;
-                    onLayoutChange?.(changes);
-                }}
-            >
-                {visibleWidgets.map((widget) => {
-                    const place = held?.id === widget.id ? layout.find((l) => l.i === widget.id) : undefined;
-                    return (
-                        <div
-                            key={widget.id}
-                            data-widget-id={widget.id}
-                            className={place && 'z-10 rounded-lg ring-2 ring-[var(--ring)]'}
-                        >
-                            {place && (
-                                <PlacementBar
-                                    id={widget.id}
-                                    name={widgetName(widget)}
-                                    place={place}
-                                    side={place.x * 2 + place.w > cols ? 'right' : 'left'}
-                                    onStep={step}
-                                    onPutDown={putDown}
-                                    onCancel={cancel}
-                                />
-                            )}
-                            {contents.get(widget.id)}
-                        </div>
-                    );
-                })}
-            </ResponsiveGridLayout>
-            {editable && (
-                <div role="status" aria-live="polite" aria-label={t('announcements')} className="sr-only">
-                    {announcement}
+            {visibleWidgets.map((widget) => (
+                <div key={widget.id} data-widget-id={widget.id}>
+                    {renderWidget(widget)}
                 </div>
-            )}
-        </PlacementContext.Provider>
+            ))}
+        </ResponsiveGridLayout>
     );
 }

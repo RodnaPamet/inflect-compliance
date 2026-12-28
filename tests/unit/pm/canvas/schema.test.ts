@@ -24,7 +24,6 @@ import {
 } from '@/lib/pm/canvas/schema';
 import {
     ALL_RECORDS,
-    ARRAY_LAYOUT,
     ARROW,
     BINDING_START,
     ELECTRICAL_RECORDS,
@@ -82,15 +81,6 @@ describe('the canvas schema', () => {
             expect(() => tlValidate(extra)).toThrow();
             expect(parseCanvasRecord(extra)).toEqual({ ok: false, reason: 'invalid' });
         }
-    });
-
-    it("names the library entry an array layout's module was copied from by its id alone, under both (#6913)", () => {
-        for (const equipmentId of ['', '../x', 'x'.repeat(65), null, { id: 'cmmodule1' }]) {
-            const layout = { ...ARRAY_LAYOUT, props: { ...ARRAY_LAYOUT.props, equipmentId } };
-            expect(() => tlValidate(layout)).toThrow();
-            expect(parseCanvasRecord(layout)).toEqual({ ok: false, reason: 'invalid' });
-        }
-        expect(shapeText(ARRAY_LAYOUT as unknown as CanvasShapeRecord)).toBe('Roof A');
     });
 
     it("names an image's file by its id alone (A32h): no address, no data URI, no file name, and the two forms of it are one another's", () => {

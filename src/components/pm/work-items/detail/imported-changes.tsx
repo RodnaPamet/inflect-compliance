@@ -6,7 +6,7 @@
  * decision 730), under the item's Activity: "In Jira: Status from Open to Done ·
  * Ana · date", oldest first, a page of 100 at a time, and the key the item came
  * with. Read only: history from elsewhere, never this product's own record. Loaded
- * with the Activity tab, of an item whose detail says that an import brought it (#6904).
+ * with the Activity tab.
  */
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';

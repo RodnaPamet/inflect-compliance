@@ -350,14 +350,6 @@ describeFn('the PM intake', () => {
             expect(await reason(listIntakeForms(viewer()))).toBe('PM_INTAKE_VIEW_REQUIRED');
         });
 
-        it('a name is taken only by the same name: a percent sign, an underscore and a backslash stand for themselves', async () => {
-            for (const name of ['Order 1000', 'Site axb', 'Lift C:x']) await createIntakeForm(owner(), { projectId: otherProjectId, name, definition: DEFINITION(null) });
-            for (const name of ['Order 100%', 'Site a_b', 'Lift C:\\x', 'Lift \\']) {
-                expect((await createIntakeForm(owner(), { projectId: otherProjectId, name, definition: DEFINITION(null) })).name).toBe(name);
-                expect(await reason(createIntakeForm(owner(), { projectId: otherProjectId, name: name.toUpperCase(), definition: DEFINITION(null) }))).toBe('FORM_NAME_TAKEN');
-            }
-        });
-
         it('edits are versioned; publishing and archiving are audited by their own actions; the open forms follow', async () => {
             expect(await reason(updateIntakeForm(owner(), formId, { name: 'Renamed' }))).toMatch(/428/);
             expect(await reason(updateIntakeForm(owner(), formId, { name: 'Renamed' }, 99))).toBe('VERSION_CONFLICT');

@@ -16,7 +16,7 @@ learn that before the first module table lands:
 | Admin gate (edge, layout) | admits `admin/**` by OWNER or ADMIN | also leaves a role-layered module's section to its handler's key (decision 822) |
 
 ```
-removeTenantMember: lockTenantOwners → guards → hooks.rowsNaming (held) → membership FOR UPDATE → hooks.rowsNaming (read again) → hooks.afterMembershipLock → delete → MEMBER_REMOVED
+removeTenantMember: lockTenantOwners → guards → hooks.before* → membership FOR UPDATE → hooks.after* → delete → MEMBER_REMOVED
 ```
 
 ## Files
@@ -32,14 +32,10 @@ removeTenantMember: lockTenantOwners → guards → hooks.rowsNaming (held) → 
 
 ## Decisions
 
-- **The rows, then the membership, then the clearing** (issue #6908; until then
-  the hook cleared before and after the lock, as Islestone's own removal does,
-  and the second clearing asked for rows while it held the membership). A writer
-  holds the row it changes when it asks for the person's membership, so the
-  removal keeps that order: it holds every row that names the member and writes
-  nothing, locks the membership, and reads the rows again. When a writer that
-  read the person before the lock has made one more row theirs, everything is let
-  go behind a savepoint and it begins again. Only then are the rows cleared.
+- **Two passes around a lock, as Islestone does.** Islestone's removal clears
+  the rows naming a member, locks the membership, and clears again, so a
+  writer that read the person before the lock is caught by the second pass.
+  The hook has the two halves, and Platform takes the lock between them.
 - **No deactivation hook.** Islestone's deactivation clears nothing; it keeps
   every row naming the person, as inflect's does.
 - **Hooks run whatever the module's grant.** Withdrawing a module leaves its

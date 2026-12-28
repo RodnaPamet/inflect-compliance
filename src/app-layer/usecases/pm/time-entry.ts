@@ -493,17 +493,6 @@ export async function getRunningTimer(ctx: RequestContext): Promise<{ timer: Run
 }
 
 /**
- * Member removal, before it holds anything else: the locks that stopping the
- * member's timer takes, in the order every write of a timer takes them. A start
- * holds them while it asks for its item, which may be one the removal holds.
- */
-export async function lockTimerOfMemberInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
-    await lockTimer(db, ctx, userId);
-    const running = await TimeEntryRepository.running(db, ctx, userId);
-    if (running) await lockWeeks(db, ctx, userId, [dateKeyOf(running.workDate)]);
-}
-
-/**
  * Member removal (the module's hook, in the removal's transaction): the
  * member's timer stops and is recorded within what its day still holds; their
  * entries stay (decision 277). Returns whether one was on.

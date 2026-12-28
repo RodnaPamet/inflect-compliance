@@ -11,8 +11,7 @@
  *   - an undone item is made anew, with everything the new mapping gives it,
  *     under the key it had; the deleted copy stays restorable under another;
  *   - an item that is still here is left alone, and an item somebody deleted
- *     from a project that is still here stays deleted;
- *   - an item's detail says whether it came from an import (#6904).
+ *     from a project that is still here stays deleted.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -23,23 +22,20 @@ import type { PrismaClient } from '@prisma/client';
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: async () => ({ id: 'job' }) }));
 
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
-import { ImportedChangeRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { processImportDryRun, processImportUndo, processImportWrite } from '@/app-layer/usecases/pm/import-run';
-import { listImportedChanges } from '@/app-layer/usecases/pm/imported-change';
 import { createPage } from '@/app-layer/usecases/pm/page';
 import { deleteProject, restoreProject } from '@/app-layer/usecases/pm/project';
 import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { searchWorkspace } from '@/app-layer/usecases/pm/search';
 import { addTimeEntry } from '@/app-layer/usecases/pm/time-entry';
 import { createCsvImport, getWorkImport, requestDryRun, setImportMapping, startImport, undoImport } from '@/app-layer/usecases/pm/work-import';
-import { createWorkItem, deleteWorkItem, getWorkItem, getWorkItemByKey, listWorkItems, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, getWorkItemByKey, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { purgeWorkspaceWorkItems } from '@/app-layer/usecases/pm/work-item-purge';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
 import { verifyAuditChain } from '@/lib/audit';
-import { runInPmContext } from '@/lib/pm/db-context';
 import type { CsvMapping } from '@/lib/pm/import/csv-mapping';
 import type { WorkImportDto } from '@/lib/pm/import/types';
 
@@ -236,29 +232,6 @@ describeFn('an import after an undo', () => {
         await undone(made);
         const other = await imported(await checked(rows, right(intoNew('PRIX'))));
         expect([other.project!.isPrivate, await people(other.project!.id)]).toEqual([true, ['member']]);
-    });
-
-    it('an item\'s detail says whether it, or its history, came from an import, and a list says nothing of it (#6904)', async () => {
-        const first = await imported(await checked(fileOf('CAM'), wrong(intoNew('CAM'))));
-        const [brought] = await itemsOf(first.project!.id);
-        const own = await createWorkItem(owner, { projectId: first.project!.id, typeId: w.typeId, title: 'Written here' });
-        const flag = async (id: string) => (await getWorkItem(owner, id)).imported;
-        // At once after the import, and on what a write answers.
-        expect([await flag(brought!.id), await flag(own.id)]).toEqual([true, false]);
-        const { version } = await getWorkItem(owner, brought!.id);
-        expect((await updateWorkItem(owner, brought!.id, { priority: 'HIGH' }, version)).imported).toBe(true);
-        const { items } = await listWorkItems(owner, { projectId: first.project!.id });
-        expect(items).toHaveLength(4);
-        expect(items.filter((i) => 'imported' in i)).toEqual([]);
-        // What an import records of another kind of row says nothing of the item with that id.
-        const record = { tenantId: w.tenantId, sourceKind: 'JIRA' as const, sourceWorkspaceId: 'cloud', firstImportId: first.id, lastImportId: first.id, contentHash: 'a'.repeat(64) };
-        await prisma.importedEntity.create({ data: { ...record, entityKind: 'COMMENT', sourceEntityId: 'c-1', recordId: own.id } });
-        expect(await flag(own.id)).toBe(false);
-        // A restored item whose record went to the one made anew after it keeps its history, and says so.
-        const change = { workItemId: own.id, workImportId: first.id, occurredAt: new Date(), ordinal: 0, changeEncrypted: JSON.stringify({ field: 'status', from: 'Open', to: 'Done' }) };
-        await runInPmContext(owner, (db) => ImportedChangeRepository.createMany(db, owner, [change]));
-        expect(await flag(own.id)).toBe(true);
-        expect(await listImportedChanges(owner, own.id)).toMatchObject({ source: null, changes: [{ field: 'status', from: 'Open', to: 'Done' }] });
     });
 
     it('a prefix tried in between does not spend the first one', async () => {

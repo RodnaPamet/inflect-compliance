@@ -157,9 +157,6 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
  * The fix is applied uniformly across header + footer + watermark
  * (defence in depth — a future stamp that doesn't quite reach the
  * margin today might cross it after a font / margin change).
- *
- * The stamps are placed by the page they go on (`doc.page`), not by the A4
- * constants: a wide drawing may lie on a page of its own turned sideways.
  */
 const STAMP_TEXT_HEIGHT = 12;
 
@@ -171,18 +168,19 @@ export function addHeader(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     doc.fontSize(7).fillColor(BRAND.slate)
         .text(meta.tenantName, MARGINS.left, y, { width: 200, lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
-    // Center: report title, in a box that lies in the middle of the page.
-    doc.text(meta.reportTitle, (doc.page.width - 300) / 2, y, { width: 300, lineBreak: false, align: 'center', height: STAMP_TEXT_HEIGHT });
+    // Center: report title
+    const titleWidth = doc.widthOfString(meta.reportTitle, { fontSize: 7 } as PDFKit.Mixins.TextOptions);
+    doc.text(meta.reportTitle, (PAGE_WIDTH - titleWidth) / 2, y, { width: 300, lineBreak: false, align: 'center', height: STAMP_TEXT_HEIGHT });
 
     // Right: date. Epic 58 — canonical `formatDateShort` returns the
     // same "DD/MM/YYYY" the inline call produced, but locked to UTC
     // so the header is stable across server regions and matches the
     // cover/metadata timestamps that Epic 58 also canonicalised.
     const dateStr = reportDates(meta.wording, meta.timeZone).dateShort(meta.generatedAt);
-    doc.text(dateStr, doc.page.width - MARGINS.right - 100, y, { width: 100, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
+    doc.text(dateStr, PAGE_WIDTH - MARGINS.right - 100, y, { width: 100, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Bottom line
-    doc.moveTo(MARGINS.left, y + 14).lineTo(doc.page.width - MARGINS.right, y + 14)
+    doc.moveTo(MARGINS.left, y + 14).lineTo(PAGE_WIDTH - MARGINS.right, y + 14)
         .strokeColor(BRAND.medGray).lineWidth(0.5).stroke();
 
     doc.restore();
@@ -191,11 +189,11 @@ export function addHeader(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
 // ─── Page Footer ───
 
 export function addFooter(doc: PDFKit.PDFDocument, meta: ReportMeta, pageNum: number, totalPages: number): void {
-    const y = doc.page.height - 30;
+    const y = PAGE_HEIGHT - 30;
     doc.save();
 
     // Top line
-    doc.moveTo(MARGINS.left, y - 6).lineTo(doc.page.width - MARGINS.right, y - 6)
+    doc.moveTo(MARGINS.left, y - 6).lineTo(PAGE_WIDTH - MARGINS.right, y - 6)
         .strokeColor(BRAND.medGray).lineWidth(0.5).stroke();
 
     // Left: confidential (or the product's name) + hash. `height` short-circuits pdfkit's
@@ -208,7 +206,7 @@ export function addFooter(doc: PDFKit.PDFDocument, meta: ReportMeta, pageNum: nu
     // Right: page number — second write on the same line; without
     // `height` this is the call that historically triggered the
     // trailing-blank-page cascade.
-    doc.text(t('layout.page', { page: pageNum, total: totalPages }), doc.page.width - MARGINS.right - 80, y, { width: 80, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
+    doc.text(t('layout.page', { page: pageNum, total: totalPages }), PAGE_WIDTH - MARGINS.right - 80, y, { width: 80, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     doc.restore();
 }
@@ -224,8 +222,8 @@ export function addWatermark(doc: PDFKit.PDFDocument, text: string): void {
 
     // Diagonal watermark centered on page
     const textWidth = doc.widthOfString(text);
-    const cx = doc.page.width / 2;
-    const cy = doc.page.height / 2;
+    const cx = PAGE_WIDTH / 2;
+    const cy = PAGE_HEIGHT / 2;
 
     doc.translate(cx, cy)
         .rotate(-35, { origin: [0, 0] })

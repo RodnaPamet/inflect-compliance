@@ -1614,7 +1614,7 @@ executorRegistry.register('pm-file-sweep', async (payload) => {
     const { tenantId } = payload;
     const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmFileSweep({ tenantId });
-    const done = r.queued + r.expired + r.removed + r.pdfs + r.leftovers;
+    const done = r.queued + r.expired + r.removed + r.pdfs;
     return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
 });
 
@@ -1819,8 +1819,8 @@ executorRegistry.register('pm-import-watchdog', async (payload) => {
     const startMs = performance.now();
     const { tenantId } = payload;
     const { runPmImportWatchdog } = await import('@/lib/modules/pm/jobs');
-    const { restarted, leftovers } = await runPmImportWatchdog({ tenantId });
-    return makeResult('pm-import-watchdog', startedAt, startMs, restarted + leftovers, restarted + leftovers, 0, { tenantId, restarted, leftovers });
+    const { restarted } = await runPmImportWatchdog({ tenantId });
+    return makeResult('pm-import-watchdog', startedAt, startMs, restarted, restarted, 0, { tenantId, restarted });
 });
 
 executorRegistry.register('pm-import-staged-purge', async (payload) => {

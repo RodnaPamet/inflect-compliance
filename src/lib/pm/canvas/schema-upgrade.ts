@@ -24,10 +24,6 @@
  *     whose migration sequences tldraw's schema always held, so the stored one
  *     stays. Every record of revision 3 is one of revision 4 as it stands. A tab
  *     still on revision 3, which would drop an image, opens the canvas read-only.
- *   - 4 to 5 (#6913): revision 5 lets an array layout name the equipment library's
- *     entry its module was copied from. A prop adds no migration sequence, so the
- *     stored tldraw schema stays, and every record of revision 4 stands. A tab
- *     still on revision 4, which would drop such a layout, opens the canvas read-only.
  *
  * A document with no revision (never written) is left alone, and so is one at a
  * revision this code does not know: its clients read it, and write once they
@@ -49,7 +45,6 @@ const STEPS: Readonly<Partial<Record<number, (meta: Y.Map<unknown>) => void>>> =
         meta.set(CANVAS_META_REVISION, 3);
     },
     3: (meta) => void meta.set(CANVAS_META_REVISION, 4),
-    4: (meta) => void meta.set(CANVAS_META_REVISION, 5),
 };
 
 /** Carry a canvas document to `CANVAS_SCHEMA_REVISION`; `null` when it was there, empty, or past what this code knows. */

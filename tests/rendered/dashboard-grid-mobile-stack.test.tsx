@@ -34,7 +34,7 @@ beforeEach(() => {
 describe("DashboardGrid responsive rendering", () => {
     it("desktop (default): renders the grid, not the stack", () => {
         const { container } = render(
-            <DashboardGrid widgets={widgets} widgetName={(w) => w.id} renderWidget={renderWidget} />,
+            <DashboardGrid widgets={widgets} renderWidget={renderWidget} />,
         );
         expect(container.querySelector("[data-dashboard-stacked]")).toBeNull();
         expect(screen.getByTestId("content-a")).toBeInTheDocument();
@@ -44,7 +44,7 @@ describe("DashboardGrid responsive rendering", () => {
     it("phone: renders a vertical stack (no drag grid), widgets in layout order", () => {
         mockBelowMd = true;
         const { container } = render(
-            <DashboardGrid widgets={widgets} widgetName={(w) => w.id} renderWidget={renderWidget} />,
+            <DashboardGrid widgets={widgets} renderWidget={renderWidget} />,
         );
         const stack = container.querySelector("[data-dashboard-stacked]");
         expect(stack).not.toBeNull();

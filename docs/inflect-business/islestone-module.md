@@ -640,13 +640,11 @@ As built (P8):
 - **Member removal.** `src/app-layer/usecases/member-removal-hooks.ts` holds
   each granted module's hook (`MEMBER_REMOVAL_HOOKS`, exhaustive over the
   gate's modules; PM's is `null` until a module table names a member).
-  `removeTenantMember` runs, after its guards: every hook's `rowsNaming`, which
-  holds the rows that name the person and writes nothing; the membership row
-  `FOR UPDATE`; `rowsNaming` again, and both once more from the start when
-  somebody named the person in between (issue 6908); every hook's
-  `afterMembershipLock`, which clears; then the delete, all in its transaction.
-  A hook that throws rolls the removal back. The clearing may answer work for
-  after the commit, which `runAfterMemberRemoved` runs once the removal stands: PM's part runs
+  `removeTenantMember` runs, after its guards: every hook's
+  `beforeMembershipLock`, the membership row `FOR UPDATE`, every hook's
+  `afterMembershipLock`, then the delete, all in its transaction; a hook that
+  throws rolls the removal back. Each pass may answer work for after the commit,
+  which `runAfterMemberRemoved` runs once the removal stands: PM's passes run
   in `runPmPartOfTransaction` (`src/lib/pm/db-context.ts`), which binds the
   module's collector to Platform's transaction for that part. So a review the
   removal completes is recorded for the automation rules, its people are rung
@@ -1212,8 +1210,8 @@ As built (A1):
   which also holds every table's two-workspace isolation.
 - **A member's removal.** The assignee key is RESTRICT, so PM's hook in
   `MEMBER_REMOVAL_HOOKS` (`src/lib/modules/pm/member-removal.ts`, a SEAM;
-  `src/app-layer/usecases/pm/member-removal.ts`) holds the items assigned to
-  the person in id order before their membership, and then unassigns them, each
+  `src/app-layer/usecases/pm/member-removal.ts`) runs both of P8's passes:
+  the items assigned to the person locked in id order, unassigned, each
   version increased, one `WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL` entry by
   count. It adds `PM` to the transaction's `app.held_modules` for its own
   statements, so the rows are reached when the remover's context does not
@@ -9291,45 +9289,6 @@ As built (9.2, the launch checklist), 2026-12-26:
   GitHub or another company's account.
 - **`tests/guards/pm-pages-have-guides.test.ts`** holds that every page of the module, and each public form page, has a
   guide that names it. All 76 did.
-
-As built (what stood open in Islestone's own repository, #6902 to #6909 and #6913), 2026-12-28:
-
-- **A member's removal has one order of locks (#6908).** It cleared the rows that name the person, locked the membership and
-  cleared again, so somebody who named the person between the two could wait for the removal and be waited for: the
-  database then refused one of them. Tests on real connections made it happen seven ways. Now every row that names the
-  person is held first (their timer, the items in id order, status reports, item templates, goals, initiatives), then the
-  membership; what was added in between is looked for, and if there is any, all is let go and begun again, at most five
-  times. They are held as the update that clears them holds them, so whoever only links something to a goal passes. An import takes its items before its people. A create from a template, and a repeat's copy, is made once more
-  without somebody it names who left meanwhile; a person the request itself names is still refused.
-- **A repeat can wait because its item's type is archived (#6903),** `SOURCE_TYPE_ARCHIVED`. This release reads the value;
-  the nightly job writes it in the next.
-- **A dashboard widget is moved and resized without a drag (#6905),** through a button of the shared grid, by the grid's own
-  rules, with one write when it is put down and each step announced in both languages. The organization's overview has it
-  too. No step leads past what the server takes (24 rows high, the 48th row to begin in). On a phone the widgets are stacked
-  and there is nothing to place, as before.
-- **Each table on a page has a scroll region with a name of its own (#6907):** the caller's, or one made from what the
-  table calls a row, in the singular, because a Bulgarian plural is often the form that follows a number. My Work names each table for its section, and a public page numbers its tables.
-- **"Contains" on a custom field, and the check whether a form's name is taken,** read a percent sign, an underscore and a
-  backslash as typed (#6902; Prisma asks both with `ILIKE`).
-- **An item's detail says whether an import names it (#6904),** as what it made or in the history it brought, and the
-  Activity asks for imported changes only then.
-- **The quarter-hour file sweep takes the module's temporary files off the staging volume after 24 hours (#6906):**
-  `pdf-<uuid>` and `import-<uuid>.part`, a plain file directly in the folder and nothing else. The imports' watchdog does so
-  too, where only imports are open. A CSV upload has such a name until it is whole.
-- **A live stream that is refused (#6909):** the client asks the same address for its status alone. 403 or 404 refreshes the
-  page once and ends the asking, 401 leaves the page to the app's session notice, anything else is only tried again.
-- **Canvas schema revision 5 (#6913)** lets an array layout keep the id of the library's entry its module was copied from.
-  No stored record changes. A tab opened before the release reads such a canvas and does not write to it until it is
-  loaded again. The buttons that write the id come in the next release: one that does not know it reads the whole drawing
-  as empty in a version, a print or a PDF.
-
-As built (their second release, #6903 and #6913), 2026-12-28:
-
-- **The nightly job puts a repeat on hold when its item's type is archived,** instead of failing on it every night and telling
-  nobody. It is resumed once the item has another type or the type is back.
-- **An array layout takes a PV module from the equipment library as a symbol does** ("From the library", "Update from
-  library"): its manufacturer, model, width and height are copied with the entry's id in one step to undo. Its gaps, tilt and
-  azimuth stay the design's own (Islestone's decision 579).
 
 ### Retirement of Islestone
 

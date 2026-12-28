@@ -24,7 +24,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { ElectricalPrintDrawing } from './ElectricalPrintDrawing';
 import { deviceRow, missingLines, PACK_DEVICE_COLUMNS, PACK_UNDERLAY_COLUMNS, systemDataLines, underlayRow } from './pack-words';
 import { BillOfMaterialsSection, PRINT_NOTE, PRINT_NOTICE, PrintSection, PrintTable, StringTableSection, TitleBlockSection } from './print-parts';
-import { cableText, drawingHeading, tableLanguage, type ElectricalTranslator } from './table-words';
+import { cableText, tableLanguage, type ElectricalTranslator } from './table-words';
 
 export async function ElectricalPackSections({ pageId, title, records, pack: { datasheets, underlays } }: { pageId: string; title: string; records: readonly CanvasRecord[]; pack: ElectricalPackPrintData }) {
     const t = (await getTranslations('modules.pm.electrical')) as unknown as ElectricalTranslator;
@@ -43,7 +43,7 @@ export async function ElectricalPackSections({ pageId, title, records, pack: { d
             <PrintSection id="electrical-pack-system" title={t('pack.sections.system')}>
                 <PrintTable label={t('pack.sections.system')} rowHeadings rows={systemDataLines(language, pack)} />
             </PrintSection>
-            <PrintSection id="electrical-print-drawing" title={drawingHeading(t, records)} breakBefore>
+            <PrintSection id="electrical-print-drawing" title={t('print.drawing')} breakBefore>
                 <ElectricalPrintDrawing pageId={pageId} records={records.filter((r) => !leftOut.has(r.id))} label={title} />
                 {underlays.length > 0 && (
                     <div className="space-y-tight">

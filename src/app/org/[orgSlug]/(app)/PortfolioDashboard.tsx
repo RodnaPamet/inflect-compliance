@@ -16,8 +16,7 @@
  *     tenant rows, etc.).
  *
  *   - **Edit mode** (ORG_ADMIN only, via "Edit" button) — drag /
- *     resize (by pointer, or by each widget's move button) /
- *     per-widget delete enabled; "Add widget" button
+ *     resize / per-widget delete enabled; "Add widget" button
  *     opens the picker. Layout changes PATCH the API per row;
  *     adds POST; deletes DELETE.
  *
@@ -278,12 +277,6 @@ export function PortfolioDashboard({
         [data.orgSlug],
     );
 
-    /** A widget's name, as its card shows it. */
-    const widgetName = useCallback(
-        (w: OrgDashboardWidgetDto) => localizedWidgetTitle(w.type, w.chartType, w.title, (k) => t(`widgets.${k}`)),
-        [t],
-    );
-
     // ── Remove a widget, with Undo (#4842, Epic 67) ──
     // The tile leaves the grid at once; the DELETE is sent when the undo
     // window closes. Undo, or a refused DELETE, puts it back where it was.
@@ -304,14 +297,14 @@ export function PortfolioDashboard({
         triggerUndoToast({
             action: () => deleteWidget(data.orgSlug, id),
             undoAction: restore,
-            message: t('dashboard.widgetRemoved', { name: widgetName(removed) }),
+            message: t('dashboard.widgetRemoved', { name: localizedWidgetTitle(removed.type, removed.chartType, removed.title, (k) => t(`widgets.${k}`)) }),
             undoMessage: t('dashboard.undo'),
             onError: () => {
                 restore();
                 setError(t('dashboard.failedDeleteWidget'));
             },
         });
-    }, [widgets, widgetName, data.orgSlug, triggerUndoToast, t]);
+    }, [widgets, data.orgSlug, triggerUndoToast, t]);
 
     // ── Reset-to-preset handler ──
     //
@@ -499,22 +492,20 @@ export function PortfolioDashboard({
                     widgets={widgets}
                     editable={editMode}
                     onLayoutChange={handleLayoutChange}
-                    widgetName={widgetName}
-                    renderWidget={(w, placement) => (
+                    renderWidget={(w) => (
                         <DispatchedWidget
                             widget={w}
                             data={data}
                             actionsSlot={
                                 editMode ? (
                                     <div className="flex items-center gap-tight">
-                                        {placement}
                                         <button
                                             type="button"
                                             onClick={() => {
                                                 setEditWidget(w);
                                                 setPickerOpen(true);
                                             }}
-                                            aria-label={t('dashboard.editWidgetAria', { name: widgetName(w) })}
+                                            aria-label={t('dashboard.editWidgetAria', { name: localizedWidgetTitle(w.type, w.chartType, w.title, (k) => t(`widgets.${k}`)) })}
                                             data-testid={`dashboard-edit-widget-${w.id}`}
                                             className="text-content-subtle hover:text-content-emphasis transition-colors p-1 rounded"
                                         >
@@ -525,7 +516,7 @@ export function PortfolioDashboard({
                                             onClick={() => {
                                                 handleDelete(w.id);
                                             }}
-                                            aria-label={t('dashboard.deleteWidgetAria', { name: widgetName(w) })}
+                                            aria-label={t('dashboard.deleteWidgetAria', { name: localizedWidgetTitle(w.type, w.chartType, w.title, (k) => t(`widgets.${k}`)) })}
                                             data-testid={`dashboard-delete-widget-${w.id}`}
                                             className="text-content-subtle hover:text-content-error transition-colors p-1 rounded"
                                         >

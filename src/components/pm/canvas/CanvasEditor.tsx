@@ -200,7 +200,6 @@ import {
 } from '@/lib/pm/canvas/work-items';
 import { bindCanvas, type CanvasBinding, type CanvasBindingStatus, type CanvasStoreLike } from '@/lib/pm/canvas/yjs-binding';
 import { ApiClientError } from '@/lib/pm/data/api-client';
-import { CORE_PITCH } from '@/lib/pm/electrical/multi-line';
 import { ELECTRICAL_SHAPE_TYPE, type ElectricalShapeProps } from '@/lib/pm/electrical/spec';
 import { fileReadPath, IMAGE_CONTENT_TYPES, pageFilesPath } from '@/lib/pm/files/attachments';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
@@ -223,15 +222,8 @@ const AddDependencyDialog = dynamic(() => import('@/components/pm/work-items/tim
 const ElectricalDesign = dynamic(() => import('./electrical/ElectricalDesign'), { ssr: false });
 const ELECTRICAL_RUNTIME = { react, createShapeId, createBindingId };
 
-/**
- * Module scope: a new object each render would be a new editor option on every pass.
- * A click takes the topmost line within `hitTestMargin` pixels (8 unless said). The cores of
- * one cable stand `CORE_PITCH` apart, so within 8 a click on one core took the one beside it.
- */
-const TLDRAW_OPTIONS: Record<CanvasKind, { readonly maxPages: number; readonly hitTestMargin?: number }> = {
-    whiteboard: { maxPages: 1 },
-    electricalDesign: { maxPages: 1, hitTestMargin: (CORE_PITCH * 2) / 3 },
-};
+/** Module scope: a new object each render would be a new editor option on every pass. */
+const TLDRAW_OPTIONS = { maxPages: 1 } as const;
 const NO_FILE_TYPES: readonly string[] = [];
 const IMAGE_FILE_TYPES: readonly string[] = IMAGE_CONTENT_TYPES;
 /** A placed image is at most this long on its long side, in canvas units; it keeps its proportions. */
@@ -533,7 +525,7 @@ class WorkItemShapeUtil extends BaseBoxShapeUtil<WorkItemShape> {
 const ELECTRICAL_WORDS = new WeakMap<Editor, { current: ElectricalWords }>();
 /** An electrical design's shapes, its terminal binding and its two tools (A34d), on tldraw's runtime. */
 const ELECTRICAL = createElectricalTldraw(
-    { ShapeUtil, BindingUtil, StateNode, Rectangle2d, Polyline2d, SVGContainer, Vec, createShapeId, createBindingId, getDefaultColorTheme },
+    { ShapeUtil, BindingUtil, StateNode, Rectangle2d, Polyline2d, SVGContainer, Vec, createShapeId, createBindingId },
     { words: (editor) => ELECTRICAL_WORDS.get(editor)?.current, onMeasure: (editor, line, done) => MEASURE_LISTENERS.get(editor)?.(line, done) },
 );
 const SHAPE_UTILS = [WorkItemShapeUtil, ...ELECTRICAL.shapeUtils];
@@ -1087,7 +1079,7 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
                         <TakesImages.Provider value={placing}>
                             <Tldraw
                                 user={user}
-                                options={TLDRAW_OPTIONS[kind]}
+                                options={TLDRAW_OPTIONS}
                                 overrides={TLDRAW_OVERRIDES[kind]}
                                 components={TLDRAW_COMPONENTS}
                                 shapeUtils={SHAPE_UTILS}

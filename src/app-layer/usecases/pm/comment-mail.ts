@@ -65,7 +65,7 @@ async function replyAddressesInTx(db: PrismaTx, ctx: RequestContext, item: { id:
     const { id: workItemId, projectId } = item;
     const commenters = await PmMemberRepository.activeUserIdsWho(db, ctx, projectId, userIds, (p) => p.pm_work_items.comment);
     if (commenters.size === 0) return out;
-    await WorkItemRepository.lockForKeyShare(db, ctx, [workItemId]);
+    await WorkItemRepository.lockParentForKeyShare(db, ctx, workItemId);
     const present = [...(await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [...commenters]))];
     if (present.length === 0) return out;
     const expiresAt = new Date(now.getTime() + COMMENT_ADDRESS_LIFETIME_DAYS * DAY);

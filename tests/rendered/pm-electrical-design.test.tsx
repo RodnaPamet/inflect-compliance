@@ -22,10 +22,7 @@
  *      the canvas's own file, under everything and locked, one step to undo;
  *      they are unlocked and locked together, and taken only where the tools are
  *      offered.
- *   7. A string and an array layout take their module from the equipment library
- *      (decisions 413 and 579, #6913): the entry's values and its id, copied in one
- *      step to undo and copied again when asked.
- *   8. A reader has the panel and no way to change the drawing through it.
+ *   7. A reader has the panel and no way to change the drawing through it.
  */
 import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
 
@@ -76,15 +73,14 @@ jest.mock('tldraw', () => {
     };
 });
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
-import { Box, type Editor, getDefaultColorTheme, type TldrawProps } from 'tldraw';
+import { Box, type Editor, type TldrawProps } from 'tldraw';
 
 import CanvasEditor from '@/components/pm/canvas/CanvasEditor';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
-import { CORE_PITCH } from '@/lib/pm/electrical/multi-line';
 
-import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, IMAGE, IMAGE_ASSET, INVERTER, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START, TITLE_BLOCK } from '../fixtures/pm-canvas/records';
+import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, IMAGE, IMAGE_ASSET, INVERTER, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START } from '../fixtures/pm-canvas/records';
 import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 import { BASIS, INVERTER as INVERTER_VALUES, MODULE } from '../helpers/pm-electrical-drawing';
 import { CONFIG, installFetch, PROJECT, renderTimeline, row, type Reply } from '../helpers/pm-timeline-harness';
@@ -241,27 +237,6 @@ describe("an electrical design's panel", () => {
         expect(await screen.findByText("Remove the drawing's conductors to change its line style.")).toBeInTheDocument();
     });
 
-    it('takes the core under a click, and not the one beside it that was drawn later', async () => {
-        const cores = ['left', 'right'].map((id, i) => ({ ...CONDUCTOR, id: `shape:${id}`, index: `a${i + 5}`, x: 400 + i * CORE_PITCH, y: 100, props: { ...CONDUCTOR.props, start: { x: 0, y: 0 }, end: { x: 0, y: 200 } } }));
-        const { editor } = await mount(cores);
-        const click = (x: number) => editor.getShapeAtPoint({ x, y: 200 }, { hitInside: true, margin: editor.options.hitTestMargin / editor.getZoomLevel() })?.id;
-        expect(editor.getZoomLevel()).toBe(1);
-        expect([click(400), click(400 + CORE_PITCH), click(400 - CORE_PITCH / 2)]).toEqual(['shape:left', 'shape:right', 'shape:left']);
-    });
-
-    it.each([true, false])('writes its colours and letters out in an exported picture (dark: %s), which has no page around it', async (isDarkMode) => {
-        const { editor } = await mount([PV_STRING, INVERTER, CONDUCTOR, TERMINAL_START, TERMINAL_END, ARRAY_LAYOUT, TITLE_BLOCK]);
-        const theme = getDefaultColorTheme({ isDarkMode });
-        const drawn = editor.getCurrentPageShapes().map((shape) => {
-            const { container } = render(<svg>{editor.getShapeUtil(shape).toSvg!(shape, { isDarkMode } as never) as React.ReactElement}</svg>);
-            return { html: container.innerHTML, ink: getComputedStyle(container.querySelector('g')!).color, letters: container.querySelector('g')!.style.fontFamily };
-        });
-        const ink = Object.assign(document.createElement('i').style, { color: theme.text }).color;
-        expect(drawn.map(({ ink: i, letters }) => [i, letters])).toEqual(Array(5).fill([ink, 'sans-serif']));
-        expect(drawn.map(({ html }) => html).join('')).not.toContain('var(');
-        expect(drawn.map(({ html }) => html).join('')).toContain(`fill="${theme.background}"`);
-    });
-
     it('sets the scale from a measured line and draws the array layouts again at it', async () => {
         const { editor, one, shapes } = await mount([PV_STRING, { ...ARRAY_LAYOUT, props: { ...ARRAY_LAYOUT.props, moduleWidthMm: 1000, moduleHeightMm: 2000 } }]);
         await panel();
@@ -282,58 +257,6 @@ describe("an electrical design's panel", () => {
         expect(one(DOCUMENT.id).meta).toMatchObject({ scale: { unitsPerMetre: 100 } });
         expect((one(ARRAY_LAYOUT.id).props as { w: number }).w).not.toBe(before);
         expect(shapes()).toHaveLength(2);
-    });
-
-    describe('the equipment library', () => {
-        const entry = (n: number, values: object, over: object = {}) => ({ id: `cmmodule${n}`, kind: 'pv-module', manufacturer: 'Example', model: `M${n}00`, version: 1, updatedAt: '2026-12-01T00:00:00.000Z', remark: null, values, ...over });
-        const [first, second] = [entry(1, { pmaxWp: 400, moduleWidthMm: 1100 }, { model: 'M400' }), entry(2, { pmaxWp: 500, moduleWidthMm: 1000, moduleHeightMm: 2000 })];
-        const LIBRARY = {
-            'GET /electrical-equipment': { body: { entries: [first, second], limit: 2000 } },
-            'GET /electrical-equipment/cmmodule1': { body: first },
-            'GET /electrical-equipment/cmmodule2': { body: second },
-        };
-        const SCALED = { ...DOCUMENT, meta: { scale: { unitsPerMetre: 50 } } };
-        const pick = async (name: string) => {
-            await act(async () => void fireEvent.click(screen.getByRole('combobox', { name: /from the library/i })));
-            await act(async () => void fireEvent.click(await screen.findByRole('option', { name })));
-        };
-
-        it("gives an array layout its module's names and size, drawn at it, in one step to undo (#6913)", async () => {
-            const { calls, one, undo, select } = await mount([SCALED, PV_STRING, ARRAY_LAYOUT], {}, LIBRARY);
-            await panel();
-            await select(ARRAY_LAYOUT.id);
-            await pick('Example M200');
-            // The module's other values are no layout's; the gaps, the facing and the strings stay.
-            const copied = { ...ARRAY_LAYOUT.props, manufacturer: 'Example', model: 'M200', moduleWidthMm: 1000, moduleHeightMm: 2000, equipmentId: 'cmmodule2', w: 152, h: 201 };
-            await waitFor(() => expect(one(ARRAY_LAYOUT.id).props).toEqual(copied));
-            expect(calls.filter((c) => c.path === '/electrical-equipment').map((c) => c.search.get('kind'))).toEqual(['pv-module']);
-            await undo();
-            expect(one(ARRAY_LAYOUT.id).props).toEqual(ARRAY_LAYOUT.props);
-        });
-
-        it('copies the entry again when asked, and a value the entry lost leaves the layout', async () => {
-            const { one, select } = await mount([SCALED, PV_STRING, ARRAY_LAYOUT], {}, LIBRARY);
-            await panel();
-            await select(ARRAY_LAYOUT.id);
-            expect(await screen.findByText('1 value differs from the library entry.')).toBeInTheDocument();
-            await press('Update from library');
-            await waitFor(() => expect(one(ARRAY_LAYOUT.id).props).not.toHaveProperty('moduleHeightMm'));
-            expect(one(ARRAY_LAYOUT.id).props).toMatchObject({ model: 'M400', moduleWidthMm: 1100, equipmentId: 'cmmodule1', tiltDeg: 30 });
-            await waitFor(() => expect(screen.queryByTestId('electrical-equipment-differs')).toBeNull());
-        });
-
-        it('gives a string its values, and names the entry of each shape by its own, whatever was picked last', async () => {
-            const { one, select } = await mount([PV_STRING, ARRAY_LAYOUT], {}, LIBRARY);
-            await panel();
-            await select(PV_STRING.id);
-            await pick('Example M400');
-            await waitFor(() => expect(one(PV_STRING.id).props).toEqual({ symbol: 'pv-string', designation: 'PV1', modulesInSeries: 12, manufacturer: 'Example', model: 'M400', pmaxWp: 400, equipmentId: 'cmmodule1' }));
-            await select(ARRAY_LAYOUT.id);
-            await pick('Example M200');
-            expect(await screen.findByText('Values copied from Example M200.')).toBeInTheDocument();
-            await select(PV_STRING.id);
-            expect(await screen.findByText(/^Values copied from/)).toHaveTextContent('Values copied from Example M400.');
-        });
     });
 
     describe('the underlay (A34i)', () => {

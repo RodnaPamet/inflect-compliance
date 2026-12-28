@@ -10,7 +10,7 @@ import { axe } from 'jest-axe';
 import * as React from 'react';
 import useSWR, { SWRConfig } from 'swr';
 
-import { openChangeNoticeStream, type ChangeNoticeStreamOptions } from '@/components/pm/live/change-notice-stream';
+import type { ChangeNoticeStreamOptions } from '@/components/pm/live/change-notice-stream';
 import {
     LiveUpdatesProvider,
     PAUSED_AFTER_MS,
@@ -248,67 +248,6 @@ describe('catch-up and access ', () => {
         await mountReads(<span />);
         act(() => stream!.onResync('access'));
         expect(mockRefresh).toHaveBeenCalledTimes(1);
-    });
-
-    it('a member whose stream dropped before it said why reaches the refusal too: the refused reconnect refreshes the page once (#6909)', async () => {
-        const sources: Array<{ url: string; readyState: number; onerror: (() => void) | null; heard: Map<string, (e: unknown) => void> }> = [];
-        (globalThis as unknown as { EventSource?: unknown }).EventSource = class {
-            readyState = 1;
-            onerror: (() => void) | null = null;
-            heard = new Map<string, (e: unknown) => void>();
-            constructor(readonly url: string) {
-                sources.push(this);
-            }
-            addEventListener(type: string, listener: (e: unknown) => void) {
-                this.heard.set(type, listener);
-            }
-            close() {
-                this.readyState = 2;
-            }
-        };
-        const answers = [503, 403];
-        const asked = jest.fn(async (_url: string, _init: RequestInit) => ({ status: answers.shift() ?? 200 }));
-        const before = globalThis.fetch;
-        globalThis.fetch = asked as unknown as typeof fetch;
-        /** The browser gives up on the newest connection; the answer to the client's question arrives. */
-        const giveUp = () =>
-            act(async () => {
-                const source = sources.at(-1)!;
-                source.readyState = 2;
-                source.onerror?.();
-                for (let i = 0; i < 5; i++) await Promise.resolve();
-            });
-        try {
-            render(
-                <SWRConfig value={{ provider: () => new Map() }}>
-                    <LiveUpdatesProvider load={async () => openChangeNoticeStream} random={() => 0.5}>
-                        <span />
-                    </LiveUpdatesProvider>
-                </SWRConfig>,
-            );
-            await act(async () => {
-                for (let i = 0; i < 5; i++) await Promise.resolve();
-            });
-            act(() => sources[0]!.heard.get('ready')!({}));
-            // The server restarts: the reconnect meets a proxy with nobody behind it.
-            await giveUp();
-            expect(mockRefresh).not.toHaveBeenCalled();
-            act(() => {
-                jest.advanceTimersByTime(1_000);
-            });
-            expect(sources).toHaveLength(2);
-            await giveUp();
-            expect(mockRefresh).toHaveBeenCalledTimes(1);
-            expect(asked.mock.calls.map(([url]) => url)).toEqual(['/api/t/acme/pm/change-notices', '/api/t/acme/pm/change-notices']);
-            // An answer is known by its status, and its body let go.
-            expect(asked.mock.calls.map(([, init]) => init.signal!.aborted)).toEqual([true, true]);
-            await act(async () => {
-                jest.advanceTimersByTime(3_600_000);
-            });
-            expect([sources.length, asked.mock.calls.length, mockRefresh.mock.calls.length]).toEqual([2, 2, 1]);
-        } finally {
-            globalThis.fetch = before;
-        }
     });
 
     function Revalidating({ keys }: { keys: (n: ChangeNotice) => readonly string[] | null }) {

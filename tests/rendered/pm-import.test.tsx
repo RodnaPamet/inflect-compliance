@@ -235,7 +235,7 @@ describe('settings, Import', () => {
 
 describe('one import', () => {
     it("shows what it will do and sends Import on the import's version, with one primary button", async () => {
-        const calls = installFetch({ 'GET /pm/imports/imp1': { body: dto() }, 'POST /pm/imports/imp1/import': { body: dto({ status: 'IMPORTING', version: 5, viewer: { ...NONE, stop: true }, progress: { done: 1, total: 3 }, outcome: { counts: {}, refused: {}, peopleGone: 0 } }) }, 'GET /pm/imports': { body: { imports: [] } } });
+        const calls = installFetch({ 'GET /pm/imports/imp1': { body: dto() }, 'POST /pm/imports/imp1/import': { body: dto({ status: 'IMPORTING', version: 5, viewer: { ...NONE, stop: true }, progress: { done: 1, total: 3 } }) }, 'GET /pm/imports': { body: { imports: [] } } });
         const { container } = renderPage(view);
         const check = await region('What the import will do');
         expect(screen.getByRole('heading', { level: 1, name: 'pumps.csv' })).toBeInTheDocument();
@@ -250,8 +250,6 @@ describe('one import', () => {
         expect(await screen.findByText('1 of 3 rows (33%)')).toBeInTheDocument();
         expect(writes(calls)).toEqual([{ method: 'POST', path: '/pm/imports/imp1/import', body: undefined, ifMatch: '"4"', type: null }]);
         expect(within(await region('What the import will do')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Stop']);
-        // Nothing is counted before it stops, so nothing is said of it.
-        expect(screen.queryByRole('heading', { name: 'What the import did' })).toBeNull();
     });
 
     it('names the columns it leaves by their headers, the fullest thirty, and counts the rest', async () => {
@@ -327,22 +325,6 @@ describe('one import', () => {
         expect(writes(calls)[0]!.body).toEqual({ ...MAPPING, target: { kind: 'existing', projectId: 'p-live' }, columns: [...MAPPING.columns, { target: 'type' }], statuses: { done: 'st-done' }, types: { task: 'type1' }, priorities: {} });
     });
 
-    it('says what the mapping still needs, and goes to the first of it', async () => {
-        const user = userEvent.setup();
-        const calls = installFetch({ 'GET /pm/imports/imp1': { body: dto({ dryRun: null, mapping: null, status: 'MAPPING', suggested: [] }) } });
-        renderPage(view);
-        const mapping = await region('Mapping');
-        const save = within(mapping).getByRole('button', { name: 'Save mapping' });
-        await user.click(save);
-        expect(await screen.findByText('The mapping still needs: Team, Project name, Key prefix, a column that becomes the title, Type for other rows.')).toBeInTheDocument();
-        expect(within(mapping).getByRole('combobox', { name: 'Team' })).toHaveFocus();
-        await user.type(within(mapping).getByRole('textbox', { name: /^Project name/ }), 'Roof');
-        await user.type(within(mapping).getByRole('textbox', { name: /^Key prefix/ }), '1');
-        await user.click(save);
-        expect(await screen.findByText(/still needs: Team, a key prefix of 2 to 10 capital letters and digits, a letter first, a column/)).toBeInTheDocument();
-        expect(writes(calls)).toEqual([]);
-    });
-
     it("offers an existing project's own fields as columns, and sends no mapping that is not complete", async () => {
         const user = userEvent.setup();
         const calls = installFetch({ 'GET /pm/imports/imp1': { body: dto({ dryRun: null, mapping: null, status: 'MAPPING' }) } });
@@ -350,7 +332,7 @@ describe('one import', () => {
         const mapping = await region('Mapping');
         await user.click(within(mapping).getByRole('radio', { name: 'An existing project' }));
         await user.click(within(mapping).getByRole('button', { name: 'Save mapping' }));
-        expect(await screen.findByText(/^The mapping still needs: Project/)).toBeInTheDocument();
+        expect(await screen.findByText('The mapping is not complete.')).toBeInTheDocument();
         await user.click(within(mapping).getByRole('combobox', { name: /^Project/ }));
         await user.click(await screen.findByRole('option', { name: 'BLR · Boilers' }));
         await user.click(within(mapping).getByRole('combobox', { name: 'What column Summary becomes' }));

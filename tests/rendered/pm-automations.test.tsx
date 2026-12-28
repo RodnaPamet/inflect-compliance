@@ -374,11 +374,8 @@ describe("a rule's sheet", () => {
         expect(screen.getByRole('button', { name: 'Test' })).toBeInTheDocument();
     });
 
-    const FILTERED: AutomationRuleData = { ...ON_STATE, triggerFilter: { logic: 'AND', conditions: [{ field: 'toCategory', operator: 'eq', value: 'COMPLETED' }] } };
-
     it('tests the rule on its newest execution and says what it would do', async () => {
         const { sent } = server({
-            'GET /pm/automation-rules/rule-1': { ...RULE, triggerFilter: FILTERED.triggerFilter },
             'POST /pm/automation-rules/rule-1/dry-run': { trigger: { sample: 'execution', executionId: 'exec-1', matches: true }, item: null, conditions: null, outOfScope: false, wouldAct: true, reason: null },
         });
         show(sheet('rule-1', MANAGE));
@@ -389,35 +386,6 @@ describe("a rule's sheet", () => {
         expect(sent('POST').map((c) => c.body)).toEqual([{}]);
         // A comment's event names a comment, not the item: there is nothing to run it on.
         expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull();
-    });
-
-    it('says of a named item that the filter is not tested on it, and nothing of a filter where the rule has none', async () => {
-        const item = { id: 'wi-1', key: 'ISL-1', title: 'Order the glass' };
-        const answers = {
-            'GET /pm/work-items/by-key/ISL-1': { item: { id: 'wi-1' }, canonicalKey: 'ISL-1', redirected: false },
-            'POST /pm/automation-rules/rule-3/dry-run': { trigger: { sample: 'none', executionId: null, matches: null }, item, conditions: null, outOfScope: false, wouldAct: true, reason: null },
-        };
-        const ask = async () => {
-            fireEvent.change(await screen.findByRole('textbox', { name: 'Work item key' }), { target: { value: 'isl-1' } });
-            fireEvent.click(screen.getByRole('button', { name: 'Test' }));
-            expect(await screen.findByText('On ISL-1: Order the glass')).toBeInTheDocument();
-        };
-        server({ ...answers, 'GET /pm/automation-rules/rule-3': FILTERED });
-        const { unmount } = show(sheet('rule-3', MANAGE));
-        await ask();
-        expect(screen.getByText(/filter is not tested on an item you name/)).toBeInTheDocument();
-        expect(screen.queryByText(/No execution to test/)).toBeNull();
-        unmount();
-
-        server(answers);
-        show(sheet('rule-3', MANAGE));
-        await ask();
-        expect(within(screen.getByTestId('pm-automation-dry-run')).queryByText(/filter/)).toBeNull();
-        // The next question takes the answer away, also when it has none of its own.
-        fireEvent.change(screen.getByRole('textbox', { name: 'Work item key' }), { target: { value: 'isl-9' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Test' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('No work item ISL-9 that you can see.');
-        expect(screen.queryByTestId('pm-automation-dry-run')).toBeNull();
     });
 
     it('runs a rule now on an item named by its key, for a viewer who manages rules', async () => {

@@ -143,8 +143,6 @@ export function ProjectsTable({ projects }: { projects: Project[] }) {
 - Use `onRowClick` for row-level navigation
 - Add `data-testid` for E2E targeting
 - Use `enableHiding: false` on action columns
-- Pass `resourceName`: it also names the table's scroll region, a landmark in a screen reader's list
-- Pass `aria-label` where a page holds several tables of the same thing (see "Several tables on one page")
 
 ### ❌ DON'T
 - Do **NOT** use `<table>` elements in list-page client components
@@ -164,23 +162,6 @@ export function ProjectsTable({ projects }: { projects: Project[] }) {
   loading={isLoading}
   emptyState="No items yet"
 />
-```
-
-### Several tables on one page
-
-The box a table scrolls in is a landmark. It is named after `resourceName`, so
-tables of different things are told apart by themselves. Tables of the same
-thing need a name each, in both languages, and not the name of the section they
-stand in, which is a landmark too (axe `landmark-unique`).
-
-```tsx
-<section aria-labelledby={headingId}>
-  <Heading level={2} id={headingId}>{section}</Heading>
-  <DataTable
-    resourceName={(plural) => (plural ? t('items') : t('item'))}
-    aria-label={t('tableOf', { section })} // "Work items: Due soon (scrollable)"
-  />
-</section>
 ```
 
 ### Row Click Navigation

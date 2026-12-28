@@ -5,8 +5,7 @@
  * DELETE that can carry `If-Match` (a work item's versioned write names the
  * version the person saw), answering every non-2xx with this repository's
  * `ApiClientError` read from the API envelope `{ error: { code, message,
- * requestId, details } }`. Reads go through `useTenantSWR`; the one here asks
- * for a status alone.
+ * requestId, details } }`. Reads go through `useTenantSWR`.
  */
 import { ApiClientError } from '@/lib/api-client';
 import { noteUnauthorized } from '@/lib/auth/session-expiry';
@@ -69,18 +68,4 @@ export async function pmSendFile<T>(url: string, file: File, contentType: string
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': contentType }, body: file });
     if (!res.ok) await refuse(res);
     return (await res.json()) as T;
-}
-
-/**
- * The status a stream's address answers with, or `null` when nothing answers: what an `EventSource` does not say of a
- * refusal (#6909). The body is not read, so the caller aborts `signal` once it has the answer.
- */
-export async function pmStatusOf(url: string, signal: AbortSignal): Promise<number | null> {
-    try {
-        const { status } = await fetch(url, { headers: { Accept: 'text/event-stream' }, cache: 'no-store', signal });
-        noteUnauthorized(status, url);
-        return status;
-    } catch {
-        return null;
-    }
 }

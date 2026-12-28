@@ -30,7 +30,7 @@ import { Fragment, isValidElement, type ReactElement, type ReactNode } from 'rea
 import { ElectricalSymbolGlyph } from '@/components/pm/canvas/electrical/symbols';
 import { IMAGE_SHAPE_TYPE, richTextPlainText, WORK_ITEM_SHAPE_TYPE, type CanvasRecord } from '@/lib/pm/canvas/schema';
 import { ARRAY_LAYOUT_SHAPE_TYPE, type ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
-import { CONDUCTOR_DASH, CONDUCTOR_WEIGHT, conductorNamePoint, conductorPath, corePlace, type CorePlace, type Point } from '@/lib/pm/electrical/geometry';
+import { CONDUCTOR_DASH, CONDUCTOR_WEIGHT, conductorPath, type Point } from '@/lib/pm/electrical/geometry';
 import { arrayLayoutSize, drawnModuleBoxes, STRING_FILL_COLOURS } from '@/lib/pm/electrical/layout';
 import { lineStyleOf } from '@/lib/pm/electrical/multi-line';
 import {
@@ -38,7 +38,6 @@ import {
     CONDUCTOR_SHAPE_TYPE,
     ELECTRICAL_SHAPE_TYPE,
     electricalSize,
-    TERMINAL_BINDING_TYPE,
     TITLE_BLOCK_FIELDS,
     TITLE_BLOCK_SHAPE_TYPE,
     TITLE_BLOCK_SIZE,
@@ -127,7 +126,7 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** A shape's local box: what it draws, its labels included. */
-function localBox(shape: ShapeRecord, lines: (s: ShapeRecord) => string[], place: CorePlace | null): Box | null {
+function localBox(shape: ShapeRecord, lines: (s: ShapeRecord) => string[]): Box | null {
     const p = shape.props as Record<string, unknown>;
     switch (shape.type) {
         case ELECTRICAL_SHAPE_TYPE: {
@@ -136,11 +135,10 @@ function localBox(shape: ShapeRecord, lines: (s: ShapeRecord) => string[], place
         }
         case CONDUCTOR_SHAPE_TYPE: {
             const c = p as unknown as ConductorShapeProps;
-            const pts = conductorPath(c.start, c.end, c.route, place);
-            const name = conductorNamePoint(pts, place);
+            const pts = conductorPath(c.start, c.end, c.route);
             const xs = pts.map((q) => q.x);
             const ys = pts.map((q) => q.y);
-            return { x0: Math.min(...xs) - 6, y0: Math.min(...ys, name.y + 4) - 16, x1: Math.max(...xs, name.x - 6) + 60, y1: Math.max(...ys, name.y) + 6 };
+            return { x0: Math.min(...xs) - 6, y0: Math.min(...ys) - 16, x1: Math.max(...xs) + 60, y1: Math.max(...ys) + 6 };
         }
         case TITLE_BLOCK_SHAPE_TYPE:
             return { x0: 0, y0: 0, x1: TITLE_BLOCK_SIZE.w, y1: TITLE_BLOCK_SIZE.h };
@@ -297,13 +295,15 @@ function drawSymbol(doc: PDFKit.PDFDocument, props: ElectricalShapeProps, input:
     }
 }
 
-function drawConductor(doc: PDFKit.PDFDocument, props: ConductorShapeProps, place: CorePlace | null): void {
-    const pts = conductorPath(props.start, props.end, props.route, place);
+function drawConductor(doc: PDFKit.PDFDocument, props: ConductorShapeProps): void {
+    const pts = conductorPath(props.start, props.end, props.route);
     const system = props.system as TerminalSystem;
     const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
     doc.path(d);
     paint(doc, { fill: 'none', stroke: 'currentColor', strokeWidth: CONDUCTOR_WEIGHT[system] ?? 2, strokeDasharray: CONDUCTOR_DASH[system], strokeLinecap: 'round', strokeLinejoin: 'round' });
-    drawText(doc, props.designation, { ...conductorNamePoint(pts, place), fontSize: 11, fontWeight: 600 });
+    const mid = pts[Math.floor((pts.length - 1) / 2)]!;
+    const next = pts[Math.floor((pts.length - 1) / 2) + 1] ?? mid;
+    drawText(doc, props.designation, { x: (mid.x + next.x) / 2 + 6, y: (mid.y + next.y) / 2 - 4, fontSize: 11, fontWeight: 600 });
 }
 
 function drawTitleBlock(doc: PDFKit.PDFDocument, props: Record<string, unknown>, words: ElectricalDrawingWords): void {
@@ -400,11 +400,10 @@ function drawUnderlay(doc: PDFKit.PDFDocument, props: ImageProps, picture: Opene
 
 // ─── The drawing ──────────────────────────────────────────────────────────
 
-/** The shapes the PDF draws, in the order tldraw draws them, each with its page transform; a conductor with its place among its circuit's cores. */
+/** The shapes the PDF draws, in the order tldraw draws them, each with its page transform. */
 interface PlacedDrawingShape {
     shape: ShapeRecord;
     matrix: Matrix;
-    place: CorePlace | null;
 }
 
 /**
@@ -420,11 +419,6 @@ export function placeDrawingShapes(records: readonly CanvasRecord[], underlays: 
         children.set(parent, [...(children.get(parent) ?? []), s]);
     }
     const order = (a: ShapeRecord, b: ShapeRecord) => (a.index < b.index ? -1 : a.index > b.index ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    const joined = new Map<string, string[]>();
-    for (const r of records) {
-        if (r.typeName === 'binding' && r.type === TERMINAL_BINDING_TYPE) joined.set(r.fromId, [...(joined.get(r.fromId) ?? []), r.props.terminalId]);
-    }
-    const placeOf = (s: ShapeRecord) => (s.type === CONDUCTOR_SHAPE_TYPE ? corePlace((s.props as unknown as ConductorShapeProps).system, joined.get(s.id) ?? []) : null);
     const out: PlacedDrawingShape[] = [];
     const seen = new Set<string>();
     const visit = (parent: string, m: Matrix) => {
@@ -432,7 +426,7 @@ export function placeDrawingShapes(records: readonly CanvasRecord[], underlays: 
             if (seen.has(s.id)) continue;
             seen.add(s.id);
             const matrix = multiply(m, placed(s.x, s.y, s.rotation));
-            if (s.type !== IMAGE_SHAPE_TYPE || underlays.has(s.id)) out.push({ shape: s, matrix, place: placeOf(s) });
+            if (s.type !== IMAGE_SHAPE_TYPE || underlays.has(s.id)) out.push({ shape: s, matrix });
             visit(s.id, matrix);
         }
     };
@@ -443,8 +437,8 @@ export function placeDrawingShapes(records: readonly CanvasRecord[], underlays: 
 /** The page-space bounds of the drawn shapes; `null` when there are none. */
 function drawingBounds(placed: readonly PlacedDrawingShape[]): Box | null {
     let box: Box | null = null;
-    for (const { shape, matrix, place } of placed) {
-        const local = localBox(shape, linesOf, place);
+    for (const { shape, matrix } of placed) {
+        const local = localBox(shape, linesOf);
         if (!local) continue;
         for (const corner of [
             { x: local.x0, y: local.y0 },
@@ -475,13 +469,6 @@ function drawingScale(placed: readonly PlacedDrawingShape[], area: { width: numb
     const bw = Math.max(bounds.x1 - bounds.x0, 1);
     const bh = Math.max(bounds.y1 - bounds.y0, 1);
     return { bounds, scale: Math.min(1, area.width / bw, area.height / bh) };
-}
-
-/** The room of these the drawing is largest in; the first of them where another gives it no more. */
-export function roomiest<T extends { width: number; height: number }>(records: readonly CanvasRecord[], underlays: ReadonlySet<string>, first: T, ...others: readonly T[]): T {
-    const placed = placeDrawingShapes(records, underlays);
-    const scaleIn = (room: T) => drawingScale(placed, room)?.scale ?? 0;
-    return others.reduce((best, room) => (scaleIn(room) > scaleIn(best) ? room : best), first);
 }
 
 /**
@@ -553,7 +540,7 @@ export function drawElectricalDrawing(doc: PDFKit.PDFDocument, input: Electrical
     };
     const behind = shapes.filter((p) => p.shape.type === IMAGE_SHAPE_TYPE);
     const rest = shapes.filter((p) => p.shape.type !== IMAGE_SHAPE_TYPE);
-    for (const { shape, matrix, place } of [...behind, ...rest]) {
+    for (const { shape, matrix } of [...behind, ...rest]) {
         const props = shape.props as Record<string, unknown>;
         doc.save();
         doc.transform(...matrix);
@@ -567,7 +554,7 @@ export function drawElectricalDrawing(doc: PDFKit.PDFDocument, input: Electrical
                 drawSymbol(doc, props as unknown as ElectricalShapeProps, input, lineStyle);
                 break;
             case CONDUCTOR_SHAPE_TYPE:
-                drawConductor(doc, props as unknown as ConductorShapeProps, place);
+                drawConductor(doc, props as unknown as ConductorShapeProps);
                 break;
             case TITLE_BLOCK_SHAPE_TYPE:
                 drawTitleBlock(doc, props, input.words);

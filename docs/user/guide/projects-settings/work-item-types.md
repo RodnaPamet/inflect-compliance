@@ -30,7 +30,7 @@ Each type, whether it can be chosen, and its review. **{{ui:modules.pm.settings.
 - **Add questions.** Click **{{ui:modules.pm.settings.types.question.add}}**. An item of this type needs a due date and somebody it waits on, and one of its comments can be marked as the answer.
 - **Say which fields it needs.** Click the [type's name](work-item-type.md).
 - **Say who signs it off.** Click [{{ui:modules.pm.settings.types.reviewSteps}}](review-steps.md).
-- **{{ui:modules.pm.settings.common.rename}}** or **{{ui:modules.pm.settings.common.archive}}** it. A type cannot be deleted, because old items keep it. An archived type makes no copies either: when the next copy of an item that [repeats](../projects/work-item-detail.md) is due, its repeat goes on hold and says why.
+- **{{ui:modules.pm.settings.common.rename}}** or **{{ui:modules.pm.settings.common.archive}}** it. A type cannot be deleted, because old items keep it.
 
 ## What happens next
 

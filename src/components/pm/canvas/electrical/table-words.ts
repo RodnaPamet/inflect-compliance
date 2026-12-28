@@ -9,9 +9,7 @@
  * on the server) and its language.
  */
 import { optionKey } from '@/lib/pm/electrical/equipment';
-import type { CanvasRecord } from '@/lib/pm/canvas/schema';
 import { proposedTitle } from '@/lib/pm/canvas/work-items';
-import { lineStyleOf } from '@/lib/pm/electrical/multi-line';
 import { ELECTRICAL_FIELDS, type ElectricalFieldSpec, type ElectricalShapeProps, type ElectricalSymbolId } from '@/lib/pm/electrical/spec';
 import {
     BILL_OF_MATERIALS_COLUMNS,
@@ -38,12 +36,6 @@ export interface TableLanguage {
 export function tableLanguage(t: ElectricalTranslator, locale: string): TableLanguage {
     const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
     return { t, number: (n) => format.format(n) };
-}
-
-/** What the drawing is called over a printed one: a single-line or a multi-line diagram, as its line style says. */
-export function drawingHeading(t: ElectricalTranslator, records: readonly CanvasRecord[]): string {
-    const lineStyle = lineStyleOf(records.find((r) => r.typeName === 'document')?.meta);
-    return t(lineStyle === 'multiLine' ? 'print.multiLineDrawing' : 'print.drawing');
 }
 
 const join = (parts: ReadonlyArray<string | undefined | false>, sep = ' ') => parts.filter((p): p is string => typeof p === 'string' && p !== '').join(sep);
@@ -81,8 +73,7 @@ export function stringTableWords(language: TableLanguage): StringTableWords {
             return join([input.designation || symbolName(t, input.symbol), which]);
         },
         fuse: (fuse) => join([fuse.designation, fuse.ratedCurrentA !== undefined ? `${number(fuse.ratedCurrentA)} ${t('units.A')}` : undefined]),
-        // One with no name and no values yet is still a cable of the string: nothing at all would leave a stray separator.
-        cable: (cable) => cableText(language, cable) || t('tables.bill.unspecified'),
+        cable: (cable) => cableText(language, cable),
         module: (row) => join([row.manufacturer, row.model]),
         layout: (layout) => t('tables.strings.layout', { name: layout.designation || t('tables.strings.unnamedLayout'), count: layout.modules }),
     };

@@ -307,10 +307,9 @@ async function cleanUpTheRest(ctx: RequestContext, projectId: string): Promise<v
         const theirs = held.filter((h) => outsiders.has(h.userId) && h.as !== 'PAGE_WATCHER');
         if (theirs.length === 0) return 0;
         const who = [...new Set(theirs.map((h) => h.userId))];
-        // In the order a member's removal holds them (`member-removal.ts`), its sign-offs last.
+        const signers = (await ChecklistRecordRepository.clearSignerOf(db, ctx, who, projectId)).length;
         const reports = (await StatusReportRepository.clearOwner(db, ctx, who, projectId)).length;
         const templates = await WorkItemMemberRepository.clearTemplateAssignee(db, ctx.tenantId, who, projectId);
-        const signers = (await ChecklistRecordRepository.clearSignerOf(db, ctx, who, projectId)).length;
         const intake = await IntakeRepository.removeNotifyMembers(db, ctx, projectId, who);
         await logEvent(db, ctx, {
             action: 'PROJECT_PEOPLE_TAKEN_OFF',

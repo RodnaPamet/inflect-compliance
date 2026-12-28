@@ -80,7 +80,6 @@ On the {{ui:org.widgets.securityMaturity}} card, click **{{ui:org.widgets.rateMa
 Click **{{ui:org.dashboard.editDashboard}}**. You can then:
 
 - drag a widget to move it, or drag its corner to resize it;
-- do the same without dragging: click the arrows button on the widget. The arrow keys then move it, Shift with an arrow key changes its size, Space puts it down and Escape puts it back. There is a button for each step too. On a phone, widgets stand one below the other and have no place to change;
 - click **{{ui:org.dashboard.addWidget}}** to add one;
 - click a widget's gear icon to change its title, chart type or settings, or its bin icon to remove it. The widget leaves the grid at once, and a message offers **{{ui:org.dashboard.undo}}** for 5 seconds; after that it is removed;
 - click **{{ui:org.dashboard.resetLayout}}** and confirm to discard the current layout and restore the recommended one. This cannot be undone.

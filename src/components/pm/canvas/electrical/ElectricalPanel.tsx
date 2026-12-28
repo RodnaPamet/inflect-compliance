@@ -41,7 +41,6 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import type { CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import type { ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
 import type { ElectricalChecksReport } from '@/lib/pm/electrical/checks/run';
-import { libraryFieldsOf } from '@/lib/pm/electrical/equipment';
 import {
     CONDUCTOR_FIELDS,
     CONDUCTOR_FIELDS_FOR_CHECKS,
@@ -51,7 +50,6 @@ import {
     ELECTRICAL_SYMBOL_IDS,
     ELECTRICAL_SYMBOLS,
     ELECTRICAL_TEXT_MAX,
-    equipmentKindsFor,
     symbolFields,
     type BillOfMaterialsSettings,
     type DesignBasis,
@@ -354,16 +352,7 @@ function ElectricalInspector({
                             onCreate={() => items.onCreateFrom(selection.id)}
                         />
                     )}
-                    {selection.kind === 'symbol' && (
-                        <EquipmentSection
-                            shapeId={selection.id}
-                            kinds={equipmentKindsFor(selection.props.symbol)}
-                            fields={libraryFieldsOf(selection.props.symbol)}
-                            props={selection.props}
-                            editable={editable}
-                            onChange={(change) => onChange(selection.id, change)}
-                        />
-                    )}
+                    {selection.kind === 'symbol' && <EquipmentSection shapeId={selection.id} props={selection.props} editable={editable} onChange={onChange} />}
                     {selection.kind === 'conductor' && (
                         <>
                             <EnumValue
