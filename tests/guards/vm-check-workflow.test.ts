@@ -179,7 +179,8 @@ describe('the scripts it runs', () => {
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
         // +evidence-gap-prevalence: one row of counts over the evidence dates.
         // +workspace-purge: what deleted workspaces still hold.
-        expect(psql).toHaveLength(10);
+        // +firm-leavers (Infleqt Audit 5H): one row of counts over memberships.
+        expect(psql).toHaveLength(11);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -275,7 +276,8 @@ describe('the scripts it runs', () => {
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
         // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
         // +workspace-purge (one heredoc, two statements).
-        expect(queries).toHaveLength(10);
+        // +firm-leavers.
+        expect(queries).toHaveLength(11);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -332,6 +334,26 @@ describe('the scripts it runs', () => {
         expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
         expect(statements[0].trim().endsWith(') supported')).toBe(true);
         expect(statements[0]).not.toMatch(/"(name|title|code|slug|key)"/);
+    });
+
+    it('the firm-leavers query returns one row of counts, and names no firm, client, person or key', () => {
+        const leavers = queries.filter((q) => q.includes('still_there_after_leaving'));
+        expect(leavers).toHaveLength(1);
+        const statements = leavers[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'audit_firms',
+            'clients_with_people',
+            'memberships',
+            'still_there_after_leaving',
+            'never_seen_in_the_firm',
+            'staff_outside_the_team_panel',
+            'keys_of_people_who_left',
+        ]);
+        expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
+        expect(statements[0]).toMatch(/\n\) m$/);
+        expect(statements[0]).not.toMatch(/"(name|slug|email|keyPrefix|keyHash|detailsJson)"/);
     });
 
     it('remote.sh writes no file on the VM', () => {

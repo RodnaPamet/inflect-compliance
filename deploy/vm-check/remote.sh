@@ -100,6 +100,13 @@
 #                        still holds rows of one past them; fails if any does.
 #                        Table names and counts only (docs/data-retention.md,
 #                        "Proof of a purge")
+#   firm-leavers         audit firms (Infleqt Audit 5H, #6249): who still
+#                        opens a client's workspace after leaving the firm, a
+#                        leftover from before #6833; staff who hold a client
+#                        some other way than the Team panel; and API keys made
+#                        by somebody who no longer opens that client. One row of
+#                        counts, no firm, client or person
+#                        (docs/security/infleqt-audit-security-review.md)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -1317,6 +1324,50 @@ FROM (
   GROUP BY l."tenantId", l."controlId"
 ) supported;
 SQL
+    ;;
+
+firm-leavers)
+    # Infleqt Audit 5H (#6249). Until #6833 (26 December 2026) somebody who left
+    # an audit firm, or moved down to its staff, could keep a client's workspace:
+    # leaving took only the memberships that still looked the way the firm had
+    # made them. A leftover is an ACTIVE membership of a live client, in a role
+    # that is the firm's (not a Client's or an External auditor's), held by
+    # somebody the firm's organization does not hold. That they once were in the
+    # firm is read from the membership's firm tag or from the firm's own trail;
+    # without either they may be somebody invited on the client's own Members
+    # page, so they are counted apart. An API key is not its maker's, so it goes
+    # on working when they leave: the last column counts those.
+    echo "## People who left an audit firm and still open one of its clients"
+    echo
+    echo "still_there_after_leaving should be 0. The next three are for the firm to look at, and may be right."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT (SELECT count(*) FROM "Organization" WHERE "productEdition" = 'AUDIT') AS audit_firms,
+  count(DISTINCT m."tenantId") AS clients_with_people,
+  count(*) AS memberships,
+  count(*) FILTER (WHERE m.firm_role IS NULL AND m.was_in_firm) AS still_there_after_leaving,
+  count(*) FILTER (WHERE m.firm_role IS NULL AND NOT m.was_in_firm) AS never_seen_in_the_firm,
+  count(*) FILTER (WHERE m.firm_role = 'ORG_READER' AND (m.role = 'OWNER' OR NOT m.tagged)) AS staff_outside_the_team_panel,
+  (SELECT count(*) FROM "TenantApiKey" k
+    JOIN "Tenant" t ON t.id = k."tenantId" AND t."deletedAt" IS NULL
+    JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+    WHERE k."revokedAt" IS NULL AND (k."expiresAt" IS NULL OR now() AT TIME ZONE 'UTC' < k."expiresAt")
+      AND NOT EXISTS (SELECT 1 FROM "TenantMembership" a
+        WHERE a."tenantId" = k."tenantId" AND a."userId" = k."createdById" AND a.status = 'ACTIVE')) AS keys_of_people_who_left
+FROM (
+  SELECT tm."tenantId", tm.role, om.role AS firm_role, tm."provisionedByOrgId" IS NOT DISTINCT FROM o.id AS tagged,
+    tm."provisionedByOrgId" IS NOT DISTINCT FROM o.id OR EXISTS (SELECT 1 FROM "OrgAuditLog" l
+      WHERE l."organizationId" = o.id AND l."targetUserId" = tm."userId" AND l.action = 'ORG_MEMBER_REMOVED') AS was_in_firm
+  FROM "TenantMembership" tm
+  JOIN "Tenant" t ON t.id = tm."tenantId" AND t."deletedAt" IS NULL
+  JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+  LEFT JOIN "OrgMembership" om ON om."organizationId" = o.id AND om."userId" = tm."userId"
+  WHERE tm.status = 'ACTIVE' AND tm.role NOT IN ('EXTERNAL_AUDITOR', 'CLIENT')
+) m;
+SQL
+    echo
+    echo "What removes a leftover: on the firm's own Members page a Partner clicks Add member, adds the person as an Auditor, then Remove. That ends every client they hold. A key is revoked on the client's API keys page. This check changes nothing."
     ;;
 
 audit-domain)
