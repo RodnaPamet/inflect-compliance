@@ -15,16 +15,9 @@
  * could not be reached has no stock CRM knows of, which is not zero.
  */
 
-export const CRM_STOCK_PROVIDERS = ['SYNTHETIC'] as const;
+/** SYNTHETIC is CRM's own fixture; ERP_INVENTORY is the workspace's ERP stock (P25.3c), read only. */
+export const CRM_STOCK_PROVIDERS = ['SYNTHETIC', 'ERP_INVENTORY'] as const;
 export type CrmStockProviderName = (typeof CRM_STOCK_PROVIDERS)[number];
-
-/**
- * The stored value for ERP's own inventory (P25). The database knows it a
- * deploy before anything offers it, so this build can read a row carrying it:
- * it is not in the list above, so no connection is created with it, and its
- * adapter answers UNAVAILABLE to everything.
- */
-export const CRM_STOCK_PROVIDER_NOT_BUILT = 'ERP_INVENTORY';
 
 /** Why an operation has no value. Closed: a new code is a decision. */
 export const STOCK_FAILURES = [
@@ -38,6 +31,11 @@ export const STOCK_FAILURES = [
     'NOT_FOUND',
     /** The provider can no longer resume from the cursor CRM held. */
     'CURSOR_EXPIRED',
+    /**
+     * This workspace may not read that provider now: it does not hold both CRM
+     * and ERP, or CRM's reading of ERP is switched off (P25.3c).
+     */
+    'NOT_OFFERED',
 ] as const;
 export type StockFailure = (typeof STOCK_FAILURES)[number];
 
@@ -68,17 +66,26 @@ export interface StockBalance {
     reserved: string;
     /** When the provider's figure is from. */
     sourceTime: Date;
+    /**
+     * The provider keeps the figure and promises nothing about it now, however
+     * recent it is: a warehouse frozen while who keeps its stock is settled.
+     * The line it is part of is never FRESH.
+     */
+    notPromised?: boolean;
 }
 
 /**
  * What the provider holds of one item now. `answeredAt` is when the provider
  * answered: an item with no balance anywhere answers an empty list, which is
- * zero as of then, never unknown.
+ * zero as of then, never unknown. `incomplete` says the balances are only a
+ * part of what there is, because another system keeps the rest: the line is
+ * never FRESH, and with no balance at all it is UNAVAILABLE, never zero.
  */
 export interface StockItemAvailability {
     externalItemId: string;
     answeredAt: Date;
     balances: StockBalance[];
+    incomplete?: boolean;
 }
 
 /**
