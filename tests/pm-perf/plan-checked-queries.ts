@@ -571,6 +571,19 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 25,
         maxBuffers100k: 25,
     },
+    {
+        // Every open item's detail asks it (#6904), so of an item no import names: both halves are probed, and find nothing.
+        // Six pages measured by hand on 200,000 records and 300,000 changes (2026-12-28).
+        name: 'imports: whether one names an item',
+        methods: [],
+        indexes: ['ImportedEntity_tenantId_recordId_idx', 'ImportedChange_tenantId_workItemId_occurredAt_id_idx'],
+        conditions: [
+            { index: 'ImportedEntity_tenantId_recordId_idx', operator: '"recordId"' },
+            { index: 'ImportedChange_tenantId_workItemId_occurredAt_id_idx', operator: '"workItemId"' },
+        ],
+        maxBuffers: 15,
+        maxBuffers100k: 15,
+    },
     // ── Comment by email (A38a): Islestone's entries of its 5.4d. The addresses' table is not guarded, so its two reads
     // name no method; the webhook's address read is one probe of the global unique, before any workspace is known ──
     { name: 'email comments: an address by token hash', methods: [], indexes: ['EmailCommentAddress_tokenHash_key'], maxBuffers: 15, maxBuffers100k: 20 },
