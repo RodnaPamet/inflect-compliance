@@ -9,6 +9,10 @@
  * change to a member's role, module role or membership, and
  * `announceSessionsRevoked` after it has revoked a person's sessions.
  *
+ * `announceModuleLost` (Islestone module 8.4e) follows a module withdrawn from an
+ * organization or switched off for a workspace, so that what a person must make
+ * again by hand, a public link, does not come back by itself with the module.
+ *
  * A hint, never the control: it carries ids only, it grants and refuses
  * nothing, and a change nobody announced (SCIM, a directory sync, an access
  * review, a custom role's own edit, a withdrawn module) is caught by the
@@ -35,6 +39,13 @@ export interface AccessChangeHook {
      * revocation, "sign out my other sessions" and a changed password included.
      */
     signedOutEverywhere?(userIds: readonly string[], onlyIn: string | null): Promise<void>;
+    /**
+     * These workspaces hold this module no longer: it was withdrawn from their
+     * organization, or switched off for them. For what must not come back by itself
+     * with the module: whatever the module answers while it is not held is refused by
+     * its own gate, whether or not this ran.
+     */
+    moduleLost?(tenantIds: readonly string[]): Promise<void>;
 }
 
 const HOOKS: Readonly<Record<GrantedModuleId, (() => Promise<AccessChangeHook>) | null>> = {
@@ -43,19 +54,28 @@ const HOOKS: Readonly<Record<GrantedModuleId, (() => Promise<AccessChangeHook>) 
     PM: async () => (await import('@/lib/modules/pm/access-changes')).pmAccessChangeHook,
 };
 
-async function tellEach(tell: (hook: AccessChangeHook) => Promise<void>): Promise<void> {
-    for (const [module, load] of Object.entries(HOOKS)) {
-        if (!load) continue;
-        try {
-            await tell(await load());
-        } catch (err) {
-            logger.warn("a module was not told of an access change; its own re-check catches up", {
-                component: 'module-access-changes',
-                module,
-                error: err instanceof Error ? err.message : String(err),
-            });
-        }
+/** Tell one module, if it listens. Never throws. */
+async function tellOne(moduleId: GrantedModuleId, tell: (hook: AccessChangeHook) => Promise<void> | undefined): Promise<void> {
+    const load = HOOKS[moduleId];
+    if (!load) return;
+    try {
+        await tell(await load());
+    } catch (err) {
+        logger.warn("a module was not told of an access change; its own re-check catches up", {
+            component: 'module-access-changes',
+            module: moduleId,
+            error: err instanceof Error ? err.message : String(err),
+        });
     }
+}
+
+async function tellEach(tell: (hook: AccessChangeHook) => Promise<void> | undefined): Promise<void> {
+    for (const moduleId of Object.keys(HOOKS) as GrantedModuleId[]) await tellOne(moduleId, tell);
+}
+
+/** After a module was withdrawn from these workspaces' organization, or switched off for them; that module alone is told. Never throws. */
+export async function announceModuleLost(moduleId: GrantedModuleId, tenantIds: readonly string[]): Promise<void> {
+    if (tenantIds.length > 0) await tellOne(moduleId, (hook) => hook.moduleLost?.(tenantIds));
 }
 
 /** After the commit of a change to what these members may do in this workspace. Never throws. */

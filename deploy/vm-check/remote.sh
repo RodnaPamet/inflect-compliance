@@ -94,6 +94,19 @@
 #                        in 30 days or only evidence due for review by then,
 #                        and how many tenants have the panel on. One row of
 #                        counts (docs/reasoning/ROADMAP.md, F1)
+#   workspace-purge      whether the nightly purge empties deleted workspaces:
+#                        how many are within their 90 days and how many past
+#                        them, and each of the project module's tables that
+#                        still holds rows of one past them; fails if any does.
+#                        Table names and counts only (docs/data-retention.md,
+#                        "Proof of a purge")
+#   pm-without-subscription
+#                        who is left before the project module's sale is
+#                        complete: how many organizations hold a live grant of
+#                        it, how many of those have no subscription for it, and
+#                        how many of those still have a workspace. One row of
+#                        counts (docs/inflect-business/islestone-module.md, "How
+#                        the module goes on sale", step 6)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -1350,6 +1363,68 @@ audit-domain)
     id="$(container clamav)"
     if [ -z "$id" ]; then echo "no running clamav container"
     else echo "clamav health: $(docker inspect -f '{{.State.Health.Status}}' "$id")"
+    fi
+    ;;
+
+pm-without-subscription)
+    # Which organizations still hold the project module (Islestone) by their
+    # grant alone, with no subscription that covers it: they keep it in full and
+    # free of charge until they are given one (awaitsSubscription,
+    # src/lib/billing/module-plans.ts). A subscription in any state counts as
+    # one. One row of counts over every organization: none is named.
+    echo "## Organizations holding the project module without a subscription"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(*) AS organizations_with_a_live_grant,
+  count(*) FILTER (WHERE NOT subscribed) AS without_a_subscription,
+  count(*) FILTER (WHERE NOT subscribed AND in_use) AS of_those_with_a_workspace
+FROM (
+  SELECT EXISTS (SELECT 1 FROM "OrganizationModuleSubscription" s WHERE s."organizationId" = g."organizationId" AND s.offer = 'PM') AS subscribed,
+    EXISTS (SELECT 1 FROM "Tenant" t WHERE t."organizationId" = g."organizationId" AND t."deletedAt" IS NULL) AS in_use
+  FROM "OrganizationModuleGrant" g WHERE g.module = 'PM' AND g."revokedAt" IS NULL
+) held;
+SQL
+    ;;
+workspace-purge)
+    # Does a deleted workspace's data really go (Islestone module H8)? The
+    # nightly data-lifecycle job empties a workspace 90 days after its deletion
+    # (src/app-layer/usecases/tenant-purge.ts). Of the project module it keeps no
+    # table, so there the answer is a plain one: a day after those 90, for the
+    # job to have come round, none of its tables may hold a row of that workspace.
+    found="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT count(*) FILTER (WHERE at.due <= "deletedAt") AS waiting, count(*) FILTER (WHERE "deletedAt" < at.due) AS due
+FROM public."Tenant", (SELECT now() AT TIME ZONE 'UTC' - interval '91 days' AS due) at WHERE "deletedAt" IS NOT NULL;
+SELECT module_table, rows_left
+FROM (
+  SELECT c.relname AS module_table, (xpath('//n/text()', query_to_xml(format(
+    'SELECT count(*) AS n FROM pm.%I r JOIN public."Tenant" t ON t.id = r."tenantId" WHERE t."deletedAt" < now() AT TIME ZONE ''UTC'' - interval ''91 days''',
+    c.relname), false, false, '')))[1]::text::bigint AS rows_left
+  FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenantId'
+  WHERE c.relnamespace = 'pm'::regnamespace AND c.relkind = 'r'
+) held WHERE 0 < rows_left ORDER BY module_table;
+SQL
+)"
+    IFS='|' read -r waiting due <<< "$found"
+    left="$(sed 1d <<< "$found")"
+    echo "## Deleted workspaces"
+    echo
+    echo "| Within their 90 days | Past them |"
+    echo "| --- | --- |"
+    echo "| $waiting | $due |"
+    echo
+    if [ -n "$left" ]; then
+        echo "LEFT BEHIND in the project module, of workspaces past their 90 days:"
+        echo
+        echo "| Table | Rows |"
+        echo "| --- | --- |"
+        sed 's/^/| /; s/|\([0-9]*\)$/ | \1 |/' <<< "$left"
+        exit 1
+    elif [ "$due" -eq 0 ]; then
+        echo "No workspace is past its 90 days, so there was nothing to purge and this proves nothing yet."
+    else
+        echo "EMPTY: no table of the project module holds a row of a workspace past its 90 days."
     fi
     ;;
 

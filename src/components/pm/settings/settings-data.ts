@@ -65,6 +65,8 @@ export interface SettingsProject {
     dueDate?: string | null;
     /** The initiative the project serves (A16d). */
     initiativeId?: string | null;
+    /** Only its people and the Owners see it (8.4d); absent on an answer that does not say. */
+    isPrivate?: boolean;
     version: number;
     archivedAt: string | null;
 }
@@ -135,6 +137,10 @@ export const PM_SETTINGS_PAGES = {
     chat: '/admin/pm/chat',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
+    aiUse: '/admin/pm/ai-use',
+    publicLinks: '/admin/pm/public-links',
+    guests: '/admin/pm/guests',
+    firms: '/admin/pm/firms',
     webhooks: '/admin/pm/webhooks',
     webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
     import: '/admin/pm/import',

@@ -17,7 +17,7 @@
  * until the server's answer replaces it, and a refused move rolls back with
  * the server's reason.
  */
-import { MoreHorizontal, Plus } from 'lucide-react';
+import { Hourglass, MoreHorizontal, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -28,9 +28,11 @@ import { useToast } from '@/components/ui/hooks';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { VirtualizedList, type VirtualizedListHandle } from '@/components/ui/virtualized-list';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { firmKey, firmOfKey } from '@/lib/pm/firms/firm';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
-import type { WorkItemRow } from '@/lib/pm/work-items/types';
+import type { ViewProject, WorkItemRow } from '@/lib/pm/work-items/types';
 
+import { useProjectLabel } from '../../projects/access/PrivateMark';
 import { DelegateCardBadge, PriorityBadge, ReviewBadge } from '../badges';
 import type { WorkItemListFilters } from '../data/list-filters';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
@@ -159,6 +161,13 @@ function BoardCard(props: CardProps) {
                 <ReviewBadge review={row.review} compact />
                 <DelegateCardBadge delegate={row.delegate} />
                 {row.dueDate && <span className="whitespace-nowrap text-xs text-content-muted">{tCard('board.due', { date: formatDate(row.dueDate) })}</span>}
+                {row.waitingOnFirm && (
+                    <span className="inline-flex min-w-0 max-w-full items-center gap-0.5 text-xs text-content-muted" title={tCard('board.waitingOn', { name: row.waitingOnFirm.name })}>
+                        <Hourglass className="size-3 shrink-0" aria-hidden="true" />
+                        <span className="sr-only">{tCard('board.waitingOn', { name: row.waitingOnFirm.name })}</span>
+                        <span aria-hidden="true" className="truncate">{row.waitingOnFirm.name}</span>
+                    </span>
+                )}
                 {estimate !== null && (
                     <span className="whitespace-nowrap rounded border border-border-subtle px-1 text-xs text-content-muted">
                         <span className="sr-only">{tCard('estimate.cardPrefix')} </span>
@@ -292,8 +301,9 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
         }
         switch (laneBy) {
             case 'assignee':
-            case 'waitingOn':
                 return members.map((m) => m.id);
+            case 'waitingOn':
+                return [...members.map((m) => m.id), ...(config.firms ?? []).map((f) => firmKey(f.id))];
             case 'priority':
                 return [...PRIORITY_ORDER];
             case 'type':
@@ -313,6 +323,9 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
         }
     }, [laneBy, members, config, laneField]);
     const lanes = useMemo(() => lanesOf(allRows, laneBy, laneCtx, laneOrder), [allRows, laneBy, laneCtx, laneOrder]);
+    const labelOf = useProjectLabel();
+    /** A lane's name is plain text, so a private project's says so in words. */
+    const laneProject = (p: ViewProject | undefined) => (p?.isPrivate ? labelOf(p) : p?.name);
     const lanesMovable = laneField ? isMovableFieldLane(laneField.type) && canEdit : laneMovableInScope(laneBy, scope) && (laneBy !== 'assignee' || canAssign);
 
     const laneLabel = (key: string): string => {
@@ -334,7 +347,7 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
             case 'label':
                 return key ? (config.labelById.get(key)?.name ?? tBoard('board.noValue')) : tBoard('board.noLabel');
             case 'project':
-                return config.projectById.get(key)?.name ?? tBoard('board.noValue');
+                return laneProject(config.projectById.get(key)) ?? tBoard('board.noValue');
             case 'cycle': {
                 if (!key) return tBoard('board.noCycle');
                 const cycle = config.cycleById.get(key);
@@ -342,8 +355,12 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
             }
             case 'milestone':
                 return key ? (config.milestoneById.get(key)?.name ?? tBoard('board.noValue')) : tBoard('board.noMilestone');
-            case 'waitingOn':
+            case 'waitingOn': {
+                // A firm's name comes with the cards of its lane: a guest's page holds no list of firms.
+                const firmId = firmOfKey(key);
+                if (firmId) return allRows.find((r) => r.waitingOnFirm?.id === firmId)?.waitingOnFirm?.name ?? config.firms?.find((f) => f.id === firmId)?.name ?? tBoard('board.noValue');
                 return key ? (memberLabel(memberById.get(key)) ?? tBoard('detail.formerMember')) : tBoard('board.noWaitingOn');
+            }
         }
     };
 

@@ -13,12 +13,14 @@ jest.mock('@/lib/pm/db-context', () =>
     strictMock('@/lib/pm/db-context', jest.requireActual('@/lib/pm/db-context'), { runInPmReadContext: (...a: unknown[]) => mockRead(...(a as [unknown, () => unknown])) }),
 );
 const mockAccess = jest.fn(async (..._a: unknown[]): Promise<ProjectAccess> => ({ privateIds: [], peopleIn: new Map(), allIds: [] }));
-jest.mock('@/app-layer/repositories/pm/ProjectAccessRepository', () => ({ ProjectAccessRepository: { accessOf: (...a: unknown[]) => mockAccess(...a) } }));
+const mockGuests = jest.fn(async (..._a: unknown[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> => new Map([['u1', new Set(['p1'])]]));
+jest.mock('@/app-layer/repositories/pm/ProjectAccessRepository', () => ({ ProjectAccessRepository: { accessOf: (...a: unknown[]) => mockAccess(...a), guestsIn: (...a: unknown[]) => mockGuests(...a) } }));
 
 import { strictMock } from '../../../helpers/strict-mock';
 import { openChangeNoticeStream, recheckChangeNoticeStreams, type StreamHolder } from '@/app-layer/usecases/pm/change-notice-stream';
 import type { ProjectAccess } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import type { RequestContext } from '@/app-layer/types';
+import { pmGuestPermissions } from '@/lib/modules/pm/contract/guest-routes';
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import { pmNoticeKeysOf } from '@/lib/pm/live/notice-filter';
 
@@ -48,7 +50,8 @@ describe('opening a stream', () => {
     });
 
     it("holds the projects of the person's module role, by the policy every read asks", async () => {
-        expect((await openChangeNoticeStream(ctx('GUEST'), 'sess-1')).viewer.visibility).toEqual({ kind: 'GRANTED', projectIds: [] });
+        expect((await openChangeNoticeStream(ctx('GUEST'), 'sess-1')).viewer.visibility).toEqual({ kind: 'GRANTED', projectIds: ['p1'], projectsOnly: true });
+        expect((await openChangeNoticeStream(ctx('GUEST', { userId: 'u2' }), 'sess-1')).viewer.visibility).toEqual({ kind: 'GRANTED', projectIds: [], projectsOnly: true });
     });
 
     it('refuses an API key and an agent before the gate, and a request with no sign-in session', async () => {
@@ -103,6 +106,18 @@ describe('the re-check', () => {
         // What all of them see is one read, of those who still read the module alone.
         expect(mockRead).toHaveBeenCalledTimes(1);
         expect(mockAccess.mock.calls.map((c) => c[2])).toEqual([['same', 'promoted', 'narrowed']]);
+    });
+
+    it("keeps a guest's stream while they keep their project, though a rebuilt guest holds no key of their own (8.4f)", async () => {
+        const opened = await openChangeNoticeStream(ctx('GUEST', { appPermissions: pmGuestPermissions({ needs: 'READ' }) as never }), 'sess-1');
+        expect(opened.viewer.keys).toEqual({ work_items: true, projects: true, cycles: false, views: false, pages: true, checklists: true, automations: false });
+        const rebuilt = async () => ctx('GUEST');
+        await expect(recheckChangeNoticeStreams('t1', [opened], rebuilt)).resolves.toEqual(['ok']);
+        mockGuests.mockResolvedValueOnce(new Map());
+        await expect(recheckChangeNoticeStreams('t1', [opened], rebuilt)).resolves.toEqual(['changed']);
+        // The workspace holds the module no more, or they are no member.
+        await expect(recheckChangeNoticeStreams('t1', [opened], async () => ctx('GUEST', { heldModules: [] }))).resolves.toEqual(['access']);
+        await expect(recheckChangeNoticeStreams('t1', [opened], async () => null)).resolves.toEqual(['access']);
     });
 
     it('ends a stream as changed when a project closes to its person, and leaves the others (8.4a)', async () => {

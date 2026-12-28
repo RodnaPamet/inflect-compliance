@@ -82,7 +82,7 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     pm_checklists: { view: false, record: false, manage: false },
     pm_automations: { view: false, manage: false },
     pm_integrations: { view: false, manage: false },
-    pm_admin: { view: false, manage: false, allow_files: false },
+    pm_admin: { view: false, manage: false, allow_files: false, public_links: false, guests: false },
     admin: {
         // ── tenant-wide: NONE ──
         view: false,
@@ -194,7 +194,7 @@ describe('admin.agent_ownership — who holds it by default', () => {
     it('the table above covers every built-in role', () => {
         // TENANT_ROLES is compile-time exhaustive over `Role`.
         expect([...TENANT_ROLES].sort()).toEqual(
-            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'CLIENT', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER'].sort(),
+            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'CLIENT', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'PROJECT_GUEST', 'READER'].sort(),
         );
     });
 
@@ -247,11 +247,11 @@ describe('AI_ADMIN sorts after every role with tenant authority — never as mor
     it('is the last Role member with tenant authority, in prisma/schema AND in a freshly-migrated database', () => {
         const r = enumOrderReport();
         const declared = r.declared.find((e) => e.prismaName === 'Role');
-        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']);
+        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
         expect(r.reconstructed.get(declared?.physicalName ?? 'Role')).toEqual(declared?.members);
     });
 
     it('TENANT_ROLES is in that same declaration order', () => {
-        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']);
+        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
     });
 });

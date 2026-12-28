@@ -99,6 +99,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { getBillingMode } from '@/lib/billing/billing-mode';
+import { CONFINED_ROLES } from '@/lib/roles';
 import {
     MODULE_OFFERS,
     commercialTermsOf,
@@ -178,13 +179,16 @@ export function readableModulesOf(access: WorkspaceModuleAccess): GrantedModuleI
 
 /**
  * The organization's subscriptions, the columns a commercial term reads: the
- * ONE read of the table in this file (one row per offer at most).
+ * ONE read of the table in this file (one row per offer at most). It asks for
+ * one row more than this build has offers: an organization with that many has
+ * an offer this build does not know, and the read must meet it and fail, not
+ * leave out the one row that says a module is suspended.
  */
 function readOrganizationSubscriptions(organizationId: string) {
     return prisma.organizationModuleSubscription.findMany({
         where: { organizationId },
         select: { offer: true, status: true, seats: true, trialEndsAt: true, graceEndsAt: true, endedAt: true, exportUntil: true },
-        take: MODULE_OFFERS.length,
+        take: MODULE_OFFERS.length + 1,
     });
 }
 
@@ -322,14 +326,49 @@ async function unseatedModulesOf(
 }
 
 /**
+ * Whether the person is a guest of the workspace's projects, who reaches the
+ * Islestone module without a seat (question 39, as `seatHolderMembership` below).
+ * Asked only of a person who holds none where the module is sold by the seat.
+ */
+async function isGuestOfProjects(tenantId: string, person: SeatPerson): Promise<boolean> {
+    const membership = await prisma.tenantMembership.findUnique({ where: { tenantId_userId: { tenantId, userId: person.userId } }, select: { role: true } });
+    return membership?.role === 'PROJECT_GUEST';
+}
+
+/** What the number of a workspace's guests is limited by (module map, 8.4g). */
+export interface GuestTerms {
+    /** The seats the organization pays for in the module; null: it does not buy it by the seat. */
+    readonly seats: number | null;
+    /** Guests and waiting invitations of the organization's other workspaces, which share those seats; 0 where nothing is bought by the seat. */
+    readonly elsewhere: number;
+}
+
+/**
+ * The seats are the organization's, so its other workspaces' guests count against them
+ * too: as a number and nothing else. Two workspaces that let somebody in at the same
+ * moment may go one over; within one the count is exact (`countGuestsHere` of
+ * `usecases/module-guests.ts`, under its caller's lock).
+ */
+export async function readGuestSeatTerms(tenantId: string, now: Date): Promise<GuestTerms> {
+    const { organizationId } = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { organizationId: true } });
+    const seats = organizationId ? (await readModuleSeatTerms(organizationId, 'PM')).seats : null;
+    if (seats === null || !organizationId) return { seats: null, elsewhere: 0 };
+    const others = { tenantId: { not: tenantId }, tenant: { organizationId, deletedAt: null }, role: { equals: 'PROJECT_GUEST' as const } };
+    const there = await prisma.tenantMembership.count({ where: others });
+    return { seats, elsewhere: there + (await prisma.tenantInvite.count({ where: { ...others, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } } })) };
+}
+
+/**
  * A membership that keeps a seat: ACTIVE, in a live workspace of the
  * organization, and not a confined role's (an External auditor or a Client
- * reaches no module). The same rule as the seat count's sweep.
+ * reaches no module; a project's guest costs no seat, question 39 of the owner's
+ * list on its recommended answer, module map 8.4f). The same rule as the seat
+ * count's sweep, `organization_module_seat_count`.
  */
 export function seatHolderMembership(organizationId: string) {
     return {
         status: 'ACTIVE' as const,
-        role: { notIn: ['EXTERNAL_AUDITOR' as const, 'CLIENT' as const] },
+        role: { notIn: [...CONFINED_ROLES] },
         tenant: { organizationId, deletedAt: null },
     };
 }
@@ -535,7 +574,8 @@ export async function readModuleAccess(tenant: ModuleGrantTenant, person?: SeatP
     ]);
     const access = byWorkspace.get(tenant.id) ?? noAccess();
     if (!person) return access;
-    const unseated = await unseatedModulesOf(tenant.organizationId, person, access.full, seatCapacity);
+    const without = await unseatedModulesOf(tenant.organizationId, person, access.full, seatCapacity);
+    const unseated = without.includes('PM') && (await isGuestOfProjects(tenant.id, person)) ? without.filter((m) => m !== 'PM') : without;
     return { full: access.full.filter((m) => !unseated.includes(m)), readOnly: access.readOnly, unseated };
 }
 

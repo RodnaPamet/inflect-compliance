@@ -17,6 +17,7 @@ Click a page in the tree of [{{ui:modules.pm.pages.workspaceTitle}}](pages.md) o
 | Read, watch, print and download it | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}}, {{ui:admin.members.moduleRole.roles.MEMBER}}, {{ui:admin.members.moduleRole.roles.VIEWER}} |
 | Write, draw, comment, rename, move and delete it | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}}, {{ui:admin.members.moduleRole.roles.MEMBER}} |
 | Delete somebody else's comment | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}} |
+| Show the page to anyone with a link, and end the link | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}} |
 
 A canvas is read-only on a small screen.
 
@@ -58,6 +59,17 @@ A canvas holds up to 2,000 shapes and 500 work items.
 - **Go back in time.** Click **{{ui:modules.pm.pages.versions.heading}}** for its [earlier versions](page-versions.md).
 - **Take it out.** Click **{{ui:modules.pm.pages.exportMarkdown}}** for a text file, or **{{ui:modules.pm.pages.print.print}}** for [paper or PDF](page-print.md).
 - **Rename, move or delete it.** The buttons are at the top.
+
+## Show a page to somebody outside
+
+A page, but not a canvas, can be read by people without an account, if an Owner of the module [allows it](../projects-settings/public-links.md).
+
+1. Click **{{ui:modules.pm.publicLinks.share.open}}** and choose the last day.
+2. Click **{{ui:modules.pm.publicLinks.share.make}}** and copy the address. It is shown only once.
+
+Anyone who has the address reads the page's title, text and pictures as they are when it is opened, so what you write later is public too. The people, work items and pages in the text are [not named](public-link.md). Subpages, attached files and comments stay here.
+
+While there is a link, everybody who can open the page sees until when beside its title. To stop it earlier, click **{{ui:modules.pm.publicLinks.share.manage}}** and then **{{ui:modules.pm.publicLinks.share.end}}**. A page of a private project cannot have a link.
 
 ## What happens next
 

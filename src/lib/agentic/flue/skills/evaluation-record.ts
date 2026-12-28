@@ -41,7 +41,8 @@
  * (`src/lib/modules/skill-checks.ts`, Islestone module 7.1b): its code reads the
  * answer, such as a proposed plan, and says what is wrong with it. It is run
  * again from the raw answer each time, like the phrases, and a check this build
- * does not know is a malformed set, never a pass.
+ * does not know is a malformed set, never a pass. A case of a module's question
+ * (7.9) always names one: the question itself, which holds the answer to its facts.
  */
 import { createHash } from 'crypto';
 import * as fs from 'node:fs';
@@ -113,7 +114,7 @@ export const SkillEvaluationSetSchema = z
         set.cases.forEach((c, i) => {
             if (ids.has(c.id)) ctx.addIssue({ code: 'custom', message: 'case ids are unique', path: ['cases', i, 'id'] });
             ids.add(c.id);
-            const refused = c.expect.check && answerCheckRefusal(set.skill, c.expect.check);
+            const refused = answerCheckRefusal(set.skill, c.expect.check);
             if (refused) ctx.addIssue({ code: 'custom', message: refused, path: ['cases', i, 'expect', 'check'] });
         });
         for (const kind of CASE_KINDS) {
@@ -140,6 +141,14 @@ export type SkillEvaluationRecord = z.infer<typeof SkillEvaluationRecordSchema>;
 /** `sha256:` over the instructions, the value a set's `contentHash` must equal. */
 export function skillContentHash(instructions: string): string {
     return `sha256:${createHash('sha256').update(instructions, 'utf8').digest('hex')}`;
+}
+
+/** A dated snapshot of a model, as a provider reports it for the model's id. */
+const SNAPSHOT_SUFFIX = /^-\d{8}$/;
+
+/** Is this the revision a provider reports when it is asked for `model`: the id itself, or the id with the day of its snapshot? */
+export function isRevisionOf(revision: string, model: string): boolean {
+    return revision === model || (revision.startsWith(model) && SNAPSHOT_SUFFIX.test(revision.slice(model.length)));
 }
 
 export type EvaluationRefusal =

@@ -153,6 +153,13 @@ export class WorkItemWatcherRepository {
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', [workItemId]));
         return result;
     }
+
+    /** Several people watch several items no longer (8.4d: they do not see them any more). How many rows went. */
+    static async removeMany(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[], userIds: readonly string[]): Promise<number> {
+        const { count } = await db.workItemWatcher.deleteMany({ where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, userId: { in: [...userIds] } } });
+        if (count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', workItemIds));
+        return count;
+    }
 }
 
 const linkSelect = { id: true, type: true, location: true, title: true, createdByUserId: true, createdAt: true } as const;

@@ -434,6 +434,9 @@
         "docs/modal-sheet-strategy.md": {
             "class": "authoritative"
         },
+        "docs/module-questions.md": {
+            "class": "authoritative"
+        },
         "docs/multi-region.md": {
             "class": "living"
         },
@@ -587,11 +590,17 @@
         "docs/pm/goals.md": {
             "class": "authoritative"
         },
+        "docs/pm/guests.md": {
+            "class": "authoritative"
+        },
         "docs/pm/imports.md": {
             "class": "authoritative"
         },
         "docs/pm/intake.md": {
             "class": "authoritative"
+        },
+        "docs/pm/launch-checklist.md": {
+            "class": "living"
         },
         "docs/pm/live-updates.md": {
             "class": "authoritative"
@@ -600,6 +609,9 @@
             "class": "authoritative"
         },
         "docs/pm/pages.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/public-links.md": {
             "class": "authoritative"
         },
         "docs/pm/scheduling.md": {

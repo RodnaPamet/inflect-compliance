@@ -13,12 +13,17 @@
  *     (f5): after them the nightly purge may have taken part of it.
  *   - Archiving keeps the items readable but out of the default list, and
  *     refuses writes with `PROJECT_ARCHIVED` (409).
+ *   - Archiving and deleting end the public links of the project and of its
+ *     pages (8.4e); neither unarchiving nor a restore brings one back.
  *   - A project's due date (A14; Islestone's decision 188) is optional and
  *     date-only: a deadline for the schedule and nothing else. It moves no
  *     item or milestone, is never refused against their dates, and rings
  *     nothing. Set on create (`pm_projects.create`) and on edit
  *     (`pm_projects.edit`); audited by naming the field. Returned as
  *     `YYYY-MM-DD`.
+ *   - A project may be private from its first moment (8.4d): to whoever makes it and
+ *     the people they name. Of one that stands, `project-access.ts` alone says who sees
+ *     it: no other field of a create or an edit does.
  *   - A project names at most one initiative (A16): on create here, which
  *     also asks `pm_goals.view`, and later through `setProjectInitiative`
  *     (`initiative.ts`).
@@ -29,9 +34,10 @@ import { toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work-item-key';
 import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
-import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig, mayManageWhoSees } from '@/app-layer/policies/pm/work-config';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import { DELETED_PROJECTS_TAKE, ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -43,13 +49,26 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { auditWords } from './audit-words';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { lockLinkableInitiative } from './initiative';
+import { refusePm } from './policy';
+import { holdPeopleOfNewProjectInTx, peopleOfImportedProject } from './project-access';
+import { askCleanupIfClosed } from './project-outsiders';
 import { applyProjectTemplateInTx } from './project-template';
+import { endPublicLinks } from './public-link-end';
 import { dateOnly } from './work-item-shared';
 import { ensureDefaultWorkItemTypes } from './work-item-type';
 
 /** A project as the API returns it: the due date as `YYYY-MM-DD` (never through a time zone). */
 function toProjectDto<T extends { dueDate: Date | null }>(row: T): Omit<T, 'dueDate'> & { dueDate: string | null } {
     return { ...row, dueDate: dateOnly(row.dueDate) };
+}
+
+/**
+ * The same for whoever asks. A guest (8.4f) is told neither the initiative a project
+ * stands under nor how its time is billed: goals and time are closed to them.
+ */
+function toProjectDtoFor<T extends { dueDate: Date | null; initiativeId: string | null; timeBillableByDefault: boolean }>(ctx: RequestContext, row: T) {
+    const project = toProjectDto(row);
+    return ctx.projectGuest ? { ...project, initiativeId: null, timeBillableByDefault: undefined } : project;
 }
 
 /** A request's `YYYY-MM-DD` as the date-only column's value; a non-date is a 400. */
@@ -86,7 +105,7 @@ function checkedName(raw: string): string {
 
 export async function listProjects(ctx: RequestContext, opts: { teamId?: string; includeArchived?: boolean } = {}) {
     await assertCanReadWorkConfig(ctx);
-    return runInPmReadContext(ctx, async (db) => (await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts)).map(toProjectDto));
+    return runInPmReadContext(ctx, async (db) => (await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts)).map((p) => toProjectDtoFor(ctx, p)));
 }
 
 export async function getProject(ctx: RequestContext, projectId: string) {
@@ -94,7 +113,7 @@ export async function getProject(ctx: RequestContext, projectId: string) {
     return runInPmReadContext(ctx, async (db) => {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
-        return toProjectDto(project);
+        return toProjectDtoFor(ctx, project);
     });
 }
 
@@ -107,9 +126,11 @@ const TEMPLATE_TX = { timeout: 60_000 };
 
 export async function createProject(
     ctx: RequestContext,
-    input: { teamId: string; name: string; keyPrefix: string; templateId?: string; dueDate?: string | null; initiativeId?: string | null },
+    input: { teamId: string; name: string; keyPrefix: string; templateId?: string; dueDate?: string | null; initiativeId?: string | null; isPrivate?: boolean; userIds?: readonly string[] },
 ) {
     await assertCanCreateProject(ctx);
+    // 8.4d: a person alone says who sees a project, and a template never does.
+    if (input.isPrivate && !mayManageWhoSees(ctx, true)) return refusePm(ctx, 'Project', '-', 'PROJECT_PEOPLE_DENIED', 'You may not make a private project.');
     if (input.initiativeId) await assertCanReadGoals(ctx, 'Initiative', input.initiativeId);
     const name = checkedName(input.name);
     const keyPrefix = checkedPrefix(input.keyPrefix);
@@ -122,7 +143,10 @@ export async function createProject(
             // Live and unarchived, read FOR KEY SHARE; one project's initiative moves no item.
             const initiative = input.initiativeId ? await lockLinkableInitiative(db, ctx, input.initiativeId) : null;
             await ensureDefaultWorkItemTypes(db, ctx);
-            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, dueDate, initiativeId: initiative?.id ?? null });
+            const people = input.isPrivate ? await holdPeopleOfNewProjectInTx(db, ctx, input.userIds ?? []) : null;
+            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, dueDate, initiativeId: initiative?.id ?? null, isPrivate: people !== null });
+            // Before anything of a template, whose items may name people.
+            if (people) await ProjectAccessRepository.putIn(db, ctx, created.id, people);
             // A project template (A7c2) is applied in this transaction: a failure
             // part-way leaves no project. What it named and the workspace does not
             // hold is reported in the response and in the PROJECT_CREATED entry.
@@ -149,6 +173,7 @@ export async function createProject(
                     teamId: input.teamId,
                     keyPrefix,
                     ...(initiative ? { initiativeId: initiative.id } : {}),
+                    ...(people ? { isPrivate: true, userIds: people } : {}),
                     ...(fromTemplate ? { projectTemplateId: fromTemplate.projectTemplateId, ...fromTemplate.counts, templateSkipped: fromTemplate.skipped } : {}),
                 },
             });
@@ -176,11 +201,16 @@ function sparePrefix(prefix: string, taken: ReadonlySet<string>): string {
  * undone, that held the prefix. It is taken back from there, so `APP-12` names
  * the same issue as before: the deleted project, while it waits in Recently
  * deleted, reads another prefix.
+ *
+ * `privateLike` (8.4d): the earlier project of the same source, which was private. The
+ * new one is private from its first moment, to the same people as far as they are still
+ * members, and to whoever imports. An import never makes a project private otherwise,
+ * and never opens one.
  */
 export async function createImportedProjectInTx(
     db: PrismaTx,
     ctx: RequestContext,
-    input: { teamId: string; name: string; keyPrefix: string; prefixFrom?: string | null },
+    input: { teamId: string; name: string; keyPrefix: string; prefixFrom?: string | null; privateLike?: string | null },
     importId: string,
 ) {
     const name = checkedName(input.name);
@@ -203,7 +233,9 @@ export async function createImportedProjectInTx(
         await assertPrefixFree(db, ctx, keyPrefix);
     }
     await ensureDefaultWorkItemTypes(db, ctx);
-    const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, prefixFrom });
+    const people = input.privateLike ? await holdPeopleOfNewProjectInTx(db, ctx, await peopleOfImportedProject(db, ctx, input.privateLike)) : null;
+    const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, prefixFrom, isPrivate: people !== null });
+    if (people) await ProjectAccessRepository.putIn(db, ctx, created.id, people);
     const say = await auditWords(db, ctx, created.id);
     await logEvent(db, ctx, {
         action: 'PROJECT_CREATED',
@@ -211,7 +243,7 @@ export async function createImportedProjectInTx(
         entityId: created.id,
         details: `Created project ${say(name)} (${keyPrefix}) from an import`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created', via: 'import' },
-        metadata: { teamId: input.teamId, keyPrefix, importId, ...(prefixFrom ? { prefixFrom } : {}) },
+        metadata: { teamId: input.teamId, keyPrefix, importId, ...(prefixFrom ? { prefixFrom } : {}), ...(people ? { isPrivate: true, userIds: people } : {}) },
     });
     return toProjectDto(created);
 }
@@ -244,8 +276,13 @@ export async function createSampleProjectRowInTx(db: PrismaTx, ctx: RequestConte
 export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestContext, projectId: string, deleted: boolean, importId: string): Promise<boolean> {
     const project = await ProjectRepository.getAny(db, ctx, projectId);
     if (!project || Boolean(project.deletedAt) === deleted) return false;
-    if (deleted) await ProjectRepository.softDelete(db, ctx, projectId);
-    else await ProjectRepository.restore(db, ctx, projectId);
+    if (deleted) {
+        await ProjectRepository.softDelete(db, ctx, projectId);
+        await endPublicLinks(db, ctx, { projectId }, 'PROJECT_DELETED');
+    } else {
+        await ProjectRepository.restore(db, ctx, projectId);
+        await askCleanupIfClosed(db, ctx, projectId);
+    }
     await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
     const say = await auditWords(db, ctx, projectId);
     await logEvent(db, ctx, {
@@ -317,6 +354,7 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
         if (!project) throw notFound('Project not found');
         if (Boolean(project.archivedAt) === archived) return toProjectDto(project);
         await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
+        if (archived) await endPublicLinks(db, ctx, { projectId }, 'PROJECT_ARCHIVED');
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         const say = await auditWords(db, ctx, projectId);
@@ -337,6 +375,7 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
         await ProjectRepository.softDelete(db, ctx, projectId);
+        await endPublicLinks(db, ctx, { projectId }, 'PROJECT_DELETED');
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         const say = await auditWords(db, ctx, projectId);
@@ -372,6 +411,7 @@ export async function listDeletedProjects(ctx: RequestContext): Promise<DeletedP
                     id: r.id,
                     name: r.name,
                     keyPrefix: r.keyPrefix,
+                    isPrivate: r.isPrivate,
                     deletedAt: r.deletedAt!.toISOString(),
                     deletedBy: by ? (by.name ?? by.email) : null,
                     restorableUntil: restorableUntil(r.deletedAt!).toISOString(),
@@ -392,6 +432,7 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);
+        await askCleanupIfClosed(db, ctx, projectId);
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         const say = await auditWords(db, ctx, projectId);

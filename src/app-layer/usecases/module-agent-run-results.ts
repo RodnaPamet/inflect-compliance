@@ -11,7 +11,9 @@
  *      lease and counts the attempt, so two workers never hold one result.
  *   2. Ends a request that got no run within `MODULE_RUN_START_GRACE_MS`: the
  *      process that was starting it died, and one that is only slow starts none.
- *   3. CLOSES it unheard when the workspace no longer holds the module.
+ *   3. CLOSES it unheard when the workspace no longer holds the module, and
+ *      leaves it for later while the module may only be read: a plan that lapsed
+ *      may be paid again, and the agent's answer is not lost to that.
  *   4. WORKS OUT the outcome from the run as the engine left it.
  *   5. CALLS the module's handler, in the workspace's own context, outside any
  *      transaction, and only then stamps `deliveredAt`.
@@ -36,6 +38,7 @@ import { MODULE_AGENT_RUN_RETENTION_DAYS, type ModuleRunOutcome, type ModuleRunR
 import { MODULE_AGENT_RUN_HANDLERS } from '@/lib/modules/agent-runs';
 import { recordModuleAgentRunResult } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
+import { readModuleAccessById } from '@/lib/server/module-grants.server';
 
 import { guardEgress } from '../ai/guard';
 import { buildTenantSystemJobContext } from '../context-system';
@@ -56,6 +59,9 @@ export const RESULT_BACKOFF_MS: readonly number[] = [
 ];
 /** Attempts before a result is given up: the first, and one after each wait. */
 export const RESULT_MAX_ATTEMPTS = RESULT_BACKOFF_MS.length + 1;
+
+/** How long a result waits before it is looked at again, while its module may only be read. No attempt is counted. */
+export const RESULT_READ_ONLY_WAIT_MS = 15 * MINUTE;
 
 /** Closed rows one sweep deletes. */
 const DELETE_BATCH = 1000;
@@ -148,8 +154,18 @@ async function deliverOne(
     if (row === null) return 'SKIPPED';
     const settle = (as: Closed, outcome: ModuleRunOutcome | null) => close(sys, id, row.module, now, as, outcome);
 
-    // 3. A module the workspace no longer holds hears nothing about it.
-    if (!sys.heldModules?.includes(row.module)) return settle('MODULE_GONE', null);
+    // 3. A module the workspace no longer holds hears nothing about it. One that may
+    // only be read for now can act on nothing, so its result waits: it was not tried.
+    if (!sys.heldModules?.includes(row.module)) {
+        if (!(await readModuleAccessById(tenantId)).readOnly.includes(row.module)) return settle('MODULE_GONE', null);
+        await runInTenantContext(sys, (db) =>
+            db.moduleAgentRun.updateMany({
+                where: { id, tenantId, closedAt: null },
+                data: { attempts: { decrement: 1 }, nextAttemptAt: new Date(now.getTime() + RESULT_READ_ONLY_WAIT_MS) },
+            }),
+        );
+        return 'SKIPPED';
+    }
 
     const handler = handlers[row.module];
     if (handler === null || row.attempts > RESULT_MAX_ATTEMPTS) {
