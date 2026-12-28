@@ -40,7 +40,7 @@ export function RowsRemovedNotice({ tenantSlug, auditId, list, can, onChoose }: 
             ) : can.request && !file ? (
                 <>
                     <p>{t('removed.gone')}</p>
-                    <Link href={askHref(tenantSlug, auditId, 'STOCK_LIST_AGAIN')} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-ask-again">
+                    <Link href={askHref(tenantSlug, auditId, 'STOCK_LIST_AGAIN', list.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-ask-again">
                         {t('removed.ask')}
                     </Link>
                 </>

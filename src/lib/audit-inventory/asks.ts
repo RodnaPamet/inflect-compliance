@@ -24,6 +24,7 @@ export function askFor(why: NotEnough, procedure: InventoryProcedure): Inventory
         case 'NO_MOVEMENTS':
         case 'NO_MOVEMENT_DATES':
         case 'PERIOD_NOT_COVERED':
+        case 'MOVEMENTS_UNDER_A_YEAR':
             return procedure === 'VALUATION' ? null : 'MOVEMENTS';
         case 'DOCUMENT_NUMBER_MISSING':
             return 'DOCUMENT_NUMBERS';

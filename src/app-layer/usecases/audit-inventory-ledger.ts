@@ -19,7 +19,7 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { canonicalText, fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
-import { LEDGER_BALANCES_PER_AUDIT, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX, differenceOf, sumOf, whyNotOneBalance } from '@/lib/audit-inventory/ledger';
+import { LEDGER_BALANCES_PER_AUDIT, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX, agreementOf, differenceOf, sumOf, whyNotOneBalance } from '@/lib/audit-inventory/ledger';
 import { assertCanReadInventory, assertCanRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryLedgerRepository, type StoredBalance } from '../repositories/AuditInventoryLedgerRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory } from '../repositories/AuditInventoryReadRepository';
@@ -123,7 +123,9 @@ async function listsToAgree(db: PrismaTx, ctx: RequestContext, input: RecordLedg
     if (lists.some(({ status, contentHash }) => status !== 'COMPLETE' || contentHash === null)) {
         throw new ConflictError('This stock list was not imported completely.', { reason: 'DATASET_NOT_COMPLETE' });
     }
-    switch (whyNotOneBalance(lists.map((list) => ({ day: list.periodEnd.toISOString().slice(0, 10), currency: list.currency, total: list.valueTotal && list.valueTotal.toFixed() })))) {
+    switch (whyNotOneBalance(lists.map((list) => ({ day: list.periodEnd.toISOString().slice(0, 10), currency: list.currency, total: list.valueTotal && list.valueTotal.toFixed(), contentHash: list.contentHash })))) {
+        case 'LIST_TWICE':
+            throw badRequest('Two of these are the same stock list, imported again. Choose it once.', { reason: 'LIST_TWICE' });
         case 'STOCK_VALUE_MISSING':
             throw badRequest('This stock list has no costs, so it has no total to agree with the accounts.', { reason: 'STOCK_VALUE_MISSING' });
         case 'LISTS_DIFFER':
@@ -176,11 +178,13 @@ export async function recordLedgerBalance(ctx: RequestContext, input: RecordLedg
             lists.map((list) => ({ datasetId: list.id, datasetHash: list.contentHash!, listTotal: list.valueTotal!, linesWithoutValue: list.valueMissingRows })),
         );
         const view = (await toViews(db, ctx, [stored]))[0]!;
+        // As the page says it: a total with rows missing from it agrees with nothing yet.
+        const missing = view.lists.reduce((sum, { linesWithoutValue }) => sum + linesWithoutValue, 0);
         await logEvent(db, ctx, {
             action: 'INVENTORY_LEDGER_BALANCE_RECORDED',
             entityType: 'AuditInventoryLedgerBalance',
             entityId: stored.id,
-            detailsJson: { category: 'custom', event: 'inventory_ledger_balance_recorded', auditId: input.auditId, number: stored.ordinal, lists: lists.length, agrees: view.difference === '0', explained: stored.ledgerDifferenceNote !== null },
+            detailsJson: { category: 'custom', event: 'inventory_ledger_balance_recorded', auditId: input.auditId, number: stored.ordinal, lists: lists.length, agrees: missing === 0 && agreementOf(view.listTotal, view.balance) !== null, rowsWithoutValue: missing, explained: stored.ledgerDifferenceNote !== null },
         });
         return view;
     });

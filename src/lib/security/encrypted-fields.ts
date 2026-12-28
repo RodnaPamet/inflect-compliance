@@ -438,9 +438,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // model carries, because the manifest is keyed by field name.
     AuditEvidenceRequestNote: ['noteText'],
     // Infleqt Audit 7a (#6255): why the stock list and the accounts differ, in
-    // the auditor's words about the client's business. Sanitised, at most 2,000
-    // characters, added once: the trigger `audit_inventory_added_only` admits
-    // only the re-wrap of a key rotation.
+    // the auditor's words about the client's business. Sanitised, at most
+    // `LEDGER_NOTE_MAX` characters, added once: the trigger
+    // `audit_inventory_added_only` admits only the re-wrap of a key rotation.
     AuditInventoryLedgerBalance: ['ledgerDifferenceNote'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────

@@ -1,5 +1,5 @@
 /** The stock list against the accounts: the pure rules (Infleqt Audit 7a). */
-import { balanceOf, differenceOf, readBalance, sumOf, whyNotOneBalance } from '@/lib/audit-inventory/ledger';
+import { agreementOf, balanceOf, differenceOf, readBalance, sumOf, whyNotOneBalance } from '@/lib/audit-inventory/ledger';
 
 const NBSP = '\u00a0';
 
@@ -31,12 +31,24 @@ describe('the difference', () => {
         expect(sumOf(['500', '-500'])).toBe('0');
     });
     it('is only of lists of one day and one currency that have a total', () => {
-        const list = { day: '2025-12-31', currency: 'EUR', total: '1' };
-        expect(whyNotOneBalance([list, { ...list, total: '0' }])).toBeNull();
-        expect(whyNotOneBalance([list, { ...list, day: '2025-12-30' }])).toBe('LISTS_DIFFER');
-        expect(whyNotOneBalance([list, { ...list, currency: 'BGN' }])).toBe('LISTS_DIFFER');
-        expect(whyNotOneBalance([list, { ...list, total: null }])).toBe('STOCK_VALUE_MISSING');
+        const list = { day: '2025-12-31', currency: 'EUR', total: '1', contentHash: 'a' };
+        const other = { ...list, contentHash: 'b' };
+        expect(whyNotOneBalance([list, { ...other, total: '0' }])).toBeNull();
+        expect(whyNotOneBalance([list, { ...other, day: '2025-12-30' }])).toBe('LISTS_DIFFER');
+        expect(whyNotOneBalance([list, { ...other, currency: 'BGN' }])).toBe('LISTS_DIFFER');
+        expect(whyNotOneBalance([list, { ...other, total: null }])).toBe('STOCK_VALUE_MISSING');
         expect(whyNotOneBalance([{ ...list, currency: null }])).toBe('STOCK_VALUE_MISSING');
+    });
+    it('is of each list once, though it was imported again', () => {
+        const list = { day: '2025-12-31', currency: 'EUR', total: '1', contentHash: 'a' };
+        expect(whyNotOneBalance([list, { ...list }])).toBe('LIST_TWICE');
+    });
+    it('agrees to the cent: a line has six decimals and an account has two', () => {
+        // 3 at 3.3333 is 9.9999, which the accounts hold as 10.00.
+        expect(agreementOf('9.9999', '10')).toBe('TO_THE_CENT');
+        expect([agreementOf('10', '10.00'), agreementOf('10.004999', '10'), agreementOf('-9.9999', '-10'), agreementOf('0.004', '0')]).toEqual(['WHOLE', 'TO_THE_CENT', 'TO_THE_CENT', 'TO_THE_CENT']);
+        // Half a cent is rounded away from zero, and one cent is a difference.
+        expect([agreementOf('10.005', '10'), agreementOf('10.005', '10.01'), agreementOf('-10.005', '-10.01'), agreementOf('9.99', '10')]).toEqual([null, 'TO_THE_CENT', 'TO_THE_CENT', null]);
     });
     it('is by the newest record that names the list', () => {
         const [newest, older] = [{ n: 2, lists: [{ contentHash: 'b' }] }, { n: 1, lists: [{ contentHash: 'a' }, { contentHash: 'b' }] }];

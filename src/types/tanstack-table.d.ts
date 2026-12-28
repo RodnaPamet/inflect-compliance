@@ -46,5 +46,7 @@ declare module "@tanstack/react-table" {
          * each control's `aria-label` becomes its visible menu-item text.
          */
         cardAction?: boolean;
+        /** Leave this cell out of a phone card. For what the row's own page or sheet shows. */
+        cardHidden?: boolean;
     }
 }

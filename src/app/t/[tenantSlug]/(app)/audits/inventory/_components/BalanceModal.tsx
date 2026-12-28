@@ -14,13 +14,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
 import type { StockListView } from '@/app-layer/usecases/audit-inventory';
 import type { LedgerBalanceView } from '@/app-layer/usecases/audit-inventory-ledger';
 import { apiPost } from '@/lib/api-client';
-import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX, differenceOf, readBalance, sumOf } from '@/lib/audit-inventory/ledger';
+import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX, readBalance, sumOf } from '@/lib/audit-inventory/ledger';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { refusedBecause } from '../../datasets/_components/dataset-ui';
@@ -45,7 +44,8 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
     const [accounts, setAccounts] = useState(last?.accounts ?? '');
     const [typed, setTyped] = useState('');
     const [readFrom, setReadFrom] = useState(last?.readFrom ?? '');
-    const [note, setNote] = useState('');
+    // Written again with the correction, or the reader of the new record would miss it.
+    const [note, setNote] = useState(last?.note ?? '');
     const [missing, setMissing] = useState<ReadonlySet<Problem>>(new Set());
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -54,6 +54,7 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
     const covered = choices.filter(({ id }) => chosen.has(id));
     const balance = typed.trim() === '' ? null : readBalance(typed);
     const total = sumOf(covered.flatMap(({ total: its }) => its ?? []));
+    const missingRows = covered.reduce((sum, { linesWithoutValue }) => sum + linesWithoutValue, 0);
     const currency = list.currency!;
 
     async function save() {
@@ -81,7 +82,9 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
     }
 
     const title = last ? t('ledger.correctTitle') : t('ledger.recordTitle');
-    const understood = balance === null ? t('ledger.balanceHint') : balance.ok ? t('ledger.understood', { amount: money(balance.value, currency), difference: differenceText(words, differenceOf([total], balance.value), currency) }) : undefined;
+    // The leva went out with 2025, and a trial balance of that time may be in either.
+    const hint = currency === 'BGN' ? t('ledger.euroHint') : currency === 'EUR' && list.day < '2026-01-01' ? t('ledger.levaHint') : t('ledger.balanceHint');
+    const understood = balance === null ? hint : balance.ok ? t('ledger.understood', { amount: money(balance.value, currency), difference: differenceText(words, { listTotal: total, balance: balance.value, currency, missing: missingRows }) }) : undefined;
     return (
         <Modal showModal setShowModal={(next) => !next && !saving && onClose()} title={title} description={t('ledger.recordDesc')}>
             <Modal.Header title={title} description={t('ledger.recordDesc')} />
@@ -91,7 +94,8 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
                         <div role="group" aria-labelledby="inventory-balance-lists-label" className="space-y-tight" id="inventory-balance-lists">
                             <p id="inventory-balance-lists-label" className="text-sm font-medium text-content-emphasis">{t('ledger.whichLists', { day: day(list.day) })}</p>
                             {choices.map((one) => (
-                                <div key={one.id} className="flex items-start gap-tight">
+                                // The whole row is the target, a thumb high.
+                                <label key={one.id} className="flex min-h-11 cursor-pointer items-center gap-compact rounded-md py-1 text-sm text-content-default hover:bg-bg-muted/50">
                                     <Checkbox
                                         id={`inventory-balance-list-${one.id}`}
                                         checked={chosen.has(one.id)}
@@ -104,10 +108,11 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
                                             })
                                         }
                                     />
-                                    <Label htmlFor={`inventory-balance-list-${one.id}`} className="min-w-0 wrap-anywhere font-normal">
+                                    <span className="min-w-0 wrap-anywhere">
                                         {one.label}: {money(one.total!, currency)}
-                                    </Label>
-                                </div>
+                                        {one.linesWithoutValue > 0 && <span className="block text-xs text-content-warning">{t('ledger.rowsMissing', { count: one.linesWithoutValue })}</span>}
+                                    </span>
+                                </label>
                             ))}
                             {missing.has('lists') && (
                                 <p className="text-sm text-content-error" role="alert">
@@ -118,6 +123,7 @@ export function BalanceModal({ auditId, list, lists, last, onClose, onRecorded }
                     ) : (
                         <p className="text-sm text-content-muted wrap-anywhere" id="inventory-balance-lists">
                             {t('ledger.oneList', { name: list.label, day: day(list.day), total: money(list.total!, currency) })}
+                            {list.linesWithoutValue > 0 && <span className="block text-content-warning">{t('ledger.notWhole', { count: list.linesWithoutValue })}</span>}
                         </p>
                     )}
                     <FormField label={t('ledger.accounts')} required description={t('ledger.accountsHint')} error={missing.has('accounts') ? t('ledger.need.accounts') : undefined}>

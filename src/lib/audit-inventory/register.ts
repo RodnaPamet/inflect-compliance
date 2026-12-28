@@ -68,6 +68,24 @@ export function readSearch(typed: string | undefined): RegisterSearch | null {
     };
 }
 
+/** Letters that look the same in the two alphabets, each at one place in both. */
+const LATIN = 'ABCEHKMOPTXYaceopxyk';
+const CYRILLIC = 'АВСЕНКМОРТХУасеорхук';
+const written = (text: string, from: string, to: string) => [...text].map((letter) => (from.includes(letter) ? to[from.indexOf(letter)]! : letter)).join('');
+
+/**
+ * The same code in the letters of the other alphabet: `A-1001` typed in Latin
+ * where the client wrote a Cyrillic `А`. Asked only when nothing begins with what
+ * was typed. Null: no other way to write it.
+ */
+export function lookAlikeSearch(typed: string | undefined): RegisterSearch | null {
+    const own = readSearch(typed);
+    if (own === null) return null;
+    const known = new Set(own.codes.map(({ from }) => from));
+    const others = own.codes.flatMap(({ from }) => [written(from, LATIN, CYRILLIC), written(from, CYRILLIC, LATIN)]).filter((from) => !known.has(from));
+    return others.length === 0 ? null : { codes: [...new Set(others)].map((from) => ({ from, below: from + LAST })), name: null };
+}
+
 /** `LIKE` without its two signs. */
 export const likeText = (text: string) => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`;
 
@@ -96,7 +114,7 @@ export interface RegisterItem {
     lines: number;
     quantity: Figure;
     value: Figure;
-    /** What one piece costs, by the list. Null where the list cannot say. */
+    /** Its value divided by its quantity. Null where the list cannot say (`whyNoUnitCost`). */
     unitCost: string | null;
 }
 
@@ -126,4 +144,12 @@ export function toRegisterItem(item: StoredItem): RegisterItem {
         value,
         unitCost: value.whole && quantity.whole && !severalUnits ? costPerPiece(value.value!, quantity.value!) : null,
     };
+}
+
+/** Why an item has no average cost. */
+export type NoUnitCost = 'SEVERAL_UNITS' | 'VALUE_NOT_WHOLE' | 'QUANTITY_NOT_ABOVE_ZERO';
+export function whyNoUnitCost(item: Pick<RegisterItem, 'unitCost' | 'severalUnits' | 'value'>): NoUnitCost | null {
+    if (item.unitCost !== null) return null;
+    if (item.severalUnits) return 'SEVERAL_UNITS';
+    return item.value.whole ? 'QUANTITY_NOT_ABOVE_ZERO' : 'VALUE_NOT_WHOLE';
 }

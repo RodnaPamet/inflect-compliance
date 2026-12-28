@@ -30,20 +30,21 @@ export interface ItemsQuery {
 }
 export const itemsPath = ({ datasetId, ...query }: ItemsQuery, after?: string) => withQuery('items', { datasetId, ...query, after });
 
-export const inventoryHref = (tenantSlug: string, auditId?: string) => `/t/${tenantSlug}/audits/inventory${auditId ? `?audit=${encodeURIComponent(auditId)}` : ''}`;
+export const inventoryHref = (tenantSlug: string, auditId?: string, listId?: string) =>
+    `/t/${tenantSlug}/audits/inventory${auditId ? `?audit=${encodeURIComponent(auditId)}${listId ? `&list=${encodeURIComponent(listId)}` : ''}` : ''}`;
 
-/** A new evidence request about what is missing; saved or left, the reader comes back here. */
-export const askHref = (tenantSlug: string, auditId: string, ask: InventoryAsk) =>
-    `/t/${tenantSlug}/audits/requests/new?${new URLSearchParams({ audit: auditId, ask, back: inventoryHref(tenantSlug, auditId) }).toString()}`;
+/** A new evidence request about what is missing; saved or left, the reader comes back to the list they were at. */
+export const askHref = (tenantSlug: string, auditId: string, ask: InventoryAsk, listId?: string) =>
+    `/t/${tenantSlug}/audits/requests/new?${new URLSearchParams({ audit: auditId, ask, back: inventoryHref(tenantSlug, auditId, listId) }).toString()}`;
 
-/** Keep what is open in the address without a navigation, so a reload or a link opens it again. */
+/** Keep what is open in the address without a navigation, so a reload or a link opens it again. Writes nothing where the address says it already. */
 export function keepInAddress(changes: Record<string, string | null>): void {
     const url = new URL(window.location.href);
     for (const [name, value] of Object.entries(changes)) {
         if (value === null) url.searchParams.delete(name);
         else url.searchParams.set(name, value);
     }
-    window.history.replaceState(window.history.state, '', url.toString());
+    if (url.toString() !== window.location.href) window.history.replaceState(window.history.state, '', url.toString());
 }
 
 export function useInventoryWords() {

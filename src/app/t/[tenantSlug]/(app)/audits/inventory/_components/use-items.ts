@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * The register, read 50 items at a time (Infleqt Audit 7a). A change of the search
- * or of a filter reads again from the start, and what was read for the old one is
- * never shown under the new.
+ * The register, read 50 items at a time (Infleqt Audit 7a). A change of the search,
+ * the order, a filter or the list reads again from the start. Until that has come
+ * there is nothing: not the items of the question before it, and no "show more",
+ * which would go on from where the old one ended.
  */
 import { useCallback, useMemo, useState } from 'react';
 
@@ -17,7 +18,7 @@ import { itemsPath, type ItemsQuery } from './inventory-ui';
 export function useItems(query: ItemsQuery | null) {
     const apiUrl = useTenantApiUrl();
     const path = query && itemsPath(query);
-    const first = useTenantSWR<InventoryItemsView>(path, { revalidateOnFocus: false });
+    const first = useTenantSWR<InventoryItemsView>(path, { revalidateOnFocus: false, keepPreviousData: false });
     const [further, setFurther] = useState<{ path: string; pages: InventoryItemsView[] } | null>(null);
     const [state, setState] = useState<{ path: string; now: 'loading' | 'failed' } | null>(null);
     const pages = useMemo(() => (first.data ? [first.data, ...(further && further.path === path ? further.pages : [])] : []), [first.data, further, path]);
@@ -45,6 +46,7 @@ export function useItems(query: ItemsQuery | null) {
         hasMore: next !== null,
         narrow: last?.narrow === true,
         namesLeftOut: first.data?.namesLeftOut === true,
+        lookAlikes: first.data?.lookAlikes === true,
         more,
         loadingMore: now === 'loading',
         moreFailed: now === 'failed',

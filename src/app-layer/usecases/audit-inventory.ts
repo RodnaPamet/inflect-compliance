@@ -19,7 +19,8 @@ import { failureCode } from '@/lib/errors/failure-code';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { DATASET_KIND_SPECS, isDatasetKind, type DatasetColumn } from '@/lib/audit-datasets/kinds';
-import { inventoryReadiness, whyNoItems, type DatasetFacts, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
+import { isTriedAgain } from '@/lib/audit-datasets/summaries';
+import { filledColumns, inventoryReadiness, whyNoItems, type DatasetFacts, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
 import {
     REGISTER_BY_VALUE_MAX,
     REGISTER_GROUPS_SHOWN,
@@ -27,11 +28,13 @@ import {
     REGISTER_NAMES_WHILE_TYPING_MAX,
     REGISTER_PAGE,
     REGISTER_READ_TIMEOUT_MS,
+    lookAlikeSearch,
     readGroupChoice,
     readSearch,
     toRegisterItem,
     type RegisterItem,
     type RegisterLook,
+    type RegisterSearch,
 } from '@/lib/audit-inventory/register';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
@@ -61,8 +64,9 @@ function factsOf(dataset: DatasetForInventory): DatasetFacts | null {
         kind: dataset.datasetKind,
         status: dataset.status,
         summaryStatus: dataset.summaryStatus,
+        summaryGivenUp: dataset.summaryStatus === 'FAILED' && !isTriedAgain(dataset),
         linesRemoved: dataset.linesRemovedAt !== null,
-        presentColumns: dataset.presentColumns,
+        filledColumns: filledColumns(dataset.presentColumns, dataset.blankCells, dataset.rowsTotal),
         periodStart: isoDay(dataset.periodStart),
         periodEnd: isoDay(dataset.periodEnd)!,
     };
@@ -97,6 +101,8 @@ export interface StockListView {
 
 export interface InventoryReadinessView {
     audit: { id: string; title: string; status: string };
+    /** Completed or cancelled: everything is read and nothing is added. */
+    closed: boolean;
     /** Newest first. */
     lists: StockListView[];
     /** With no list to work from. */
@@ -124,6 +130,7 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
         const open = !isAuditReadOnly(audit.status);
         return {
             audit,
+            closed: !open,
             lists: lists.map((list) => {
                 const its: StockListFacts = { ...factsOf(list)!, hasValue: valued.has(list.id) };
                 return {
@@ -151,20 +158,25 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
     });
 }
 
-const UNREAD: Partial<Record<NotEnough, string>> = {
-    NOT_A_STOCK_LIST: 'This is not a stock list, so it has no items to show.',
-    DATASET_NOT_COMPLETE: 'This stock list was not imported completely, so its items cannot be read.',
-    DATASET_NOT_SUMMARISED: 'This stock list is still being added up. Its items can be read when that is done.',
-};
-
 /** A stock list whose items may be read now, or a refusal that names why not. */
 async function readableList(db: PrismaTx, ctx: RequestContext, datasetId: string): Promise<DatasetForInventory> {
     const dataset = await AuditInventoryReadRepository.get(db, ctx, datasetId);
     const facts = dataset && factsOf(dataset);
     if (!dataset || !facts || dataset.status === 'DELETED') throw notFound('Stock list not found');
+    // Each sentence stands at its throw, where the error dictionary looks for it.
     const why = whyNoItems(facts);
-    if (why !== null) throw new ConflictError(UNREAD[why]!, { reason: why });
-    return dataset;
+    switch (why) {
+        case null:
+            return dataset;
+        case 'NOT_A_STOCK_LIST':
+            throw new ConflictError('This is not a stock list, so it has no items to show.', { reason: why });
+        case 'DATASET_NOT_COMPLETE':
+            throw new ConflictError('This stock list was not imported completely, so its items cannot be read.', { reason: why });
+        case 'DATASET_SUMMARY_FAILED':
+            throw new ConflictError('This stock list could not be added up, so its items cannot be read. A partner or a manager can have it added up again.', { reason: why });
+        default:
+            throw new ConflictError('This stock list is still being added up. Its items can be read when that is done.', { reason: why });
+    }
 }
 
 /** The database stopped a statement that took too long. */
@@ -195,6 +207,8 @@ export interface InventoryItemsView {
     narrow: boolean;
     /** The names of this list were not searched, because it is long. */
     namesLeftOut: boolean;
+    /** Nothing was found as it was typed; these codes begin with the same letters of the other alphabet. */
+    lookAlikes: boolean;
 }
 
 export async function listInventoryItems(ctx: RequestContext, query: InventoryItemsQuery): Promise<InventoryItemsView> {
@@ -207,16 +221,21 @@ export async function listInventoryItems(ctx: RequestContext, query: InventoryIt
         const byCode = query.order === 'code';
         const skip = byCode ? 0 : Number(query.after ?? 0);
         const take = byCode ? REGISTER_PAGE : Math.min(REGISTER_PAGE, Math.max(0, REGISTER_BY_VALUE_MAX - skip));
-        const found = await AuditInventoryReadRepository.items(db, ctx, {
-            datasetId: list.id,
-            search: typed && namesLeftOut ? { ...typed, name: null } : typed,
-            group: query.group === undefined ? undefined : readGroupChoice(query.group),
-            look: query.look,
-            order: query.order,
-            afterCode: byCode ? (query.after ?? null) : null,
-            skip,
-            take: take + 1,
-        });
+        const ask = (search: RegisterSearch | null) =>
+            AuditInventoryReadRepository.items(db, ctx, {
+                datasetId: list.id,
+                search,
+                group: query.group === undefined ? undefined : readGroupChoice(query.group),
+                look: query.look,
+                order: query.order,
+                afterCode: byCode ? (query.after ?? null) : null,
+                skip,
+                take: take + 1,
+            });
+        const asTyped = await ask(typed && namesLeftOut ? { ...typed, name: null } : typed);
+        // A Latin A for a Cyrillic А. A page after the first is asked for only where this one found something, so each decides the same.
+        const others = asTyped.length === 0 ? lookAlikeSearch(query.q) : null;
+        const found = others === null ? asTyped : await ask(others);
         const page = found.slice(0, take);
         const more = found.length > page.length;
         const narrow = more && !byCode && skip + page.length >= REGISTER_BY_VALUE_MAX;
@@ -225,6 +244,7 @@ export async function listInventoryItems(ctx: RequestContext, query: InventoryIt
             nextAfter: !more || narrow ? null : byCode ? page[page.length - 1]!.itemCode : String(skip + page.length),
             narrow,
             namesLeftOut,
+            lookAlikes: others !== null && page.length > 0,
         };
     });
 }

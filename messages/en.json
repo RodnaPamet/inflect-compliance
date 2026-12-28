@@ -26378,6 +26378,12 @@
     "list": "Stock list",
     "aboutList": "Stock as at {day}. {rows, plural, one {# row} other {# rows}} in the client’s file.",
     "aboutListItems": "Stock as at {day}. {items, plural, one {# item} other {# items}} in {rows, plural, one {# row} other {# rows}} of the client’s file.",
+    "closed": {
+      "COMPLETED": "This audit is completed. Everything here can be read. To record or import something, open the audit again first.",
+      "CANCELLED": "This audit is cancelled. Everything here can be read, but nothing can be recorded or imported in it."
+    },
+    "notCounted": "The items could not be counted. The list itself can be read.",
+    "importedOn": "imported on {date}",
     "searchPlaceholder": "Search item codes and names…",
     "resourceSingular": "item",
     "resourcePlural": "items",
@@ -26403,6 +26409,7 @@
     "search": {
       "namesLeftOut": "This list is long, so only item codes were searched.",
       "names": "Search names too (a few seconds)",
+      "lookAlikes": "No code begins with “{typed}” as you typed it. These begin with letters that look the same in the other alphabet, Cyrillic or Latin.",
       "narrow": "These are the {count} items with the largest value. To see others, search or choose a product group."
     },
     "empty": {
@@ -26410,19 +26417,23 @@
       "noListTitle": "This audit has no stock list yet",
       "withoutList": "Import the client’s stock list, and its items appear here.",
       "withoutListRead": "Its items appear here once someone imports the client’s stock list.",
+      "withoutListClosed": "No stock list was imported into this audit before it was completed or cancelled.",
       "importingTitle": "A stock list is being imported",
       "importing": "Its items appear here by themselves when that is done.",
       "toData": "Open client data",
       "addingUpTitle": "The stock list is being added up",
       "addingUp": "Its items appear here by themselves, usually in a few minutes.",
+      "failedTitle": "The stock list could not be added up",
+      "failed": "Its rows are imported and can be read, but its items cannot be shown yet. A partner or a manager can have it added up again on the page of the list.",
       "toList": "Open the stock list",
       "nothingFoundTitle": "Nothing found",
       "nothingFound": "No item matches these filters.",
-      "nothingFoundSearch": "A code is found by how it begins, and a name by three letters or more of it."
+      "nothingFoundSearch": "A code is found by how it begins, and a name by three letters or more of it. Check whether the letters are Cyrillic or Latin."
     },
     "item": {
       "value": "Value",
-      "unitCost": "Cost per unit",
+      "unitCost": "Average cost per unit",
+      "unitCostHint": "Value divided by quantity",
       "noValue": "No value",
       "valueNotWhole": "Some rows have no value",
       "severalUnits": "Several units",
@@ -26436,7 +26447,7 @@
       "rowsRemoved": "The rows of this list were removed after the audit was completed. The figures above stay.",
       "moreRows": "The first {shown} of {all} rows.",
       "elsewhere": "In the audit’s other data",
-      "elsewhereNone": "This code is in no other data of this audit. A code written differently, such as 00123 and 123, counts as another item.",
+      "elsewhereNone": "This code is in no other data of this audit. A code written differently counts as another item: 00123 and 123, or the same letters in Cyrillic and in Latin.",
       "elsewhereNothing": "It is there, without a date or a price.",
       "lastIn": "Last receipt",
       "lastOut": "Last issue",
@@ -26444,7 +26455,12 @@
       "lastCost": "Last cost",
       "lastPrice": "Last price",
       "withVat": "with VAT",
-      "notFound": "This item is not in the stock list."
+      "notFound": "This item is not in the stock list.",
+      "noUnitCost": {
+        "SEVERAL_UNITS": "The rows are in different units of measure",
+        "VALUE_NOT_WHOLE": "Some rows have no value",
+        "QUANTITY_NOT_ABOVE_ZERO": "The quantity is not above zero"
+      }
     },
     "ledger": {
       "title": "The list and the accounts",
@@ -26454,10 +26470,15 @@
       "difference": "Difference",
       "notAgreed": "Not agreed to the accounts",
       "agrees": "The list agrees with the accounts.",
+      "agreesRounded": "The list agrees with the accounts to two decimals.",
+      "equalSoFar": "Equal so far, but {count, plural, one {# row has} other {# rows have}} no value.",
       "listLower": "The list is {amount} lower than the accounts.",
       "listHigher": "The list is {amount} higher than the accounts.",
       "withoutTotal": "This list has no costs, so it has no total to agree with the accounts.",
       "notWhole": "The list total is not whole: {count, plural, one {# row has} other {# rows have}} no value.",
+      "showMissing": "Show these items",
+      "rowsMissing": "{count, plural, one {# row has} other {# rows have}} no value",
+      "details": "Where the balance is from",
       "from": "Accounts {accounts}, from {source}.",
       "covers": "Covers:",
       "listDeleted": "deleted since",
@@ -26475,6 +26496,8 @@
       "accountsHint": "For example: 302, 303, 304",
       "balanceLabel": "Balance, {currency}",
       "balanceHint": "Below zero is written with a minus.",
+      "levaHint": "Below zero is written with a minus. If the trial balance is in leva, divide it by 1.95583 and say so under “Why they differ”.",
+      "euroHint": "Below zero is written with a minus. If the trial balance is in euro, multiply it by 1.95583 and say so under “Why they differ”.",
       "understood": "Read as {amount}. {difference}",
       "readFrom": "Which trial balance",
       "readFromHint": "For example: trial balance at 31 December, final version",
@@ -26493,6 +26516,7 @@
       "SEARCH_TOO_SLOW": "This took too long. Search for the beginning of a code, or choose a product group.",
       "AUDIT_CLOSED": "This audit is completed or cancelled, so nothing can be recorded in it.",
       "LISTS_DIFFER": "One balance covers stock lists of the same day and the same currency only.",
+      "LIST_TWICE": "Two of these are the same stock list, imported again. Choose it once.",
       "STOCK_VALUE_MISSING": "This stock list has no values, so it has no total to agree with the accounts.",
       "DATASET_NOT_COMPLETE": "One of these stock lists is no longer there. Close this window and open it again.",
       "COMMAND_KEY_REUSED": "This was already recorded with other figures. Close this window and open it again.",
@@ -26514,15 +26538,17 @@
       "CUT_OFF": "Check that goods near the end of the period are booked in the right one."
     },
     "readiness": {
-      "title": "What this data is enough for: {enough} of {all}",
+      "title": "The data is enough for {enough} of {all} procedures",
       "enough": "Data is enough",
-      "notEnough": "Data is missing"
+      "notEnough": "Data is missing",
+      "later": "The pages for this work come later. This shows what to collect now."
     },
     "why": {
       "NO_STOCK_LIST": "There is no stock list in this audit.",
       "NOT_A_STOCK_LIST": "This is not a stock list.",
       "DATASET_NOT_COMPLETE": "The data it needs is still being imported.",
       "DATASET_NOT_SUMMARISED": "The stock list is still being added up.",
+      "DATASET_SUMMARY_FAILED": "The stock list could not be added up.",
       "DATASET_LINES_REMOVED": "The rows it needs were removed after the audit was completed. Import the client’s file again.",
       "STOCK_VALUE_MISSING": "No item in the stock list has a value.",
       "NO_PLACE_COLUMN": "The stock list does not say where the goods are.",
@@ -26534,7 +26560,9 @@
     },
     "without": {
       "STOCK_VALUE_MISSING": "Without values, items can be drawn at random only.",
-      "NO_PLACE_COLUMN": "The list names no warehouse, so the count cannot be planned by place."
+      "NO_PLACE_COLUMN": "The list names no warehouse, so the count cannot be planned by place.",
+      "NO_PRICE_TO_COMPARE": "There are no prices to compare with, so only the list’s own arithmetic can be checked: quantity times cost.",
+      "MOVEMENTS_UNDER_A_YEAR": "The movements begin less than a year before the day of the list, so goods not issued for a whole year cannot be told from the rest."
     },
     "askAction": {
       "STOCK_LIST": "Ask the client for it",
@@ -26579,6 +26607,9 @@
       "ask": "Ask the client for the file",
       "again": "The same list was imported again, with its rows.",
       "openAgain": "Open that one"
+    },
+    "whyClosed": {
+      "DATASET_LINES_REMOVED": "The rows it needs were removed after the audit was completed, and nothing can be imported into this audit now."
     }
   },
   "externalAudit": {

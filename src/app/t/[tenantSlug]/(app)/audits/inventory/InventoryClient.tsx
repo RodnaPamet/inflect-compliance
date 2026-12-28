@@ -6,11 +6,14 @@
  * audit's data is enough for. Nothing here changes what the client gave.
  *
  * The audit, the list, the filters, the order and the open item are kept in the
- * address, so a link opens the same page. The search, the filters and the order
- * are the server's.
+ * address, also those nobody chose, so a link opens the same page after a newer
+ * list has come. The search, the filters and the order are the server's.
+ *
+ * Nothing of one list is ever shown under another: each read starts from nothing.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Boxes, Database, Upload } from 'lucide-react';
 
@@ -23,9 +26,10 @@ import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/fi
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { createColumns } from '@/components/ui/table';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
+import { Tooltip } from '@/components/ui/tooltip';
 import type { InventoryFacetsView, InventoryReadinessView, StockListView } from '@/app-layer/usecases/audit-inventory';
 import type { LedgerBalanceView } from '@/app-layer/usecases/audit-inventory-ledger';
 import { balanceOf } from '@/lib/audit-inventory/ledger';
@@ -68,14 +72,28 @@ export function InventoryClient(props: Props) {
     const list = view && (view.lists.find(({ id }) => id === chosenId) ?? view.lists.find(({ why }) => why === null) ?? view.lists[0]);
 
     // Of one list for as long as it is there: what is in it does not change.
-    const facets = useTenantSWR<InventoryFacetsView>(list && list.why === null ? facetsPath(list.id) : null, { revalidateOnFocus: false, revalidateIfStale: false, revalidateOnReconnect: false });
-    const filters = useMemo(() => buildInventoryFilters(t, number, facets.data), [t, number, facets.data]);
+    const facets = useTenantSWR<InventoryFacetsView>(list && list.why === null ? facetsPath(list.id) : null, { revalidateOnFocus: false, revalidateIfStale: false, revalidateOnReconnect: false, keepPreviousData: false });
+    const uncounted = Boolean(facets.error) && !facets.data;
+    const filters = useMemo(() => buildInventoryFilters(t, number, facets.data, uncounted), [t, number, facets.data, uncounted]);
     const filterCtx = useFilterContext(filters, [...INVENTORY_FILTER_KEYS]);
     return (
         <FilterProvider value={filterCtx}>
-            <Register {...props} {...{ choice, view, list, filters, setChosenId }} facets={facets.data} error={choice.error ?? readiness.error} />
+            <Register {...props} {...{ choice, view, list, filters, setChosenId }} facets={facets.data} uncounted={uncounted} error={choice.error ?? readiness.error} />
         </FilterProvider>
     );
+}
+
+/** One line in the table, however long the client's text; whole on a phone's card and on the item's own sheet. */
+const NARROW = 'wrap-anywhere text-content-muted md:block md:max-w-trunc-default md:truncate';
+
+/** The name opens the item, by keyboard too. A long one is cut, or it pushes the figures off a laptop's screen. */
+function NameCell({ name, onOpen }: { name: string; onOpen: () => void }) {
+    const button = (
+        <span className="block md:max-w-trunc-default">
+            <TableTitleButton onClick={onOpen}>{name}</TableTitleButton>
+        </span>
+    );
+    return name.length > 28 ? <Tooltip content={name}>{button}</Tooltip> : button;
 }
 
 interface RegisterProps extends Props {
@@ -84,16 +102,19 @@ interface RegisterProps extends Props {
     list: StockListView | undefined;
     filters: ReturnType<typeof buildInventoryFilters>;
     facets: InventoryFacetsView | undefined;
+    /** The items could not be counted. */
+    uncounted: boolean;
     setChosenId: (id: string | undefined) => void;
     error: unknown;
 }
 
-function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, filters, facets, setChosenId, error }: RegisterProps) {
+function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, filters, facets, uncounted, setChosenId, error }: RegisterProps) {
     const words = useInventoryWords();
-    const { t, tData, number, money, day } = words;
+    const { t, tData, number, money, day, moment } = words;
     const ta = useTranslations('audits');
     const { audits, auditId } = choice;
-    const { state, search, clearAll } = useFilters();
+    const { state, search, set, clearAll } = useFilters();
+    const params = useSearchParams().toString();
     const [order, setOrder] = useState<RegisterOrder>(initialOrder);
     const [openCode, setOpenCode] = useState<string | null>(initialItem ?? null);
     const [recording, setRecording] = useState(false);
@@ -108,7 +129,13 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
         [readable, order, typed, look, group, namesOf],
     );
     const items = useItems(query);
-    const ledger = useTenantSWR<{ balances: LedgerBalanceView[] }>(auditId ? ledgerPath(auditId) : null);
+    const ledger = useTenantSWR<{ balances: LedgerBalanceView[] }>(auditId ? ledgerPath(auditId) : null, { keepPreviousData: false });
+
+    // Asked again whenever the address changes: a navigation under way when it was written puts its own back.
+    const [shownAudit, shownList] = [view?.audit.id, list?.id];
+    useEffect(() => {
+        if (shownAudit && shownList) keepInAddress({ audit: shownAudit, list: shownList, order: order === 'value' ? order : null });
+    }, [shownAudit, shownList, order, params]);
 
     const open = useCallback((code: string | null) => {
         setOpenCode(code);
@@ -131,9 +158,9 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
     const columns = useMemo(
         () =>
             createColumns<RegisterItem>([
-                { id: 'name', header: words.field('itemName'), accessorFn: (i) => i.name ?? i.code, cell: ({ row: { original: i } }) => <TableTitleCell>{i.name ?? i.code}</TableTitleCell> },
-                { id: 'code', header: words.field('itemCode'), accessorFn: (i) => i.code, cell: ({ getValue }) => <span className="wrap-anywhere text-content-muted">{getValue() as string}</span> },
-                { id: 'group', header: words.field('productGroup'), accessorFn: (i) => i.group ?? '', cell: ({ getValue }) => <span className="wrap-anywhere text-content-muted">{(getValue() as string) || '—'}</span> },
+                { id: 'name', header: words.field('itemName'), accessorFn: (i) => i.name ?? i.code, cell: ({ row: { original: i } }) => <NameCell name={i.name ?? i.code} onOpen={() => open(i.code)} /> },
+                { id: 'code', header: words.field('itemCode'), accessorFn: (i) => i.code, cell: ({ getValue }) => <span className={NARROW}>{getValue() as string}</span> },
+                { id: 'group', header: words.field('productGroup'), meta: { cardHidden: true }, accessorFn: (i) => i.group ?? '', cell: ({ getValue }) => <span className={NARROW}>{(getValue() as string) || '—'}</span> },
                 { id: 'quantity', header: words.field('quantity'), accessorFn: (i) => i.quantity.value ?? '', cell: ({ row: { original: i } }) => <span className="tabular-nums text-content-default">{quantityText(words, i)}</span> },
                 {
                     id: 'value',
@@ -146,13 +173,18 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                         </span>
                     ),
                 },
-                { id: 'unitCost', header: t('item.unitCost'), accessorFn: (i) => i.unitCost ?? '', cell: ({ row: { original: i } }) => <span className="tabular-nums text-content-muted">{i.unitCost === null ? '—' : money(i.unitCost, currency)}</span> },
+                { id: 'unitCost', header: t('item.unitCost'), meta: { cardHidden: true }, accessorFn: (i) => i.unitCost ?? '', cell: ({ row: { original: i } }) => <span className="tabular-nums text-content-muted">{i.unitCost === null ? '—' : money(i.unitCost, currency)}</span> },
             ]),
-        [t, words, money, currency],
+        [t, words, money, currency, open],
     );
     const getRowId = useCallback((i: RegisterItem) => i.code, []);
 
-    const listOptions = useMemo<ComboboxOption[]>(() => view?.lists.map(({ id, label, day: on }) => ({ value: id, label: `${label}, ${day(on)}` })) ?? [], [view, day]);
+    const listOptions = useMemo<ComboboxOption[]>(() => {
+        const called = (view?.lists ?? []).map(({ id, label, day: on, rowsRemoved, importedAt }) => ({ id, importedAt, label: `${label}, ${day(on)}${rowsRemoved ? `, ${tData('list.rowsRemoved')}` : ''}` }));
+        // Two that would read the same say when each was imported.
+        const same = (label: string) => called.filter((other) => other.label === label).length > 1;
+        return called.map(({ id, label, importedAt }) => ({ value: id, label: same(label) ? `${label}, ${t('importedOn', { date: moment(importedAt) })}` : label }));
+    }, [view, day, moment, t, tData]);
     const chosenOption = listOptions.find(({ value }) => value === list?.id) ?? null;
 
     const noAudits = audits !== undefined && audits.length === 0;
@@ -165,11 +197,13 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
         <EmptyState icon={Boxes} title={t('empty.importingTitle')} description={t('empty.importing')} secondaryAction={{ label: t('empty.toData'), href: datasetsHref(tenantSlug, auditId) }} />
     ) : missing === 'DATASET_NOT_SUMMARISED' ? (
         <EmptyState icon={Boxes} title={t('empty.addingUpTitle')} description={t('empty.addingUp')} secondaryAction={{ label: t('empty.toList'), href: datasetHref(tenantSlug, list!.id) }} />
+    ) : missing === 'DATASET_SUMMARY_FAILED' ? (
+        <EmptyState icon={Boxes} title={t('empty.failedTitle')} description={t('empty.failed')} secondaryAction={{ label: t('empty.toList'), href: datasetHref(tenantSlug, list!.id) }} />
     ) : missing ? (
         <EmptyState
             icon={Boxes}
             title={t('empty.noListTitle')}
-            description={view?.can.import ? t('empty.withoutList') : t('empty.withoutListRead')}
+            description={view?.closed ? t('empty.withoutListClosed') : view?.can.import ? t('empty.withoutList') : t('empty.withoutListRead')}
             primaryAction={view?.can.import ? { label: tData('importAction'), href: chooseHref(tenantSlug, view.audit.id) } : undefined}
             secondaryAction={view?.can.request ? { label: t('askAction.STOCK_LIST'), href: askHref(tenantSlug, view.audit.id, 'STOCK_LIST') } : undefined}
         />
@@ -217,17 +251,23 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                                 </FormField>
                             )}
                         </div>
+                        {view?.closed && (
+                            <p className="text-sm text-content-muted" id="inventory-closed">
+                                {t(view.audit.status === 'CANCELLED' ? 'closed.CANCELLED' : 'closed.COMPLETED')}
+                            </p>
+                        )}
                         {view && list && (
                             <>
                                 <p className="text-sm text-content-muted wrap-anywhere" id="inventory-about-list">
                                     <TextLink href={datasetHref(tenantSlug, list.id)}>{list.label}</TextLink>{' '}
                                     {facets ? t('aboutListItems', { day: day(list.day), rows: list.lines, items: facets.items }) : t('aboutList', { day: day(list.day), rows: list.lines })}
+                                    {uncounted && ` ${t('notCounted')}`}
                                 </p>
                                 <RowsRemovedNotice tenantSlug={tenantSlug} auditId={view.audit.id} list={list} can={view.can} onChoose={chooseList} />
-                                <AgreementPanel list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} />
+                                <AgreementPanel list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} onShowMissing={readable && (() => set('look', 'COST_MISSING'))} />
                             </>
                         )}
-                        {view && <ReadinessPanel tenantSlug={tenantSlug} auditId={view.audit.id} readiness={list?.readiness ?? view.withoutList} mayRequest={view.can.request} />}
+                        {view && <ReadinessPanel tenantSlug={tenantSlug} auditId={view.audit.id} listId={list?.id} closed={view.closed} readiness={list?.readiness ?? view.withoutList} mayRequest={view.can.request} />}
                     </div>
                 )
             }
@@ -264,6 +304,10 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                                 {t('search.names')}
                             </Button>
                         </div>
+                    </InlineNotice>
+                ) : items.lookAlikes ? (
+                    <InlineNotice variant="info" id="inventory-look-alikes">
+                        {t('search.lookAlikes', { typed })}
                     </InlineNotice>
                 ) : undefined
             }

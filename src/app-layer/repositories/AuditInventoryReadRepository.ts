@@ -30,8 +30,11 @@ const FACTS_SELECT = {
     label: true,
     status: true,
     summaryStatus: true,
+    summaryTries: true,
+    summaryCutOffs: true,
     linesRemovedAt: true,
     presentColumns: true,
+    blankCells: true,
     periodStart: true,
     periodEnd: true,
     currency: true,
@@ -99,6 +102,11 @@ export interface ItemElsewhere {
     latestUnitValueOn: string | null;
 }
 
+/** Until the transaction ends. Off for what an index holds in the order asked: until the statistics know a new list the planner would read it all and sort it. */
+async function setSorting(db: PrismaTx, on: boolean): Promise<void> {
+    await db.$queryRaw`SELECT set_config('enable_sort', ${on ? 'on' : 'off'}, true)`;
+}
+
 export class AuditInventoryReadRepository {
     /** Before a read of the register: how long a statement may take, and no compiling, which takes longer than the read. Until the transaction ends. */
     static async prepare(db: PrismaTx, timeoutMs: number): Promise<void> {
@@ -127,6 +135,8 @@ export class AuditInventoryReadRepository {
 
     /** Which of these stock lists hold an item worth more than zero: of each its largest value, which the index has first. */
     static async listsWithValue(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Set<string>> {
+        if (datasetIds.length === 0) return new Set();
+        await setSorting(db, false);
         const found = await db.$queryRaw<Array<{ id: string }>>`
             SELECT w."id" FROM unnest(${[...datasetIds]}::text[]) AS w("id")
              CROSS JOIN LATERAL (SELECT i."value" FROM "AuditDatasetItem" i WHERE i."tenantId" = ${ctx.tenantId} AND i."datasetId" = w."id" AND i."latestUnitValue" IS NULL
@@ -145,7 +155,7 @@ export class AuditInventoryReadRepository {
         // statistics know a new list the planner expects one row of it, and would read
         // them all for each page. For anything else it chooses well enough by itself.
         const inIndexOrder = group === undefined && !look && (search === null || (search.name === null && byCode));
-        await db.$queryRaw`SELECT set_config('enable_sort', ${inIndexOrder ? 'off' : 'on'}, true)`;
+        await setSorting(db, !inIndexOrder);
         const asked = sql`${itemsOf(ctx, datasetId)}
             ${group === undefined ? empty : group === null ? sql`AND i."productGroup" IS NULL` : sql`AND i."productGroup" = ${group}`}
             ${look ? sql`AND ${raw(LOOK[look])}` : empty}

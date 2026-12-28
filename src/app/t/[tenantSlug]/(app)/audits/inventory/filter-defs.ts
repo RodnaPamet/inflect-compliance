@@ -11,8 +11,8 @@ type T = (key: string, values?: Record<string, string | number>) => string;
 export const INVENTORY_FILTER_KEYS = ['look', 'group'] as const;
 export const isRegisterLook = (value: string | undefined): value is RegisterLook => (REGISTER_LOOKS as readonly (string | undefined)[]).includes(value);
 
-/** Before the counts have come the choices of `look` stand without them, and the groups are being read. */
-export function buildInventoryFilters(t: T, number: (value: number) => string, facets: InventoryFacetsView | undefined) {
+/** Before the counts have come the choices of `look` stand without them, and the groups are being read. `failed`: they will not come. */
+export function buildInventoryFilters(t: T, number: (value: number) => string, facets: InventoryFacetsView | undefined, failed = false) {
     const { filters } = createTypedFilterDefs()({
         look: {
             label: t('filters.look'),
@@ -26,7 +26,7 @@ export function buildInventoryFilters(t: T, number: (value: number) => string, f
             label: t('filters.group'),
             description: facets?.cut ? t('filters.groupCut', { count: facets.groups.length }) : t('filters.groupDesc'),
             icon: Layers,
-            options: facets ? facets.groups.map(({ name, items }) => ({ value: groupChoice(name), label: name ?? t('filters.noGroup'), right: number(items) })) : null,
+            options: facets ? facets.groups.map(({ name, items }) => ({ value: groupChoice(name), label: name ?? t('filters.noGroup'), right: number(items) })) : failed ? [] : null,
             multiple: false,
             resetBehavior: 'clearable',
         },

@@ -18,7 +18,7 @@
  *     do with a selection), the first field, and a "⋯" menu holding every
  *     column marked `meta.cardAction`;
  *   - every other field, label above value below `sm`, with fields that
- *     render nothing but a dash left out.
+ *     render nothing but a dash, and columns marked `meta.cardHidden`, left out.
  *
  * Columns whose header isn't a plain string carry no label and render
  * full-width.
@@ -323,7 +323,7 @@ export function DataTableCards<T extends TableRowData>({
                 const clickable = !!onRowClick;
                 const cells = row
                     .getVisibleCells()
-                    .filter((cell) => cell.column.id !== DESKTOP_CHEVRON_COLUMN_ID);
+                    .filter((cell) => cell.column.id !== DESKTOP_CHEVRON_COLUMN_ID && cell.column.columnDef.meta?.cardHidden !== true);
                 // A read-only list (nothing acts on a selection) offers no
                 // checkbox: ticking a card there selected rows nothing could
                 // use, and its circle took a row of its own.

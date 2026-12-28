@@ -14,7 +14,7 @@ import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import type { InventoryItemView } from '@/app-layer/usecases/audit-inventory';
 import type { DatasetColumn } from '@/lib/audit-datasets/kinds';
-import { REGISTER_ITEM_LINES } from '@/lib/audit-inventory/register';
+import { REGISTER_ITEM_LINES, whyNoUnitCost } from '@/lib/audit-inventory/register';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 
 import { useDatasetCell } from '../../datasets/_components/dataset-cell';
@@ -38,6 +38,7 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
     const cellText = useDatasetCell();
     const { data, error } = useTenantSWR<InventoryItemView>(itemPath(datasetId, code), { revalidateOnFocus: false });
     const item = data?.item;
+    const noCost = item ? whyNoUnitCost(item) : null;
 
     /** What this data says of the item, in the terms of its kind. */
     const said = (of: Elsewhere): { label: string; value: string }[] => {
@@ -68,7 +69,7 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
                                 {[
                                     { label: field('quantity'), value: quantityText(words, item), note: item.severalUnits ? t('item.severalUnitsHint') : null },
                                     { label: t('item.value'), value: item.value.value === null ? t('item.noValue') : money(item.value.value, data.currency), note: item.value.value !== null && !item.value.whole ? t('item.valueNotWhole') : null },
-                                    { label: t('item.unitCost'), value: item.unitCost === null ? '—' : money(item.unitCost, data.currency), note: null },
+                                    { label: t('item.unitCost'), value: item.unitCost === null ? '—' : money(item.unitCost, data.currency), note: noCost ? t(`item.noUnitCost.${noCost}`) : t('item.unitCostHint') },
                                     { label: field('productGroup'), value: item.group ?? '—', note: item.severalGroups ? t('item.severalGroups') : null },
                                     { label: t('item.lines'), value: number(item.lines), note: item.severalNames ? t('item.severalNames') : null },
                                     ...(item.lastMovementOn ? [{ label: field('lastMovementOn'), value: day(item.lastMovementOn.day), note: item.lastMovementOn.whole ? null : t('item.lastMovementNotWhole') }] : []),

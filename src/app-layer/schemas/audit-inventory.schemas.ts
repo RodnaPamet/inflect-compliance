@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX } from '@/lib/audit-inventory/ledger';
 import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice } from '@/lib/audit-inventory/register';
 
-const id = z.string().min(1).max(64);
 /** Postgres keeps no NUL. */
-const plainText = (max: number) => z.string().max(max).refine((text) => !text.includes('\u0000'));
+const plainText = (max: number, min = 0) => z.string().min(min).max(max).refine((text) => !text.includes('\u0000'));
+const id = plainText(64, 1);
 
 export const InventoryAuditQuerySchema = z.object({ auditId: id }).strict();
 export const InventoryListQuerySchema = z.object({ datasetId: id }).strict();
@@ -32,7 +32,7 @@ export const InventoryItemsQuerySchema = z
     .refine(({ order, after }) => order === 'code' || after === undefined || /^\d{1,5}$/.test(after));
 export type InventoryItemsQuery = z.infer<typeof InventoryItemsQuerySchema>;
 
-export const InventoryItemQuerySchema = z.object({ datasetId: id, code: plainText(100).min(1) }).strict();
+export const InventoryItemQuerySchema = z.object({ datasetId: id, code: plainText(100, 1) }).strict();
 
 export const RecordLedgerBalanceSchema = z
     .object({
@@ -45,7 +45,7 @@ export const RecordLedgerBalanceSchema = z
         readFrom: plainText(LEDGER_TEXT_MAX).refine((text) => text.trim() !== ''),
         note: plainText(LEDGER_NOTE_MAX).nullable().default(null),
         /** One for each thing the person records: the same request sent again records nothing more. */
-        commandKey: z.string().min(8).max(64),
+        commandKey: plainText(64, 8),
     })
     .strict();
 export type RecordLedgerBalanceInput = z.infer<typeof RecordLedgerBalanceSchema>;
