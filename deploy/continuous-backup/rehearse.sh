@@ -242,7 +242,9 @@ q 'CREATE DATABASE app' postgres
 q 'CREATE TABLE entry (id bigserial PRIMARY KEY, note text, at timestamptz DEFAULT clock_timestamp())'
 write before 200
 echo one >"$R/uploads/t1/a.pdf"
-echo half >"$R/uploads/t1/b.pdf.tmp.1234"
+echo half >"$R/uploads/t1/b.pdf.tmp.5f0c2f0e-7a53-4a53-9d5e-2f7d0a4b9c11"
+# A finished file whose own name looks like one still being written.
+echo mine >"$R/uploads/t1/report.tmp.xlsx"
 # A file above the size one request can carry, and one still coming in pieces.
 head -c 30000000 /dev/urandom >"$R/uploads/t1/large.pdf"
 mkdir "$R/uploads/t1/.parts-1b4e28ba-2fa1-41d2-883f-0016d3cca427"
@@ -284,9 +286,9 @@ restore "$T1" --files-to "$R/files"
 [ "$(restored "$digest")" = "$AT1" ] || bad "the restored rows are not the rows at the chosen time"
 [ "$(restored "SELECT count(*) FROM entry WHERE note = 'damaged'")" = 0 ] || bad "a later change is in the copy"
 ok "every row is as it was at $(clean_time "$T1"), and none of the later damage"
-[ "$(cd "$R/files" && find . -type f | sort | tr '\n' ' ')" = './t1/a.pdf ./t1/c.pdf ./t1/large.pdf ' ] || bad "the files are not the finished uploads"
+[ "$(cd "$R/files" && find . -type f | sort | tr '\n' ' ')" = './t1/a.pdf ./t1/c.pdf ./t1/large.pdf ./t1/report.tmp.xlsx ' ] || bad "the files are not the finished uploads"
 cmp -s "$R/uploads/t1/large.pdf" "$R/files/t1/large.pdf" || bad "the large file did not come back whole"
-ok "the uploaded files came back, a 30 MB one byte for byte, without the half-written one or the pieces of one still coming"
+ok "the uploaded files came back, a 30 MB one byte for byte, one called report.tmp.xlsx too, without the half-written one or the pieces of one still coming"
 docker rm -f box
 
 step "the receiver is stopped, the database works on, the receiver resumes: no hole"
