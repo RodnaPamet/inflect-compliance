@@ -2040,14 +2040,14 @@ export class WorkItemRepository {
     /**
      * A repeat's source as the job finds it (A7d): visible to the rule's
      * owner, deleted or not (a deleted source holds the rule,
-     * `SOURCE_DELETED`, so the read must see it), its project's archive state
-     * with it.
+     * `SOURCE_DELETED`, so the read must see it), its project's and its type's
+     * archive state with it.
      */
     static async recurrenceSource(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
         return db.workItem.findFirst({
             // Deliberately not narrowed by `deletedAt`: a deleted source is a finding (it holds the rule).
             where: { id, tenantId: ctx.tenantId, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
-            select: { id: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true, archivedAt: true } } },
+            select: { id: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true, archivedAt: true } }, type: { select: { archivedAt: true } } },
         });
     }
 
