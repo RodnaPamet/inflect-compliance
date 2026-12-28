@@ -10190,7 +10190,8 @@
         "name": "Assistant",
         "description": "The in-product assistant in the corner of every page. It answers questions about this workspace's data and can raise proposals for review.",
         "whoAndLimit": "Owners, Admins and Editors have it, and so does everyone whose role in {modules} lets them change work. All of them share the workspace's {limit, number} AI requests a day with the other AI features, so the more people ask, the sooner the day's requests run out.",
-        "drafts": "The same switch covers the texts that people ask the AI for inside a module, such as the text of a status report. Those have a number of their own: {limit, number} a day for the whole workspace."
+        "drafts": "The same switch covers the texts that people ask the AI for inside a module, such as the text of a status report. Those have a number of their own: {limit, number} a day for the whole workspace.",
+        "draftsClosed": "The same switch covers the texts that people ask the AI for inside a module, such as the text of a status report. They are closed for now: {model}, the AI model this deployment uses, has not passed their evaluation. Whoever runs the deployment can have it evaluated."
       },
       "risk": {
         "name": "Risk suggestions",
@@ -43362,7 +43363,7 @@
         "openSettings": "Open AI features",
         "role": "Your role here cannot ask the AI model.",
         "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
-        "notEvaluated": "This is not open yet: no AI model has passed its evaluation.",
+        "notEvaluated": "This is not open: the AI model used here has not passed its evaluation.",
         "stopped": "AI is stopped here for now. Try again later.",
         "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
         "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
@@ -45782,7 +45783,7 @@
           "sendMissed": "It was not sent to the list “{list}”",
           "contentHash": "Content hash (SHA-256)",
           "times": "Times",
-          "timesUtc": "All times are in UTC.",
+          "timesIn": "All times are in the {zone} time zone.",
           "link": "Open the report",
           "replacedPdf": "This report was replaced by a corrected one. Open the report to find it.",
           "partial": "The period had not ended when the figures were read. They go up to {date}.",
@@ -48678,6 +48679,8 @@
           "dead": "This invitation opens nothing now: whoever sent it may no longer invite here, or its project role is no longer given. Revoke it, or invite again.",
           "offWorkspace": "Guests are turned off for this workspace. Those listed here see nothing until an Owner turns them on in Settings, Guests.",
           "offNobody": "Guests are turned off for this workspace. An Owner turns them on in Settings, Guests.",
+          "closedListed": "Guests are not switched on for this deployment. Those listed here see nothing until whoever runs it switches them on.",
+          "closedNobody": "Guests are not switched on for this deployment. Only whoever runs it can switch them on.",
           "loadFailed": "The guests could not be loaded."
         },
         "invite": {
