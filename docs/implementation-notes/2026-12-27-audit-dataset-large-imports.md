@@ -125,6 +125,10 @@ check.
 A file of 3,000,001 rows was refused after 90 seconds, naming the limit, with
 nothing stored.
 
+**Again after the review,** because how the file is read had changed: the mix on the
+same Node and allowance took 8 min 27 s and peaked at 872 MB (792 MB not reclaimable,
+`docker stats` 972 MB), with no kill, and every line was there once with the right sum.
+
 ## Decisions
 
 - **The limits are one object.** `DATASET_MAX_ROWS` in `limits.ts`. Taking the large
