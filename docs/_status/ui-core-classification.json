@@ -2152,7 +2152,7 @@
  "src/components/ui/table/data-table.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "742 lines of fully generic table orchestration — virtualization decision, mobile card fallback, hover-prefetch dwell cache, pagination union. No copy at all (it renders no text of its own), no storage, no domain imports, no brand-as-text. The single coupling is the `createColumns` JSDoc example typed against the GRC Control entity, with a control `code` column. Removable in one comment edit."
+  "reason": "742 lines of fully generic table orchestration — virtualization decision, mobile card fallback, hover-prefetch dwell cache, pagination union. No copy of its own: the one string it reads, the scroll region's name, is next-intl (`common.table.tableContentsOf`) around the caller's `resourceName`. No storage, no domain imports, no brand-as-text. The single coupling is the `createColumns` JSDoc example typed against the GRC Control entity, with a control `code` column. Removable in one comment edit."
  },
  "src/components/ui/table/edit-columns-button.tsx": {
   "classification": "GENERIC",
