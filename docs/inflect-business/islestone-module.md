@@ -9244,9 +9244,20 @@ sub-phase 2.7a, which no area of this map named.
 - *Decided, as recommended: A.* Until then the list's "Waiting on" filter
   covers it.
 
+**850. Which time zone the daily reminder and digest emails go by.** One setting,
+`NOTIFICATIONS_TZ`, says when they go out and what "due today" means, for inflect's own
+task reminders and evidence requests as well. Its default was London, which nobody had
+chosen: the emails came at 10:00 and 10:10 in Sofia, and an item due near midnight could
+count for the wrong day there.
+- A. Sofia, for every workspace.
+- B. London, as before.
+- C. Each workspace's own zone, picked in its settings.
+- *Decided on 28 December 2026, as recommended: A.* The default is `Europe/Sofia`, so due
+  reminders go out at 08:00 and digests at 08:10 there. A workspace without a working
+  calendar of its own counts its days in that zone too. A deployment may still name another.
+
 **The owner's five answers of 26 December 2026.** Asked one at a time, and each
-answered as recommended. Number 850 is kept for a question that is still open: which
-time zone the daily reminder and digest emails go by.
+answered as recommended.
 
 **851. Paying for the test runs of what an agent writes (6.6b, 6.6c, 7.1b, 7.8b).**
 Proposed plans and drafted answers stay closed until a real model has passed a

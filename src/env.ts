@@ -1184,10 +1184,11 @@ export const env = createEnv({
         // cron firing time AND the calendar-day classification ("due
         // today / tomorrow / in a week"). Must be one zone so a task
         // due near local midnight is not mis-bucketed. IANA zone name,
-        // DST-aware; defaults to Europe/London.
+        // DST-aware; defaults to Europe/Sofia, where most users are (owner
+        // decision 850).
         NOTIFICATIONS_TZ: z
             .string()
-            .default('Europe/London')
+            .default('Europe/Sofia')
             .refine(
                 (val) => {
                     try {
