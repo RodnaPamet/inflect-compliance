@@ -47,7 +47,7 @@ import {
     type WaitingResponse,
 } from '@/lib/pm/analytics/types';
 import { runInPmReadContext } from '@/lib/pm/db-context';
-import { firmKey, firmOfKey } from '@/lib/pm/firms/firm';
+import { firmOfKey } from '@/lib/pm/firms/firm';
 
 import { resolveScope, tooLarge, type AnalyticsQuery } from './analytics';
 import { assertMayFilterByGoals } from './work-item';
