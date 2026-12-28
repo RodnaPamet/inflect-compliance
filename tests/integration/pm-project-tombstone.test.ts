@@ -33,7 +33,7 @@ import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
 import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
 import { createMilestone } from '@/app-layer/usecases/pm/milestone';
 import { createPage } from '@/app-layer/usecases/pm/page';
-import { createProject, deleteProject, getProject, listProjects, restoreProject } from '@/app-layer/usecases/pm/project';
+import { createProject, deleteProject, getProject, listDeletedProjects, listProjects, restoreProject } from '@/app-layer/usecases/pm/project';
 import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
 import { createSavedView } from '@/app-layer/usecases/pm/saved-view';
 import { createTeam, deleteTeam } from '@/app-layer/usecases/pm/team';
@@ -272,6 +272,9 @@ describeFn('project tombstones', () => {
         expect(await reasonOf(getProject(owner, w.projectId))).toMatch(/^404/);
         expect(await reasonOf(setProjectRate(owner, w.projectId, { effectiveFrom: day(0), hourlyRateMinor: 1 }))).toMatch(/^404/);
         expect((await listProjects(owner, { includeArchived: true })).filter((p) => p.id === w.projectId)).toEqual([]);
+        // Deleted a moment ago by its own date, and yet not offered back (f5).
+        expect((await row(w.projectId)).deletedAt!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+        expect((await listDeletedProjects(owner)).projects.filter((p) => p.id === w.projectId)).toEqual([]);
         expect(await purge()).toEqual({ items: 0, projects: 0, tombstones: 0 });
         expect(await reasonOf(createProject(owner, { teamId, name: 'Again', keyPrefix: 'TBR' }))).toBe('KEY_PREFIX_TAKEN');
         await expect(prisma.project.update({ where: { id: w.projectId }, data: { deletedAt: null } })).rejects.toThrow(/Project_purged_is_tombstone/);

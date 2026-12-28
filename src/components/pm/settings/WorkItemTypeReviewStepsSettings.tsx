@@ -27,11 +27,13 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
 import { createColumns } from '@/components/ui/table';
+import { useRemovalWaits } from '@/lib/hooks/pending-removals';
 import type { TypeReviewStepData } from '@/lib/pm/work-items/types';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import type { ReviewStepDraft } from '../work-items/data/use-review';
 import { memberLabel, useMembers } from '../work-items/data/use-work-config';
-import { type PmSettingsAffordances, useWorkItemTypes } from './settings-data';
+import { type PmSettingsAffordances, SETTINGS_PATHS, useWorkItemTypes } from './settings-data';
 import { defaultDraftOf, useTypeReviewSteps, useTypeReviewStepWrites } from './use-type-review-steps';
 
 /** The step editor is the work item's (A13d3); it loads when a step is opened. */
@@ -47,6 +49,9 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
     const { data: types } = useWorkItemTypes();
     const { data, error, isLoading } = useTypeReviewSteps(typeId);
     const writes = useTypeReviewStepWrites(typeId);
+    // Every write here sends the whole set. One that is sent while a removal can still be taken back leaves its Undo
+    // nothing to bring back, and is undone itself when the removal is sent. All open again when the toast goes.
+    const removalWaits = useRemovalWaits(useTenantApiUrl()(SETTINGS_PATHS.typeReviewSteps(typeId)));
     const { byId } = useMembers();
     const [editing, setEditing] = useState<Editing>(null);
     const canManage = affordances.manageWorkConfig;
@@ -89,18 +94,19 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
                               const index = steps.findIndex((x) => x.id === s.id);
                               return (
                                   <div className="flex flex-wrap gap-tight">
-                                      <Button variant="ghost" size="sm" text={tSteps('edit')} aria-label={tSteps('editNamed', { name: s.name })} onClick={() => setEditing({ mode: 'edit', step: s })} />
+                                      <Button variant="ghost" size="sm" text={tSteps('edit')} aria-label={tSteps('editNamed', { name: s.name })} disabled={removalWaits} onClick={() => setEditing({ mode: 'edit', step: s })} />
                                       {index > 0 && (
-                                          <Button variant="ghost" size="sm" text={tSteps('moveUp')} aria-label={tSteps('moveUpNamed', { name: s.name })} onClick={() => void move(index, -1)} />
+                                          <Button variant="ghost" size="sm" text={tSteps('moveUp')} aria-label={tSteps('moveUpNamed', { name: s.name })} disabled={removalWaits} onClick={() => void move(index, -1)} />
                                       )}
                                       {index < steps.length - 1 && (
-                                          <Button variant="ghost" size="sm" text={tSteps('moveDown')} aria-label={tSteps('moveDownNamed', { name: s.name })} onClick={() => void move(index, 1)} />
+                                          <Button variant="ghost" size="sm" text={tSteps('moveDown')} aria-label={tSteps('moveDownNamed', { name: s.name })} disabled={removalWaits} onClick={() => void move(index, 1)} />
                                       )}
                                       <Button
                                           variant="ghost"
                                           size="sm"
                                           text={tSteps('remove')}
                                           aria-label={tSteps('removeNamed', { name: s.name })}
+                                          disabled={removalWaits}
                                           onClick={() => data && writes.removeStep(data, s)}
                                       />
                                   </div>
@@ -110,7 +116,7 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
                   ]
                 : []),
         ]);
-    }, [t, tSteps, tMode, canManage, steps, data, writes, required, toast, byId]);
+    }, [t, tSteps, tMode, canManage, steps, data, writes, required, toast, byId, removalWaits]);
 
     const saveStep = async (draft: ReviewStepDraft) => {
         const drafts = steps.map(defaultDraftOf);
@@ -136,7 +142,7 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
                 // Only once the steps are read: a save replaces the whole set.
                 actions:
                     canManage && data && steps.length < REVIEW_LIMITS.maxSteps ? (
-                        <Button id="pm-new-type-review-step-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={tSteps('add')} onClick={() => setEditing({ mode: 'add' })} />
+                        <Button id="pm-new-type-review-step-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={tSteps('add')} disabled={removalWaits} onClick={() => setEditing({ mode: 'add' })} />
                     ) : undefined,
             }}
             banner={
@@ -145,7 +151,7 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
                         <Switch
                             id="pm-type-review-required"
                             checked={required}
-                            disabled={!canManage || !data}
+                            disabled={!canManage || !data || removalWaits}
                             onCheckedChange={(v) => void toggleRequired(v)}
                             aria-label={tSteps('requiredFor', { type: typeName })}
                         />

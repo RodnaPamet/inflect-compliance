@@ -18,7 +18,10 @@
  * owner decisions 281 and 305; `WorkItemRepository.tombstoneProject`): its
  * items and everything it holds go as for any purged project, and the row stays
  * with its name and key, marked `purgedAt`, so timesheets, totals and the
- * export keep the project the time was recorded in. The sample project (8.2)
+ * export keep the project the time was recorded in. A private project leaves one
+ * too while the Platform still keeps a proposal or a run of an agent about it
+ * (8.4c): who may see those is asked of the project, and of a project that is gone
+ * nobody could say that it was private. The sample project (8.2)
  * brought a team of its own, which goes with it unless another project took it.
  *
  * The rebalance rewrites a project's keys, deleted items included, once any
@@ -26,7 +29,9 @@
  * transaction under the project's sequence row.
  */
 import { logEvent } from '@/app-layer/events/audit';
+import { isOpenProject } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
+import { isModuleGroupNamed } from '@/app-layer/usecases/module-agent-proposals';
 import { keysBetween, SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
@@ -35,12 +40,13 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import { isLocked } from '@/app-layer/repositories/pm/work-item-locks';
 import type { CursorPayload } from '@/lib/pm/pagination';
 import { runInPmContext } from '@/lib/pm/db-context';
+import { DELETED_DAYS } from '@/lib/pm/work-items/deleted-projects';
 
 import { deleteKnowledgeOf, purgeProjectKnowledge } from './knowledge-records';
 import { deleteUnusedTeamInTx } from './team';
 
-/** Days a deleted item or project is kept before the purge (Islestone's owner decision of 2026-11-19). */
-export const WORK_ITEM_PURGE_DAYS = 30;
+/** Days a deleted item or project is kept before the purge. The pages say the same number, so it stands where they can read it. */
+export const WORK_ITEM_PURGE_DAYS = DELETED_DAYS;
 export const PURGE_BATCH = 500;
 const REBALANCE_PAGE = 1000;
 
@@ -48,7 +54,7 @@ export interface PurgeOutcome {
     items: number;
     /** Projects deleted outright or left as tombstones. */
     projects: number;
-    /** Of `projects`, those left as tombstones because time entries name them. */
+    /** Of `projects`, those left as tombstones: time entries name them, or they were private and an agent's proposal or run does. */
     tombstones: number;
 }
 
@@ -87,17 +93,19 @@ export async function purgeWorkspaceWorkItems(ctx: RequestContext, now: Date = n
         }
         // guardrail-allow: n+1 — the project row itself, after its items; the choice and the write in one transaction.
         const done = await runInPmContext(ctx, async (db) => {
-            const timed = await TimeEntryRepository.anyInProject(db, ctx, projectId);
+            const kept =
+                (await TimeEntryRepository.anyInProject(db, ctx, projectId)) ||
+                (!(await isOpenProject(db, ctx.tenantId, projectId)) && (await isModuleGroupNamed(db, ctx, 'PM', projectId)));
             const sampleTeamId = await ProjectRepository.sampleTeamOf(db, ctx, projectId);
             const removed = await purgeProjectKnowledge(db, ctx, projectId, () =>
-                timed ? WorkItemRepository.tombstoneProject(db, ctx, projectId, before, new Date()) : WorkItemRepository.hardDeleteProject(db, ctx, projectId, before),
+                kept ? WorkItemRepository.tombstoneProject(db, ctx, projectId, before, new Date()) : WorkItemRepository.hardDeleteProject(db, ctx, projectId, before),
             );
             if (sampleTeamId && removed > 0) {
-                if (!timed) await ProjectRepository.forgetSampleNumbers(db, ctx, projectId);
+                if (!kept) await ProjectRepository.forgetSampleNumbers(db, ctx, projectId);
                 const team = await TeamRepository.getById(db, ctx, sampleTeamId);
                 if (team) await deleteUnusedTeamInTx(db, ctx, team);
             }
-            return { removed, tombstones: timed ? removed : 0 };
+            return { removed, tombstones: kept ? removed : 0 };
         });
         projects += done.removed;
         tombstones += done.tombstones;
@@ -108,7 +116,7 @@ export async function purgeWorkspaceWorkItems(ctx: RequestContext, now: Date = n
                 action: 'WORK_ITEM_PURGED',
                 entityType: 'Tenant',
                 entityId: ctx.tenantId,
-                details: `Purged ${items} work item(s) and ${projects} project(s) (${tombstones} kept as tombstones for their time entries) deleted more than ${WORK_ITEM_PURGE_DAYS} days ago`,
+                details: `Purged ${items} work item(s) and ${projects} project(s) (${tombstones} kept as tombstones for what still names them) deleted more than ${WORK_ITEM_PURGE_DAYS} days ago`,
                 detailsJson: { category: 'data_lifecycle', operation: 'purged', recordCount: items + projects, model: 'WorkItem', reason: 'soft-delete window elapsed', graceDays: WORK_ITEM_PURGE_DAYS },
                 metadata: { items, projects, tombstones, windowDays: WORK_ITEM_PURGE_DAYS },
             }),

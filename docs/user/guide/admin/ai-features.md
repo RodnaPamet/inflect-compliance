@@ -44,6 +44,8 @@ The **{{ui:admin.aiFeatures.assistant.name}}** row is there when the assistant c
 
 When a module brings the assistant to more people than Owners, Admins and Editors, a sentence under the row says who has it and how many AI requests a day the whole workspace shares. That number does not grow with the people who ask: when it is used up, every AI feature stops until the count starts again, at most a day later. Somebody who has the assistant only because of their role in project management can ask about projects, and about nothing else.
 
+The same switch covers the texts that people ask the AI for inside a module, such as [the text of a status report](../projects/status-report.md). Where that is open, a sentence under the row says how many such texts the whole workspace has a day. They are counted apart from the other AI requests, so neither uses up the other. With the assistant off, the buttons for them are gone. Texts already filed stay.
+
 Every switch is on until somebody turns it off. The badge says what is actually running:
 
 | Badge | Meaning |

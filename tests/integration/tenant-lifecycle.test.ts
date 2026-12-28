@@ -15,7 +15,9 @@ import { hashForLookup } from '@/lib/security/encryption';
 import {
     createTenantWithOwner,
     transferTenantOwnership,
+    CONFINED_MEMBERSHIP_IS_NO_OWNER,
 } from '@/app-layer/usecases/tenant-lifecycle';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 
@@ -261,5 +263,26 @@ describeFn('tenant-lifecycle usecases', () => {
                 newOwnerEmail: email2,
             }),
         ).rejects.toThrow(/active tenant member/);
+    });
+
+    it.each(CONFINED_ROLES)('hands the workspace to nobody who holds %s: both memberships stay as they are (#6839)', async (role) => {
+        const word = role.toLowerCase().replace('_', '-');
+        const r = await createTenantWithOwner({
+            name: `Transfer to ${word}`,
+            slug: slugFor(`transfer-${word}`),
+            ownerEmail: emailFor(`transfer-${word}-owner`),
+            requestId: `test-req-transfer-${word}`,
+        });
+        const outsider = emailFor(`transfer-${word}`);
+        const user = await prisma.user.create({ data: { email: outsider }, select: { id: true } });
+        userEmails.push(outsider);
+        await prisma.tenantMembership.create({ data: { tenantId: r.tenant.id, userId: user.id, role, status: 'ACTIVE', ...(role === 'CLIENT' ? { clientLevel: 'CONTRIBUTOR' } : {}) } });
+
+        await expect(
+            transferTenantOwnership({ tenantId: r.tenant.id, currentOwnerUserId: r.ownerUserId, newOwnerEmail: outsider }),
+        ).rejects.toMatchObject({ details: { reason: CONFINED_MEMBERSHIP_IS_NO_OWNER } });
+
+        const held = await prisma.tenantMembership.findMany({ where: { tenantId: r.tenant.id }, select: { userId: true, role: true } });
+        expect(new Map(held.map((m) => [m.userId, m.role]))).toEqual(new Map([[r.ownerUserId, 'OWNER'], [user.id, role]]));
     });
 });

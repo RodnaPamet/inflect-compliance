@@ -74,12 +74,13 @@ export async function runPmWorkItemRecurrence(payload: { tenantId: string }): Pr
     return repeatWorkspaceItems(ctx);
 }
 
-/** Wake one workspace's snoozed intake requests whose day has come (`pm-intake-snooze-wake`, A8). */
-export async function runPmIntakeSnoozeWake(payload: { tenantId: string }): Promise<{ woken: number }> {
+/** Wake one workspace's snoozed intake requests whose day has come, and ask again for the emails that waited (`pm-intake-snooze-wake`, A8, 8.1b). */
+export async function runPmIntakeSnoozeWake(payload: { tenantId: string }): Promise<{ woken: number; asked: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { wakeSnoozedRequests } = await import('@/app-layer/usecases/pm/intake-jobs');
+    const { askWaitingInboundEmails } = await import('@/app-layer/usecases/pm/intake-email');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-intake-snooze-wake' });
-    return wakeSnoozedRequests(ctx);
+    return { ...(await wakeSnoozedRequests(ctx)), ...(await askWaitingInboundEmails(ctx)) };
 }
 
 /** Purge one workspace's intake requests decided past the window (`pm-intake-purge`, A8). */
@@ -148,6 +149,16 @@ export async function runPmDelegateSessionSweep(payload: { tenantId: string }): 
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { sweepDelegateSessions } = await import('@/app-layer/usecases/pm/delegated-work');
     return sweepDelegateSessions(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-delegate-session-sweep' }));
+}
+
+/**
+ * Take the people who no longer see a project off its records (`pm-access-cleanup`, 8.4d):
+ * of the project an act named, or, every quarter of an hour, of each whose clean-up is due.
+ */
+export async function runPmAccessCleanup(payload: { tenantId: string; projectId?: string }): Promise<{ projects: number; left: number; items: number; bells: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { cleanUpAfterLostSight } = await import('@/app-layer/usecases/pm/project-outsiders');
+    return cleanUpAfterLostSight(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-access-cleanup' }), { projectId: payload.projectId });
 }
 
 /** Purge one workspace's emailed replies past 30 days and its expired reply addresses (`pm-comment-email-purge`, A38a). */

@@ -26,6 +26,7 @@ import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
+import { useWithoutHeld } from '@/lib/hooks/pending-removals';
 import { useEntityListIds } from '@/lib/hooks/use-entity-list-ids';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { frameworkOrderKey } from '../framework-order';
@@ -122,7 +123,9 @@ export default function FrameworkDetailPage() {
     }, []);
     const [framework, setFramework] = useState<FrameworkDetail | null>(null);
     const [tree, setTree] = useState<FrameworkTreePayload | null>(null);
-    const [packs, setPacks] = useState<FrameworkPackSummary[]>([]);
+    const packsUrl = apiUrl(`/frameworks/${frameworkKey}?action=packs`);
+    const [packsRead, setPacks] = useState<FrameworkPackSummary[]>([]);
+    const packs = useWithoutHeld(packsUrl, packsRead);
     const [coverage, setCoverage] = useState<FrameworkCoverage | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -230,9 +233,9 @@ export default function FrameworkDetailPage() {
     // requirements stop counting. The POST goes out when the undo window
     // closes, so Undo sends nothing.
     function removePack(pack: FrameworkPackSummary) {
-        const snapshot = packs;
-        setPacks((current) => current.map((p) => (p.key === pack.key ? { ...p, chosen: false } : p)));
+        const without = (all: FrameworkPackSummary[]) => all.map((p) => (p.key === pack.key ? { ...p, chosen: false } : p));
         triggerUndoToast({
+            removedFrom: [{ key: packsUrl, without }],
             message: t('detail.packRemoved', { name: tc(pack.name) }),
             undoMessage: t('detail.undo'),
             action: async () => {
@@ -245,13 +248,10 @@ export default function FrameworkDetailPage() {
                     const j: unknown = await res.json().catch(() => ({}));
                     throw new Error(apiErrorMessage(j, t('detail.packRemoveFailed')));
                 }
+                setPacks(without);
                 await refreshScope();
             },
-            undoAction: () => setPacks(snapshot),
-            onError: (e) => {
-                setPacks(snapshot);
-                toast.error(e instanceof Error && e.message ? e.message : t('detail.packRemoveFailed'));
-            },
+            onError: (e) => toast.error(e instanceof Error && e.message ? e.message : t('detail.packRemoveFailed')),
         });
     }
 

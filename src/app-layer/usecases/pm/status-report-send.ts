@@ -17,21 +17,23 @@
  *
  * **Whom**, resolved then: the list's people, each once, while they are ACTIVE
  * members who may read the project's reports, and whom the bell or an email reaches.
- * A member confined to their own pages has no role in the module, so is never among
- * them. No outside address.
+ * A member confined to their own pages has no role in the module, and a project's
+ * guest (8.4f) none of its keys, so neither is ever among them. No outside address.
  *
  * **What**: a bell and an email, by each person's choice and in the workspace's
  * language, with the report's name, its project, its days and a link. No text or
  * figure of it: those are encrypted at rest and an email is not. No PDF either: a
  * checklist record's email carries the stored PDF that passed the malware check, and
  * a status report's PDF is drawn when somebody opens it and stored nowhere. A
- * correction says which filed report it replaces, by its day.
+ * correction says which filed report it replaces, by its day. The email names the
+ * sections whose text a model drafted (7.4d).
  *
  * **Once a report**: under the row's lock, the bells, the outbox rows, the counts and
  * the audit entry `STATUS_REPORT_SENT` commit together.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { fromEpochDay, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
+import { draftedSections, sectionsOf } from '@/app-layer/domain/pm/status/report-content';
 import { readDeliveries } from '@/app-layer/notifications/pm/deliveries';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { readsStatusReports } from '@/app-layer/policies/pm/status-report';
@@ -93,7 +95,7 @@ export async function sendFiledStatusReport(ctx: RequestContext, reportId: strin
         const owed = await StatusReportRepository.lockSend(db, ctx, reportId);
         if (!owed) return { outcome: 'NOT_OWED' };
         if (owed.sentAt) return { outcome: 'SENT_ALREADY' };
-        const row = await StatusReportRepository.header(db, ctx, reportId);
+        const row = await StatusReportRepository.report(db, ctx, reportId);
         const project = row && (await ProjectRepository.getVisible(db, ctx, { kind: 'ALL' }, row.projectId));
         if (!row || !project) return { outcome: 'NOT_FOUND' };
         const [replaced] = row.revision > 1 ? await StatusReportRepository.at(db, ctx, [{ ...row, revision: row.revision - 1 }]) : [];
@@ -108,6 +110,7 @@ export async function sendFiledStatusReport(ctx: RequestContext, reportId: strin
                 project,
                 period: { from: dateOnly(row.periodFrom)!, to: dateOnly(row.periodTo)! },
                 what: replaced?.filedAt ? { correctedOf: fromEpochDay(todayIn(timeZone, replaced.filedAt)) } : 'FILED',
+                draftedByModel: draftedSections(sectionsOf(row.contentJson)),
             },
             people,
         );

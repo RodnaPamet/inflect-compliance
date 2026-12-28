@@ -5,8 +5,9 @@
  *
  *   - **Queued from a committed event** (`queueWebhookDeliveriesForEvent`): the
  *     webhooks that are On and listen to it, of its scope (a project's hears
- *     only its project's), one row each on a deterministic id, so an event
- *     handled twice queues nothing twice. A held webhook's is counted, not
+ *     only its project's, the workspace's every project but a private one),
+ *     one row each on a deterministic id, so an event handled twice queues
+ *     nothing twice. A held webhook's is counted, not
  *     queued. The event is a row of the automation outbox (A35), whose handler
  *     (`handleAutomationEvent`) calls this.
  *   - **What it says**: the event's ids, enum values and field names, and for one
@@ -33,6 +34,8 @@ import type { WebhookDeliveryCause, WebhookDeliveryFailure, WebhookHold } from '
 import { logEvent } from '@/app-layer/events/audit';
 import { buildDeliveryHeaders, computeDeliveryId } from '@/app-layer/events/webhook-headers';
 import { enqueue } from '@/app-layer/jobs/queue';
+import { withoutUnseen } from '@/app-layer/domain/pm/unseen-projects';
+import { isOpenProject, openProjects, unseenProjects } from '@/app-layer/policies/pm/project-visibility';
 import { WebhookRepository, type DeliveryInsert } from '@/app-layer/repositories/pm/WebhookRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -46,6 +49,7 @@ import { signatureHeader } from '@/lib/pm/webhooks/signature';
 import { WEBHOOK_LIMITS } from '@/lib/pm/webhooks/types';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { auditWords } from './audit-words';
 import { ringWebhookHeld } from './bells';
 
 /** A claimed attempt's lease: the ten seconds, and room for the settle. */
@@ -121,6 +125,16 @@ async function readItemNames(db: PrismaTx, ctx: RequestContext, itemId: string):
     };
 }
 
+/**
+ * The event's data as it may leave: an item or a page moved here from a private
+ * project names that project too, and whoever reads the webhook may not see it
+ * (8.4b). The event's own project stays named: only its own webhook hears it.
+ */
+async function dataToSend(db: PrismaTx, ctx: RequestContext, projectId: string | null, data: WebhookSourceEvent['data']): Promise<WebhookSourceEvent['data']> {
+    const closed = await unseenProjects(ctx, db, await openProjects(db, ctx.tenantId));
+    return withoutUnseen(data, new Set([...closed].filter((id) => id !== projectId)));
+}
+
 /** The body of one delivery, as it is stored and sent. */
 function deliveryBody(input: Omit<Parameters<typeof serializeWebhookPayload>[0], 'type'> & { eventName: string }): string {
     const { eventName, ...rest } = input;
@@ -133,13 +147,14 @@ function deliveryBody(input: Omit<Parameters<typeof serializeWebhookPayload>[0],
 async function holdInTx(db: PrismaTx, ctx: RequestContext, webhookId: string, reason: WebhookHold, now: Date): Promise<boolean> {
     if (!(await WebhookRepository.hold(db, ctx.tenantId, webhookId, reason, now))) return false;
     const row = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
+    const say = await auditWords(db, ctx, row?.projectId ?? null);
     await logEvent(db, ctx, {
         action: 'WEBHOOK_HELD',
         entityType: 'Webhook',
         entityId: webhookId,
         details: `A webhook was put on hold (${reason})`,
         detailsJson: { category: 'status_change', entityName: 'Webhook', fromStatus: 'ENABLED', toStatus: 'HELD', reason },
-        metadata: { reason, host: row?.urlHost, consecutiveFailures: row?.consecutiveFailures },
+        metadata: { reason, host: say(row?.urlHost), consecutiveFailures: row?.consecutiveFailures },
     });
     if (row) ringWebhookHeld(db, ctx, row, reason, now);
     logger.info('webhook put on hold', { component: 'pm-webhooks', webhookId, host: row?.urlHost, reason });
@@ -162,7 +177,7 @@ export interface WebhookQueueResult {
 export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event: WebhookSourceEvent, now: Date = new Date(), { again = false }: { again?: boolean } = {}): Promise<WebhookQueueResult> {
     if (!isWebhookEvent(event.event)) return { queued: 0, heldCounted: 0 };
     const out = await runInPmContext(ctx, async (db) => {
-        const listening = await WebhookRepository.listListening(db, ctx.tenantId, event.event, event.projectId);
+        const listening = await WebhookRepository.listListening(db, ctx.tenantId, event.event, { projectId: event.projectId, heardByAll: await isOpenProject(db, ctx.tenantId, event.projectId) });
         const held: string[] = [];
         const live: typeof listening = [];
         for (const w of listening) {
@@ -178,6 +193,7 @@ export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event:
         const workItem = itemId ? await readItemNames(db, ctx, itemId) : undefined;
         const workspaceSlug = await WebhookRepository.workspaceSlug(db, ctx.tenantId);
         const actor = webhookActorOf(event.actorType, event.actorUserId, isTenantSystemUserId);
+        const data = await dataToSend(db, ctx, event.projectId, event.data);
         const rows = live.map((w): DeliveryInsert => {
             const deliveryKey = computeDeliveryId({ tenantId: ctx.tenantId, webhookId: w.id, eventKey: `${event.event}:${event.stableKey}` });
             return {
@@ -188,7 +204,7 @@ export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event:
                 entityId: event.entityId,
                 executionId: null,
                 idempotencyKey: deliveryKey,
-                payloadJson: deliveryBody({ deliveryKey, eventName: event.event, occurredAt: event.occurredAt, workspaceSlug, actor, data: event.data, workItem }),
+                payloadJson: deliveryBody({ deliveryKey, eventName: event.event, occurredAt: event.occurredAt, workspaceSlug, actor, data, workItem }),
                 occurredAt: event.occurredAt,
                 nextAttemptAt: now,
             };
@@ -227,21 +243,24 @@ export async function insertNamedDeliveryInTx(db: PrismaTx, ctx: RequestContext,
     return inserted ?? null;
 }
 
-/** Why a rule's delivery was not queued: its webhook is gone, off, on hold, or another project's by now. */
-export type WebhookRefusal = 'WEBHOOK_NOT_FOUND' | 'WEBHOOK_OFF' | 'WEBHOOK_HELD' | 'WEBHOOK_OUT_OF_SCOPE';
+/** Why a rule's delivery was not queued: its webhook is gone, off, on hold, or another project's by now, or the whole workspace's while the rule's project is private. */
+export type WebhookRefusal = 'WEBHOOK_NOT_FOUND' | 'WEBHOOK_OFF' | 'WEBHOOK_HELD' | 'WEBHOOK_OUT_OF_SCOPE' | 'WEBHOOK_OF_WORKSPACE';
 
 /**
  * Queue one delivery to a webhook a rule names (A36b, "Call webhook"), in a
  * transaction of its own. A project's webhook takes its own project's events
  * alone, so one moved to another project after the rule named it hears nothing of
- * this one. `deliveryId` is `null` when this delivery was queued before.
+ * this one; the workspace's hears nothing of a private project (8.4b). `deliveryId` is `null` when this delivery was queued before.
  */
 export async function queueDeliveryToWebhook(ctx: RequestContext, webhookId: string, projectId: string | null, spec: NamedDelivery, now: Date = new Date()): Promise<{ refused: WebhookRefusal } | { refused: null; deliveryId: string | null }> {
     const out = await runInPmContext(ctx, async (db) => {
         const w = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
-        const refused: WebhookRefusal | null =
+        let refused: WebhookRefusal | null =
             !w || w.deletedAt ? 'WEBHOOK_NOT_FOUND' : w.status !== 'ENABLED' ? 'WEBHOOK_OFF' : w.heldAt ? 'WEBHOOK_HELD' : w.projectId && w.projectId !== projectId ? 'WEBHOOK_OUT_OF_SCOPE' : null;
-        return refused ? { refused } : { refused, row: await insertNamedDeliveryInTx(db, ctx, webhookId, spec, now) };
+        if (!refused && !w!.projectId && !(await isOpenProject(db, ctx.tenantId, projectId))) refused = 'WEBHOOK_OF_WORKSPACE';
+        if (refused) return { refused };
+        const data = await dataToSend(db, ctx, projectId, spec.data);
+        return { refused, row: await insertNamedDeliveryInTx(db, ctx, webhookId, { ...spec, data }, now) };
     });
     if (out.refused !== null) return { refused: out.refused };
     if (out.row) await enqueueDeliveryAttempts(ctx.tenantId, [out.row], now);

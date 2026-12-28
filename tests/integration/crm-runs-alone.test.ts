@@ -45,6 +45,7 @@ import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey, verifyApiKey } from '@/lib/auth/api-key-auth';
 import { assertModuleAdmitsRequest, explicitPolicyRefusesPage, readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import { classifyModulePath, MODULE_NOT_GRANTED } from '@/lib/modules/gate';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { CRM_MANIFEST } from '@/lib/modules/crm/manifest';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
@@ -277,7 +278,7 @@ describe('a workspace holding CRM and nothing else (GRC, Audit and ERP off)', ()
 
     it('the page gates render every CRM page and refuse every GRC, Audit and ERP page', async () => {
         expect(await modulePageRefusalTarget('CRM', ALONE)).toBeNull();
-        expect(await modulePageRefusalTarget('ERP', ALONE)).toBe(`/t/${ALONE}/dashboard`);
+        expect(await modulePageRefusalTarget('ERP', ALONE)).toBe(moduleClosedHome(ALONE));
         const wrong: string[] = [];
         for (const r of tenantPages) {
             const path = classifyModulePath(at(r, ALONE));
@@ -551,7 +552,7 @@ describe('a workspace without CRM', () => {
             );
         }
         expect(admitted).toEqual([]);
-        expect(await modulePageRefusalTarget('CRM', LEGACY)).toBe(`/t/${LEGACY}/dashboard`);
+        expect(await modulePageRefusalTarget('CRM', LEGACY)).toBe(moduleClosedHome(LEGACY));
         // The legacy product is untouched: a GRC route is admitted by this gate.
         await expect(gate(LEGACY, `/api/t/${LEGACY}/controls`)).resolves.toBeUndefined();
     });
@@ -651,7 +652,7 @@ describe('a workspace that switches CRM off, then on', () => {
             (await call(rejectsRoute.GET, 'GET', `/api/t/${SWITCHED}/crm/imports/${staged.batch.id}/rejects`, { ...p, importId: staged.batch.id }, { key: key[SWITCHED] })).status,
         ).toBe(404);
         expect((await call(controlsRoute.GET, 'GET', `/api/t/${SWITCHED}/controls`, p, { key: key[SWITCHED] })).status).toBe(404);
-        expect(await modulePageRefusalTarget('CRM', SWITCHED)).toBe(`/t/${SWITCHED}/dashboard`);
+        expect(await modulePageRefusalTarget('CRM', SWITCHED)).toBe(moduleClosedHome(SWITCHED));
         const enquiry = { submissionKey: `switch-${SUITE}`, formVersion: 1, fields: { personName: 'Late Visitor', email: `late-${SUITE}@example.test` }, consents: {} };
         await expect(submitCrmIntake(form.publicId, enquiry)).rejects.toMatchObject({ status: 404 });
         expect(await prisma.crmLead.count({ where: { tenantId: SWITCHED } })).toBe(0);

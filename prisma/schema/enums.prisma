@@ -71,6 +71,19 @@ enum Role {
   /// Added in two deploys. Deploy 1 (this value) has NO writer;
   /// `client-role-writers.test.ts` holds the census.
   CLIENT
+  /// PROJECT_GUEST — a person of another company who works in named projects of
+  /// the Islestone module (module map, 8.4f). Rung 0 with an all-false permission
+  /// set, as the two above. What it may open is a list of the module's routes and
+  /// pages (`src/lib/modules/pm/contract/guest-routes.ts`), each with the level it
+  /// asks, and what it sees there is the projects that name it (`ProjectMember`):
+  /// the edge, `getTenantCtx` and the `(app)` layout refuse everything else.
+  ///
+  /// LAST on purpose, as the three above: job actor pickers order by `role asc`,
+  /// and this role holds no tenant authority at all.
+  ///
+  /// Added in two deploys, like them. This one only reads it: nothing writes it
+  /// until 8.4g's invitation, and `project-guest-role-writers.test.ts` holds that.
+  PROJECT_GUEST
 
   @@schema("public")
 }
@@ -3185,11 +3198,14 @@ enum ModulePolicyMode {
 /// A commercial offer of the Inflect Business modules (P12): CRM alone, ERP
 /// alone, or both together as Inflect Business. An offer is a commercial right
 /// (evidence E31) and never an activation: the organization's module grant
-/// still decides whether its workspaces hold a module.
+/// still decides whether its workspaces hold a module. PM is Islestone's
+/// module: every reader knows it, and nobody writes it until it is sold
+/// (`SOLD_OFFERS`, src/lib/billing/module-plans.ts).
 enum ModuleOffer {
   CRM
   ERP
   BUSINESS
+  PM
 
   @@schema("public")
 }
