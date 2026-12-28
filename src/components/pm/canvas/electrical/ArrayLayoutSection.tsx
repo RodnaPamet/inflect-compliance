@@ -11,6 +11,9 @@
  *     between modules, its tilt and azimuth), each within the spec's bounds
  *     (`ARRAY_LAYOUT_FIELDS`, `ARRAY_LAYOUT_LIMITS`); a change the layout
  *     cannot take (more modules than a layout holds) is said, never written.
+ *   - Its module from the equipment library (`EquipmentSection.tsx`; decision
+ *     579, #6913): a PV module's manufacturer, model, width and height copied
+ *     onto the layout with the entry's id, the rest left as drawn.
  *   - String membership: a string chosen ("Put in"), then each module pressed
  *     puts it in that string, or takes it out with "No string"; "All modules"
  *     does every module at once. The grid is a `role=grid` with one module
@@ -31,12 +34,20 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
-import { ARRAY_LAYOUT_FIELDS, ARRAY_LAYOUT_LIMITS, ARRAY_LAYOUT_ORIENTATIONS, type ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
+import {
+    ARRAY_LAYOUT_EQUIPMENT_KINDS,
+    ARRAY_LAYOUT_FIELDS,
+    ARRAY_LAYOUT_LIBRARY_FIELDS,
+    ARRAY_LAYOUT_LIMITS,
+    ARRAY_LAYOUT_ORIENTATIONS,
+    type ArrayLayoutShapeProps,
+} from '@/lib/pm/electrical/array-layout-spec';
 import { moduleStrings, type ArrayLayoutChange } from '@/lib/pm/electrical/layout';
 import { ELECTRICAL_TEXT_MAX, type ElectricalFieldSpec } from '@/lib/pm/electrical/spec';
 
 import { EnumValue, NumberValue, TextValue } from './ElectricalFields';
 import { stringFill } from './electrical-tldraw';
+import { EquipmentSection } from './EquipmentSection';
 
 /** A PV string or array an array layout's modules may belong to. */
 export interface LayoutStringChoice {
@@ -70,6 +81,11 @@ export function ArrayLayoutSection({ id, props, editable, strings, onChange, onA
     const change = (c: ArrayLayoutChange) => {
         setApplied(null);
         setProblem(onChange(c) ? null : 'tooMany');
+    };
+    /** An entry's values are within a layout's bounds: a copy not written (the canvas closed meanwhile) is no layout too large. */
+    const copy = (c: ArrayLayoutChange) => {
+        setApplied(null);
+        if (onChange(c)) setProblem(null);
     };
     const hasFacing = typeof props.tiltDeg === 'number' || typeof props.azimuthDeg === 'number';
     return (
@@ -121,6 +137,15 @@ export function ArrayLayoutSection({ id, props, editable, strings, onChange, onA
                     )}
                 </div>
             )}
+            <EquipmentSection
+                shapeId={id}
+                kinds={ARRAY_LAYOUT_EQUIPMENT_KINDS}
+                fields={ARRAY_LAYOUT_LIBRARY_FIELDS}
+                props={props}
+                pickHint={t('libraryHint')}
+                editable={editable}
+                onChange={copy}
+            />
             {Object.entries(ARRAY_LAYOUT_FIELDS).map(([name, spec]) => {
                 const fieldSpec = spec as ElectricalFieldSpec;
                 const value = (props as Record<string, unknown>)[name];

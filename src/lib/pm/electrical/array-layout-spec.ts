@@ -25,8 +25,10 @@ import {
     isDesignation,
     optional,
     zodOf,
+    type ElectricalFieldName,
     type ElectricalFieldSpec,
     type ElectricalPropValidator,
+    type EquipmentKind,
 } from './spec';
 
 /** The array layout's tldraw shape type (Islestone's ADR 0006 "Array layout"; decision 414). */
@@ -58,6 +60,12 @@ export const ARRAY_LAYOUT_FIELDS = {
     azimuthDeg: ELECTRICAL_FIELDS.azimuthDeg,
 } as const satisfies Record<string, ElectricalFieldSpec>;
 export type ArrayLayoutFieldName = keyof typeof ARRAY_LAYOUT_FIELDS;
+/** The equipment library's kinds picked onto a layout (decision 579, #6913): its module, no other equipment. */
+export const ARRAY_LAYOUT_EQUIPMENT_KINDS: readonly EquipmentKind[] = ['pv-module'];
+/** The values a layout takes from a module's entry: those that say what the module is, never its gaps or how it faces. */
+export const ARRAY_LAYOUT_LIBRARY_FIELDS = Object.keys(ARRAY_LAYOUT_FIELDS).filter(
+    (name): name is ElectricalFieldName => name in ELECTRICAL_FIELDS && (ELECTRICAL_FIELDS[name as ElectricalFieldName] as ElectricalFieldSpec).perDesign !== true,
+);
 /**
  * An array layout's props: its designation, its grid (`rows` × `columns`,
  * `orientation`), its typed values, the strings its modules belong to
