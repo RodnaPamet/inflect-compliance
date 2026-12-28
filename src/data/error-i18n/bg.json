@@ -3880,6 +3880,7 @@
   "Too many options.": "Твърде много опции.",
   "Too many people at once.": "Твърде много хора наведнъж.",
   "Too many requests": "Твърде много заявки",
+  "Too many requests. Retry after {0} seconds.": "Твърде много заявки. Опитайте отново след {0} секунди.",
   "Too many stored documents to summarise in one read.": "Съхранените документи са твърде много, за да бъдат обобщени с едно четене.",
   "Too many typed amounts could be the same. Withdraw the ones not needed first.": "Твърде много ръчно въведени суми може да са същите. Първо оттеглете ненужните.",
   "Too many verification attempts. Please try again in {0} seconds.": "Твърде много опити за потвърждение. Опитайте отново след {0} секунди.",

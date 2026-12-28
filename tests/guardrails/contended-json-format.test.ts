@@ -494,7 +494,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // docs/runbooks/client-data-imports.md (Infleqt Audit 6c), after
         // `docs/runbooks/calendar-vendor-verification.md` ('ca' < 'cl' < 'cr'),
         // +3/-0, recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: 'dbcb7457e961dfd3118324067208859f783240457889e4940fa3d168197d5462',
+        //
+        // Moved 2026-12-28 by one sorted ADDITION,
+        // docs/security/infleqt-audit-security-review.md (#6249), after
+        // `docs/security/aisvs-self-assessment.md`: +3/-0, recomputed with the
+        // guard's own `keyOrderSha`.
+        keyOrderSha: 'b26ded65939b16e8b3460354f5f46c762b52329ba80eea58260ea71ce56fa966',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
