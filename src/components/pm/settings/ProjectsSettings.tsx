@@ -3,8 +3,10 @@
 /**
  * The PM module's settings → Projects: every project, archived ones
  * included; create (a team, a name and a key prefix), rename, archive behind
- * a typed confirmation (its work items stop taking changes), and unarchive.
- * Delete, restore and a key-prefix change stay the API's. The create dialog
+ * a typed confirmation (its work items stop taking changes), unarchive, and
+ * delete behind the same confirmation (f5): everything in the project goes with it,
+ * which no undo toast is long enough for, so "Deleted" lists what can be restored
+ * (`DeletedProjectsView`). A key-prefix change stays the API's. The create dialog
  * is `ProjectCreateDialog`, shared with the Projects page.
  *
  * Islestone module A4b: Islestone's `ProjectsSettings.tsx`, same licensor,
@@ -16,7 +18,8 @@
  * A16d the initiative a project serves: its column for a reader of goals, and
  * "Change initiative" on `linkProject`; A20c "Time", the project's billable
  * default and rates, for a person who may see rates (`rates`, asked on the
- * server).
+ * server). 8.4d: a private project says so beside its name, "Who can see this" opens its
+ * people's page, and a template made from one is asked about once more.
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -25,7 +28,10 @@ import { useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
+import { PROJECT_ACCESS_PATHS } from '@/components/pm/projects/access/access-data';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
@@ -36,11 +42,15 @@ import { Switch } from '@/components/ui/switch';
 import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { useGuardedPush } from '@/lib/nav/use-guarded-push';
+import { refusalReasonOf } from '@/lib/pm/data/api-client';
 import type { GoalAffordances } from '@/lib/pm/goals/types';
+import { DELETED_DAYS } from '@/lib/pm/work-items/deleted-projects';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { DeletedProjectsView } from './DeletedProjectsView';
 import { ProjectCreateDialog } from './ProjectCreateDialog';
 import { MoreRowAction, RowAction, RowActions } from './RowActions';
 import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsProject, useInitiatives, useProjects, useSettingsApi, useTeams } from './settings-data';
@@ -69,19 +79,27 @@ export function ProjectsSettings({
     back?: PageHeaderBack;
 }) {
     const t = useTranslations('modules.pm.settings');
+    // The delete's button through the catalogue's root, as the destructive-vocabulary guard reads it.
+    const tm = useTranslations('modules');
+    const tAccess = useTranslations('modules.pm.projectAccess');
     const toast = useToast();
     const tenantHref = useTenantHref();
+    const push = useGuardedPush();
     const { data, error, isLoading } = useProjects();
     const { data: teams } = useTeams();
     const { send, revalidate } = useSettingsApi();
     const [creating, setCreating] = useState(false);
     const [renaming, setRenaming] = useState<SettingsProject | null>(null);
     const [archiving, setArchiving] = useState<SettingsProject | null>(null);
+    const [deleting, setDeleting] = useState<SettingsProject | null>(null);
+    const [showDeleted, setShowDeleted] = useState(false);
     const [fieldsOf, setFieldsOf] = useState<SettingsProject | null>(null);
     const [timeOf, setTimeOf] = useState<SettingsProject | null>(null);
     const [savingAsTemplate, setSavingAsTemplate] = useState<SettingsProject | null>(null);
     const [templateName, setTemplateName] = useState('');
     const [includeItems, setIncludeItems] = useState(false);
+    /** The template of a private project is everybody's: whoever saves it says so once more (8.4d). */
+    const [confirmPrivate, setConfirmPrivate] = useState(false);
     const [name, setName] = useState('');
     const [dueDateOf, setDueDateOf] = useState<SettingsProject | null>(null);
     const [dueDate, setDueDate] = useState<string | null>(null);
@@ -108,7 +126,7 @@ export function ProjectsSettings({
                 header: t('projects.col.name'),
                 cell: ({ row }) => (
                     <TableTitleCell href={tenantHref(`/pm/projects/${row.original.keyPrefix}`)}>
-                        {row.original.name}
+                        <ProjectName isPrivate={row.original.isPrivate}>{row.original.name}</ProjectName>
                     </TableTitleCell>
                 ),
             },
@@ -136,6 +154,7 @@ export function ProjectsSettings({
                               const project = row.original;
                               return (
                                   <RowActions>
+                                      <MoreRowAction label={tAccess('whoCanSee')} named={tAccess('whoCanSeeNamed', { name: project.name })} onClick={() => push(tenantHref(PROJECT_ACCESS_PATHS.page(project.keyPrefix)))} />
                                       {affordances.editProject && (
                                           <RowAction
                                               label={t('common.rename')}
@@ -177,6 +196,7 @@ export function ProjectsSettings({
                                               onClick={() => {
                                                   setTemplateName(project.name);
                                                   setIncludeItems(false);
+                                                  setConfirmPrivate(false);
                                                   setSavingAsTemplate(project);
                                               }}
                                           />
@@ -187,6 +207,9 @@ export function ProjectsSettings({
                                           ) : (
                                               <RowAction label={t('common.archive')} named={t('common.archiveNamed', { name: project.name })} onClick={() => setArchiving(project)} />
                                           ))}
+                                      {affordances.archiveProject && (
+                                          <RowAction label={t('common.delete')} named={t('common.deleteNamed', { name: project.name })} onClick={() => setDeleting(project)} />
+                                      )}
                                   </RowActions>
                               );
                           },
@@ -194,7 +217,7 @@ export function ProjectsSettings({
                   ]
                 : []),
         ]);
-    }, [t, tenantHref, teamName, initiativeName, affordances, templates, goals, rates, send, revalidate, toast]);
+    }, [t, tAccess, tenantHref, push, teamName, initiativeName, affordances, templates, goals, rates, send, revalidate, toast]);
 
     const saveAsTemplate = async (): Promise<string | null> => {
         const project = savingAsTemplate;
@@ -202,11 +225,13 @@ export function ProjectsSettings({
         const value = templateName.trim();
         if (!value) return t('common.nameRequired');
         try {
-            await send('POST', SETTINGS_PATHS.projectTemplates, { fromProjectId: project.id, name: value, includeItems });
+            await send('POST', SETTINGS_PATHS.projectTemplates, { fromProjectId: project.id, name: value, includeItems, ...(confirmPrivate ? { confirmPrivate } : {}) });
             await revalidate(SETTINGS_PATHS.projectTemplates, SETTINGS_PATHS.projectTemplatesAll);
             toast.success(t('projects.savedAsTemplate', { name: value }));
             return null;
         } catch (err) {
+            // Made private since this list was read: the question belongs in the dialog now.
+            if (refusalReasonOf(err) === 'TEMPLATE_OF_PRIVATE_PROJECT') setSavingAsTemplate({ ...project, isPrivate: true });
             return refusalText(err, t('common.failed'));
         }
     };
@@ -267,15 +292,36 @@ export function ProjectsSettings({
         }
     };
 
+    const remove = async (): Promise<string | null> => {
+        const project = deleting;
+        if (!project) return null;
+        try {
+            await send('DELETE', SETTINGS_PATHS.project(project.id));
+            await revalidate(SETTINGS_PATHS.projects, SETTINGS_PATHS.deletedProjects);
+            toast.success(t('projects.deletedToast', { name: project.name, days: DELETED_DAYS }));
+            return null;
+        } catch (err) {
+            return refusalText(err, t('common.failed'));
+        }
+    };
+
+    if (showDeleted) return <DeletedProjectsView onBack={() => setShowDeleted(false)} />;
+
     return (
         <EntityListPage<SettingsProject>
             header={{
                 title: t('projects.title'),
                 description: t('projects.description'),
                 back,
-                actions: affordances.createProject ? (
-                    <Button id="pm-new-project-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('projects.create')} onClick={() => setCreating(true)} />
-                ) : undefined,
+                actions:
+                    affordances.createProject || affordances.archiveProject ? (
+                        <div className="flex flex-wrap items-center gap-tight">
+                            {affordances.archiveProject && <Button id="pm-deleted-projects-btn" variant="ghost" text={t('projects.deleted.open')} onClick={() => setShowDeleted(true)} />}
+                            {affordances.createProject && (
+                                <Button id="pm-new-project-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('projects.create')} onClick={() => setCreating(true)} />
+                            )}
+                        </div>
+                    ) : undefined,
             }}
             table={{
                 data: data ?? [],
@@ -305,6 +351,7 @@ export function ProjectsSettings({
                 title={t('projects.saveAsTemplateTitle', { name: savingAsTemplate?.name ?? '' })}
                 description={t('projects.saveAsTemplateBody')}
                 submitLabel={t('projects.saveAsTemplateSubmit')}
+                submitDisabled={savingAsTemplate?.isPrivate === true && !confirmPrivate}
                 onSubmit={saveAsTemplate}
             >
                 <FormField label={t('projectTemplates.name')} required>
@@ -313,6 +360,11 @@ export function ProjectsSettings({
                 <FormField label={t('projects.includeItems')} description={t('projects.includeItemsHint')}>
                     <Switch id="pm-template-include-items" checked={includeItems} onCheckedChange={setIncludeItems} aria-label={t('projects.includeItems')} />
                 </FormField>
+                {savingAsTemplate?.isPrivate && (
+                    <FormField label={t('projects.templateOfPrivate')} description={t('projects.templateOfPrivateHint')} required>
+                        <Checkbox id="pm-template-of-private" checked={confirmPrivate} onCheckedChange={(on) => setConfirmPrivate(on === true)} aria-label={t('projects.templateOfPrivate')} />
+                    </FormField>
+                )}
             </SettingsFormModal>
             <SettingsFormModal
                 open={renaming !== null}
@@ -362,6 +414,17 @@ export function ProjectsSettings({
                 fieldLabel={t('projects.archiveTypeToConfirm', { prefix: archiving?.keyPrefix ?? '' })}
                 confirmLabel={t('projects.archiveConfirm')}
                 onConfirm={archive}
+            />
+            <TypedConfirmModal
+                open={deleting !== null}
+                onOpenChange={(v) => !v && setDeleting(null)}
+                tone="danger"
+                title={t('projects.deleteTitle', { name: deleting?.name ?? '' })}
+                body={t('projects.deleteBody', { days: DELETED_DAYS })}
+                word={deleting?.keyPrefix ?? ''}
+                fieldLabel={t('projects.archiveTypeToConfirm', { prefix: deleting?.keyPrefix ?? '' })}
+                confirmLabel={tm('pm.settings.projects.deleteConfirm')}
+                onConfirm={remove}
             />
             {fieldsOf && (
                 <CustomFieldsManager projectId={fieldsOf.id} projectName={fieldsOf.name} open onOpenChange={(open) => !open && setFieldsOf(null)} />

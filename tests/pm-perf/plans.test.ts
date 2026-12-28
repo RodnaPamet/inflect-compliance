@@ -56,6 +56,7 @@ import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistReposi
 import { FirstStepsRepository } from '@/app-layer/repositories/pm/FirstStepsRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectHoldingsRepository } from '@/app-layer/repositories/pm/ProjectHoldingsRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
@@ -376,8 +377,8 @@ const RUNNERS: Record<string, Runner> = {
     'job: automation rules on a due date': async (db, c) => {
         const today = toEpochDay(new Date());
         const window = { from: epochDayToDate(today - 1), to: epochDayToDate(today) };
-        await WorkItemRepository.dueForAutomation(db, c, window, w.projectId, 2_001);
-        return WorkItemRepository.dueForAutomation(db, c, window, null, 2_001);
+        await WorkItemRepository.dueForAutomation(db, c, window, { kind: 'GRANTED', projectIds: [w.projectId] }, 2_001);
+        return WorkItemRepository.dueForAutomation(db, c, window, { kind: 'ALL' }, 2_001);
     },
     'job: the daily digest': (db, c) => WorkItemRepository.digestDueItems(db, c, [w.heavyUserId], new Date(Date.now() + 3 * 86_400_000), 200),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
@@ -393,6 +394,7 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.timelineContextRows(db, c, v, rows.slice(0, TIMELINE_CONTEXT_LIMIT).map((r) => r.id), TIMELINE_CONTEXT_LIMIT);
     },
     'timeline: what an item pushes': (db, c) => WorkItemRelationRepository.liveBlocksReach(db, c, w.blockingId, w.blockedIds),
+    'schedule change: the versions it rests on (100 ids)': (db, c) => WorkItemRepository.versionsOf(db, c, w.namedItemIds),
     // A17: a month grid around today (42 days), as the calendar view first reads it.
     'calendar: workspace, a month grid': async (db, c) => {
         const v = await visibleProjects(c, db);
@@ -600,6 +602,11 @@ const RUNNERS: Record<string, Runner> = {
         await WorkItemRepository.importStates(db, c, v, ids);
         return WorkItemRepository.liveChildrenOf(db, c, v, ids);
     },
+    "imports: what an undo's items were worked on": async (db, c) => {
+        const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
+        await WorkItemRepository.workedOn(db, c, ids);
+        return TimeEntryRepository.itemsWithTime(db, c, ids);
+    },
     "imports: an item's imported changes": async (db, c) => {
         await ImportedChangeRepository.forItem(db, c, w.imported.changedItemId, null, 101);
         return ImportedEntityRepository.sourceOfItem(db, c, w.imported.changedItemId);
@@ -630,16 +637,16 @@ const RUNNERS: Record<string, Runner> = {
     "counts: a goal's own items": async (db, c) => WorkItemRepository.countsByGoals(db, c, await visibleProjects(c, db), w.goalIds.slice(0, 1)),
     "roadmap: the aggregate over the workspace's goals": async (db, c) => WorkItemRepository.roadmapAggregate(db, c, await visibleProjects(c, db), { projectIds: w.goalProjectIds, goalIds: w.goalIds }),
     "list: a goal's items (its project's or their own)": (db, c) => list({ goalId: 'g', goalScope: { projectIds: [w.projectId, w.bigProjectId], goalIds: w.goalIds.slice(0, 3) } })(db, c),
-    "automations: the dispatcher's rules for an event": (db, c) => AutomationRuleRepository.listForEvent(db, c, 'WORK_ITEM_STATE_CHANGED', w.projectId, 100),
-    'automations: the execution log, newest first': (db, c) => AutomationExecutionRepository.page(db, c, {}, undefined, 51),
+    "automations: the dispatcher's rules for an event": (db, c) => AutomationRuleRepository.listForEvent(db, c, 'WORK_ITEM_STATE_CHANGED', { projectId: w.projectId, heardByAll: true }, 100),
+    'automations: the execution log, newest first': (db, c) => AutomationExecutionRepository.page(db, c, { kind: 'ALL' }, {}, undefined, 51),
     // A status the seed's log holds, and one nothing has: the read that finds nothing ends early too (A41d).
     'automations: the execution log, by a status': async (db, c) => {
-        const failed = await AutomationExecutionRepository.page(db, c, { status: 'FAILED' }, undefined, 51);
-        const none = await AutomationExecutionRepository.page(db, c, { status: 'CANCELLED' }, undefined, 51);
+        const failed = await AutomationExecutionRepository.page(db, c, { kind: 'ALL' }, { status: 'FAILED' }, undefined, 51);
+        const none = await AutomationExecutionRepository.page(db, c, { kind: 'ALL' }, { status: 'CANCELLED' }, undefined, 51);
         if (failed.length !== 51 || none.length !== 0) throw new Error('pm-perf: the seeded log has no failed execution, or a cancelled one');
     },
-    "automations: a rule's executions": (db, c) => AutomationExecutionRepository.page(db, c, { ruleId: w.ruleId }, undefined, 51),
-    'automations: the figures of 90 days': (db, c) => AutomationExecutionRepository.measuredSince(db, c, daysAgo(90), AUTOMATION_ANALYTICS_MAX_ROWS + 1),
+    "automations: a rule's executions": (db, c) => AutomationExecutionRepository.page(db, c, { kind: 'ALL' }, { ruleId: w.ruleId }, undefined, 51),
+    'automations: the figures of 90 days': (db, c) => AutomationExecutionRepository.measuredSince(db, c, { kind: 'ALL' }, daysAgo(90), AUTOMATION_ANALYTICS_MAX_ROWS + 1),
     'automations: the watchdog and the waiting events': async (db, c) => {
         await AutomationExecutionRepository.runningSince(db, c, daysAgo(0), 100);
         await AutomationExecutionRepository.pendingSince(db, c, daysAgo(0), 100);
@@ -683,6 +690,27 @@ const RUNNERS: Record<string, Runner> = {
     'inbox: a page, and the unread count': async (db, c) => {
         await PmInboxRepository.page(db, c, { view: 'all', take: 51 });
         await PmInboxRepository.unreadKeys(db, c, INBOX_COUNT_CAP);
+    },
+    'private projects: the bells of whoever lost one, and what they name': async (db, c) => {
+        await PmInboxRepository.keptBellsOf(db, c, w.memberIds, null, 500);
+        await PmInboxRepository.projectsOfSubjects(db, c, w.namedItemIds.map((id) => ({ kind: 'workItem', id })));
+        await WorkItemRepository.projectIdsOf(db, c, w.namedItemIds);
+    },
+    'private projects: what a change of who sees one ends': async (db, c) => {
+        const held = await ProjectHoldingsRepository.heldIn(db, c, w.bigProjectId);
+        if (held.length === 0) throw new Error('pm-perf: nobody is named in the big project');
+        await ProjectHoldingsRepository.around(db, c, w.bigProjectId, new Date());
+    },
+    'a guest: whom their project names': async (db, c) => {
+        if ((await PmMemberRepository.namedIn(db, c, [w.bigProjectId])).length === 0) throw new Error('pm-perf: nobody is named in the big project');
+    },
+    'job: the clean-up of a project people lost': async (db, c) => {
+        const named = await ProjectHoldingsRepository.namedOnItemsOf(db, c, w.bigProjectId);
+        const page = await ProjectHoldingsRepository.itemsHeldBy(db, c, w.bigProjectId, named, { after: null }, 1_000);
+        if (page.length < 25) throw new Error('pm-perf: the big project has no page of items that name somebody');
+        await ProjectHoldingsRepository.itemsHeldBy(db, c, w.bigProjectId, named, { among: page.slice(0, 25) }, 25);
+        await ProjectHoldingsRepository.heldOn(db, c, page.slice(0, 25));
+        await ProjectHoldingsRepository.heldBesideItems(db, c, w.bigProjectId);
     },
     "job: the digest's unread notices": (db, c) => PmInboxRepository.unreadSince(db, c, { userIds: w.memberIds, types: ['PM_WORK_ITEM_COMMENTED'], since: daysAgo(1), until: new Date(), take: 500 }),
     'job: the notice purge page': (db, c) => PmInboxRepository.purgeExpired(db, c, { doneBefore: daysAgo(80), readBefore: daysAgo(85) }, 500),

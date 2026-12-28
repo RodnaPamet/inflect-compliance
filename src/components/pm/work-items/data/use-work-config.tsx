@@ -14,6 +14,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 
 import { useChangeNotices } from '@/components/pm/live/live-updates';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { PEOPLE_OF_MANY_MAX } from '@/lib/pm/projects/access';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { statesByTeam } from '@/lib/pm/work-items/list-choices';
 import { type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
@@ -128,18 +129,37 @@ export function useWorkConfig(): WorkConfigIndex {
     return useMemo(() => ctx ?? indexConfig(EMPTY), [ctx]);
 }
 
-/** The members a picker offers (`GET /pm/members`); `enabled` false reads nothing. */
+/** Whose people a picker offers: a project's, those of every one of several, or the workspace's, for what belongs to no project. */
+export type PeopleOf = string | readonly string[] | null;
+
+/**
+ * The members somebody is chosen from (8.4d): those who see the project, which for a
+ * project everybody sees is the list the page holds already. A project this page's
+ * configuration does not name is asked about by its id.
+ */
+export function useMembersOf(of: PeopleOf, enabled = true) {
+    const { projectById } = useWorkConfig();
+    const named = typeof of === 'string' ? [of] : (of ?? []);
+    const asked = [...new Set(named)].filter((id) => id !== '' && (projectById.get(id)?.isPrivate ?? !projectById.has(id))).sort();
+    return usePeople(enabled ? (asked.length === 0 ? '/pm/members' : `/pm/members?projectId=${asked.slice(0, PEOPLE_OF_MANY_MAX).map(encodeURIComponent).join(',')}`) : null);
+}
+
+/** The workspace's members in the module (`GET /pm/members`), for a name or a filter; whoever is chosen for a project comes from {@link useMembersOf}. `enabled` false reads nothing. */
 export function useMembers(enabled = true) {
-    const { data, error, isLoading } = useTenantSWR<Member[]>(enabled ? '/pm/members' : null);
+    return usePeople(enabled ? '/pm/members' : null);
+}
+
+function usePeople(path: string | null) {
+    const { data, error, isLoading } = useTenantSWR<Member[]>(path);
     const members = useMemo(() => data ?? [], [data]);
     const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
     return { members, byId, error, isLoading };
 }
 
-/** A member's display name: the name, else the email, never a ciphertext envelope. */
+/** A member's display name: the name, else the email, never a ciphertext envelope. A guest is answered no email (8.4f), so whoever has no name has none here. */
 export function memberLabel(member: Pick<Member, 'name' | 'email'> | undefined): string | null {
     if (!member) return null;
     const name = member.name?.trim();
     if (name && !/^v[12]:/.test(name)) return name;
-    return /^v[12]:/.test(member.email) ? null : member.email;
+    return member.email === '' || /^v[12]:/.test(member.email) ? null : member.email;
 }

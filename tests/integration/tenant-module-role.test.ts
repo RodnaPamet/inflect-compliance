@@ -136,7 +136,7 @@ describeFn('TenantModuleRole', () => {
                 runInTenantContext(ctxOf(A), (db) =>
                     db.tenantModuleRole.update({
                         where: { tenantId_userId_module: { tenantId: B, userId: users.other, module: 'PM' } },
-                        data: { role: 'GUEST' },
+                        data: { role: 'VIEWER' },
                     }),
                 ),
             );
@@ -161,10 +161,10 @@ describeFn('TenantModuleRole', () => {
         });
 
         it('a row narrows the default, and a request reads it fresh', async () => {
-            await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.editor, module: 'PM', role: 'GUEST' } });
+            await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.editor, module: 'PM', role: 'VIEWER' } });
             const editor = await resolveTenantContext({ tenantSlug: A }, users.editor);
-            expect(editor.moduleRoles).toEqual({ PM: 'GUEST' });
-            expect(editor.appPermissions.pm.view).toBe(false);
+            expect(editor.moduleRoles).toEqual({ PM: 'VIEWER' });
+            expect(editor.appPermissions.pm_work_items).toMatchObject({ view: true, edit: false });
             // inflect's own keys are untouched by the module role.
             expect(editor.appPermissions.controls.edit).toBe(true);
         });
@@ -174,6 +174,7 @@ describeFn('TenantModuleRole', () => {
             const owner = await resolveTenantContext({ tenantSlug: A }, users.owner);
             expect(owner.moduleRoles).toEqual({ PM: 'OWNER' });
             expect(owner.appPermissions.pm_admin.allow_files).toBe(true);
+            expect(owner.appPermissions.pm_admin.public_links).toBe(true);
         });
 
         it('a workspace that does not hold the module: no module role and no module key, whatever the row says', async () => {

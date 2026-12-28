@@ -236,7 +236,9 @@ model IntakeRequest {
   @@unique([id, tenantId])
   @@unique([tenantId, formTokenNonce])
   @@unique([tenantId, sourceDedupeHash])
-  /// The Intake list, per project and across the workspace.
+  /// The Intake list, per project and across the workspace. The new requests of a
+  /// project are counted by the partial index `IntakeRequest_waiting` (f5), which
+  /// Prisma cannot declare.
   @@index([tenantId, projectId, status, createdAt])
   @@index([tenantId, status, createdAt])
   /// The wake job.

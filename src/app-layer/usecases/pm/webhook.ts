@@ -4,7 +4,10 @@
  *
  *   - **Whose**: the workspace's or one project's, under
  *     `pm_integrations.manage`, changed by a signed-in person alone. At most 25
- *     a workspace, held under the workspace's advisory lock.
+ *     a workspace, held under the workspace's advisory lock. A private project's
+ *     is there for those who see the project; the workspace's hears no private
+ *     project, and what it carried of one while it was open is shown to those who
+ *     see it alone, and never sent again (8.4b, `webhook-sight.ts`).
  *   - **The URL** is one the Platform's outbound guard allows, checked at save
  *     and again at every attempt. Stored encrypted; answered whole only by the
  *     one webhook's own read; audited by its host.
@@ -24,7 +27,8 @@ import type { WebhookDeliveryStatus } from '@prisma/client';
 
 import { checkWebhookUrl } from '@/app-layer/automation/webhook-safety';
 import { logEvent } from '@/app-layer/events/audit';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { withoutUnseen } from '@/app-layer/domain/pm/unseen-projects';
+import { openProjects, unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanManageWebhooks, assertCanReadWebhooks } from '@/app-layer/policies/pm/webhook';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { DELIVERY_PAGE_MAX, WebhookRepository, type DeliveryRow, type WebhookRow, type WebhookRowWithUrl } from '@/app-layer/repositories/pm/WebhookRepository';
@@ -48,7 +52,9 @@ import {
 } from '@/lib/pm/webhooks/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { enqueueDeliveryAttempts, insertNamedDeliveryInTx } from './webhook-delivery';
+import { deliveriesOutside } from './webhook-sight';
 
 export const WEBHOOK_LIMIT = 'WEBHOOK_LIMIT' as const;
 
@@ -76,7 +82,7 @@ function toData(row: WebhookRow | WebhookRowWithUrl, opts: { withUrl?: boolean }
         urlMasked: url ? maskWebhookUrl(url) : `https://${row.urlHost}/…`,
         ...(opts.withUrl && url ? { url } : {}),
         eventNames: [...row.eventNames],
-        project: row.project ? { id: row.project.id, name: row.project.name, keyPrefix: row.project.keyPrefix } : null,
+        project: row.project ? { id: row.project.id, name: row.project.name, keyPrefix: row.project.keyPrefix, ...(row.project.isPrivate ? { isPrivate: true } : {}) } : null,
         status: row.status,
         heldAt: row.heldAt?.toISOString() ?? null,
         holdReason: row.holdReason,
@@ -89,7 +95,8 @@ function toData(row: WebhookRow | WebhookRowWithUrl, opts: { withUrl?: boolean }
     };
 }
 
-function toDeliveryData(row: DeliveryRow, mayManage: boolean, webhookLive: boolean): WebhookDeliveryData {
+/** `unseen`: it is about a project the reader does not see, so what it was about is left out. */
+function toDeliveryData(row: DeliveryRow, mayManage: boolean, webhookLive: boolean, unseen = false): WebhookDeliveryData {
     return {
         id: row.id,
         webhookId: row.webhookId,
@@ -98,7 +105,8 @@ function toDeliveryData(row: DeliveryRow, mayManage: boolean, webhookLive: boole
         eventName: row.eventName,
         type: publicEventName(row.eventName),
         entityType: row.entityType,
-        entityId: row.entityId,
+        entityId: unseen ? null : row.entityId,
+        unseen,
         status: row.status,
         attemptCount: row.attemptCount,
         nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
@@ -109,7 +117,7 @@ function toDeliveryData(row: DeliveryRow, mayManage: boolean, webhookLive: boole
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
         // Any ended delivery may be sent again, while its webhook is On.
-        sendAgain: mayManage && webhookLive && (row.status === 'SUCCEEDED' || row.status === 'FAILED' || row.status === 'CANCELLED'),
+        sendAgain: mayManage && webhookLive && !unseen && (row.status === 'SUCCEEDED' || row.status === 'FAILED' || row.status === 'CANCELLED'),
     };
 }
 
@@ -153,7 +161,7 @@ async function cleanProject(db: PrismaTx, ctx: RequestContext, projectId: string
 }
 
 async function liveWebhook(db: PrismaTx, ctx: RequestContext, id: string): Promise<WebhookRowWithUrl> {
-    const row = await WebhookRepository.getById(db, ctx.tenantId, id);
+    const row = await WebhookRepository.visibleById(db, ctx.tenantId, await visibleProjects(ctx, db), id);
     if (!row || row.deletedAt) throw notFound('Webhook not found');
     return row;
 }
@@ -167,7 +175,7 @@ function assertOn(row: WebhookRow): void {
 
 export async function listWebhooks(ctx: RequestContext): Promise<WebhookListResponse> {
     await assertCanReadWebhooks(ctx);
-    return runInPmReadContext(ctx, async (db) => ({ webhooks: (await WebhookRepository.list(db, ctx.tenantId)).map((r) => toData(r)), limit: WEBHOOK_LIMITS.perWorkspace }));
+    return runInPmReadContext(ctx, async (db) => ({ webhooks: (await WebhookRepository.list(db, ctx.tenantId, await visibleProjects(ctx, db))).map((r) => toData(r)), limit: WEBHOOK_LIMITS.perWorkspace }));
 }
 
 /** One webhook with its whole URL (the edit form). */
@@ -195,11 +203,15 @@ export async function listWebhookDeliveries(
         }
     }
     return runInPmReadContext(ctx, async (db) => {
-        const w = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
+        const v = await visibleProjects(ctx, db);
+        const w = await WebhookRepository.visibleById(db, ctx.tenantId, v, webhookId);
         if (!w) throw notFound('Webhook not found');
         const rows = await WebhookRepository.listPage(db, ctx.tenantId, webhookId, { status: query.status, eventName: query.eventName }, after, limit);
         const hasNextPage = rows.length > limit;
-        const items = (hasNextPage ? rows.slice(0, limit) : rows).map((r) => toDeliveryData(r, isPersonContext(ctx), !w.deletedAt));
+        const page = hasNextPage ? rows.slice(0, limit) : rows;
+        // The payloads are opened only where one may be about a project the reader does not see.
+        const unseen = w.projectId === null && v.kind === 'GRANTED' ? await deliveriesOutside(db, ctx, v, await WebhookRepository.sourceForSendAgain(db, ctx.tenantId, page.map((r) => r.id))) : new Set<string>();
+        const items = page.map((r) => toDeliveryData(r, isPersonContext(ctx), !w.deletedAt, unseen.has(r.id)));
         const last = items[items.length - 1];
         return { items, pageInfo: { hasNextPage, nextCursor: hasNextPage && last ? encodeCursor({ k: last.createdAt, id: last.id }) : null } };
     });
@@ -211,15 +223,18 @@ export async function getWebhookDelivery(ctx: RequestContext, deliveryId: string
     return runInPmReadContext(ctx, async (db) => {
         const row = await WebhookRepository.getDetail(db, ctx.tenantId, deliveryId);
         if (!row) throw notFound('Delivery not found');
-        const w = await WebhookRepository.getById(db, ctx.tenantId, row.webhookId);
+        const v = await visibleProjects(ctx, db);
+        const w = await WebhookRepository.visibleById(db, ctx.tenantId, v, row.webhookId);
+        if (!w) throw notFound('Delivery not found');
+        const unseen = w.projectId === null && (await deliveriesOutside(db, ctx, v, [row])).has(row.id);
         let payload: unknown;
         try {
-            payload = JSON.parse(row.payloadJson) as unknown;
+            payload = withoutUnseen(JSON.parse(row.payloadJson) as unknown, await unseenProjects(ctx, db, v));
         } catch {
             payload = null;
         }
         return {
-            ...toDeliveryData(row, isPersonContext(ctx), !!w && !w.deletedAt),
+            ...toDeliveryData(row, isPersonContext(ctx), !w.deletedAt, unseen),
             attempts: row.attempts.map((a) => ({
                 attemptNumber: a.attemptNumber,
                 startedAt: a.startedAt.toISOString(),
@@ -228,7 +243,7 @@ export async function getWebhookDelivery(ctx: RequestContext, deliveryId: string
                 elapsedMs: a.elapsedMs,
                 failureCode: a.failureCode,
             })),
-            payload,
+            payload: unseen ? null : payload,
         };
     });
 }
@@ -248,13 +263,14 @@ export async function createWebhook(ctx: RequestContext, input: WebhookCreateInp
         }
         const projectId = await cleanProject(db, ctx, input.projectId);
         const row = await WebhookRepository.create(db, ctx.tenantId, { projectId, name, url, urlHost: host, signingSecret, eventNames, status: input.status ?? 'ENABLED', actorUserId: ctx.userId });
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_CREATED',
             entityType: 'Webhook',
             entityId: row.id,
-            details: `Made a webhook to ${host}`,
+            details: `Made a webhook to ${say(host)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'created' },
-            metadata: { host, projectId, eventNames, status: row.status },
+            metadata: { host: say(host), projectId, eventNames, status: row.status },
         });
         return { webhook: toData(row, { withUrl: true }), signingSecret };
     });
@@ -285,13 +301,14 @@ export async function updateWebhook(ctx: RequestContext, id: string, input: Webh
         });
         if (!after) throw new ConflictError('The webhook changed since you read it.', { reason: 'VERSION_CONFLICT' });
         const changedFields = (['name', 'url', 'eventNames', 'projectId', 'status'] as const).filter((k) => input[k] !== undefined);
+        const say = await auditWords(db, ctx, [before.projectId, after.projectId]);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_UPDATED',
             entityType: 'Webhook',
             entityId: id,
-            details: `Changed a webhook to ${after.urlHost}`,
+            details: `Changed a webhook to ${say(after.urlHost)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'updated', changedFields },
-            metadata: { changedFields, host: after.urlHost, ...(cleaned && cleaned.host !== before.urlHost ? { fromHost: before.urlHost } : {}), version: after.version },
+            metadata: { changedFields, host: say(after.urlHost), ...(cleaned && cleaned.host !== before.urlHost ? { fromHost: say(before.urlHost) } : {}), version: after.version },
         });
         if (input.status !== undefined && (input.status !== before.status || turningOn)) {
             const on = input.status === 'ENABLED';
@@ -320,13 +337,14 @@ export async function replaceWebhookSecret(ctx: RequestContext, id: string, now:
         const endsAt = new Date(now.getTime() + WEBHOOK_LIMITS.previousSecretHours * HOUR_MS);
         const after = await WebhookRepository.replaceSecret(db, ctx.tenantId, id, ctx.userId, { current: signingSecret, previous: current, endsAt });
         if (!after) throw notFound('Webhook not found');
+        const say = await auditWords(db, ctx, after.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_SECRET_REPLACED',
             entityType: 'Webhook',
             entityId: id,
             details: 'Replaced a webhook\'s signing secret',
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'updated', changedFields: ['signingSecret'] },
-            metadata: { host: after.urlHost, previousSecretEndsAt: endsAt.toISOString() },
+            metadata: { host: say(after.urlHost), previousSecretEndsAt: endsAt.toISOString() },
         });
         return { webhook: toData(after, { withUrl: true }), signingSecret };
     });
@@ -340,13 +358,14 @@ export async function deleteWebhook(ctx: RequestContext, id: string, now: Date =
         const before = await liveWebhook(db, ctx, id);
         if (!(await WebhookRepository.softDelete(db, ctx.tenantId, id, ctx.userId, now))) throw notFound('Webhook not found');
         const cancelled = await WebhookRepository.cancelPendingOf(db, ctx.tenantId, id, 'WEBHOOK_DELETED', now);
+        const say = await auditWords(db, ctx, before.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_DELETED',
             entityType: 'Webhook',
             entityId: id,
-            details: `Deleted a webhook to ${before.urlHost}`,
+            details: `Deleted a webhook to ${say(before.urlHost)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Webhook', operation: 'deleted' },
-            metadata: { host: before.urlHost, cancelledDeliveries: cancelled },
+            metadata: { host: say(before.urlHost), cancelledDeliveries: cancelled },
         });
         return { id, deleted: true as const, cancelled };
     });
@@ -379,13 +398,14 @@ export async function sendWebhookTest(ctx: RequestContext, id: string, now: Date
             now,
         );
         if (!row) throw new ConflictError('That test was already sent.', { reason: 'TEST_ALREADY_SENT' });
+        const say = await auditWords(db, ctx, w.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_TEST_SENT',
             entityType: 'Webhook',
             entityId: id,
-            details: `Sent a test to ${w.urlHost}`,
+            details: `Sent a test to ${say(w.urlHost)}`,
             detailsJson: { category: 'custom', event: 'webhook_test_sent' },
-            metadata: { host: w.urlHost, deliveryId: row.id },
+            metadata: { host: say(w.urlHost), deliveryId: row.id },
         });
         const delivery = await WebhookRepository.getDetail(db, ctx.tenantId, row.id);
         if (!delivery) throw notFound('Delivery not found');
@@ -395,10 +415,12 @@ export async function sendWebhookTest(ctx: RequestContext, id: string, now: Date
     return toDeliveryData(out.delivery, true, true);
 }
 
-/** "Send again" of the given deliveries of one webhook, in the caller's transaction; the rows to enqueue. */
-async function sendAgainInTx(db: PrismaTx, ctx: RequestContext, webhookId: string, deliveryIds: readonly string[], now: Date) {
+/** "Send again" of the given deliveries of one webhook, in the caller's transaction; the rows to enqueue. The workspace's webhook is sent nothing about a private project, whoever asks. */
+async function sendAgainInTx(db: PrismaTx, ctx: RequestContext, webhook: Pick<WebhookRow, 'id' | 'projectId'>, deliveryIds: readonly string[], now: Date) {
+    const webhookId = webhook.id;
     const sources = await WebhookRepository.sourceForSendAgain(db, ctx.tenantId, deliveryIds);
-    const own = sources.filter((s) => s.webhookId === webhookId);
+    const kept = webhook.projectId === null ? await deliveriesOutside(db, ctx, await openProjects(db, ctx.tenantId), sources) : new Set<string>();
+    const own = sources.filter((s) => s.webhookId === webhookId && !kept.has(s.id));
     return WebhookRepository.insertDeliveries(
         db,
         ctx.tenantId,
@@ -425,21 +447,23 @@ export async function sendDeliveryAgain(ctx: RequestContext, deliveryId: string,
     await assertCanManageWebhooks(ctx);
     const rows = await runInPmContext(ctx, async (db) => {
         const [source] = await WebhookRepository.sourceForSendAgain(db, ctx.tenantId, [deliveryId]);
-        if (!source) throw notFound('Delivery not found');
+        if (!source || !(await WebhookRepository.visibleById(db, ctx.tenantId, await visibleProjects(ctx, db), source.webhookId))) throw notFound('Delivery not found');
         if (source.status === 'PENDING' || source.status === 'SENDING') {
             throw new ConflictError('The delivery is still being sent.', { reason: 'DELIVERY_NOT_ENDED' });
         }
         if (!(await WebhookRepository.lockForWrite(db, ctx.tenantId, source.webhookId))) throw notFound('Delivery not found');
         const w = await liveWebhook(db, ctx, source.webhookId);
         assertOn(w);
-        const inserted = await sendAgainInTx(db, ctx, w.id, [deliveryId], now);
+        const inserted = await sendAgainInTx(db, ctx, w, [deliveryId], now);
+        if (inserted.length === 0) throw new ConflictError('The delivery is about a private project, which a webhook of the whole workspace does not hear.', { reason: 'PROJECT_PRIVATE' });
+        const say = await auditWords(db, ctx, w.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_DELIVERIES_SENT_AGAIN',
             entityType: 'Webhook',
             entityId: w.id,
-            details: `Sent 1 delivery again to ${w.urlHost}`,
+            details: `Sent 1 delivery again to ${say(w.urlHost)}`,
             detailsJson: { category: 'custom', event: 'webhook_deliveries_sent_again', count: inserted.length },
-            metadata: { host: w.urlHost, count: inserted.length, deliveryId },
+            metadata: { host: say(w.urlHost), count: inserted.length, deliveryId },
         });
         return inserted;
     });
@@ -464,14 +488,15 @@ export async function sendFailedDeliveriesAgain(ctx: RequestContext, webhookId: 
         if (ids.length > WEBHOOK_LIMITS.sendAgainMax) {
             throw new AppError(`More than ${WEBHOOK_LIMITS.sendAgainMax} failed deliveries in that window; choose a shorter one.`, 'TOO_MANY_DELIVERIES', 422, true, { reason: 'TOO_MANY_DELIVERIES', limit: WEBHOOK_LIMITS.sendAgainMax });
         }
-        const inserted = ids.length > 0 ? await sendAgainInTx(db, ctx, webhookId, ids, now) : [];
+        const inserted = ids.length > 0 ? await sendAgainInTx(db, ctx, w, ids, now) : [];
+        const say = await auditWords(db, ctx, w.projectId);
         await logEvent(db, ctx, {
             action: 'WEBHOOK_DELIVERIES_SENT_AGAIN',
             entityType: 'Webhook',
             entityId: webhookId,
-            details: `Sent ${inserted.length} failed deliveries again to ${w.urlHost}`,
+            details: `Sent ${inserted.length} failed deliveries again to ${say(w.urlHost)}`,
             detailsJson: { category: 'custom', event: 'webhook_deliveries_sent_again', count: inserted.length },
-            metadata: { host: w.urlHost, count: inserted.length, from: from.toISOString(), to: to.toISOString() },
+            metadata: { host: say(w.urlHost), count: inserted.length, from: from.toISOString(), to: to.toISOString() },
         });
         return inserted;
     });

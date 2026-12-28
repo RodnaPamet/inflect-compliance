@@ -45,6 +45,7 @@ import { decideReadBack, type RemoteEvent } from '@/app-layer/domain/pm/calendar
 import { CalendarGoneError } from '@/app-layer/integrations/providers/pm-calendar/errors';
 import type { CalendarReader, ReadBackListing } from '@/app-layer/integrations/providers/pm-calendar/reader';
 import { calendarFeedIsReadOnly } from '@/app-layer/policies/pm/calendar-sync';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { CalendarSyncRepository, type SyncedEventRow } from '@/app-layer/repositories/pm/CalendarSyncRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { AppError } from '@/lib/errors/types';
@@ -207,8 +208,8 @@ export async function readBackCalendar(input: {
         }
         let refusal: Refusal | null = null;
         if (row.kind === 'MILESTONE') {
-            // Decision 227: milestones are read-only from a calendar.
-            const label = await runInPmReadContext(sys, (db) => CalendarSyncRepository.milestoneLabel(db, sys, where.sourceId));
+            // Decision 227: milestones are read-only from a calendar. One out of the member's sight by now has no name to give: the push deletes its event.
+            const label = await runInPmReadContext(sys, async (db) => CalendarSyncRepository.milestoneLabel(db, sys, await visibleProjects(member, db), where.sourceId));
             if (label) refusal = { reason: 'MILESTONE', label: label.name, path: `/pm/projects/${label.keyPrefix}/milestones/${where.sourceId}` };
             counts.milestoneReverted += 1;
             recordCalendarSyncInbound({ provider: connection.provider, outcome: 'milestone_reverted' });

@@ -213,6 +213,16 @@ const SEAMS = [
         reason: "Islestone 7.1b: where a skill's evaluation answer is something a module's own code can read, such as a proposed plan, the evaluation record's check runs that code instead of only looking for phrases. The registry imports each module's checks, pure functions; the dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/questions',
+        target: 'src/lib/modules/{m}/questions',
+        reason: "Islestone 7.9: a module asks a model a question only through the Platform's one door, which asks nothing that is not on this registry's list. The registry imports each module's declared questions; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/record-scopes',
+        target: 'src/lib/modules/{m}/record-scopes',
+        reason: "Islestone 8.4c: what an agent proposed about a module's record, and the run a module asked for, are read on the Platform's own pages. Whether a reader may see the record is the module's to say (PM: a project can be private), so those readers ask its declared hook, by ids alone, and never its tables. The dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/exports',
         target: 'src/lib/modules/{m}/exports',
         reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",
@@ -240,6 +250,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/notifications/', reason: 'Notifications and the outbox, owned by Platform.' },
     { path: 'src/app-layer/jobs/types', reason: 'Job payload and executor types.' },
     { path: 'src/app-layer/jobs/queue', reason: 'Enqueueing a BullMQ job.' },
+    { path: 'src/app-layer/usecases/module-answers', reason: 'The one door through which any module asks a model a declared question (Islestone 7.9, owner decision 852). Consent, limits, guards, the call and the log are behind it; a module gets checked claims or a refusal.' },
     { path: 'src/app-layer/services/written-file', reason: 'The transaction that records an upload, dropping the stored bytes when it refuses them.' },
     { path: 'src/app-layer/utils/', reason: 'Shared app-layer utilities.' },
     // The task engine is Platform (owner decision 2026-12-13): CRM's and ERP's

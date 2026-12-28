@@ -15,7 +15,9 @@
  * (`resolveMemberContext`: an ACTIVE membership, the workspace's held modules,
  * the module role; what all of them see is one short read), and a stream whose person left, lost `pm.view`, or whose
  * workspace stopped holding PM ends with `access`; one whose keys or projects
- * changed ends with `changed`, so the client reconnects with a new viewer. A revoked
+ * changed ends with `changed`, so the client reconnects with a new viewer. A guest of a
+ * project (8.4f) holds no key of their own, so theirs are asked as the request that
+ * opened the stream holds them ({@link asItOpened}). A revoked
  * sign-in session is refused when the stream renews (every 15 minutes, by the
  * route's own sign-in check), not by this re-check.
  *
@@ -24,7 +26,9 @@
 import type { RequestContext } from '@/app-layer/types';
 import { resolveMemberContext } from '@/app-layer/context-system';
 import { sightOf } from '@/app-layer/policies/pm/project-visibility';
+import { permissionsOfProjectGuest } from '@/lib/auth/project-guest';
 import { forbidden, UnauthorizedError } from '@/lib/errors/types';
+import { PM_GUEST_API } from '@/lib/modules/pm/contract/guest-routes';
 import { moduleRoleOf } from '@/lib/permissions';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { noticeReaches, pmNoticeKeysOf, type NoticeViewer } from '@/lib/pm/live/notice-filter';
@@ -57,6 +61,10 @@ async function viewersOf(contexts: readonly RequestContext[]): Promise<Map<strin
     return new Map(contexts.map((c) => [c.userId, { userId: c.userId, keys: pmNoticeKeysOf(c.appPermissions), visibility: sight.get(c.userId)! }]));
 }
 
+/** A rebuilt member with the keys a stream of theirs opens with: a guest's come from the list of what a guest may open. */
+const asItOpened = (ctx: RequestContext): RequestContext =>
+    moduleRoleOf(ctx, 'PM') === 'GUEST' ? { ...ctx, appPermissions: permissionsOfProjectGuest(ctx, PM_GUEST_API['change-notices']!.GET!) } : ctx;
+
 /** Whether a rebuilt member still reads the module at all. */
 const mayStream = (ctx: RequestContext): boolean =>
     (ctx.heldModules ?? []).includes('PM') && (ctx.appPermissions as unknown as Record<string, Record<string, boolean> | undefined>)?.pm?.view === true;
@@ -82,7 +90,8 @@ export async function recheckChangeNoticeStreams(
     const contexts = new Map<string, RequestContext | null>();
     for (const userId of people) {
         // guardrail-allow: n+1 — one resolution per person streaming in the workspace, once a minute (Islestone's ADR 0005 §4).
-        contexts.set(userId, await resolve(tenantId, userId));
+        const member = await resolve(tenantId, userId);
+        contexts.set(userId, member && asItOpened(member));
     }
     const still = [...contexts.values()].filter((ctx): ctx is RequestContext => ctx !== null && mayStream(ctx));
     const viewers = await viewersOf(still);

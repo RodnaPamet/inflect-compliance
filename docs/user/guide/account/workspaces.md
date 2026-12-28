@@ -40,6 +40,10 @@ To move to another workspace later, use the workspace switcher at the top of any
 
 Click **{{ui:tenants.signOut}}**. You go back to the sign-in page.
 
+### Choose where a new work item goes
+
+If you have the app on an Android phone's home screen, press and hold its icon and choose **{{ui:modules.pm.workItems.new.title}}**. When several of your workspaces have {{ui:modules.names.PM}}, the page asks {{ui:tenants.forNewWorkItem}} and lists only those. Tap one, and the form for a new item opens there. With one such workspace you go straight to the form, and with none the app opens as usual. How to put the app on the home screen is in the guide to [your work](../projects/my-work.md).
+
 ## What happens next
 
 - With exactly one workspace, you never see this page: you go straight to that workspace's dashboard.

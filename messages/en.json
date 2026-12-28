@@ -24,6 +24,7 @@
     "details": "Details",
     "theme": "Theme",
     "language": "Language",
+    "skipToContent": "Skip to content",
     "error": {
       "title": "Something went wrong",
       "body": "This page encountered an error. You can try again or navigate to another section using the sidebar.",
@@ -3774,7 +3775,8 @@
         "AUDITOR": "Auditor",
         "AI_ADMIN": "AI admin",
         "EXTERNAL_AUDITOR": "External auditor",
-        "CLIENT": "Client"
+        "CLIENT": "Client",
+        "PROJECT_GUEST": "Project guest"
       },
       "audienceUsers": "Specific users",
       "usersLabel": "Users",
@@ -6494,6 +6496,7 @@
       "ownerOnlyRoleChange": "Only an owner can change the {role} role",
       "externalAuditorRoleChange": "An External auditor's role isn't changed here",
       "clientRoleChange": "A Client's role isn't changed here",
+      "guestRoleChange": "A project guest's role isn't changed here",
       "builtInScopeNoCustomRole": "{role} cannot carry a custom role. Remove this member's custom role and save, then change the role.",
       "legacyCustomRoleOnBuiltInScope": "{role} cannot carry a custom role. This one predates that rule: remove it to restore the built-in {role} scope.",
       "removeCustomRole": "Remove custom role",
@@ -10226,6 +10229,8 @@
         "skills": "Skills",
         "skillsHint": "A skill is a written procedure the agent works by. It teaches; it grants no tool.",
         "skillsLeftOut": "No run may use these skills any more, so the new version is without them: {skills}.",
+        "settingsLeftOut": "This form does not show everything this version has. A version written here is without: {settings}. Write it on the agent’s own page to keep them.",
+        "drawnFlow": "Drawn flow",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
@@ -14793,6 +14798,7 @@
         "PM_comment": "Work item comment",
         "PM_plan": "Project plan",
         "PM_answer": "Answer to a question",
+        "PM_schedule_change": "Schedule change",
         "ERP_bank_match": "Bank match"
       },
       "approvalNote": {
@@ -14891,6 +14897,13 @@
         "warnings": "Finishing after a due date",
         "draft": "Drafted answer",
         "sources": "What it rests on",
+        "constraints": "Asked for",
+        "moves": "New dates",
+        "unmet": "Cannot be met",
+        "stays": "Stays as it is",
+        "finish": "End of the project",
+        "asOf": "Worked out on",
+        "restsOn": "Rests on",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -17821,7 +17834,8 @@
       "AUDITOR": "Auditor",
       "AI_ADMIN": "AI admin",
       "EXTERNAL_AUDITOR": "External auditor",
-      "CLIENT": "Client"
+      "CLIENT": "Client",
+      "PROJECT_GUEST": "Project guest"
     },
     "refused": {
       "CAMPAIGN_NEVER_PROMOTES_TO_OWNER": "A review never makes anyone an Owner. An Owner assigns that role on the members page.",
@@ -17831,6 +17845,7 @@
       "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
       "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead.",
       "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead.",
+      "PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST": "A project guest's role is never changed in a review. Revoke their access instead.",
       "CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER": "You can't give a member permissions you don't have yourself. An Owner or Admin who has them records this decision or closes the review."
     },
     "resource": {
@@ -18878,7 +18893,8 @@
       "ADMIN": "Manager",
       "AUDITOR": "Auditor"
     },
-    "CLIENT": "Client"
+    "CLIENT": "Client",
+    "PROJECT_GUEST": "Project guest"
   },
   "orgRoles": {
     "ORG_ADMIN": "Org admin",
@@ -18920,6 +18936,7 @@
   "tenants": {
     "chooseWorkspace": "Choose a workspace",
     "multipleWorkspaces": "You are a member of multiple workspaces. Select one to continue.",
+    "forNewWorkItem": "Where should the new work item go?",
     "signOut": "Sign out",
     "chooseOrganization": "Choose an organization",
     "multipleOrganizations": "You are a member of more than one organization. Select one to continue.",
@@ -19313,6 +19330,7 @@
       "actionModuleSubscriptionChanged": "Module subscription changed",
       "moduleSubscriptionChangedSummary": "{offer}: {from} → {to}",
       "moduleBusiness": "Inflect Business (CRM and ERP)",
+      "modulePm": "Islestone",
       "moduleSubscriptionStatus": {
         "TRIALING": "Trial",
         "ACTIVE": "Active",
@@ -19737,7 +19755,8 @@
         "offer": {
           "CRM": "CRM",
           "ERP": "ERP",
-          "BUSINESS": "Business (CRM and ERP)"
+          "BUSINESS": "Business (CRM and ERP)",
+          "PM": "Islestone"
         },
         "noSubscription": "No plan",
         "status": {
@@ -22409,6 +22428,7 @@
       "MEMBER_LINE_OF_DEFENCE_CHANGED": "Member line of defence changed",
       "MEMBER_REMOVED": "Member removed",
       "WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL": "Work items unassigned on member removal",
+      "PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL": "Taken out of projects on member removal",
       "MEMBER_ROLE_CHANGED": "Member role changed",
       "MFA_CHALLENGE_FAILED": "MFA challenge failed",
       "MFA_CHALLENGE_PASSED": "MFA challenge passed",
@@ -22890,12 +22910,18 @@
       "PROJECT_UNARCHIVED": "Project unarchived",
       "PROJECT_DELETED": "Project deleted",
       "PROJECT_RESTORED": "Project restored",
+      "PROJECT_MADE_PRIVATE": "Project made private",
+      "PROJECT_OPENED": "Private project opened to everybody",
+      "PROJECT_PEOPLE_ADDED": "People put in a private project",
+      "PROJECT_PERSON_TAKEN_OUT": "Person taken out of a private project",
+      "PROJECT_PEOPLE_TAKEN_OFF": "People who lost a project taken off its duties",
       "WORK_ITEM_CREATED": "Work item created",
       "WORK_ITEM_UPDATED": "Work item updated",
       "WORK_ITEM_STATE_CHANGED": "Work item state changed",
       "WORK_ITEM_ASSIGNED": "Work item assigned",
       "WORK_ITEM_DELETED": "Work item deleted",
       "WORK_ITEM_RESTORED": "Work item restored",
+      "WORK_ITEM_PEOPLE_TAKEN_OFF": "People who lost a project taken off its work item",
       "WORK_ITEM_REORDERED": "Work item reordered",
       "WORK_ITEM_REPARENTED": "Work item moved under another item",
       "WORK_ITEM_MOVED": "Work item moved to another project",
@@ -22975,6 +23001,7 @@
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
       "WORK_ITEMS_CREATED_FROM_CANVAS": "Work items created from a canvas",
       "PROJECT_PLAN_APPLIED": "Approved plan made in a project",
+      "PROJECT_SCHEDULE_CHANGED": "Approved schedule change made in a project",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "RECIPIENT_LIST_CREATED": "Recipient list created",
       "RECIPIENT_LIST_UPDATED": "Recipient list changed",
@@ -23081,6 +23108,9 @@
       "PAGE_RENAMED": "Page renamed",
       "PAGE_MOVED": "Page moved",
       "PAGE_DELETED": "Page deleted",
+      "PUBLIC_LINK_MADE": "Public link made",
+      "PUBLIC_LINKS_ENDED": "Public links ended",
+      "PUBLIC_LINK_SETTINGS_CHANGED": "Public link settings changed",
       "PAGE_RESTORED": "Page restored",
       "PAGE_MENTIONED": "People mentioned on a page",
       "PAGE_MENTIONS_REMOVED": "Mentions removed from a page",
@@ -23932,6 +23962,7 @@
       "team": "Team",
       "workflow_state": "Workflow state",
       "project": "Project",
+      "project_member": "Person in a project",
       "project_key_prefix": "Project key prefix",
       "project_key_sequence": "Project key sequence",
       "work_item_type": "Work item type",
@@ -23975,6 +24006,8 @@
       "delegate_entry": "Entry of an agent session",
       "work_item_recurrence": "Repeat",
       "page": "Page",
+      "public_link": "Public link",
+      "tenant_public_link_settings": "Public link settings",
       "page_content": "Page content",
       "page_version": "Page version",
       "page_watcher": "Page watcher",
@@ -40118,7 +40151,7 @@
         "body": "Nothing in it is real work, so change whatever you like. It is there to show how projects, cycles, checklists and pages fit together.",
         "delete": "Delete the sample project",
         "deleteTitle": "Delete the sample project?",
-        "deleteBody": "Its work items, its checklist and its page go with it, and so does anything you added to it. It is erased for good after 30 days; until then it can be brought back only through the API.",
+        "deleteBody": "Its work items, its checklist and its page go with it, and so does anything you added to it. It can be brought back for 30 days, in the settings under Projects; then it is erased for good.",
         "deleted": "The sample project is deleted",
         "failed": "The sample project could not be deleted. Try again."
       },
@@ -41403,6 +41436,11 @@
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
           },
+          "publicLinks": {
+            "title": "Public links",
+            "body": "Whether a project's roadmap or a page may be shown to anyone who has its address, and what is public now.",
+            "open": "Manage public links"
+          },
           "export": {
             "title": "Export everything",
             "body": "A copy of all the project data of this workspace, as files to download.",
@@ -41449,7 +41487,8 @@
           "nameRequired": "Give it a name.",
           "loadFailed": "This list could not be loaded.",
           "failed": "That did not work. Try again.",
-          "undo": "Undo"
+          "undo": "Undo",
+          "back": "Back"
         },
         "teams": {
           "title": "Teams",
@@ -41469,6 +41508,14 @@
           "deleted": "Team {name} deleted",
           "resource": "team",
           "resourcePlural": "teams",
+          "held": {
+            "byProjects": "{team} still has projects, and a project cannot be moved to another team. Delete them first: a deleted project keeps its team for {days} days, while it can be restored. Its projects: {projects}.",
+            "byDeleted": "{team} cannot be deleted yet: a deleted project keeps its team for {days} days, while it can be restored. Its projects: {projects}.",
+            "archived": "{name} (archived)",
+            "deleted": "{name} (deleted, can be restored until {date})",
+            "more": "{count} more",
+            "unseen": "{count, plural, one {# private project you cannot see} other {# private projects you cannot see}}"
+          },
           "estimateUnit": {
             "legend": "Estimates in",
             "OFF": "Off",
@@ -41570,6 +41617,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "publicLinks": "Public links",
           "electricalDesign": "Electrical design",
           "electricalEquipment": "Equipment library",
           "import": "Import",
@@ -41636,7 +41684,34 @@
           "changeInitiative": "Change initiative",
           "changeInitiativeNamed": "Change initiative: {name}",
           "changeInitiativeTitle": "Initiative of {name}",
-          "initiativeSaved": "Initiative of {name} saved"
+          "initiativeSaved": "Initiative of {name} saved",
+          "deleteTitle": "Delete {name}?",
+          "deleteBody": "Its work items, pages, milestones, checklists and requests disappear for everybody at once, its forms close, and its rules and webhooks stop. Recorded time still counts. You can bring the project back for {days} days, under Deleted; then it is erased for good. Its key prefix is never used again.",
+          "deleteConfirm": "Delete project",
+          "deletedToast": "Project {name} deleted. It can be restored for {days} days.",
+          "deleted": {
+            "open": "Deleted",
+            "title": "Deleted projects",
+            "description": "Restoring a project brings back everything in it. {days} days after it was deleted, a project is erased for good.",
+            "truncated": "Showing the most recently deleted projects only.",
+            "back": "Back to projects",
+            "empty": "No deleted projects",
+            "col": {
+              "deletedAt": "Deleted",
+              "deletedBy": "Deleted by",
+              "until": "Restorable until"
+            },
+            "formerMember": "Former member",
+            "restore": "Restore",
+            "restoreNamed": "Restore {name}",
+            "restoredToast": "Project {name} restored"
+          },
+          "private": "Private",
+          "privateHint": "Only you, the people you choose and the Owners will see the project.",
+          "privatePeople": "People who will see it",
+          "privatePeopleHint": "You can add people later, on the project's page.",
+          "templateOfPrivate": "I know that everybody who can make a project will see this template",
+          "templateOfPrivateHint": "This project is private and its template is not. The template shows the names of its fields, milestones and item templates and, if you include them, the titles and texts of its open work items."
         },
         "projectTemplates": {
           "title": "Project templates",
@@ -42599,6 +42674,7 @@
         "openQuestions": "Open questions",
         "assumptions": "Taken for granted",
         "reliedOn": "Existing work it relies on",
+        "unseenItem": "A work item you cannot see, or one that is gone.",
         "milestoneDue": "Due {date}",
         "alreadyThere": "Already in the project",
         "withoutMilestone": "Without a milestone",
@@ -42623,6 +42699,82 @@
           "ANSWERED": "After this was proposed, a person marked a comment as the answer.",
           "UNSEEN": "The question is gone, or you cannot see it, so you cannot approve this."
         }
+      },
+      "scheduleChange": {
+        "label": "Proposed schedule change",
+        "inProject": "For the project {project}. Worked out on {date} from the work items, what waits for what, and the working calendars.",
+        "unseenItem": "a work item you cannot see",
+        "unseenLine": "A work item you cannot see",
+        "asked": "What was asked for",
+        "constraint": {
+          "FIXED": "Keeps its dates.",
+          "NOT_BEFORE": "Does not start before {date}.",
+          "FINISH_BY": "Is done by {date}."
+        },
+        "unmet": {
+          "heading": "This cannot be met together with the rest",
+          "FIXED": "{item} cannot keep its dates. It can start on {day} at the earliest.",
+          "NOT_BEFORE": "{item} starts on {day}, before {date}.",
+          "FINISH_BY": "{item} cannot be done by {date}. The earliest is {day}.",
+          "unseen": "Something asked of a work item you cannot see."
+        },
+        "hold": {
+          "today": "There are too few working days left from today.",
+          "TODAY": "There are too few working days from today on for {item} and what follows it.",
+          "STARTED": "{item} has started, so its end does not move here.",
+          "STAYS": "The dates of {item} do not move here.",
+          "asked": {
+            "FIXED": "{item} is to keep its dates.",
+            "NOT_BEFORE": "{item} is not to start before {date}.",
+            "FINISH_BY": "{item} is to be done by {date}."
+          },
+          "unseen": "Something is asked of a work item you cannot see."
+        },
+        "moves": "New dates ({count, number})",
+        "now": "Now",
+        "then": "New",
+        "starts": "Starts {date}",
+        "due": "Due {date}",
+        "because": {
+          "own": {
+            "NOT_BEFORE": "It was asked not to start before {date}.",
+            "FINISH_BY": "It was asked to be done by {date}."
+          },
+          "parent": {
+            "NOT_BEFORE": "Its parent {item} was asked not to start before {date}.",
+            "FINISH_BY": "Its parent {item} was asked to be done by {date}."
+          },
+          "after": "It waits for {item}, so it cannot start earlier.",
+          "for": {
+            "FIXED": "Earlier, so that {item} can keep its dates.",
+            "FINISH_BY": "Earlier, so that {item} can be done by {date}."
+          },
+          "unseen": "Because of what was asked of a work item you cannot see."
+        },
+        "stays": {
+          "heading": "Stays as it is",
+          "about": "The change reaches these work items and does not move them. Look at them yourself.",
+          "STARTED": "It has started.",
+          "OTHER_PROJECT": "It belongs to another project.",
+          "UNSEEN_BLOCKER": "It waits for a work item that whoever proposed this cannot see.",
+          "UNSEEN_BY_READER": "It waits for a work item you cannot see.",
+          "NO_DATES": "It has no dates, so it counts as taking no time.",
+          "HIDDEN_DATES": "Its type does not show a date it has.",
+          "REVERSED": "Its start date is after its due date.",
+          "PARENT": "Its sub-items now run outside its own dates."
+        },
+        "ends": {
+          "heading": "Milestones and the project",
+          "project": "The project",
+          "moves": "Ends on {before} now, and on {after} with the change.",
+          "same": "Ends on {day}, as it does now.",
+          "undated": "an unknown day",
+          "due": "Due {date}.",
+          "late": "Will be late",
+          "stillLate": "Still late",
+          "inTime": "In time again"
+        },
+        "approving": "Approving changes all of these dates at once, in your name, and reassigns nobody. To change anything, reject this and ask for another."
       },
       "checklists": {
         "title": "Checklists",
@@ -43098,7 +43250,8 @@
           "topLevel": "Top level",
           "submit": "Move page",
           "moved": "Moved {title}",
-          "failed": "That did not work. Try again."
+          "failed": "That did not work. Try again.",
+          "submitAnyway": "Move anyway"
         },
         "deleted": {
           "heading": "Deleted pages",
@@ -43423,6 +43576,95 @@
           "empty": "This page is empty"
         }
       },
+      "publicLinks": {
+        "closed": {
+          "title": "This link does not open anything",
+          "body": "It may have ended, or a part of the address is missing. Ask the person who gave it to you."
+        },
+        "view": {
+          "planned": "Planned from {from} to {to}",
+          "notPlanned": "No planned dates yet",
+          "due": "Due {date}",
+          "milestones": "Milestones",
+          "noneYet": "There are no milestones yet.",
+          "undated": "No date",
+          "state": {
+            "planned": "Planned",
+            "started": "Started",
+            "done": "Done"
+          },
+          "emptyPage": "There is nothing on this page yet.",
+          "reference": {
+            "person": "a person",
+            "workItem": "a work item",
+            "page": "another page",
+            "address": "an internal address"
+          },
+          "toggle": "More",
+          "contents": "On this page",
+          "picture": "Picture",
+          "missingPicture": "A picture that cannot be shown here",
+          "table": "Table"
+        },
+        "share": {
+          "open": "Share with a link",
+          "openUntil": "Public until {date}",
+          "manage": "Public link",
+          "title": "Public link: {name}",
+          "shows": {
+            "roadmap": "Anyone who has the address sees the project's name, its planned dates, its due date and its milestones, as they are when the link is opened. Work items, people and comments stay here.",
+            "page": "Anyone who has the address reads this page's title, text and pictures, as they are when the link is opened. People, work items and other pages in the text are not named. Subpages, attached files and comments stay here."
+          },
+          "standing": "Anyone who has the link can see this until {date}",
+          "madeBy": "Made by {name} on {date}.",
+          "made": "Made on {date}.",
+          "lastOpened": "Last opened on {date}.",
+          "neverOpened": "Nobody has opened it yet.",
+          "replaceHint": "The address was shown once, when the link was made. If it is lost, or the wrong people have it, make a new link: the old address stops working.",
+          "lastDay": "Last day it opens",
+          "lastDayHint": "At most a year from today. After that day the address opens nothing.",
+          "lastDayRequired": "Choose the last day it opens.",
+          "make": "Make the link",
+          "replace": "Make a new link",
+          "end": "Revoke the link",
+          "endTitle": "Revoke this link?",
+          "endBody": "The address stops working at once, for everybody who has it. It cannot be brought back, but you can make a new link.",
+          "ended": "The link was revoked.",
+          "madeTitle": "The link to {name}",
+          "addressOnce": "Copy the address now. It is shown only this once.",
+          "copy": "Copy the address",
+          "copied": "Address copied",
+          "openAddress": "Open it as they will see it",
+          "finished": "Done",
+          "whoMayEnd": "An Owner or Admin of the module can revoke it.",
+          "close": "Close",
+          "failed": "That did not work. Try again."
+        },
+        "settings": {
+          "title": "Public links",
+          "description": "A project's roadmap or a page, shown to anyone who has its address, until a day you choose.",
+          "closed": "Public links are not switched on for this deployment, so there is nothing to set yet.",
+          "loadFailed": "The public links could not be loaded.",
+          "switchHeading": "In this workspace",
+          "linksOn": "Allow public links",
+          "linksOnHint": "Owners and Admins of the module can then make a link to a project's roadmap or to a page. A private project never has one. Turning this off revokes every link.",
+          "ownersOnly": "Only an Owner of the module can change this.",
+          "turnedOn": "Public links are on.",
+          "turnedOff": "Public links are off. None opens any more.",
+          "failed": "That did not work. Try again.",
+          "listHeading": "Public now",
+          "empty": "Nothing is public.",
+          "roadmap": "Roadmap",
+          "page": "Page",
+          "until": "Until {date}",
+          "madeBy": "Made by {name}",
+          "lastOpened": "Last opened {date}",
+          "neverOpened": "Not opened yet",
+          "offTitle": "Turn off public links?",
+          "offBody": "{count, plural, one {# link stops} other {# links stop}} working at once. Turning public links on again does not bring them back.",
+          "turnOff": "Revoke all and turn off"
+        }
+      },
       "intake": {
         "form": {
           "aria": "Request form",
@@ -43464,6 +43706,8 @@
         },
         "description": "Requests waiting to become work: accept, decline, merge or snooze each one.",
         "projectTitle": "Intake: {project}",
+        "open": "Intake",
+        "newCount": "{count, plural, one {# new request} other {# new requests}}",
         "formsLink": "Forms",
         "loadFailed": "The requests could not be loaded.",
         "loadingAria": "Loading the requests",
@@ -43582,7 +43826,8 @@
           "description": "\"{title}\" moves to another project that takes requests.",
           "submit": "Move",
           "failed": "The request could not be moved.",
-          "project": "Project"
+          "project": "Project",
+          "submitAnyway": "Move anyway"
         },
         "detail": {
           "label": "Selected request",
@@ -45218,7 +45463,8 @@
           "attemptsEmpty": "Not sent yet",
           "attempt": "Attempt {n}, {when}",
           "answered": "{answer}, {ms} ms",
-          "payload": "Payload"
+          "payload": "Payload",
+          "unseen": "This delivery was about a project you do not see, so what it carried is not shown."
         }
       },
       "automations": {
@@ -46120,6 +46366,7 @@
           "itemsHeading": "Items filling this week",
           "empty": "No counted work in this week",
           "moreItems": "{count, plural, one {# more item} other {# more items}} not listed.",
+          "otherProjects": "Other projects: {hours}",
           "itemsHidden": "You cannot see work items, so the items are not listed.",
           "loading": "Loading the week…",
           "loadFailed": "The week could not be loaded.",
@@ -47143,6 +47390,7 @@
             "heading": "Pack as a PDF",
             "hint": "Made from the saved drawing, in the workspace's language, and kept with this canvas.",
             "absent": "There is no PDF yet.",
+            "withheld": "The last PDF is not shown: it may name work items that not everybody who reads this canvas can see now. A new one leaves them out.",
             "make": "Make PDF",
             "makeAgain": "Make the PDF again",
             "preparing": "The PDF is being prepared.",
@@ -47158,7 +47406,7 @@
         "description": "Bring work items in from a CSV file, a Jira Cloud project or a Linear team. Nothing is written until you start the import, and an import can be undone for 30 days.",
         "readOnly": "Running an import, and seeing the ones run, is for the people who manage these settings.",
         "closed": "Imports are not switched on for this deployment.",
-        "fileHint": "A CSV file of at most 10 MB in UTF-8, UTF-16 or Windows-1251, with a header row. Jira's and Linear's CSV exports are recognised.",
+        "fileHint": "A CSV file of at most 10 MB in UTF-8, UTF-16 or Windows-1251, with a header row. Jira's, Linear's and Asana's CSV exports are recognised.",
         "csvImport": "CSV import",
         "uploadFailed": "The file could not be sent.",
         "loadFailed": "The imports could not be read.",
@@ -47222,6 +47470,7 @@
           "startDate": "Start date",
           "dueDate": "Due date",
           "estimate": "Estimate",
+          "estimateSeconds": "Estimate in seconds (Jira)",
           "createdAt": "Created",
           "completedAt": "Completed",
           "comment": "Comment"
@@ -47289,14 +47538,37 @@
         "completedAt": "Completed {at}",
         "didDo": "What the import did, by kind and outcome",
         "refused": "Rows refused",
-        "peopleGone": "{count, plural, one {# person had left and was written as nobody} other {# people had left and were written as nobody}}.",
+        "peopleGone": "{count, plural, one {# person had left or cannot see the project, and was written as nobody} other {# people had left or cannot see the project, and were written as nobody}}.",
         "downloadRefused": "Download refused rows",
         "importAgain": "Import again",
         "undo": "Undo import",
         "undoUntil": "Undo is offered until {on}.",
-        "undoBody": "Every item this import created that nobody has changed since is deleted, and can be restored for 30 days. Items changed since are kept. Type {prefix} to undo.",
+        "undoBody": "Every item this import created that nobody has worked on since is deleted, and so is the project it made, if nothing is left in it. Items somebody changed, commented on, linked or recorded time on are kept. A new import makes the deleted ones again, as its own mapping says. Type {prefix} to undo.",
         "undoField": "Type {prefix}",
-        "undone": "{deleted, plural, one {# item} other {# items}} deleted by the undo, {kept, plural, one {# item} other {# items}} kept because somebody changed them",
+        "undone": "{deleted, plural, one {# item} other {# items}} deleted by the undo, {kept, plural, one {# item} other {# items}} kept because somebody worked on them",
+        "left": {
+          "heading": "What it will not import",
+          "worklogs": "{count, plural, one {# worklog} other {# worklogs}}",
+          "votes": "{count, plural, one {# vote} other {# votes}}",
+          "initiatives": "{count, plural, one {# initiative} other {# initiatives}}",
+          "trashed": "{count, plural, one {# issue in the trash} other {# issues in the trash}}",
+          "reactions": "{count, plural, one {# reaction} other {# reactions}}",
+          "external": "{count, plural, one {# link to other services} other {# links to other services}}",
+          "comments": "{count, plural, one {# comment} other {# comments}} past the first 1,000 on an issue",
+          "links": "{count, plural, one {# link of a type that is not imported} other {# links of types that are not imported}}",
+          "reporters": "The reporter of {count, plural, one {# issue} other {# issues}}",
+          "watchers": "{count, plural, one {# watcher} other {# watchers}}, counted on each issue",
+          "affectedVersions": "The affected versions of {count, plural, one {# issue} other {# issues}}",
+          "environments": "The environment of {count, plural, one {# issue} other {# issues}}",
+          "estimates": "The estimate of {count, plural, one {# item} other {# items}}, in a unit their team does not estimate in",
+          "hidden": "{count, plural, one {# value} other {# values}} of fields that the item's type does not show",
+          "customUnread": "The custom fields of {count, plural, one {# issue} other {# issues}}: too many to count them all",
+          "customField": "Custom field {name}, filled in on {count, plural, one {# issue} other {# issues}}",
+          "column": "Column {column}, filled in on {count, plural, one {# row} other {# rows}}",
+          "more": "And {count} more",
+          "unreadJira": "Never read, so not counted: boards and the order of the backlog, sprints and versions that no issue names, web links, branches and pull requests, resolutions, remaining estimates, security levels, filters, dashboards, workflows, automation rules and permissions.",
+          "unreadLinear": "Never read, so not counted: who created an issue and who subscribes to it, its SLA and its customer requests, the descriptions, updates and documents of projects, cycles and projects that no issue is in, saved views, templates and automations."
+        },
         "kindColumn": "Kind",
         "nothingCounted": "Nothing to count.",
         "kind": {
@@ -47373,7 +47645,6 @@
           "readAgain": "Read Jira again",
           "changesLine": "{count, plural, one {# change} other {# changes}} from the issues' history kept as imported changes",
           "attachmentBytes": "{size} of attachments to fetch",
-          "notImported": "Not imported: {worklogs, plural, one {# worklog} other {# worklogs}}, {votes, plural, one {# vote} other {# votes}}, {comments, plural, one {# comment} other {# comments}} past 1,000 an issue, {links, plural, one {# link} other {# links}} of types not imported",
           "suggest": "Fill in suggestions",
           "statuses": "Jira statuses",
           "statusLabel": "{name} ({category})",
@@ -47420,7 +47691,6 @@
           "sourceRemoved": "The workspace was removed: this import can no longer read it.",
           "staging": "Reading Linear: {count, plural, one {# issue} other {# issues}} so far…",
           "readAgain": "Read Linear again",
-          "notImported": "Not imported: {initiatives, plural, one {# initiative} other {# initiatives}}, {trashed, plural, one {# issue in the trash} other {# issues in the trash}}, {reactions, plural, one {# reaction} other {# reactions}}, {external, plural, one {# link} other {# links}} to other services, {comments, plural, one {# comment} other {# comments}} past 1,000 an issue, {links, plural, one {# relation} other {# relations}} of types not imported",
           "statuses": "Linear statuses",
           "stateType": {
             "triage": "Triage",
@@ -47492,15 +47762,19 @@
           "IMPORT_CSV_ROW_TOO_WIDE": "More cells than the header",
           "IMPORT_CSV_CELL_TOO_LONG": "A cell too long",
           "PARENT_NOT_FOUND": "Parent not in the file: imported without a parent",
+          "PARENT_NOT_UNIQUE": "Several rows have the parent's name: imported without a parent",
           "PARENT_TOO_DEEP": "Nested more than five levels: imported without a parent",
           "PARENT_CYCLE": "Parents in a loop: imported without a parent",
           "PARENT_REFUSED": "Parent refused: imported without a parent",
+          "PARENT_ELSEWHERE": "Parent is here in another project: imported without a parent",
           "IMPORTER_GONE": "The person running the import is no longer a member",
           "IMPORTER_REFUSED": "The person running the import may no longer make these changes",
           "FILE_GONE": "The file was removed before it was checked",
           "MAPPING_MISSING": "The import has no mapping",
           "IMPORT_SCOPE_TOO_LARGE": "More than an import reads",
           "WRITE_REFUSED": "A write the check did not foresee was refused",
+          "KEY_PREFIX_TAKEN": "The key prefix was taken here since the mapping was saved",
+          "IMPORT_PROJECT_STILL_HERE": "An earlier import's project is here with another team or key prefix. Choose its own, or undo that import first",
           "PROJECT_NOT_FOUND": "The target project no longer exists",
           "PROJECT_ARCHIVED": "The target project is archived",
           "OUTSIDE_PROJECT": "An issue of another project",
@@ -47529,7 +47803,130 @@
           "CYCLE_MISSING": "A cycle the import made is gone",
           "CYCLE_ENDED": "A sprint to be imported as a cycle has ended since the check",
           "CYCLE_OVERLAP": "A cycle made here since the check overlaps a sprint",
-          "MILESTONE_MISSING": "A milestone the import made is gone"
+          "MILESTONE_MISSING": "A milestone the import made is gone",
+          "PRIVATE_PROJECTS_LIMIT": "The project this would make is private, and the workspace has as many private projects as one may hold"
+        },
+        "privateAgain": "The project this makes is private, as the earlier one was. In it: {count, plural, one {# person} other {# people}}."
+      },
+      "projectAccess": {
+        "private": "Private",
+        "labelPrivate": "{name} ({key}, private)",
+        "labelOpen": "{name} ({key})",
+        "whoCanSee": "Who can see this",
+        "whoCanSeeNamed": "Who can see this: {name}",
+        "title": "Who can see this project",
+        "listLabel": "People who can see this project",
+        "you": "(you)",
+        "owner": "Owner",
+        "away": "Deactivated",
+        "someone": "A person without a name",
+        "seesAsOwner": "Not in the project. Sees it because an Owner sees every private project.",
+        "awayHint": "Will see the project again once reactivated.",
+        "says": {
+          "open": "Everybody with a role in Islestone can see this project, except guests.",
+          "private": "Only the people below can see this project. Owners see every private project, so that somebody can help when its people leave.",
+          "whoMakes": "An Owner or an Admin of Islestone can make it private.",
+          "whoChanges": "An Owner of Islestone, or an Admin who is in the project, can change who sees it. So can the member who made it private, while they are in it."
+        },
+        "choosePeople": "Choose people",
+        "searchPeople": "Search people",
+        "reading": "Reading what this ends",
+        "previewFailed": "What this ends could not be read. Close this and try again.",
+        "failed": "Nothing was changed. Try again.",
+        "make": {
+          "action": "Make private",
+          "title": "Make {project} private",
+          "description": "Only the people you choose here will see the project, its work items and its pages. Nothing changes until you confirm on the next step.",
+          "people": "People who will see it",
+          "peopleHint": "You are put in it yourself. You can add people later.",
+          "peopleHintOwner": "You see it as an Owner, whether you are in it or not. You can add people later.",
+          "next": "See what this ends",
+          "confirmTitle": "Make {project} private?",
+          "submit": "Make private",
+          "done": "{project} is private now."
+        },
+        "openIt": {
+          "action": "Open to everybody",
+          "title": "Open {project} to everybody?",
+          "description": "Everybody with a role in Islestone will see it, with everything written in it so far. Its list of people is cleared: made private again later, it starts with a new list.",
+          "submit": "Open to everybody",
+          "done": "Everybody can see {project} now."
+        },
+        "add": {
+          "action": "Add people",
+          "title": "Add people to {project}",
+          "description": "They will see the project with everything written in it so far.",
+          "people": "People",
+          "submit": "Add people",
+          "done": "{count, plural, one {# person added.} other {# people added.}}"
+        },
+        "takeOut": {
+          "action": "Take out",
+          "named": "Take out {name}",
+          "title": "Take {name} out of {project}?",
+          "ownerStays": "An Owner sees the project all the same.",
+          "submit": "Take out",
+          "done": "{name} is no longer in {project}."
+        },
+        "leave": {
+          "action": "Leave the project",
+          "title": "Leave {project}?",
+          "submit": "Leave the project",
+          "done": "You left {project}."
+        },
+        "held": {
+          "ASSIGNEE": "Open work items assigned to them: {count}",
+          "WAITING_ON": "Work items that wait on them: {count}",
+          "PERSON_FIELD": "Open work items that name them in a field: {count}",
+          "REVIEWER": "Work items whose review waits for them: {count}",
+          "WATCHER": "Work items they watch: {count}",
+          "DELEGATE": "Agents' work they answer for: {count}",
+          "PAGE_WATCHER": "Pages they watch: {count}",
+          "SIGNER": "Checklist sections they were to sign: {count}",
+          "REPORT_WRITER": "Status reports they write: {count}",
+          "TEMPLATE": "Item templates that assign to them: {count}",
+          "INTAKE": "Told of new requests: {count}",
+          "REPEAT": "Their repeating work items go on hold: {count}",
+          "REPORT_READER": "Status reports no longer sent to them: {count}",
+          "CALENDAR": "Calendars that lose the dates of this project: {count}"
+        },
+        "ends": {
+          "losing": "{count, plural, one {# person will no longer see the project} other {# people will no longer see the project}}",
+          "losingNobody": "Nobody stops seeing the project",
+          "gaining": "{count, plural, one {# more person will see the project.} other {# more people will see the project.}}",
+          "namesAndMore": "{names} and {more} more",
+          "withNames": "{line} ({names})",
+          "takenOff": "Taken off them",
+          "takenOffHow": "This begins once you confirm and can take a few minutes. Closed work items keep the names of who did them. A review that loses its last person stays open and says so.",
+          "byPerson": "Person by person",
+          "byPersonMost": "The {count} who hold the most, person by person",
+          "stops": "Stays, and has no effect for them",
+          "workspaceLoses": "No longer reaches the project",
+          "workspaceGains": "Reaches the project from now on",
+          "goesOn": "Goes on",
+          "rulesStop": "Rules of the whole workspace: {count}",
+          "webhooksStop": "Webhooks of the whole workspace: {count}",
+          "apiKeysLose": "API keys that name no project: {count}",
+          "viewsName": "Shared views that name it, where others read that it is a private project: {count}",
+          "dashboardsName": "Shared dashboards that name it, where others read that it is a private project: {count}",
+          "publicLinksEnd": "Public links to its roadmap or its pages, which end for good: {count}",
+          "olderProposals": "Agents' proposals made before private projects existed, which now wait for the Owners alone, for 14 days at most: {count}",
+          "rulesHear": "Rules of the whole workspace: {count}",
+          "webhooksHear": "Webhooks of the whole workspace: {count}",
+          "apiKeysGain": "API keys that name no project: {count}",
+          "ownRules": "The project's own rules: {count}",
+          "ownWebhooks": "The project's own webhooks: {count}",
+          "ownChannels": "Slack channels its own rules post to, whoever reads them: {count}",
+          "makingItems": "Rules of the workspace that make work items in it: {count}",
+          "deliveries": "Webhook deliveries queued while it was open, which still go out: {count}",
+          "auditStays": "Entries the audit log already holds keep the names they were written with. From now on, new entries about this project name only keys and ids.",
+          "answersStay": "What the assistant or an agent answered while the project was open stays with whoever asked."
+        },
+        "move": {
+          "heading": "This move changes who can see it.",
+          "gaining": "{count, plural, one {# more person will see it.} other {# more people will see it.}}",
+          "losing": "{count, plural, one {# person will no longer see it} other {# people will no longer see it}}",
+          "takenOff": "Taken off them:"
         }
       }
     }
