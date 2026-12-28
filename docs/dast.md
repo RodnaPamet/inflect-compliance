@@ -141,6 +141,15 @@ the report's `ignoredAlerts` as well as its live `alerts`: a High or
 Critical fails the job whether or not a rules.tsv line covers it. A HIGH
 is fixed, not allowlisted.
 
+For each High the job's log names the address, the parameter, what was
+sent and the scanner's own reason, because one scan can find what the next
+does not. Rule 43 (*Source Code Disclosure - File Inclusion*) is an example:
+it asks for a made-up name and for the name of the page, and takes two
+answers that are under three quarters alike for a file of the server's. A
+refusal therefore never repeats what was asked for, and is a full sentence:
+beside the request number, 36 characters that differ in each answer, three
+words are not alike enough.
+
 **One id, several alerts.** A pluginId matches every alert the rule
 emits, including differently-named sub-alerts — `10055` alone covers
 "CSP: Wildcard Directive", "CSP: style-src unsafe-inline" and "CSP:
