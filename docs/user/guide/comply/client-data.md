@@ -32,7 +32,7 @@ The page exists only in an audit firm's client workspaces. The client's own peop
 | {{ui:auditDatasets.list.name}} | The name it was given |
 | {{ui:auditDatasets.list.kind}} | {{ui:auditDatasets.kind.STOCK_LIST}}, {{ui:auditDatasets.kind.STOCK_MOVEMENTS}}, {{ui:auditDatasets.kind.SALES_LINES}}, {{ui:auditDatasets.kind.PURCHASE_COSTS}} or {{ui:auditDatasets.kind.PRICE_LIST}} |
 | {{ui:auditDatasets.list.period}} | The days it covers, or the one day it is as at |
-| {{ui:auditDatasets.list.rows}} | How many rows were imported. A dash means none were |
+| {{ui:auditDatasets.list.rows}} | How many rows were imported. A dash means none were; **{{ui:auditDatasets.list.rowsRemoved}}** under it means they were removed later |
 | {{ui:auditDatasets.list.status}} | How far it is, or how it ended |
 | {{ui:auditDatasets.detail.started}} | Who imported it |
 | {{ui:auditDatasets.list.at}} | When it was started |

@@ -20,6 +20,7 @@ import { useDatasetCell } from '../_components/dataset-cell';
 import { datasetPath, useDatasetWords, type DatasetWords } from '../_components/dataset-ui';
 import { usePages } from '../_components/use-pages';
 import { DatasetFacts } from './DatasetFacts';
+import { RowsRemoved, SummaryState } from './SummaryState';
 
 type Line = DatasetLinesView['lines'][number];
 
@@ -36,12 +37,12 @@ function warningText({ t, field }: DatasetWords, warning: string, dataset: Datas
 /** Said in figures beside the totals already. */
 const SAID_ELSEWHERE = ['AMOUNTS_WORKED_OUT', 'VALUES_MISSING', 'ROWS_LEFT_OUT'];
 
-export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; dataset: DatasetDetailView }) {
+export function CompletePanel({ tenantSlug, dataset: d, onChanged }: { tenantSlug: string; dataset: DatasetDetailView; onChanged: () => Promise<unknown> }) {
     const words = useDatasetWords();
     const { t, number, decimal, money, field } = words;
     const cellText = useDatasetCell();
     const spec = isDatasetKind(d.datasetKind) ? DATASET_KIND_SPECS[d.datasetKind] : null;
-    const { pages, error, loading, hasMore, more, loadingMore, moreFailed } = usePages<DatasetLinesView>(`${datasetPath(d.id)}/rows`);
+    const { pages, error, loading, hasMore, more, loadingMore, moreFailed } = usePages<DatasetLinesView>(d.linesRemovedAt ? null : `${datasetPath(d.id)}/rows`);
     const lines = useMemo(() => pages.flatMap((page) => page.lines), [pages]);
     const shown = pages[0]?.columns;
 
@@ -84,6 +85,7 @@ export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; 
 
     return (
         <>
+            {d.linesRemovedAt && <RowsRemoved dataset={d} />}
             {warnings.length > 0 && (
                 <InlineNotice variant="warning" title={t('detail.warnings')} id="client-data-warnings">
                     <ul className="list-disc space-y-tight pl-5">
@@ -121,6 +123,7 @@ export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; 
                         </ul>
                     </div>
                 )}
+                <SummaryState dataset={d} onAsked={onChanged} />
             </section>
             <section className="space-y-default" aria-labelledby="client-data-columns-heading">
                 <Heading level={3} as="h2" id="client-data-columns-heading">
@@ -143,7 +146,7 @@ export function CompletePanel({ tenantSlug, dataset: d }: { tenantSlug: string; 
             </section>
             <DatasetFacts tenantSlug={tenantSlug} dataset={d} />
             {/* Last: on a phone each row is a card, and there are many. */}
-            <section className="space-y-default" aria-labelledby="client-data-rows-heading">
+            <section className="space-y-default" aria-labelledby="client-data-rows-heading" hidden={Boolean(d.linesRemovedAt)}>
                 <div>
                     <Heading level={3} as="h2" id="client-data-rows-heading">
                         {t('detail.firstRows')}
