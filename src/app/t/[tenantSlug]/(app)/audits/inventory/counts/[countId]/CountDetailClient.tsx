@@ -22,7 +22,7 @@ import { extractMutationError } from '@/lib/mutations';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
 import { keepInAddress } from '../../_components/inventory-ui';
-import { countPath, enterHref, standingOfCount, useCountCrumbs, useCountWords } from '../_components/count-ui';
+import { countPath, enterHref, saidByDraw, standingOfCount, useCountCrumbs, useCountWords } from '../_components/count-ui';
 import { PrintSheet } from '../_components/PrintSheet';
 import { useWaiting } from '../_components/use-waiting';
 import { WaitingNotice } from '../_components/WaitingNotice';
@@ -48,6 +48,7 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
     };
     const standing = count && standingOfCount(count);
     const aside = count?.setAside;
+    const says = count ? saidByDraw(count, words) : null;
 
     return (
         <EntityDetailLayout<Tab>
@@ -123,6 +124,11 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                     {count.newerList && (
                         <InlineNotice variant="warning" id="count-newer-list">
                             {t('newerList', { date: moment(count.newerList.importedAt) })} <TextLink href={datasetHref(tenantSlug, count.newerList.datasetId)}>{count.newerList.label}</TextLink>
+                        </InlineNotice>
+                    )}
+                    {says?.tooLittle && (
+                        <InlineNotice variant="warning" id="count-limit-above">
+                            {says.text} {says.tooLittle}
                         </InlineNotice>
                     )}
                     {count.drawsFromList > 1 && (

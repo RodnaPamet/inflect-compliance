@@ -20,6 +20,7 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { DATASET_KIND_SPECS, type DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { inventoryReadiness, whyNoItems, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
+import { fileKeyOf } from '@/lib/audit-inventory/draw';
 import {
     REGISTER_BY_VALUE_MAX,
     REGISTER_GROUPS_SHOWN,
@@ -70,6 +71,8 @@ export interface StockListView {
     why: NotEnough | null;
     /** The same data imported again has the same one. */
     contentHash: string | null;
+    /** The client's file and the sheet of it, as `ofOneList` compares them. */
+    fileKey: string;
     importedAt: string;
     /** Its rows were removed after the audit was completed. */
     rowsRemoved: null | {
@@ -126,6 +129,7 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
                     linesWithoutValue: list.valueMissingRows,
                     why: whyNoItems(its),
                     contentHash: list.contentHash,
+                    fileKey: fileKeyOf(list),
                     importedAt: list.createdAt.toISOString(),
                     rowsRemoved: list.linesRemovedAt && {
                         at: list.linesRemovedAt.toISOString(),

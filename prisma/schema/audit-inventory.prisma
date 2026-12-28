@@ -64,9 +64,10 @@ model AuditInventoryLedgerBalanceList {
 }
 
 // The auditor's test count (7b-1), never the client's own count of its stock.
-// A count is updated once in its life, when it is set aside, and a trigger holds
-// that; its places, lines and entries are only added to. Nothing here is ever
-// written into the client's data.
+// A count is updated once in its life, when it is set aside, and its places, lines
+// and entries never; triggers hold that for every role. The app's own role cannot
+// delete them either. Only the owning role can, which removes them with their audit
+// or their workspace. Nothing here is ever written into the client's data.
 
 /// One test count: a sample drawn from a stock list, or a count without a list.
 model AuditInventoryCount {

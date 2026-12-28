@@ -92,11 +92,56 @@ export function aboutHowMany(total: string, interval: string): number {
 }
 
 /**
- * Whether so few lines are asked for that, with no error found in any, the books
- * could still be wrong by more than the misstatement. Null: there is nothing to ask of.
+ * How much the books can still be too high by when no error is found in any line of
+ * a draw with this interval: the interval times the factor. Of what was drawn from.
  */
-export function isTooFewFor(total: string, asked: number, tolerable: string, certainty: Certainty): boolean | null {
+export function limitWithNoErrors(interval: string, certainty: Certainty): string {
+    return fromMillionths((toMillionths(interval) * hundredths(FACTOR_FOR_NO_ERRORS[certainty])) / BigInt(100));
+}
+
+/**
+ * Whether so few lines are asked for that they may not be enough for the misstatement
+ * when no error is found. False is sure: each later round makes the interval smaller,
+ * never larger. True is not, for the same reason; only the draw says. Null: there is
+ * nothing to ask of.
+ */
+export function mayBeTooFewFor(total: string, asked: number, tolerable: string, certainty: Certainty): boolean | null {
     if (toMillionths(total) <= ZERO || asked < 1) return null;
-    const [interval, amount] = [toMillionths(intervalFromNumber(total, asked)), toMillionths(tolerable)];
-    return interval * hundredths(FACTOR_FOR_NO_ERRORS[certainty]) > amount * BigInt(100);
+    return toMillionths(limitWithNoErrors(intervalFromNumber(total, asked), certainty)) > toMillionths(tolerable);
+}
+
+/** What was neither taken nor drawn from: the largest items used up the lines asked for. Null: nothing. */
+export function restNotDrawnFrom(draw: { populationUnits: number; startAt: string | null; rounds: readonly DrawRound[] }): { units: number; value: string } | null {
+    const last = draw.rounds.at(-1);
+    const units = draw.populationUnits - draw.rounds.reduce((sum, { taken }) => sum + taken, 0);
+    if (draw.startAt !== null || last === undefined || units <= 0) return null;
+    return { units, value: fromMillionths(toMillionths(last.total) - toMillionths(last.takenValue)) };
+}
+
+// ─── Draws of one list ───
+
+/** By what two imports are one list: their rows, or the client's file they came from. */
+export interface ListMark {
+    contentHash: string;
+    /** The file, and the sheet of it. The same file read as another day, or without a column, has other contents. */
+    fileKey: string;
+}
+
+export const fileKeyOf = (file: { sourceFileSha256: string; sheetName: string | null }) => JSON.stringify([file.sourceFileSha256, file.sheetName]);
+
+/** Every one of these that comes from the same list, also by way of another that has the rows of one and the file of the other. */
+export function ofOneList<T>(mark: ListMark, all: readonly T[], markOf: (one: T) => ListMark | null): T[] {
+    const [contents, files] = [new Set([mark.contentHash]), new Set([mark.fileKey])];
+    const found = new Set<T>();
+    for (let before = -1; before < found.size; ) {
+        before = found.size;
+        for (const one of all) {
+            const its = markOf(one);
+            if (!its || found.has(one) || !(contents.has(its.contentHash) || files.has(its.fileKey))) continue;
+            found.add(one);
+            contents.add(its.contentHash);
+            files.add(its.fileKey);
+        }
+    }
+    return all.filter((one) => found.has(one));
 }

@@ -16,6 +16,9 @@ type Ctx = Pick<RequestContext, 'tenantId'>;
 type Actor = Pick<RequestContext, 'tenantId' | 'userId'>;
 
 export type StoredCount = Prisma.AuditInventoryCountGetPayload<object>;
+/** The file of its list. The list's own row stays when its rows are deleted. */
+const DRAWN_FROM = { dataset: { select: { sourceFileSha256: true, sheetName: true } } } as const satisfies Prisma.AuditInventoryCountInclude;
+export type StoredDraw = Prisma.AuditInventoryCountGetPayload<{ include: typeof DRAWN_FROM }>;
 export type StoredLine = Prisma.AuditInventoryCountLineGetPayload<object>;
 export type StoredEntry = Prisma.AuditInventoryCountEntryGetPayload<object>;
 export type StoredPlace = Prisma.AuditInventoryCountPlaceGetPayload<object>;
@@ -48,9 +51,9 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCount.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } } });
     }
 
-    /** Every draw of an audit from a list with this content, the first one first, whatever became of it. */
-    static async drawsOf(db: PrismaTx, ctx: Ctx, auditId: string, datasetHash: string): Promise<StoredCount[]> {
-        return db.auditInventoryCount.findMany({ where: { tenantId: ctx.tenantId, auditId, datasetHash }, orderBy: { number: 'asc' }, take: COUNTS_PER_AUDIT });
+    /** Every draw of an audit, the first one first, whatever became of it, with the client's file it came from. */
+    static async drawsOf(db: PrismaTx, ctx: Ctx, auditId: string): Promise<StoredDraw[]> {
+        return db.auditInventoryCount.findMany({ where: { tenantId: ctx.tenantId, auditId, datasetId: { not: null } }, orderBy: { number: 'asc' }, take: COUNTS_PER_AUDIT, include: DRAWN_FROM });
     }
 
     /** When the draws of the last hour were made, the first one first. */

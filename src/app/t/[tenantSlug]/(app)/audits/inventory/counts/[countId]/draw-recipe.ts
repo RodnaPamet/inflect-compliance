@@ -1,0 +1,62 @@
+/**
+ * The steps that draw the lines of a count again, from the client's file and what the
+ * count keeps (Infleqt Audit 7b), in the words and the number signs of whoever reads.
+ */
+import type { CountView } from '@/app-layer/usecases/audit-inventory-counts';
+import { toMillionths } from '@/lib/audit-datasets/kinds';
+
+import type { CountWords } from '../_components/count-ui';
+
+/**
+ * How many hits lie at or below a running total, less one, as a spreadsheet works it
+ * out. A spreadsheet holds amounts in twos, where 0.1 has no end, so both sides are
+ * whole millionths: it is right to the last one while the list is worth less than a billion.
+ */
+export function hitsFormula(cell: 'R' | 'P', start: string, interval: string, locale: string): string {
+    const [mark, separator] = locale === 'bg' ? [',', ';'] : ['.', ','];
+    return `INT(ROUND((${cell} - ${start.replace('.', mark)}) * 1000000${separator} 0) / ${toMillionths(interval)})`;
+}
+
+function fileSteps({ draw, list }: CountView, { t, field, number }: CountWords): string[] {
+    const open = t('recipe.open', { file: draw!.file?.name ?? list!.label });
+    const { reading } = draw!;
+    if (!reading) return [open];
+    const first = number(reading.firstLine ?? reading.headerLine + 1);
+    const outside = reading.leftOutAbove + reading.leftOutBelow;
+    const rows = [
+        ...(reading.sheet === null ? [] : [t('recipe.sheet', { sheet: reading.sheet })]),
+        t('recipe.headers', { row: number(reading.headerLine) }),
+        reading.lastLine === null ? t('recipe.rowsToEnd', { first }) : t('recipe.rowsTo', { first, last: number(reading.lastLine) }),
+        ...(outside > 0 ? [t('recipe.rowsLeftOut', { count: outside })] : []),
+    ];
+    const headerOf = new Map(reading.columns.map(({ field: name, header }) => [name, header]));
+    const [amount, quantity, unitCost] = [headerOf.get('amount'), headerOf.get('quantity') ?? '', headerOf.get('unitCost')];
+    return [
+        open,
+        rows.join(' '),
+        t('recipe.columns', { columns: reading.columns.map(({ field: name, column, header }) => t('recipe.column', { field: field(name), column: number(column), header })).join('; ') }),
+        t('recipe.tidy'),
+        ...(amount !== undefined && unitCost !== undefined ? [t('recipe.valueEither', { amount, quantity, unitCost })] : amount !== undefined ? [t('recipe.valueAmount', { amount })] : unitCost !== undefined ? [t('recipe.valuePrice', { quantity, unitCost })] : []),
+    ];
+}
+
+export function recipeOf(count: CountView, words: CountWords, locale: string): string[] {
+    const { t, number, decimal } = words;
+    const draw = count.draw!;
+    const units = { count: draw.populationUnits, units: number(draw.populationUnits) };
+    const certain = count.lines.filter(({ basis }) => basis === 'CERTAIN').length;
+    const [start, interval] = [draw.startAt, draw.interval ?? '0'];
+    return [
+        ...fileSteps(count, words),
+        t(draw.byPlace ? 'recipe.addUpPlace' : 'recipe.addUp'),
+        ...(count.places.length > 0 ? [t('recipe.places')] : []),
+        ...(count.method === 'VALUE'
+            ? [
+                  t('recipe.leaveOutValue', units),
+                  t(draw.asked === null ? 'recipe.certain' : 'recipe.certainRounds', { interval: decimal(interval, 2), count: certain, units: number(certain), asked: number(draw.asked ?? 0), rounds: draw.rounds.length }),
+                  // Without a start nothing was left to draw from by chance.
+                  ...(start === null ? [] : [t('recipe.running'), t('recipe.formula', { ofR: hitsFormula('R', start, interval, locale), ofP: hitsFormula('P', start, interval, locale), millions: String(toMillionths(interval)) })]),
+              ]
+            : [t('recipe.leaveOutRandom', units), t('recipe.hash', { seed: draw.seed ?? '' }), t('recipe.first', { count: draw.asked ?? 0, units: number(draw.asked ?? 0) })]),
+    ];
+}

@@ -291,6 +291,24 @@ describe('a draw that is recorded', () => {
         expect(await start({ datasetId: again, redrawReason: 'The audit was reopened' })).toMatchObject({ drawsFromList: 3 });
     });
 
+    it('the client’s file imported again as another day, or with a column left out, is the same list', async () => {
+        const file = { file: 'the client’s stock' };
+        const first = await start({ datasetId: await stockList(EXAMPLE, file) });
+        const anotherDay = await stockList(EXAMPLE, { ...file, day: '2025-12-30' });
+        const fewer = await stockList(EXAMPLE.map(({ unit: _, ...line }) => line), file);
+        const hashes = await prisma.auditDataset.findMany({ where: { tenantId: A }, select: { contentHash: true } });
+        expect(new Set(hashes.map(({ contentHash }) => contentHash)).size).toBe(3);
+        for (const datasetId of [anotherDay, fewer]) expect(await refusalDetails(start({ datasetId }))).toEqual({ reason: 'REDRAW_REASON_NEEDED', draws: 1 });
+        const second = await start({ datasetId: anotherDay, redrawReason: 'The day was wrong' });
+        expect(second).toMatchObject({ drawsFromList: 2, draws: [{ number: 1 }, { number: 2 }] });
+        expect((await listInventoryCounts(ctxOf(A), { auditId: at[A]!.audit })).counts.map(({ number, drawsFromList }) => [number, drawsFromList])).toEqual([[2, 2], [1, 2]]);
+        expect((await getInventoryCount(ctxOf(A), first.id)).draws).toHaveLength(2);
+        // Another sheet of one workbook is another list.
+        const book = { file: 'two shops' };
+        await start({ datasetId: await stockList(EXAMPLE.slice(0, 9), { ...book, sheet: 'North' }), tolerable: '20000' });
+        expect(await start({ datasetId: await stockList(EXAMPLE.slice(0, 8), { ...book, sheet: 'South' }), tolerable: '20000' })).toMatchObject({ drawsFromList: 1 });
+    });
+
     it('the same request sent again answers with the same count, and with anything else is refused', async () => {
         const list = await stockList(EXAMPLE);
         const once = asked({ datasetId: list });
@@ -300,9 +318,42 @@ describe('a draw that is recorded', () => {
             expect(await refusal(startInventoryCount(ctxOf(A), { ...once, ...other }))).toEqual([409, 'COMMAND_KEY_REUSED']);
         }
         expect(await refusal(startInventoryCount(ctxOf(A, Role.ADMIN, { userId: world.people.boris }), once))).toEqual([409, 'COMMAND_KEY_REUSED']);
+        const again = asked({ datasetId: list, redrawReason: 'The hall was closed' });
+        expect(await startInventoryCount(ctxOf(A), again)).toEqual(await startInventoryCount(ctxOf(A), again));
+        for (const redrawReason of ['Another reason', null]) expect(await refusal(startInventoryCount(ctxOf(A), { ...again, draw: { ...again.draw, redrawReason } as typeof again.draw }))).toEqual([409, 'COMMAND_KEY_REUSED']);
         const bare = asked({ method: 'NO_LIST' });
         expect(await startInventoryCount(ctxOf(A), bare)).toEqual(await startInventoryCount(ctxOf(A), bare));
-        expect(await prisma.auditInventoryCount.count({ where: { tenantId: A } })).toBe(2);
+        expect(await prisma.auditInventoryCount.count({ where: { tenantId: A } })).toBe(3);
+    });
+});
+
+describe('what the form of a draw is told', () => {
+    it('is what can really be drawn, in the whole list and in each place', async () => {
+        const lines: StockLine[] = [
+            { itemCode: 'A', quantity: '10', unitCost: '1000', unit: 'pcs', warehouse: 'Main' },
+            { itemCode: 'A', quantity: '5', unitCost: '1000', unit: 'pcs', warehouse: 'Shop' },
+            // Sold before it was booked in: it lowers the total, and nothing of it can be drawn.
+            { itemCode: 'B', quantity: '-8', unitCost: '1000', unit: 'pcs', warehouse: 'Main' },
+            { itemCode: 'C', quantity: '3', unitCost: '100', unit: 'pcs', warehouse: 'Main' },
+            { itemCode: 'C', quantity: '3', unitCost: '100', unit: 'box', warehouse: 'Main' },
+            { itemCode: 'D', quantity: '1', unitCost: null, unit: 'pcs', warehouse: null },
+        ];
+        const placed = await stockList(lines);
+        expect(await listInventoryPlaces(ctxOf(A), { datasetId: placed })).toEqual({
+            byPlace: true,
+            cut: false,
+            drawable: { units: 2, value: '15000' },
+            places: [
+                { place: '', lines: 1, value: null, linesWithoutValue: 1, drawable: { units: 0, value: '0' } },
+                { place: 'Main', lines: 4, value: '2600', linesWithoutValue: 0, drawable: { units: 1, value: '10000' } },
+                { place: 'Shop', lines: 1, value: '5000', linesWithoutValue: 0, drawable: { units: 1, value: '5000' } },
+            ],
+        });
+        for (const [places, value] of [[[], '15000'], [['Main'], '10000']] as const) {
+            expect((await start({ datasetId: placed, places, tolerable: '3000', redrawReason: 'x' })).draw).toMatchObject({ populationValue: value });
+        }
+        const bare = await stockList(lines.map(({ warehouse: _, ...line }) => line));
+        expect(await listInventoryPlaces(ctxOf(A), { datasetId: bare })).toEqual({ byPlace: false, places: [], cut: false, drawable: { units: 1, value: '15000' } });
     });
 });
 
@@ -327,8 +378,7 @@ describe('a draw is refused', () => {
         expect(await refusal(start({ datasetId: placed, places: ['Main', 'Shop'] }))).toEqual([400, 'PLACE_NOT_IN_LIST']);
         // What has no place is a place too.
         expect((await start({ datasetId: placed, places: [''], tolerable: '9000' })).lines.every(({ place, code }) => place === '' && code! <= 'A03')).toBe(true);
-        expect(await listInventoryPlaces(ctxOf(A), { datasetId: placed })).toEqual({ byPlace: true, cut: false, places: [{ place: '', lines: 3, value: '30650', linesWithoutValue: 0 }, { place: 'Main', lines: 10, value: '39000', linesWithoutValue: 1 }] });
-        expect(await listInventoryPlaces(ctxOf(A), { datasetId: list })).toEqual({ byPlace: false, places: [], cut: false });
+        expect((await listInventoryPlaces(ctxOf(A), { datasetId: placed })).places.map(({ place }) => place)).toEqual(['', 'Main']);
 
         const free = await stockList([{ itemCode: 'K', quantity: '1', unitCost: '0' }]);
         expect(await refusal(start({ datasetId: free }))).toEqual([409, 'STOCK_VALUE_MISSING']);
@@ -399,10 +449,18 @@ describe('while a draw works', () => {
         expect(await refusal(start({ datasetId: list, redrawReason: 'x' }))).toEqual([409, 'AUDIT_CLOSED']);
         await prisma.audit.update({ where: { id: at[A]!.audit }, data: { status: 'IN_PROGRESS' } });
 
+        // Drawn from by somebody else meanwhile, it needs a reason after all.
+        const twice = await stockList(EXAMPLE.slice(0, 9));
+        await during(async () => {
+            jest.spyOn(AuditInventoryReadRepository, 'takeDrawTurn').mockResolvedValue(true);
+            await start({ datasetId: twice, tolerable: '20000' });
+        });
+        expect(await refusalDetails(start({ datasetId: twice, tolerable: '20000' }))).toEqual({ reason: 'REDRAW_REASON_NEEDED', draws: 1 });
+
         const other = await stockList(EXAMPLE.slice(0, 10));
         await during(() => deleteAuditDataset(ctxOf(A), other));
         expect(await refusal(start({ datasetId: other }))).toEqual([404, null]);
-        expect(await prisma.auditInventoryCount.count({ where: { tenantId: A } })).toBe(2);
+        expect(await prisma.auditInventoryCount.count({ where: { tenantId: A } })).toBe(3);
     });
 });
 

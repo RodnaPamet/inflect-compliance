@@ -28,7 +28,7 @@ import { inventoryWorld, refusal, refusalDetails, type StockLine } from '../help
 import { reportWording } from '@/lib/pdf/wording';
 import { countSheetPages, renderCountSheets } from '@/lib/pdf/inventory-count-sheet';
 import { runInTenantContext } from '@/lib/db-context';
-import { MEMO_QUESTIONS } from '@/lib/audit-inventory/count';
+import { MEMO_QUESTIONS, standingOf, type EntryKind } from '@/lib/audit-inventory/count';
 import { AuditRepository } from '@/app-layer/repositories/AuditRepository';
 import { removeAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryCount, listInventoryCounts, listInventoryPlaces, setInventoryCountAside, startInventoryCount, type CountView } from '@/app-layer/usecases/audit-inventory-counts';
@@ -186,6 +186,13 @@ describe('a line', () => {
         expect((await getInventoryCount(ann(), view.id)).progress).toMatchObject({ notCounted: 1, toCount: 2 });
         expect(await refusal(count(ann(), view.id, line, '7', { kind: 'CHECKED_OTHERWISE', remarkCode: 'NO_ACCESS' }))).toEqual([400, 'REMARK_NEEDED']);
         expect((await count(ann(), view.id, line, '7', { kind: 'CHECKED_OTHERWISE', remarkCode: 'CONFIRMED_BY_HOLDER' })).line).toMatchObject({ state: 'COUNTED', parts: 1 });
+        // A number corrected to "could not be counted" counts no longer, in the figures as in the rule they follow.
+        const other = lineOf(view, 'K-3');
+        const first = await count(ann(), view.id, other, '5');
+        const corrected = await count(ann(), view.id, other, null, { kind: 'NOT_COUNTED', remarkCode: 'NO_ACCESS', replacesEntryId: first.entryId });
+        const entries = await prisma.auditInventoryCountEntry.findMany({ where: { lineId: other } });
+        expect([entries.length, corrected.line.state, standingOf(entries.map((entry) => ({ ...entry, kind: entry.kind as EntryKind }))).state]).toEqual([2, 'NOT_COUNTED', 'NOT_COUNTED']);
+        expect((await getInventoryCount(ann(), view.id)).progress).toEqual({ all: 3, toCount: 1, counted: 1, notCounted: 1, withdrawn: 0 });
         // A drawn line is never withdrawn.
         expect(await refusal(count(ann(), view.id, line, null, { kind: 'WITHDRAWN', knownParts: 1 }))).toEqual([400, 'COUNT_LINE_WAS_DRAWN']);
     });
@@ -346,6 +353,17 @@ describe('a line added by hand', () => {
         expect(shape(there.answer)).toEqual(shape(nothing.answer));
         expect(await refusal(add(ann(), view.id, { name: '  ' }))).toEqual([400, 'ITEM_NEEDED']);
         expect(await refusal(add(ann(), boxes.id, { code: 'Q', place: 'Yard' }))).toEqual([400, 'NO_PLACE_COLUMN']);
+    });
+
+    it('keeps the quantity of the book when the list says no unit for it, whatever unit is typed', async () => {
+        const nothing = { quantity: '0', unitCost: '1' };
+        const noColumn = await drawn([{ itemCode: 'M', quantity: '7', unitCost: '1' }, { itemCode: 'N', ...nothing }]);
+        const oneRow = await drawn([{ itemCode: 'M', quantity: '7', unitCost: '1', unit: 'pcs' }, { itemCode: 'N', ...nothing, unit: null }]);
+        for (const view of [noColumn, oneRow]) {
+            const { line } = await add(ann(), view.id, { code: 'N', unit: 'бр.' });
+            const { bookQuantity } = await prisma.auditInventoryCountLine.findUniqueOrThrow({ where: { id: line.id } });
+            expect(bookQuantity && Number(bookQuantity)).toBe(0);
+        }
     });
 
     it('with its number at once, sent again it is one line; there already, it is named', async () => {

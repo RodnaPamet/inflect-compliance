@@ -48,7 +48,7 @@ import { AuditInventoryCountRepository, type BlindLine, type StoredCount, type S
 import { AuditInventoryReadRepository } from '../repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
-import { cleanOrNull, cleanText, peopleNamed, type Person } from '../services/audit-inventory-records';
+import { cleanOrNull, cleanText, drawsLike, peopleNamed, type Person } from '../services/audit-inventory-records';
 import type { AddInventoryLineInput, RecordInventoryEntryInput, RecordInventoryPlaceInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
 
@@ -242,7 +242,7 @@ export async function getInventoryCountSheet(ctx: RequestContext, countId: strin
         const ofLine = Map.groupBy(entries, ({ lineId }) => lineId);
         const closed = isAuditReadOnly(audit!.status);
         const may = mayRecordInventory(ctx);
-        const draws = count.datasetHash === null ? [] : await AuditInventoryCountRepository.drawsOf(db, ctx, count.auditId, count.datasetHash);
+        const draws = count.datasetId === null ? [] : drawsLike(count.id, await AuditInventoryCountRepository.drawsOf(db, ctx, count.auditId));
         return {
             count: {
                 id: count.id,
@@ -485,8 +485,8 @@ async function lookUp(db: PrismaTx, ctx: RequestContext, count: StoredCount, lin
     const { unit } = found;
     const book = { inList: 'YES', productGroup: unit.group, bookValue: unit.value, listLineNo: unit.line };
     if (line.basis === 'PICKED') return { ...book, itemName: unit.name, unit: unit.unit, bookQuantity: unit.quantity };
-    // Counted in another unit, the two quantities say nothing of each other.
-    return { ...book, ...typed, bookQuantity: line.unit === null || isSameUnit(line.unit, unit.unit) ? unit.quantity : null };
+    // Counted in another unit, the two quantities say nothing of each other. Where either says none, nothing says they differ.
+    return { ...book, ...typed, bookQuantity: line.unit === null || unit.unit === null || isSameUnit(line.unit, unit.unit) ? unit.quantity : null };
 }
 
 /** Add a line: one picked from the list, or something found in the store. The answer does not say whether the list has it. */

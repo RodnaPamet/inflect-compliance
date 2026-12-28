@@ -7,8 +7,9 @@
  *   - Everything another person needs to draw the same lines from the client's file
  *     is kept and shown: the list's hash, the places, the size and its reason, the
  *     start or the seed, and what was left out.
- *   - Drawing again is always seen: each count says how many draws exist from its
- *     list, whatever became of them, and from the second on a reason is asked for.
+ *   - Drawing again is always seen: each count says how many draws exist in the audit
+ *     from its list, whatever became of them, and from the second on a reason is asked
+ *     for. A list is the same by its rows or by the client's file, however it was read.
  *   - The audit is not held while a draw works. It is asked again at the end, so an
  *     audit completed or a list deleted meanwhile refuses the draw.
  *   - The figures of the book are here, and not in what a person counting reads.
@@ -34,19 +35,22 @@ import {
     FACTOR_FOR_NO_ERRORS,
     LEFT_OUT_REASONS,
     SAMPLE_ASKED_MAX,
+    fileKeyOf,
     intervalFromMisstatement,
+    ofOneList,
     type Certainty,
     type CountMethod,
     type DrawRound,
     type LeftOut,
 } from '@/lib/audit-inventory/draw';
 import { assertCanReadInventory, assertCanRecordInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
-import { AuditInventoryCountRepository, type CountProgress, type StoredCount } from '../repositories/AuditInventoryCountRepository';
-import { AuditInventoryReadRepository, type DatasetForInventory, type Drawn, type DrawnByValue, type ListToDraw } from '../repositories/AuditInventoryReadRepository';
+import { AuditInventoryCountRepository, type CountProgress, type StoredCount, type StoredDraw } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryReadRepository, type DatasetForInventory, type Drawable, type Drawn, type DrawnByValue, type ListToDraw, type PlaceOfList } from '../repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
 import { factsOf } from '../services/audit-inventory-facts';
-import { cleanOrNull, cleanText, peopleNamed, type Person } from '../services/audit-inventory-records';
+import { cleanOrNull, cleanText, drawsLike, markOfDraw, peopleNamed, type Person } from '../services/audit-inventory-records';
+import { StoredMappingSchema, StoredReadingSchema } from '../schemas/audit-dataset.schemas';
 import type { SetInventoryCountAsideInput, StartInventoryCountInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
 
@@ -70,13 +74,13 @@ export interface CountSummary {
     label: string;
     method: CountMethod;
     /** The list it was drawn from; null for a count without one. */
-    list: null | { datasetId: string; label: string; day: string; currency: string | null; contentHash: string; deleted: boolean };
+    list: null | { datasetId: string; label: string; day: string; currency: string | null; contentHash: string; deleted: boolean; fileKey: string };
     /** The places chosen; empty is all of them. */
     places: string[];
     countedOn: string;
     countMoment: CountMoment;
     progress: CountProgress;
-    /** Every draw of this audit from the same contents, this one included; 0 without a list. */
+    /** Every draw of this audit from the same rows or the same file of the client, this one included; 0 without a list. */
     drawsFromList: number;
     setAside: null | { at: string; by: Person; code: SetAsideCode; note: string | null };
     drawnAt: string;
@@ -94,7 +98,8 @@ export interface CountsView {
 
 const NONE: CountProgress = { all: 0, toCount: 0, counted: 0, notCounted: 0, withdrawn: 0 };
 
-async function toSummaries(db: PrismaTx, ctx: RequestContext, counts: readonly StoredCount[], ofTheAudit: readonly StoredCount[]): Promise<CountSummary[]> {
+/** `draws`: every one of the audit. */
+async function toSummaries(db: PrismaTx, ctx: RequestContext, counts: readonly StoredCount[], draws: readonly StoredDraw[]): Promise<CountSummary[]> {
     const progress = await AuditInventoryCountRepository.progressOf(db, ctx, counts.map(({ id }) => id));
     const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(counts.flatMap(({ datasetId }) => datasetId ?? []))]);
     const named = await peopleNamed(db, counts.flatMap(({ drawnByUserId, setAsideByUserId }) => [drawnByUserId, setAsideByUserId]));
@@ -110,12 +115,13 @@ async function toSummaries(db: PrismaTx, ctx: RequestContext, counts: readonly S
             currency: count.currency,
             contentHash: count.datasetHash!,
             deleted: called.get(count.datasetId)?.deleted ?? true,
+            fileKey: markOfDraw(draws.find(({ id }) => id === count.id)!).fileKey,
         },
         places: count.places,
         countedOn: isoDay(count.countedOn),
         countMoment: count.countMoment as CountMoment,
         progress: progress.get(count.id) ?? NONE,
-        drawsFromList: count.datasetHash === null ? 0 : ofTheAudit.filter(({ datasetHash }) => datasetHash === count.datasetHash).length,
+        drawsFromList: drawsLike(count.id, draws).length,
         setAside: count.setAsideAt && { at: count.setAsideAt.toISOString(), by: named(count.setAsideByUserId!), code: count.setAsideCode as SetAsideCode, note: count.setAsideNote },
         drawnAt: count.createdAt.toISOString(),
         drawnBy: named(count.drawnByUserId),
@@ -136,7 +142,7 @@ export async function listInventoryCounts(ctx: RequestContext, query: { auditId:
         const audit = await readAudit(db, ctx, query.auditId);
         const counts = await AuditInventoryCountRepository.listForAudit(db, ctx, audit.id);
         const closed = isAuditReadOnly(audit.status);
-        return { audit, closed, counts: await toSummaries(db, ctx, counts, counts), can: { start: !closed && mayRecordInventory(ctx) } };
+        return { audit, closed, counts: await toSummaries(db, ctx, counts, await AuditInventoryCountRepository.drawsOf(db, ctx, audit.id)), can: { start: !closed && mayRecordInventory(ctx) } };
     });
 }
 
@@ -162,10 +168,28 @@ export interface CountLineView {
     state: LineState;
 }
 
+/** Which rows and columns of the client's file the list is: from the raw file to what was drawn from. */
+export interface FileReading {
+    /** Of a workbook. */
+    sheet: string | null;
+    headerLine: number;
+    /** Null: right after the headers, and to the end. */
+    firstLine: number | null;
+    lastLine: number | null;
+    /** How many rows stand above and below those and are no part of the list, as a row with the total. */
+    leftOutAbove: number;
+    leftOutBelow: number;
+    /** What the draw is made of, 1 for the first column of the file. */
+    columns: Array<{ field: 'itemCode' | 'quantity' | 'unitCost' | 'amount' | 'unit' | 'warehouse'; column: number; header: string }>;
+}
+const READ_FOR_A_DRAW = ['itemCode', 'quantity', 'amount', 'unitCost', 'unit', 'warehouse'] as const;
+
 /** How the lines were chosen: what another person needs to draw them again. */
 export interface DrawRecord {
     /** The client's file. */
     file: { name: string; sha256: string } | null;
+    /** Null: it is not told, for a list of an older release. */
+    reading: FileReading | null;
     /** The unit of the sample: an item in a place, or an item. */
     byPlace: boolean;
     methodVersion: number;
@@ -194,7 +218,7 @@ export interface CountView extends CountSummary {
     audit: { id: string; title: string; status: string };
     closed: boolean;
     draw: DrawRecord | null;
-    /** Every draw of this audit from the same contents, this one included, the first one first. */
+    /** Every draw of this audit from the same rows or the same file of the client, this one included, the first one first. */
     draws: Array<{ id: string; number: number; label: string; method: CountMethod; drawnAt: string; drawnBy: Person; setAside: boolean }>;
     /** A stock list with other contents was imported into the audit after this one. */
     newerList: { datasetId: string; label: string; importedAt: string } | null;
@@ -203,10 +227,31 @@ export interface CountView extends CountSummary {
     can: { count: boolean; setAside: boolean; print: boolean };
 }
 
+type StoredFile = NonNullable<Awaited<ReturnType<typeof AuditInventoryReadRepository.fileOf>>>;
+
+function readingOf(file: StoredFile): FileReading | null {
+    const [reading, mapping] = [StoredReadingSchema.safeParse(file.readingJson), StoredMappingSchema.safeParse(file.mappingJson)];
+    if (!reading.success || !mapping.success) return null;
+    return {
+        sheet: file.sheetName,
+        headerLine: reading.data.headerLine,
+        firstLine: reading.data.firstDataLine,
+        lastLine: reading.data.lastDataLine,
+        leftOutAbove: file.leftOutAbove,
+        leftOutBelow: file.leftOutBelow,
+        columns: READ_FOR_A_DRAW.flatMap((field) => {
+            const from = mapping.data[field];
+            return from ? [{ field, column: from.column, header: from.header }] : [];
+        }),
+    };
+}
+
 async function toView(db: PrismaTx, ctx: RequestContext, count: StoredCount): Promise<CountView> {
     const audit = await readAudit(db, ctx, count.auditId);
-    const draws = count.datasetHash === null ? [] : await AuditInventoryCountRepository.drawsOf(db, ctx, count.auditId, count.datasetHash);
-    const [summary] = await toSummaries(db, ctx, [count], draws);
+    const allDraws = count.datasetId === null ? [] : await AuditInventoryCountRepository.drawsOf(db, ctx, count.auditId);
+    const draws = drawsLike(count.id, allDraws);
+    const [summary] = await toSummaries(db, ctx, [count], allDraws);
+    const file = count.datasetId === null ? null : await AuditInventoryReadRepository.fileOf(db, ctx, count.datasetId);
     const lines = await AuditInventoryCountRepository.lines(db, ctx, count.id);
     const entries = Map.groupBy(await AuditInventoryCountRepository.entries(db, ctx, count.id), ({ lineId }) => lineId);
     const named = await peopleNamed(db, [...draws.map(({ drawnByUserId }) => drawnByUserId), ...lines.map(({ addedByUserId }) => addedByUserId)]);
@@ -221,7 +266,8 @@ async function toView(db: PrismaTx, ctx: RequestContext, count: StoredCount): Pr
         audit,
         closed,
         draw: count.datasetId === null ? null : {
-            file: await AuditInventoryReadRepository.fileOf(db, ctx, count.datasetId),
+            file: file && { name: file.sourceFileName, sha256: file.sourceFileSha256 },
+            reading: file && readingOf(file),
             byPlace: count.byPlace,
             methodVersion: count.methodVersion,
             tolerable: text(count.tolerable),
@@ -278,19 +324,21 @@ export interface ListPlacesView {
     /** The list has places, so what is drawn is an item in a place. */
     byPlace: boolean;
     /** By name; `''` is what has none. */
-    places: Array<{ place: string; lines: number; value: string | null; linesWithoutValue: number }>;
+    places: PlaceOfList[];
     /** There are more than these. */
     cut: boolean;
+    /** Of the whole list, by value. Its total is no measure: what is below zero lowers it and is not drawn. */
+    drawable: Drawable;
 }
 
-/** Where the goods of a list are, for the form of a draw. */
+/** Where the goods of a list are and what of them can be drawn, for the form of a draw. */
 export async function listInventoryPlaces(ctx: RequestContext, query: { datasetId: string }): Promise<ListPlacesView> {
     assertCanReadInventory(ctx);
     await assertInEdition(ctx);
     return withinTime(ctx, async (db) => {
         const { list, byPlace } = await listToCount(db, ctx, query.datasetId);
-        const places = byPlace ? await AuditInventoryReadRepository.placesOf(db, ctx, list.id, PLACES_SHOWN + 1) : [];
-        return { byPlace, places: places.slice(0, PLACES_SHOWN), cut: places.length > PLACES_SHOWN };
+        const { whole, places, cut } = await AuditInventoryReadRepository.drawableOf(db, ctx, { datasetId: list.id, byPlace, places: [] }, PLACES_SHOWN);
+        return { byPlace, places: byPlace ? places : [], cut, drawable: whole };
     });
 }
 
@@ -373,6 +421,7 @@ function isSame(stored: StoredCount, ctx: RequestContext, input: StartInventoryC
         text(stored.tolerable) === (byValue && fromMillionths(toMillionths(byValue.tolerable))) &&
         stored.certainty === (byValue && byValue.certainty) &&
         stored.sizeReason === asked.sizeReason &&
+        stored.redrawReason === asked.redrawReason &&
         JSON.stringify(stored.places) === JSON.stringify(asked.places)
     );
 }
@@ -392,9 +441,9 @@ async function nextNumber(db: PrismaTx, ctx: RequestContext, audit: { id: string
     return (counts[0]?.number ?? 0) + 1;
 }
 
-async function assertReasonToRedraw(db: PrismaTx, ctx: RequestContext, auditId: string, contentHash: string, reason: string | null): Promise<void> {
+async function assertReasonToRedraw(db: PrismaTx, ctx: RequestContext, list: DatasetForInventory, reason: string | null): Promise<void> {
     if (reason !== null) return;
-    const before = await AuditInventoryCountRepository.drawsOf(db, ctx, auditId, contentHash);
+    const before = ofOneList({ contentHash: list.contentHash!, fileKey: fileKeyOf(list) }, await AuditInventoryCountRepository.drawsOf(db, ctx, list.auditId), markOfDraw);
     if (before.length > 0) throw badRequest('Lines were already drawn from this list. Say why you draw again.', { reason: 'REDRAW_REASON_NEEDED', draws: before.length });
 }
 
@@ -469,7 +518,7 @@ export async function startInventoryCount(ctx: RequestContext, input: StartInven
         if (list.auditId !== audit.id) throw notFound('Stock list not found');
         if (draw.method === 'VALUE' && !byValue) throw new ConflictError('This stock list has no costs, so nothing can be drawn from it by value.', { reason: 'STOCK_VALUE_MISSING' });
         if (!byPlace && asked.places.length > 0) throw badRequest('This stock list does not say where its goods are.', { reason: 'NO_PLACE_COLUMN' });
-        await assertReasonToRedraw(db, ctx, audit.id, list.contentHash!, asked.redrawReason);
+        await assertReasonToRedraw(db, ctx, list, asked.redrawReason);
         await takeTurn(db, ctx);
         const { drawn, seed } = await drawLines(db, ctx, { datasetId: list.id, byPlace, places: asked.places }, draw);
 
@@ -480,7 +529,7 @@ export async function startInventoryCount(ctx: RequestContext, input: StartInven
         if (meanwhile) return toView(db, ctx, meanwhile);
         const number = await nextNumber(db, ctx, { id: audit.id, status: held.status });
         await listToCount(db, ctx, list.id);
-        await assertReasonToRedraw(db, ctx, audit.id, list.contentHash!, asked.redrawReason);
+        await assertReasonToRedraw(db, ctx, list, asked.redrawReason);
         const byValueDraw = 'rounds' in drawn ? drawn : null;
         const stored = await AuditInventoryCountRepository.add(
             db,

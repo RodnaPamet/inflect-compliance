@@ -44,6 +44,8 @@ const FACTS_SELECT = {
     valueMissingRows: true,
     rowsTotal: true,
     contentHash: true,
+    sourceFileSha256: true,
+    sheetName: true,
     sourceItemId: true,
     createdAt: true,
     sourceItem: { select: { fileRecordId: true, fileDeletedAt: true } },
@@ -116,10 +118,10 @@ const linesOf = (ctx: Ctx, datasetId: string, places: readonly string[]) => sql`
 const VALUE = valueSql(DATASET_KIND_SPECS.STOCK_LIST.value!);
 const placeOf = (byPlace: boolean) => raw(byPlace ? `COALESCE(l."warehouse", '')` : `''::text`);
 /** Each unit of the sample, an item or an item in a place, with its figures in the list. */
-const unitsOf = (ctx: Ctx, from: ListToDraw) => sql`
+const unitsOf = (ctx: Ctx, from: ListToDraw, more: Prisma.Sql = empty) => sql`
     SELECT l."itemCode" AS "code", ${placeOf(from.byPlace)} AS "place", min(l."lineNo") AS "line", sum(l."quantity") AS "quantity",
            sum(${raw(VALUE)}) AS "value", count(${raw(VALUE)}) = count(*) AS "whole", min(${raw(UNIT_KEY)} COLLATE "C") <> max(${raw(UNIT_KEY)} COLLATE "C") AS "several",
-           min(l."unit" COLLATE "C") AS "unit"
+           min(l."unit" COLLATE "C") AS "unit"${more}
       FROM ${linesOf(ctx, from.datasetId, from.places)}
      GROUP BY 1, 2`;
 /** Why one cannot be drawn: the reasons of `LEFT_OUT_REASONS`, in their order. */
@@ -179,6 +181,23 @@ export interface DrawnByValue extends Drawn {
     /** Null: everything was certain. */
     startAt: string | null;
 }
+
+/** What can be drawn by value. */
+export interface Drawable {
+    units: number;
+    /** Decimal text. */
+    value: string;
+}
+/** `lines`, `value` and `linesWithoutValue` are of all its rows in the file. */
+export interface PlaceOfList {
+    place: string;
+    lines: number;
+    value: string | null;
+    linesWithoutValue: number;
+    drawable: Drawable;
+}
+
+const FILE_SELECT = { sourceFileName: true, sourceFileSha256: true, sheetName: true, readingJson: true, mappingJson: true, leftOutAbove: true, leftOutBelow: true } as const satisfies Prisma.AuditDatasetSelect;
 
 /** Until the transaction ends. Off for what an index holds in the order asked: until the statistics know a new list the planner would read it all and sort it. */
 async function setSorting(db: PrismaTx, on: boolean): Promise<void> {
@@ -395,11 +414,18 @@ export class AuditInventoryReadRepository {
         return { unit: null, elsewhere: other !== undefined };
     }
 
-    /** The places a list names, by their name, `''` for lines without one. One pass over it. */
-    static async placesOf(db: PrismaTx, ctx: Ctx, datasetId: string, shown: number): Promise<Array<{ place: string; lines: number; value: string | null; linesWithoutValue: number }>> {
-        return db.$queryRaw<Array<{ place: string; lines: number; value: string | null; linesWithoutValue: number }>>`
-            SELECT COALESCE(l."warehouse", '') AS "place", count(*)::int AS "lines", trim_scale(sum(${raw(VALUE)}))::text AS "value", (count(*) - count(${raw(VALUE)}))::int AS "linesWithoutValue"
-              FROM ${linesOf(ctx, datasetId, [])} GROUP BY 1 ORDER BY COALESCE(l."warehouse", '') COLLATE "C" LIMIT ${shown}`;
+    /** What can be drawn from a list by value, whole and in each place, `''` for what has none. By the rules of the draw itself, in one pass over it. */
+    static async drawableOf(db: PrismaTx, ctx: Ctx, from: ListToDraw, placesShown: number): Promise<{ whole: Drawable; places: PlaceOfList[]; cut: boolean }> {
+        const rows = await db.$queryRaw<Array<Omit<PlaceOfList, 'drawable'> & { units: number; canBeDrawn: string }>>`
+            WITH units AS MATERIALIZED (
+                SELECT u.*, CASE ${raw(WHY_LEFT_OUT_BY_VALUE)} END AS "why"
+                  FROM (${unitsOf(ctx, from, sql`, count(*) AS "lines", count(${raw(VALUE)}) AS "valued"`)}) u)
+            SELECT "place", COALESCE(sum("lines"), 0)::int AS "lines", trim_scale(sum("value"))::text AS "value", COALESCE(sum("lines" - "valued"), 0)::int AS "linesWithoutValue",
+                   count(*) FILTER (WHERE "why" IS NULL)::int AS "units", trim_scale(COALESCE(sum("value") FILTER (WHERE "why" IS NULL), 0))::text AS "canBeDrawn"
+              FROM units GROUP BY GROUPING SETS ((), ("place"))
+             ORDER BY GROUPING("place") DESC, "place" COLLATE "C" LIMIT ${placesShown + 2}`;
+        const [whole, ...places] = rows.map(({ units, canBeDrawn, ...row }) => ({ ...row, drawable: { units, value: canBeDrawn } }));
+        return { whole: whole!.drawable, places: places.slice(0, placesShown), cut: places.length > placesShown };
     }
 
     static async hasPlace(db: PrismaTx, ctx: Ctx, datasetId: string, place: string): Promise<boolean> {
@@ -407,9 +433,8 @@ export class AuditInventoryReadRepository {
         return found.length > 0;
     }
 
-    /** The client's file a list came from. It is named also once the list was deleted. */
-    static async fileOf(db: PrismaTx, ctx: Ctx, datasetId: string): Promise<{ name: string; sha256: string } | null> {
-        const found = await db.auditDataset.findFirst({ where: { id: datasetId, tenantId: ctx.tenantId }, select: { sourceFileName: true, sourceFileSha256: true } });
-        return found && { name: found.sourceFileName, sha256: found.sourceFileSha256 };
+    /** The client's file a list came from and how it was read. Both are known also once the list was deleted. */
+    static async fileOf(db: PrismaTx, ctx: Ctx, datasetId: string): Promise<Prisma.AuditDatasetGetPayload<{ select: typeof FILE_SELECT }> | null> {
+        return db.auditDataset.findFirst({ where: { id: datasetId, tenantId: ctx.tenantId }, select: FILE_SELECT });
     }
 }

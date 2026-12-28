@@ -4,7 +4,7 @@
  * list into them without a file (Infleqt Audit 7b). Whoever uses it mocks the job
  * queue, the quiet hours and the disk room, as `helpers/dataset-work.ts` says.
  */
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Role, type PrismaClient } from '@prisma/client';
 import { makeRequestContext } from './make-context';
 import { deleteAuditRowsForTenants } from './audit-cleanup';
@@ -38,6 +38,9 @@ export function inventoryWorld(prisma: PrismaClient) {
     async function clear() {
         await clearWork();
         await prisma.audit.deleteMany({ where: { tenantId: { in: tenants } } });
+        await prisma.evidence.deleteMany({ where: { tenantId: { in: tenants } } });
+        await prisma.auditDatasetMapping.deleteMany({ where: { tenantId: { in: tenants } } });
+        await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.fileRecord.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.notification.deleteMany({ where: { tenantId: { in: tenants } } });
         await deleteAuditRowsForTenants(prisma, tenants);
@@ -63,8 +66,8 @@ export function inventoryWorld(prisma: PrismaClient) {
         }
     }
 
-    /** A stock list with these lines, imported and added up. Line 1 of the file is its headers. */
-    async function stockList(lines: readonly StockLine[], { tenantId = A, label = 'Stock', day = '2025-12-31' } = {}): Promise<string> {
+    /** A stock list with these lines, imported and added up. Line 1 of the file is its headers. Each is a file of its own, but for a `file` said to be the same. */
+    async function stockList(lines: readonly StockLine[], { tenantId = A, label = 'Stock', day = '2025-12-31', file = randomUUID(), sheet = null as string | null } = {}): Promise<string> {
         const columns = DATASET_KIND_SPECS.STOCK_LIST.columns;
         const present = columns.filter((column) => lines.some((line) => (line as unknown as Record<string, unknown>)[column] !== undefined));
         const { id } = await prisma.auditDataset.create({
@@ -77,8 +80,9 @@ export function inventoryWorld(prisma: PrismaClient) {
                 label,
                 sourceFileName: 'stock.csv',
                 sourceFileBytes: 10,
-                sourceFileSha256: randomUUID().replace(/-/g, '').repeat(2),
-                sourceFileKind: 'csv',
+                sourceFileSha256: createHash('sha256').update(file).digest('hex'),
+                sourceFileKind: sheet === null ? 'csv' : 'xlsx',
+                sheetName: sheet,
                 readingJson: {},
                 mappingJson: {},
                 presentColumns: present,

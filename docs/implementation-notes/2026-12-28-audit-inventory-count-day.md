@@ -16,9 +16,10 @@ audit-inventory-count-print ─ the sheet as a PDF ─────────�
 `AuditInventoryCount` holds everything the draw needs to be repeated: the hash of the
 list, the places, the size with its reason, each round's interval, the start or the
 seed, and what was left out and why. Its lines copy what the list said, so removing
-the client's rows changes nothing. Entries, lines and place records are only added; a
+the client's rows changes nothing. Entries, lines and place records are never changed; a
 count is set aside once. Triggers hold that for every role, and let through the
-re-wrap of a key rotation.
+re-wrap of a key rotation. Deleting is refused to the app's own role by its grants. The
+owning role can delete: removing an audit or a workspace needs it.
 
 **A line** is counted from its entries by one pure rule (`standingOf`): the parts of
 the last round that no correction replaced. The SQL that counts progress says the same

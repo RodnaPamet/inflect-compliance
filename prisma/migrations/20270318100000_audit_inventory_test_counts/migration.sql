@@ -255,7 +255,9 @@ ALTER TABLE "AuditInventoryCountEntry"
 
 -- What was made by mistake is set aside, once, with who, when and why. Nothing
 -- else of it moves then or after. For every table of the inventory work that has
--- these columns; one with a `version` counts it up.
+-- these columns; one with a `version` counts it up. These triggers refuse a change,
+-- for every role. A delete is refused to the app's own role by its grants, below;
+-- the owning role keeps it, for the end of an audit and of a workspace.
 CREATE FUNCTION audit_inventory_set_aside() RETURNS trigger AS $$
 DECLARE
     aside CONSTANT text[] := ARRAY['version', 'setAsideAt', 'setAsideByUserId', 'setAsideCode', 'setAsideNote'];

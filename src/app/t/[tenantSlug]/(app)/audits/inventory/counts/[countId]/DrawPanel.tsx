@@ -5,6 +5,7 @@
  * the same ones from the client's file, and the steps to do it in a spreadsheet.
  */
 import { useMemo, useState, type ReactNode } from 'react';
+import { useLocale } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -14,9 +15,11 @@ import { TextLink } from '@/components/ui/text-link';
 import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
 import { Heading } from '@/components/ui/typography';
 import type { CountLineView, CountView } from '@/app-layer/usecases/audit-inventory-counts';
+import { restNotDrawnFrom } from '@/lib/audit-inventory/draw';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
-import { countHref, useCountWords } from '../_components/count-ui';
+import { countHref, saidByDraw, useCountWords } from '../_components/count-ui';
+import { recipeOf } from './draw-recipe';
 
 const SHOWN_AT_ONCE = 100;
 
@@ -43,6 +46,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: CountView }) {
     const words = useCountWords();
     const { t, tInventory, tData, number, money, decimal, moment } = words;
+    const locale = useLocale();
     const [shown, setShown] = useState(SHOWN_AT_ONCE);
     const showMore = () => setShown((now) => now + SHOWN_AT_ONCE);
     const { draw, list } = count;
@@ -73,12 +77,14 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
     }
     const byValue = count.method === 'VALUE';
     const [last] = draw.rounds.slice(-1);
+    const rest = byValue ? restNotDrawnFrom(draw) : null;
+    const itemsOf = (units: number) => t('draw.leftOutOf', { count: units, units: number(units) });
     const facts: [string, ReactNode][] = [
         [t('draw.drawn'), by],
         [t('list.method'), t('draw.version', { method: t(`method.${count.method}`), version: draw.methodVersion })],
         [tInventory('list'), <TextLink key="list" href={datasetHref(tenantSlug, list.datasetId)}>{list.label}</TextLink>],
         ...(draw.file ? ([[t('draw.file'), <span key="file" className="wrap-anywhere">{draw.file.name}</span>]] as [string, ReactNode][]) : []),
-        [t('form.places'), count.places.length === 0 ? t('form.allPlaces') : count.places.map(words.place).join(', ')],
+        [t('form.places'), count.places.length === 0 ? t('form.allPlaces') : `${count.places.map(words.place).join(', ')}. ${t('draw.placesHint')}`],
         [t('draw.unit'), t(draw.byPlace ? 'draw.unitPlace' : 'draw.unitItem')],
         [t('draw.population'), t('draw.populationOf', { count: draw.populationUnits, units: number(draw.populationUnits), value: draw.populationValue === null ? t('draw.noValue') : money(draw.populationValue, currency) })],
         ...(byValue && draw.tolerable
@@ -89,26 +95,13 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
             : []),
         ...(draw.asked !== null ? ([[t('form.asked'), number(draw.asked)], [t('form.sizeReason'), draw.sizeReason]] as [string, ReactNode][]) : []),
         ...(draw.interval ? ([[t('draw.interval'), money(draw.interval, currency)]] as [string, ReactNode][]) : []),
-        ...(byValue ? ([[t('draw.start'), draw.startAt === null ? t('draw.allCertain') : money(draw.startAt, currency)]] as [string, ReactNode][]) : []),
+        ...(byValue ? ([[t('draw.start'), draw.startAt === null ? t(rest ? 'draw.usedUp' : 'draw.allCertain') : money(draw.startAt, currency)]] as [string, ReactNode][]) : []),
         ...(draw.redrawReason ? ([[t('form.redrawReason'), draw.redrawReason]] as [string, ReactNode][]) : []),
         ...(draw.seed ? ([[t('draw.seed'), <Hash key="seed" value={draw.seed} />]] as [string, ReactNode][]) : []),
         ...(draw.file ? ([[t('draw.fileHash'), <Hash key="hash" value={draw.file.sha256} />]] as [string, ReactNode][]) : []),
         [t('draw.listHash'), <Hash key="content" value={list.contentHash} />],
     ];
-    const certain = drawnLines.filter(({ basis }) => basis === 'CERTAIN').length;
-    const steps: string[] = [
-        t('recipe.open', { file: draw.file?.name ?? list.label }),
-        t(draw.byPlace ? 'recipe.addUpPlace' : 'recipe.addUp'),
-        ...(count.places.length > 0 ? [t('recipe.places')] : []),
-        t(byValue ? 'recipe.leaveOutValue' : 'recipe.leaveOutRandom', { count: draw.populationUnits, units: number(draw.populationUnits) }),
-        ...(byValue
-            ? [
-                  t(draw.asked === null ? 'recipe.certain' : 'recipe.certainRounds', { interval: decimal(draw.interval ?? '0', 2), count: certain, units: number(certain), asked: number(draw.asked ?? 0), rounds: draw.rounds.length }),
-                  // Every unit was certain, so nothing was left to draw from.
-                  ...(draw.startAt === null ? [] : [t('recipe.running'), t('recipe.formula', { start: draw.startAt, interval: draw.interval ?? '' })]),
-              ]
-            : [t('recipe.hash', { seed: draw.seed ?? '' }), t('recipe.first', { count: draw.asked ?? 0, units: number(draw.asked ?? 0) })]),
-    ];
+    const steps = recipeOf(count, words, locale);
     return (
         <div className="space-y-section">
             <Section id="count-draw-facts" title={t('draw.title')}>
@@ -123,6 +116,14 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
                 </dl>
             </Section>
 
+            {byValue && (
+                <Section id="count-shows" title={t('draw.shows')}>
+                    {rest && <p className="text-sm text-content-default">{t('draw.rest', { count: rest.units, units: number(rest.units), value: money(rest.value, currency) })}</p>}
+                    {!rest && <p className="text-sm text-content-default">{saidByDraw(count, words)?.text ?? t('draw.limitAll')}</p>}
+                    <p className="text-sm text-content-muted">{t('draw.notUnderstated')}</p>
+                </Section>
+            )}
+
             <Section id="count-left-out" title={t('draw.leftOut')}>
                 {draw.leftOut.length === 0 ? (
                     <p className="text-sm text-content-muted">{t('draw.leftOutNone')}</p>
@@ -131,7 +132,7 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
                         <ul className="space-y-1 text-sm text-content-default">
                             {draw.leftOut.map(({ reason, units, value }) => (
                                 <li key={reason} className="wrap-anywhere">
-                                    {t(`draw.reason.${reason}`)}: {t('draw.leftOutOf', { count: units, units: number(units) })}
+                                    {t(`draw.reason.${reason}`)}: {itemsOf(units)}
                                     {value !== null && `, ${money(value, currency)}`}
                                 </li>
                             ))}

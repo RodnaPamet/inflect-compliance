@@ -5,7 +5,9 @@ import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
-import type { CountSummary } from '@/app-layer/usecases/audit-inventory-counts';
+import type { CountSummary, CountView } from '@/app-layer/usecases/audit-inventory-counts';
+import { toMillionths } from '@/lib/audit-datasets/kinds';
+import { limitWithNoErrors } from '@/lib/audit-inventory/draw';
 
 import { refusedBecause } from '../../../datasets/_components/dataset-ui';
 import { inventoryHref, useInventoryWords } from '../../_components/inventory-ui';
@@ -63,6 +65,17 @@ export function standingOfCount({ setAside, progress }: Pick<CountSummary, 'setA
     if (setAside) return { key: 'setAside', variant: 'neutral' };
     if (progress.all === 0) return { key: 'empty', variant: 'neutral' };
     return progress.toCount > 0 ? { key: 'counting', variant: 'info' } : { key: 'counted', variant: 'success' };
+}
+
+/** What a draw by value can say when no error is found, and whether that is too little for the misstatement. Null: nothing was drawn by chance. */
+export function saidByDraw({ draw, list, lines }: Pick<CountView, 'draw' | 'list' | 'lines'>, { t, number, money }: CountWords): { text: string; tooLittle: string | null } | null {
+    if (!draw || !list || draw.interval === null || draw.startAt === null || draw.certainty === null || draw.tolerable === null) return null;
+    const [limit, count] = [limitWithNoErrors(draw.interval, draw.certainty), lines.filter(({ basis }) => basis === 'CERTAIN' || basis === 'DRAWN').length];
+    const from = { units: t('draw.leftOutOf', { count: draw.populationUnits, units: number(draw.populationUnits) }), value: money(draw.populationValue ?? '0', list.currency) };
+    return {
+        text: t('draw.limit', { percent: draw.certainty, count, lines: number(count), limit: money(limit, list.currency), ...from }),
+        tooLittle: toMillionths(limit) > toMillionths(draw.tolerable) ? t('draw.limitAbove', { amount: money(draw.tolerable, list.currency) }) : null,
+    };
 }
 
 /** From the dashboard down to the list of counts. */

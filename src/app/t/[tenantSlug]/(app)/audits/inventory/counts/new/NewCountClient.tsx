@@ -29,7 +29,7 @@ import type { CountView, CountsView, ListPlacesView } from '@/app-layer/usecases
 import { apiPost } from '@/lib/api-client';
 import { COUNT_MOMENTS, REASON_MAX, type CountMoment } from '@/lib/audit-inventory/count';
 import { toMillionths } from '@/lib/audit-datasets/kinds';
-import { CERTAINTIES, COUNT_LINES_MAX, COUNT_PLACES_CHOSEN_MAX, SAMPLE_ASKED_MAX, aboutHowMany, intervalFromMisstatement, isTooFewFor, type Certainty } from '@/lib/audit-inventory/draw';
+import { CERTAINTIES, COUNT_LINES_MAX, COUNT_PLACES_CHOSEN_MAX, SAMPLE_ASKED_MAX, aboutHowMany, intervalFromMisstatement, mayBeTooFewFor, ofOneList, type Certainty } from '@/lib/audit-inventory/draw';
 import { readBalance, sumOf } from '@/lib/audit-inventory/ledger';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
@@ -38,7 +38,7 @@ import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { AuditPicker, useAuditChoice } from '../../../datasets/_components/AuditPicker';
-import { wholeChoice } from '../../../datasets/_components/dataset-ui';
+import { refusedBecause, wholeChoice } from '../../../datasets/_components/dataset-ui';
 import { readinessPath } from '../../_components/inventory-ui';
 import { COUNTS_PATH, countHref, countsPath, newCountHref, placesPath, todayHere, useCountCrumbs, useCountWords } from '../_components/count-ui';
 
@@ -79,7 +79,8 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
     const { audits, auditId, choose, error: auditsFailed } = useAuditChoice(initialAuditId, (id) => newCountHref(tenantSlug, id), true);
     const crumbs = useCountCrumbs(tenantSlug, auditId ? { id: auditId } : undefined);
     const readiness = useTenantSWR<InventoryReadinessView>(auditId ? readinessPath(auditId) : null, { keepPreviousData: false, revalidateOnFocus: false });
-    const before = useTenantSWR<CountsView>(auditId ? countsPath(auditId) : null, { keepPreviousData: false });
+    // Not read again by itself: after a lost answer the draw just made would be among them, and the same request would become another one.
+    const before = useTenantSWR<CountsView>(auditId ? countsPath(auditId) : null, { keepPreviousData: false, revalidateOnFocus: false, revalidateOnReconnect: false });
     const view = readiness.data;
 
     const [source, setSource] = useState<'LIST' | 'NONE' | null>(null);
@@ -112,12 +113,13 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
     const method = hasValue ? wanted : 'RANDOM';
     const byNumber = method === 'RANDOM' || sizeBy === 'NUMBER';
 
-    const places = useTenantSWR<ListPlacesView>(list && byPlace ? placesPath(list.id) : null, { keepPreviousData: false, revalidateOnFocus: false, revalidateIfStale: false });
+    const places = useTenantSWR<ListPlacesView>(list && ready?.why === null ? placesPath(list.id) : null, { keepPreviousData: false, revalidateOnFocus: false, revalidateIfStale: false });
     const currency = list?.currency ?? null;
     const options: ComboboxOption[] | undefined = places.data?.places.map((one) => ({ value: `=${one.place}`, label: `${words.place(one.place)}, ${one.value === null ? t('form.rows', { count: one.lines }) : money(one.value, currency)}` }));
     const inChosen = places.data?.places.filter(({ place }) => chosen.includes(place)) ?? [];
-    const total = !list ? null : inChosen.length > 0 ? sumOf(inChosen.flatMap(({ value }) => value ?? [])) : list.total;
-    const drawnBefore = list ? (before.data?.counts.filter((count) => count.list?.contentHash === list.contentHash) ?? []) : [];
+    // What can be drawn, which is not the total of the list: goods below zero lower that one.
+    const drawable = inChosen.length > 0 ? { units: inChosen.reduce((sum, one) => sum + one.drawable.units, 0), value: sumOf(inChosen.map((one) => one.drawable.value)) } : (places.data?.drawable ?? null);
+    const drawnBefore = list?.contentHash ? ofOneList({ contentHash: list.contentHash, fileKey: list.fileKey }, before.data?.counts ?? [], (count) => count.list) : [];
 
     const amount = tolerable.trim() === '' ? null : readBalance(tolerable);
     const limit = amount?.ok && !amount.value.startsWith('-') && /[1-9]/.test(amount.value) ? amount.value : null;
@@ -126,17 +128,17 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
 
     /** What this would draw, before it is drawn. */
     function estimate(): { text: ReactNode; warns: boolean } | null {
-        if (!list || total === null || method !== 'VALUE' || limit === null) return null;
-        if (byNumber) {
-            if (!isNumber) return null;
-            return isTooFewFor(total, lines, limit, certainty) ? { text: t('form.tooFew', { count: lines, amount: money(limit, currency) }), warns: true } : { text: t('form.enoughLines', { count: lines, amount: money(limit, currency) }), warns: false };
-        }
+        if (!list || ready?.why !== null || method !== 'VALUE' || limit === null || (byNumber && !isNumber)) return null;
+        if (drawable === null) return places.error ? { text: t('form.estimateFailed'), warns: true } : { text: t('form.reading'), warns: false };
+        const { units, value } = drawable;
+        if (units === 0) return { text: t('form.nothingByValue'), warns: true };
+        const said = { percent: certainty, amount: money(limit, currency) };
+        if (byNumber) return mayBeTooFewFor(value, lines!, limit, certainty) ? { text: t('form.tooFew', { count: lines!, ...said }), warns: true } : { text: t('form.enoughLines', { count: lines!, ...said }), warns: false };
         const interval = intervalFromMisstatement(limit, certainty);
-        // One item may be worth most of the list, and is one line: there are never more lines than rows.
-        const rows = inChosen.length > 0 ? inChosen.reduce((sum, one) => sum + one.lines, 0) : list.lines;
-        const about = Math.min(aboutHowMany(total, interval), rows);
-        if (about <= 1 && toMillionths(total) < toMillionths(interval)) return { text: t('form.listTooSmall', { total: money(total, currency) }), warns: true };
-        const text = t('form.about', { count: about, lines: number(about), interval: money(interval, currency) });
+        // One item may be worth most of the list, and is one line.
+        const about = Math.min(aboutHowMany(value, interval), units);
+        if (toMillionths(value) < toMillionths(interval)) return { text: t('form.listTooSmall', { total: money(value, currency) }), warns: true };
+        const text = t('form.about', { count: about, lines: number(about), interval: money(interval, currency), ...said });
         return about > COUNT_LINES_MAX ? { text: `${text} ${t('form.aboutTooMany', { max: number(COUNT_LINES_MAX) })}`, warns: true } : { text, warns: false };
     }
     const would = estimate();
@@ -177,6 +179,8 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
         } catch (err) {
             setError(words.refusal(err));
             setSaving(false);
+            // Somebody else drew from it meanwhile: the reason is asked for beside their draw.
+            if (refusedBecause(err)?.reason === 'REDRAW_REASON_NEEDED') void before.mutate();
         }
     }
 
@@ -276,7 +280,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
                             {byPlace && (
                                 <FormField
                                     label={t('form.places')}
-                                    description={chosen.length > 0 ? t('form.placesChosen', { places: chosen.map(words.place).join(', ') }) : t('form.placesHint')}
+                                    description={chosen.length > 0 ? `${t('form.placesChosen', { places: chosen.map(words.place).join(', ') })}. ${t('form.placesOnly')}` : t('form.placesHint')}
                                     error={need('placesTooMany')}
                                     className="max-w-xl"
                                 >
@@ -295,7 +299,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
                                     />
                                 </FormField>
                             )}
-                            {places.error && !places.data && <p className="text-sm text-content-warning">{t('form.placesFailed')}</p>}
+                            {byPlace && places.error && !places.data && <p className="text-sm text-content-warning">{t('form.placesFailed')}</p>}
                             {places.data?.cut && <p className="text-sm text-content-muted">{t('form.placesCut', { count: number(places.data.places.length) })}</p>}
                         </FormSection>
 

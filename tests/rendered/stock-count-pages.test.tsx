@@ -27,9 +27,10 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantContext: () => ({ tenantId: 't-1', userId: 'u-1', tenantSlug: 'acme' }),
 }));
 let answers: Record<string, unknown>;
+let failing: string | null;
 const mutate = jest.fn();
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: (key: string | null) => ({ data: key ? answers[key] : undefined, isLoading: key !== null && !(key in answers), error: undefined, mutate }),
+    useTenantSWR: (key: string | null) => ({ data: key ? answers[key] : undefined, isLoading: key !== null && !(key in answers), error: key !== null && key === failing ? new Error('no answer') : undefined, mutate }),
 }));
 
 import { CountsClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/counts/CountsClient';
@@ -53,8 +54,12 @@ const COUNTS = '/audits/inventory/counts?auditId=a-1';
 const READINESS = '/audits/inventory/readiness?auditId=a-1';
 const PLACES = '/audits/inventory/places?datasetId=d-1';
 const stock = (over: object = {}) => ({
-    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'c0ffee', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null,
+    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'c0ffee', fileKey: '["feed01",null]', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null,
     readiness: [{ procedure: 'COUNT', why: null, without: [] }], ...over,
+});
+const canBeDrawn = (over: object = {}) => ({
+    byPlace: true, cut: false, drawable: { units: 38_000, value: '2500000' },
+    places: [{ place: '', lines: 4, value: '10', linesWithoutValue: 0, drawable: { units: 4, value: '10' } }, { place: 'Main hall', lines: 900, value: '20000', linesWithoutValue: 0, drawable: { units: 800, value: '45000' } }, { place: 'Yard', lines: 20, value: null, linesWithoutValue: 1, drawable: { units: 0, value: '0' } }], ...over,
 });
 const readiness = (over: object = {}) => ({ audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [stock()], withoutList: [{ procedure: 'COUNT', why: 'NO_STOCK_LIST', without: [] }], can: { record: true, import: true, request: true }, ...over });
 const counts = (over: object = {}) => ({ audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, counts: [], can: { start: true }, ...over });
@@ -68,6 +73,7 @@ beforeEach(() => {
     window.history.replaceState(null, '', '/t/acme/audits/inventory/counts');
     mockLocale = 'en';
     sent = [];
+    failing = null;
     reply = () => ({ status: 200, json: countView() });
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
         sent.push({ url: String(url), method: init?.method ?? 'GET', body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {} });
@@ -78,7 +84,7 @@ beforeEach(() => {
         '/audits': { rows: [{ id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }], truncated: false },
         [COUNTS]: counts(),
         [READINESS]: readiness(),
-        [PLACES]: { byPlace: true, places: [{ place: '', lines: 4, value: '10', linesWithoutValue: 0 }, { place: 'Main hall', lines: 900, value: '20000', linesWithoutValue: 0 }, { place: 'Yard', lines: 20, value: null, linesWithoutValue: 1 }], cut: false },
+        [PLACES]: canBeDrawn(),
         '/audits/inventory/counts/c-1': countView(),
         '/audits/inventory/counts/c-1/sheet': sheetView(),
     };
@@ -179,7 +185,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
     it('says how it was drawn, with every draw from the same list and the steps to repeat it', () => {
         render(<CountDetailClient tenantSlug="acme" countId="c-1" initialTab="draw" />);
         for (const fact of ['feed01', 'c0ffee', 'stock.csv', 'The hall was closed', 'First try']) expect(said()).toContain(fact);
-        expect(byId('count-recipe')!.textContent).toContain('INT((R − 4000.5) / 10000)');
+        expect(byId('count-recipe')!.textContent).toContain(locale === 'en' ? 'INT(ROUND((R - 4000.5) * 1000000, 0) / 10000000000)' : 'INT(ROUND((R - 4000,5) * 1000000; 0) / 10000000000)');
         expect(within(byId('count-hits-table')!).getAllByText('K-100').length).toBeGreaterThan(0);
         expect([...document.querySelectorAll<HTMLAnchorElement>('#count-all-draws a')].map((a) => a.getAttribute('href'))).toEqual(['/t/acme/audits/inventory/counts/c-0']);
         cleanup();
@@ -265,8 +271,102 @@ it('sends the draw as it was read, with one key for the same draw', async () => 
     expect(String(mockPush.mock.calls[0]![0])).toBe('/t/acme/audits/inventory/counts/c-9');
 });
 
-it('never estimates more lines than the list has rows, when one item is worth most of it', () => {
-    answers[READINESS] = readiness({ lists: [stock({ total: '11859300', lines: 12 })] });
+describe('the estimate of a draw', () => {
+    const estimated = (tolerable: string, asked?: string) => {
+        render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
+        type('count-tolerable', tolerable);
+        if (asked) {
+            press('count-size-NUMBER');
+            type('count-asked', asked);
+        }
+        const text = byId('count-estimate')!.textContent!.replace(/[\u00a0\u202f]/g, ' ');
+        cleanup();
+        return text;
+    };
+
+    it('is of what can be drawn, not of the total, which goods below zero lower', () => {
+        // The list adds up to 300,000 and 900,000 of it can be drawn: 60 lines are too few, not enough.
+        answers[READINESS] = readiness({ lists: [stock({ total: '300000' })] });
+        answers[PLACES] = canBeDrawn({ drawable: { units: 38_000, value: '900000' } });
+        expect(estimated('30000')).toMatch(/^About 90 lines\..*At 95%, with no error found, they are enough to say the books are not too high by more than 30,000\.00 EUR/);
+        expect(estimated('30000', '60')).toMatch(/^At 95%, 60 lines may not be enough for 30,000\.00 EUR/);
+        expect(estimated('30000', '90')).toMatch(/90 lines are enough to say the books are not too high by more than 30,000\.00 EUR/);
+        answers[PLACES] = canBeDrawn({ drawable: { units: 0, value: '0' } });
+        expect(estimated('30000')).toBe(en.auditInventoryCount.form.nothingByValue);
+    });
+
+    it('waits for the list to be read, also of one that names no places, and says when it could not be', () => {
+        answers[READINESS] = readiness({ lists: [stock({ readiness: [{ procedure: 'COUNT', why: null, without: ['NO_PLACE_COLUMN'] }] })] });
+        answers[PLACES] = canBeDrawn({ byPlace: false, places: [] });
+        expect(estimated('30000')).toMatch(/^About 250 lines/);
+        delete answers[PLACES];
+        expect(estimated('30000')).toBe(en.auditInventoryCount.form.reading);
+        failing = PLACES;
+        expect(estimated('30000')).toBe(en.auditInventoryCount.form.estimateFailed);
+    });
+});
+
+it('asks why it is drawn again also when the client’s file was read as another day', () => {
+    const drawn = countView();
+    answers[COUNTS] = counts({ counts: [{ ...drawn, list: { ...drawn.list!, contentHash: 'another' } }] });
+    render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
+    expect(byId('count-drawn-before')!.textContent).toContain('2. Main hall at year end');
+    cleanup();
+    answers[COUNTS] = counts({ counts: [{ ...drawn, list: { ...drawn.list!, contentHash: 'another', fileKey: 'another' } }] });
+    render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
+    expect(byId('count-drawn-before')).toBeNull();
+});
+
+describe('what a draw can say', () => {
+    const drawTab = (over: object = {}, more: object = {}) => {
+        const one = countView();
+        answers['/audits/inventory/counts/c-1'] = { ...one, ...more, draw: { ...one.draw!, ...over } };
+        render(<CountDetailClient tenantSlug="acme" countId="c-1" initialTab="draw" />);
+        noKeys();
+        return byId('count-shows')?.textContent ?? null;
+    };
+
+    it('is its last step times the factor, for what was drawn from, and says when that is too much', () => {
+        expect(drawTab()).toContain('At 95%, with no error found in 2 lines, the books are not too high by more than 30,000.00 EUR. That is of what was drawn from: 1,200 items, 2,500,000.00 EUR.');
+        expect(byId('count-limit-above')).toBeNull();
+        expect(byId('count-left-out')!.textContent).toContain('The sample says nothing about these.');
+        expect(said()).not.toContain(en.auditInventoryCount.draw.placesHint);
+        cleanup();
+        drawTab({ interval: '10000.01', asked: 60, sizeReason: 'x' }, { places: ['Main hall'] });
+        expect(byId('count-limit-above')!.textContent).toMatch(/not too high by more than 30,000\.03 EUR.*This is more than the tolerable misstatement of 30,000\.00 EUR/);
+        expect(said()).toContain(en.auditInventoryCount.draw.placesHint);
+    });
+
+    it('tells apart that everything was taken and that the largest used up the lines', () => {
+        const round = { total: '100.02', asked: 2, interval: '50.00', taken: 2, takenValue: '100' };
+        expect(drawTab({ startAt: null, populationUnits: 2, rounds: [round] })).toContain(en.auditInventoryCount.draw.limitAll);
+        expect(said()).toContain(en.auditInventoryCount.draw.allCertain);
+        cleanup();
+        expect(drawTab({ startAt: null, populationUnits: 5, rounds: [round] })).toContain('3 items worth 0.02 EUR were not drawn from: the largest items used up the lines asked for.');
+        expect(said()).toContain(en.auditInventoryCount.draw.usedUp);
+        expect(said()).not.toContain(en.auditInventoryCount.draw.allCertain);
+        cleanup();
+        // At random nothing is worked out.
+        expect(drawTab({}, { method: 'RANDOM' })).toBeNull();
+    });
+
+    it('begins the steps at the client’s own rows and columns', () => {
+        drawTab();
+        const recipe = byId('count-recipe')!.textContent!;
+        for (const fact of ['The headers are on row 3. The list is rows 4 to 1,204. 1 row outside it, such as a total, is no part of it.', 'column 4, “Pieces”', 'column 2, “Hall”', 'The value of a row is its Worth. Where that is empty, it is Pieces times Each, rounded to 6 decimals.', 'several blanks in a row one blank']) expect(recipe).toContain(fact);
+        cleanup();
+        const { reading } = countView().draw!;
+        drawTab({ reading: { ...reading!, sheet: 'Halls', firstLine: 7, lastLine: null, leftOutBelow: 0, columns: reading!.columns.filter(({ field }) => field !== 'amount') } });
+        for (const fact of ['Use the sheet “Halls”. The headers are on row 3. The list is from row 7 to the end.', 'The value of a row is Pieces times Each']) expect(byId('count-recipe')!.textContent).toContain(fact);
+        expect(byId('count-recipe')!.textContent).not.toContain('no part of it');
+        cleanup();
+        drawTab({ reading: null });
+        expect(byId('count-recipe')!.textContent).not.toContain('The headers');
+    });
+});
+
+it('never estimates more lines than there are items to draw, when one is worth most of it', () => {
+    answers[PLACES] = canBeDrawn({ drawable: { units: 12, value: '11859300' } });
     render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
     type('count-tolerable', '3000');
     expect(byId('count-estimate')!.textContent).toMatch(/^About 12 lines\./);
