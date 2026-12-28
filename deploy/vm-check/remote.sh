@@ -38,6 +38,10 @@
 #   audit-job-writes     whether a scheduled job's audit row is landing (#2851):
 #                        rejected inserts from the postgres log, and the JOB rows
 #                        that did land, per week, from the table
+#   audit-web-writes     whether a change somebody makes in the application leaves
+#                        its automatic audit row (#6923): since when it did not,
+#                        and that it does again. Sizes by day and by week, never
+#                        an exact number of what people did
 #   calendar-observations `calendar.vendor_observation` lines in the app's and
 #                        the worker's logs over the last 72 hours, counted per
 #                        provider, operation, status, code and date shape: what
@@ -966,6 +970,44 @@ SELECT date_trunc('week', "createdAt")::date AS week,
 FROM "AuditLog"
 WHERE "actorType" = 'JOB'
 GROUP BY 1 ORDER BY 1;
+SQL
+    ;;
+
+audit-web-writes)
+    # #6923: every write through the database client leaves an audit row of its
+    # own, beside the entries the use cases write. In the production build the web
+    # application lost the first kind for months, and only the first kind, so the
+    # two stand beside each other here: a period where people's entries were
+    # written and no automatic row names a person is a period of the fault.
+    #
+    # An automatic row says where the write came from and which operation it was.
+    # A few background jobs act for a member and name them too; their process never
+    # had the fault, so a small number in the second column proves nothing by
+    # itself. SIZES, NOT NUMBERS: how much people do in a week is the customers'.
+    echo "## Automatic audit rows of changes made in the application (#6923)"
+    echo
+    echo "The last ten days one by one, the weeks before them by their Monday."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT period,
+  CASE WHEN entries = 0 THEN 'none' WHEN entries < 10 THEN 'under 10' WHEN entries < 100 THEN 'under 100' ELSE '100 or more' END AS entries_of_people,
+  CASE WHEN automatic = 0 THEN 'none' WHEN automatic < 10 THEN 'under 10' WHEN automatic < 100 THEN 'under 100' ELSE '100 or more' END AS automatic_rows_naming_a_person,
+  CASE WHEN unnamed = 0 THEN 'none' WHEN unnamed < 10 THEN 'under 10' WHEN unnamed < 100 THEN 'under 100' ELSE '100 or more' END AS automatic_rows_naming_nobody
+FROM (
+  SELECT CASE WHEN now() - interval '10 days' < "createdAt" THEN "createdAt"::date::text ELSE 'week of ' || date_trunc('week', "createdAt")::date::text END AS period,
+    min("createdAt") AS began,
+    count(*) FILTER (WHERE "actorType" = 'USER' AND "userId" IS NOT NULL) AS entries,
+    count(*) FILTER (WHERE own AND "userId" IS NOT NULL) AS automatic,
+    count(*) FILTER (WHERE own AND "userId" IS NULL) AS unnamed
+  FROM (
+    SELECT "createdAt", "actorType", "userId",
+      "actorType" = 'SYSTEM' AND "metadataJson" ? 'source' AND "detailsJson"['operation'] = to_jsonb(lower("action")) AS own
+    FROM "AuditLog" WHERE now() - interval '45 weeks' < "createdAt"
+  ) written
+  GROUP BY 1
+) periods
+ORDER BY began;
 SQL
     ;;
 
