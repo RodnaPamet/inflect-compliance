@@ -333,7 +333,7 @@ owner is in [Before the first firm](#before-the-first-firm).
   2026 and still open one of its clients.
 - **Backed up** (5H). The nightly database backup holds every table of the
   exchange. The clients' files are copied by continuous backup, on since 28
-  December 2026, whose restore has not been tried
+  December 2026, whose restore passed its drill that day
   ([what is covered](disaster-recovery.md#what-the-backups-hold-of-the-client-exchange)).
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before. The
