@@ -133,10 +133,14 @@ a dump of the full schema. It holds for every upload of both products.
 | **The pieces of a file still being sent** | No | No, on purpose: they are not a file yet. After a restore its sender sends it again | Nobody; nothing is lost that anybody was told was saved |
 | **The files, once they are in the files bucket** | **No** | **No**: it copies the disk | **Nobody.** Neither drill mode looks into that bucket. See [Files in the bucket](#files-in-the-bucket) |
 
-Three limits to know:
+Four things to know:
 
 - A deleted file stays in the backup bucket for up to 30 days, as a deleted row
   stays in a dump. See `docs/data-retention.md`, "Deleted files in the backups".
+- **A restore brings back what was deleted after the moment it returns to.** What a
+  period deletes goes again at the next nightly run. A person who was erased does
+  not: find the erasures done since that moment and repeat them
+  (`docs/runbooks/dsar-erasure.md`).
 - A copy that takes more than 30 minutes (many gigabytes uploaded at once, or the
   fresh copy every 14 days) makes the watch report a fault until it ends. That
   e-mail is then about a slow copy, not a stopped one.
@@ -196,7 +200,7 @@ one such import fills the 2 GB spool by itself.
 
 ### Turning it on
 
-Steps 1 to 3 were done on 2026-12-28. **Step 4 has not been done.**
+Steps 1 and 2 were done on 2026-12-28. **Step 4 has not been done.**
 
 Each is a run of the `VM apply` workflow from `main`, and waits for the owner's
 approval.
@@ -655,7 +659,7 @@ These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
 1. **Nightly database dump off the VM** *(today)* — RPO 24 hours for the
    database, RTO 2–4 hours, never timed end to end. Cold.
-2. **[Continuous backup](#continuous-backup)** *(on since 2026-12-28, its restore not yet drilled)* —
+2. **[Continuous backup](#continuous-backup)** *(on since 2026-12-28, its restore not drilled so far)* —
    RPO about 2 minutes for the database and 5 for the evidence files
    (`docs/slos.md`, SLO 6). A lost disk is recoverable only with a copy of the
    encryption key too.
