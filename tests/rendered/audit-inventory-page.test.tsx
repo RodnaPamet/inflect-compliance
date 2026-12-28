@@ -196,6 +196,8 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         all(words().item.lastSale, 'inventory-item-elsewhere');
         all(words().item.withVat, 'inventory-item-elsewhere');
         all(words().item.elsewhereNothing, 'inventory-item-elsewhere');
+        // Nothing in it takes the focus, so it does itself, or the keyboard could not scroll it.
+        expect(sheet.closest('[data-sheet-body]')!.getAttribute('tabindex')).toBe('0');
         // The average is called one, so it is not taken for the cost in the client's row.
         expect(sheet.textContent).toContain(words().item.unitCostHint);
         noKeys();

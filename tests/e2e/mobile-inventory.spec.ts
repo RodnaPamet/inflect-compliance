@@ -7,6 +7,7 @@
  *   opens the inventory from the menu, which marks it and not the audits;
  *   records the balance in the accounts and sees the difference;
  *   finds an item by a part of its name, and opens its rows;
+ *   finds a code typed with a Latin letter in place of the client's Cyrillic one;
  *   puts the largest value first, and asks the client for prices.
  *
  * A client reaches none of it. Every screen on the way is held to the phone
@@ -31,6 +32,8 @@ function stockFile(): Buffer {
     const lines = Array.from({ length: 60 }, (_, i) => `А-${100 + i};${i === 7 ? LONG_NAME : `Артикул ${i}`};${i % 2 ? 'Крепежи' : ''};1;${i === 3 ? '' : i + 1}`);
     return Buffer.from(['Код;Име;Група;Количество;Стойност', ...lines, ''].join('\n'));
 }
+/** Another list of the same day, for the same accounts. */
+const SHOP = Buffer.from(['Код;Име;Група;Количество;Стойност', 'М-1;Каса;;1;5', ''].join('\n'));
 /** 1 to 60, less the one without a cost. */
 const TOTAL = (60 * 61) / 2 - 4;
 
@@ -66,12 +69,13 @@ test('a client’s stock list is compared to the accounts and read item by item 
         const api = tenantApi(firm, slug);
         const audit = await created(await api('/audits', { title: 'Одит на годишния финансов отчет' }), 'the audit');
 
-        await test.step('the stock list is sent, accepted, imported and added up', async () => {
-            const request = await created(await api('/audits/evidence-requests', { auditId: audit.id, title: 'Наличности', requesteeIds: [person.ownerUserId], open: true }), 'the request');
+        // The shop's list first: the page opens on the newest of the same day.
+        for (const [name, label, file] of [['Магазин', 'Наличности в магазина към края на годината', SHOP], ['Наличности', 'Наличности по склад към края на годината', stockFile()]] as const) await test.step(`a stock list is sent, accepted, imported and added up: ${name}`, async () => {
+            const request = await created(await api('/audits/evidence-requests', { auditId: audit.id, title: name, requesteeIds: [person.ownerUserId], open: true }), 'the request');
             const { 'Sec-Fetch-Site': sameOrigin } = SAME_ORIGIN;
             const at = `/api/t/${slug}/client/requests/${request.id}`;
             const item = await created(
-                await client.request.post(`${at}/files`, { multipart: { file: { name: 'nalichnosti.csv', mimeType: 'text/csv', buffer: stockFile() } }, headers: { 'Sec-Fetch-Site': sameOrigin }, failOnStatusCode: false }),
+                await client.request.post(`${at}/files`, { multipart: { file: { name: 'nalichnosti.csv', mimeType: 'text/csv', buffer: file } }, headers: { 'Sec-Fetch-Site': sameOrigin }, failOnStatusCode: false }),
                 'the client’s file',
             );
             expect((await client.request.post(`${at}/submit`, { data: {}, headers: SAME_ORIGIN, failOnStatusCode: false })).ok()).toBe(true);
@@ -80,7 +84,7 @@ test('a client’s stock list is compared to the accounts and read item by item 
             const column = (n: number, header: string) => ({ column: n, header });
             const dataset = await created(
                 await api('/audits/datasets', {
-                    itemId: item.id, datasetKind: 'STOCK_LIST', label: 'Наличности по склад към края на годината', periodEnd: '2025-12-31', currency: 'EUR',
+                    itemId: item.id, datasetKind: 'STOCK_LIST', label, periodEnd: '2025-12-31', currency: 'EUR',
                     mapping: { itemCode: column(1, 'Код'), itemName: column(2, 'Име'), productGroup: column(3, 'Група'), quantity: column(4, 'Количество'), amount: column(5, 'Стойност') },
                     reading: { headerLine: 1 },
                 }),
@@ -110,10 +114,18 @@ test('a client’s stock list is compared to the accounts and read item by item 
             await firm.fill('#inventory-balance-amount', `${TOTAL + 10},00`);
             await firm.fill('#inventory-balance-source', 'Оборотна ведомост към 31.12.2025');
             await expect(firm.getByRole('dialog')).toContainText('10,00 EUR по-малко');
+            // The other list of the day is ticked by its whole row, a thumb high.
+            const shop = firm.locator('#inventory-balance-lists label').filter({ hasText: 'в магазина' });
+            expect((await shop.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+            await shop.getByText('в магазина').click();
+            await expect(firm.getByRole('dialog')).toContainText('5,00 EUR по-малко');
             await holdScreen(firm, 'the balance in the accounts');
             await runA11yScan(firm, 'the balance in the accounts', USER_MENU);
             await firm.click('#inventory-balance-save');
-            await expect(on(firm, '#inventory-difference')).toContainText('-10,00 EUR', { timeout: 30_000 });
+            await expect(on(firm, '#inventory-difference')).toContainText('-5,00 EUR', { timeout: 30_000 });
+            await on(firm, '#inventory-balance-details').click();
+            await expect(on(firm, '#inventory-balance-from')).toContainText('302, 303');
+            await holdScreen(firm, 'where the balance is from');
         });
 
         await test.step('finds an item by a part of its name and opens its rows', async () => {
@@ -125,6 +137,12 @@ test('a client’s stock list is compared to the accounts and read item by item 
             await holdScreen(firm, 'an item of the register');
             await runA11yScan(firm, 'an item of the register', USER_MENU);
             await firm.keyboard.press('Escape');
+        });
+
+        await test.step('finds a code typed with a Latin letter in place of the Cyrillic one', async () => {
+            await go(firm, `/t/${slug}/audits/inventory?audit=${audit.id}&q=A-107`);
+            await expect(on(firm, '#inventory-look-alikes')).toBeVisible({ timeout: 60_000 });
+            await expect(on(firm, '#inventory-table [data-row-id]')).toHaveCount(1);
         });
 
         await test.step('puts the largest value first, and asks the client for prices', async () => {

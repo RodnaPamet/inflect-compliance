@@ -55,7 +55,8 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={item?.name ?? code}>
             <Sheet.Header title={item?.name ?? code} description={item?.name ? code : undefined} />
-            <Sheet.Body>
+            {/* It holds nothing to focus, and is longer than a phone: the arrow keys scroll it. */}
+            <Sheet.Body tabIndex={0} role="region" aria-label={item?.name ?? code}>
                 <div className="space-y-section" id="inventory-item" data-testid="inventory-item">
                     {error && !data ? (
                         <InlineNotice variant="error" id="inventory-item-error">
