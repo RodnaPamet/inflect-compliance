@@ -745,6 +745,19 @@ fails.
 
 ---
 
+### Asking an agent (`AGENT_INTERACTIVE_RUNS`)
+
+On (`1` or `true`), a person may put a question to an agent of their workspace, on
+the Ask page and in the assistant's window. Any other value is off. The production
+Compose file sets it for `app`, the one service that reads it. The question runs with
+the person's own rights and can change nothing (`docs/adr/0004-interactive-agent-runs.md`).
+
+A workspace still decides who answers. The window offers its active agents whose
+approved behavior allows the Ask page to start them, and the one agent marked for the
+Ask page. Each person may ask 20 questions an hour, and each run counts towards the
+agent's monthly budget. Switched off, the window offers the assistant alone and the Ask
+page refuses by name; runs already started finish.
+
 ### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
 
 Closed, the assistant is for Editors, Admins and Owners of a workspace that has the

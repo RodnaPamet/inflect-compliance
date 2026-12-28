@@ -780,6 +780,7 @@ api	assets/bulk/assign	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/delete	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/import	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/status	POST	ADMIT	ADMIT	REFUSE
+api	assistant/agents	GET	ADMIT	ADMIT	REFUSE
 api	assistant/ask	POST	ADMIT	ADMIT	REFUSE
 api	assistant/stream	POST	ADMIT	ADMIT	REFUSE
 api	audit-log	GET	ADMIT	ADMIT	ADMIT

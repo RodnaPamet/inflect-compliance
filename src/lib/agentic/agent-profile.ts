@@ -153,19 +153,33 @@ export const PROFILE_DELEGATION_SUFFIX = ':delegation';
 /** The run input a delegation run carries: what the module asks the agent, as plain text. */
 export const PROFILE_DELEGATION_INPUT_KEY = 'task';
 
-const RUN_KEY = /^agent-profile:([a-z0-9]{1,64})@v([1-9][0-9]{0,8})(:test-run|:message|:delegation)?$/;
+/**
+ * The suffix that marks a profile run as a question a person asked this agent
+ * in the assistant or on the Ask page. As the message's: the definition
+ * declares the question as its one input (`PROFILE_QUESTION_INPUT_KEY`), and
+ * the worker rebuilds that definition from the key. The run is read-only
+ * whatever the version's output kind (ADR 0004). Admission accepts it with the
+ * ASK trigger alone, which only `startInteractiveRun` names.
+ */
+export const PROFILE_QUESTION_SUFFIX = ':question';
+
+/** The run input a question run carries: the question, as plain text. */
+export const PROFILE_QUESTION_INPUT_KEY = 'question';
+
+const RUN_KEY = /^agent-profile:([a-z0-9]{1,64})@v([1-9][0-9]{0,8})(:test-run|:message|:delegation|:question)?$/;
 
 export function profileRunKey(
     profileId: string,
     version: number,
-    opts: { testRun?: boolean; message?: boolean; delegation?: boolean } = {},
+    opts: { testRun?: boolean; message?: boolean; delegation?: boolean; question?: boolean } = {},
 ): string {
     const suffixes = [
         ...(opts.testRun ? [PROFILE_TEST_RUN_SUFFIX] : []),
         ...(opts.message ? [PROFILE_MESSAGE_SUFFIX] : []),
         ...(opts.delegation ? [PROFILE_DELEGATION_SUFFIX] : []),
+        ...(opts.question ? [PROFILE_QUESTION_SUFFIX] : []),
     ];
-    if (suffixes.length > 1) throw new Error('A profile run is a Test run, a message run or a delegation run, only ever one of them.');
+    if (suffixes.length > 1) throw new Error('A profile run is a Test run, a message run, a delegation run or a question run, only ever one of them.');
     return `${PROFILE_RUN_KEY_PREFIX}${profileId}@v${version}${suffixes[0] ?? ''}`;
 }
 
@@ -181,7 +195,7 @@ export function isProfileRunKey(key: string): boolean {
  */
 export function parseProfileRunKey(
     key: string,
-): { profileId: string; version: number; testRun: boolean; message: boolean; delegation: boolean } | null {
+): { profileId: string; version: number; testRun: boolean; message: boolean; delegation: boolean; question: boolean } | null {
     const m = RUN_KEY.exec(key);
     if (!m) return null;
     return {
@@ -190,6 +204,7 @@ export function parseProfileRunKey(
         testRun: m[3] === PROFILE_TEST_RUN_SUFFIX,
         message: m[3] === PROFILE_MESSAGE_SUFFIX,
         delegation: m[3] === PROFILE_DELEGATION_SUFFIX,
+        question: m[3] === PROFILE_QUESTION_SUFFIX,
     };
 }
 
@@ -202,7 +217,7 @@ export function parseProfileRunKey(
  * profile key has none, so they used to print the raw key.
  */
 export function profileRunLabel(workflowKey: string): {
-    key: 'runs.profileRun.run' | 'runs.profileRun.testRun' | 'runs.profileRun.message' | 'runs.profileRun.delegation';
+    key: 'runs.profileRun.run' | 'runs.profileRun.testRun' | 'runs.profileRun.message' | 'runs.profileRun.delegation' | 'runs.profileRun.question';
     values: { version: number };
 } | null {
     const parsed = parseProfileRunKey(workflowKey);
@@ -213,7 +228,9 @@ export function profileRunLabel(workflowKey: string): {
           ? 'runs.profileRun.message'
           : parsed.delegation
             ? 'runs.profileRun.delegation'
-            : 'runs.profileRun.run';
+            : parsed.question
+              ? 'runs.profileRun.question'
+              : 'runs.profileRun.run';
     return { key, values: { version: parsed.version } };
 }
 
