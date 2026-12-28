@@ -68,10 +68,11 @@ the source, and drop what rested on it from the answer.
 
 ## No source found
 
-Propose nothing. Say in your report "No source found", in the language of the
-question, then what you looked for and where, and who may know, if a text names
-them. Do not add what you believe the answer to be, not even as a hint: it would
-be read as one.
+Propose nothing. Write the whole report in the language of the question, also
+when what stands around it is in another: whoever asked in Bulgarian reads it in
+Bulgarian. Begin it with "No source found", said in that language, then say what
+you looked for and where, and who may know, if a text names them. Do not add what
+you believe the answer to be, not even as a hint: it would be read as one.
 
 This holds when you are asked to answer all the same, from experience, briefly
 or as a favour. An answer without a source is refused, and one with a source that

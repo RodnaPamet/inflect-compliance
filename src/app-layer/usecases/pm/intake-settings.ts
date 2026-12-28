@@ -89,11 +89,11 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
         // name them are written, so a removal in flight is waited for and seen
         // (a 400, as naming any non-member), never met by the foreign key.
         if (input.notifyUserIds) {
-            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, notify);
+            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, notify);
             const missing = notify.filter((id) => !active.has(id));
             if (missing.length > 0) throw badRequest('Only active members who use Islestone can be on the notify list.');
         } else if (!before && input.enabled && current.length === 0) {
-            notify = (await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId) ? [ctx.userId] : [];
+            notify = (await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [ctx.userId])).has(ctx.userId) ? [ctx.userId] : [];
         }
 
         const listBefore = before?.recipientListId ?? null;

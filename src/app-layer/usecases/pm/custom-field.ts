@@ -362,7 +362,7 @@ async function valueRows(
             return parsed.optionIds.map((optionId) => ({ optionId }));
         }
         case 'person':
-            await assertActiveMember(db, ctx, parsed.userId, { fieldName: field.name });
+            await assertActiveMember(db, ctx, field.projectId, parsed.userId, { fieldName: field.name });
             return [{ userId: parsed.userId }];
     }
 }

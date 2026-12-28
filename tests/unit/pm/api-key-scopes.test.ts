@@ -4,7 +4,9 @@
  * `tests/unit/api-keys/scopes.test.ts`, same licensor; its owner decisions 645,
  * 647 and 648).
  */
-import { projectRowVisibilityWhere, projectVisibilityWhere, resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { projectRowVisibilityWhere, projectVisibilityWhere, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
 import { VALID_SCOPES, scopesToPermissions } from '@/lib/auth/api-key-auth';
 import { layerKeysOfScopes, layerOfKeyScope, PM_ROLE_LAYER } from '@/lib/modules/role-layers';
 import { PM_API_KEY_SCOPE_KEYS, PM_API_KEY_SCOPES, isPmApiKeyScope } from '@/lib/modules/pm/contract/api-keys';
@@ -58,23 +60,24 @@ describe("the module's API key scopes", () => {
 });
 
 describe('the projects a key is limited to', () => {
-    const member = { moduleRoles: { PM: 'MEMBER' } };
+    // No project is private here, so nothing is read (`ProjectAccessRepository.accessOf`); project-visibility.test.ts has the private ones.
+    const sees = (extra: Partial<RequestContext>) => visibleProjects({ tenantId: 't1', userId: 'u1', moduleRoles: { PM: 'MEMBER' }, ...extra } as RequestContext, {} as PrismaTx);
 
-    it('narrow what its creator sees, and only narrow', () => {
-        expect(resolveProjectVisibility(member)).toEqual({ kind: 'ALL' });
-        expect(resolveProjectVisibility({ ...member, apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: null } } })).toEqual({ kind: 'ALL' });
-        const limited = resolveProjectVisibility({ ...member, apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: ['p1'] } } });
+    it('narrow what its creator sees, and only narrow', async () => {
+        expect(await sees({})).toEqual({ kind: 'ALL' });
+        expect(await sees({ apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: null } } })).toEqual({ kind: 'ALL' });
+        const limited = await sees({ apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: ['p1'] } } });
         expect(limited).toEqual({ kind: 'GRANTED', projectIds: ['p1'] });
         expect(projectVisibilityWhere(limited)).toEqual({ project: { deletedAt: null, archivedAt: null }, projectId: { in: ['p1'] } });
         expect(projectRowVisibilityWhere(limited)).toEqual({ deletedAt: null, archivedAt: null, id: { in: ['p1'] } });
-        const guest = resolveProjectVisibility({ moduleRoles: { PM: 'GUEST' }, apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: ['p1'] } } });
+        const guest = await sees({ moduleRoles: { PM: 'GUEST' }, apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: ['p1'] } } });
         expect(guest).toEqual({ kind: 'GRANTED', projectIds: [] });
     });
 
-    it('fail closed: a key whose limit was never read, or whose projects are gone, sees none', () => {
+    it('fail closed: a key whose limit was never read, or whose projects are gone, sees none', async () => {
         const none = { kind: 'GRANTED', projectIds: [] };
-        expect(resolveProjectVisibility({ ...member, apiKeyId: 'k' })).toEqual(none);
-        expect(resolveProjectVisibility({ ...member, apiKeyId: 'k', apiKeyModuleLimits: {} })).toEqual(none);
-        expect(resolveProjectVisibility({ ...member, apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: [] } } })).toEqual(none);
+        expect(await sees({ apiKeyId: 'k' })).toEqual(none);
+        expect(await sees({ apiKeyId: 'k', apiKeyModuleLimits: {} })).toEqual(none);
+        expect(await sees({ apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: [] } } })).toEqual(none);
     });
 });

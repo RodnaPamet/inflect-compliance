@@ -104,7 +104,7 @@ export async function eligibleReviewers(
         alsoUserIds: [...memberIds],
         may: (p) => p.pm_work_items.view,
     });
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, resolved.userIds);
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, resolved.userIds);
     const excluded = new Set(excludeUserIds);
     const userIds: string[] = [];
     const dropped: EligibleReviewers['dropped'] = [];
@@ -208,7 +208,7 @@ async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, 
         ],
     }));
     // `FOR KEY SHARE`, under the item's lock: a removal in flight is waited for.
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [...new Set(wanted.flatMap((w) => w.members))]);
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [...new Set(wanted.flatMap((w) => w.members))]);
     return wanted.map((w, i) => ({
         position: i + 1,
         name: w.step.name,
@@ -235,7 +235,7 @@ async function planNextRound(db: PrismaTx, ctx: RequestContext, item: ReviewItem
 async function waitOnAssigneeAfterRound(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, item: ReviewItem, reason: 'review_round_completed' | 'review_round_returned') {
     if (isClosedCategory(item.stateCategory) || !item.assigneeId || item.waitingOnUserId === item.assigneeId) return;
     // `FOR KEY SHARE`, under the item's lock: a removal in flight is waited for.
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [item.assigneeId]);
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [item.assigneeId]);
     if (!active.has(item.assigneeId)) return;
     const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: item.assigneeId });
     if (count === 0) return;
