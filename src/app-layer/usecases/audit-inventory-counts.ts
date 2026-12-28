@@ -406,7 +406,8 @@ async function takeTurn(db: PrismaTx, ctx: RequestContext): Promise<void> {
     }
     const drawn = await AuditInventoryCountRepository.drawnSince(db, ctx, new Date(Date.now() - HOUR), DRAWS_AN_HOUR);
     if (drawn.length >= DRAWS_AN_HOUR) {
-        throw new ConflictError(`This workspace made ${DRAWS_AN_HOUR} draws in the last hour. Try again later.`, { reason: 'DRAW_BUSY', after: new Date(drawn[0]!.getTime() + HOUR).toISOString() });
+        const after = new Date(drawn[0]!.getTime() + HOUR).toISOString();
+        throw new ConflictError(`This workspace made ${DRAWS_AN_HOUR} draws in the last hour. Try again later.`, { reason: 'DRAW_BUSY', after });
     }
 }
 

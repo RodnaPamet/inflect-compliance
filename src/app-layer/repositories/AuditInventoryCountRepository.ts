@@ -1,7 +1,7 @@
 /**
  * THE ONLY WRITER of an auditor's test counts (Infleqt Audit 7b):
  * `AuditInventoryCount`, its places, lines and entries
- * (`tests/guards/audit-inventory-single-write-seam.test.ts`). It adds, and sets a
+ * (`tests/guards/audit-dataset-single-write-seam.test.ts`). It adds, and sets a
  * count aside once; it changes and deletes nothing else. The callers hold the
  * audit's row: shared to count, so people count side by side, and for themselves
  * to draw or to set aside.

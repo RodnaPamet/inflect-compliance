@@ -76,7 +76,8 @@ const hundredths = (factor: string) => BigInt(factor.replace('.', ''));
 
 /** The interval a tolerable misstatement gives. */
 export function intervalFromMisstatement(tolerable: string, certainty: Certainty): string {
-    return withCents(toCentDown((toMillionths(tolerable) * BigInt(100)) / hundredths(FACTOR_FOR_NO_ERRORS[certainty])));
+    const amount = toMillionths(tolerable);
+    return withCents(toCentDown((amount * BigInt(100)) / hundredths(FACTOR_FOR_NO_ERRORS[certainty])));
 }
 
 /** The interval of the first round when so many lines are asked for. */
@@ -96,5 +97,6 @@ export function aboutHowMany(total: string, interval: string): number {
  */
 export function isTooFewFor(total: string, asked: number, tolerable: string, certainty: Certainty): boolean | null {
     if (toMillionths(total) <= ZERO || asked < 1) return null;
-    return toMillionths(intervalFromNumber(total, asked)) * hundredths(FACTOR_FOR_NO_ERRORS[certainty]) > toMillionths(tolerable) * BigInt(100);
+    const [interval, amount] = [toMillionths(intervalFromNumber(total, asked)), toMillionths(tolerable)];
+    return interval * hundredths(FACTOR_FOR_NO_ERRORS[certainty]) > amount * BigInt(100);
 }
