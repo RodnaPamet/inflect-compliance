@@ -346,8 +346,8 @@ Uploads in Inflect Compliance and Infleqt Audit, and CRM and ERP documents, are
 stored without a virus check (owner decision, 2026-12-26;
 `docs/implementation-notes/2026-12-26-no-virus-check.md`). A file can be opened
 as soon as it is stored. What still protects a person opening one: the accepted
-types, a download answered as an attachment of its stored type, and the tenant
-and permission checks of every route that serves it.
+types, the size limit, a download answered as an attachment of its stored type,
+and the tenant and permission checks of every route that serves it.
 
 `FileRecord.scanStatus` stays for files an earlier check judged:
 

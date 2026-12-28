@@ -1225,7 +1225,6 @@ export interface JobPayloadMap {
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
     'stored-upload-finish': StoredUploadFinishPayload;
     'audit-dataset-import': AuditDatasetImportPayload;
-    'audit-dataset-summarise': AuditDatasetSummarisePayload;
     'audit-dataset-sweep': AuditDatasetSweepPayload;
 }
 
@@ -1260,13 +1259,7 @@ export interface AuditDatasetImportPayload {
     datasetId: string;
 }
 
-/** audit-dataset-summarise: add up one imported dataset by item and by month. */
-export interface AuditDatasetSummarisePayload {
-    tenantId: string;
-    datasetId: string;
-}
-
-/** audit-dataset-sweep: ask again for lost imports and missing summaries, and clear what ended ones left. Absent, every workspace. */
+/** audit-dataset-sweep: ask again for lost imports and clear what ended ones left. Absent, every workspace. */
 export interface AuditDatasetSweepPayload {
     tenantId?: string;
 }
@@ -1884,15 +1877,6 @@ export const JOB_DEFAULTS: Record<JobName, {
         // again. Nothing is kept once it ends, because the job's id is the
         // dataset's and a kept one would block that ask.
         attempts: 8,
-        backoff: { type: 'exponential', delay: 10_000 },
-        removeOnComplete: true,
-        removeOnFail: true,
-    },
-    'audit-dataset-summarise': {
-        // A summary that failed is recorded on the dataset, and the sweep asks for
-        // it again; these tries are for a database that is away. Nothing is kept,
-        // because the job's id is the dataset's.
-        attempts: 3,
         backoff: { type: 'exponential', delay: 10_000 },
         removeOnComplete: true,
         removeOnFail: true,

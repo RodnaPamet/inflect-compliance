@@ -30,7 +30,6 @@ afterAll(() => {
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { LOCALE_COOKIE } from '@/lib/locale-constants';
 import {
     clearAllRateLimits,
     API_KEY_CREATE_LIMIT,
@@ -88,25 +87,6 @@ describe('withApiErrorHandling — default mutation rate limiting', () => {
         expect(body.error.code).toBe('RATE_LIMITED');
         expect(body.error.scope).toBe('api-mutation');
         expect(body.error.retryAfterSeconds).toBeGreaterThan(0);
-    });
-
-    test.each([
-        ['bg', 'Твърде много заявки. Опитайте отново след {0} секунди.'],
-        ['en', 'Too many requests. Retry after {0} seconds.'],
-        [undefined, 'Too many requests. Retry after {0} seconds.'],
-    ])('words the 429 for a reader whose language cookie is %s', async (locale, sentence) => {
-        const wrapped = withApiErrorHandling(async () => NextResponse.json({ ok: true }));
-        const post = () => {
-            const request = req('POST', { ip: '4.4.4.4' });
-            if (locale) request.cookies.set(LOCALE_COOKIE, locale);
-            return wrapped(request, {});
-        };
-        for (let i = 0; i < 60; i++) await post();
-        const blocked = await post();
-
-        expect(blocked.status).toBe(429);
-        const { error } = (await blocked.json()) as { error: { message: string; retryAfterSeconds: number } };
-        expect(error.message).toBe(sentence.replace('{0}', String(error.retryAfterSeconds)));
     });
 
     test.each(['GET', 'HEAD', 'OPTIONS'])(

@@ -38,7 +38,6 @@ const dataset = () => ({
     warnings: [], failureCode: status === 'FAILED' ? 'INTERRUPTED' : null, failureLine: null, sameAsId: null,
     createdAt: '2027-01-05T09:00:00.000Z', createdBy: { id: 'u-1', name: 'Ana Auditor' }, finishedAt: null, deletedAt: null, deletedBy: null,
     audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, request: { id: 'r-1', number: 4, title: 'Sales by line' },
-    sourceFile: { deletedAt: null, keptYears: null },
     can: { import: true, readRefusals: true, remove: true },
 });
 

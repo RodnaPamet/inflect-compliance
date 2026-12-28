@@ -149,17 +149,6 @@ export function valueSql(term: ValueTerm): string {
     return `COALESCE("${term.amount}", round("quantity" * "${term.price}", 6))`;
 }
 
-/**
- * What one piece costs, or sells for, on a line, in SQL over the kind's table:
- * the file's price, or amount / quantity. NULL on a return and on a correction
- * of a price, whose quantity is not above zero.
- */
-export function unitValueSql(kind: DatasetKind): string {
-    const { value } = DATASET_KIND_SPECS[kind];
-    if (value === null) return '"unitPrice"';
-    return `CASE WHEN "quantity" IS NULL OR "quantity" > 0 THEN COALESCE("${value.price}", round("${value.amount}" / "quantity", 6)) END`;
-}
-
 const MILLION = BigInt(1_000_000);
 const HALF = BigInt(500_000);
 const ZERO = BigInt(0);
@@ -235,7 +224,7 @@ export interface DatasetPeriod {
     end: string;
 }
 
-export function dayBefore(day: string): string {
+function dayBefore(day: string): string {
     const at = new Date(`${day}T00:00:00Z`);
     at.setUTCDate(at.getUTCDate() - 1);
     return at.toISOString().slice(0, 10);

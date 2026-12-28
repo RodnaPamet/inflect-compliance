@@ -740,9 +740,6 @@
         "docs/security/aisvs-self-assessment.md": {
             "class": "authoritative"
         },
-        "docs/security/infleqt-audit-security-review.md": {
-            "class": "historical"
-        },
         "docs/shared-ui-package-design.md": {
             "class": "living"
         },

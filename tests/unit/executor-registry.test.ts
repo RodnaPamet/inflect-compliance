@@ -98,7 +98,6 @@ jest.mock('@/app-layer/services/stored-upload-sweep', () => ({
 }));
 // Proved against a real schema in tests/integration/audit-dataset-import.test.ts.
 jest.mock('@/app-layer/jobs/audit-dataset-import', () => ({ runAuditDatasetImportJob: jest.fn() }));
-jest.mock('@/app-layer/jobs/audit-dataset-summarise', () => ({ runAuditDatasetSummariseJob: jest.fn() }));
 jest.mock('@/app-layer/services/audit-dataset-sweep', () => ({ sweepDatasets: jest.fn(async () => ({ askedAgain: 2, cleared: 1, notCleared: 1 })) }));
 jest.mock('@/app-layer/services/archive-import-sweep', () => ({ sweepArchiveImports: jest.fn(async () => ({ askedAgain: 0 })) }));
 jest.mock('@/app-layer/jobs/stored-upload-finish', () => ({ runStoredUploadFinishJob: jest.fn() }));
@@ -429,22 +428,6 @@ describe('audit-dataset-import', () => {
     ])('reports %j', async (outcome, expected) => {
         jest.requireMock('@/app-layer/jobs/audit-dataset-import').runAuditDatasetImportJob.mockResolvedValueOnce(outcome);
         expect(await reg.execute('audit-dataset-import', { tenantId: 't', datasetId: 'd' })).toMatchObject(expected);
-    });
-});
-
-describe('audit-dataset-summarise', () => {
-    it.each([
-        [{ status: 'READY' }, { success: true, itemsActioned: 1, itemsSkipped: 0 }],
-        [{ status: 'PARTIAL' }, { success: true, itemsActioned: 1, itemsSkipped: 0 }],
-        // The dataset was deleted meanwhile, or somebody else made its summaries.
-        [{ status: 'STOPPED' }, { success: true, itemsActioned: 0, itemsSkipped: 1 }],
-        [{ status: 'NOT_WAITING' }, { success: true, itemsActioned: 0, itemsSkipped: 1 }],
-        [{ status: 'WAITING', waitMs: 30_000 }, { success: true, itemsActioned: 0, itemsSkipped: 1, putBackMs: 30_000 }],
-        // The sweep asks again, not this job.
-        [{ status: 'FAILED', code: 'DOES_NOT_ADD_UP' }, { success: false, noRetry: true, errorMessage: 'audit-dataset-summarise: DOES_NOT_ADD_UP' }],
-    ])('reports %j', async (outcome, expected) => {
-        jest.requireMock('@/app-layer/jobs/audit-dataset-summarise').runAuditDatasetSummariseJob.mockResolvedValueOnce(outcome);
-        expect(await reg.execute('audit-dataset-summarise', { tenantId: 't', datasetId: 'd' })).toMatchObject(expected);
     });
 });
 

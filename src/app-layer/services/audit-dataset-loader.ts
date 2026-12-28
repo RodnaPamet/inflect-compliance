@@ -576,7 +576,7 @@ const record = ({ ctx, dataset, kind }: Run, db: PrismaTx, action: string, event
  */
 export async function verifyDataset(ctx: RequestContext, datasetId: string): Promise<{ matches: boolean; rows: number }> {
     const dataset = await runInTenantContext(ctx, (db) => AuditDatasetRepository.getForImport(db, ctx, datasetId));
-    if (!dataset || dataset.status !== 'COMPLETE' || dataset.linesRemovedAt !== null || !isDatasetKind(dataset.datasetKind)) throw internal('Only a complete dataset with its lines can be verified.');
+    if (!dataset || dataset.status !== 'COMPLETE' || !isDatasetKind(dataset.datasetKind)) throw internal('Only a complete dataset can be verified.');
     const kind = dataset.datasetKind;
     let link = firstLink(dataset, kind);
     let rows = 0;

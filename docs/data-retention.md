@@ -658,14 +658,11 @@ a `userId` but stores no contact PII).
 | `TaskComment` | Business record | maybe | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `Comment` | Business record | Yes (`body`) | None today — cascades with the control, evidence, finding or audit checklist item it is on, and with the tenant purge. A removed comment keeps its row with `body` NULL so its replies survive (#6037) | Indefinite while the item and tenant are active — review w/ compliance |
 | `AuditDataset` | Business record | No | What was imported of a client's file for an audit: names, days, counts, totals and hash, or why it was refused. Lives as long as its audit, also after the source file is deleted (owner decision 193); cascades with the audit and the tenant purge. A deleted one keeps this row and loses its lines at once (Infleqt Audit 6a) | As its audit |
-| `AuditDatasetStockRow` | Business record | maybe (an item can be named after a person) | A line of a client's stock list. Never changed. Deleted when its dataset is deleted, failed or cancelled, or when a partner or a manager removes a completed audit's lines by hand (owner decision 197); cascades with the audit (Infleqt Audit 6a) | As its dataset |
-| `AuditDatasetMovementRow` | Business record | maybe (an item can be named after a person) | A line of a client's stock movements. Never changed. Deleted when its dataset is deleted, failed or cancelled, or when a partner or a manager removes a completed audit's lines by hand (owner decision 197); cascades with the audit (Infleqt Audit 6a) | As its dataset |
-| `AuditDatasetSalesRow` | Business record | maybe (an item can be named after a person) | A line of a client's sales. Never changed. Deleted when its dataset is deleted, failed or cancelled, or when a partner or a manager removes a completed audit's lines by hand (owner decision 197); cascades with the audit (Infleqt Audit 6a) | As its dataset |
-| `AuditDatasetCostRow` | Business record | maybe (an item can be named after a person) | A line of a client's purchase costs. Never changed. Deleted when its dataset is deleted, failed or cancelled, or when a partner or a manager removes a completed audit's lines by hand (owner decision 197); cascades with the audit (Infleqt Audit 6a) | As its dataset |
-| `AuditDatasetPriceRow` | Business record | maybe (an item can be named after a person) | A line of a client's price list. Never changed. Deleted when its dataset is deleted, failed or cancelled, or when a partner or a manager removes a completed audit's lines by hand (owner decision 197); cascades with the audit (Infleqt Audit 6a) | As its dataset |
-| `AuditDatasetItem` | Business record | maybe (an item can be named after a person) | One item of an imported dataset added up over its lines, with one of its names. Written once by a job. Stays when the lines are removed by hand; deleted when its dataset is deleted; cascades with the audit (Infleqt Audit 6d) | As its dataset |
-| `AuditDatasetItemMonth` | Business record | No | One item in one month of an imported dataset, added up over its lines. Kept and deleted as `AuditDatasetItem` (Infleqt Audit 6d) | As its dataset |
-| `AuditDatasetGroupMonth` | Business record | maybe (a product group can be named after a person) | One product group in one month of an imported dataset, added up over its lines. Kept and deleted as `AuditDatasetItem` (Infleqt Audit 6d) | As its dataset |
+| `AuditDatasetStockRow` | Business record | maybe (an item can be named after a person) | A line of a client's stock list. Never changed. Deleted when its dataset is deleted, failed or cancelled; cascades with the audit (Infleqt Audit 6a) | As its dataset |
+| `AuditDatasetMovementRow` | Business record | maybe (an item can be named after a person) | A line of a client's stock movements. Never changed. Deleted when its dataset is deleted, failed or cancelled; cascades with the audit (Infleqt Audit 6a) | As its dataset |
+| `AuditDatasetSalesRow` | Business record | maybe (an item can be named after a person) | A line of a client's sales. Never changed. Deleted when its dataset is deleted, failed or cancelled; cascades with the audit (Infleqt Audit 6a) | As its dataset |
+| `AuditDatasetCostRow` | Business record | maybe (an item can be named after a person) | A line of a client's purchase costs. Never changed. Deleted when its dataset is deleted, failed or cancelled; cascades with the audit (Infleqt Audit 6a) | As its dataset |
+| `AuditDatasetPriceRow` | Business record | maybe (an item can be named after a person) | A line of a client's price list. Never changed. Deleted when its dataset is deleted, failed or cancelled; cascades with the audit (Infleqt Audit 6a) | As its dataset |
 | `AuditDatasetRefusal` | Business record | maybe (an item can be named after a person) | A refused line of a file that was not accepted, with the start of the cell. Deleted when the attempt is removed; cascades with the audit (Infleqt Audit 6a) | As its dataset |
 | `AuditDatasetMapping` | Configuration | No | How a file with these headers was last mapped, for the next import of the workspace. Holds the client's own headers, so it is left out of the automatic audit trail. The 50 used last are kept; cascades with the tenant (Infleqt Audit 6a, 6b) | Indefinite while the tenant is active |
 | `AuditEvidenceRequest` | Business record | Yes (`description`, `responseNote`, `returnReason`) | None today — cascades with its audit and with the tenant purge; a control or checklist item it pointed at is removed by a column-scoped SET NULL. A cancelled request keeps its row (#6038) | Indefinite while the audit and tenant are active — review w/ compliance |
@@ -1264,17 +1261,6 @@ counts these 30 days, as it counts the 30 days a database dump is kept.
 While files are being moved to the bucket one can have a copy in both places. A
 deletion reaches both. The disk's copy of a moved file is removed by an operator,
 no sooner than 30 days after the move.
-
-### Deleted files in the backups — 30 days
-
-While [continuous backup](disaster-recovery.md#continuous-backup) is on (since
-2026-12-28), every uploaded file on the VM's disk is copied to the private backup
-bucket within minutes, and that bucket's key cannot delete. So a file the product
-deletes from the disk, a client's file whose period has passed included, stays in
-that bucket until its copy is 30 days old, and in the next one if it was copied
-again before the deletion: **up to 30 days after it was deleted.** The rows about it
-stay in the nightly dumps and the copied changes for the same 30 days. Only a
-person with rights on the Google Cloud project can read them.
 
 ### Candidate cleanup jobs the policy implies (NOT built here — follow-up PRs)
 

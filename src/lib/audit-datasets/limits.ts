@@ -20,15 +20,6 @@ export const DATASET_CLEAR_STEP = 10_000;
 export const DATASET_LEASE_MS = 120_000;
 export const DATASET_LEASE_RENEW_MS = 30_000;
 
-/** A summary is one transaction over every line: about a minute at three million. The limit is each statement's too. */
-export const DATASET_SUMMARY_TIMEOUT_MS = 10 * 60_000;
-/** Past this many different items in different months, that table would be as large as the lines, and is left out. */
-export const DATASET_ITEM_MONTHS_MAX = 1_500_000;
-/** Runs that fail, before the summary is left as failed until a person asks again. */
-export const DATASET_SUMMARY_TRIES = 3;
-/** Runs that were cut off, as by a deploy, before it is. They say nothing about the data. */
-export const DATASET_SUMMARY_CUT_OFFS = 10;
-
 /** The seal reads every line once: seconds at three million. */
 export const DATASET_SEAL_TIMEOUT_MS = 60_000;
 

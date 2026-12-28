@@ -194,8 +194,7 @@ export async function replacedFileRetentionInTx(
     };
 }
 
-/** As it is now, to be shown. Whoever decides something by it asks `heldPeriodInTx`. */
-export async function readPeriod(db: PrismaTx, tenantId: string): Promise<number | null> {
+async function readPeriod(db: PrismaTx, tenantId: string): Promise<number | null> {
     const row = await db.tenantSecuritySettings.findUnique({
         where: { tenantId },
         select: { clientFileRetentionYears: true },

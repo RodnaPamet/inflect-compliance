@@ -68,11 +68,12 @@ jest.mock('@/lib/db/rls-middleware', () => ({ withRlsTripwireExtension: <T>(c: T
 
 const loggerWarn = jest.fn<void, [string, Record<string, unknown>?]>();
 const loggerInfo = jest.fn<void, [string, Record<string, unknown>?]>();
+const loggerError = jest.fn<void, [string, Record<string, unknown>?]>();
 jest.mock('@/lib/observability/logger', () => ({
     logger: {
         warn: (m: string, f?: Record<string, unknown>) => loggerWarn(m, f),
         info: (m: string, f?: Record<string, unknown>) => loggerInfo(m, f),
-        error: jest.fn(),
+        error: (m: string, f?: Record<string, unknown>) => loggerError(m, f),
         debug: jest.fn(),
     },
 }));
@@ -159,6 +160,7 @@ beforeEach(() => {
     appendAuditEntryMock.mockClear();
     appendAuditEntryMock.mockImplementation((): Promise<void> => Promise.resolve());
     loggerWarn.mockClear();
+    loggerError.mockClear();
     loggerInfo.mockClear();
     recordSlowQueryMock.mockClear();
     for (const k of Object.keys(auditContext)) {
@@ -498,33 +500,12 @@ describe('audit extension — when the audit write itself fails', () => {
         expect(result).toStrictEqual({ id: 'r1', title: 'T' });
     });
 
-    it('stays silent about the failure outside development', async () => {
-        // NODE_ENV is set explicitly rather than relied on: the env mock reads
-        // process.env first, so an assertion against its fallback would depend
-        // on the var being unset.
+    // NODE_ENV is set explicitly rather than relied on: the env mock reads
+    // process.env first, so an assertion against its fallback would depend
+    // on the var being unset.
+    it.each(['production', 'development'])('says in %s that the row is missing and why, without the row payload', async (nodeEnv) => {
         const savedNodeEnv = process.env.NODE_ENV;
-        (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
-        appendAuditEntryMock.mockImplementation(
-            (): Promise<void> => Promise.reject(new Error('audit chain broken')),
-        );
-
-        try {
-            await op('create')({
-                model: 'Risk',
-                operation: 'create',
-                args: { data: { title: 'T' } },
-                query: async (): Promise<unknown> => ({ id: 'r1' }),
-            });
-        } finally {
-            (process.env as Record<string, string | undefined>).NODE_ENV = savedNodeEnv;
-        }
-
-        expect(loggerWarn).not.toHaveBeenCalled();
-    });
-
-    it('logs the reason in development, without the row payload', async () => {
-        const savedNodeEnv = process.env.NODE_ENV;
-        (process.env as Record<string, string | undefined>).NODE_ENV = 'development';
+        (process.env as Record<string, string | undefined>).NODE_ENV = nodeEnv;
         appendAuditEntryMock.mockImplementation(
             (): Promise<void> => Promise.reject(new Error('audit chain broken')),
         );
@@ -540,10 +521,7 @@ describe('audit extension — when the audit write itself fails', () => {
             (process.env as Record<string, string | undefined>).NODE_ENV = savedNodeEnv;
         }
 
-        expect(loggerWarn).toHaveBeenCalledWith('Failed to write audit log', {
-            component: 'audit-middleware',
-            error: 'audit chain broken',
-        });
+        expect(loggerError.mock.calls).toEqual([['Failed to write audit log', { component: 'audit-middleware', error: 'audit chain broken' }]]);
     });
 
     it('stringifies a non-Error rejection instead of reading .message off it', async () => {
@@ -564,7 +542,7 @@ describe('audit extension — when the audit write itself fails', () => {
             (process.env as Record<string, string | undefined>).NODE_ENV = savedNodeEnv;
         }
 
-        expect(loggerWarn).toHaveBeenCalledWith('Failed to write audit log', {
+        expect(loggerError).toHaveBeenCalledWith('Failed to write audit log', {
             component: 'audit-middleware',
             error: 'plain string rejection',
         });
