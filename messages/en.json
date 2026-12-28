@@ -21608,7 +21608,9 @@
       "propose_controls": "Proposing controls",
       "draft_policy": "Drafting a policy",
       "propose_finding": "Proposing a finding",
-      "propose_process_map": "Proposing a process map"
+      "propose_process_map": "Proposing a process map",
+      "show_chart": "Drawing a chart",
+      "offer_file": "Preparing a file"
     },
     "itemNoun": "Item",
     "untitled": "Untitled",
@@ -21669,7 +21671,22 @@
       },
       "truncated": "The list shows the first {count} agents."
     },
-    "topBarLabel": "Ask"
+    "topBarLabel": "Ask",
+    "attachment": {
+      "counted": "Counted from {count, plural, one {# record} other {# records}}.",
+      "summed": "Added up from {count, plural, one {# record} other {# records}}.",
+      "rows": "{count, plural, one {# row} other {# rows}}.",
+      "source": "Source: “{tool}”.",
+      "filtered": "Only the records that match the assistant’s filter.",
+      "without": "{count, plural, one {# record has no value to show and is left out.} other {# records have no value to show and are left out.}}",
+      "partial": "There may be more records than the assistant read, so treat this as incomplete.",
+      "notSet": "Not set",
+      "rest": "{count, plural, one {# other} other {# others}}",
+      "values": "Show the values",
+      "excel": "Download Excel",
+      "csv": "Download CSV",
+      "failed": "The file could not be made. Try again."
+    }
   },
   "agentCanvas": {
     "openOnCanvas": "Open on canvas",

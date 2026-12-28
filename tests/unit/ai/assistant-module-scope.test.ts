@@ -3,7 +3,8 @@
  * (Islestone module 6.4a).
  *
  * The two fixtures are the prompts the assistant sent before a module could say
- * anything, captured from that code. A workspace that holds no module, and a
+ * anything, captured from that code, with the rule on charts and files that
+ * every turn with a read tool has since. A workspace that holds no module, and a
  * person who may not open the one it holds, still get them to the byte.
  *
  * Mocked as in `assistant-proposes-through-the-loop.test.ts`: the seams that
