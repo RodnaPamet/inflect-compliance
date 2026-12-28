@@ -171,8 +171,12 @@ export function useTenantSWR<T>(
     // merged object is read once per call). Extract the JSON key into
     // a const so the deps array is "simple expressions" only.
     const swrOverridesKey = JSON.stringify(swrOverrides);
+    // JSON leaves functions out. SWR reads an interval function when the page
+    // opens, before there is data, and again only for another function: held
+    // back here, "0 until something runs" would never start asking.
+    const { refreshInterval } = swrOverrides;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const config = useMemo<SWRConfiguration<T, ApiClientError | Error>>(() => ({ ...DEFAULT_SWR_CONFIG, ...swrOverrides }), [swrOverridesKey]);
+    const config = useMemo<SWRConfiguration<T, ApiClientError | Error>>(() => ({ ...DEFAULT_SWR_CONFIG, ...swrOverrides }), [swrOverridesKey, refreshInterval]);
 
     const answer = useSWR<T, ApiClientError | Error>(key, fetcher, config);
     if (pollFor) {

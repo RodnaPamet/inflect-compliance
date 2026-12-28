@@ -329,11 +329,15 @@ describe('an executor that computes a refusal must report one', () => {
             // 138 since `module-weekly-numbers` (Islestone module 9.1), which refuses nothing:
             // a workspace that could not be read is counted as skipped, and a run that could
             // read none throws and is tried again.
+            // 140 since `audit-dataset-import` and `audit-dataset-sweep` (Infleqt Audit
+            // 6b). The first carries one: an import that FAILED is an error no
+            // retry changes, a client's file that was REFUSED is the job done, and
+            // one that waits its turn is put back. The second refuses nothing.
             // One fewer on 2026-12-26: `evidence-import` and `nis2-external-unpack` report
             // through one call, which says ERROR on a FAILED import.
-            callSites: 137,
-            carryingASignal: 31,
-            withoutASignal: 106,
+            callSites: 139,
+            carryingASignal: 32,
+            withoutASignal: 107,
         });
     });
 

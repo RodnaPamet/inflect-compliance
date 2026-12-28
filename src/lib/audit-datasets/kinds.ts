@@ -218,34 +218,60 @@ export interface LineProblem {
     code: RowRefusalCode;
 }
 
+/** What a dataset says it covers. `start` is null for a list, which shows one day. */
+export interface DatasetPeriod {
+    start: string | null;
+    end: string;
+}
+
+function dayBefore(day: string): string {
+    const at = new Date(`${day}T00:00:00Z`);
+    at.setUTCDate(at.getUTCDate() - 1);
+    return at.toISOString().slice(0, 10);
+}
+
+/** Whether a line's day is in the period. An opening balance may be dated the day before it starts. */
+export function isInPeriod(day: string, flow: string | null, { start, end }: DatasetPeriod): boolean {
+    if (start === null) return true;
+    return (day >= start || (flow === 'OPENING' && day === dayBefore(start))) && day <= end;
+}
+
+const NOTHING_WRONG: readonly LineProblem[] = [];
+
 /**
- * The first thing wrong with a canonical line, or null. `values` are the kind's
- * columns, in order. It does not ask whether the line's day is in the stated
- * period: that comes with the reading of files (6b), and belongs beside this, so
- * that every source passes it.
+ * Everything wrong with a canonical line of a dataset of this period. `values`
+ * are the kind's columns, in order. Every source passes it, a file and a
+ * connector alike.
  */
-export function lineProblem(kind: DatasetKind, values: readonly (string | null)[]): LineProblem | null {
+export function lineProblems(kind: DatasetKind, values: readonly (string | null)[], period: DatasetPeriod): readonly LineProblem[] {
     const spec = DATASET_KIND_SPECS[kind];
+    let found: LineProblem[] | null = null;
+    const say = (column: DatasetColumn, code: RowRefusalCode) => (found ??= []).push({ column, code });
     for (let i = 0; i < spec.columns.length; i++) {
         const column = spec.columns[i]!;
         const value = values[i];
         if (value === null || value === undefined) {
-            if (spec.required.includes(column)) return { column, code: 'VALUE_MISSING' };
+            if (spec.required.includes(column)) say(column, 'VALUE_MISSING');
             continue;
         }
         const code = valueProblem(COLUMNS[column], value);
-        if (code) return { column, code };
+        if (code) say(column, code);
     }
     const at = (column: DatasetColumn) => values[spec.columns.indexOf(column)] ?? null;
-    if (spec.oneOf && !spec.oneOf.some((set) => set.every((column) => at(column) !== null))) {
-        return { column: spec.oneOf[0]![0]!, code: 'VALUE_MISSING' };
-    }
+    if (spec.oneOf && !spec.oneOf.some((set) => set.every((column) => at(column) !== null))) say(spec.oneOf[0]![0]!, 'VALUE_MISSING');
+    const day = dayColumnOf(kind) && at('onDate');
+    // Whatever else is wrong, so that one correction of the file is enough. Of a
+    // movement whose way is not known, only the day of an opening balance is let be.
+    const flow = spec.columns.includes('flow') ? (at('flow') ?? 'OPENING') : null;
+    if (day !== null && valueProblem(COLUMNS.onDate, day) === null && !isInPeriod(day, flow, period)) say('onDate', 'DATE_OUTSIDE_PERIOD');
+    // A worked-out value needs each of its cells right.
+    if (found) return found;
     for (const term of [spec.value, spec.costValue]) {
         if (term === null) continue;
         const value = lineValue(at(term.amount), at('quantity'), at(term.price));
-        if (value && (value.millionths >= TOO_LARGE || value.millionths <= -TOO_LARGE)) return { column: term.price, code: 'NUMBER_TOO_LARGE' };
+        if (value && (value.millionths >= TOO_LARGE || value.millionths <= -TOO_LARGE)) say(term.price, 'NUMBER_TOO_LARGE');
     }
-    return null;
+    return found ?? NOTHING_WRONG;
 }
 
 function valueProblem(column: ColumnType, value: string): RowRefusalCode | null {

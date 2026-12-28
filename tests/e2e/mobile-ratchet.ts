@@ -3,8 +3,9 @@
  *
  * Read by `mobile-layout.spec.ts` (seeded tenant, read-only),
  * `mobile-layout-records.spec.ts` (the P0 pages whose records the seed lacks,
- * created in an isolated tenant) and `mobile-audit-requests.spec.ts` (the
- * evidence-request pages, in a client workspace of the seeded audit firm).
+ * created in an isolated tenant), `mobile-audit-requests.spec.ts` (the
+ * evidence-request pages, in a client workspace of the seeded audit firm) and
+ * `mobile-client-data.spec.ts` (the client data imported there).
  * Every metric is defined ONCE, in `scripts/mobile-audit/measure.ts`, which
  * the whole-product audit uses too.
  *
@@ -99,6 +100,17 @@ export const AUDIT_REQUEST_ROUTES: readonly FixedRoute[] = [
     { route: '/org/[orgSlug]/settings', covers: 'the firm’s request fields' },
 ];
 
+/**
+ * Client data (Infleqt Audit 6b), over the workspace `mobile-client-data.spec.ts`
+ * opens: a file with a long name imported twice, refused and complete. The import
+ * form itself is held with `holdScreen` on the way.
+ */
+export const CLIENT_DATA_ROUTES: readonly FixedRoute[] = [
+    { route: `${T}/audits/datasets`, covers: 'the list as cards, the audit picker' },
+    { route: `${T}/audits/datasets/new`, covers: 'the choice of a file: long file names' },
+    { route: `${T}/audits/datasets/[datasetId]`, covers: 'totals, the rows as cards, the fingerprint' },
+];
+
 /** The key a route or open state is reported under: `pattern` or `pattern#state`. */
 export const fixedRouteKey = (r: FixedRoute): string => (r.state ? `${r.route}#${r.state}` : r.route);
 
@@ -188,6 +200,12 @@ export const RECORDS_BASELINE: Baseline = {
 
 /** Routes in `AUDIT_REQUEST_ROUTES` failing each metric. */
 export const AUDIT_REQUESTS_BASELINE: Baseline = {
+    '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+    '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+};
+
+/** Routes in `CLIENT_DATA_ROUTES` failing each metric. */
+export const CLIENT_DATA_BASELINE: Baseline = {
     '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
     '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
 };

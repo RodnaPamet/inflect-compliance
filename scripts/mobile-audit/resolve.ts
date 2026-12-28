@@ -284,6 +284,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/audits/cycles/[cycleId]/readiness`]: async ({ db, tenantId }) =>
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
+    // Infleqt Audit 6b: only an audit firm's client workspace holds one, which the
+    // seed's Compliance workspace is not; the browser suite measures this page.
+    [`${T}/audits/datasets/[datasetId]`]: async ({ db, tenantId }) =>
+        one('datasetId', 'imported client data', (await db.auditDataset.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/external/[assessmentId]`]: async ({ db, tenantId }) =>
         one('assessmentId', 'external NIS2 assessment', (await db.nis2ExternalAssessment.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/respond/[assignmentId]`]: async ({ db, tenantId }) =>

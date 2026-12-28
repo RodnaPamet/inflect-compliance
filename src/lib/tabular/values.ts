@@ -161,6 +161,15 @@ export function decimalCell(row: TabularRow, column: number, options: DecimalOpt
     return row.types?.[column] === 'number' ? parseDecimal(text, { ...options, style: 'point' }) : parseDecimal(text, options);
 }
 
+// ─── Codes ───
+
+/** A cell as the workbook shows it, where only zeros in front are the difference. */
+export function shownText(row: TabularRow, at: number): string {
+    const text = row.cells[at] ?? '';
+    const digits = row.zeroFilled?.[at];
+    return digits !== undefined && /^\d+$/.test(text) ? text.padStart(digits, '0') : text;
+}
+
 // ─── Days ───
 
 export const DAY_FORMATS = ['dd.mm.yyyy', 'yyyy-mm-dd', 'dd/mm/yyyy', 'mm/dd/yyyy'] as const;

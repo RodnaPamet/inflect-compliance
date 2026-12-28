@@ -36,8 +36,32 @@ export function assertCanReadDatasets(ctx: RequestContext): void {
         throw forbidden('You do not have permission to view audits.', { reason: 'NO_AUDIT_VIEW' });
     }
     if (ctx.apiKeyId || ctx.agentId || (ctx.actorType !== undefined && ctx.actorType !== 'USER')) {
-        throw forbidden('Client data is read and removed by the signed-in person, not by an API key, an agent or a job.', { reason: NOT_A_PERSON });
+        throw forbidden('Client data is imported, read and removed by the signed-in person, not by an API key, an agent or a job.', { reason: NOT_A_PERSON });
     }
+}
+
+/** Whether a person's own standing lets them import: fieldwork, and what downloading the client's file asks for. */
+export function mayImportDatasets(ctx: RequestContext): boolean {
+    return ctx.appPermissions?.audits?.view === true && mayDoAuditFieldwork(ctx) && ctx.appPermissions.evidence?.download === true;
+}
+
+/** To choose a client's file, see what is in it, import it and read what was refused of it. Fieldwork is also the routes' own key, which records who is refused. */
+export function assertCanImportDatasets(ctx: RequestContext): void {
+    assertCanReadDatasets(ctx);
+    if (!mayImportDatasets(ctx)) {
+        throw forbidden('Only someone doing fieldwork on audits who may download evidence can import client data.', { reason: 'NOT_FIELDWORK' });
+    }
+}
+
+/** Whether this person may delete this dataset, or remove this attempt, now: what the assertions below decide, for a page to offer. */
+export function mayRemoveDataset(ctx: RequestContext, dataset: { status: string }, auditStatus: string): boolean {
+    return (
+        mayDoAuditFieldwork(ctx) &&
+        dataset.status !== 'DELETED' &&
+        !isRunningDataset(dataset.status) &&
+        auditStatus !== 'COMPLETED' &&
+        (dataset.status !== 'COMPLETE' || ctx.appPermissions?.audits?.manage === true)
+    );
 }
 
 /** Removing an attempt is fieldwork. */
