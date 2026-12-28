@@ -52,7 +52,7 @@ describeFn('the restore drill’s list of uploaded files', () => {
         await record('deleted.pdf', 4, { status: 'DELETED', deletedAt: new Date() });
         await record('in-the-bucket.pdf', 5, { storageProvider: 's3' });
 
-        const rows = await prisma.$queryRawUnsafe<Array<Record<string, string>>>(QUERY);
+        const rows: Array<Record<string, string>> = await prisma.$queryRawUnsafe(QUERY);
         const ours = rows.map((r) => Object.values(r)[0]).filter((l) => l.includes(TENANT)).sort();
         expect(ours).toEqual([
             `tenants/${TENANT}/above-one-request.pdf\t30000000`,
