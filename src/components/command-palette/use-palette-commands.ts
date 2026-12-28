@@ -54,9 +54,9 @@ import {
     Truck,
     type LucideIcon,
 } from 'lucide-react';
-import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, type ComponentType, type SVGProps } from 'react';
+import { useSignOut } from '@/lib/auth/use-sign-out';
 import { useEditionAdmits } from '@/lib/edition/use-edition';
 
 import { Robot } from '@inflect/ui/components/ui/icons/glyphs';
@@ -123,9 +123,10 @@ export function usePaletteCommands(tenantSlug: string | null): PaletteCommand[] 
         setAssistantOpen(true);
     }, [setAssistantOpen]);
     const editionAdmits = useEditionAdmits();
+    const signOut = useSignOut();
     const doSignOut = useCallback(() => {
-        void signOut({ callbackUrl: '/login' });
-    }, []);
+        void signOut();
+    }, [signOut]);
 
     return useMemo<PaletteCommand[]>(() => {
         if (!tenantSlug) return [];

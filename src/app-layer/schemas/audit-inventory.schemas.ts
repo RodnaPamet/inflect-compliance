@@ -136,6 +136,8 @@ export const RecordInventoryEntrySchema = z
         replacesEntryId: id.nullable().default(null),
         remarkCode: z.enum(REMARK_CODES).nullable().default(null),
         ...countedPart,
+        /** Who typed it. A number can wait on a phone until somebody else is signed in there; then it is not theirs. */
+        typedByUserId: id.nullable().default(null),
         commandKey,
     })
     .strict()

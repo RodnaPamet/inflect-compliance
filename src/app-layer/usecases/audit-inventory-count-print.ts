@@ -13,7 +13,6 @@ import { canonicalText } from '@/lib/audit-datasets/kinds';
 import { renderCountSheets } from '@/lib/pdf/inventory-count-sheet';
 import type { ReportWording } from '@/lib/pdf/wording';
 import { assertCanRecordInventory } from '../policies/audit-inventory.policies';
-import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
 import { logEvent } from '../events/audit';
 import type { InventoryPrintQuery } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
@@ -37,17 +36,15 @@ export async function printInventoryCount(ctx: RequestContext, countId: string, 
     const chosen = asked !== null ? [asked] : withLines.length > 0 ? withLines : places.length > 0 ? places : [''];
     const recordOf = new Map(placeRecords.map((record) => [record.place, record]));
 
-    const { client, drawsFromList } = await runInTenantContext(ctx, async (db) => {
+    const client = await runInTenantContext(ctx, async (db) => {
         const tenant = await db.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true } });
-        const stored = await AuditInventoryCountRepository.get(db, ctx, count.id);
-        const draws = stored?.datasetHash ? await AuditInventoryCountRepository.drawsOf(db, ctx, audit.id, stored.datasetHash) : [];
         await logEvent(db, ctx, {
             action: 'INVENTORY_EXPORTED',
             entityType: 'AuditInventoryCount',
             entityId: count.id,
             detailsJson: { category: 'custom', event: 'inventory_exported', auditId: audit.id, what: 'COUNT_SHEET', number: count.number, sheets: chosen.length, empty: query.empty !== undefined },
         });
-        return { client: tenant.name, drawsFromList: draws.length };
+        return tenant.name;
     });
     const pdf = await renderCountSheets(
         {
@@ -56,7 +53,7 @@ export async function printInventoryCount(ctx: RequestContext, countId: string, 
             number: count.number,
             label: count.label,
             day: { countedOn: count.countedOn, countMoment: count.countMoment },
-            drawsFromList,
+            drawsFromList: count.drawsFromList,
             printedAt: new Date(),
             sheets: chosen.map((place) => {
                 const record = recordOf.get(place);

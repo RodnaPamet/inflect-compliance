@@ -125,6 +125,11 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountLine.findFirst({ where: { tenantId: ctx.tenantId, countId, itemCode, place }, select: BLIND_LINE_SELECT });
     }
 
+    /** The lines an item has in these counts, by count and place. */
+    static async linesOfItem(db: PrismaTx, ctx: Ctx, countIds: readonly string[], itemCode: string): Promise<Array<{ countId: string; place: string }>> {
+        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, itemCode }, orderBy: [{ countId: 'asc' }, { place: 'asc' }], take: COUNT_LINES_MAX, select: { countId: true, place: true } });
+    }
+
     static async howManyLines(db: PrismaTx, ctx: Ctx, countId: string): Promise<number> {
         return db.auditInventoryCountLine.count({ where: { tenantId: ctx.tenantId, countId } });
     }

@@ -1,8 +1,8 @@
 'use client';
 
-import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { useSignOut } from '@/lib/auth/use-sign-out';
 
 /**
  * Sign out from the external-audit frame. A client call to NextAuth rather than
@@ -11,8 +11,9 @@ import { Button } from '@/components/ui/button';
  */
 export function SignOutButton() {
     const t = useTranslations('externalAudit');
+    const signOut = useSignOut();
     return (
-        <Button type="button" variant="secondary" className="w-full" onClick={() => void signOut({ callbackUrl: '/login' })}>
+        <Button type="button" variant="secondary" className="w-full" onClick={() => void signOut()}>
             {t('signOut')}
         </Button>
     );

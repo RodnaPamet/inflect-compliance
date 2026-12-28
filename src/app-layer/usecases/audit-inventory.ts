@@ -37,6 +37,7 @@ import {
 } from '@/lib/audit-inventory/register';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
+import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
 import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
 import { factsOf } from '../services/audit-inventory-facts';
@@ -262,6 +263,17 @@ export interface InventoryItemView {
     rows: { columns: DatasetColumn[]; lines: Array<{ lineNo: number; values: (string | null)[] }>; more: boolean; removed: boolean };
     /** What the audit's other data says of this code. */
     elsewhere: ItemElsewhere[];
+    /** The audit's test counts that have a line of this code, the newest first. */
+    counts: Array<{ id: string; number: number; label: string; places: string[]; setAside: boolean }>;
+}
+
+async function countsOfItem(db: PrismaTx, ctx: RequestContext, auditId: string, code: string): Promise<InventoryItemView['counts']> {
+    const counts = await AuditInventoryCountRepository.listForAudit(db, ctx, auditId);
+    const lines = Map.groupBy(await AuditInventoryCountRepository.linesOfItem(db, ctx, counts.map(({ id }) => id), code), ({ countId }) => countId);
+    return counts.flatMap(({ id, number, label, setAsideAt }) => {
+        const its = lines.get(id);
+        return its ? [{ id, number, label, places: its.map(({ place }) => place), setAside: setAsideAt !== null }] : [];
+    });
 }
 
 export async function getInventoryItem(ctx: RequestContext, query: { datasetId: string; code: string }): Promise<InventoryItemView> {
@@ -291,6 +303,7 @@ export async function getInventoryItem(ctx: RequestContext, query: { datasetId: 
                 removed,
             },
             elsewhere: await AuditInventoryReadRepository.itemElsewhere(db, ctx, list.auditId, list.id, query.code),
+            counts: await countsOfItem(db, ctx, list.auditId, query.code),
         };
     });
 }

@@ -139,10 +139,13 @@ export interface CountSheetView {
         countedOn: string;
         countMoment: CountMoment;
         setAside: { code: SetAsideCode; at: string } | null;
+        /** Every draw of the audit from the same list, this one included; 0 without a list. */
+        drawsFromList: number;
     };
     audit: { id: string; title: string };
     closed: boolean;
-    can: { count: boolean };
+    /** `print`: of a completed audit and of a count set aside too. */
+    can: { count: boolean; print: boolean };
     /** Every place to go to, by name. */
     places: string[];
     /** The newest record of each place that has one. */
@@ -238,6 +241,8 @@ export async function getInventoryCountSheet(ctx: RequestContext, countId: strin
         const named = await peopleNamed(db, [...entries, ...records].map(({ recordedByUserId }) => recordedByUserId));
         const ofLine = Map.groupBy(entries, ({ lineId }) => lineId);
         const closed = isAuditReadOnly(audit!.status);
+        const may = mayRecordInventory(ctx);
+        const draws = count.datasetHash === null ? [] : await AuditInventoryCountRepository.drawsOf(db, ctx, count.auditId, count.datasetHash);
         return {
             count: {
                 id: count.id,
@@ -248,10 +253,11 @@ export async function getInventoryCountSheet(ctx: RequestContext, countId: strin
                 countedOn: isoDay(count.countedOn),
                 countMoment: count.countMoment as CountMoment,
                 setAside: count.setAsideAt && { code: count.setAsideCode as SetAsideCode, at: count.setAsideAt.toISOString() },
+                drawsFromList: draws.length,
             },
             audit: { id: audit!.id, title: audit!.title },
             closed,
-            can: { count: !closed && count.setAsideAt === null && mayRecordInventory(ctx) },
+            can: { count: may && !closed && count.setAsideAt === null, print: may },
             places: [...new Set([...count.places, ...lines.map(({ place }) => place), ...records.map(({ place }) => place)])].sort(inByteOrder),
             placeRecords: toPlaceViews(records, named),
             lines: lines
@@ -424,7 +430,10 @@ async function addEntry(db: PrismaTx, ctx: RequestContext, line: BlindLine, coun
 export async function recordInventoryEntry(ctx: RequestContext, countId: string, input: RecordInventoryEntryInput): Promise<EntryAnswer> {
     assertCanRecordInventory(ctx);
     await assertInEdition(ctx);
-    const { kind, replacesEntryId, commandKey } = input;
+    const { kind, replacesEntryId, commandKey, typedByUserId } = input;
+    if (typedByUserId !== null && typedByUserId !== ctx.userId) {
+        throw new ConflictError('Another person is signed in on this device now, and this number is not theirs.', { reason: 'TYPED_BY_ANOTHER_PERSON' });
+    }
     const part = readPart(kind, input, { code: input.remarkCode, isCorrection: replacesEntryId !== null });
     return runInTenantContext(ctx, async (db) => {
         const { count, assertOpen } = await holdCount(db, ctx, countId);

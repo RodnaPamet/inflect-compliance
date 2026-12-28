@@ -33,6 +33,7 @@ import { AuditRepository } from '@/app-layer/repositories/AuditRepository';
 import { removeAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryCount, listInventoryCounts, listInventoryPlaces, setInventoryCountAside, startInventoryCount, type CountView } from '@/app-layer/usecases/audit-inventory-counts';
 import { addInventoryLine, getInventoryCountSheet, recordInventoryEntry, recordInventoryPlace } from '@/app-layer/usecases/audit-inventory-counting';
+import { getInventoryItem } from '@/app-layer/usecases/audit-inventory';
 import { printInventoryCount } from '@/app-layer/usecases/audit-inventory-count-print';
 import { AddInventoryLineSchema, RecordInventoryEntrySchema, RecordInventoryPlaceSchema, SetInventoryCountAsideSchema, StartInventoryCountSchema } from '@/app-layer/schemas/audit-inventory.schemas';
 import type { RequestContext } from '@/app-layer/types';
@@ -219,6 +220,14 @@ describe('a number sent again', () => {
         expect(await refusal(place(ann(), view.id, {}))).toEqual([409, 'COUNT_SET_ASIDE']);
     });
 
+    it('is taken only from whoever typed it: a page left open on a shared phone does not send it as the next person', async () => {
+        const view = await drawn();
+        const hers = entryOf(lineOf(view, 'K-3'), '40', { typedByUserId: world.people.ann });
+        expect(await refusal(recordInventoryEntry(boris(), view.id, hers))).toEqual([409, 'TYPED_BY_ANOTHER_PERSON']);
+        expect((await recordInventoryEntry(ann(), view.id, hers)).line.state).toBe('COUNTED');
+        expect(await refusal(recordInventoryEntry(boris(), view.id, hers))).toEqual([409, 'TYPED_BY_ANOTHER_PERSON']);
+    });
+
     it('by two people at the same moment, one is told of the other', async () => {
         const view = await drawn();
         const line = lineOf(view, 'K-3');
@@ -260,8 +269,8 @@ describe('it is blind', () => {
         const sheet = await getInventoryCountSheet(ann(), view.id);
         expect(keys({ ...sheet, count: { ...sheet.count, setAside: undefined } })).toEqual(
             [
-                ...['audit', 'audit.id', 'audit.title', 'can', 'can.count', 'closed', 'count', 'lines', 'placeRecords', 'places'],
-                ...['byPlace', 'countMoment', 'countedOn', 'id', 'label', 'method', 'number', 'setAside'].map((key) => `count.${key}`),
+                ...['audit', 'audit.id', 'audit.title', 'can', 'can.count', 'can.print', 'closed', 'count', 'lines', 'placeRecords', 'places'],
+                ...['byPlace', 'countMoment', 'countedOn', 'drawsFromList', 'id', 'label', 'method', 'number', 'setAside'].map((key) => `count.${key}`),
                 ...['attendedByNames', 'countedByNames', 'dayCorrected', 'dayCorrected.at', 'dayCorrected.countMoment', 'dayCorrected.countedOn', 'lastIssueNo', 'lastReceiptNo', 'memo', 'memo[].answer', 'memo[].note', 'memo[].question', 'notBookedYet', 'number', 'place', 'recordedAt', 'recordedBy', 'recordedBy.id', 'recordedBy.name'].map((key) => `placeRecords[].${key}`),
             ].map((key) => `.${key}`).concat(lineKeys('.lines[]')).sort(),
         );
@@ -425,6 +434,16 @@ describe('a place', () => {
     });
 });
 
+it('an item of the list says which counts have it, and where', async () => {
+    const view = await drawn();
+    const again = await startInventoryCount(ann(), starting({ method: 'RANDOM', datasetId: view.list!.datasetId, places: ['Shop'], asked: 1, sizeReason: 'One place', redrawReason: 'A second look' }));
+    await add(ann(), again.id, { code: 'K-20', place: 'Yard' });
+    await setInventoryCountAside(ann(), view.id, SetInventoryCountAsideSchema.parse({ setAside: { code: 'WRONG_LIST' }, expectedVersion: 1 }));
+    const countsOf = async (code: string) => (await getInventoryItem(ann(), { datasetId: view.list!.datasetId, code })).counts.map(({ number, places, setAside }) => [number, places, setAside]);
+    expect(await countsOf('K-3')).toEqual([[2, ['Shop'], false], [1, ['Main', 'Shop'], true]]);
+    expect(await countsOf('K-20')).toEqual([[2, ['Yard'], false], [1, ['Main'], true]]);
+});
+
 it('the audit trail names no item, place, quantity, amount or person', async () => {
     const view = await drawn();
     await count(ann(), view.id, lineOf(view, 'K-3'), '864213', { note: 'Beside the Kettle' });
@@ -482,6 +501,7 @@ describe('the printed sheet', () => {
         const view = await bare(['Yard', 'Cold room']);
         await prisma.audit.update({ where: { id: at[A]!.audit }, data: { status: 'COMPLETED' } });
         const wording = await reportWording('bg');
+        for (const { can } of [await getInventoryCount(ann(), view.id), await getInventoryCountSheet(ann(), view.id)]) expect(can).toMatchObject({ count: false, print: true });
         for (const query of [{}, { empty: '1' as const }, { place: 'Yard' }]) expect((await printInventoryCount(ann(), view.id, query, wording)).pdf.length).toBeGreaterThan(5_000);
         const pdf = await renderCountSheets(
             { client: 'Клиент ООД', audit: 'Одит', number: 1, label: 'Край на годината', day: null, drawsFromList: 5, printedAt: new Date(), sheets: [{ place: 'Склад', lines: Array.from({ length: 120 }, (_, i) => ({ code: `К-${i}`, name: `Артикул с дълго наименование, което минава на втори ред ${i}`, unit: 'бр.' })), lastReceiptNo: null, lastIssueNo: null, countedByNames: null, day: null }] },

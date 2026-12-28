@@ -199,7 +199,8 @@ export interface CountView extends CountSummary {
     /** A stock list with other contents was imported into the audit after this one. */
     newerList: { datasetId: string; label: string; importedAt: string } | null;
     lines: CountLineView[];
-    can: { count: boolean; setAside: boolean };
+    /** `print`: of a completed audit and of a count set aside too. */
+    can: { count: boolean; setAside: boolean; print: boolean };
 }
 
 async function toView(db: PrismaTx, ctx: RequestContext, count: StoredCount): Promise<CountView> {
@@ -257,7 +258,7 @@ async function toView(db: PrismaTx, ctx: RequestContext, count: StoredCount): Pr
             addedAt: line.createdAt.toISOString(),
             state: standingOf((entries.get(line.id) ?? []).map((entry) => ({ ...entry, kind: entry.kind as EntryKind }))).state,
         })),
-        can: { count: may, setAside: may },
+        can: { count: may, setAside: may, print: mayRecordInventory(ctx) },
     };
 }
 

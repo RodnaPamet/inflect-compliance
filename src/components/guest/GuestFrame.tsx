@@ -10,12 +10,12 @@
  * Client side, unlike the Client's frame: the page being read is marked, the unread count
  * is read again on focus, and everything inside is told that it is a guest's (`GuestView`).
  */
-import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import { useSignOut } from '@/lib/auth/use-sign-out';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
 import { useRailCount } from '@/components/modules/use-rail-count';
 import { NavigationTracker } from '@/components/nav/NavigationTracker';
@@ -51,6 +51,7 @@ export function GuestFrame({
     children: ReactNode;
 }) {
     const t = useTranslations('guestArea');
+    const signOut = useSignOut();
     const pathname = usePathname() ?? '';
     const { tenantName, tenantSlug } = useTenantContext();
     const tenantHref = useTenantHref();
@@ -76,7 +77,7 @@ export function GuestFrame({
                             <TextLink href="/account/profile" tone="muted" className="text-sm" id="guest-area-account">
                                 {t('account')}
                             </TextLink>
-                            <Button type="button" variant="secondary" text={t('signOut')} onClick={() => void signOut({ callbackUrl: '/login' })} />
+                            <Button type="button" variant="secondary" text={t('signOut')} onClick={() => void signOut()} />
                         </div>
                         {menu && (
                             <nav className="flex w-full flex-wrap gap-default" aria-label={t('navLabel')}>

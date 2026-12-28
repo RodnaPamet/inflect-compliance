@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { useSignOut } from '@/lib/auth/use-sign-out';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -52,6 +52,7 @@ function factorsOf(status: {
  */
 export default function MfaChallengePage() {
     const t = useTranslations('mfa');
+    const signOut = useSignOut();
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
     const searchParams = useSearchParams();
@@ -171,7 +172,7 @@ export default function MfaChallengePage() {
             variant="ghost"
             size="sm"
             className="w-full justify-center"
-            onClick={() => { void signOut({ callbackUrl: '/login' }); }}
+            onClick={() => { void signOut(); }}
             id="mfa-switch-account"
         >
             {t('switchAccount')}

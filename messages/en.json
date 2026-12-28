@@ -597,6 +597,7 @@
     "account": "Account",
     "multiFactorAuth": "Multi-factor authentication",
     "signOut": "Sign out",
+    "numbersWait": "{count, plural, one {# number of a stock count waits on this device and is not saved yet. If you sign out, it is lost.} other {# numbers of a stock count wait on this device and are not saved yet. If you sign out, they are lost.}} Sign out anyway?",
     "closeNavigationDrawer": "Close navigation drawer"
   },
   "dashboard": {

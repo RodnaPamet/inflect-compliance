@@ -2,8 +2,8 @@
 
 import { useCallback, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
+import { useSignOut } from '@/lib/auth/use-sign-out';
 import { SidebarContent } from '@/components/layout/SidebarNav';
 import { MobileNavDrawer } from '@/components/layout/MobileNavDrawer';
 import { AppShellFrame } from '@/components/layout/AppShellFrame';
@@ -133,9 +133,10 @@ export function AppShell({
     children,
 }: AppShellProps) {
     const t = useTranslations('common');
+    const signOut = useSignOut();
     const handleLogout = useCallback(async () => {
-        await signOut({ callbackUrl: '/login' });
-    }, []);
+        await signOut();
+    }, [signOut]);
 
     // Item 33 — the process-map canvas (exact `/t/<slug>/processes` route) is
     // a full-bleed editor surface that must span the content area, so it opts
