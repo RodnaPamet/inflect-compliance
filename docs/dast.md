@@ -235,12 +235,21 @@ above them and the styles are still attacked.
 
 Without the scripts that one rule still needed over an hour and a half for the
 owner's pages. It presses the buttons, fields and boxes of a page one after the
-other, so a page weighs as much as it has of them: the two statements of
-applicability have 616 each, the dashboard 149. Five jobs share the pages
-(`attacks` in the matrix): the administration, the registers, the reports, the
-risks, and the rest. Each finds every page and attacks its own part, and
+other and looks all of them up again after each, so its time grows with the
+square of how many a page has: a round over the statement of applicability, 93
+rows with 616 of them, takes eight times as long as one over a page with 201. It
+makes three rounds for an address and six for one with a parameter. Five jobs
+share the pages (`attacks` in the matrix): the administration, the registers,
+the reports, the statement of applicability with a framework in its address,
+and the rest. Each finds every page and attacks its own part, and
 `tests/guardrails/dast-workflow-pinning.test.ts` checks that every page is
 attacked by exactly one. The PM module's scan is one job, `everything`.
+
+**Its browser does not print** (`print.enabled` in the step's `cmd_options`).
+After a page's "Print" Firefox waited for its print window, which nobody closes
+there, and the rule stood still for more than two minutes at a press. The button is still
+pressed, and the page that has it stays in the attack.
+
 At its end the step prints the five rules that took longest. A scan that
 nears its hour again is divided or mended there; the job's limit stays.
 

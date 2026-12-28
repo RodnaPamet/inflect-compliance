@@ -9,24 +9,28 @@ server that hands out files is attacked too.
 Without them that one rule still needed over an hour and a half for the owner's pages, so five jobs share them.
 Each finds all of them and attacks its own part, which the job writes into `.zap/attacks`. What no part
 names is the part of `the rest`, so a page is never left out by all five. The rule presses the buttons,
-fields and boxes of a page one after the other: a page's weight is how many of them it has.
+fields and boxes of a page one after the other and looks all of them up again after each, so its time grows
+with the square of how many a page has. It does so three times for an address, and six times for one with a
+parameter. The statement of applicability is one page of 93 rows, so its address with a framework is a part
+of its own.
 """
 from pathlib import Path
 
 # Where the scan's action mounts the repository. ZAP loads this file without a `__file__`.
 ATTACKS = Path("/zap/wrk/.zap/attacks")
 BUILT_SCRIPTS = r"^https?://[^/]+/_next/static/chunks/.+$"
+BELOW = r"(?:[/?].*)?"
 PARTS = {
-    "administration": "admin",
-    "registers": "(?:assets|controls|evidence|findings|policies|tasks|vendors)",
-    "reports": "reports",
-    "risks": "risks",
+    "administration": f"admin{BELOW}",
+    "registers": f"(?:assets|controls|evidence|findings|policies|tasks|vendors){BELOW}",
+    "reports": rf"reports(?!/soa\?){BELOW}",
+    "statement": r"reports/soa\?.*",
 }
 
 
 def left_out(attacks):
     """The addresses that this job does not attack, as regular expressions."""
-    pages = {name: rf"https?://[^/]+/t/[^/]+/{path}(?:[/?].*)?" for name, path in PARTS.items()}
+    pages = {name: rf"https?://[^/]+/t/[^/]+/{path}" for name, path in PARTS.items()}
     if attacks == "everything":
         return [BUILT_SCRIPTS]
     if attacks == "the rest":

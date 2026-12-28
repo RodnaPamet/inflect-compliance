@@ -329,6 +329,8 @@ describe('DAST workflow scope', () => {
         const steps = job?.steps ?? [];
         const scan = steps.findIndex((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
         expect(steps[scan]?.with?.cmd_options).toContain(`--hook=/zap/wrk/${hook} `);
+        // The scanner presses "Print" too, and its browser waited for the window it opens.
+        for (const [key, value] of [['name', 'print.enabled'], ['value', 'false'], ['enabled', 'true']]) expect(steps[scan]?.with?.cmd_options).toContain(` -config selenium.firefoxPrefs.pref(0).${key}=${value}`);
         const told = steps.findIndex((s) => s.run === "echo '${{ matrix.user.attacks }}' > .zap/attacks");
         expect({ told: told >= 0, before: told < scan }).toEqual({ told: true, before: true });
 
@@ -350,7 +352,10 @@ describe('DAST workflow scope', () => {
             `${app}/t/acme-corp/risks`,
             `${app}/t/acme-corp/risks?q=/_next/static/chunks/a.js`,
             `${app}/t/acme-corp/policies/cmy6mheuj09ctlf7d6y6qe22w`,
+            `${app}/t/acme-corp/reports`,
+            `${app}/t/acme-corp/reports/soa`,
             `${app}/t/acme-corp/reports/soa?framework=ISO27001`,
+            `${app}/t/acme-corp/reports/soa/print?framework=ISO27001`,
             `${app}/api/t/acme-corp/risks`,
             `${app}/_next/static/chunks`,
             `${app}/_next/static/css/app.css`,
