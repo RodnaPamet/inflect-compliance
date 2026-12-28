@@ -340,8 +340,9 @@ owner is in [Before the first firm](#before-the-first-firm).
   request list, page and form are shared; what 4Ud to 4Up add to them is an
   audit firm's only (decision 168).
 
-Everything else in the roadmap below is unbuilt, except the data set tables of
-Phase 6 (6a). What it stands on exists in
+Everything else in the roadmap below is unbuilt, except the first two parts of
+Phase 6: the data sets of an audit (6a) and importing a client's file into one
+(6b). What it stands on exists in
 Inflect Compliance and is described in `docs/auditor-workspace-design.md`:
 audits and their subpages, fieldwork by the Auditor role, findings review,
 comments, and evidence requests with their screens, notifications and due
