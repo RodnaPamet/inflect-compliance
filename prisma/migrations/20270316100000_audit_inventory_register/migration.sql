@@ -79,7 +79,9 @@ ALTER TABLE "AuditInventoryLedgerBalance" ADD CONSTRAINT "AuditInventoryLedgerBa
 ALTER TABLE "AuditInventoryLedgerBalanceList" ADD CONSTRAINT "AuditInventoryLedgerBalanceList_tenantId_balanceId_fkey" FOREIGN KEY ("tenantId", "balanceId") REFERENCES "AuditInventoryLedgerBalance"("tenantId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "AuditInventoryLedgerBalanceList" ADD CONSTRAINT "AuditInventoryLedgerBalanceList_tenantId_datasetId_fkey" FOREIGN KEY ("tenantId", "datasetId") REFERENCES "AuditDataset"("tenantId", "id") ON DELETE NO ACTION ON UPDATE CASCADE;
+-- Asked at the end of the transaction, because deleting an audit deletes its
+-- datasets first and its balances after.
+ALTER TABLE "AuditInventoryLedgerBalanceList" ADD CONSTRAINT "AuditInventoryLedgerBalanceList_tenantId_datasetId_fkey" FOREIGN KEY ("tenantId", "datasetId") REFERENCES "AuditDataset"("tenantId", "id") ON DELETE NO ACTION ON UPDATE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 -- What the auditor records of inventory is never changed. The one update let
 -- through is a key rotation's: a sealed column, named as the trigger's argument,

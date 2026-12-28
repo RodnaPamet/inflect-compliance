@@ -40,8 +40,9 @@ import type { DatasetReading } from '@/lib/audit-datasets/reading';
 import { AuditDatasetStartSchema, type AuditDatasetStartInput } from '@/app-layer/schemas/audit-dataset.schemas';
 import { AuditDatasetRepository } from '@/app-layer/repositories/AuditDatasetRepository';
 import { runDatasetImport } from '@/app-layer/services/audit-dataset-run';
+import { summariseDataset } from '@/app-layer/services/audit-dataset-summary';
 import { sweepDatasets } from '@/app-layer/services/audit-dataset-sweep';
-import { cancelAuditDataset, deleteAuditDataset, getAuditDataset, getDatasetAccess, listAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
+import { cancelAuditDataset, deleteAuditDataset, getAuditDataset, getDatasetAccess, listAuditDatasetLines, removeAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { exportDatasetRefusals, listDatasetRefusals, listImportSources, previewImport, startImport } from '@/app-layer/usecases/audit-dataset-import';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import type { RequestContext } from '@/app-layer/types';
@@ -500,6 +501,33 @@ describe('two years in two currencies', () => {
         // The page links to the one that is already there.
         expect(again.dataset).toMatchObject({ failureCode: 'SAME_AS_EXISTING', failureLine: null });
         await expect(getAuditDataset(ctxOf(A), again.dataset.sameAsId!)).resolves.toMatchObject({ status: 'COMPLETE', contentHash: expect.any(String) });
+    });
+});
+
+describe('the same file once its rows were removed', () => {
+    it('is imported again beside the first, and not while the rows are there', async () => {
+        const headers = ['itemCode', 'quantity', 'amount'];
+        const stock: Stated = { kind: 'STOCK_LIST', period: [null, '2025-12-31'] };
+        const itemId = await sent(A, csv(headers, ['A', '2', '10'], ['B', '1', '4']));
+        const once = async () => {
+            const id = await start(A, itemId, headers, stock);
+            return { id, outcome: await job(A, id) };
+        };
+        const first = await once();
+        expect(first.outcome).toMatchObject({ status: 'COMPLETE' });
+        expect((await once()).outcome).toEqual({ status: 'REFUSED', code: 'SAME_AS_EXISTING' });
+
+        expect(await summariseDataset({ tenantId: A, datasetId: first.id })).toEqual({ status: 'READY' });
+        await prisma.audit.update({ where: { id: audits[A]! }, data: { status: 'COMPLETED' } });
+        await removeAuditDatasetLines(ctxOf(A), first.id);
+        await prisma.audit.update({ where: { id: audits[A]! }, data: { status: 'IN_PROGRESS' } });
+
+        const again = await once();
+        expect(again.outcome).toMatchObject({ status: 'COMPLETE' });
+        expect((await row(again.id)).contentHash).toBe((await row(first.id)).contentHash);
+        expect((await listAuditDatasetLines(ctxOf(A), again.id, { after: 0 })).lines).toHaveLength(2);
+        // Now the rows are there, and it is refused as before.
+        expect((await once()).outcome).toEqual({ status: 'REFUSED', code: 'SAME_AS_EXISTING' });
     });
 });
 

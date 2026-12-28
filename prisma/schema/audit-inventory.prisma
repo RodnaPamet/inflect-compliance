@@ -47,6 +47,8 @@ model AuditInventoryLedgerBalance {
 model AuditInventoryLedgerBalanceList {
   tenantId          String
   balanceId         String
+  /// A deleted dataset keeps its row, so nothing but the audit's own deletion
+  /// takes both; the migration has this key asked at the end of it.
   datasetId         String
   /// The list's content hash. The same file imported again has the same one.
   datasetHash       String
