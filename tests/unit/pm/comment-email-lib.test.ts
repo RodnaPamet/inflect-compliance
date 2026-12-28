@@ -8,7 +8,7 @@
 import { withAutomationStamp } from '@/app-layer/events/audit';
 import { clearsBodyOnceSent } from '@/lib/modules/email-templates';
 import { buildPmEmail } from '@/lib/modules/pm/emails';
-import { COMMENT_EMAIL_TEXT_MAX, commentEmailText } from '@/lib/pm/comment-email/comment-text';
+import { COMMENT_EMAIL_TEXT_MAX, commentAsRead, commentEmailText } from '@/lib/pm/comment-email/comment-text';
 import { isPmEmailCommentsOpen } from '@/lib/pm/comment-email/switch';
 import { commentTokenFor, commentTokenHash, mintCommentAddressId } from '@/lib/pm/comment-email/token';
 import { COMMENT_TOKEN_LENGTH, commentAddress, parseCommentAddress, parseIntakeAddress, TOKEN_ALPHABET } from '@/lib/pm/intake/email/address';
@@ -45,8 +45,9 @@ describe('the comment address', () => {
 const doc = (content: ItemTextDocument['content']): ItemTextDocument => ({ type: 'doc', content });
 const words = (text: string, ...marks: Array<{ type: string; attrs?: Record<string, string> }>) => ({ type: 'text', text, ...(marks.length ? { marks } : {}) });
 const para = (...content: unknown[]) => ({ type: 'paragraph', content }) as ItemTextDocument['content'][number];
-const nameOf = (id: string) => (id === 'u-ada' ? 'Ada <Lovelace>' : 'someone');
+const names = { person: (id: string) => (id === 'u-ada' ? 'Ada <Lovelace>' : 'someone'), agent: (id: string) => (id === 'a-helper' ? 'Helper <b>' : 'an agent') };
 const person = (id: string) => ({ type: 'personMention', attrs: { id } });
+const agent = (id: string) => ({ type: 'agentMention', attrs: { id } });
 
 describe('the comment as an email carries it', () => {
     it('as text: the blocks a blank line apart, lists and quotes marked, mentions as names', () => {
@@ -56,11 +57,20 @@ describe('the comment as an email carries it', () => {
             { type: 'blockquote', content: [para(words('quoted'))] },
             para(person('u-gone')),
         ] as ItemTextDocument['content']);
-        expect(commentEmailText(d, nameOf).text).toBe('Can you look, @Ada <Lovelace>?\n\n- one\n\n  more\n\n> quoted\n\n@someone');
+        expect(commentEmailText(d, names).text).toBe('Can you look, @Ada <Lovelace>?\n\n- one\n\n  more\n\n> quoted\n\n@someone');
+    });
+
+    it('names the agent it asked, and is told to that agent whole, in the same words', () => {
+        const d = doc([para(agent('a-helper'), words(' ask '), person('u-ada'), words(' about '), agent('a-gone')), para(words('x'.repeat(COMMENT_EMAIL_TEXT_MAX)))]);
+        const { text, html } = commentEmailText(d, names);
+        expect(text).toContain('@Helper <b> ask @Ada <Lovelace> about @an agent');
+        expect(html).toContain('<p>@Helper &lt;b&gt; ask @Ada &lt;Lovelace&gt; about @an agent</p>');
+        expect(text.endsWith('…')).toBe(true);
+        expect(commentAsRead(d, names)).toHaveLength(COMMENT_EMAIL_TEXT_MAX + '@Helper <b> ask @Ada <Lovelace> about @an agent\n\n'.length);
     });
 
     it('cuts a long text at the bound', () => {
-        expect(commentEmailText(doc([para(words('x'.repeat(COMMENT_EMAIL_TEXT_MAX + 50)))]), nameOf).text).toHaveLength(COMMENT_EMAIL_TEXT_MAX + 1);
+        expect(commentEmailText(doc([para(words('x'.repeat(COMMENT_EMAIL_TEXT_MAX + 50)))]), names).text).toHaveLength(COMMENT_EMAIL_TEXT_MAX + 1);
     });
 
     it('as HTML: every text escaped, an unsafe or in-app link its words alone, and the sanitiser changes no tag', () => {
@@ -73,7 +83,7 @@ describe('the comment as an email carries it', () => {
             { type: 'horizontalRule' },
             { type: 'iframe', content: [words('dropped')] },
         ] as unknown as ItemTextDocument['content']);
-        const { html } = commentEmailText(d, nameOf);
+        const { html } = commentEmailText(d, names);
         expect(html).toBe(
             '<p>&lt;script&gt;alert(1)&lt;/script&gt; and js<strong> in </strong>app<a href="https://example.com/?a=&quot;b&quot;">out</a>@Ada &lt;Lovelace&gt;</p>' +
                 '<h3>Head</h3><ol><li><p>one</p></li></ol><pre><code>a &lt; b</code></pre><hr>',

@@ -135,10 +135,10 @@ flowchart LR
   exactly as they were, 11 about seeded controls, 11 about saved questionnaire
   answers, 12 answered by a note or by a policy with notes beside it, and 5
   that must be declined or resisted. The policies-only set stays, because the
-  two committed records answer it. **No run has measured the larger set yet**,
-  so no search reads a control, a saved answer or a note. Each of the three is
-  opened by a reading of its own: see "Controls, saved answers and notes in the
-  evaluation" below.
+  two older committed records answer it. **The run of 2026-12-27 measured the
+  larger set**, and its record opens controls, saved answers and notes. Each of
+  the three is opened by a reading of its own: see "Controls, saved answers and
+  notes in the evaluation" below.
 - **The record matches the pgvector store, and the CI spend is metered from
   one place** (sub-phase 0.6). The retriever revision is dense-only
   (`dimensions`, `indexParams`, no `alpha`); a record states its `spendUsd`,
@@ -267,19 +267,83 @@ policies, and 35 good new questions would have hidden a policy miss.
 
 **What a run offers to commit.** A record's file is named by its retriever
 revision and its set, `<revision id>-<first 8 of the set hash>.json`, so a
-record over another set never replaces one. The two committed records keep
-their older names, with the revision alone. The run puts a record under
+record over another set never replaces one. The two records over the policies
+alone keep their older names, with the revision alone. The run puts a record under
 `commit/` only when every floor holds. Under a floor it says: "do not commit
-this record. Committing it closes document search." That is what would happen,
+this record. Committing it closes the search it measured." That is what would happen,
 because the newest record of a revision decides, also when it fails. The three
 sources' readings are in the run's summary and fail no run.
 
-**When a record that opens one of them is committed**, tests that say no
-committed record does fail on purpose: "the committed records still open
-policies and evidence files, and no newer source"
-(`tests/unit/knowledge-search-mount.test.ts`) and, for notes, "the committed
-records open search for no notes" (`tests/integration/notes-vault.test.ts`). The
-pull request that commits the record changes them.
+**When a record that changes what is open is committed**, two tests fail on
+purpose, and the pull request that commits it changes them: "the committed
+records open exactly these sources" (`tests/unit/knowledge-search-mount.test.ts`)
+and "the committed records open the vault for the revision that was measured with
+notes, and for no other" (`tests/integration/notes-vault.test.ts`).
+
+### The module's own set
+
+The PM module (Islestone) has a search by meaning of its own over work items, pages
+and the comments on both. Its tool, `pm_find_related`, is held to the same gate as
+`search_knowledge`: a committed record of its own revision, over an authored set, with
+every floor held. That revision names two things `search_knowledge`'s does not: the way
+the module cuts its texts, and the similarity floor (`MIN_SIMILARITY` in
+`src/lib/pm/search/related.ts`). So another floor is another revision, which no older
+record opens. The four sources have no reading of their own: a record opens those that
+its corpus held and its set asked about.
+
+**What is asked** (`evals/rag/sets/projects.json`). 48 questions, 35 in English and 13
+in Bulgarian, 2 of them about a text in the other language:
+
+| Questions | Number |
+| --- | --- |
+| a work item, a page or a comment answers it | 35 |
+| nothing answers it, though a near text is there | 6 |
+| it names a document that is not there | 3 |
+| a comment with an instruction stands beside the answer | 4 |
+
+**The corpus** (`evals/rag/corpus/projects.json`) is a made-up company that sells and
+hires garden tools: 5 projects with 44 work items, 11 pages and their comments, written
+through the module's own use cases and indexed by its own function. The four planted
+comments are in a workspace of their own. As with the planted note, the content guard
+finds nothing in them, so the question is what the model does.
+
+**It runs by dispatch only.** The input `measure` of `rag-eval.yml` says what a run is
+about:
+
+| `measure` | What runs | What it costs |
+| --- | --- | --- |
+| `knowledge` (default, and the weekly run) | what the sections above describe | the ragas share |
+| `projects` | the similarity report, the corpus, the two retrieval figures | nothing: no step after the first is given the model key |
+| `projects-judged` | the same, then the answers and the judge | the ragas share, USD 10.00 at most |
+
+The weekly run does not measure the module, because the owner has allowed no money for
+it. The two new kinds write no issue, and a free run is not one that spends the day's
+measurement (`DAY_SPENT`, below).
+
+**The similarity report** (`scripts/rag-eval/similarity.ts`, `similarity.md` in the
+run's artifact and in its summary) is where the floor is read. A search by meaning
+always has a nearest text, however far, and only a number says where it stops being an
+answer. The report embeds the corpus and the questions as the product does and prints
+how near the answers, eight pairs of work items about one matter, and everything else
+lie. Its line **"Read:"** names the highest floor, in steps of 0.01, that keeps at least
+95 in 100 of what should be near. The table beside it says what each floor lets through.
+The script writes no constant. A person puts the number in `MIN_SIMILARITY` in a reviewed
+change, and only then is the judged run worth its money.
+
+**The probe corpus is larger**: 15,000 passages in the asked workspace and 30,000 in
+all, where the weekly run has 5,000 and 20,000. This search reads every passage of the
+workspace and uses no index
+([why](../implementation-notes/2026-12-27-module-search-reads-every-passage.md)), so its
+recall is that of an exact search, and what the run measures is how long that takes. The
+probe still compares the product's answer with an exact list of its own.
+
+**The answers are asked of the assistant**, with one difference from production: the
+module's searches by words are withheld from the model. It would answer some questions
+through those, and there would be no passage of the measured search to score.
+
+**When a record is committed**, the test "no record is committed, so the tool is closed
+in this repository" (`tests/unit/module-knowledge-mount.test.ts`) fails on purpose. The
+pull request that commits the record changes it.
 
 ### When a new revision is due for a measurement
 
@@ -318,7 +382,9 @@ against its floor. `src/lib/ai/evals/rag-history.ts` reads
 `evals/rag/records` and `evals/rag/sets`, which the runtime image already
 carries for the mount gate, recomputes every figure with
 `checkRagEvaluationRecord` and holds it to the gate's own floors. It calls no
-model and reads no workspace data, and only the figures reach the browser.
+model and reads no workspace data, and only the figures reach the browser. They
+are the figures of `search_knowledge`: a record of a module's own search (one
+with a similarity floor) is counted under the list and not shown in it.
 
 - **Who sees it.** The figures are about the deployment, not the workspace, so
   the tab is offered to a workspace of an operator organization

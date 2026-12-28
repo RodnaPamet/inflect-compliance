@@ -61,12 +61,16 @@ const isDeadlineName = (n: string) =>
 const EXCLUSIONS: Record<string, string> = {
     'Agent365WorkIqToken.expiresAt':
         'When a member\'s Microsoft sign-in for Work IQ stops working (Agent 365 Step 5a), a credential lifetime of at most two hours like `TenantApiKey.expiresAt`. Lapsing IS the designed outcome: the token is held for one run and is meant to end. The remedy is a new sign-in, which the agent page offers beside the expiry it shows.',
+    'StoredUpload.expiresAt':
+        'When a file sent in pieces ends for want of its next piece. Two days of working state, seen only by who sends it.',
     'FileUpload.expiresAt':
         'When an upload nobody finished is ended, a day after it started (Islestone module A31a, `pm` schema): housekeeping the sweep does by itself, with nothing for anybody to do by then.',
     'ApiIdempotentRequest.expiresAt':
         'When an API key may use an `Idempotency-Key` again, 24 hours after it first did (Islestone module A37b, `pm` schema): housekeeping the nightly purge does by itself, with nothing for anybody to do by then.',
     'AutomationEvent.dueAt':
         'When the module may handle an outbox row a PM automation rule\'s own date made (Islestone module A36a, `pm` schema): it spreads a sweep\'s fires over the day\'s hours, and the row is deleted once handled. Scheduling machinery; the item\'s own due date is the deadline, and is `WorkItem.dueDate`, excluded below for its reason.',
+    'KnowledgeSource.dueAt':
+        'When the knowledge index reads a text again (Islestone module 6.5b, `pm` schema): two minutes after somebody changed it, or later when an attempt failed. Scheduling machinery of the `pm-knowledge-index` job, with nothing for anybody to do by then; the item\'s own due date is the deadline, and is `WorkItem.dueDate`, excluded below for its reason.',
     'AgentMemory.expiresAt':
         'When an agent stops recalling one memory (agent memory, Step 1): the retention its policy card set when the memory was written. Lapsing IS the designed outcome, as for a credential lifetime: an expired memory is simply forgotten, and a run that observes the fact again writes it anew. Nobody acts on the date, so it is not a deadline to put on a calendar.',
     'Agent365WorkIqToolCatalogue.expiresAt':
@@ -102,6 +106,8 @@ const EXCLUSIONS: Record<string, string> = {
         'Review-window deadline for an agent proposal (ASI09). Deliberately NOT on the calendar: the window exists because an unbounded queue is itself a driver of rubber-stamping, so the remedy for a proposal nobody reached is that it EXPIRES unapproved — not that somebody is reminded to go and approve it before the clock runs out. Putting it on a compliance calendar would turn the anti-automation-bias control into a prompt to clear the queue, which is the behaviour it exists to discourage. The queue itself, and the review-quality report, are where the backlog is meant to be seen.',
     'WorkflowRun.approvalExpiresAt':
         'Approval window for a run parked at a HUMAN_CHECKPOINT. Excluded for exactly the reason `AgentProposal.expiresAt` above is, and the argument transfers without modification: the window exists so a run cannot wait on a person for ever, and the remedy for a checkpoint nobody reached is that it CLOSES unapproved — not that somebody is reminded to go and approve it before the clock runs out. A compliance calendar entry would turn a bound on deliberation into a prompt to clear the queue, which is the behaviour the bound exists to discourage. The deadline is shown on the runs list beside the run it belongs to, which is where a reviewer is already deciding.',
+    'AuditDataset.leaseExpiresAt':
+        'Until when one run of the import holds a dataset (Infleqt Audit 6a), minutes ahead and renewed at every batch, like `WorkflowRun.leaseExpiresAt`. It lets another run take over from one that died: scheduling machinery, with nothing for anybody to do by then.',
     'WorkflowRun.leaseExpiresAt':
         'When a worker\'s claim on a run it is executing lapses unless renewed (#5854) — a liveness signal between workers, renewed every few seconds, with no person to remind and nothing to do.',
     'TenantInvite.expiresAt':
@@ -128,6 +134,10 @@ const EXCLUSIONS: Record<string, string> = {
         'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
     'WorkItem.dueDate':
         'A PM module work item\'s due date (Islestone module A1, `pm` schema). The module keeps its own work-item engine (owner decision 799), and its due dates belong to that engine\'s own surfaces, ported from Islestone in the module roadmap\'s later steps: My Work\'s "Due soon", the calendar and timeline views and the 08:00 due reminders. The compliance calendar is the GRC product\'s, which a workspace holding PM under an explicit module policy does not reach; projecting every work item there would put a project tracker\'s whole backlog among compliance obligations.',
+    'WorkItemTransition.dueDate':
+        "The due date a PM module work item had after a change, in the module's own record of how its items changed (roadmap step 7.0, `pm` schema): what was written then, read for reports of what slipped. The live date is `WorkItem.dueDate`, excluded above; this copy is no deadline.",
+    'WorkItemTransition.fromDueDate':
+        "The due date the same PM module work item had before that change (roadmap step 7.0, `pm` schema): history, for the reason `WorkItemTransition.dueDate` is excluded.",
     'Milestone.dueDate':
         "A PM module project milestone's due date (Islestone module A7a, `pm` schema). Like a work item's, it belongs to the module's own surfaces (the milestone's page, its \"late\" flag, and later the module's calendar and timeline views), not to the GRC product's compliance calendar.",
     'Project.dueDate':

@@ -668,10 +668,13 @@ export function Combobox<
                             <ScrollContainer
                                 asChild
                                 className={cn(
-                                    "max-h-[min(50vh,250px)]",
+                                    // Never more than the dropdown has room for
+                                    // above or below its button, less the search
+                                    // box: with the keyboard open that is little.
+                                    "max-h-[min(50vh,250px,calc(var(--radix-popper-available-height,100vh)-4rem))]",
                                     onCreate &&
                                         !multiple &&
-                                        "max-h-[calc(min(50vh,250px)-3.5rem)]",
+                                        "max-h-[calc(min(50vh,250px,calc(var(--radix-popper-available-height,100vh)-4rem))-3.5rem)]",
                                 )}
                             >
                                 <Command.List

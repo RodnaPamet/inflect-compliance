@@ -211,6 +211,7 @@ describe('removeOrgMember — org audit emission', () => {
                 $executeRawUnsafe: async () => 0,
                 tenantMembership: { findMany: async () => [] },
                 orgMembership: {
+                    findUnique: (...a: unknown[]) => orgMembershipFindUniqueMock(...a),
                     delete: (...a: unknown[]) => orgMembershipDeleteMock(...a),
                     count: (...a: unknown[]) => orgMembershipCountMock(...a),
                 },
@@ -283,6 +284,7 @@ describe('changeOrgMemberRole — org audit emission', () => {
                 $executeRawUnsafe: async () => 0,
                 tenantMembership: { findMany: async () => [] },
                 orgMembership: {
+                    findUnique: (...a: unknown[]) => orgMembershipFindUniqueMock(...a),
                     update: (...a: unknown[]) => orgMembershipUpdateMock(...a),
                     count: (...a: unknown[]) => orgMembershipCountMock(...a),
                 },
@@ -309,6 +311,7 @@ describe('changeOrgMemberRole — org audit emission', () => {
                 $executeRawUnsafe: async () => 0,
                 tenantMembership: { findMany: async () => [] },
                 orgMembership: {
+                    findUnique: (...a: unknown[]) => orgMembershipFindUniqueMock(...a),
                     update: (...a: unknown[]) => orgMembershipUpdateMock(...a),
                     count: (...a: unknown[]) => orgMembershipCountMock(...a),
                 },

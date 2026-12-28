@@ -76,6 +76,7 @@ function server(status: () => Record<string, unknown>, replies: Record<string, R
                           verifiedAt: null,
                           tenantMfaPolicy: 'OPTIONAL',
                           mfaRequired: false,
+                          lastFactorStays: false,
                           passkeys: [],
                           passkeysAvailable: true,
                           ...status(),
@@ -179,11 +180,21 @@ describe('the MFA page', () => {
         expect(await screen.findByText(mfa.passkeyRemoved)).toBeInTheDocument();
     });
 
-    it('keeps the last factor where the workspace requires one', async () => {
-        server(() => ({ tenantMfaPolicy: 'REQUIRED', passkeys: [passkey()] }));
+    // The server's answer, not the workspace's own policy: a Client is held to
+    // REQUIRED where the workspace says DISABLED.
+    it.each(['REQUIRED', 'DISABLED'])('offers no removal of the last factor where it stays (policy %s)', async (policy) => {
+        server(() => ({ tenantMfaPolicy: policy, lastFactorStays: true, passkeys: [passkey()] }));
         show(<UserMfaPage />);
         const list = await screen.findByTestId('mfa-passkeys');
         expect(within(list).queryByRole('button', { name: mfa.removePasskey })).toBeNull();
+    });
+
+    it('offers it while another factor is there', async () => {
+        server(() => ({ lastFactorStays: true, isVerified: true, passkeys: [passkey()] }));
+        show(<UserMfaPage />);
+        const list = await screen.findByTestId('mfa-passkeys');
+        expect(within(list).getByRole('button', { name: mfa.removePasskey })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: mfa.removeApp })).toBeInTheDocument();
     });
 });
 

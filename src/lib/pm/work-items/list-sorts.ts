@@ -23,6 +23,12 @@ export const DEFAULT_SORT_DIRECTION: Record<ListSort, SortDirection> = {
 /** A list order as the query takes it: a named sort or `cf:<fieldId>`. */
 export type ListOrder = ListSort | `cf:${string}`;
 
+/**
+ * My Work's "An agent asks you" (6.3b): the oldest question first. Taken only
+ * with `agentAsks`, so no sort menu and no saved view offers it.
+ */
+export const QUESTION_ORDER = 'asked';
+
 export function isListSort(value: string): value is ListSort {
     return (LIST_SORTS as readonly string[]).includes(value);
 }

@@ -97,6 +97,8 @@ const MIGRATED_PAGES = [
     'admin/pm/time-tracking/page.tsx',
     // A31c: the storage used, the limits and the switch.
     'admin/pm/files/page.tsx',
+    // 8.4e: public links, their switch and the list of them.
+    'admin/pm/public-links/page.tsx',
     // A37d: the webhooks and one webhook's delivery log.
     'admin/pm/webhooks/page.tsx',
     'admin/pm/webhooks/[webhookId]/page.tsx',
@@ -105,6 +107,8 @@ const MIGRATED_PAGES = [
     'admin/pm/import/page.tsx',
     'admin/pm/import/[importId]/page.tsx',
     'admin/pm/import/[importId]/loading.tsx',
+    // 8.3a: the export of all project data, asked for and fetched.
+    'admin/pm/export/page.tsx',
     // A34e: electrical design's one switch.
     'admin/pm/electrical-design/page.tsx',
     // A34c: the equipment library, its form and its CSV import.
@@ -183,6 +187,16 @@ const MIGRATED_PAGES = [
     // Islestone module A12g2 — a project's recipient lists.
     'pm/projects/[projectKey]/recipient-lists/page.tsx',
     'pm/projects/[projectKey]/recipient-lists/loading.tsx',
+    // Islestone module 8.4d: who can see a project.
+    'pm/projects/[projectKey]/people/page.tsx',
+    // Islestone module 7.4a: a project's status.
+    'pm/projects/[projectKey]/status/page.tsx',
+    'pm/projects/[projectKey]/status/loading.tsx',
+    // Islestone module 7.4b: its status reports.
+    'pm/projects/[projectKey]/status/reports/page.tsx',
+    'pm/projects/[projectKey]/status/reports/loading.tsx',
+    'pm/projects/[projectKey]/status/reports/[reportId]/page.tsx',
+    'pm/projects/[projectKey]/status/reports/[reportId]/loading.tsx',
     'pm/projects/[projectKey]/pages/page.tsx',
     'pm/projects/[projectKey]/pages/loading.tsx',
     // Islestone module A4a — the PM module's settings section, on
@@ -1151,6 +1165,21 @@ const MIGRATED_PAGES = [
     // Infleqt Audit 4Uc — the request form's page, for creating and editing.
     'audits/requests/new/page.tsx',
     'audits/requests/[requestId]/edit/page.tsx',
+    // Infleqt Audit 6b — client data: the list, the import and one of them.
+    // PROMOTED ON LANDING: shared shells, pickers and DataTable, semantic
+    // tokens only.
+    'audits/datasets/page.tsx',
+    'audits/datasets/DatasetsClient.tsx',
+    'audits/datasets/new/page.tsx',
+    'audits/datasets/new/ChooseFileClient.tsx',
+    'audits/datasets/new/ImportDataClient.tsx',
+    'audits/datasets/new/FileSection.tsx',
+    'audits/datasets/new/WhatSection.tsx',
+    'audits/datasets/new/ColumnsSection.tsx',
+    'audits/datasets/new/ReadingSection.tsx',
+    'audits/datasets/new/SampleSection.tsx',
+    'audits/datasets/[datasetId]/page.tsx',
+    'audits/datasets/[datasetId]/DatasetDetailClient.tsx',
     'agents/review-quality/page.tsx',
     // Asset CSV import wizard; design-system-native from birth
     // (semantic tokens + Card/Button/DataTable/StatusBadge only).

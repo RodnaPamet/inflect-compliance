@@ -115,6 +115,11 @@ export const PHONE_TRAIL_CLASS = 'md:hidden [main:has([data-back-link])_&]:hidde
 const BreadcrumbRuleContext = createContext<((href: string) => boolean) | null>(null);
 export const BreadcrumbRuleProvider = BreadcrumbRuleContext.Provider;
 
+/** The host's rule itself, for the back link's fixed parent. No rule, every page. */
+export function useCrumbRule(): ((href: string) => boolean) | null {
+    return useContext(BreadcrumbRuleContext);
+}
+
 /** `items` without the linked crumbs the host's rule leaves out. */
 export function useShownBreadcrumbs(
     items: ReadonlyArray<BreadcrumbItem>,

@@ -31,6 +31,25 @@ Partners and managers reach every client already. A staff member reaches a clien
 
 To take a staff member off the client, click **{{ui:org.clientTeam.remove}}** beside their name. A message lets you click **{{ui:org.clientTeam.undo}}** for a few seconds. After that, they lose access to the client at once.
 
+## Choose how long the client's files are kept
+
+Without a period, the files the client uploads are kept. If your firm deletes them after a number of years, set that for each client. You need to be a {{ui:roles.audit.OWNER}} or a {{ui:roles.audit.ADMIN}}.
+
+1. Open the client's workspace and click **{{ui:nav.admin}}**, the gear icon at the bottom of the sidebar.
+2. Under {{ui:admin.section.people}}, click **{{ui:admin.nav.members}}**, and scroll to **{{ui:admin.clientPeople.retention.title}}**.
+3. In **{{ui:admin.clientPeople.retention.label}}**, choose from 1 to 15 years after the upload, or {{ui:admin.clientPeople.retention.none}}.
+4. Click **{{ui:admin.clientPeople.retention.save}}**. If some files are already older than that, a message says how many would go. Click **{{ui:admin.clientPeople.retention.confirmLabel}}** to go ahead, or close the message to change nothing.
+
+What the period does:
+
+- A file on a request is deleted once it is past the period and the request is cancelled, or its audit is completed or cancelled. A file on an open request of a live audit is never deleted. The request keeps the file's name and the day it was deleted. Your template files are deleted the same way.
+- Data already imported from a file stays with its audit until somebody deletes it.
+- A file you accepted into the evidence register is archived when it passes the period, and deleted 365 days later. The file itself is kept until its audit is over too. If somebody set or cleared the date on that record by hand, their choice is kept. If somebody replaces the file on that record, the years are counted from the day the new file was uploaded.
+- Web links the client added are not files, and stay.
+- The client is not shown the period or any deletion date. After a file is deleted, they see its name and that it is no longer kept.
+
+You can change or remove the period later. Files that were already deleted do not come back.
+
 ## What happens next
 
 - You are the client's owner. The firm's other partners and managers can work in it too.

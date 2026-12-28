@@ -45,7 +45,8 @@ const describeFn = DB_AVAILABLE ? describe : describe.skip;
 jest.setTimeout(30_000);
 
 const TENANT = 'sigterm-drain-tenant';
-const BUDGET = 2_000;
+/** Time enough on a busy runner: what the drain does is tested here, not how fast. Production's is `SHUTDOWN_PAUSE_RUNS_MS`. */
+const BUDGET = 15_000;
 
 async function makeRun(id: string, status: 'RUNNING' | 'COMPLETED', stepCount = 3) {
     await prisma.workflowRun.create({

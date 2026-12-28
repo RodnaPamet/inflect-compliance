@@ -83,6 +83,27 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# ── The files bucket (docs/runbooks/files-bucket.md) ────────────
+#
+# None of these three is a secret; the key that opens the bucket is, and stays
+# in .env.prod. Until that key is there the bucket's name is EMPTY, which the app
+# reads as "no bucket", so this changes nothing on a VM without one. With it, the
+# app can read and delete there, while new files still go where STORAGE_PROVIDER
+# says.
+#
+# STORAGE_PROVIDER is NOT set here: .env.prod says `local`, and an `environment:`
+# value would override it for good. `.env.file-store` may say otherwise: it is
+# listed after .env.prod, so it wins, and it exists only once somebody has run
+# the `VM apply` action `files-bucket-on` (`files-bucket-off` sets it back).
+x-files-bucket: &files-bucket
+  S3_BUCKET: "${S3_ACCESS_KEY_ID:+inflect-files-hazel}"
+  S3_ENDPOINT: https://storage.googleapis.com
+  S3_REGION: auto
+x-app-env-files: &app-env-files
+  - ./.env.prod
+  - path: ./.env.file-store
+    required: false
+
 # ── Resource limits (capacity budget C1, 2026-11-12) ────────────
 #
 # Every service declares `mem_limit` and `cpus`. Before this change none did,
@@ -252,7 +273,7 @@ services:
     cpus: 1.0
     cpu_shares: 512
     # Pinned by digest at 1.4.7 (owner decision 826 of the Islestone module map:
-    # one ClamAV, used by the GRC product and by the PM module's file check). The
+    # one ClamAV; since 2026-12-26 only the PM module's file check uses it). The
     # signatures still update themselves (freshclam, into clamav-defs).
     image: clamav/clamav:1.4.7@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
     restart: unless-stopped
@@ -563,10 +584,12 @@ services:
   # ── App (Next.js) — auto-updated by Watchtower ────────────────
   app:
     logging: *default-logging
-    # C1b (2026-11-14): max memory.peak 593 MiB over 24 hours of recorder
-    # history, the 00:15-01:45 parser and 02:00-05:30 nightly windows
-    # included; 1.5x is 890, rounded up to 1024.
-    mem_limit: 1024m
+    # 1024 -> 2048 on 2026-12-27. C1b had sized it from a peak of 593 MiB on
+    # 2026-11-14. The production build of 3.639.0, with Prisma's argument table
+    # kept packed (docs/implementation-notes/2026-12-27-prisma-memory.md),
+    # peaked at 1,340 MiB resident after opening all 230 pages without a
+    # parameter three times. 1.5x is 2,010, rounded up to 2048.
+    mem_limit: 2048m
     # Request path. Next.js runs JavaScript on one thread; 1.5 lets GC and the
     # libuv pool burst past it while guaranteeing the rest of the request path
     # half a core even if a render loop spins.
@@ -579,26 +602,30 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       # GAP-03 — fail-fast at compose-up time if the master encryption
       # key is absent from deploy/.env.prod. The :? syntax aborts the
       # container start before the app process is spawned, so the
       # operator gets a single clear error instead of a crash loop.
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
+      # People may put a question to an agent of their workspace, on the Ask
+      # page and in the assistant's window (docs/deployment.md, "Asking an
+      # agent"). Only `app` starts such a run; `worker` executes it as any other.
+      AGENT_INTERACTIVE_RUNS: "1"
       # Capacity budget C1 — the V8 heap ceiling, stated, because `mem_limit`
       # moves it. With no flag Node sizes its default old space from the
       # cgroup limit (`uv_get_constrained_memory`): measured, 2096 MiB with
       # no limit and 792 MiB under 1536m. A heap overrun then ends in
       # "FATAL ERROR: Reached heap limit" and exit 134 at about half the
-      # limit, which no OOM-kill counter records. 768 under 1024m (C1b)
-      # keeps the abort below the limit with ~256 MiB for buffers, code and
-      # native memory; the measured peak anonymous memory is 445 MiB.
+      # limit, which no OOM-kill counter records. 1280 under 2048m keeps the
+      # abort below the limit with ~768 MiB for buffers, code and native
+      # memory; the app keeps about 500 MiB live after opening every page.
       # Set here, not in .env.prod: `environment:` overrides `env_file:`,
       # and the heap must follow `mem_limit` in the same file. Change one,
       # change the other — the guard holds the pair.
-      NODE_OPTIONS: "--max-old-space-size=768"
+      NODE_OPTIONS: "--max-old-space-size=1280"
       # #5541 — automation events emitted in the web process (a task, risk
       # or control created through the UI or the API) reach the job queue
       # and fire automation rules. ON by owner decision, 2026-11-14: the
@@ -667,7 +694,12 @@ services:
     # 2026-12-01 month-start emitters inside it): max memory.peak 452 MiB,
     # set in the 2026-12-01 00:15-01:45 window; peak anon 334 MiB. 1.5x is
     # 678, rounded up to 768.
-    mem_limit: 768m
+    # Back to 1024 on 2026-12-26 (owner decision): jobs that hold a file work
+    # beside each other, and those nights held none. In a 768 MiB container
+    # stand-ins for a 94 MB evidence archive, two uploads and a document were
+    # killed; at 1024, with a client data import beside them, they peaked at 909.
+    # A kill takes every workspace's running jobs with it.
+    mem_limit: 1024m
     # Batch-shaped (the 02:00-05:30 UTC chain and every queued job), so one
     # core and half the weight under contention: a heavy pass slows itself,
     # not the request path.
@@ -699,13 +731,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
-      # As `app`: the heap ceiling stated, sized below `mem_limit`. 576 under
-      # 768m keeps the abort below the limit with ~192 MiB for buffers, code
-      # and native memory; the measured peak anonymous memory is 334 MiB.
+      # As `app`: the heap ceiling stated, sized below `mem_limit`. The heap
+      # stays 576 under 1024m: what a file job needs is buffers, which live
+      # outside it, and this leaves them ~448 MiB with code and native memory.
       NODE_OPTIONS: "--max-old-space-size=576"
       # As `app`: the PM collaboration server's private port (Islestone module A25).
       COLLAB_INTERNAL_URL: http://collab:1235
@@ -812,9 +844,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app` and `worker`: the heap ceiling stated, sized below
       # `mem_limit`. 288 under 512m leaves 224 MiB for buffers, code and
@@ -885,9 +917,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app` and `worker`: the heap ceiling stated, sized below
       # `mem_limit`; the rest is buffers, code and native memory (about 100 MiB

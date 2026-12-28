@@ -115,6 +115,7 @@ describe('the SharePoint health page', () => {
             evidenceCoverage: { synced: 10, stale: 30, failed: 1, total: 41 },
             problems: [
                 { mappingId: 'm1', status: 'FAILED', evidenceId: 'ev1', evidenceTitle: 'Access policy.pdf', errorMessage: 'Access denied', lastSyncedAt: null },
+                { mappingId: 'm2', status: 'FAILED', evidenceId: 'ev2', evidenceTitle: 'Scans.pdf', errorMessage: 'FILE_TOO_LARGE', lastSyncedAt: null },
             ],
             problemsTotal: 31,
         });
@@ -123,6 +124,8 @@ describe('the SharePoint health page', () => {
         expect(await screen.findByText(/Deleted or moved in SharePoint/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Access policy.pdf' })).toHaveAttribute('href', '/t/acme/evidence?ev=ev1');
         expect(screen.getByText('Access denied')).toBeInTheDocument();
-        expect(document.getElementById('sharepoint-health-problems-more')).toHaveTextContent('Showing 1 of 31');
+        expect(screen.getByText(/newest version in SharePoint is over 100 MB/)).toBeInTheDocument();
+        expect(screen.queryByText('FILE_TOO_LARGE')).toBeNull();
+        expect(document.getElementById('sharepoint-health-problems-more')).toHaveTextContent('Showing 2 of 31');
     });
 });

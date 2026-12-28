@@ -459,6 +459,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
     },
     'src/app-layer/jobs/dsar-erasure.ts': { sites: 1, codes: ['ERASURE_EXECUTED'], why: 'imported ERASURE_EXECUTED_ACTION' },
     'src/app-layer/repositories/DashboardRepository.ts': { sites: 1, codes: [], why: 'projects a stored row for the feed' },
+    'src/app-layer/services/audit-dataset-loader.ts': {
+        sites: 1,
+        codes: ['AUDIT_DATASET_SEALED', 'AUDIT_DATASET_REFUSED', 'AUDIT_DATASET_FAILED'],
+        why: 'the loader’s one way to record how an import ended (Infleqt Audit 6a)',
+    },
     'src/app-layer/usecases/access-review.ts': {
         sites: 2,
         codes: ['ACCESS_REVIEW_EVIDENCE_GENERATED', 'ACCESS_REVIEW_EVIDENCE_REGENERATED'],
@@ -715,10 +720,20 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['INTAKE_FORM_CREATED', 'INTAKE_FORM_UPDATED', 'INTAKE_FORM_PUBLISHED', 'INTAKE_FORM_UNPUBLISHED', 'INTAKE_FORM_ARCHIVED', 'INTAKE_FORM_RESTORED'],
         why: 'auditForm(<action>), the intake form usecases\' one audit helper (A8a)',
     },
+    'src/app-layer/usecases/pm/project-access.ts': {
+        sites: 1,
+        codes: ['PROJECT_MADE_PRIVATE', 'PROJECT_OPENED', 'PROJECT_PEOPLE_ADDED', 'PROJECT_PERSON_TAKEN_OUT'],
+        why: 'act(<write>), the one audit site of the four acts on who sees a project (8.4d); each write returns its code',
+    },
     'src/app-layer/usecases/pm/project-template.ts': {
         sites: 1,
         codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],
         why: "audit(<action>), applyProjectTemplateInTx's one helper for what a project template makes (A7c2)",
+    },
+    'src/app-layer/usecases/pm/status-report.ts': {
+        sites: 1,
+        codes: ['STATUS_REPORT_DRAFT_UPDATED', 'STATUS_REPORT_FIGURES_UPDATED', 'STATUS_REPORT_FILED'],
+        why: 'changeDraft, the one path of every change of a draft (7.4b)',
     },
     'src/app-layer/usecases/pm/time-entry.ts': {
         sites: 1,

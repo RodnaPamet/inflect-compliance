@@ -177,7 +177,7 @@ Same as SLO 2 (reads), plus:
 | Excluded | Reason |
 |---|---|
 | `/api/auth/*` | NextAuth flows — bound by external IdP redirect, not server latency |
-| `/api/stripe/webhook`, `/api/storage/av-webhook` | Inbound webhook receivers — bound by sender retry, not server latency |
+| `/api/stripe/webhook` | Inbound webhook receiver — bound by sender retry, not server latency |
 
 ### Telemetry Source
 
@@ -346,7 +346,7 @@ replaced by the dump on 2026-10-25
 |---|---|---|
 | Postgres (`postgres-pgvector:16-alpine` container) | Nightly `pg_dump -Fc` plus the roles, to `gs://inflect-db-backups-hazel` (`eu` multi-region, 30-day retention). No replica. Continuous backup of the change log is built and off. | The 02:15 UTC dump, ≤ 24h old |
 | Encrypted column data | In the same dump, as ciphertext. Readable only with `DATA_ENCRYPTION_KEY`, which the dump does not hold. | Same, if the key survives |
-| Evidence / uploaded files | **None** while continuous backup is off. `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk, not in object storage. | Not recoverable if the disk is lost |
+| Evidence / uploaded files | **None** while continuous backup is off. `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk. Once moved to the files bucket they are in the `eu` multi-region with 30 days of soft delete ([`docs/disaster-recovery.md`](disaster-recovery.md)). | Not recoverable if the disk is lost |
 | Secrets | **None.** `/opt/inflect/.env.prod` on the same disk. There is no managed secret store. | Not recoverable if the disk is lost |
 
 ### Verification
@@ -418,6 +418,52 @@ The RTO assumes an operator is available. There is no on-call rotation tooling
 and no paging path, so out-of-hours detection depends on somebody looking. The
 end-to-end VM-rebuild path has never been walked.
 
+## SLO 8: Project module latency (P95)
+
+### Objective
+
+What a person at work in the project module (Islestone) waits for, in a workspace
+of 10,000 work items and in one of 100,000. SLO 2 and 2b hold for the module's
+routes as for every other; these are tighter, because a list or a board is opened
+all day.
+
+| What a person waits for | 10,000 items | 100,000 items | Name in the budget file |
+|---|---|---|---|
+| A project's list of work items | < 200ms | < 250ms | `list-project` |
+| The workspace's list, two filters, by due date | < 300ms | < 450ms | `list-workspace-due` |
+| A list sorted by a custom field | < 350ms | < 600ms | `list-custom-field-sort` |
+| A list with words to search for | < 270ms | < 320ms | `list-q` |
+| A board: one column, and the whole of it with its page | < 200ms, < 500ms | < 250ms, < 700ms | `board-column`, `board-load` |
+| Search, over work items and over file names | < 250ms | < 330ms | `search`, `search-files` |
+| A new item, a changed one, a moved one, one put in another place | < 400ms | < 400ms | `create`, `edit`, `move`, `reorder` |
+| A change, until another open tab hears of it | < 500ms | < 500ms | `notice-delivery` |
+
+The figures are Islestone's hardening gate H2, and `scripts/pm-perf/budgets.json`
+holds them with those of the module's other pages. Change them there first.
+
+### What measures it
+
+| Where | What | On a miss |
+|---|---|---|
+| `PM perf`, every night, job `PM latency` | The built app on the 10,000-item seed, one person at a time, 100 or 200 samples of each | Fails, past a quarter over the target and one re-run |
+| The same job, after that | Ten people at once: `tests/load/pm-list.js`, `pm-board.js`, `pm-search.js`, `pm-writes.js` | A warning on a time; fails when under 95% of the answers hold what was asked for |
+| `PM perf`, every night, job `PM plan checks` | How many pages of the database each query reads, which does not depend on the machine | Fails |
+| Production | `api_request_duration` with `http_route=~"/api/t/:tenantSlug/pm/.*"` | Nothing: the metrics stack is not recorded as running |
+
+The 100,000-item figures are measured only when somebody dispatches `PM perf` with
+that shape.
+
+### Not covered
+
+- **How soon a change is heard of in production.** `pm.live.notices` counts the
+  notices sent, dropped and failed there, not their delay.
+- **Email in, calendars, imports and agents' runs.** They are jobs, and wait for
+  other companies' servers.
+- **Alerts.** None is the module's own. What reaches a person today is the outside
+  probe and the container alerts (`infra/alerts/`), for the whole app.
+
+---
+
 ## SLO Summary Table
 
 | SLO | Target | Window | Primary Metric / Mechanism |
@@ -430,6 +476,7 @@ end-to-end VM-rebuild path has never been walked.
 | Repository Latency (P95) | < 100ms | 7 days | `repo_method_duration` (OI-3 part 2) |
 | RPO (Recovery Point) | ≤ 24 hours | continuous | Nightly database dump off the VM; `Restore drill` workflow. Evidence files and secrets are not covered |
 | RTO (Recovery Time) | ≤ 4 hours | per incident | Re-pin GHCR tag / restore the newest dump / runbook |
+| Project module latency (P95) | 200ms to 500ms by what is waited for, at 10,000 items | nightly run | `scripts/pm-perf/budgets.json`, `PM perf` workflow |
 
 ---
 
@@ -454,6 +501,7 @@ production OTel  ──→  SLOs (this doc)  ──→  k6 thresholds  ──→
 | Cold credentials login             | `tests/load/auth.js`    | SLO 1, 2, 3          |
 | Authenticated controls/risks/evidence list reads | `tests/load/lists.js`   | SLO 1, 2, 3          |
 | Control creation + evidence upload | `tests/load/mutations.js` | SLO 1, 2, 3        |
+| Project module: lists, board, search, item writes | `tests/load/pm-list.js`, `pm-board.js`, `pm-search.js`, `pm-writes.js` | SLO 8 |
 
 `/api/livez` and `/api/readyz` (SLO 4) are not k6-tested — they're the
 job of synthetic probes (Blackbox Exporter or platform health checks).
@@ -474,6 +522,10 @@ job of synthetic probes (Blackbox Exporter or platform health checks).
 | mutations.js     | `http_req_duration{op:upload_evidence}`               | SLO 2 (write)  | File-write + 2 INSERTs + audit p95.      |
 | mutations.js     | `http_req_failed{op:*}`                               | SLO 1, 3       | Per-op error rate.                       |
 | mutations.js     | `mutation_loop_ms` (custom Trend)                     | SLO 2 (E2E)    | Full create + upload transaction.        |
+
+The project module's scripts tag each request `endpoint:<name>` with the name in
+the table of SLO 8, and `pm_board_load` (custom Trend) is the whole board. Their
+limits are that table's figures and a quarter.
 
 ### Why k6 thresholds are not identical to production SLOs
 
@@ -657,3 +709,4 @@ App (metrics.ts)
 | 2026-09-02 | Rewrote SLO 6 and SLO 7 against measured production (#2226). RPO corrected **1h → 24h**: the 1-hour figure rested on RDS PITR and there is no RDS — production is one GCP VM with a daily crash-consistent disk snapshot, `archive_mode=off`, `pg_stat_archiver.archived_count` 0. RTO scenarios rewritten from Kubernetes/RDS/Secrets-Manager to the actual Compose-on-a-VM topology, including that loss of `DATA_ENCRYPTION_KEY` is unrecoverable. Verification now names the drill that actually runs — `RodnaPamet/agri-saas`, leg `Restore Test (inflect-compliance)` — with the three observed restores, and records that no *scheduled* run of it has ever succeeded. |
 | 2026-12-21 | SLO 6 and SLO 7 corrected again (#6096): the recovery source is the nightly database dump, not a daily disk snapshot, so evidence files and `DATA_ENCRYPTION_KEY` have no recovery point. Verification moved to this repository's own `Restore drill` workflow; the targets are unchanged. |
 | 2026-12-22 | SLO 6 records that a continuous backup of the database and the evidence files is built and off. The target is unchanged. |
+| 2026-12-26 | Added SLO 8, the project module's latency (Islestone module H8): the budgets the nightly `PM perf` run enforces, four k6 scripts for ten people at once, and what is not measured. |

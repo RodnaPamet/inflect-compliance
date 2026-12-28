@@ -35,6 +35,10 @@ describe('the saved-view configuration', () => {
         expect(PmSavedViewConfigSchema.parse({ filters: { reviewerId: ['u1', 'me'] } }).filters).toEqual({ reviewerId: ['u1', 'me'] });
         const waiting = PmSavedViewConfigSchema.parse({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
         expect(waiting).toMatchObject({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
+        // 6.3b: the agents' filter is saved too; My Work's own section and its order are not a view's.
+        expect(PmSavedViewConfigSchema.parse({ filters: { delegate: ['ag-1', 'any', 'none'] } }).filters).toEqual({ delegate: ['ag-1', 'any', 'none'] });
+        expect(PmSavedViewConfigSchema.safeParse({ filters: { agentAsks: ['me'] } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ sort: 'asked' }).success).toBe(false);
     });
 
     it('refuses an unknown filter, order, lane or member', () => {

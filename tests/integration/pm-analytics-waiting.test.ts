@@ -29,7 +29,7 @@
 import fc from 'fast-check';
 import type { PrismaClient, WorkflowStateCategory } from '@prisma/client';
 
-import { byItem } from '@/app-layer/domain/pm/analytics/record';
+import { byItem, pictureAt } from '@/app-layer/domain/pm/analytics/record';
 import { relevantSegments, segmentsOf, type WaitFact } from '@/app-layer/domain/pm/analytics/waiting';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
@@ -225,12 +225,14 @@ describeFn('PM time waiting', () => {
             project: fc.constantFrom<'p' | 'q'>('p', 'p', 'q'),
             deleted: fc.integer({ min: 0, max: 6 }).map((n) => n === 0),
         });
+        /** A change of an item's dates alone (7.0): in the database, never among the facts. */
+        const DATE_ROW = fc.record({ item: fc.integer({ min: 0, max: 8 }), hour: fc.integer({ min: 0, max: 30 * 24 }) });
         const BASE = Date.UTC(2031, 5, 2);
         let round = 0;
 
         it('segments, positions and the read bound, in several zones and scopes', async () => {
             await fc.assert(
-                fc.asyncProperty(fc.array(ROW, { minLength: 1, maxLength: 40 }), fc.integer({ min: 0, max: 30 * 24 }), fc.integer({ min: 1, max: 30 * 24 }), async (raw, startH, lenH) => {
+                fc.asyncProperty(fc.array(ROW, { minLength: 1, maxLength: 40 }), fc.array(DATE_ROW, { maxLength: 12 }), fc.integer({ min: 0, max: 30 * 24 }), fc.integer({ min: 1, max: 30 * 24 }), async (raw, dateRows, startH, lenH) => {
                     round += 1;
                     const prefix = `${w.suite}-w${round}-`;
                     await prisma.workItemTransition.deleteMany({ where: { tenantId: w.tenantId, workItemId: { startsWith: `${w.suite}-w` } } });
@@ -259,6 +261,29 @@ describeFn('PM time waiting', () => {
                         seq: Number(r.id),
                         waitingOnUserId: r.waitingOnUserId,
                     }));
+                    const pictures = byItem(rows.map((r) => ({ ...r, seq: Number(r.id) })));
+                    await prisma.workItemTransition.createMany({
+                        data: dateRows.map((d) => {
+                            const at = new Date(BASE + d.hour * 3_600_000);
+                            const own = pictures.get(`${prefix}${d.item}`) ?? [];
+                            const p = pictureAt(own, at.getTime()) ?? own[0];
+                            const category = p?.stateCategory ?? 'STARTED';
+                            return {
+                                tenantId: w.tenantId,
+                                workItemId: `${prefix}${d.item}`,
+                                projectId: p?.projectId ?? w.projectId,
+                                teamId: w.teamId,
+                                stateId: w.states[category],
+                                stateCategory: category,
+                                fromStateCategory: category,
+                                waitingOnUserId: p?.waitingOnUserId ?? null,
+                                deleted: p?.deleted ?? false,
+                                datesRecorded: true,
+                                datesOnly: true,
+                                at,
+                            };
+                        }),
+                    });
                     const start = new Date(BASE + startH * 3_600_000);
                     const asOf = new Date(start.getTime() + lenH * 3_600_000);
                     const R = asOf.getTime();
@@ -268,7 +293,7 @@ describeFn('PM time waiting', () => {
                         { visibility: { kind: 'GRANTED', projectIds: [w.otherProjectId] } as ProjectVisibility, projectIds: null },
                     ]) {
                         // The planted items only (the cases above are in the same workspace).
-                        const itemIds = [...new Set(raw.map((r) => `${prefix}${r.item}`))];
+                        const itemIds = [...new Set([...raw, ...dateRows].map((r) => `${prefix}${r.item}`))];
                         const scope: RecordScope = { visibility: sc.visibility, projectIds: sc.projectIds, teamIds: null, cycle: null, milestone: null, itemIds };
                         const inScope = (r: WaitFact) => (sc.visibility.kind === 'ALL' || sc.visibility.projectIds.includes(r.projectId)) && (!sc.projectIds || sc.projectIds.includes(r.projectId));
                         const items = [...byItem(facts).values()].filter((list) => list.some((r) => r.at.getTime() <= R && inScope(r)));

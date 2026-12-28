@@ -284,6 +284,30 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── A project's status reports (Islestone module 7.4b) ──────────
+    {
+        model: 'StatusReport',
+        fields: ['tenantId', 'projectId', 'createdAt'],
+        justification:
+            "repositories/pm/StatusReportRepository.ts::page reads one project's reports (equality on tenantId and projectId, ORDER BY "
+            + 'createdAt desc, id with a keyset cursor, take 26); the revisions around them, and for a page of definitions their last day and which has a draft that waits (7.4c), by the unique [definitionId, periodFrom, periodTo, revision].',
+    },
+    // ── The sending of the filed ones (Islestone module 7.4c) ───────
+    {
+        model: 'StatusReportSend',
+        fields: ['tenantId', 'sentAt', 'createdAt'],
+        justification:
+            'repositories/pm/StatusReportRepository.ts::sendsOwed reads, every quarter of an hour, what is still owed (equality on tenantId, '
+            + 'sentAt null, createdAt within a week, ORDER BY createdAt, take 100); one report\'s is read by the unique [reportId, tenantId].',
+    },
+    // ── The exports of a whole workspace (Islestone module 8.3a) ────
+    {
+        model: 'WorkspaceExport',
+        fields: ['tenantId', 'requestedAt'],
+        justification:
+            "repositories/pm/WorkspaceExportRepository.ts::latest reads a workspace's last exports (equality on tenantId, ORDER BY requestedAt desc, "
+            + 'id, take 10). One is made a day, so the job\'s reads of the forgotten, the overdue and the expired walk a workspace\'s few rows.',
+    },
     // ── The PM module's intake requests (Islestone module A8a) ──────
     {
         model: 'IntakeRequest',
@@ -469,7 +493,7 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         model: 'DelegateSession',
         fields: ['tenantId', 'workItemId', 'createdAt'],
         justification:
-            "DelegateRepository.listOfItem reads an item's sessions, newest first (equality on tenantId and workItemId, take 10). The live ones of an agent and of a workspace are read through the partial index DelegateSession_live_agent, which the schema cannot name.",
+            "DelegateRepository.listOfItem reads an item's sessions, newest first (equality on tenantId and workItemId, take 10). The live ones of an agent and of a workspace are read through the partial index DelegateSession_live_agent, which the schema cannot name; so are the ended ones whose run here is still to be stopped, through DelegateSession_run_to_stop (6.3c).",
     },
     // ── The PM module's Slack (Islestone module A38b) ──
     {
@@ -965,6 +989,10 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // ── Who is in a private PM project (Islestone module 8.4d) ──
+    ProjectMember:
+        'repositories/pm/ProjectAccessRepository.ts::peopleOf reads one project\'s people: equality on tenantId and ' +
+        'projectId, served by [tenantId, projectId], at most the 500 a project may hold, sorted in memory.',
     // ── ERP's master records (Inflect Business P14.1) ──
     ErpCustomer:
         'usecases/erp/master-records.ts::listErpCustomers pages a workspace\'s customers: equality on tenantId, ' +
@@ -1416,6 +1444,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     IntakeForm:
         "repositories/pm/IntakeRepository.ts lists a set of projects' forms (equality on tenantId, projectId IN, archivedAt, take 200), "
         + 'served by [tenantId, projectId, archivedAt]; a project holds a handful (A8).',
+    PublicLink:
+        "repositories/pm/PublicLinkRepository.ts lists a workspace's public links (equality on tenantId, lastDay from today, ORDER BY "
+        + 'lastDay, id, take 200) and those a project, a page or a person ends, served by the unique [tenantId, projectId] and '
+        + '[tenantId, pageId]; a workspace holds at most 200 (PUBLIC_LINKS_PER_WORKSPACE, 8.4e).',
     IntakeFollowUp:
         "repositories/pm/IntakeEmailRepository.ts lists one request's later emails (equality on tenantId and requestId, ORDER BY "
         + 'createdAt, id, take 200), served by [tenantId, requestId, createdAt]; a handful a request (A9c).',
@@ -1433,7 +1465,22 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/ReviewRepository.ts reads a step's reviewers, served by the unique [stepId, userId], and a person\'s rows "
         + 'still asked (equality on tenantId and userId, outcome and withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt, outcome, stepId, workItemId] (A13a, A41d).',
     DelegateEntry:
-        "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), served by the unique [tenantId, sessionId, seq] (6.3a).",
+        "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), and the proposals those entries name (6.3e), served by the unique [tenantId, sessionId, seq] (6.3a).",
+    PmProposalResult:
+        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
+    PmPlanResult:
+        'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
+    ProjectKeyPrefix:
+        "usecases/pm/owner-export.ts pages the workspace's prefixes by prefix (equality on tenantId, prefix above the last, take the page), served by the primary key [tenantId, prefix] (8.3a).",
+    WorkItemKeyAlias:
+        "usecases/pm/owner-export.ts pages the workspace's old keys in the order of the key (tenantId, projectId and number above the last, take the page), served by the primary key [tenantId, projectId, number]; there is one row for each move of an item to another project (8.3a).",
+    StatusReportDefinition:
+        "repositories/pm/StatusReportRepository.ts reads one project's definitions by name (equality on tenantId and projectId, at most 50), served by [tenantId, projectId], and those naming a person (equality on tenantId and ownerUserId), served by [tenantId, ownerUserId] (7.4b); "
+        + 'scheduledPage reads those whose drafts start by themselves (equality on tenantId and autoDraft, id above the last, ORDER BY id, take 100), served by [tenantId, autoDraft, id] (7.4c).',
+    KnowledgeSource:
+        'repositories/pm/KnowledgeSourceRepository.ts lists what is due for the knowledge index (equality on tenantId, dueAt <= now, '
+        + 'ORDER BY dueAt DESC, id, at most DUE_SOURCES_MAX), served by [tenantId, dueAt] (6.5b1), and asks which of at most a thousand '
+        + 'named records it has a row of, served by the unique [tenantId, workItemId, pageId, commentId], [tenantId, pageId] and [tenantId, commentId] (6.5b2).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
@@ -1811,6 +1858,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Nis2ExternalAssessmentChunk:
         "The embedding pass (#6288) pages one file's or one assessment's passages by id, take 200; " +
         'the [tenantId, fileId] index leads every read, and an assessment holds at most 500 files.',
+    ArchiveImport:
+        "listEvidenceImports reads one person's imports by [tenantId, startedByUserId, createdAt], the unfinished and the last 20 ended; that index leads " +
+        'the read. The daily sweep reads by status or endedAt, each its own index. Rows are deleted a month after they end.',
+    StoredUpload:
+        "The one list read is listStoredUploads: one person's uploads by [tenantId, uploadedByUserId], take 50, ordered by " +
+        'createdAt; the [tenantId, uploadedByUserId, status] index leads the read, and rows are deleted a month after they end.',
     Nis2ExternalAssessmentFile:
         "The spreadsheet's evidence index (#6290) reads one assessment's files by [tenantId, assessmentId], " +
         'take 500, ordered by createdAt; the [tenantId, assessmentId] index leads the read, and the order ' +
@@ -2079,6 +2132,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // Agent 365 message reply outbox (#6341): swept across tenants by what is due.
     Agent365MessageReply:
         'sendDueAgent365Replies reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
+    // A module's request for an agent's run (Islestone module 6.3c): swept across tenants by what is due.
+    ModuleAgentRun:
+        'deliverModuleAgentRunResults reads the due rows ACROSS tenants (the system sweep) by closedAt IS NULL and nextAttemptAt <= now ordered by nextAttemptAt — the partial index ModuleAgentRun_due (SQL, migration 20270220100000); the prune by closedAt — the partial ModuleAgentRun_closed; a module reads its own requests by (tenantId, id) — @@unique([tenantId, id]); bounded take 50 and 1000.',
     // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
     Agent365TelemetryExport:
         'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
@@ -2278,7 +2334,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'sourceId, chunkIndex]) is exactly that shape, read in order, and is also what makes a '
         + 'position one row. listForTenant (the rebuild, scripts/knowledge-reindex.ts): tenantId '
         + 'with an id cursor, ordered by id, take = REINDEX_PAGE_SIZE (200); the @@unique([id, '
-        + 'tenantId]) is that order with the tenant as its residual. A duplicate @@index over '
+        + 'tenantId]) is that order with the tenant and sourceModule (whose rows the rebuild is '
+        + 'of) as its residual. A duplicate @@index over '
         + 'either would be a second B-tree on a table the job rewrites to satisfy a matcher.',
     // The notes vault — at most 1,000 notes a workspace.
     KnowledgeNote:
@@ -2434,6 +2491,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditEvidenceRequestRelation:
         'read by one request through @@unique([tenantId, firstRequestId, secondRequestId]) for the first side and ' +
         '@@index([tenantId, secondRequestId]) for the second; at most 20 a request (Infleqt Audit 4Uo).',
+    AuditDatasetRefusal:
+        'AuditDatasetRepository.refusalsAfter pages one dataset\'s refused lines: equality on tenantId and datasetId, ordinal ' +
+        'after the cursor, ORDER BY ordinal, which is the primary key [tenantId, datasetId, ordinal]; at most 10,000 a dataset.',
+    AuditDatasetMapping:
+        'AuditDatasetRepository.listMappings reads a workspace\'s saved mappings, of which saveMapping keeps 50: equality on ' +
+        'tenantId, served by the unique [tenantId, datasetKind, headerKey]; the sort is of at most 51 rows.',
+    AuditDataset:
+        'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
+        'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',
     AuditEvidenceRequestBell:
         'read by one request and person through @@unique([tenantId, requestId, userId]), and by the bells of a few ' +
         'requests through the same unique (tenantId, requestId leading); one row per person per request (Infleqt Audit 4Uk).',

@@ -129,6 +129,12 @@ jest.mock('@/components/ui/hooks', () => ({
     useToast: () => ({ error: mockToastError, success: jest.fn(), info: jest.fn(), warning: jest.fn() }),
 }));
 
+const sendInPieces = jest.fn();
+jest.mock('@/lib/upload/any-size', () => ({
+    ...jest.requireActual('@/lib/upload/any-size'),
+    sendInPieces: (...args: unknown[]) => sendInPieces(...args),
+}));
+
 // Self-fetching children that are not under test.
 jest.mock('@/app/t/[tenantSlug]/(app)/controls/[controlId]/_tabs/ControlHealthCard', () => ({ ControlHealthCard: () => null }));
 jest.mock('@/app/t/[tenantSlug]/(app)/controls/[controlId]/_components/ControlRoiCard', () => ({ ControlRoiCard: () => null }));
@@ -470,5 +476,39 @@ describe('control status — a refused change says why (#4691)', () => {
         });
 
         await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('This control is frozen for the audit.'));
+    });
+});
+
+describe('control Evidence tab — a file too large for one request', () => {
+    const large = () => {
+        const file = new File(['x'], 'scan.pdf', { type: 'application/pdf' });
+        Object.defineProperty(file, 'size', { value: 30 * 1024 * 1024 });
+        return file;
+    };
+    const submitFile = async (file: File) => {
+        await openEvidenceForm();
+        fireEvent.change(byId('control-file-input'), { target: { files: [file] } });
+        fireEvent.change(byId('control-upload-title'), { target: { value: 'Site scan' } });
+        await act(async () => {
+            fireEvent.click(byId('submit-evidence-btn'));
+        });
+    };
+
+    it('is handed to the uploads panel for this control, and the form is done', async () => {
+        sendInPieces.mockReset().mockResolvedValue(undefined);
+        const file = large();
+        await submitFile(file);
+        expect(sendInPieces).toHaveBeenCalledWith('/api/t/acme/uploads', file, {
+            purpose: 'CONTROL_EVIDENCE', targetId: 'ctrl_1', details: { title: 'Site scan' },
+        });
+        expect(writes()).toEqual([]);
+        await waitFor(() => expect(document.getElementById('control-evidence-form')).toBeNull());
+    });
+
+    it('keeps the form and says why when it may not start', async () => {
+        sendInPieces.mockReset().mockRejectedValue(new Error('There is no room for this file.'));
+        await submitFile(large());
+        expect(await screen.findByText('There is no room for this file.')).toBeInTheDocument();
+        expect(document.getElementById('control-evidence-form')).not.toBeNull();
     });
 });

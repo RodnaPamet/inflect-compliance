@@ -22,6 +22,7 @@ import { recordNotice, rowNotices, type RowResolver } from '@/lib/pm/live/collec
 import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
 
 import { ChecklistRecordRepository } from './ChecklistRecordRepository';
+import { pageNotice, pageNotices } from './page-notices';
 import { itemPartNotices } from './work-item-notices';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -181,14 +182,15 @@ const RECORDS: RowResolver = async (db, tenantId, recordIds) => {
 /** A file whose check ended (or whose thumbnail was made) changes the attachments of the items, pages and checklist records that show it. */
 const PLACES_OF_FILES: RowResolver = async (db, tenantId, fileIds) => {
     const rows = (await (db as unknown as PrismaTx).$queryRaw`
-        SELECT DISTINCT a."pageId", a."checkResultId", a."checklistRecordId", w."id", w."projectId"
+        SELECT DISTINCT a."pageId", g."projectId" AS "pageProjectId", a."checkResultId", a."checklistRecordId", w."id", w."projectId"
           FROM "pm"."Attachment" a
           LEFT JOIN "pm"."WorkItem" w ON w."id" = a."workItemId" AND w."tenantId" = a."tenantId"
-         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; checkResultId: string | null; checklistRecordId: string | null; id: string | null; projectId: string | null }>;
+          LEFT JOIN "pm"."Page" g ON g."id" = a."pageId" AND g."tenantId" = a."tenantId"
+         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; pageProjectId: string | null; checkResultId: string | null; checklistRecordId: string | null; id: string | null; projectId: string | null }>;
     const results = rows.flatMap((r) => r.checkResultId ?? []);
     const records = rows.flatMap((r) => r.checklistRecordId ?? []);
     const notices = rows.flatMap((r): ChangeNotice[] => {
-        if (r.pageId) return [{ kind: 'page', op: 'attachments', pageId: r.pageId }];
+        if (r.pageId) return [pageNotice('attachments', r.pageId, r.pageProjectId)];
         return r.id && r.projectId ? [{ kind: 'workItemPart', id: r.id, projectId: r.projectId, part: 'attachments' }] : [];
     });
     if (results.length > 0) notices.push(...(await RECORDS_OF_RESULTS(db, tenantId, results)));
@@ -206,7 +208,7 @@ function recordPlaces(db: PrismaTx, ctx: Ctx, places: ReadonlyArray<PlaceColumns
         db,
         ctx.tenantId,
         ...itemPartNotices('attachments', items),
-        ...pages.map((pageId): ChangeNotice => ({ kind: 'page', op: 'attachments', pageId })),
+        ...pageNotices('attachments', pages),
         ...(results.length > 0 ? rowNotices(RECORDS_OF_RESULTS, results) : []),
         ...(records.length > 0 ? rowNotices(RECORDS, records) : []),
     );
@@ -380,16 +382,21 @@ export class FileRepository {
         return db.storedFile.findFirst({ where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] } }, select: { ...storedFileSelect, sha256: true, allowedAt: true } });
     }
 
-    /** Write an owner's allowance once, while the file is still held and not allowed; 0 otherwise (A32b). */
+    /**
+     * Write an owner's allowance once, while the file is still held and not
+     * allowed; 0 otherwise (A32b). `provider` is the store the bytes were moved
+     * in: a file pointed at another meanwhile (`scripts/files-to-bucket.ts`) has
+     * nothing under the new key there.
+     */
     static async allowFile(
         db: PrismaTx,
         ctx: Ctx,
         id: string,
-        data: { allowedAt: Date; allowedByUserId: string; allowReason: string; fromKey: string; toKey: string },
+        data: { allowedAt: Date; allowedByUserId: string; allowReason: string; provider: FileStore; fromKey: string; toKey: string },
     ): Promise<number> {
-        const { fromKey, toKey, ...allowance } = data;
+        const { provider, fromKey, toKey, ...allowance } = data;
         const r = await db.storedFile.updateMany({
-            where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] }, allowedAt: null, storageKey: fromKey },
+            where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] }, allowedAt: null, provider, storageKey: fromKey },
             data: { ...allowance, storageKey: toKey },
         });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
@@ -397,18 +404,18 @@ export class FileRepository {
     }
 
     /**
-     * A re-check's answer, while the file is held as the run read it and not
-     * allowed; 0 otherwise (A32b). Only CLEAN writes `checkedAt`, so a re-check
+     * A re-check's answer, while the file is held as the run read it, in the
+     * same store, and not allowed; 0 otherwise (A32b). Only CLEAN writes `checkedAt`, so a re-check
      * never postpones a held file's removal.
      */
     static async finishRecheck(
         db: PrismaTx,
         ctx: Ctx,
         id: string,
-        from: { check: 'QUARANTINED' | 'UNCHECKED'; heldKey: string },
+        from: { check: 'QUARANTINED' | 'UNCHECKED'; provider: FileStore; heldKey: string },
         to: { check: 'CLEAN'; storageKey: string; checkEngine: string; checkedAt: Date } | { check: 'QUARANTINED'; checkEngine: string },
     ): Promise<number> {
-        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: from.check, allowedAt: null, storageKey: from.heldKey }, data: to });
+        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: from.check, allowedAt: null, provider: from.provider, storageKey: from.heldKey }, data: to });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
         return r.count;
     }
@@ -602,9 +609,9 @@ export class FileRepository {
         return attached ?? db.fileUpload.findFirst({ where: { tenantId: ctx.tenantId, storedFileId }, orderBy: { id: 'asc' }, select });
     }
 
-    /** The stripped copies of a clean image, named once (`pm-file-thumbnail`); the items and pages that show it hear. */
-    static async setDerived(db: PrismaTx, ctx: Ctx, id: string, data: { thumbnailKey: string; previewKey: string; imageWidth: number; imageHeight: number }): Promise<number> {
-        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: 'CLEAN', thumbnailKey: null }, data });
+    /** The stripped copies of a clean image, named once (`pm-file-thumbnail`) while its row names the store they were written to; the items and pages that show it hear. */
+    static async setDerived(db: PrismaTx, ctx: Ctx, id: string, provider: FileStore, data: { thumbnailKey: string; previewKey: string; imageWidth: number; imageHeight: number }): Promise<number> {
+        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: 'CLEAN', provider, thumbnailKey: null }, data });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
         return r.count;
     }

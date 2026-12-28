@@ -117,7 +117,9 @@ metrics:
     value: 1 healthy or running-without-a-healthcheck, 0 unhealthy or not running
     covers: >-
       "up but doing nothing" — a wedged BullMQ worker whose heartbeat went
-      stale. /api/readyz is the app tier's view and stays 200 through it.
+      stale. /api/readyz is the app tier's view and stays 200 through it. Also a
+      missed nightly database dump, as the series `inflect-db-backup`
+      (deploy/backup-watch/, installed by deploy/apply.sh).
     policy: infra/alerts/policies/container-health.json
     deployed_policy_id: '319132274367019433'
 

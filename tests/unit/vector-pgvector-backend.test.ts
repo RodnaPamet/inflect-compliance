@@ -32,7 +32,8 @@ jest.mock('@/lib/db/rls-middleware', () => ({
                 const sql = record(q);
                 if (sql.includes('pg_extension')) return [probe];
                 if (sql.includes('nextval')) return [{ seq: START_SEQ }];
-                if (sql.includes('LEFT JOIN')) return chunks;
+                if (sql.includes('AS "chunkHash"')) return chunks;
+                if (sql.includes('SELECT e."chunkId", e."contentHash"')) return chunks.filter((c) => c.prior !== null).map((c) => ({ chunkId: c.chunkId, contentHash: c.prior }));
                 return [];
             }),
             $executeRaw: jest.fn(async (q: Prisma.Sql) => {
@@ -46,7 +47,13 @@ jest.mock('@/lib/db/rls-middleware', () => ({
 
 import { createHash } from 'node:crypto';
 import { createPgvectorStore, EXACT_FALLBACK_MAX_ROWS } from '@/app-layer/repositories/vector/pgvector-store';
-import { EXACT_SCAN_MAX_ROWS, HNSW_SEARCH, VectorStoreError, type VectorRecord } from '@/app-layer/repositories/vector/types';
+import {
+    EXACT_SCAN_MAX_ROWS,
+    HNSW_SEARCH,
+    VectorStoreError,
+    type VectorModuleRows,
+    type VectorRecord,
+} from '@/app-layer/repositories/vector/types';
 import { makeRequestContext } from '../helpers/make-context';
 
 const CTX = makeRequestContext('ADMIN', { tenantId: 'tenant-under-test' });
@@ -114,6 +121,7 @@ describe('every pgvector statement is the caller’s tenant’s', () => {
             (async function* () {
                 yield [RECORD];
             })(),
+            null,
         );
 
         expect(new Set(tenantsBound)).toEqual(new Set([CTX.tenantId]));
@@ -139,7 +147,7 @@ describe('every pgvector statement is the caller’s tenant’s', () => {
             yield [RECORD];
             throw new Error('source read failed');
         }
-        await expect(store.rebuildRevision(CTX, 'test-embed@3', failing())).rejects.toThrow('source read failed');
+        await expect(store.rebuildRevision(CTX, 'test-embed@3', failing(), null)).rejects.toThrow('source read failed');
         expect(statements.some((s) => /^\s*DELETE/m.test(s.sql))).toBe(false);
     });
 });
@@ -155,7 +163,7 @@ describe('a filtered search over the shared per-revision index still finds the t
                 $queryRaw: jest.fn(async (q: Prisma.Sql) => {
                     statements.push({ sql: q.sql, values: q.values, txn });
                     if (q.sql.includes('pg_extension')) return [probe];
-                    if (q.sql.includes('DISTINCT "dimensions"')) return [{ dimensions: 3 }];
+                    if (q.sql.includes('SELECT e."dimensions"')) return [{ dimensions: 3 }];
                     if (q.sql.includes('count(*)')) return [{ n: tenantRows }];
                     if (q.sql.includes('::vector(3))) AS distance')) return indexRows;
                     return [];
@@ -201,6 +209,89 @@ describe('a filtered search over the shared per-revision index still finds the t
         await createPgvectorStore().search(CTX, QUERY);
         expect([statements.some(indexScan), statements.some(exactScan)]).toEqual([true, false]);
     });
+
+    it('a search with a time of its own sets it first, in its own transaction, and one without sets none (6.5c)', async () => {
+        searchTx(1);
+        await createPgvectorStore().search(CTX, { ...QUERY, statementTimeoutMs: 1_500 });
+        const own = statements.filter((s) => !s.sql.includes('pg_extension'));
+        expect(own[0]!.sql).toContain("set_config('statement_timeout',");
+        expect(own[0]!.values).toEqual(['1500']);
+        expect(new Set(own.map((s) => s.txn)).size).toBe(1);
+    });
+});
+
+describe('whose rows a statement reads (Islestone module 6.5a)', () => {
+    const NO_MODULE = 'AND e."sourceModule" IS NULL';
+    const PM = 'AND e."sourceModule" = ?::"GrantedModule"';
+    const SCOPED = 'e."moduleScopeId" = ANY(?::text[])';
+    const QUERY = { embeddingRevision: 'test-embed@3', embedding: [1, 0, 0], k: 5 };
+
+    /** The statements of a search over stored rows of 3 dimensions, too many for the exact scan. */
+    async function searchStatements(moduleRows?: VectorModuleRows): Promise<Statement[]> {
+        const original = jest.requireMock('@/lib/db/rls-middleware').runInTenantContext;
+        original.mockImplementationOnce(async (_ctx: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+            fn({
+                $queryRaw: jest.fn(async (q: Prisma.Sql) => {
+                    statements.push({ sql: q.sql, values: q.values, txn: 1 });
+                    if (q.sql.includes('pg_extension')) return [probe];
+                    if (q.sql.includes('SELECT e."dimensions"')) return [{ dimensions: 3 }];
+                    if (q.sql.includes('count(*)')) return [{ n: EXACT_SCAN_MAX_ROWS + 1 }];
+                    return [];
+                }),
+            }),
+        );
+        await createPgvectorStore().search(CTX, { ...QUERY, ...(moduleRows ? { moduleRows } : {}) });
+        return statements.filter((s) => s.sql.includes('"KnowledgeChunkEmbedding" e'));
+    }
+
+    /** What a statement does: reads the dimension count, counts, or searches by one of the two ways. */
+    const does = ({ sql }: Statement) =>
+        sql.includes('SELECT e."dimensions"') ? 'dimensions' : sql.includes('count(*)') ? 'count' : sql.includes('ORDER BY (e."embedding" <=>') ? 'exact' : 'index';
+    // The index comes back empty here, so the search is repeated exactly.
+    const BY_SIZE = ['dimensions', 'count', 'index', 'exact'];
+    // A module's rows have no index: read exactly, however many there are.
+    const EXACTLY = ['dimensions', 'exact'];
+
+    it.each<[string, VectorModuleRows | undefined, string, string[]]>([
+        ['of no module when none is named', undefined, NO_MODULE, BY_SIZE],
+        ['of the module in the scopes named', { module: 'PM', scopes: ['p1', 'p2'], unscoped: false }, `${PM} AND ${SCOPED}`, EXACTLY],
+        ['of the module in no scope', { module: 'PM', scopes: [], unscoped: true }, `${PM} AND e."moduleScopeId" IS NULL`, EXACTLY],
+        ['of the module in the scopes named and in none', { module: 'PM', scopes: ['p1'], unscoped: true }, `${PM} AND (${SCOPED} OR e."moduleScopeId" IS NULL)`, EXACTLY],
+    ])('every statement of a search reads the rows %s, and no other', async (_label, rows, condition, steps) => {
+        const sent = await searchStatements(rows);
+        expect(sent.map(does)).toEqual(steps);
+        for (const s of sent) expect(s.sql.replace(/\$\d+/g, '?')).toContain(condition);
+        // Bound, never spelled into the text.
+        for (const s of sent) for (const id of rows?.scopes ?? []) expect([s.sql.includes(id), s.values.some((v) => Array.isArray(v) && v.includes(id))]).toEqual([false, true]);
+    });
+
+    it('a search that admits no row sends nothing at all', async () => {
+        await expect(createPgvectorStore().search(CTX, { ...QUERY, moduleRows: { module: 'PM', scopes: [], unscoped: false } })).resolves.toEqual([]);
+        expect(statements).toEqual([]);
+    });
+
+    it('a write takes module and scope from the chunk it resolved, also over a stored vector', async () => {
+        chunks = [{ ...chunks[0], sourceModule: 'PM', moduleScopeId: 'p1' }];
+        await createPgvectorStore().upsert(CTX, [RECORD]);
+        const insert = statements.find((s) => s.sql.includes('INSERT INTO'));
+        expect(insert?.sql).toMatch(/"rebuildGeneration", "sourceModule", "moduleScopeId", "updatedAt"\)/);
+        expect(insert?.values).toEqual(expect.arrayContaining(['PM', 'p1']));
+        expect(insert?.sql).toMatch(/"sourceModule" = EXCLUDED\."sourceModule",\s+"moduleScopeId" = EXCLUDED\."moduleScopeId"/);
+        // Held to the dimension count of the same module's rows.
+        expect(statements.find((s) => s.sql.includes('SELECT e."dimensions"'))?.values).toContain('PM');
+    });
+
+    it.each([
+        ['no module', null, NO_MODULE],
+        ['the module', 'PM' as const, PM],
+    ])('a rebuild of %s deletes only its rows', async (_label, module, condition) => {
+        const batches = (async function* () {
+            yield [RECORD];
+        })();
+        await createPgvectorStore().rebuildRevision(CTX, 'test-embed@3', batches, module);
+        const del = statements.find((s) => /^\s*DELETE/m.test(s.sql));
+        expect(del?.sql.replace(/\$\d+/g, '?')).toContain(condition);
+    });
 });
 
 describe('a rebuild never erases a write that landed while it ran', () => {
@@ -221,6 +312,7 @@ describe('a rebuild never erases a write that landed while it ran', () => {
             (async function* () {
                 yield [RECORD];
             })(),
+            null,
         );
         const exclusive = statements.findIndex((s) => /pg_advisory_xact_lock\(/.test(s.sql));
         const nextval = statements.findIndex((s) => s.sql.includes('nextval'));
@@ -256,9 +348,14 @@ describe('a vector belongs to a chunk of the caller’s tenant, and the backend 
     it('resolves the chunk in the caller’s tenant and inserts that chunk’s id, conflicting on (tenant, chunk, model)', async () => {
         const store = createPgvectorStore();
         await expect(store.upsert(CTX, [RECORD])).resolves.toEqual({ inserted: 1, updated: 0, unchanged: 0 });
-        const resolve = statements.find((s) => s.sql.includes('LEFT JOIN'));
+        const resolve = statements.find((s) => s.sql.includes('AS "chunkHash"'));
         expect(resolve?.sql).toMatch(/WHERE c\."tenantId" = \?/);
-        expect(resolve?.values[resolve.values.length - 3]).toBe(CTX.tenantId);
+        expect(resolve?.values).toEqual([CTX.tenantId, ['pv1'], ['PolicyVersion'], [0]]);
+        const stored = statements.find((s) => s.sql.includes('SELECT e."chunkId", e."contentHash"'));
+        expect(stored?.sql).toMatch(/WHERE e\."tenantId" = \?/);
+        expect(stored?.values).toEqual([CTX.tenantId, RECORD.embeddingRevision, ['chunk-1']]);
+        // Never one statement over both tables: a stale planner reads the vectors once for each chunk.
+        expect(statements.some((s) => s.sql.includes('LEFT JOIN'))).toBe(false);
         const insert = statements.find((s) => s.sql.includes('INSERT INTO'));
         expect(insert?.values).toContain('chunk-1');
         expect(insert?.sql).toMatch(/ON CONFLICT \("tenantId", "chunkId", "embeddingModel"\)/);
@@ -272,7 +369,7 @@ describe('a vector belongs to a chunk of the caller’s tenant, and the backend 
         expect(statements.some((s) => s.sql.includes('INSERT INTO'))).toBe(false);
         expect((err as Error).message).not.toContain('pv1');
         // The chunk's hash is read beside its id, in the same resolve.
-        const resolve = statements.find((s) => s.sql.includes('LEFT JOIN'));
+        const resolve = statements.find((s) => s.sql.includes('FROM "KnowledgeChunk" c'));
         expect(resolve?.sql).toMatch(/c\."contentHash" AS "chunkHash"/);
     });
 

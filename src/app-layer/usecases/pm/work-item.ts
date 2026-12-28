@@ -26,8 +26,9 @@ import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-ite
 import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { assertCanReadCycles } from '@/app-layer/policies/pm/cycle';
 import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { visibleProjects, type OfProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
     assertCanAssignWorkItems,
     assertCanCreateWorkItem,
@@ -49,6 +50,7 @@ import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemType
 import {
     LIST_ORDERS,
     listSortSpec,
+    QUESTION_SORT,
     WORK_ITEM_DELETED_LIST_CAP,
     WorkItemRepository,
     reviewersOfFilter,
@@ -75,16 +77,20 @@ import {
     type SortSpec,
 } from '@/lib/pm/pagination';
 import { normaliseSearchQuery } from '@/lib/pm/search/query';
+import type { DelegateGlance } from '@/lib/pm/delegate/types';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
 import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
-import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
+import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, QUESTION_ORDER, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { draftedAnswersOf } from './answer-sources';
+import { auditWords } from './audit-words';
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
+import { askedAgentsOf, writingAgentsOf } from './comment-agents';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { resolveListCustomFields } from './list-custom-fields';
@@ -94,14 +100,17 @@ import { goalNotFound, initiativeNotFound, lockLinkableGoal } from './goal-share
 import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { noteFirstItemOf } from './first-item';
 import { estimateWriteFor } from './work-item-estimate';
 import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
+import { takeOutsidersOffItems } from './project-outsiders';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
+    answeredDto,
     assertProjectWritable,
     assertStartNotAfterDue,
     customFieldsOf,
@@ -112,7 +121,8 @@ import {
     preconditionRequired,
     throwWriteConflict,
     toWorkItemDto,
-    withAttachmentCounts,
+    toWorkItemListDtos,
+    withDelegates,
     type WorkItemDto,
 } from './work-item-shared';
 
@@ -144,19 +154,19 @@ function uniqueIds(ids: readonly string[]): string[] {
 }
 
 /**
- * The person a write names on an item is an ACTIVE member holding a role in
- * the module, their membership read `FOR KEY SHARE` for the rest of the
+ * The person a write names on an item is an ACTIVE member who sees its project
+ * (`projectId`; every one of several), their membership read `FOR KEY SHARE` for the rest of the
  * transaction. The caller holds the item's row first, in a member's
  * removal's order (its items, then the membership). `who` says which person
  * the refusal names: the assignee, whom the item waits on (A10a), or a
  * custom field by its name.
  */
-export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
+export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, projectId: OfProjects, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [userId]);
     if (active.has(userId)) return;
-    if (who === 'assignee') throw badRequest('The assignee must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
-    if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
-    throw badRequest(`${who.fieldName} must be an active member of this workspace with a role in projects.`, { reason: 'NOT_A_MEMBER' });
+    if (who === 'assignee') throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
+    if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
+    throw badRequest(`${who.fieldName} must be an active member who can see this project.`, { reason: 'NOT_A_MEMBER' });
 }
 
 /** Naming whom a closed item waits on is refused: its work is over (A10a; owner decision 104). */
@@ -243,7 +253,7 @@ export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labe
 export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields' | 'goalScope' | 'initiativeProjectIds' | 'fullTextMatchIds' | 'titleSubstringMatchIds'> {
     limit?: number;
     cursor?: string;
-    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
+    /** A named sort (`LIST_SORTS`), `cf:<fieldId>` (A5b), or `asked` with `agentAsks` (6.3b). */
     order?: string;
     dir?: SortDirection;
     /** `cf.<fieldId>` conditions, keyed by field id (A5b). */
@@ -395,13 +405,15 @@ export async function resolveListFiltersInTx(
 /**
  * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
  * over the item's own columns, or `cf:<fieldId>`, a custom field's value
- * (empty values last). `cf.<fieldId>` conditions filter by a field.
+ * (empty values last). `cf.<fieldId>` conditions filter by a field. My Work's
+ * "An agent asks you" reads `agentAsks` in its own order, `asked` (6.3b).
  */
 export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
     await assertCanReadWorkItems(ctx);
     const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, ...filters } = query;
     const sortFieldId = fieldIdOfOrder(order);
-    if (!sortFieldId && !isListSort(order)) {
+    const byQuestion = order === QUESTION_ORDER && filters.agentAsks !== undefined;
+    if (!sortFieldId && !byQuestion && !isListSort(order)) {
         throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
     }
     await assertMayFilterByGoals(ctx, filters);
@@ -421,7 +433,15 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
             if (cursor && cursor.v[0] !== 0 && cursor.v[0] !== 1) throw badRequest('Invalid cursor.');
             const page = await WorkItemRepository.listByCustomField(db, ctx, v, listFilters, { limit, field: sortField, direction, cursor, keyHit });
             return {
-                items: await withAttachmentCounts(db, ctx, page.rows.slice(0, limit).map(toWorkItemDto)),
+                items: await toWorkItemListDtos(db, ctx, page.rows.slice(0, limit)),
+                pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
+                contentMatchesBounded,
+            };
+        }
+        if (byQuestion) {
+            const page = await WorkItemRepository.listByQuestion(db, ctx, v, listFilters, { limit, cursor: sortCursorOf(rawCursor, QUESTION_SORT), keyHit });
+            return {
+                items: await toWorkItemListDtos(db, ctx, page.rows.slice(0, limit)),
                 pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
                 contentMatchesBounded,
             };
@@ -431,7 +451,18 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
         const cursor = sortCursorOf(rawCursor, sort);
         const rows = await WorkItemRepository.list(db, ctx, v, listFilters, { limit, sort, cursor, keyHit });
         const page = computeSortPage(rows, limit, sort);
-        return { items: await withAttachmentCounts(db, ctx, page.items.map(toWorkItemDto)), pageInfo: page.pageInfo, contentMatchesBounded };
+        return { items: await toWorkItemListDtos(db, ctx, page.items), pageInfo: page.pageInfo, contentMatchesBounded };
+    });
+}
+
+/** How many work items the list with these filters holds, by the list's own `where` (7.3). */
+export async function countWorkItems(ctx: RequestContext, query: Omit<ListWorkItemsQuery, 'limit' | 'cursor' | 'order' | 'dir'> = {}): Promise<number> {
+    await assertCanReadWorkItems(ctx);
+    await assertMayFilterByGoals(ctx, query);
+    return runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const { listFilters, keyHit } = await resolveListFiltersInTx(db, ctx, v, query);
+        return WorkItemRepository.countForTimeline(db, ctx, v, listFilters, keyHit);
     });
 }
 
@@ -461,7 +492,7 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
     const descriptionMentions = item.description ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: null }))] : [];
     const answerMentions = answer ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: answer.id }))] : [];
     return {
-        ...toWorkItemDto(item),
+        ...(await withDelegates(db, ctx, [item]))[0]!,
         // The item-text document: the stored one while its projection is the stored text.
         description: itemTextFromStored(item.description, item.descriptionJson, descriptionMentions),
         descriptionMentions,
@@ -481,6 +512,9 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
                   authorUserId: answer.authorUserId,
                   body: itemTextFromStored(answer.body, answer.bodyJson, answerMentions),
                   mentions: answerMentions,
+                  askedAgent: (await askedAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
+                  byAgent: (await writingAgentsOf(db, ctx, [answer.id])).get(answer.id) ?? null,
+                  drafted: (await draftedAnswersOf(db, ctx, [answer.id])).get(answer.id) ?? null,
                   editedAt: answer.editedAt,
                   createdAt: answer.createdAt,
               }
@@ -519,8 +553,8 @@ export async function getWorkItemByKey(ctx: RequestContext, rawKey: string) {
         if (!id) throw notFound('Work item not found');
         const item = await WorkItemRepository.getById(db, ctx, v, id);
         if (!item) throw notFound('Work item not found');
-        const dto = toWorkItemDto(item);
-        return { item: dto, canonicalKey: dto.key, redirected };
+        const [dto] = await withDelegates(db, ctx, [item]);
+        return { item: dto!, canonicalKey: dto!.key, redirected };
     });
 }
 
@@ -564,7 +598,7 @@ export interface CreateWorkItemInput {
 }
 
 /** A create's result: the item, and what a template held that the project no longer takes (A7c1). */
-export type CreatedWorkItemDto = WorkItemDto & { templateSkipped?: string[] };
+export type CreatedWorkItemDto = WorkItemDto & { delegate: DelegateGlance | null; templateSkipped?: string[] };
 
 /** A create with a parent, or from a template (whose sub-items are parent links), takes the graph lock. */
 function takesGraphLock(input: Pick<CreateWorkItemInput, 'parentId' | 'templateId'>): boolean {
@@ -684,9 +718,9 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null, e
  * the item's own row: a removal of the creator in flight is waited for and the
  * watch skipped.
  */
-async function watchIfAnswerShown(db: PrismaTx, ctx: RequestContext, fieldSet: LoadedFieldSet, workItemId: string): Promise<boolean> {
+async function watchIfAnswerShown(db: PrismaTx, ctx: RequestContext, fieldSet: LoadedFieldSet, projectId: string, workItemId: string): Promise<boolean> {
     if (requirementOf(fieldSet.set, 'answer') === 'HIDDEN' || isTenantSystemUserId(ctx.userId)) return false;
-    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId)) return false;
+    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [ctx.userId])).has(ctx.userId)) return false;
     await WorkItemWatcherRepository.add(db, ctx, workItemId, ctx.userId);
     return true;
 }
@@ -726,6 +760,8 @@ export interface ImportCreateOptions {
     sortKey?: string;
     /** The source's number, kept when the project's sequence is below it. */
     keptNumber?: number;
+    /** The number of the deleted copy an undo left in this project, given back for this item (`giveNumberBackInTx`). */
+    number?: number;
     createdAt?: Date;
     startedAt?: Date;
     completedAt?: Date;
@@ -860,14 +896,16 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
 
     // The number first: its row lock serialises creates in the project, so
     // the append below reads a settled last key.
-    const number = opts.import?.keptNumber
-        ? await ProjectRepository.claimKeptNumber(db, ctx, project.id, opts.import.keptNumber)
-        : await ProjectRepository.claimNumber(db, ctx, project.id);
+    const number =
+        opts.import?.number ??
+        (opts.import?.keptNumber ? await ProjectRepository.claimKeptNumber(db, ctx, project.id, opts.import.keptNumber) : await ProjectRepository.claimNumber(db, ctx, project.id));
+    // An import says it once, when it ends (`import-run.ts`).
+    if (number === 1 && !opts.import && !project.isSample) noteFirstItemOf(db, ctx, project.id, 'created');
     // The people it names, after the rows the insert's keys will hold: the
     // parent first, after the sequence row, then each person's membership.
     if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
-    if (plan.assigneeId) await assertActiveMember(db, ctx, plan.assigneeId);
-    if (plan.waitingOnUserId) await assertActiveMember(db, ctx, plan.waitingOnUserId, 'waitingOn');
+    if (plan.assigneeId) await assertActiveMember(db, ctx, project.id, plan.assigneeId);
+    if (plan.waitingOnUserId) await assertActiveMember(db, ctx, project.id, plan.waitingOnUserId, 'waitingOn');
     const sortKey = opts.import?.sortKey !== undefined && !input.position ? await importSortKey(db, ctx, project.id, opts.import.sortKey) : await sortKeyForPosition(db, ctx, project.id, input.position);
     const now = new Date();
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
@@ -905,14 +943,15 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // The values after the row: a person value's membership is locked after the item (a removal's order).
     const customFieldIds = await writeInitialCustomFieldValues(db, ctx, { id: row.id, projectId: project.id }, plan.customFields ?? {});
     const key = formatKey(project.keyPrefix, number);
-    const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, row.id);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: type.id, projectId: project.id, assigneeId: row.assigneeId, stateCategory: state.category, key });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
         entityId: row.id,
-        details: `Created work item ${key}: ${title}`,
+        details: `Created work item ${key}: ${say(title)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created', ...(opts.import ? { via: 'import' } : {}) },
         metadata: {
             ...(opts.import ? { importId: opts.import.importId } : {}),
@@ -933,7 +972,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...opts.metadata,
         },
     });
-    if (mentions && descriptionText) await recordMentionsInTx(db, ctx, { workItemId: row.id, key, commentId: null }, descriptionText.mentionIds);
+    if (mentions && descriptionText) await recordMentionsInTx(db, ctx, { workItemId: row.id, projectId: project.id, key, commentId: null }, descriptionText.mentionIds);
     // An import is silent (A39a): its items arrive, and nobody is told of each.
     if (!opts.import) {
         recordAutomationEvent(db, ctx, {
@@ -959,8 +998,10 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // What a template or a source brought that was left out, for the maker to read.
     const allSkipped = [...new Set([...(fromTemplate?.skipped ?? []), ...checked.skipped, ...subSkipped])];
     const skipped = allSkipped.length > 0 ? { templateSkipped: allSkipped } : {};
-    if (customFieldIds.length === 0) return { ...toWorkItemDto(withLabels), ...skipped };
-    return { ...toWorkItemDto(withLabels), customFields: (await readWorkItem(db, ctx, v, row.id)).customFields, ...skipped };
+    // A new item has no agent yet: handing one over is its own act (6.3a).
+    const made = { ...answeredDto(ctx, withLabels), delegate: null, ...skipped };
+    if (customFieldIds.length === 0) return made;
+    return { ...made, customFields: (await readWorkItem(db, ctx, v, row.id)).customFields };
 }
 
 /**
@@ -1029,6 +1070,7 @@ export async function insertTemplateItemInTx(
         ...(checked.values.estimate == null ? { estimatePoints: null, estimateMinutes: null } : {}),
     };
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
+    if (number === 1) noteFirstItemOf(db, ctx, project.id, 'created');
     const sortKey = await sortKeyForPosition(db, ctx, project.id, undefined);
     const effects = stateTransitionEffects('BACKLOG', state.category, {}, new Date());
     const row = await WorkItemRepository.create(db, ctx, {
@@ -1059,14 +1101,15 @@ export async function insertTemplateItemInTx(
     if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
     if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
     const key = formatKey(project.keyPrefix, number);
-    const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, row.id);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: sub.typeId, projectId: project.id, assigneeId: null, stateCategory: state.category, key });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
         entityId: row.id,
-        details: `Created work item ${key}: ${title}`,
+        details: `Created work item ${key}: ${say(title)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
         metadata: {
             typeId: sub.typeId,
@@ -1110,6 +1153,8 @@ export function inCreateTurn<T>(ctx: RequestContext, input: Pick<CreateWorkItemI
 export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput, steps?: CreateWorkItemSteps): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
     if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
+    // The cycles are closed to a guest (8.4f), who names none and is not told whose one is.
+    if (input.cycleId && ctx.projectGuest) await assertCanReadCycles(ctx, input.cycleId);
     return inCreateTurn(ctx, input, async (db) => {
         await steps?.before(db);
         const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
@@ -1249,7 +1294,7 @@ async function updateWorkItemInTx(
     });
     if (origin?.via === 'import') return readWorkItem(db, ctx, v, id);
     recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', before, { changed: changedFields });
-    if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
+    if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, projectId: before.projectId, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
     // The watchers hear of new dates only: a title or description edit rings nobody but whom it mentions.
     const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
     const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
@@ -1270,11 +1315,14 @@ export async function applyStateAudit(
     from: { id: string; name: string; category: WorkflowStateCategory },
     to: { id: string; name: string; category: WorkflowStateCategory },
 ) {
+    // 8.4d: a closed item keeps its people. Opened again, it lets go of whoever lost its project meanwhile.
+    if (isClosedCategory(from.category) && !isClosedCategory(to.category)) await takeOutsidersOffItems(db, ctx, item.projectId, await WorkItemRepository.lockForWrite(db, ctx, [item.id]));
+    const say = await auditWords(db, ctx, item.projectId);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_STATE_CHANGED',
         entityType: 'WorkItem',
         entityId: item.id,
-        details: `Changed the state of ${keyOf(item)}: ${from.name} → ${to.name}`,
+        details: `Changed the state of ${keyOf(item)}: ${say(from.name)} → ${say(to.name)}`,
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
@@ -1339,7 +1387,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
  */
 export async function assignLockedItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, item: WorkItemGateRow, assigneeId: string | null, expectedVersion?: number): Promise<void> {
     await assertFieldWrite(db, ctx, item, { assigneeId });
-    if (assigneeId) await assertActiveMember(db, ctx, assigneeId);
+    if (assigneeId) await assertActiveMember(db, ctx, item.projectId, assigneeId);
     const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, expectedVersion, { assigneeId });
     if (count === 0) await throwWriteConflict(db, ctx, v, item.id);
     await logEvent(db, ctx, {
@@ -1385,7 +1433,7 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
         await assertFieldWrite(db, ctx, item, { waitingOnUserId: input.userId });
         if (input.userId) {
             if (isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
-            await assertActiveMember(db, ctx, input.userId, 'waitingOn');
+            await assertActiveMember(db, ctx, item.projectId, input.userId, 'waitingOn');
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: input.userId });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
@@ -1431,11 +1479,12 @@ export async function deleteWorkItem(ctx: RequestContext, id: string) {
         const v = await visibleProjects(ctx, db);
         const item = await loadWritableItem(db, ctx, v, id);
         const { deletionId, count } = await softDeleteSubtrees(db, ctx, [id]);
+        const say = await auditWords(db, ctx, item.projectId);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_DELETED',
             entityType: 'WorkItem',
             entityId: id,
-            details: `Deleted work item ${keyOf(item)}: ${item.title}`,
+            details: `Deleted work item ${keyOf(item)}: ${say(item.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
             metadata: { key: keyOf(item), typeId: item.typeId, deletionId, subtreeCount: count },
         });
@@ -1490,17 +1539,17 @@ export async function softDeleteImportedItemsInTx(db: PrismaTx, ctx: RequestCont
 }
 
 /**
- * What an undo deleted, restored by a later import of the same source instead of
- * made again (A39a; Islestone's decision 733): these rows of the undo's group,
- * under the project's sequence row, each placed again where it was. The caller
- * waits in the project's queue.
+ * An item an undo deleted gives its number back to the item a later import makes
+ * in its place, in the same project (f4): the deleted copy, while it waits in
+ * Recently deleted, takes the project's next number, so no two rows share one
+ * and `APP-12` names the same source issue as before. Under the project's
+ * sequence row, which the caller's create then finds locked. The number given back.
  */
-export async function restoreImportedItemsInTx(db: PrismaTx, ctx: RequestContext, projectId: string, deletionId: string, rows: ReadonlyArray<{ id: string; sortKey: string }>): Promise<number> {
-    if (rows.length === 0) return 0;
-    await ProjectRepository.lockSequences(db, ctx, [projectId]);
-    const locked = await WorkItemRepository.lockForWrite(db, ctx, rows.map((r) => r.id));
-    await rekeyRestoredRows(db, ctx, projectId, rows.filter((r) => locked.includes(r.id)), locked);
-    return WorkItemRepository.restoreDeletion(db, ctx, deletionId, locked);
+export async function giveNumberBackInTx(db: PrismaTx, ctx: RequestContext, copy: { id: string; projectId: string; number: number }): Promise<number | undefined> {
+    const next = await ProjectRepository.claimNumber(db, ctx, copy.projectId);
+    const locked = await WorkItemRepository.lockForWrite(db, ctx, [copy.id]);
+    if (locked.length === 0) return undefined;
+    return (await WorkItemRepository.renumberDeleted(db, ctx, locked, copy.id, next)) ? copy.number : undefined;
 }
 
 /** The project of a deleted item the caller may restore, read before the restore queues. */
@@ -1540,6 +1589,8 @@ export async function restoreWorkItem(ctx: RequestContext, id: string) {
             const placed = group.filter((r) => r.projectId === item.projectId);
             const rekeyed = await rekeyRestoredRows(db, ctx, item.projectId, placed, lockedSubset(locked, placed.map((r) => r.id)));
             const count = await WorkItemRepository.restoreDeletion(db, ctx, item.deletionId, lockedSubset(locked, [...inGroup]));
+            // 8.4d: whoever lost the project while the items were deleted is still named on them.
+            await takeOutsidersOffItems(db, ctx, item.projectId, lockedSubset(locked, placed.map((r) => r.id)));
             syncCalendars(db, ctx, { workItemIds: [...inGroup] });
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_RESTORED',
@@ -1567,6 +1618,6 @@ export async function listSubItems(ctx: RequestContext, id: string, page: { limi
         if (!(await WorkItemRepository.findVisible(db, ctx, v, id))) throw notFound('Work item not found');
         const rows = await WorkItemRepository.listSubItems(db, ctx, v, id, { limit, cursor });
         const out = computeKeysetPage(rows, limit, LIST_ORDERS.manual);
-        return { items: out.items.map(toWorkItemDto), pageInfo: out.pageInfo };
+        return { items: await withDelegates(db, ctx, out.items), pageInfo: out.pageInfo };
     });
 }

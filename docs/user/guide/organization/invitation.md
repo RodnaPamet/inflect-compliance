@@ -22,7 +22,7 @@ Anyone with the link can open the page. Only the person it was sent to can accep
 
 | You are | The button |
 | --- | --- |
-| Not signed in | **{{ui:invite.signInToAccept}}** takes you to sign in. Signing in with the invited email accepts the invitation |
+| Not signed in | **{{ui:invite.signInToAccept}}** takes you to sign in. Signing in with the invited email accepts the invitation. With no account yet, you can create one there with a password; no new organization is made |
 | Signed in with the invited email | **{{ui:invite.acceptInvitation}}** |
 | Signed in with a different email | **{{ui:invite.switchAccount}}**, with a note naming the account you are signed in with |
 

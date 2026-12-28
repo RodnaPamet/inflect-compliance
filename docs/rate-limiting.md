@@ -97,6 +97,8 @@ budget and enforcement module under its own bucket namespace:
 | `/crm-booking/<token>` | `crmbookingpage` | IP |
 | `/pm-forms/<publicId>`, `/api/pm-intake/forms/<publicId>` | `pmintakeform` | IP, the page and its submit together (the submit's handler adds 5 a minute and 30 an hour per IP and form, and the database counts the daily caps) |
 | `/pm-forms/confirm/<token>`, `/api/pm-intake/confirm` | `pmintakeconfirm` | IP (the POST's handler adds 10 a minute; the emailed token is never in a key) |
+| `/pm-share/<token>` | `pmshare` | IP (a PM project's dates or a page shown to anyone with a link; the token is never in a key) |
+| `/api/pm-share/<token>/pictures/<ref>` | `pmsharepicture` | IP (that page's pictures, apart from the page, so that one with many does not use up its own readers' budget) |
 | `GET`/`HEAD` on `/api/security/csp-report`, `/api/csp-report` | `cspreport` | IP |
 
 The PM module's inbound email webhook (`POST /api/pm-email/resend`) is not in
@@ -244,9 +246,8 @@ anything of the delivery is read:
 provider delivers for all of its customers from a few addresses. A 429 carries
 the usual headers, and a provider that retries on one redelivers later.
 
-The Stripe and antivirus webhooks carry no per-address ceiling, because each has
-one configured sender that delivers in bursts. They read the body under the same
-size cap (`WEBHOOK_MAX_BODY_BYTES`, answered 413) before verifying it.
+The Stripe webhook carries no per-address ceiling, because it has one configured
+sender that delivers in bursts. It reads the body under the same size cap (`WEBHOOK_MAX_BODY_BYTES`, answered 413) before verifying it.
 
 ## Bucketing
 

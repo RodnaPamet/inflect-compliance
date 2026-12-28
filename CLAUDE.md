@@ -262,6 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
+                            audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines and the saved mappings: client data imported for an audit (Infleqt Audit 6a)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
@@ -747,6 +748,34 @@ links, and future SDK consumers reading the row verbatim. The
 allowlist (tags, attributes, link schemes) is in
 `src/lib/security/sanitize.ts`; do not widen it without a security
 review.
+
+**A stored file is read from the store its record names**
+(`getProviderByName(record.storageProvider)`), never `getStorageProvider()`,
+which is for new writes. An object of which only the key is kept goes through
+`findObjectByKey` / `deleteObjectByKey` with its owner
+(`tests/guards/stored-objects-read-from-their-own-store.test.ts`, no allowlist).
+Whatever must hold a whole file in memory asks its size first and refuses or
+skips by name one over `MAX_IN_MEMORY_BYTES` (100 MB), never the product's
+upload limit; everything else streams (`servedFileResponse`). The S3 client
+sends `Content-MD5` and no SDK checksum (`WHEN_REQUIRED`): the SDK's default
+signs an empty body's checksum into presigned uploads.
+
+**A stored file's size is `Float`** (`FileRecord.sizeBytes`,
+`Evidence.fileSize`), never `Int` (it stops at 2 GiB) or `BigInt`
+(`JSON.stringify` throws in the audit writer); a CHECK keeps it whole and not
+negative. Show one with `formatBytes(bytes, locale)`. In a migration use
+`SET lock_timeout` … `RESET`: `prisma migrate deploy` runs each statement in
+its own transaction, so `SET LOCAL` has no effect.
+
+**Uploads are not checked for viruses** (owner decision 188, 2026-12-26). A
+file is blocked only when its stored `scanStatus` is `INFECTED`
+(`isDownloadAllowed`); a new file stays `PENDING`, which means nobody checked
+and is never shown. Every function that records a file through
+`FileRepository.createPending` refuses a hash found infected before
+(`refuseIfHashKnownInfected`), except the evidence-import ZIP, which nobody can
+open and whose entries each ask
+(`tests/guards/upload-paths-refuse-known-infected-files.test.ts`). The project
+module alone scans its files, with `CLAMAV_HOST`.
 
 **See `docs/epic-c-security.md`** for the unified operator
 runbook (env vars, verification commands, rollback procedures,
@@ -1272,7 +1301,7 @@ new tenant-membership creation path).
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
   in the ACCEPT transaction: an Evidence row, the request link, the item
-  stamped). An upload is `storeScannedUploadAlone` (scanned, never deduplicated,
+  stamped). An upload is `storeUploadAlone` (never deduplicated,
   so a removal deletes nobody else's bytes); only its adder removes it, Open or
   Returned, not once promoted (`clientItemRemovalRefusal`). RECALL is the
   Client's own step, not the status machine's (`CLIENT_RECALL`): a requestee or
@@ -1300,6 +1329,42 @@ new tenant-membership creation path).
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
   in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
   `lib/audit-lifecycle.ts`).
+  **An audit dataset is complete or it does not exist** (6a, decisions 191-194;
+  `docs/implementation-notes/2026-12-26-audit-datasets.md`): every reader asks for
+  `COMPLETE`. `AuditDatasetRepository` is the only file that touches its tables. Its
+  rows go in as array literals it builds itself, 2,500 to a transaction with the
+  cursor, never by a delegate or as JavaScript arrays, and no CHECK judges a value,
+  because the error would print the row. The batch size is part of the hash
+  version. A source gives exactly its kind's cells, and text as `canonicalText`
+  (trimmed, NFC), or the same data would have two hashes; both passes ask it of
+  every line. A line's value is `kinds.ts`'s: the amount, or quantity × price rounded
+  per line to 6 decimals; a figure is whole only when its filled-line count equals
+  its line count. No log line, error or audit row names a cell, a header or an
+  error's own message. Saved mappings are in `EXCLUDED_MODELS`, because the trail
+  would record the client's headers. Audit edition only, and a person's only, also
+  to read (`tests/guards/audit-dataset-single-write-seam.test.ts`).
+  **A client's file is imported by a job that trusts nothing of its start** (6b;
+  `docs/implementation-notes/2026-12-27-audit-dataset-import.md`): only a file a
+  client sent on an ACCEPTED request, by a person doing fieldwork who holds
+  `evidence.download` (`mayImportDatasets`), and person, edition, audit, request
+  and the file's SHA-256 are asked again when it runs. A dataset names the client's
+  item, never the `FileRecord`, so the firm's retention period can still delete the
+  file. How a file is read is its declaration (`lib/audit-datasets/reading.ts`),
+  applied by the pure `read-line.ts` alone, which the page's sample uses too. A
+  column that was not mapped is absent (`presentColumns`), which is never a zero.
+  One import runs at a time in the whole deployment (`audit-dataset-turn.ts`):
+  waiting sets `nextTryAt` and counts nothing; `restarts` counts a lease that
+  lapsed or a run that threw, and a stored batch sets it back to 0. A refusal of
+  the whole file lists no rows, because the check stopped before its end.
+  Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
+  offer what the server's `can` says. The form's rules are the pure
+  `lib/audit-datasets/import-draft.ts`.
+  A guess is never an answer: the currency, VAT and signs follow the headers and
+  the sample until the person says otherwise (`said`), the decimal sign is asked
+  of each column that leaves it open (never taken from another), and a totals row
+  or days Excel may have swapped refuse the file until somebody says otherwise.
+  The seal asks once more whether the request is accepted and the person may
+  import, holding the request's row (`noLongerAllowed`).
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its
@@ -1361,8 +1426,8 @@ new tenant-membership creation path).
   a refusal (`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_INFECTED`) is
   worded in place by `uploadRefusalOf` (`components/client/upload-limits.ts`).
   Every file item on both sides carries `safety` (`fileSafetyOf`, the download
-  gate's own rule): AVAILABLE, WAITING_FOR_CHECK (an unreachable scanner keeps
-  the upload, decision 79) or FLAGGED, and only AVAILABLE renders a link.
+  gate's own rule): AVAILABLE, or FLAGGED for a file found infected before, and only
+  AVAILABLE renders a link.
   `tests/integration/client-exchange-hardening.test.ts` proves decision 55 and
   the hidden draft and firm-only fields; `tests/e2e/client-exchange.spec.ts`
   runs the whole exchange with two auditors and two client users, in a client
@@ -1395,6 +1460,19 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+  **How long its files are kept** (decision 24): `TenantSecuritySettings.clientFileRetentionYears`
+  (1 to 15 years from the upload, NULL keeps them), one writer
+  `usecases/client-file-retention.ts`: an OWNER or ADMIN in person, audit
+  edition only, naming the period read and the past-due counts shown. It dates
+  accepted uploads through the evidence retention flow, never over
+  `Evidence.retentionSetBy = 'PERSON'`, and counts from the upload of the file
+  the record holds now (`replacedFileRetentionInTx`);
+  `purgeClientFilesPastPeriod` (nightly) deletes the other uploads and the
+  firm's template files, only once the request or its audit is over, leaving
+  name and date on the row. The client is never given a date. A job that
+  deletes by a date or a period asks again in the transaction that deletes:
+  the period through `heldPeriodInTx` (after a request's own lock), and
+  a lapsed evidence row under its lock.
 - **A read that turns members into recipients names the role.** A person
   re-invited as an External auditor or a Client can still be named on older
   records, and opens none of them, so the read carries
@@ -1403,6 +1481,22 @@ new tenant-membership creation path).
   request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
   `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
   no exemption list.
+- **`PROJECT_GUEST` holds nothing, reaches a list of the Islestone module's
+  routes, and has no writer yet** (module map, 8.4f; `docs/pm/guests.md`). A
+  person of another company in one or more projects, built as `CLIENT` above
+  (rung 0, `noPermissions()`, `BUILT_IN_SCOPE_ROLES`, `CONFINED_ROLES`,
+  `NEVER_GROUP_MAPPED_ROLES`, moved into another role by nobody: 409
+  `PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST`), but with no namespace of their own.
+  What they may open is `src/lib/modules/pm/contract/guest-routes.ts`, read by
+  the edge (`checkProjectGuestAccess`), by `getTenantCtx`, which gives a listed
+  request the keys of its level and nothing else (`PROJECT_GUEST_SCOPE`
+  otherwise), and by the `(app)` layout; `getLegacyCtx` refuses the role. A
+  route or page of the module on neither its list nor the closed one fails
+  `tests/guards/pm-guest-routes.test.ts`. In the module they are GUEST, always
+  and alone (`resolvePmRole`, two triggers), with a level in each project
+  (`ProjectMember.guestLevel`: READ, COMMENT, CONTRIBUTE).
+  `tests/unit/project-guest-role-writers.test.ts` holds that nothing gives the
+  role before 8.4g.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
@@ -1411,7 +1505,8 @@ new tenant-membership creation path).
   role's set; `withModuleRoles` lays them from the member's `TenantModuleRole`
   row, else the default from the inflect role (decision 817: OWNER → OWNER,
   ADMIN → ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER, AI_ADMIN and the
-  confined roles none). inflect's OWNER is always the module's OWNER, a confined
+  confined roles none, but a `PROJECT_GUEST` is PM's GUEST). inflect's OWNER is
+  always the module's OWNER, a confined
   membership holds none (two triggers refuse its row), and a workspace that does
   not hold the module holds none of its keys. There is ONE path from a
   membership to its keys, `permissionsForMembership`, which every resolver calls
@@ -1424,8 +1519,8 @@ new tenant-membership creation path).
   The row has ONE writer, `setMembershipModuleRole` (`usecases/module-roles.ts`,
   PUT `admin/members/:membershipId/module-roles`, a literal
   `requirePermission('admin.members')`, decision 818): a person; a workspace
-  that holds the module; a role in the layer's `assignableRoles` (no GUEST until
-  8.4); never the workspace's OWNER, a confined or an inactive membership; the
+  that holds the module; a role in the layer's `assignableRoles` (never GUEST,
+  which only a `PROJECT_GUEST` is); never the workspace's OWNER, a confined or an inactive membership; the
   module's owner role made or changed only with `admin.owner_management`;
   conditional on the row's version (409 `MODULE_ROLE_CHANGED_MEANWHILE`);
   audited `MEMBER_MODULE_ROLE_CHANGED` by id
@@ -4882,6 +4977,13 @@ edit from being undone:
     named one, so a version allowing only `TEST_RUN` ran from an automation
     rule and from the generic route. A new start path names its trigger; do not
     default one.
+  - **A question to a chosen agent is its own key,
+    `agent-profile:<id>@v<n>:question`** (`usecases/askable-agents.ts`), admitted
+    with the ASK trigger alone and read-only whatever the output kind. The
+    assistant's window offers only ACTIVE agents whose version in force allows ASK,
+    and the designated Ask agent: a second person approved that they may be asked,
+    which is why ADR 0004 now lets the asker choose. An agent's answer never goes to
+    the assistant as history (it has no seal).
   - **An automation rule follows the version in force** (langflow 5.3, owner
     decision 2026-12-11). An `INVOKE_AGENT` rule stores the version-free
     `agent-profile:<profileId>` (`src/lib/agentic/profile-rule-target.ts`);
@@ -4955,9 +5057,11 @@ one careless edit from being undone:
     refused before anything external is read, and no refusal constructs a
     client. A client is built per call and never cached.
   - **What the SDK would read from the environment is pinned in code**: the
-    host, `logLevel: 'warn'` with our own logger, tracing at `metadata_only`
-    with no propagation, no webhook key. `ANTHROPIC_CUSTOM_HEADERS` cannot be
-    pinned, so while it is set the client is refused (`SDK_AMBIENT_HEADERS_SET`).
+    host, `logLevel: 'warn'` with our own logger, the SDK's own spans off (the
+    engines open theirs through `agentic/gen-ai-spans.ts`; a session's client
+    keeps them at `metadata_only`) with no propagation, no webhook key.
+    `ANTHROPIC_CUSTOM_HEADERS` cannot be pinned, so while it is set the client is
+    refused (`SDK_AMBIENT_HEADERS_SET`).
   - **A run's client sends Messages calls only.** Its `messagesOnly` middleware
     refuses, before `fetch`, another API path, a `thread`, a `container`,
     `mcp_servers` and any tool whose `type` is not `custom`. Widening it stores
@@ -5700,15 +5804,18 @@ that are each one careless edit from being undone:
   the reconnect read). No new session lifecycle value is written: the
   reconciliation's abandoned rule counts a session's lifecycles.
 
-**Hosting in Inflect's own Anthropic organisation is built and switched off by
-ONE source constant** (Step 6b, #4172, shape MA-C1;
-`src/lib/agentic/managed-agents/hosted-activation.ts`).
-`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `false` in a module that imports
-nothing; setting it true is Step 6c, the sub-processor activation (Anthropic
-(g)), after the notice window closes on 2026-12-24. Never an env variable, a
-template or a tenant setting, and nothing in `src/` writes it
-(`tests/guards/hosted-managed-agents-activation.test.ts`). Tests reach `true`
-only through a `jest.mock` getter on that leaf module.
+**Hosting in Inflect's own Anthropic organisation is switched on and off by
+ONE source constant** (Step 6b, #4172, built it; Step 6c switched it on; shape
+MA-C1; `src/lib/agentic/managed-agents/hosted-activation.ts`).
+`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `true` in a module that imports
+nothing: the sub-processor activation of Anthropic (g), set on 2026-12-26 in a
+commit of its own after the 6a notice (#5842, issued 2026-11-24) closed its
+window on 2026-12-24 with no sustained objection. Setting it back to `false`, in
+a commit of its own, is the rollback. Never an env variable, a template or a
+tenant setting, and nothing in `src/` writes it
+(`tests/guards/hosted-managed-agents-activation.test.ts`, which pins the
+value, so the rollback moves that expectation with it). Tests reach the other
+branch only through a `jest.mock` getter on that leaf module.
 
 **Inflect's workspace key has one reader, and it asks the constant first.**
 `inflectHostedWorkspace` (`managed-agents/workspace.ts`) returns
@@ -5766,9 +5873,11 @@ kept sessions). While the constant is false a hosted record cannot be opened:
 it stays `OPEN` (`HOSTED_NOT_ACTIVE`) and ends `ABANDONED` after 30 days.
 
 **Hosted runs sit behind the plan entitlement `hostedManagedAgents`**
-(`GatedFeature` in `src/lib/billing/entitlements.ts`), and NO plan includes it,
-ENTERPRISE and self-hosted included: which plans do is an owner decision, a
-one-line diff in `PLAN_FEATURES`. A hosted run's usage is recorded per tenant
+(`GatedFeature` in `src/lib/billing/entitlements.ts`), which ENTERPRISE
+includes and FREE, TRIAL and PRO do not (owner decision, 2026-12-26, its own
+commit in `PLAN_FEATURES`). A self-hosted workspace resolves to ENTERPRISE, so
+on a deployment without `STRIPE_SECRET_KEY` the bars left are the Owner's
+opt-in in person and the deployment's hosted workspace pair. A hosted run's usage is recorded per tenant
 through `WorkflowRun.hostedManagedAgents` with the run's `costTokens` and its
 span-derived `MODEL_CALL` steps.
 
@@ -5992,6 +6101,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   proposal is hidden, unreadable and unapprovable where the workspace stops
   holding it; approval refuses edits, re-parses the stored payload, and asks
   the approver for the record's own key (`MODULE_PROPOSAL_APPROVER_NEEDS_KEY`).
+  Rows about a record the module has closed to the reader (PM: a private
+  project) are left out too, runs of agents as well as proposals: a new reader
+  of either asks `usecases/module-record-visibility.ts` (Islestone 8.4c).
   `MODULE_PROPOSALS_IMPLEMENTED` in `proposal-kind-rollout.ts` is the brake,
   released since deploy 2 (P11.3c3b, its own commit): set back to false it
   refuses proposing and approving and withdraws the tools, from runs and from
@@ -8263,8 +8375,10 @@ See `docs/implementation-notes/2026-12-13-module-boundary-checks.md` and
   not `npx jest`. With V8's compilation cache on, a shard kept the vm context
   of almost every finished test file — shard 2/7 ended each run near 8.5 GB of
   live heap, and shard 7/7 intermittently climbed to its exit 134 the same way.
-  NODE_OPTIONS refuses the flag, so it stays on the command line;
-  `tests/guards/in-band-shard-heap-bound.test.ts` holds both. See
+  `--retain-maps-for-n-gc=0` beside it does the same for the hidden classes of
+  finished files, which held half a gigabyte each. NODE_OPTIONS refuses both
+  flags, so they stay on the command line;
+  `tests/guards/in-band-shard-heap-bound.test.ts` holds them and the ceiling. See
   `docs/implementation-notes/2026-10-30-shard-heap-runaway.md`.
 - Coverage floors live in `jest.thresholds.json` (five keys: `global` +
   `usecases/` / `policies/` / `events/` / `lib/`), with the reasoning in
@@ -8655,7 +8769,12 @@ stands for that PR only — not as a precedent.
   `tests/guards/task-completion-target-producers.test.ts` lists them.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
-- **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
+- **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`. A page outside `/t` and `/org` is sent only the namespaces in `PUBLIC_PAGE_MESSAGE_PATHS` (`src/lib/i18n/page-catalogue.ts`), so a new one read there is added to that list (`tests/unit/public-page-catalogue.test.ts`).
+- **A table somebody uploaded is read through `src/lib/tabular`** (`openTabular`),
+  never held whole. A refusal is about the file and is thrown; an issue is about
+  one row and is listed; neither carries what a cell said. An amount or a day is
+  read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
+  A damaged UTF-8 file is refused with its line, never read in another code page.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions

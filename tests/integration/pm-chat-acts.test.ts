@@ -300,12 +300,25 @@ describeFn('Slack: creating from a message, and previews', () => {
         }
         slack['conversations.info'] = { ok: true, channel: { is_ext_shared: false } };
         expect(await runChatPreview({ ...job, links: [url.replace(/\d+$/, '9999')] })).toBe('nothing');
-        await prisma.tenantModuleRole.create({ data: { tenantId: a.tenantId, userId: world.users.gus!, module: 'PM', role: 'GUEST' } });
+        // An AI admin has no role in the module (decision 817).
+        await prisma.tenantMembership.updateMany({ where: { tenantId: a.tenantId, userId: world.users.gus! }, data: { role: 'AI_ADMIN' } });
         await prisma.chatIdentity.create({ data: { tenantId: a.tenantId, connectionId, userId: world.users.gus!, providerUserId: slackUser('GUS') } });
         expect(await runChatPreview((await posted('GUS', [url]))!)).toBe('nothing');
         process.env.PM_SLACK = '0';
         expect(await runChatPreview(job)).toBe('closed');
         expect(askedOf('chat.unfurl')).toEqual([]);
+    });
+
+    it('none of an item in a private project, whoever posts it: a channel holds people who are not in it (8.4b)', async () => {
+        const { url } = await madeItem();
+        const job = (await posted('MIA', [url]))!;
+        const { id: projectId } = await prisma.project.findFirstOrThrow({ where: { tenantId: a.tenantId, keyPrefix: 'APA' }, select: { id: true } });
+        await prisma.project.update({ where: { id: projectId }, data: { isPrivate: true } });
+        await prisma.projectMember.create({ data: { tenantId: a.tenantId, projectId, userId: world.users.mia!, addedById: world.users.mia! } });
+        expect(await runChatPreview(job)).toBe('nothing');
+        await prisma.projectMember.deleteMany({ where: { projectId } });
+        await prisma.project.update({ where: { id: projectId }, data: { isPrivate: false } });
+        expect(await runChatPreview(job)).toBe('previewed');
     });
 
     it('a poster with no link gets the prompt alone, and a token Slack no longer honours stops the connection', async () => {

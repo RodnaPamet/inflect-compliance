@@ -7,7 +7,8 @@
  * page comment and an item template's description may hold: paragraphs,
  * headings 1 to 3, bullet and numbered lists, quote, a plain code block,
  * divider, hard break, the marks bold, italic, strike, inline code and link,
- * and person mentions. This module states the same set as a table, so the
+ * person mentions and, in a work item's comment alone, the agent it asked
+ * (6.3d). This module states the same set as a table, so the
  * server's validator (`sanitizeItemTextDocument` in `./item-text-sanitize.ts`)
  * and the renderer read it without loading Tiptap.
  * `tests/unit/pm/item-text.test.ts` holds the table equal to the schema
@@ -17,13 +18,14 @@
  *
  * The plain-text projection (`itemTextPlainText`) is the text of every text
  * node, blocks separated by a blank line and hard breaks by a newline; a
- * person mention projects as its token `<@userId>`, which the search text
- * strips, so a mention never becomes a lexeme.
+ * person mention projects as its token `<@userId>` and an agent's as
+ * `<@agent:agentId>`, which the search text strips, so a mention never becomes
+ * a lexeme.
  *
  * Client-safe and pure. Copied from Islestone (`src/lib/pages/item-text.ts`),
  * same licensor.
  */
-import { MAX_MENTIONS_PER_TEXT, mentionToken } from './mention-token';
+import { agentMentionToken, MAX_MENTIONS_PER_TEXT, mentionToken } from './mention-token';
 
 /** Deeper nesting than this is refused (the document's own depth, `doc` at 0). */
 export const ITEM_TEXT_MAX_DEPTH = 16;
@@ -86,7 +88,9 @@ export interface ItemTextNodeSpec {
 
 /**
  * The nodes, by stored name. `text` is ProseMirror's text node; a
- * `personMention` holds an `id` and nothing else (ADR 0005 §6.3).
+ * `personMention` holds an `id` and nothing else (ADR 0005 §6.3), and so does an
+ * `agentMention` (6.3d), which the server stores only in the comment that asked
+ * that agent (`sanitizeItemTextDocument`'s `agents`).
  */
 export const ITEM_TEXT_NODES = {
     doc: { group: 'top', content: 'block+', attrs: [], marks: true },
@@ -101,6 +105,7 @@ export const ITEM_TEXT_NODES = {
     hardBreak: { group: 'inline', content: 'none', attrs: [], marks: true },
     text: { group: 'inline', content: 'none', attrs: [], marks: true },
     personMention: { group: 'inline', content: 'none', attrs: ['id'], marks: true },
+    agentMention: { group: 'inline', content: 'none', attrs: ['id'], marks: true },
 } as const satisfies Record<string, ItemTextNodeSpec>;
 
 export type ItemTextNodeName = keyof typeof ITEM_TEXT_NODES;
@@ -136,13 +141,14 @@ export function isItemTextMark(name: unknown): name is ItemTextMarkName {
 /** The textblocks: their inline content is a line of the projection. */
 const TEXTBLOCKS: ReadonlySet<string> = new Set(['paragraph', 'heading', 'codeBlock']);
 
-/** The text of one textblock: text, a newline per hard break, a mention as its token. */
+/** The text of one textblock: text, a newline per hard break, a person's or an agent's mention as its token. */
 function inlineText(node: ItemTextNode): string {
     let out = '';
     for (const child of node.content ?? []) {
         if (child.type === 'text') out += child.text ?? '';
         else if (child.type === 'hardBreak') out += '\n';
         else if (child.type === 'personMention' && typeof child.attrs?.id === 'string') out += mentionToken(child.attrs.id);
+        else if (child.type === 'agentMention' && typeof child.attrs?.id === 'string') out += agentMentionToken(child.attrs.id);
     }
     return out;
 }
@@ -157,7 +163,8 @@ function collectBlocks(node: ItemTextNode, out: string[]): void {
 
 /**
  * The plain-text projection: every textblock's text, separated by a blank
- * line; a hard break a newline; a person mention its token `<@userId>`.
+ * line; a hard break a newline; a person mention its token `<@userId>`, an
+ * agent's `<@agent:agentId>`.
  */
 export function itemTextPlainText(doc: ItemTextDocument): string {
     const blocks: string[] = [];
@@ -168,6 +175,6 @@ export function itemTextPlainText(doc: ItemTextDocument): string {
 /** Whether a document holds anything a reader would see: text or a mention. */
 export function itemTextHasContent(doc: ItemTextDocument): boolean {
     const walk = (node: ItemTextNode): boolean =>
-        (node.type === 'text' && (node.text ?? '').trim().length > 0) || node.type === 'personMention' || (node.content ?? []).some(walk);
+        (node.type === 'text' && (node.text ?? '').trim().length > 0) || node.type === 'personMention' || node.type === 'agentMention' || (node.content ?? []).some(walk);
     return doc.content.some(walk);
 }

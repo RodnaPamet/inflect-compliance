@@ -298,6 +298,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Checklist.name': "A PM module checklist's name (A33a).",
     'ChecklistVersion.name': "The name a PM module checklist's version was saved under (A33a).",
     'ChecklistRecord.name': "A PM module checklist record's optional name, such as the day it was run (A33b).",
+    'StatusReportDefinition.name': "What a PM module project calls one of its status reports (7.4b).",
+    'StatusReport.name': "The name a PM module status report was drafted under (7.4b).",
     'WorkItemTypeReviewStep.name': "A PM module work item type's default review step's name (A13b).",
     'IntakeForm.name': "A PM module project intake form's name.",
     'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
@@ -322,8 +324,19 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'StoredFile.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
+    'StoredUpload.originalName': 'An uploaded file name.',
+    'ArchiveImport.archiveName': 'An uploaded archive name.',
+    'AuditEvidenceRequestClientItem.deletedFileName': 'The name of an uploaded file deleted since.',
+    'AuditEvidenceRequestTemplate.deletedFileName': 'The name of an uploaded file deleted since.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',
+    'AuditDataset.sourceFileName': 'The name of the client file a dataset was imported from (Infleqt Audit 6a).',
+    'AuditDataset.sheetName': 'The name of the sheet a dataset was imported from (Infleqt Audit 6a).',
+    'AuditDatasetStockRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetMovementRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetSalesRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetCostRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetPriceRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */

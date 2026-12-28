@@ -38,7 +38,8 @@ The drill is the `Restore drill` workflow
 the newest dump into a throwaway container on the VM, with no network, and
 checks the copy:
 
-- the backup is recent, whole and has its roles file;
+- the backup is less than 26 hours old, so last night's, and has its roles file;
+- every table has its data in the dump, not only its definition;
 - `pg_restore` finishes with no error;
 - extensions, migrations, tables, row-security policies, grants and triggers
   match the live database. Migrations deployed since the backup are applied to
@@ -49,8 +50,12 @@ checks the copy:
 - `app_user` sees nothing with no workspace set, and one workspace's rows alone
   when one is set;
 - every audit-log row from before the backup is there;
+- each table of the project module (schema `pm`) that held rows before the backup
+  holds rows in the copy, and the drill says how many of the copy's tables are the
+  module's;
 - production's own key opens every workspace's data key in the copy;
-- the app, worker and database are healthy afterwards.
+- the app's container is running afterwards (it has no healthcheck of its own),
+  and the worker and database report healthy.
 
 It runs on the 1st of each month and by hand, and each run waits for the
 owner's approval. `mode: preflight` only reads. The weekly
@@ -83,6 +88,31 @@ state file, no configured credentials), and the design was `count`-gated off by
 default (`db_dr_region = ""` → zero DR resources) even in intent. There is no
 RDS, no S3 and no cross-region copy in the recovery path. Do not plan against
 it; see [#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226).
+
+## Who hears about a missed dump
+
+Nothing in this repository reported a missed dump until this watch; the job
+itself lives in `RodnaPamet/agri-saas`. `inflect-db-backup-watch.timer` on the
+VM (`deploy/backup-watch/`) reads the bucket every 15 minutes and reports every
+minute whether the newest dump with its roles file is less than 26 hours old.
+When it is not, the container-health policy e-mails the operator, naming the
+container `inflect-db-backup`: for a dump missed at 02:15 UTC, at about 04:25.
+There is no container of that name; it is the dump. If the watch cannot read the
+bucket it goes on judging the last dump it saw, so a backup key that stays broken
+raises the same e-mail within 26 hours.
+
+It is part of the host config set. **It runs only once the owner has approved
+`VM apply` `host-config-apply` from `main`** (`host-config-preflight` first shows
+what changes); a full `apply` installs it too. The apply runs one pass and fails
+if the bucket could not be read or the report was not accepted.
+
+One gap stays: if the watch itself stops, nothing says so. The policy notices
+silence only when every container's report stops. The monthly restore drill
+refuses a dump that is 26 hours old, whatever the watch says.
+
+To stop it: `sudo systemctl disable --now inflect-db-backup-watch.timer`, then
+take its three entries out of `HOST_CONFIG_SET` in `deploy/apply.sh` and
+`APPLIABLE` in `deploy/check-drift.sh`, or the next apply enables it again.
 
 ## Continuous backup (off by default)
 
@@ -125,7 +155,15 @@ GB and Postgres then keeps at most 4 GB of log for it. Past that Postgres
 gives the slot up, the chain has a gap, and running `continuous-backup-on`
 again starts it afresh. A restore refuses a time that lies past a gap.
 
+**One large import can use up that room.** Loading 3,000,000 rows of client data
+(Infleqt Audit, Phase 6) wrote 2.45 GB of change log when it was measured. With
+the bucket in reach it is uploaded as it is written. With the bucket out of reach,
+one such import fills the 2 GB spool by itself.
+
 ### Turning it on
+
+With the first customer (owner decision of 22 December 2026). The step sits in
+[the runbook for a first audit firm](runbooks/infleqt-audit-first-firm.md#18-continuous-backup-owner).
 
 Each is a run of the `VM apply` workflow from `main`, and waits for the owner's
 approval.
@@ -180,6 +218,35 @@ none of them has run on production:
 An uploaded file changed in place under the same name is not copied again until
 the next 14-day copy. The product writes each upload once, under a new name.
 
+## Files in the bucket
+
+Files can be moved from the VM's disk to a Google Cloud Storage bucket
+(`docs/runbooks/files-bucket.md`). It is an operator's act, and it has not been
+done: production keeps its files on the disk. This is what holds for a file once
+it is in the bucket.
+
+- **Losing the VM, its disk or its zone does not lose it.** The bucket is in the
+  EU multi-region, so its files are kept in more than one place. A rebuilt VM reads
+  them with the key in `.env.prod`, or with a new key.
+- **A rebuilt VM sends NEW files to its own disk until it is told again.** That
+  choice is one line in `/opt/inflect/.env.file-store`, on the lost disk and in no
+  backup. Nothing says so on a screen. Run the `VM apply` actions
+  `files-bucket-on`, then `files-rows`, which also starts the 30 days of
+  `files-remove-local` again.
+- **There is no second copy.** Neither the nightly dump nor continuous backup
+  copies the bucket: continuous backup copies the uploads volume, which holds only
+  what is still on the disk.
+- **A file deleted by mistake or by an attacker can be brought back for 30 days**,
+  by a person with rights on the project, because the bucket has soft delete. That
+  is the whole of its protection against deletion. The app's own key can delete and
+  overwrite files; it cannot change the bucket, shorten the 30 days or empty what
+  soft delete keeps.
+- **Losing the Google Cloud project loses the database, its backups and the files
+  together.**
+- **The database and the bucket are restored apart.** A database restored to an
+  earlier day names files deleted since; those are in soft delete for 30 days. A
+  file added after that day stays in the bucket with no record naming it.
+
 ## What this does NOT protect against
 
 - **Loss of `DATA_ENCRYPTION_KEY`.** The only copy this repository knows of is
@@ -187,15 +254,17 @@ the next 14-day copy. The product writes each upload once, under a new name.
   **a restored database without that key has unreadable encrypted columns**
   (`docs/slos.md`, SLO 7). Losing the disk loses both unless the key is also
   kept somewhere else.
-- **Loss of uploaded evidence files**, while continuous backup is off. They are
-  on a Docker volume on the same disk (`STORAGE_PROVIDER=local`). There is no
-  object store and the dump does not hold them. A restored database lists files
-  that are not there.
+- **Loss of uploaded files on the VM's disk**, while continuous backup is off.
+  Until files are moved to the bucket (`STORAGE_PROVIDER=local`, today's setting)
+  they are all on a Docker volume on the same disk, and the dump does not hold
+  them. A restored database lists files that are not there. See "Files in the
+  bucket" below for what the move changes.
 - **Up to 24 hours of writes**, while continuous backup is off. Everything
   written after the last dump is lost with the database. There is no replica.
 - **Loss of the GCP project.** The bucket is in the same project as the VM, so
   a project-level loss or compromise reaches both. Continuous backup writes to
-  the same bucket, so this holds with it on too.
+  the same bucket, so this holds with it on too, and the files bucket is in the
+  same project again.
 - **Redis state.** The dump does not hold it. After a rebuild the queue is
   empty: jobs that were waiting are gone, and scheduled ones are registered
   again when the worker starts.
@@ -377,8 +446,12 @@ stay lost.
    login`), then follow the runbook above from its step 2, with the time just
    before the loss, `--image ghcr.io/rodnapamet/postgres-pgvector:16-alpine` and
    `--files-to <empty directory>`. Copy the files into the `app-uploads` volume.
+   If files had been moved to the bucket, put its key back first
+   (`docs/runbooks/files-bucket.md`, step 5 of its part 1).
 5. Start the rest, and go on from step 5. If continuous backup was off, the
-   evidence files are gone; the records that name them remain.
+   files that were on the disk are gone; the records that name them remain.
+   **If files had been moved to the bucket**, run `VM apply` → `files-bucket-on`,
+   then `files-rows`, before people work again.
 
 ### 2. Create a disk from it in another zone
 

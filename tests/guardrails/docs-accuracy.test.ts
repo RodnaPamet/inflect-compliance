@@ -20,7 +20,8 @@
  *   - `deprecated` docs carry the redirect banner;
  *   - `authoritative` docs contain NO future-tense markers outside an allowed
  *     context (fenced code, a Future-work/Roadmap tail section, a markdown-link
- *     target, or an explicit `<!-- docs-accuracy-allow: … -->` line).
+ *     target, a help-site label key or `route:`, or an explicit
+ *     `<!-- docs-accuracy-allow: … -->` line).
  *
  * See the "Doc classifications" section of CLAUDE.md for the contributor
  * contract.
@@ -67,7 +68,8 @@ const PATH_DERIVED_CLASSES: ReadonlyArray<readonly [string, DocClass]> = [
     // `authoritative` means, and there are about 190 of them to come — the
     // same one-edit-per-file conflict as the notes above. A user doc is never
     // a `living` design or a `historical` record; one that stops being true is
-    // rewritten.
+    // rewritten. Their translations (docs/user/bg/) are the same docs in
+    // another language, so the same class.
     ['docs/user/', 'authoritative'],
     // The developer site's generated reference pages: a short introduction
     // around a table the docs build generates from the code, so true by
@@ -120,6 +122,21 @@ function loadClassification(): Classification {
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 /**
+ * A line without the parts that are not prose: markdown-link targets and
+ * inline code spans, so a cross-link to a roadmap doc or a literal `WIP` value
+ * doesn't trip; and, in a guide of the help site, the message key of a label
+ * (`{{ui:…}}`) and the address of the page it documents (`route:`). Both name
+ * things in the code, and the PM module has a page called Roadmap.
+ */
+function proseOf(line: string): string {
+    return line
+        .replace(/\]\([^)]*\)/g, '](#)')
+        .replace(/`[^`]*`/g, '``')
+        .replace(/\{\{ui:[\w.-]+\}\}/g, '{{ui}}')
+        .replace(/^route: \/\S*$/, 'route:');
+}
+
+/**
  * Find future-tense marker violations in an authoritative doc. Returns
  * `"<line>: <text>"` for each offending line. Allowed contexts are skipped.
  */
@@ -136,10 +153,7 @@ function markerViolations(rel: string): string[] {
         if (tailReached) continue; // everything from the tail heading down is exempt
         if (line.includes(ALLOW_MARKER)) continue;
         if (i > 0 && lines[i - 1].includes(ALLOW_MARKER)) continue;
-        // Strip markdown-link targets and inline code spans before testing, so a
-        // cross-link to a roadmap doc or a literal `WIP` value doesn't trip.
-        const stripped = line.replace(/\]\([^)]*\)/g, '](#)').replace(/`[^`]*`/g, '``');
-        if (MARKER_RE.test(stripped)) {
+        if (MARKER_RE.test(proseOf(line))) {
             violations.push(`${rel}:${i + 1}: ${line.trim()}`);
         }
     }
@@ -147,6 +161,13 @@ function markerViolations(rel: string): string[] {
 }
 
 describe('docs accuracy', () => {
+    it('reads the prose of a line, never a label key, an address, a link target or code', () => {
+        const trips = (line: string) => MARKER_RE.test(proseOf(line));
+        expect(['# {{ui:modules.pm.nav.roadmap}}', 'route: /t/[tenantSlug]/pm/roadmap', 'See [the plan](roadmap.md).', 'The value `TODO`.'].filter(trips)).toEqual([]);
+        const prose = ['The {{ui:modules.pm.nav.roadmap}} is coming soon.', 'It will be on the roadmap.', 'route: not yet known', '{{ui:not yet a key}}'];
+        expect(prose.filter((line) => !trips(line))).toEqual([]);
+    });
+
     it('classification file exists and parses', () => {
         expect(fs.existsSync(CLASSIFICATION_PATH)).toBe(true);
         expect(() => loadClassification()).not.toThrow();

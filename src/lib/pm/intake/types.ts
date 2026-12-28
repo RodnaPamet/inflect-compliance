@@ -91,6 +91,28 @@ export interface IntakeFollowUpView {
     createdAt: string;
 }
 
+/** Why a record is shown beside a request (7.2a). */
+interface SimilarWhy {
+    /** The request's own words that it has too, as the request writes them; none where it was found by its meaning alone. */
+    words: string[];
+    /** Near in meaning, on a deployment that opened that search: where, a line of the item or of a comment on it (null: its title). */
+    near: { line: string | null } | null;
+}
+
+/** A work item or another open request that looks like a request (7.2a): the request can be merged into it. */
+export type SimilarToRequest = SimilarWhy &
+    (
+        | { type: 'workItem'; id: string; title: string; key: string; stateName: string }
+        | { type: 'request'; id: string; title: string; projectId: string; status: IntakeRequestStatus; createdAt: string }
+    );
+
+/** The best first, at most `SIMILAR_SHOWN`; none for a request that is decided. */
+export interface SimilarRecords {
+    hits: SimilarToRequest[];
+}
+
+export const SIMILAR_SHOWN = 5;
+
 export interface IntakeRequestPage {
     items: IntakeRequestRow[];
     pageInfo: { nextCursor?: string; hasNextPage: boolean };
@@ -120,6 +142,8 @@ export interface OpenIntakeForm {
     projectId: string;
     projectName: string;
     projectKeyPrefix: string;
+    /** Only its people and the Owners see the project (8.4d). */
+    isPrivate?: boolean;
     name: string;
     definition: IntakeFormDefinition;
     definitionVersion: number;
@@ -130,6 +154,8 @@ export interface ProjectIntakeSettings {
     projectId: string;
     projectName: string;
     keyPrefix: string;
+    /** Only its people and the Owners see the project (8.4d). */
+    isPrivate?: boolean;
     enabled: boolean;
     notifyUserIds: string[];
     /** The one recipient list rung beside the notify list (A12g), or none. */

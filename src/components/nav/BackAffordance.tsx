@@ -25,7 +25,7 @@ import { usePathname } from 'next/navigation';
 import { ArrowLeft } from '@inflect/ui/components/ui/icons/glyphs';
 import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
 import { cn } from '@inflect/ui/lib/cn';
-import { BACK_LINK_ATTR } from '@/components/layout/breadcrumbs-store';
+import { BACK_LINK_ATTR, useCrumbRule } from '@/components/layout/breadcrumbs-store';
 import {
     usePreviousPath,
     tenantSlugFromPath,
@@ -94,6 +94,7 @@ export function BackAffordance({ override, noFallback }: BackAffordanceProps) {
     const pathname = usePathname() ?? '';
     const tenantSlug = tenantSlugFromPath(pathname);
     const referrer = usePreviousPath(tenantSlug);
+    const offers = useCrumbRule();
 
     const destination = resolveBackDestination({
         pathname,
@@ -104,6 +105,7 @@ export function BackAffordance({ override, noFallback }: BackAffordanceProps) {
         labelFor: (p) =>
             labelFromPathname(p, sectionLabels, t('ui.previousPage')),
         labelForKey: (key: BackLabelKey) => t(key),
+        offers,
     });
 
     if (!destination) return null;

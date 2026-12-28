@@ -191,6 +191,8 @@ model Tenant {
   controlTestSteps                     ControlTestStep[]
   evidence                             Evidence[]
   fileRecords                          FileRecord[]
+  storedUploads                        StoredUpload[]
+  archiveImports                       ArchiveImport[]
   findings                             Finding[]
   incidents                            Incident[]
   incidentNotifications                IncidentNotification[]
@@ -278,6 +280,7 @@ model Tenant {
   agent365WorkIqToolCatalogues         Agent365WorkIqToolCatalogue[]
   agent365Messages                     Agent365Message[]
   agent365MessageReplies               Agent365MessageReply[]
+  moduleAgentRuns                      ModuleAgentRun[]
   discoveredAgentAttributions          DiscoveredAgentAttribution[]
   workflowRunDeferrals                 WorkflowRunDeferral[]
   workflowRunCheckpoints               WorkflowRunCheckpoint[]
@@ -324,6 +327,8 @@ model Tenant {
   auditEvidenceRequestBells            AuditEvidenceRequestBell[]
   auditEvidenceRequestRelations        AuditEvidenceRequestRelation[]
   auditEvidenceRequestSequences        AuditEvidenceRequestSequence[]
+  auditDatasets                        AuditDataset[]
+  auditDatasetMappings                 AuditDatasetMapping[]
   taskLinks                            TaskLink[]
   taskWatchers                         TaskWatcher[]
   identityProviders                    TenantIdentityProvider[]
@@ -669,6 +674,7 @@ model Tenant {
   pmTeams               Team[]
   pmWorkflowStates      WorkflowState[]
   pmProjects            Project[]
+  pmProjectMembers      ProjectMember[]
   pmProjectKeyPrefixes  ProjectKeyPrefix[]
   pmProjectKeySequences ProjectKeySequence[]
   pmWorkItemTypes       WorkItemType[]
@@ -754,7 +760,20 @@ model Tenant {
   pmAutomationReviewSteps   AutomationReviewStepAddition[]
   // 6.2b: what approving an agent's proposal made.
   pmProposalResults         PmProposalResult[]
+  // 7.1a: what approving an agent's plan made.
+  pmPlanResults             PmPlanResult[]
+  pmPlanResultRecords       PmPlanResultRecord[]
+  // 7.4b: status reports.
+  pmStatusReportDefinitions StatusReportDefinition[]
+  pmStatusReports           StatusReport[]
+  pmStatusReportSends       StatusReportSend[]
+  // 8.3a: exports of the whole workspace.
+  pmWorkspaceExports        WorkspaceExport[]
+  // 8.4e: roadmaps and pages shown to anyone with a link.
+  pmPublicLinks             PublicLink[]
+  pmPublicLinkSettings      TenantPublicLinkSettings?
   pmDelegateSessions        DelegateSession[]
+  pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
   pmAutomationSettings      TenantAutomationSettings?
   pmAutomationUsage         TenantAutomationUsage[]
@@ -775,6 +794,8 @@ model Tenant {
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
   pmNotificationPreferences PmNotificationPreference[]
+  // 8.2: who is past My Work's first steps.
+  pmFirstStepsEnds          FirstStepsEnd[]
   // A38a: comment by email.
   pmEmailCommentAddresses   EmailCommentAddress[]
   pmInboundCommentEmails    InboundCommentEmail[]
@@ -1489,6 +1510,8 @@ model TenantMembership {
   // A10a: the work items that wait on this member.
   pmWaitingWorkItems  WorkItem[]         @relation("PmWorkItemWaitingOn")
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
+  // 8.4b: the PM projects this member is in.
+  pmProjects          ProjectMember[]      @relation("PmProjectMembership")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.
@@ -1496,6 +1519,8 @@ model TenantMembership {
   pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // 8.2: this member is past My Work's first steps.
+  pmFirstStepsEnds          FirstStepsEnd[]            @relation("PmFirstStepsEndMember")
   // A38a: the addresses this member replies to PM comments at.
   pmEmailCommentAddresses   EmailCommentAddress[]      @relation("PmEmailCommentAddressMember")
   // A38b: this member's own Slack users.
@@ -1779,6 +1804,8 @@ model User {
   reviewedBias                  BusinessImpactAnalysis[]        @relation("BiaReviewer")
   vendorDocExtractionsCreated   VendorDocExtraction[]           @relation("VendorDocExtractionCreator")
   uploadedFiles                 FileRecord[]                    @relation("FileUploader")
+  storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
+  archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]
@@ -1890,6 +1917,8 @@ model User {
   pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
   /// Islestone module A33b: the checklist sections the person is named to sign.
   pmChecklistSignOffs        ChecklistSignOff[] @relation("PmChecklistSignOffSigner")
+  /// Islestone module 7.4b: the status reports the person writes.
+  pmStatusReportDefinitions  StatusReportDefinition[] @relation("PmStatusReportOwner")
   /// Islestone module A20b: the person's own billable rates.
   pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
   pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")
@@ -2073,6 +2102,11 @@ model TenantIdentityProvider {
 /// their tenant-membership role. `priority` breaks ties when a user is in
 /// several mapped groups (higher wins). OWNER is intentionally not a permitted
 /// target — ownership stays manually granted (see the Zod schema).
+///
+/// `pmRole` is the role the group also gives in the PM module (Islestone, part
+/// 8.3b): ADMIN, MEMBER or VIEWER, by a CHECK, never OWNER or GUEST; null, the
+/// group says nothing about the module. It is decided on its own, by the
+/// highest-priority group that names one (`usecases/module-roles-from-groups.ts`).
 model TenantEntraGroupMapping {
   id              String   @id @default(cuid())
   tenantId        String
@@ -2081,6 +2115,8 @@ model TenantEntraGroupMapping {
   /// Cached Graph display name, for the admin UI only (never load-bearing).
   aadGroupName    String?
   role            Role
+  /// Text with a CHECK, as `TenantModuleRole.role` is.
+  pmRole          String?
   /// Higher wins when a user matches multiple mappings.
   priority        Int      @default(0)
   createdByUserId String?
@@ -2576,6 +2612,12 @@ model TenantSecuritySettings {
   /// nothing while looking configured, and a reader that met an out-of-range
   /// value reads it as 100, never less.
   workpaperReviewSamplePercent               Int       @default(100)
+  /// HOW MANY YEARS AFTER THE UPLOAD THE CLIENT'S FILES ARE DELETED, in a
+  /// client workspace of an audit firm (Infleqt Audit, owner decision 24).
+  /// NULL = no period, and nothing is deleted. A CHECK holds 1..15. Written
+  /// only by `usecases/client-file-retention.ts`, by a partner or manager in
+  /// person, and read only in the audit edition.
+  clientFileRetentionYears                   Int?
   /// AGENT OVERSIGHT SETTINGS (round 15, #4895 / #4900 / #4896–#4898). Five
   /// switches an OWNER sets on Admin → AI features, through
   /// `usecases/agent-oversight-settings.ts` and nothing else.

@@ -8,6 +8,9 @@
  * implements the same rule (each has a property test against these
  * functions, `tests/integration/pm-analytics-record.test.ts`).
  *
+ * A row for a change of dates alone (7.0, `WorkItemTransition.datesOnly`) is no
+ * fact here: the reads leave it out before these functions see it.
+ *
  * Pure: no database, no clock.
  */
 import type { WorkflowStateCategory } from '@prisma/client';

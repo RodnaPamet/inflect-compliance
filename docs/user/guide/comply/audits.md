@@ -49,6 +49,7 @@ Use the page to run internal audits: plan one against a framework, work through 
 | {{ui:audits.hub.lifecycleTitle}} | {{ui:audits.hub.cycles}} | The audit cycles: one per external audit against a framework, each with its evidence packs and a readiness score. See [Set up an audit cycle](../../how-to/audits/set-up-an-audit-cycle.md) and [Build an audit pack](../../how-to/audits/build-an-audit-pack.md) |
 | | {{ui:audits.hub.readiness}} | The readiness overview: control coverage for each cycle, NIS2 self-assessment maturity and test readiness, side by side |
 | | {{ui:audits.hub.evidenceRequests}} | Every evidence request you can see, across audits. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md) |
+| | {{ui:audits.hub.clientData}} | The client's files imported into an audit as data. Shown only in an audit firm's client workspaces. See [{{ui:auditDatasets.title}}](client-data.md) |
 | | {{ui:audits.hub.workpaperReviews}} | The auditor agent's workpapers drawn for internal audit to review. It lists the reviews assigned to you; internal audit sees them all |
 | | {{ui:audits.hub.workpapers}} | The auditor agent's workpapers. Shown only to Owners, Admins and Auditors |
 | | {{ui:audits.hub.externalAuditors}} | Admin → External auditors, where External auditors are invited and their access is set. Shown only to people who can open it. See [External auditors](../admin/external-auditors.md) |

@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e, A31b, A35c, A32, A33d). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b, A35c, A32, A33d, 6.3b, 7.4c). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), their own emailed reply (A38a), the workspace's automation rules, or nothing beyond a rule's words (A35c), one of the workspace's webhooks (A37d) or Slack connections (A38b), or an import (A39a). */
+/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), a status report (7.4c), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), their own emailed reply (A38a), the workspace's automation rules, or nothing beyond a rule's words (A35c), one of the workspace's webhooks (A37d) or Slack connections (A38b), or an import (A39a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -48,6 +48,8 @@ export const bellKeys = {
     ) => `${tenantId}:${kind}:${itemId}:${about}:${userId}`,
     /** A review due (A13c): once per window, step and person; a step's due day never moves once it opens. */
     reviewDue: (tenantId: string, window: string, itemId: string, stepId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_REVIEW_DUE:${itemId}:${window}:${stepId}:${userId}`,
+    /** An agent session on an item (6.3b): once per session, event and person. `event` is the session's id, with the question's number after it for a question. */
+    delegate: (tenantId: string, type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED', itemId: string, event: string, userId: string) => `${tenantId}:${type}:${itemId}:${event}:${userId}`,
     intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
     /** A timesheet submitted or decided: once per version of its row, since a week may be returned, submitted again and returned again. */
     timesheet: (tenantId: string, type: 'PM_TIMESHEET_SUBMITTED' | 'PM_TIMESHEET_RETURNED' | 'PM_TIMESHEET_APPROVED', timesheetId: string, version: number, userId: string) => `${tenantId}:${type}:${timesheetId}:${version}:${userId}`,
@@ -86,8 +88,67 @@ export const bellKeys = {
     signOff: (tenantId: string, recordId: string, signOffId: string, says: 'ready' | 'needsSigner', userId: string) => `${tenantId}:PM_CHECKLIST_SIGN_OFF_REQUESTED:${recordId}:${says}:${signOffId}:${userId}`,
     /** A completed checklist record (A33e): once per record and person, ever. */
     recordCompleted: (tenantId: string, recordId: string, userId: string) => `${tenantId}:PM_CHECKLIST_RECORD_COMPLETED:${recordId}:${userId}`,
+    /** A status report's draft the schedule started (7.4c), to its writer: once per draft. */
+    statusReportDrafted: (tenantId: string, reportId: string, userId: string) => `${tenantId}:PM_STATUS_REPORT_DRAFTED:${reportId}:${userId}`,
+    /** A filed status report (7.4c), to its list: once per report and person, ever. A correction is a report of its own. */
+    statusReportFiled: (tenantId: string, reportId: string, userId: string) => `${tenantId}:PM_STATUS_REPORT_FILED:${reportId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
+
+/** A stored bell, as far as it says what it is about. */
+export interface StoredBell {
+    type: string;
+    dedupeKey: string | null;
+    linkUrl: string | null;
+}
+
+/** What a bell names that belongs to a project, or did: a record by its id, or a project by the prefix in the bell's link. */
+export interface NamedSubject {
+    kind: 'workItem' | 'page' | 'checklistRecord' | 'statusReport' | 'intakeRequest' | 'webhook' | 'rule' | 'rulesOf' | 'execution' | 'reply' | 'prefix';
+    id: string;
+}
+
+const LINKED_PREFIX = /\/pm\/(?:projects\/([A-Z][A-Z0-9]*)(?=[/?#]|$)|work-items\/([A-Z][A-Z0-9]*)-\d)/;
+
+/**
+ * Everything a stored bell names that a project may own (8.4b). Most kinds name one
+ * record. A bell about somebody who left names the rules they made, a rule's own
+ * words the run that said them. A bell about a person's calendar says a key or a
+ * milestone, whose project its link names; one about their reply names the item it
+ * was to, and the email it came in may be gone, so its link is asked too.
+ */
+export function bellSubjectsNamed(row: StoredBell): NamedSubject[] {
+    const subject = bellSubject(row);
+    if (!subject) return [];
+    const { about, id } = subject;
+    const linked = LINKED_PREFIX.exec(row.linkUrl ?? '');
+    const prefix = linked?.[1] ?? linked?.[2];
+    const byLink: NamedSubject[] = prefix ? [{ kind: 'prefix', id: prefix }] : [];
+    switch (about) {
+        case 'workItem':
+        case 'page':
+        case 'checklistRecord':
+        case 'statusReport':
+        case 'intakeRequest':
+        case 'webhook':
+            return [{ kind: about, id }];
+        case 'automationRules':
+            return row.type === 'PM_AUTOMATION_AUTHOR_LEFT' ? [{ kind: 'rulesOf', id }] : [{ kind: 'rule', id }];
+        case 'ruleWords':
+            return [{ kind: 'execution', id: row.dedupeKey!.split(':')[4] ?? '' }];
+        case 'ownCalendar':
+            return byLink;
+        case 'ownReply':
+            return [{ kind: 'reply', id }, ...byLink];
+        // A person's week or days, a connection to Slack, an import: counts and names of people, never of a project.
+        case 'timesheet':
+        case 'ownWeek':
+        case 'ownTimeOff':
+        case 'chatConnection':
+        case 'import':
+            return [];
+    }
+}
 
 /** The record a stored bell is about, or null when its key does not say (a row this module did not write). */
 export function bellSubject(row: { type: string; dedupeKey: string | null }): BellSubject | null {

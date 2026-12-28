@@ -42,6 +42,7 @@ import {
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
 import { TENANT_ROLES } from '@/lib/roles';
+import { SCIM_GROUP_PM_ROLES } from '@/lib/scim/roles';
 
 const PM_DOMAINS = Object.keys(PM_PERMISSION_SCHEMA);
 const asRecord = (set: PermissionSet) => set as unknown as Record<string, Record<string, boolean>>;
@@ -70,6 +71,24 @@ describe('the layer is declared once', () => {
     });
 });
 
+describe('what a directory group may give (part 8.3b)', () => {
+    it("is every role a person may be given but the module's owner, each holding all the next holds", () => {
+        const { groupRoles, assignableRoles, roles } = PM_ROLE_LAYER;
+        expect(groupRoles).toEqual(assignableRoles.filter((r) => r !== roles[0]));
+        // The tie between two groups goes to the first, so it must take nothing away.
+        groupRoles.slice(1).forEach((role, i) => {
+            const more = pmKeysHeld(PM_ROLE_LAYER.permissionsForRole(groupRoles[i]) as unknown as PermissionSet);
+            const less = pmKeysHeld(PM_ROLE_LAYER.permissionsForRole(role) as unknown as PermissionSet);
+            expect(less.length).toBeGreaterThan(0);
+            expect(less.filter((key) => !more.includes(key))).toEqual([]);
+        });
+    });
+
+    it("a SCIM push gives those but the module's Admin", () => {
+        expect(SCIM_GROUP_PM_ROLES).toEqual(PM_ROLE_LAYER.groupRoles.filter((r) => r !== 'ADMIN'));
+    });
+});
+
 describe('the default from the inflect role (decision 817)', () => {
     it.each([
         ['OWNER', 'OWNER'],
@@ -80,6 +99,7 @@ describe('the default from the inflect role (decision 817)', () => {
         ['AI_ADMIN', null],
         ['EXTERNAL_AUDITOR', null],
         ['CLIENT', null],
+        ['PROJECT_GUEST', 'GUEST'],
     ] as const)('%s → %s', (inflect, module) => {
         expect(defaultPmRole(inflect)).toBe(module);
         expect(resolvePmRole(null, inflect)).toBe(module);
@@ -104,13 +124,18 @@ describe('a row overrides the default, within the rules', () => {
         );
     });
 
+    it('a project’s guest is GUEST, whatever the row says, and nobody else is (8.4f)', () => {
+        fc.assert(fc.property(anyStored, (stored) => resolvePmRole(stored, 'PROJECT_GUEST') === 'GUEST'));
+        for (const role of TENANT_ROLES.filter((r) => r !== 'PROJECT_GUEST' && r !== 'OWNER')) expect({ role, got: resolvePmRole('GUEST', role) }).toEqual({ role, got: null });
+    });
+
     it("otherwise a known row wins, an unknown one is none, and no row is the default", () => {
         fc.assert(
             fc.property(anyStored, anyRole, (stored, role) => {
-                fc.pre(!['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT'].includes(role));
+                fc.pre(!['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'].includes(role));
                 const got = resolvePmRole(stored, role);
                 if (stored === null) return got === defaultPmRole(role);
-                return got === ((PM_MODULE_ROLES as readonly string[]).includes(stored) ? stored : null);
+                return got === ((PM_MODULE_ROLES as readonly string[]).includes(stored) && stored !== 'GUEST' ? stored : null);
             }),
         );
     });
@@ -134,6 +159,8 @@ describe("the module's role sets", () => {
     it("only the module's OWNER allows a file; GUEST and no role hold nothing", () => {
         expect(pmPermissionsForRole('OWNER').pm_admin.allow_files).toBe(true);
         expect(pmPermissionsForRole('ADMIN').pm_admin.allow_files).toBe(false);
+        expect(pmPermissionsForRole('OWNER').pm_admin.public_links).toBe(true);
+        expect(pmPermissionsForRole('ADMIN').pm_admin.public_links).toBe(false);
         for (const r of ['GUEST', null] as const) {
             expect(Object.values(pmPermissionsForRole(r)).flatMap((a) => Object.values(a)).some(Boolean)).toBe(false);
         }

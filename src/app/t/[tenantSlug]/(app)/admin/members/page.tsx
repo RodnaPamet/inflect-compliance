@@ -59,6 +59,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { ClientPeopleSection } from './ClientPeopleSection';
+import { ClientFileRetentionSection } from './ClientFileRetentionSection';
 import { RestrictedAccessCell, RestrictedAccessDialog } from './RestrictedAccessCell';
 import { ModuleRoleCell, moduleRoleRowOf } from './ModuleRoleCell';
 import { moduleRoleLayers, type ModuleRoleLayer } from '@/lib/modules/role-layers';
@@ -176,6 +177,7 @@ const ROLE_VARIANT: Record<string, 'error' | 'info' | 'warning' | 'neutral'> = {
     AI_ADMIN: 'info',
     EXTERNAL_AUDITOR: 'warning',
     CLIENT: 'neutral',
+    PROJECT_GUEST: 'neutral',
 };
 const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'error' | 'neutral'> = {
     ACTIVE: 'success',
@@ -845,11 +847,13 @@ export default function MembersAdminPage() {
     // menu's "Change role" — so neither offers what the other refuses.
     // An External auditor's role is never changed here (#6041): the server
     // refuses it (`EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`). Nor a
-    // Client's (Infleqt Audit 2a, `CLIENT_MEMBERSHIP_STAYS_CLIENT`).
+    // Client's (Infleqt Audit 2a, `CLIENT_MEMBERSHIP_STAYS_CLIENT`), nor a
+    // project guest's (module map, 8.4f).
     const mayChangeRole = (m: Member) =>
         m.status === 'ACTIVE' &&
         m.role !== 'EXTERNAL_AUDITOR' &&
         m.role !== 'CLIENT' &&
+        m.role !== 'PROJECT_GUEST' &&
         (canManageOwnerRoles || !isOwnerManagedRole(m.role));
 
     // Seed the editor from the member's CURRENT role and custom role. A
@@ -1019,7 +1023,9 @@ export default function MembersAdminPage() {
                                             ? t('members.externalAuditorRoleChange')
                                             : m.role === 'CLIENT'
                                               ? t('members.clientRoleChange')
-                                              : t('members.ownerOnlyRoleChange', { role: roleLabel(m.role) })
+                                              : m.role === 'PROJECT_GUEST'
+                                                ? t('members.guestRoleChange')
+                                                : t('members.ownerOnlyRoleChange', { role: roleLabel(m.role) })
                                         : t('members.clickToChangeRole')
                                 }
                                 disabled={m.status !== 'ACTIVE'}
@@ -1560,6 +1566,7 @@ export default function MembersAdminPage() {
 
             {/* Infleqt Audit 2c — the people at the audited company (owner decision 48) */}
             {edition === 'AUDIT' && canManageMembers && <ClientPeopleSection />}
+            {edition === 'AUDIT' && canManageMembers && <ClientFileRetentionSection />}
 
             {/* Epic C.3 — sessions modal (Epic 54 Modal primitive) */}
             {showRestrictedAccess && canSetRestrictedAccess && (

@@ -85,7 +85,7 @@ export const PM_DESCRIPTION_FORMATTED = 'PM_DESCRIPTION_FORMATTED' as const;
 export const PM_DESCRIPTION_TOO_LONG = 'PM_DESCRIPTION_TOO_LONG' as const;
 
 /** The approver's context, marked with the proposal it carries out. */
-const carryingOut = (ctx: RequestContext, agentProposalId: string): RequestContext => ({ ...ctx, pmVia: { via: 'agent-proposal', agentProposalId } });
+export const carryingOut = (ctx: RequestContext, agentProposalId: string): RequestContext => ({ ...ctx, pmVia: { via: 'agent-proposal', agentProposalId } });
 
 /** A text as the queue stores it, so what an item holds now compares with what a proposal read. */
 const asStored = (text: string | null | undefined): string | null => (text ? sanitizePlainText(text) : null) || null;
@@ -134,7 +134,7 @@ export async function readWorkItemProposal(ctx: RequestContext, item: WorkItemPr
         if (parentId) await assertParentAllowed(db, ctx, v, parentId, { projectId: project.id, subtreeHeight: 0 });
         const cycle = wanted.cycleId ? await assertCycleTakesItems(db, ctx, wanted.cycleId, project.teamId) : null;
         const milestone = wanted.milestoneId ? await assertMilestoneOfProject(db, ctx, wanted.milestoneId, project.id) : null;
-        if (wanted.assigneeId) await assertActiveMember(db, ctx, wanted.assigneeId);
+        if (wanted.assigneeId) await assertActiveMember(db, ctx, project.id, wanted.assigneeId);
         const labels = labelIds.length > 0 ? await LabelRepository.getMany(db, ctx, labelIds) : [];
         return {
             project: { id: project.id, name: project.name },
@@ -366,7 +366,7 @@ export async function readAssignmentProposal(ctx: RequestContext, item: Assignme
 
 async function assertAssignable(db: PrismaTx, ctx: RequestContext, item: { typeId: string; projectId: string; stateCategory: string }, assigneeId: string | null): Promise<void> {
     await assertFieldWrite(db, ctx, item, { assigneeId });
-    if (assigneeId) await assertActiveMember(db, ctx, assigneeId);
+    if (assigneeId) await assertActiveMember(db, ctx, item.projectId, assigneeId);
 }
 
 /** The version to assign on, or null where the item is assigned so already. */

@@ -80,6 +80,16 @@ describe('the PM list filters', () => {
         expect(listQueryString({ reviewerId: 'u-bob,me', projectId: 'p' })).toBe('projectId=p&reviewerId=u-bob%2Cme');
         expect(filtersByReviewer({ reviewerId: 'me' })).toBe(true);
         expect(filtersByReviewer({ waitingOnId: 'me' })).toBe(false);
+        // 6.3b: the row's agent decides, `any` for some agent and `none` for no agent; a row that came without the answer keeps its place.
+        const delegate = { agentId: 'ag-1', name: 'Nightly', status: null };
+        const [handed, nobodys] = [row('a', 'a0', { delegate }), row('a', 'a0', { delegate: null })];
+        expect(['any', 'none', 'ag-1', 'ag-2', 'ag-2,none', 'any,none'].map((f) => rowBelongs({ delegate: f }, handed))).toEqual(['yes', 'no', 'yes', 'no', 'no', 'yes']);
+        expect(['any', 'none', 'ag-1', 'ag-1,none'].map((f) => rowBelongs({ delegate: f }, nobodys))).toEqual(['no', 'yes', 'no', 'yes']);
+        expect(rowBelongs({ delegate: 'none' }, row('a', 'a0'))).toBe('unknown');
+        expect(rowBelongs({}, row('a', 'a0'))).toBe('yes');
+        expect(listQueryString({ delegate: 'ag-1,none', projectId: 'p' })).toBe('projectId=p&delegate=ag-1%2Cnone');
+        // Whom an agent asks is the server's to say.
+        expect(rowBelongs({ agentAsks: 'me' }, handed)).toBe('unknown');
         // A facet that fails decides, whatever the client cannot tell.
         expect(rowBelongs({ q: 'footer', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
     });
@@ -99,7 +109,7 @@ describe('the PM list filters', () => {
         expect(clientOrdered('manual')).toBe(true);
         expect(clientOrdered('updated')).toBe(true);
         expect(clientOrdered('updated', 'asc')).toBe(false);
-        for (const order of ['created', 'due', 'priority', 'key', 'cf:f1']) expect(clientOrdered(order)).toBe(false);
+        for (const order of ['created', 'due', 'priority', 'key', 'cf:f1', 'asked']) expect(clientOrdered(order)).toBe(false);
         const older = row('a', 'a9', { updatedAt: '2026-12-18T10:00:00.000Z' });
         const newer = row('b', 'a0', { updatedAt: '2026-12-19T10:00:00.000Z' });
         expect(compareRows('updated', newer, older)).toBeLessThan(0);
@@ -125,6 +135,14 @@ describe('placeRow', () => {
     it('keeps an unknown row where it was, and adds no unknown row', () => {
         expect(ids(placeRow(pages, { q: 'x' }, row('a', 'a9')))).toEqual(['a', 'c']);
         expect(ids(placeRow(pages, { q: 'x' }, row('n', 'a1')))).toEqual(['a', 'c']);
+    });
+
+    it('keeps the agent the list knew when a row comes without one, and takes a new answer (6.3b)', () => {
+        const delegate = { agentId: 'ag-1', name: 'Nightly', status: 'ACTIVE' as const };
+        const held: WorkItemPage[] = [{ items: [row('a', 'a0', { delegate })], pageInfo: { hasNextPage: false } }];
+        expect(placeRow(held, {}, row('a', 'a0'))[0]!.items[0]!.delegate).toEqual(delegate);
+        expect(placeRow(held, {}, row('a', 'a0', { delegate: null }))[0]!.items[0]!.delegate).toBeNull();
+        expect(ids(placeRow(held, { delegate: 'any' }, row('a', 'a0', { delegate: null })))).toEqual([]);
     });
 
     it('leaves a row past the last loaded one for the next page to bring', () => {

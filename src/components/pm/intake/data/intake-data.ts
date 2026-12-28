@@ -14,14 +14,15 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
-import type { IntakeBlockedSenderView, IntakeFormData, IntakeRequestDetail, IntakeRequestPage, IntakeView, OpenIntakeForm, ProjectIntakeSettings } from '@/lib/pm/intake/types';
+import type { IntakeBlockedSenderView, IntakeFormData, IntakeRequestDetail, IntakeRequestPage, IntakeView, OpenIntakeForm, ProjectIntakeSettings, SimilarRecords } from '@/lib/pm/intake/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 export const INTAKE_PATHS = {
     requests: (view: IntakeView, projectId?: string) =>
         `/pm/intake/requests?view=${view}${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}&limit=100`,
     request: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}`,
-    count: '/pm/intake/requests/count',
+    similar: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}/similar`,
+    count: (projectId: string) => `/pm/intake/requests/count?projectId=${encodeURIComponent(projectId)}`,
     forms: '/pm/intake/forms?includeArchived=1',
     form: (id: string) => `/pm/intake/forms/${encodeURIComponent(id)}`,
     openForms: '/pm/intake/open-forms',
@@ -36,12 +37,19 @@ export const INTAKE_PATHS = {
 
 export const useIntakeRequests = (view: IntakeView, projectId?: string) => useTenantSWR<IntakeRequestPage>(INTAKE_PATHS.requests(view, projectId));
 export const useIntakeRequest = (id: string | null) => useTenantSWR<IntakeRequestDetail>(id ? INTAKE_PATHS.request(id) : null);
+/**
+ * What looks like a request (7.2a). Asked once for a request that is shown and
+ * again after a decision, not on focus and not after a failure: the server
+ * compares a few hundred texts for it.
+ */
+export const useSimilarToRequest = (id: string) =>
+    useTenantSWR<SimilarRecords>(INTAKE_PATHS.similar(id), { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false, keepPreviousData: false });
 export const useIntakeForms = (enabled = true) => useTenantSWR<IntakeFormData[]>(enabled ? INTAKE_PATHS.forms : null);
 export const useOpenIntakeForms = () => useTenantSWR<OpenIntakeForm[]>(INTAKE_PATHS.openForms);
 export const useProjectIntakes = (enabled = true) => useTenantSWR<ProjectIntakeSettings[]>(enabled ? INTAKE_PATHS.projects : null);
 export const useBlockedSenders = (enabled = true) => useTenantSWR<IntakeBlockedSenderView[]>(enabled ? INTAKE_PATHS.blockedSenders : null);
-export const usePendingIntakeCount = (enabled: boolean) =>
-    useTenantSWR<{ total: number; byProject: Record<string, number> }>(enabled ? INTAKE_PATHS.count : null, { refreshInterval: 60_000 });
+/** How many requests of a project wait for a decision (f5); undefined until they are counted, and when they could not be. */
+export const useNewRequestCount = (projectId: string): number | undefined => useTenantSWR<{ total: number }>(INTAKE_PATHS.count(projectId)).data?.total;
 
 /** The refusal a person reads: the server's sentence, or `fallback`. */
 export function intakeRefusal(err: unknown, fallback: string): string {

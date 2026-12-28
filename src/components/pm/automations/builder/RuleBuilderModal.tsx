@@ -28,7 +28,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import type { BuilderTarget } from '../RulesView';
 import { keyWords } from '../rule-words';
 import { automationRefusal, useAutomationWrites } from '../use-automations';
-import { MANAGES_WEBHOOKS } from '../use-rule-names';
+import { HANDS_TO_AGENTS, MANAGES_WEBHOOKS } from '../use-rule-names';
 import { ActionFields } from './ActionFields';
 import { closing } from './closing';
 import { ConditionsFields } from './ConditionsFields';
@@ -56,9 +56,10 @@ export function RuleBuilderModal({ target, rules, heldKeys, chatChannels, onClos
     const tTop = useTranslations('modules.pm.automations');
     const toast = useToast();
     const writes = useAutomationWrites();
-    const opts = useBuilderOptions();
     const editing = target.mode === 'edit' ? target.rule : null;
     const [draft, setDraft] = useState<RuleDraft>(() => (target.mode === 'edit' ? draftFromRule(target.rule) : (target.draft ?? emptyDraft())));
+    // Whom it names must see the project it is for, and the one it makes items in.
+    const opts = useBuilderOptions([draft.projectId, draft.actionType === 'CREATE_WORK_ITEM' ? draft.createItem.projectId : null].filter((id) => id !== null));
     const [refusal, setRefusal] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const itemTrigger = triggerHasItem(draft.triggerEvent);
@@ -116,7 +117,7 @@ export function RuleBuilderModal({ target, rules, heldKeys, chatChannels, onClos
                         </section>
                         <TriggerFields draft={draft} setDraft={setDraft} opts={opts} />
                         {itemTrigger && <ConditionsFields key={draft.triggerEvent} initial={draft.conditions} onChange={setConditions} />}
-                        <ActionFields draft={draft} setDraft={setDraft} opts={opts} itemTrigger={itemTrigger} webhooks={heldKeys.includes(MANAGES_WEBHOOKS)} chatChannels={chatChannels} />
+                        <ActionFields draft={draft} setDraft={setDraft} opts={opts} itemTrigger={itemTrigger} webhooks={heldKeys.includes(MANAGES_WEBHOOKS)} chatChannels={chatChannels} agents={heldKeys.includes(HANDS_TO_AGENTS)} savedAgent={editing?.agent ?? null} />
                         <section aria-labelledby="pm-automation-after" className="space-y-default">
                             <Heading level={3} as="h2" id="pm-automation-after">
                                 {t('after')}

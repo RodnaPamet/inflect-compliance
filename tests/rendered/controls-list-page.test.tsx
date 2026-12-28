@@ -55,7 +55,10 @@ jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
 }));
 
+/** The workspace's stored edition; absent is Inflect Compliance. */
+let mockEdition: 'AUDIT' | undefined;
 jest.mock('@/lib/tenant-context-provider', () => ({
+    useStoredEdition: () => mockEdition,
     useTenantApiUrl: () => (p: string) => `/api/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantHref: () => (p: string) => `/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantContext: () => ({ tenantSlug: 'acme', tenantName: 'Acme' }),
@@ -179,7 +182,7 @@ type AppPerms = React.ComponentProps<typeof ControlsClient>['appPermissions'];
 /** `computePermissions` (src/lib/tenant-context.ts), restated: that module
  *  imports the Prisma client. */
 function coarse(role: Role): Coarse {
-    const level = { OWNER: 5, ADMIN: 4, EDITOR: 3, AUDITOR: 2, READER: 1, AI_ADMIN: 1, EXTERNAL_AUDITOR: 0, CLIENT: 0 }[role];
+    const level = { OWNER: 5, ADMIN: 4, EDITOR: 3, AUDITOR: 2, READER: 1, AI_ADMIN: 1, EXTERNAL_AUDITOR: 0, CLIENT: 0, PROJECT_GUEST: 0 }[role];
     return {
         canRead: level >= 1,
         canWrite: level >= 3,
@@ -418,6 +421,17 @@ describe('Controls list — the AI Assist rail follows what /risks/ai needs', ()
         mountAs('EDITOR');
         await screen.findByText(CUSTOM.name);
         expect(screen.getAllByText(C.list.aiAssist).length).toBeGreaterThan(0);
+    });
+
+    it('an audit workspace gets no AI Assist rail: its edition has no AI', async () => {
+        mockEdition = 'AUDIT';
+        try {
+            mountAs('EDITOR');
+            await screen.findByText(CUSTOM.name);
+            expect(screen.queryAllByText(C.list.aiAssist)).toHaveLength(0);
+        } finally {
+            mockEdition = undefined;
+        }
     });
 
     it('an EDITOR-based custom role without risks.create gets no AI Assist rail', async () => {

@@ -1,0 +1,15 @@
+-- Islestone module 6.3e: one more way a proposal ends, AUTOMATIC. Its write was made
+-- at once, with no person deciding, where an Owner lets that agent use that tool so.
+--
+-- A Prisma client meeting a stored value it was not generated with fails the whole
+-- read, so this release reads the value everywhere and nothing writes it; the release
+-- after does (owner decisions 812 and 842).
+--
+-- In a migration of its own, `IF NOT EXISTS`, so a re-run after a partial failure
+-- survives (`tests/guardrails/migration-enum-isolation.test.ts`).
+--
+-- Rollback: PostgreSQL cannot drop an enum value without recreating the type, so the
+-- value outlives a rollback of the application. To take it out, with no row holding
+-- it: rename the type, create it again without the value, and alter the two columns
+-- that use it (`AgentProposal.status`, `RiskSuggestionItem.status`) to the new one.
+ALTER TYPE "SuggestionItemStatus" ADD VALUE IF NOT EXISTS 'AUTOMATIC';

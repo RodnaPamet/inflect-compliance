@@ -71,6 +71,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx", entity: "External NIS2 assessment" },
   // One evidence request (#6039). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx", entity: "Evidence request" },
+  // One import of a client's file (Infleqt Audit 6b). Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/DatasetDetailClient.tsx", entity: "Client data" },
   // Islestone module A3b — a PM work item, on EntityDetailLayout through WorkItemDetail.
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.
@@ -298,6 +300,16 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A12g2: a PM project's recipient lists, a DashboardLayout
       // list, under [projectKey] only because the project is in the path.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/recipient-lists/page.tsx",
+      // Islestone module 8.4d: who can see a PM project, a list of people on a
+      // DashboardLayout, likewise.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/people/page.tsx",
+      // Islestone module 7.4a: a PM project's status, figures and lists of its
+      // items on a DashboardLayout, likewise.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/status/page.tsx",
+      // Islestone module 7.4b: its status reports, a list, and one report, a document
+      // read from top to bottom on a DashboardLayout (one column, no tabs).
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/status/reports/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/status/reports/[reportId]/page.tsx",
       // Islestone module A33c: a checklist's editor (a form on DashboardLayout) and one
       // record of it (a phone-first form on DashboardLayout: one column, no tabs), and a
       // PM project's own checklists and records, LISTS under [projectKey] only because

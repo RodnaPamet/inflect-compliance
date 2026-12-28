@@ -7,9 +7,15 @@
  *   3. "Due soon" names the server's window.
  *   4. The create trigger comes from the server's affordances.
  *   5. The person's load in one line (A21c), only where the server says they may see workload.
+ *   6. "An agent asks you" (6.3b) stands above the sections, only while an agent does.
+ *   7. The first steps (8.2) stand above everything while the server hands them over; an item begun
+ *      there, or anywhere on the page, starts in a real project and not in the sample.
+ *   8. "Send feedback" (9.1) stands in the header only where the deployment names a form.
+ *   9. `?create=1`, where the app's "New work item" shortcut leads, opens the dialog (8.5).
  */
 import * as React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 
 jest.mock('next-intl', () => {
@@ -43,6 +49,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
     useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useCurrentUserId: () => 'u-ana',
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
@@ -76,7 +83,8 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 import { MyWorkView } from '@/components/pm/work-items/MyWorkView';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
-import type { WorkItemAffordances, WorkItemRow, WorkItemViewConfig } from '@/lib/pm/work-items/types';
+import type { FirstStepsData } from '@/lib/pm/first-steps/types';
+import type { ViewProject, WorkItemAffordances, WorkItemRow, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
 const CONFIG: WorkItemViewConfig = {
     projects: [{ id: 'p-web', teamId: 't-core', name: 'Website', keyPrefix: 'WEB', archived: false }],
@@ -116,13 +124,13 @@ const MINE: WorkItemRow = {
     updatedAt: '2026-12-18T10:00:00.000Z',
 };
 
-function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; showWorkload?: boolean } = {}) {
+function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; feedbackHref?: string; showWorkload?: boolean; firstSteps?: FirstStepsData; projects?: ViewProject[] } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm${mockSearch ? `?${mockSearch}` : ''}`);
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
-                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} showWorkload={opts.showWorkload} />
+            <WorkConfigProvider config={opts.projects ? { ...CONFIG, projects: opts.projects } : CONFIG} affordances={opts.affordances ?? ALL}>
+                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} feedbackHref={opts.feedbackHref} showWorkload={opts.showWorkload} firstSteps={opts.firstSteps} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -134,17 +142,26 @@ let mockWaiting = false;
 /** What an open review step asks Ana about (A13d). */
 const REVIEWING: WorkItemRow = { ...MINE, id: 'w-3', key: 'WEB-3', number: 3, title: 'Check the contract', assigneeId: 'u-bo', review: { state: 'open', roundNumber: 1, step: { name: 'Legal', dueOn: '2026-12-28', pendingCount: 2 } } };
 let mockReviewing = false;
+/** What Ana's agent asks her about (6.3b). */
+const ASKED: WorkItemRow = { ...MINE, id: 'w-4', key: 'WEB-4', number: 4, title: 'Order the boards', delegate: { agentId: 'ag-1', name: 'Nightly', status: 'AWAITING_INPUT' } };
+let mockAsking: 'no' | 'yes' | 'more' | 'fails' = 'no';
 
 beforeEach(() => {
     mockApiGet.mockReset();
     mockWaiting = false;
     mockReviewing = false;
+    mockAsking = 'no';
     // Only the "Assigned to me" read finds the item, and "Waiting on me" or "To review" when a test says so.
     mockApiGet.mockImplementation(async (url: string) => {
         const q = new URL(url, 'http://x').searchParams;
         const assigned = q.get('assigneeId') === 'u-ana' && !q.get('due');
         const waiting = q.get('waitingOnId') === 'me' && mockWaiting;
         const reviewing = q.get('reviewerId') === 'me' && mockReviewing;
+        if (q.get('agentAsks') === 'me' && mockAsking !== 'no') {
+            if (mockAsking === 'fails') throw new Error('down');
+            if (q.get('cursor')) return { items: [{ ...ASKED, id: 'w-5', key: 'WEB-5', title: 'Second question' }], pageInfo: { hasNextPage: false } };
+            return { items: [ASKED], pageInfo: mockAsking === 'more' ? { hasNextPage: true, nextCursor: 'c1' } : { hasNextPage: false } };
+        }
         return { items: assigned ? [MINE] : waiting ? [WAITING] : reviewing ? [REVIEWING] : [], pageInfo: { hasNextPage: false } };
     });
 });
@@ -220,6 +237,35 @@ describe('My Work', () => {
         expect(await within(screen.getByTestId('pm-my-work-toReview')).findByText('No open review step asks you, among the items that match these filters.')).toBeInTheDocument();
     });
 
+    it('puts what an agent asks above the rest, names the agent and its state, pages, and opens the item (6.3b)', async () => {
+        mockAsking = 'more';
+        renderMyWork();
+        const section = within(await screen.findByTestId('pm-my-work-agentAsks'));
+        expect(section.getByRole('heading', { name: 'An agent asks you' })).toBeInTheDocument();
+        expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('An agent asks you');
+        expect(section.getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean)).toEqual(['Key', 'Title', 'State', 'Priority', 'Assignee', 'Due', 'Review', 'Delegate']);
+        expect(section.getByText('Order the boards')).toBeInTheDocument();
+        expect(section.getByText('Nightly')).toBeInTheDocument();
+        expect(section.getByText('Has a question')).toBeInTheDocument();
+        // Its own order, whatever the page's: the oldest question first.
+        expect(mockApiGet.mock.calls.map((c) => c[0] as string)).toContain(`/api/t/acme/pm/work-items?stateCategory=${OPEN}&agentAsks=me&order=asked&limit=25`);
+        await userEvent.click(section.getByRole('button', { name: 'Load more in An agent asks you' }));
+        expect(await section.findByText('Second question')).toBeInTheDocument();
+        await userEvent.click(section.getByText('Order the boards'));
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('says nothing of agents while none asks, and says so when it could not be read (6.3b)', async () => {
+        const { unmount } = renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(mockApiGet.mock.calls.map((c) => c[0] as string).filter((u) => u.includes('agentAsks=me'))).toHaveLength(1);
+        expect(screen.queryByTestId('pm-my-work-agentAsks')).toBeNull();
+        unmount();
+        mockAsking = 'fails';
+        renderMyWork();
+        expect(await within(await screen.findByTestId('pm-my-work-agentAsks')).findByText('The work items could not be loaded. Try again.')).toBeInTheDocument();
+    });
+
     it('offers the create trigger only from the server affordances', async () => {
         const { unmount } = renderMyWork({ affordances: ALL });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
@@ -228,6 +274,21 @@ describe('My Work', () => {
         renderMyWork({ affordances: READ });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
         expect(document.getElementById('pm-new-work-item-btn')).toBeNull();
+    });
+
+    it("opens the create dialog for the app's shortcut, only where there is something to create in (8.5)", async () => {
+        const { unmount } = renderMyWork({ search: 'create=1' });
+        expect(await screen.findByRole('dialog', { name: 'New work item' })).toBeInTheDocument();
+        unmount();
+        for (const opts of [{ affordances: READ }, { projects: [] }, { projects: [{ ...CONFIG.projects[0], archived: true }] }]) {
+            const view = renderMyWork({ search: 'create=1', ...opts });
+            await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+            expect(screen.queryByRole('dialog')).toBeNull();
+            view.unmount();
+        }
+        renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it("links the module's settings only when the server hands the link (pm_admin.view)", async () => {
@@ -240,6 +301,15 @@ describe('My Work', () => {
         expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
     });
 
+    it('offers "Send feedback" only where the deployment names a form (9.1)', async () => {
+        const { unmount } = renderMyWork();
+        await screen.findByTestId('pm-my-work');
+        expect(screen.queryByRole('button', { name: 'Send feedback' })).toBeNull();
+        unmount();
+        renderMyWork({ feedbackHref: 'https://feedback.example.com/pm-forms/abc123' });
+        expect(await screen.findByRole('button', { name: 'Send feedback' })).toBeInTheDocument();
+    });
+
     it("says the person's load in one line, and reads none for a person who may not see workload (A21c)", async () => {
         const { unmount } = renderMyWork();
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
@@ -248,5 +318,26 @@ describe('My Work', () => {
         renderMyWork({ showWorkload: true });
         expect(await screen.findByTestId('pm-my-workload-line')).toHaveTextContent('This week 10h of 40h · next week 0h of 40h');
         expect(new Set(mockWorkloadReads)).toEqual(new Set(['/pm/workload?weeks=2&userId=me']));
+    });
+
+    it('shows the first steps above everything while there are any, and begins an item in a real project (8.2)', async () => {
+        const first: FirstStepsData = { steps: [{ id: 'project', done: true }, { id: 'item', done: false }], offerSample: true, sampleKeyPrefix: 'SAMPLE' };
+        const sample: ViewProject = { id: 'p-sample', teamId: 't-core', name: 'A sample project', keyPrefix: 'SAMPLE', archived: false, sample: true };
+        const { unmount } = renderMyWork({ firstSteps: first, projects: [sample, ...CONFIG.projects] });
+        const card = await screen.findByTestId('pm-first-steps');
+        expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('First steps');
+        await userEvent.click(within(card).getByRole('button', { name: 'New work item' }));
+        const dialog = within(await screen.findByRole('dialog'));
+        await waitFor(() => expect(dialog.getAllByRole('combobox').map((c) => c.textContent)).toContain('Website (WEB)'));
+        unmount();
+
+        // With the sample alone there is no real project yet: the item comes second.
+        const only = renderMyWork({ firstSteps: first, projects: [sample] });
+        expect(await screen.findByText('It goes into a project, so create one first.')).toBeInTheDocument();
+        only.unmount();
+
+        renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(screen.queryByTestId('pm-first-steps')).toBeNull();
     });
 });

@@ -177,6 +177,8 @@ esac`,
 
     it.each([
         ['an old backup', { ageHours: 50 }, 'hours old'],
+        // The night before last's, at 08:17 UTC: last night's is missing.
+        ['a backup one night too old', { ageHours: 29.9 }, 'the newest backup is 29 hours old'],
         ['no backup', { listing: 'empty' as const }, 'there is no database backup in the bucket'],
         ['a backup without its roles', { globals: false }, 'no roles file beside it'],
         ['a disabled backup timer', { timer: 'disabled' }, 'timer is not enabled and active'],
@@ -205,18 +207,19 @@ esac`,
 describe('the schema comparison', () => {
     const BEFORE = ['20260101_first'];
     const LATER = '20260102_second';
-    function drill(o: { live: string[]; copy: string[]; later?: string | null; applies?: boolean }) {
+    function drill(o: { live: string[]; copy: string[]; later?: string | null; applies?: boolean; dumped?: string[]; module?: { live: string[]; copy: string[] } }) {
         const object = `gs://b/inflect/2026/12/21/inflect-${stampHoursAgo(6)}.dump`;
         const s = sandbox({
             docker: `echo "docker $*" >> "$LOG"
 db() { # the answer to the query on stdin, from database $1
     q="$(cat)"
     case "$q" in
+    *'AS held'*) cat "$DIR/$1.module" ;;
     *pg_database_size*) echo 1 ;;
     *'FROM pg_tables WHERE tablename'*) echo owner_role ;;
     *'FROM _prisma_migrations'*) cat "$DIR/$1.migrations" ;;
     *'FROM pg_extension'*) echo vector ;;
-    *"relkind IN"*) cat "$DIR/$1.tables" ;;
+    *"relkind IN"* | *"relkind = 'r'"*) cat "$DIR/$1.tables" ;;
     *'FROM pg_policies'* | *relforcerowsecurity* | *role_table_grants* | *pg_trigger*) echo same ;;
     *'FROM pg_roles'*) echo 1 ;;
     *'SET LOCAL ROLE app_user'*) echo t t t t ;;
@@ -230,6 +233,7 @@ case "$*" in
 "ps -aqf "*) ;;
 "info -f "*) echo / ;;
 "inspect "*) echo 'running healthy' ;;
+*'pg_restore -l') cat "$DIR/contents" ;;
 "run "* | "rm "* | *pg_isready* | *createdb* | *pg_restore*) ;;
 *printenv*) echo value ;;
 *"psql -X -q -U postgres -d postgres"*) ;;
@@ -253,6 +257,10 @@ esac`,
         put('copy.migrations', BEFORE);
         put('live.tables', o.live);
         put('copy.tables', o.copy);
+        // `pg_restore -l`, as Postgres 16 prints it.
+        put('contents', [';', '; Selected TOC Entries:', ...(o.dumped ?? o.copy).map((t, i) => `${5000 + i}; 0 ${16385 + i} TABLE DATA ${t.replace('.', ' ')} postgres`)]);
+        put('live.module', o.module?.live ?? []);
+        put('copy.module', o.module?.copy ?? []);
         put('key', []);
         put('meminfo', ['MemAvailable: 9000000 kB']);
         const p = spawnSync('bash', [path.join(REPO_ROOT, REMOTE), 'drill'], {
@@ -270,6 +278,14 @@ esac`,
         expect(r.out).toContain('PASS  tables: all 2 match the live database');
         expect(r.out).toContain('RESTORE DRILL PASSED');
         expect(r.status).toBe(0);
+    });
+
+    it('fails, naming the table, when the backup holds a table without its data', () => {
+        const r = drill({ live: ['public.A', 'public.B'], copy: ['public.A', 'public.B'], dumped: ['public.A'] });
+        expect(r.out).toContain('FAIL  table data: the backup holds no data for 1 of its tables\n      public.B\n');
+        // The comparison by name sees nothing wrong.
+        expect(r.out).toContain('PASS  tables: all 2 match the live database');
+        expect(r.status).toBe(1);
     });
 
     it('applies a migration deployed since the backup to the copy, as the owner of the live tables, and still compares', () => {
@@ -299,6 +315,21 @@ esac`,
         expect(r.out).toContain(`FAIL  migrations: ${LATER}, deployed since the backup, does not apply to the copy`);
         expect(r.out).not.toContain('secret-detail');
         expect(r.status).toBe(1);
+    });
+
+    it("fails when the copy holds nothing in a table of the project module that held rows before the backup, and names the table alone", () => {
+        const tables = ['pm.WorkItem', 'public.A'];
+        const live = ['Page empty', 'WorkItem held'];
+        const kept = drill({ live: tables, copy: tables, module: { live, copy: ['Page empty', 'WorkItem held'] } });
+        expect(kept.out).toContain('PASS  project module: the 1 of its tables that held rows before the backup hold rows in the copy');
+        expect(kept.out).toContain("INFO  1 of the copy's tables are the project module's");
+        expect(kept.status).toBe(0);
+        const lost = drill({ live: tables, copy: tables, module: { live, copy: ['Page empty', 'WorkItem empty'] } });
+        expect(lost.out).toContain('FAIL  project module: 1 of its tables hold rows from before the backup, and none in the copy\n      pm.WorkItem\n');
+        expect(lost.status).toBe(1);
+        const unused = drill({ live: tables, copy: tables, module: { live: ['WorkItem empty'], copy: ['WorkItem empty'] } });
+        expect(unused.out).toContain('INFO  project module: no table of it holds a row from before the backup');
+        expect(unused.status).toBe(0);
     });
 
     it('says the comparison was not made when a later migration cannot be read', () => {

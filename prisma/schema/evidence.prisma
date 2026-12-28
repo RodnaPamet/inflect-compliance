@@ -25,7 +25,8 @@ model Evidence {
   // Distinct from `content`, which is a TEXT note's body or a LINK's URL.
   description             String?
   fileName                String?
-  fileSize                Int?
+  // Bytes, as `FileRecord.sizeBytes`.
+  fileSize                Float?
   category                String?
   dateCollected           DateTime                         @default(now())
   owner                   String? // Legacy free-text — kept for backward compat
@@ -49,6 +50,14 @@ model Evidence {
   retentionDays           Int?
   retentionPolicy         RetentionPolicy                  @default(NONE)
   retentionUntil          DateTime?
+  /// Who decided the retention date, where it is known: `PERSON` (set or
+  /// cleared by hand, so the client workspace's period leaves it alone) or
+  /// `CLIENT_PERIOD` (`TenantSecuritySettings.clientFileRetentionYears`, which
+  /// moves it again when the period changes). NULL = not recorded.
+  retentionSetBy          String?
+  /// Read only beside `expiredAt`: the sweep found the row already archived by
+  /// hand, so ending the lapse leaves it archived.
+  expiredWhileArchived    Boolean                          @default(false)
   /// B8 follow-up — free-text folder label (e.g. "SOC2/2026" or
   /// "Quarterly access reviews"). Mirrors the `VendorDocument.folder`
   /// pattern. Nullable; null/empty maps to "no folder" in the UI.
@@ -115,7 +124,10 @@ model FileRecord {
   pathKey                         String                           @unique
   originalName                    String
   mimeType                        String
-  sizeBytes                       Int
+  // Bytes. Double precision, because an Int stops at 2 GiB: exact for whole
+  // numbers to 2^53 - 1, and still a JavaScript number, where a BigInt makes
+  // JSON.stringify throw. A CHECK keeps it whole and not negative.
+  sizeBytes                       Float
   sha256                          String
   status                          FileRecordStatus                 @default(PENDING)
   uploadedByUserId                String
@@ -128,17 +140,10 @@ model FileRecord {
   storageProvider                 String                           @default("local")
   scanDetails                     String?
   scannedAt                       DateTime?
-  // #120 — attempt bookkeeping, deliberately NOT the verdict columns above.
-  // `scanStatus` / `scanDetails` / `scannedAt` say what the scanner decided;
-  // these three say only that we tried. A row whose scan cannot succeed for a
-  // reason that will not change (object gone from storage, bytes no longer
-  // matching `sha256`, a payload clamd cannot parse) stays honestly PENDING
-  // forever, so without a separate attempt record it is re-selected by every
-  // sweep and — the sweep being bounded and ordered oldest-first — occupies
-  // the page ahead of every row behind it. `nextScanAttemptAt` is the gate
-  // that lets the backlog drain past it; `scanAttempts` is what sets the
-  // exponential delay. Neither is ever written in the same statement as a
-  // verdict.
+  // Uploads are not checked for viruses (owner decision, 2026-12-26). A new
+  // file keeps PENDING, which nothing shows and nothing asks: only INFECTED, an
+  // earlier check's verdict, blocks a file. The three attempt columns belonged
+  // to the retired rescan job and are written by nobody.
   scanAttempts                    Int                              @default(0)
   lastScanAttemptAt               DateTime?
   nextScanAttemptAt               DateTime?
@@ -159,6 +164,7 @@ model FileRecord {
   // #6286 — evidence uploaded into an external NIS2 assessment.
   nis2ExternalAssessmentFiles     Nis2ExternalAssessmentFile[]
   nis2ExternalAssessmentArchives  Nis2ExternalAssessmentArchive[]
+  archiveImports                  ArchiveImport[]
   // Infleqt Audit 3b — a file a Client uploaded to an evidence request.
   auditEvidenceRequestClientItems AuditEvidenceRequestClientItem[]
   auditEvidenceRequestTemplates   AuditEvidenceRequestTemplate[]
@@ -184,12 +190,143 @@ model FileRecord {
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
   @@index([tenantId, scanStatus])
-  // Backs the rescan sweep's selection shape: tenant + PENDING + due-now,
-  // ordered by attempts. Without the third column every sweep re-reads the
-  // whole PENDING set to discard the backed-off rows.
+  // The retired rescan job's selection; kept with its columns.
   @@index([tenantId, scanStatus, nextScanAttemptAt])
   @@index([tenantId, deletedAt])
   @@index([tenantId, previousFileRecordId])
+  @@schema("public")
+}
+
+/// One file being sent in pieces, from the first request to the record it
+/// becomes (`usecases/stored-uploads.ts`). The browser sends the pieces to the
+/// store itself; the `stored-upload-finish` job hashes the whole file and
+/// writes the records.
+///
+///   OPEN ──► RECEIVED ──► DONE | FAILED
+///     └────► CANCELLED | EXPIRED | FAILED
+///
+/// The trigger `stored_upload_one_way` holds the arrows and freezes what the
+/// person declared.
+model StoredUpload {
+  id               String    @id @default(cuid())
+  tenantId         String
+  /// NULL once the sender's account is erased; the row then stays only until
+  /// the store has let go of the bytes it names.
+  uploadedByUserId String?
+  /// What the file is for: a CHECK holds the list, `STORED_UPLOAD_PURPOSES` its twin.
+  uploadPurpose    String
+  /// The record the purpose names (the evidence replaced, the control, the
+  /// assessment, the evidence request), asked for again at every step; no foreign key, as it may go.
+  targetId         String?
+  /// What travels with the file (title, folder, links, …) as JSON. ENCRYPTED.
+  uploadDetails    String?
+  originalName     String
+  mimeType         String
+  /// Declared in bytes; the stored object must match. A Float, as `FileRecord.sizeBytes`.
+  sizeBytes        Float
+  /// The file's own modification time, so the same file is recognised on resume.
+  fileModifiedAt   DateTime?
+  /// Bytes in every piece but the last.
+  partSizeBytes    Int
+  partCount        Int
+  pathKey          String    @unique
+  storageProvider  String
+  /// The store's name for the unfinished object.
+  storeUploadRef   String?
+  status           String    @default("OPEN")
+  /// An OPEN upload ends when nothing was sent for 48 hours.
+  expiresAt        DateTime
+  /// The record it became: the Evidence row or the assessment's file row.
+  resultRecordId   String?
+  /// CREATED, REPLACED or DUPLICATE.
+  resultKind       String?
+  failureCode      String?
+  receivedAt       DateTime?
+  /// A finishing job holds the upload until then, and moves it on while it works.
+  finishingUntil   DateTime?
+  /// When saving it first went wrong; a request it was sent to waits for it only so long after that.
+  failingSince     DateTime?
+  endedAt          DateTime?
+  /// Once the store holds nothing that belongs to this upload alone.
+  storeClearedAt   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  uploadedBy       User?     @relation("StoredUploadUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, uploadedByUserId, status])
+  @@index([tenantId, status])
+  /// The daily sweep: idle, left at finishing, and ended with bytes to remove.
+  @@index([status, expiresAt])
+  @@index([storeClearedAt, endedAt])
+  @@schema("public")
+}
+
+/// One ZIP archive being unpacked into records, from the file's arrival to its
+/// last entry (`services/archive-import.ts`). The job works through the entries
+/// in the directory's order and moves `nextEntry` on in the transaction that
+/// records each, so one that died goes on where it stopped.
+///
+///   WAITING ──► RUNNING ──► DONE | FAILED
+///      └────────────────────► FAILED
+///
+/// The trigger `archive_import_one_way` holds the arrows.
+model ArchiveImport {
+  id                  String      @id @default(cuid())
+  tenantId            String
+  /// EVIDENCE or NIS2_EXTERNAL: a CHECK holds the list, `ARCHIVE_IMPORT_KINDS` its twin.
+  importKind          String
+  /// The row of the assessment's archive (NIS2_EXTERNAL), which keeps the file itself.
+  targetId            String?
+  /// NULL once the starter's account is erased; the import is then ended and removed.
+  startedByUserId     String?
+  /// The API key it was started with: the job runs as that key and its person.
+  apiKeyId            String?
+  /// The archive of an EVIDENCE import. Let go of, and deleted, in the transaction that ends it.
+  archiveFileRecordId String?
+  /// The archive's own file name, for the person's list.
+  archiveName         String
+  /// What every file of the archive is given (control, folder, category, retention), as JSON. Encrypted: what a person typed.
+  importOptions       String?
+  status              String      @default("WAITING")
+  failureCode         String?
+  /// Files the archive lists; NULL until its directory was read.
+  entryCount          Int?
+  /// Every entry before this one is settled.
+  nextEntry           Int         @default(0)
+  importedCount       Int         @default(0)
+  skippedCount        Int         @default(0)
+  erroredCount        Int         @default(0)
+  /// What became of the entries, as JSON: the ones left out, or all of them.
+  reportJson          String?
+  /// The record of the last entry taken in, whose follow-up a new run repeats.
+  lastRecordId        String?
+  /// The object the current entry is being unpacked to: named before its first byte, so a run that died leaves nothing nameless.
+  entryPathKey        String?     @unique
+  entryStorage        String?
+  /// Faults since `nextEntry` last moved.
+  faults              Int         @default(0)
+  /// A job holds the import until then, and moves it on while it works.
+  workingUntil        DateTime?
+  /// The run that took it last. Only that run writes here, so one that lost its turn records nothing more.
+  leaseHolder         String?
+  /// Past 25 MB, or 500 MB unpacked: it waits for the place of the large ones.
+  isLarge             Boolean     @default(false)
+  /// Since when the disk has had no room for what comes next.
+  roomShortSince      DateTime?
+  endedAt             DateTime?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  tenant              Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  startedBy           User?       @relation("ArchiveImportStarter", fields: [startedByUserId], references: [id], onDelete: SetNull)
+  archiveFile         FileRecord? @relation(fields: [archiveFileRecordId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenantId, archiveFileRecordId])
+  @@unique([tenantId, importKind, targetId])
+  @@index([tenantId, startedByUserId, createdAt])
+  /// The turn, and the daily sweep.
+  @@index([status, workingUntil])
+  @@index([endedAt])
   @@schema("public")
 }
 

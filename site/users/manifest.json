@@ -1,5 +1,5 @@
 {
-    "$comment": "The sections of the USER site, https://rodnapamet.github.io/inflect-compliance/. This site publishes only docs/user/ — page guides, how-tos and runbooks written for people who use the product — and nothing under docs/user/ is published anywhere else. Sections follow the app's own sidebar; a label may be a {{ui:<key>}} token so it prints the app's own name. Listing a folder publishes every doc in it. See docs/docs-site.md.",
+    "$comment": "The sections of the USER site, https://rodnapamet.github.io/inflect-compliance/. This site publishes only docs/user/ — page guides, how-tos and runbooks written for people who use the product — and nothing under docs/user/ is published anywhere else. Sections follow the app's own sidebar; a label may be a {{ui:<key>}} token so it prints the app's own name. Listing a folder publishes every doc in it. A section's translations publish the same docs from docs/user/<language>/ as well, under that label. See docs/docs-site.md.",
     "sections": [
         {
             "label": "{{ui:nav.dashboard}}",
@@ -107,23 +107,139 @@
         {
             "group": "Infleqt Audit",
             "label": "For audit firms",
+            "translations": { "bg": { "group": "Infleqt Audit", "label": "За одиторски фирми" } },
             "docs": [
                 "docs/user/how-to/audit-firm/start-here.md",
                 "docs/user/how-to/audit-firm/set-up-a-client.md",
                 "docs/user/how-to/audit-firm/invite-client-people.md",
                 "docs/user/how-to/audit-firm/send-evidence-requests.md",
                 "docs/user/how-to/audit-firm/review-client-answers.md",
+                "docs/user/how-to/audit-firm/import-client-data.md",
                 "docs/user/how-to/audit-firm/"
             ]
         },
         {
             "group": "Infleqt Audit",
             "label": "For clients",
+            "translations": { "bg": { "group": "Infleqt Audit", "label": "За клиенти" } },
             "docs": [
                 "docs/user/how-to/audit-client/start-here.md",
                 "docs/user/how-to/audit-client/accept-your-invitation.md",
                 "docs/user/how-to/audit-client/answer-a-request.md",
                 "docs/user/how-to/audit-client/"
+            ]
+        }
+    ],
+    "$heldComment": "Written and checked, not published: the build stages these pages to find a label, a route or a coordinate that is wrong, and writes none of them. The project module has not been launched, so its guides wait here. At its launch move these sections into `sections`, each after the one named in docs/docs-site.md, and add the module to the landing page.",
+    "heldSections": [
+        {
+            "group": "Page guides",
+            "label": "{{ui:modules.names.PM}}",
+            "docs": [
+                "docs/user/guide/projects/my-work.md",
+                "docs/user/guide/projects/inbox.md",
+                "docs/user/guide/projects/notification-preferences.md",
+                "docs/user/guide/projects/linked-accounts.md",
+                "docs/user/guide/projects/my-time.md",
+                "docs/user/guide/projects/timesheets.md",
+                "docs/user/guide/projects/time-totals.md",
+                "docs/user/guide/projects/work-items.md",
+                "docs/user/guide/projects/work-item-detail.md",
+                "docs/user/guide/projects/projects.md",
+                "docs/user/guide/projects/project-detail.md",
+                "docs/user/guide/projects/project-people.md",
+                "docs/user/guide/projects/project-status.md",
+                "docs/user/guide/projects/status-reports.md",
+                "docs/user/guide/projects/status-report.md",
+                "docs/user/guide/projects/milestones.md",
+                "docs/user/guide/projects/milestone.md",
+                "docs/user/guide/projects/project-pages.md",
+                "docs/user/guide/projects/project-checklists.md",
+                "docs/user/guide/projects/project-checklist-new.md",
+                "docs/user/guide/projects/project-checklist-records.md",
+                "docs/user/guide/projects/project-intake.md",
+                "docs/user/guide/projects/project-recipient-lists.md",
+                "docs/user/guide/projects/roadmap.md",
+                "docs/user/guide/projects/goals.md",
+                "docs/user/guide/projects/goal.md",
+                "docs/user/guide/projects/initiatives.md",
+                "docs/user/guide/projects/initiative.md",
+                "docs/user/guide/projects/analytics.md",
+                "docs/user/guide/projects/dashboard.md",
+                "docs/user/guide/projects/workload.md",
+                "docs/user/guide/projects/pages.md",
+                "docs/user/guide/projects/page.md",
+                "docs/user/guide/projects/page-versions.md",
+                "docs/user/guide/projects/page-print.md",
+                "docs/user/guide/projects/checklists.md",
+                "docs/user/guide/projects/checklist.md",
+                "docs/user/guide/projects/checklist-new.md",
+                "docs/user/guide/projects/checklist-records.md",
+                "docs/user/guide/projects/checklist-record.md",
+                "docs/user/guide/projects/automations.md",
+                "docs/user/guide/projects/automation-executions.md",
+                "docs/user/guide/projects/automation-analytics.md",
+                "docs/user/guide/projects/cycles.md",
+                "docs/user/guide/projects/cycle.md",
+                "docs/user/guide/projects/views.md",
+                "docs/user/guide/projects/intake.md",
+                "docs/user/guide/projects/forms.md",
+                "docs/user/guide/projects/form.md",
+                "docs/user/guide/projects/public-form.md",
+                "docs/user/guide/projects/confirm-address.md",
+                "docs/user/guide/projects/public-link.md",
+                "docs/user/guide/projects/search.md",
+                "docs/user/guide/projects/"
+            ]
+        },
+        {
+            "group": "Page guides",
+            "label": "{{ui:modules.pm.settings.title}}",
+            "docs": [
+                "docs/user/guide/projects-settings/overview.md",
+                "docs/user/guide/projects-settings/teams.md",
+                "docs/user/guide/projects-settings/team.md",
+                "docs/user/guide/projects-settings/work-item-types.md",
+                "docs/user/guide/projects-settings/work-item-type.md",
+                "docs/user/guide/projects-settings/review-steps.md",
+                "docs/user/guide/projects-settings/labels.md",
+                "docs/user/guide/projects-settings/projects.md",
+                "docs/user/guide/projects-settings/project-templates.md",
+                "docs/user/guide/projects-settings/intake.md",
+                "docs/user/guide/projects-settings/recipient-lists.md",
+                "docs/user/guide/projects-settings/working-calendars.md",
+                "docs/user/guide/projects-settings/working-calendar.md",
+                "docs/user/guide/projects-settings/calendar-sync.md",
+                "docs/user/guide/projects-settings/chat.md",
+                "docs/user/guide/projects-settings/time-tracking.md",
+                "docs/user/guide/projects-settings/workload.md",
+                "docs/user/guide/projects-settings/files.md",
+                "docs/user/guide/projects-settings/public-links.md",
+                "docs/user/guide/projects-settings/webhooks.md",
+                "docs/user/guide/projects-settings/webhook.md",
+                "docs/user/guide/projects-settings/import.md",
+                "docs/user/guide/projects-settings/import-detail.md",
+                "docs/user/guide/projects-settings/export.md",
+                "docs/user/guide/projects-settings/electrical-design.md",
+                "docs/user/guide/projects-settings/electrical-equipment.md",
+                "docs/user/guide/projects-settings/"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Move to {{ui:modules.names.PM}}",
+            "docs": [
+                "docs/user/how-to/projects/move-from-jira.md",
+                "docs/user/how-to/projects/move-from-linear.md",
+                "docs/user/how-to/projects/move-from-asana-or-a-csv-file.md"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Work in {{ui:modules.names.PM}}",
+            "docs": [
+                "docs/user/how-to/projects/make-a-project-private.md",
+                "docs/user/how-to/projects/"
             ]
         }
     ]

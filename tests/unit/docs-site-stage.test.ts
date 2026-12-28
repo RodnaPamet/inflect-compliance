@@ -276,6 +276,33 @@ describe('the two sites keep to their own audiences', () => {
     });
 });
 
+describe('what a manifest holds back', () => {
+    const site = stage.SITES.users;
+    const manifest = {
+        sections: [{ label: 'Out', docs: ['docs/user/guide/govern/'] }],
+        heldSections: [{ label: 'Later', docs: ['docs/user/guide/projects/'] }],
+    };
+    const files = ['docs/user/guide/govern/risks.md', 'docs/user/guide/projects/my-work.md'];
+    const list = (folder: string) => files.filter((f) => f.startsWith(folder));
+
+    it('has an address of its own and is not published', () => {
+        const { published, held, refusals } = stage.publishedAddresses([{ site, manifest }], list);
+        expect([...published.keys()]).toEqual(['docs/user/guide/govern/risks.md']);
+        expect([...held.keys()]).toEqual(['docs/user/guide/projects/my-work.md']);
+        expect(refusals).toEqual([]);
+        expect(JSON.stringify(stage.sidebarFrom(manifest, list, undefined, site))).not.toContain('my-work');
+    });
+
+    it('refuses a doc both held and published', () => {
+        const both = { ...manifest, sections: [...manifest.sections, { label: 'Again', docs: ['docs/user/guide/projects/my-work.md'] }] };
+        expect(stage.publishedAddresses([{ site, manifest: both }], list).refusals).toEqual(['docs/user/guide/projects/my-work.md: held back and published']);
+    });
+
+    it('is nothing where a manifest names nothing', () => {
+        expect(stage.heldManifest({}).sections).toEqual([]);
+    });
+});
+
 describe('sidebarFrom — groups', () => {
     it('nests each section in its group, groups in the order their first section appears', () => {
         const m = {
@@ -442,6 +469,102 @@ describe('generated fragments — {{generated:<name>}}', () => {
     it('encodes a route group\'s parentheses in a github.com link so the link does not end early', () => {
         const r = stage.resolveLink('/src/app/t/%28app%29/page.tsx', 'docs/reference/x.md', { published: new Map(), kindOf: () => 'file' }, false);
         expect(r).toEqual({ kind: 'github', href: 'https://github.com/RodnaPamet/inflect-compliance/blob/main/src/app/t/%28app%29/page.tsx' });
+    });
+});
+
+describe('translations — a section published in a second language', () => {
+    const users = stage.SITES.users;
+    const manifest = {
+        sections: [
+            {
+                group: 'Guides',
+                label: 'For clients',
+                translations: { bg: { group: 'Ръководства', label: '{{ui:nav.clients}}' } },
+                docs: ['docs/user/how-to/client/'],
+            },
+            { label: 'Policies', docs: ['docs/user/how-to/policies.md'] },
+        ],
+    };
+    const docs: Record<string, string> = {
+        'docs/user/how-to/client/start.md': '# Start\n\nOpen {{ui:nav.risks}}.\n',
+        'docs/user/bg/how-to/client/start.md': '# Начало\n\nОтворете {{ui:nav.risks}}.\n',
+        'docs/user/how-to/policies.md': '# Policies\n',
+    };
+    const io = (files: Record<string, string>) =>
+        [(p: string) => files[p] ?? null, (folder: string) => Object.keys(files).filter((f) => f.startsWith(folder))] as const;
+    const problems = (files: Record<string, string>) => stage.translationProblems(manifest, ...io(files), users);
+
+    it('publishes the doc at the same path in the language’s folder, for that section alone', () => {
+        const [, listFolder] = io(docs);
+        expect(stage.manifestDocs(manifest, listFolder, users)).toEqual([
+            'docs/user/how-to/client/start.md',
+            'docs/user/how-to/policies.md',
+            'docs/user/bg/how-to/client/start.md',
+        ]);
+        expect(stage.publicationRefusals(manifest, ...io(docs), users)).toEqual([]);
+        expect(stage.publishedAddresses([{ site: users, manifest }], listFolder).published.get('docs/user/bg/how-to/client/start.md')).toBe(
+            '/inflect-compliance/bg/how-to/client/start/',
+        );
+    });
+
+    it('lists the English pages in the sidebar once, with the heading in both languages', () => {
+        const label = (text: string, locale?: string) => text.replace('{{ui:nav.clients}}', locale === 'bg' ? 'Клиенти' : 'Clients');
+        expect(stage.sidebarFrom(manifest, io(docs)[1], label, users)[0]).toEqual({
+            label: 'Guides',
+            translations: { bg: 'Ръководства' },
+            collapsed: false,
+            items: [
+                {
+                    label: 'For clients',
+                    translations: { bg: 'Клиенти' },
+                    collapsed: true,
+                    items: [{ slug: 'how-to/client/start' }],
+                },
+            ],
+        });
+    });
+
+    it('refuses a missing translation, and one listed by itself', () => {
+        const { 'docs/user/bg/how-to/client/start.md': _gone, ...withoutIt } = docs;
+        expect(stage.publicationRefusals(manifest, ...io(withoutIt), users)).toEqual(['docs/user/bg/how-to/client/start.md: does not exist']);
+        const alone = { sections: [{ label: 'A', docs: ['docs/user/bg/how-to/client/start.md'] }] };
+        expect(stage.publicationRefusals(alone, ...io(docs), users)).toEqual([
+            'docs/user/bg/how-to/client/start.md: a translation is published by naming its language under its section\'s "translations", never by listing it',
+        ]);
+    });
+
+    it('refuses a section in a language the site does not have', () => {
+        const m = { sections: [{ label: 'A', translations: { de: { label: 'A' } }, docs: ['docs/user/how-to/policies.md'] }] };
+        expect(stage.publicationRefusals(m, ...io(docs), users)).toEqual(['A: the users site has no language "de"']);
+    });
+
+    it('names a guide whose labels differ from its translation, on either side', () => {
+        expect(problems(docs)).toEqual([]);
+        expect(problems({ ...docs, 'docs/user/how-to/client/start.md': '# Start\n\n{{ui:nav.risks}} {{ui:nav.new}}\n' })).toEqual([
+            'docs/user/bg/how-to/client/start.md: does not name {{ui:nav.new}}, which docs/user/how-to/client/start.md does',
+        ]);
+        expect(problems({ ...docs, 'docs/user/how-to/client/start.md': '# Start\n' })).toEqual([
+            'docs/user/bg/how-to/client/start.md: names {{ui:nav.risks}}, which docs/user/how-to/client/start.md does not',
+        ]);
+    });
+
+    it('names a translation left behind when its English guide was renamed', () => {
+        expect(problems({ ...docs, 'docs/user/bg/how-to/client/old.md': '# Старо\n' })).toEqual([
+            'docs/user/bg/how-to/client/old.md: translates docs/user/how-to/client/old.md, which does not exist',
+        ]);
+    });
+
+    it('fills a page’s labels from the catalogue it is given, and names that catalogue in a refusal', () => {
+        const bg = { ...ctx, messages: { nav: { risks: 'Рискове' } }, catalogue: 'messages/bg.json' };
+        const page = stage.stagePage('# {{ui:nav.risks}}\n\nОтворете {{ui:nav.gone}}.\n', 'docs/user/bg/how-to/x.md', bg);
+        expect(page.page).toContain('title: "Рискове"');
+        expect(page.problems).toEqual(['{{ui:nav.gone}} names no message in messages/bg.json']);
+    });
+
+    it('asks a translated page guide for its route, as it asks the English one', () => {
+        expect(stage.stagePage('# T\n', 'docs/user/bg/guide/govern/risks.md', ctx).problems).toEqual([
+            'a page guide names the page it documents in "route:" frontmatter',
+        ]);
     });
 });
 

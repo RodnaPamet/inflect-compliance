@@ -38,7 +38,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useUsableRecipientLists, useWorkspaceRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
 import { ApiClientError } from '@/lib/pm/data/api-client';
 import {
     CHECKLIST_CHECKS_MAX,
@@ -144,7 +144,7 @@ export function ChecklistEditor({ initial, project, canManage, files = false, ty
     const [confirmArchive, setConfirmArchive] = useState(false);
     const editable = canManage && !(checklist?.archived ?? false);
     const projectId = project?.id ?? checklist?.projectId ?? null;
-    const { members } = useMembers(editable && projectId !== null);
+    const { members } = useMembersOf(projectId, editable && projectId !== null);
     const projectLists = useUsableRecipientLists(projectId);
     const workspaceLists = useWorkspaceRecipientLists(projectId === null);
     const lists = projectId === null ? workspaceLists.data : projectLists.data;

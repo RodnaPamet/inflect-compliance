@@ -82,7 +82,7 @@ function check(input: unknown): void {
     const accepted = sanitizeItemTextDocument(document);
     if (!accepted.ok) throw new Error(`the sanitiser refused it: ${accepted.refusal.path} ${accepted.refusal.problem}`);
     const json = JSON.stringify(document);
-    if (/"personMention"|"workItemMention"/.test(json)) throw new Error('a mention node was made');
+    if (/"personMention"|"agentMention"|"workItemMention"/.test(json)) throw new Error('a mention node was made');
     for (const m of json.matchAll(/"href":"([^"]*)"/g)) if (!/^(https?:|mailto:)/i.test(m[1]!)) throw new Error(`a link kept ${m[1]}`);
     const text = adfPlainText(document, 1_000_000);
     if (text.replace(/\s/g, '').length > ADF_LIMITS.maxTextChars) throw new Error('text past the cap');

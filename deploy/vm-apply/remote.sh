@@ -8,7 +8,8 @@
 # runbook (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308,
 # the two TEI services' rollbacks, the DSAR erasure (#5940), the image prune
 # (#6178), the Postgres image refresh, the proving server's recreation and
-# retirement, and the continuous backup's switch:
+# retirement, the continuous backup's switch, and the move of stored files to
+# the files bucket:
 #
 #   remote.sh <action> <stage-dir>
 #
@@ -113,6 +114,32 @@
 #                                workspace with notes missing. It deletes
 #                                nothing the index should hold, and a source
 #                                it already holds is not touched
+#
+# The move of stored files to the bucket (docs/runbooks/files-bucket.md, "Moving
+# to the bucket"), in the order it is done. The three with a `node` program run
+# it in a container of its own, as the knowledge backfill does:
+#
+#   files-copy-preflight         what is on the disk and not in the bucket
+#   files-copy                   the same, then copies it; deletes nothing
+#   files-bucket-on-preflight    whether new files could go to the bucket: the
+#                                compose file, the running app and the bucket
+#                                itself, by the check `VM check` runs
+#   files-bucket-on              the same, then new files go to the bucket: one
+#                                line in .env.file-store, and the app's four
+#                                containers recreated on the image they have.
+#                                Undoes itself unless the app then says it is
+#                                ready WITH the bucket
+#   files-bucket-off             the reverse, at any time: new files go to the
+#                                disk again, and what is in the bucket stays
+#                                readable
+#   files-rows-preflight         how many records could name the bucket instead
+#   files-rows                   copies what the disk gained since, then points
+#                                each record at the bucket where the size and
+#                                hash there are its own
+#   files-remove-local-preflight what the last step would remove
+#   files-remove-local           deletes the disk's copy of each file the bucket
+#                                holds the same. Refused before 30 days have
+#                                passed since every record named the bucket
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -247,6 +274,113 @@ knowledge_backfill() {
         if [ "$rc" = 137 ]; then echo "exit code 137: the command was killed, as when its container runs out of memory"; else echo "exit code of the command: $rc"; fi
         return 1
     }
+}
+
+# Where new files go, when it is not where .env.prod says: one line, read by the
+# compose file after .env.prod, so it wins. Absent on a VM where the bucket was
+# never turned on. It holds no secret.
+FILE_STORE_ENV=.env.file-store
+FILE_STORE_SERVICES=(app worker a2a-grpc collab)
+KEEP_LOCAL_DAYS=30
+
+# s3, local, or `never` when the bucket was not turned on here.
+file_store() {
+    if [ -f "$FILE_STORE_ENV" ]; then sed -n 's/^STORAGE_PROVIDER=//p' "$FILE_STORE_ENV"; else echo never; fi
+}
+
+# The two files programs' own lines, and nothing else (as `backfill_lines`). Both
+# end with a RESULT line; the bucket check says NOT CONFIGURED instead, which is
+# a refusal here.
+files_lines() {
+    awk '
+        /^\[(files-to-bucket|file-store-probe)\] / { print "  " substr($0, index($0, "] ") + 2); if ($2 == "RESULT:") seen = 1; if ($2 == "NOT") told = 1; next }
+        { n++ }
+        END {
+            if (n > 0) printf "  [%d line(s) withheld: this log is public]\n", n
+            if (told) exit 1
+            if (!seen) { print "no result: the program was stopped, or the app image is older than this action"; exit 1 }
+        }'
+}
+
+# One of them, in a container of its own (see `knowledge_backfill`).
+files_run() {
+    compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker "$@" 2>&1 | files_lines || {
+        local rc="${PIPESTATUS[0]}"
+        if [ "$rc" = 137 ]; then echo "exit code 137: the program was killed, as when its container runs out of memory"; fi
+        return 1
+    }
+}
+
+# Precondition of every write below: the RUNNING app and worker hold the bucket's
+# settings. Without them a file somebody deletes meanwhile would go from the disk
+# and leave its copy in the bucket.
+files_connected() {
+    local service
+    for service in app worker; do
+        # shellcheck disable=SC2016  # expanded in the container
+        compose -f docker-compose.prod.yml exec -T "$service" sh -c '[ -n "$S3_BUCKET" ] && [ -n "$S3_ACCESS_KEY_ID" ] && [ -n "$S3_SECRET_ACCESS_KEY" ]' 2>&1 | shape \
+            || { echo "precondition: the running $service has no bucket settings. Put the key on the server (docs/runbooks/files-bucket.md), then run \`apply\`. Nothing was changed." >&2; exit 1; }
+    done
+    echo "precondition: the running app and worker hold the bucket's settings"
+}
+
+# How many of the app's running containers send new files to the bucket. The file
+# says what the next container will do; only these say what happens now, and a run
+# cut between the two leaves them apart.
+files_on_s3() {
+    local service n=0
+    for service in "${FILE_STORE_SERVICES[@]}"; do
+        # shellcheck disable=SC2016  # expanded in the container
+        if compose -f docker-compose.prod.yml exec -T "$service" sh -c '[ "$STORAGE_PROVIDER" = s3 ]' </dev/null >/dev/null 2>&1; then n=$((n + 1)); fi
+    done
+    echo "$n"
+}
+
+files_on_required() {
+    [ "$(file_store)" = s3 ] || { echo "precondition: new files do not go to the bucket yet; run files-bucket-on first. Nothing was changed." >&2; exit 1; }
+    local n
+    n="$(files_on_s3)"
+    [ "$n" = "${#FILE_STORE_SERVICES[@]}" ] || { echo "precondition: only $n of the app's ${#FILE_STORE_SERVICES[@]} containers send new files to the bucket. An earlier run was cut short, or one is not running; run files-bucket-on again. Nothing was changed." >&2; exit 1; }
+}
+
+# Send new files to $1 and recreate the app's containers, on the image they have.
+# A file that already says so is kept: it holds the day the records moved.
+file_store_set() {
+    if [ "$(file_store)" != "$1" ]; then
+        (umask 077 && printf '# Written by the VM apply actions files-bucket-on and files-bucket-off.\nSTORAGE_PROVIDER=%s\n' "$1" >"$FILE_STORE_ENV.new")
+        mv "$FILE_STORE_ENV.new" "$FILE_STORE_ENV"
+    fi
+    compose -f docker-compose.prod.yml up -d --no-deps --pull never "${FILE_STORE_SERVICES[@]}" 2>&1 | shape
+}
+
+# The app says it is ready, and its storage check says $1: `ok` is the bucket
+# answering, `skipped` is the disk.
+files_app_ready() {
+    local _
+    for _ in $(seq 1 60); do
+        if compose -f docker-compose.prod.yml exec -T app node -e 'fetch("http://127.0.0.1:3000/api/readyz").then((r) => r.json()).then((b) => process.exit(b.status === "ready" && b.checks.storage.status === process.argv[1] ? 0 : 1)).catch(() => process.exit(1))' "$1" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 3
+    done
+    return 1
+}
+
+files_bucket_on_preflight() {
+    grep -qF "$FILE_STORE_ENV" docker-compose.prod.yml || { echo "precondition: the compose file on the VM does not read $FILE_STORE_ENV; run \`apply\` first. Nothing was changed." >&2; exit 1; }
+    files_connected
+    echo "the bucket, from the app's own image:"
+    files_run dist/file-store-probe.mjs
+}
+
+files_remove_allowed() {
+    local moved days
+    files_on_required
+    moved="$(sed -n 's/^# every record moved //p' "$FILE_STORE_ENV" | tail -n 1)"
+    [ -n "$moved" ] || { echo "precondition: files-rows has not finished since the bucket was turned on. Nothing was changed." >&2; exit 1; }
+    days=$((($(date +%s) - $(date -d "$moved" +%s)) / 86400))
+    [ "$days" -ge "$KEEP_LOCAL_DAYS" ] || { echo "precondition: every record has named the bucket for $days day(s), and the disk keeps its copy for $KEEP_LOCAL_DAYS. Nothing was changed." >&2; exit 1; }
+    echo "precondition: every record has named the bucket for $days days"
 }
 
 retire_tei_service() {
@@ -768,6 +902,87 @@ knowledge-backfill)
     # longer a candidate, and one queued twice is parsed twice and stored once.
     knowledge_backfill
     knowledge_backfill --confirm
+    ;;
+
+files-copy-preflight)
+    files_run dist/files-to-bucket.mjs copy
+    ;;
+
+files-copy)
+    files_connected
+    files_run dist/files-to-bucket.mjs copy
+    echo "copying:"
+    files_run dist/files-to-bucket.mjs copy --confirm
+    ;;
+
+files-bucket-on-preflight)
+    files_bucket_on_preflight
+    echo "new files go to: $(file_store) (never: as .env.prod says, the disk); containers that send them to the bucket now: $(files_on_s3) of ${#FILE_STORE_SERVICES[@]}"
+    ;;
+
+files-bucket-on)
+    if [ "$(file_store)" = s3 ]; then
+        if [ "$(files_on_s3)" = "${#FILE_STORE_SERVICES[@]}" ] && files_app_ready ok; then
+            echo "nothing to do: new files already go to the bucket, and the app is ready"
+            exit 0
+        fi
+        echo "it was turned on, but the running app does not work that way: finishing it"
+    fi
+    files_bucket_on_preflight
+    echo "turning it on:"
+    # `up` failing is the same as the app not coming back: undone below.
+    file_store_set s3 || true
+    if ! files_app_ready ok; then
+        echo "the app did not come back ready with the bucket within 3 minutes: undoing it" >&2
+        file_store_set local
+        files_app_ready skipped || echo "the app is not ready on the disk either; run \`VM check\` containers" >&2
+        exit 1
+    fi
+    echo "new files go to the bucket. Files already stored are read from where they are."
+    ;;
+
+files-bucket-off)
+    if [ "$(file_store)" != s3 ] && [ "$(files_on_s3)" = 0 ]; then
+        echo "nothing to do: new files go to the disk"
+        exit 0
+    fi
+    file_store_set local
+    files_app_ready skipped || { echo "the app is not ready 3 minutes after; run \`VM check\` containers" >&2; exit 1; }
+    echo "new files go to the disk. The files in the bucket stay there and are still read from it."
+    ;;
+
+files-rows-preflight)
+    files_on_required
+    files_run dist/files-to-bucket.mjs rows
+    ;;
+
+files-rows)
+    files_on_required
+    files_connected
+    # What reached the disk after files-copy. A file it could not copy stops only
+    # its own record: the second step proves every one again.
+    rc=0
+    echo "copying what the disk gained since files-copy:"
+    files_run dist/files-to-bucket.mjs copy --confirm || rc=1
+    echo "the records:"
+    files_run dist/files-to-bucket.mjs rows --confirm || rc=1
+    [ "$rc" = 0 ] || exit 1
+    # The day the 30 days count from; the first one stands.
+    grep -q '^# every record moved ' "$FILE_STORE_ENV" || echo "# every record moved $(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$FILE_STORE_ENV"
+    echo "every record names the bucket. The disk keeps its copy; files-remove-local may remove it in $KEEP_LOCAL_DAYS days."
+    ;;
+
+files-remove-local-preflight)
+    files_remove_allowed
+    files_run dist/files-to-bucket.mjs remove-local
+    ;;
+
+files-remove-local)
+    files_remove_allowed
+    files_connected
+    files_run dist/files-to-bucket.mjs remove-local
+    echo "removing:"
+    files_run dist/files-to-bucket.mjs remove-local --confirm
     ;;
 
 *)

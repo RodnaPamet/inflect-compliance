@@ -10,8 +10,8 @@
  * a watched item's bell may carry the `en` message `stock.pmDetail.<phrase>`
  * (`tests/unit/pm/notification-sentences.test.ts` holds them equal).
  *
- * A bell names the item's key and title, a state, a date, a cycle, a milestone
- * or a review step: never a description's, a comment's, a response's or a returned timesheet's text, which are encrypted
+ * A bell names the item's key and title, a state, a date, a cycle, a milestone,
+ * a review step or an agent: never a description's, a comment's, a response's, an agent session's or a returned timesheet's text, which are encrypted
  * at rest while a notification row is not. Nor a time off's type.
  *
  * Client-safe.
@@ -21,7 +21,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import type { DayText, ModuleNotificationSentence, ModuleNotificationSentences } from '@/lib/modules/notification-sentences';
 import { fillSentence, parseSentence, type StockTranslator } from '@/lib/notifications/sentence-template';
 
-import type { PreferenceType } from './notification-preferences';
+import { PREFERENCE_TYPES, switchOfType, type PreferenceType } from './notification-preferences';
 
 /** A sentence of a type a member can choose about (A12e): a type with no preference has no sentence. */
 type PmSentence = ModuleNotificationSentence & { readonly type: PreferenceType };
@@ -78,6 +78,33 @@ export const PM_BELLS = sentences({
         body: 'Your email reply to {label} could not be posted. No text was found above the quoted email.',
     },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
+    // An agent session on an item (6.3b): which agent, on what and who, never a word either side wrote. `_UNNAMED`: the agent left the register, so it has no name to say.
+    // A rule handed it over (6.3d). These come first: a person's words would read them too.
+    PM_DELEGATE_STARTED_RULE: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: 'The rule "{rule}" handed {label} to the agent {agent}.' },
+    PM_DELEGATE_STARTED_RULE_UNNAMED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: 'The rule "{rule}" handed {label} to an agent.' },
+    PM_DELEGATE_STARTED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: '{who} handed {label} to the agent {agent}.' },
+    PM_DELEGATE_STARTED_UNNAMED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: '{who} handed {label} to an agent.' },
+    PM_DELEGATE_QUESTION: { type: 'PM_DELEGATE_QUESTION', title: 'An agent has a question', body: 'The agent {agent} asks something about {label}.' },
+    PM_DELEGATE_QUESTION_UNNAMED: { type: 'PM_DELEGATE_QUESTION', title: 'An agent has a question', body: 'An agent asks something about {label}.' },
+    // Its end: one title, so one switch; the words say why. Agent and item stand apart by more than "on", which a title may hold itself.
+    PM_DELEGATE_ENDED_FINISHED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} finished its work on {label}.' },
+    PM_DELEGATE_ENDED_FINISHED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent finished its work on {label}.' },
+    PM_DELEGATE_ENDED_FAILED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} could not finish its work on {label}.' },
+    PM_DELEGATE_ENDED_FAILED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent could not finish its work on {label}.' },
+    PM_DELEGATE_ENDED_SILENT: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} showed no activity, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_SILENT_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent showed no activity, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_STOPPED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} was stopped or is no longer active, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_STOPPED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent was stopped or is no longer active, so its work on {label} has ended.' },
+    PM_DELEGATE_ENDED_STARTER: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} stopped working on {label}: whoever handed it over may no longer hand work to agents.' },
+    PM_DELEGATE_ENDED_STARTER_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent stopped working on {label}: whoever handed it over may no longer hand work to agents.' },
+    // A rule handed it over (6.3d), so nobody did: the person is the one whose rights the agent had.
+    PM_DELEGATE_ENDED_ASKER: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.' },
+    PM_DELEGATE_ENDED_ASKER_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent stopped working on {label}: the person whose rights it worked with may no longer hand work to agents.' },
+    // 6.3e: the assignee's own, in place of how the session ended, while what the agent proposed waits. Numbers only, so no plural to agree with.
+    PM_DELEGATE_ENDED_PROPOSALS: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} no longer works on {label}. Its proposals that wait for a decision: {count}.' },
+    PM_DELEGATE_ENDED_PROPOSALS_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent no longer works on {label}. Its proposals that wait for a decision: {count}.' },
+    PM_DELEGATE_ENDED_PERSON: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped the agent {agent} from working on {label}.' },
+    PM_DELEGATE_ENDED_PERSON_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: '{who} stopped an agent from working on {label}.' },
     // A page (A26a): who, and which page, never its text (Islestone's decision 130).
     PM_PAGE_MENTIONED: { type: 'PM_PAGE_MENTIONED', title: 'You were mentioned on a page', body: '{who} mentioned you on "{page}".' },
     // A comment on a watched page (A26b): one type, so one switch; the words tell a reply apart.
@@ -129,6 +156,7 @@ export const PM_BELLS = sentences({
     PM_AUTOMATION_RULE_HELD_FAILURES: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: it failed ten times in a row.' },
     PM_AUTOMATION_RULE_HELD_PROJECT: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: its project is archived or deleted.' },
     PM_AUTOMATION_RULE_HELD_SETTING: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: something it names is gone.' },
+    PM_AUTOMATION_RULE_HELD_ASKER: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: the person whose rights its agent works with may no longer hand work to agents.' },
     PM_AUTOMATION_LIMIT_RULE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'The rule "{rule}" reached its limit for this hour. Until the next hour it does nothing.' },
     PM_AUTOMATION_LIMIT_WORKSPACE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.' },
     // Whose rules they were is not said: a person who left has no name here. The words for more than three rules come first: the others would read them too.
@@ -145,6 +173,10 @@ export const PM_BELLS = sentences({
     PM_CHAT_CHANNEL_REMOVED_GONE: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'Slack no longer finds a channel that automation rules post to, so nothing is posted there. Change the rules that name it.' },
     PM_CHAT_CHANNEL_REMOVED_ARCHIVED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to was archived, so nothing is posted there. Change the rules that name it.' },
     PM_CHAT_CHANNEL_REMOVED_SHARED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.' },
+    // Status reports (7.4c): the report's name, its project's and its days, never a person, a text or a figure of it.
+    PM_STATUS_REPORT_DRAFTED: { type: 'PM_STATUS_REPORT_DRAFTED', title: 'Status report to finish', body: 'The draft of "{report}" ({project}) for {from} to {to} is waiting for you to finish and file it.' },
+    PM_STATUS_REPORT_FILED: { type: 'PM_STATUS_REPORT_FILED', title: 'New status report', body: '"{report}" ({project}) for {from} to {to} was filed.' },
+    PM_STATUS_REPORT_CORRECTED: { type: 'PM_STATUS_REPORT_FILED', title: 'Status report corrected', body: '"{report}" ({project}) for {from} to {to} was corrected. It replaces the one filed on {date}.' },
     // An import that ended (A39a): counts and a closed code, never a word of the file.
     PM_IMPORT_COMPLETED: { type: 'PM_IMPORT_COMPLETED', title: 'Your import has finished', body: 'Work items created: {created}, updated: {updated}, refused: {refused}. Open the import for the details.' },
     PM_IMPORT_FAILED: { type: 'PM_IMPORT_FAILED', title: 'Your import has stopped with a failure', body: 'The import stopped ({code}). Open it to see what it wrote and to resume it.' },
@@ -161,7 +193,7 @@ export function checklistRecordLabel(record: { name: string | null; checklistNam
     return name ? `"${name}" (${record.checklistName}, ${record.projectName})` : `${record.checklistName} (${record.projectName})`;
 }
 
-/** An item a bell may no longer name (A38a): it is gone, or the person no longer sees it. */
+/** An item a bell may no longer name (A38a): it is gone, or the person no longer sees it. Also how an email that names the item apart says a bell's sentence (6.3b). */
 export const A_WORK_ITEM = 'a work item';
 
 /**
@@ -280,6 +312,7 @@ function watchBody(body: string, t: StockTranslator, day: DayText): string | nul
 export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
     sentences: PM_BELLS,
     typeTitles: { PM_WORK_ITEM_DUE: { key: 'PM_WORK_ITEM_DUE', title: 'Work item due' } },
+    typeSwitches: Object.fromEntries(PREFERENCE_TYPES.flatMap((type) => (switchOfType(type) ? [[type, switchOfType(type)!]] : []))),
     localize(row, tTitles, tBodies, day = formatDate) {
         for (const kind of Object.keys(PM_BELLS) as PmBellKind[]) {
             const s = PM_BELLS[kind];

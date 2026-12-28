@@ -1,6 +1,6 @@
 /**
  * Automation rules and the hourly limits, as people make and change them
- * (Islestone modules A35d, A36a and A36b; Islestone's `usecases/automation-rule.ts`,
+ * (Islestone modules A35d, A36a, A36b and 6.3d; Islestone's `usecases/automation-rule.ts`,
  * sub-phases 5.1a, 5.1b and 5.1d, same licensor; its owner decisions 612, 616,
  * 617, 619, 620, 622, 623, 627, 632 and 659).
  *
@@ -15,6 +15,7 @@
  *   - the action's settings against its one schema, their text sanitised, then
  *     stored encrypted;
  *   - that a webhook it calls is live, and the workspace's or its own project's;
+ *   - that an agent it hands work to can take work now (6.3d);
  *   - that the person holds every key the rule will act with and every key its
  *     conditions read by (`ACTION_KEY_MISSING`, audited), so a rule never does
  *     for its maker what they could not do themselves;
@@ -25,15 +26,25 @@
  * that only stops a rule is not checked, so a rule can always be stopped.
  * An On recurring rule's next time is kept while nothing it depends on changes,
  * so a rename skips no fire, and is worked out again otherwise.
+ * An agent a rule hands work to works with the rights of whoever saved the rule
+ * last, whatever they changed, so nobody's rights are used by a rule as another
+ * person made it. Stopping a rule lends it nothing.
  * Turning one on takes it off hold and starts its count of failures again. Archive is
  * the delete. An audit entry carries ids, the trigger and the action's kind,
  * never the settings.
+ *
+ * A private project's rules are there for those who see it (8.4b); to anybody else
+ * they are not found. A rule of the whole workspace runs on nothing of a private
+ * project, and one that names it, in a condition or as where it makes its items,
+ * says so without saying which (`unseen-projects.ts`): those who do not see it may
+ * stop the rule, and save it once it names another.
  */
 import { Prisma } from '@prisma/client';
 
+import { withoutUnseen, withUnseenBack } from '@/app-layer/domain/pm/unseen-projects';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageAutomations, assertCanReadAutomations } from '@/app-layer/policies/pm/automation';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AUTOMATION_DEFAULT_LIMITS, AutomationUsageRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { AutomationRuleRepository, type RuleRow } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { ChatRepository } from '@/app-layer/repositories/pm/ChatRepository';
@@ -41,6 +52,7 @@ import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository
 import { WebhookRepository } from '@/app-layer/repositories/pm/WebhookRepository';
 import type { AutomationRuleListQuery, AutomationSettingsInput, CreateAutomationRuleInput, UpdateAutomationRuleInput } from '@/app-layer/schemas/pm/automation.schemas';
 import type { RequestContext } from '@/app-layer/types';
+import { readModuleAgents, type ModuleAgent } from '@/app-layer/usecases/module-agents';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { ITEM_ACTION_TYPES, parseActionConfig, type AutomationActionConfig } from '@/lib/pm/automation/action-config';
@@ -55,6 +67,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { conditionsOf, type RuleConditions } from './automation-conditions';
 import { nextFireFor } from './automation-schedule';
+import { agentsToHand } from './delegate-ask';
 import { holdsPmKey, refusePm, type PmKey } from './policy';
 
 /** The rules one read lists; a workspace with more is told so. */
@@ -70,10 +83,27 @@ function storedConfig(row: RuleRow): unknown {
     }
 }
 
-export function toRuleData(row: RuleRow): AutomationRuleData {
+/** The agent a rule hands work to, by id. */
+function agentIdOf(row: RuleRow): string | null {
+    const action = row.actionType === 'HAND_TO_AGENT' ? parseActionConfig(row.actionType, storedConfig(row)) : null;
+    return action?.actionType === 'HAND_TO_AGENT' ? action.config.agentId : null;
+}
+
+/** Rules as they are answered to the caller, the agents they hand work to read once for all of them. */
+async function rulesData(db: PrismaTx, ctx: RequestContext, rows: readonly RuleRow[]): Promise<AutomationRuleData[]> {
+    const agents = await readModuleAgents(db, ctx, rows.flatMap((row) => agentIdOf(row) ?? []));
+    const unseen = await unseenProjects(ctx, db, await visibleProjects(ctx, db));
+    return rows.map((row) => withoutUnseen(toRuleData(row, agents), unseen));
+}
+
+const ruleData = async (db: PrismaTx, ctx: RequestContext, row: RuleRow): Promise<AutomationRuleData> => (await rulesData(db, ctx, [row]))[0]!;
+
+export function toRuleData(row: RuleRow, agents: ReadonlyMap<string, ModuleAgent>): AutomationRuleData {
     const { heldAt, holdReason, triggerFilterJson, conditionJson, scheduleConfigJson, nextFireAt, actionConfigJson: _stored, deletedAt: _deleted, ...rest } = row;
+    const agentId = agentIdOf(row);
     return {
         ...rest,
+        agent: agentId ? { id: agentId, name: agents.get(agentId)?.name ?? null, ready: agents.get(agentId)?.standing === 'READY' } : null,
         held: heldAt && holdReason ? { at: heldAt.toISOString(), reason: holdReason } : null,
         triggerFilter: triggerFilterJson,
         conditions: conditionsOf(conditionJson),
@@ -121,6 +151,8 @@ export function checkedAction(actionType: string, raw: unknown): AutomationActio
         }
         case 'CREATE_WORK_ITEM':
             return action.config.title === undefined ? action : { ...action, config: { ...action.config, title: text(action.config.title) } };
+        case 'HAND_TO_AGENT':
+            return { ...action, config: { ...action.config, text: text(action.config.text) } };
         default:
             return action;
     }
@@ -178,7 +210,7 @@ export function chainWouldCycle(edges: ReadonlyArray<{ id: string; nextRuleId: s
 async function checkChain(db: PrismaTx, ctx: RequestContext, ruleId: string | null, rule: PlannedRule): Promise<void> {
     const targets = [...new Set([rule.nextRuleId, rule.elseRuleId].filter((id) => id !== null))];
     if (targets.length === 0) return;
-    const found = new Map((await AutomationRuleRepository.liveByIds(db, ctx, targets)).map((r) => [r.id, r]));
+    const found = new Map((await AutomationRuleRepository.liveByIds(db, ctx, await visibleProjects(ctx, db), targets)).map((r) => [r.id, r]));
     for (const id of targets) {
         const target = found.get(id);
         if (!target) throw notFound('Next or Otherwise rule not found');
@@ -198,16 +230,22 @@ async function checkProject(db: PrismaTx, ctx: RequestContext, projectId: string
     if (project.archivedAt) throw new ConflictError('The project is archived.', { reason: 'PROJECT_ARCHIVED' });
 }
 
-/** A live webhook of the workspace, or of the rule's own project. */
+/** A live webhook of the workspace, or of the rule's own project; a private project's rule calls its own alone. */
 async function checkWebhook(db: PrismaTx, ctx: RequestContext, webhookId: string, projectId: string | null): Promise<void> {
-    const webhook = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
+    const webhook = await WebhookRepository.visibleById(db, ctx.tenantId, await visibleProjects(ctx, db), webhookId);
     if (!webhook || webhook.deletedAt) throw notFound('Webhook not found');
+    if (!webhook.projectId && !(await isOpenProject(db, ctx.tenantId, projectId))) throw badRequest("A private project's rule calls a webhook of the project, not one of the whole workspace.", { reason: 'OUT_OF_SCOPE' });
     if (webhook.projectId && webhook.projectId !== projectId) throw badRequest("A rule calls the workspace's webhooks, or its own project's.", { reason: 'OUT_OF_SCOPE' });
 }
 
 /** Slack channels of the workspace; one that takes no posts now may stay named. */
 async function checkChatChannels(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<void> {
     if ((await ChatRepository.channelsByIds(db, ctx, ids)).length !== ids.length) throw notFound('Chat channel not found');
+}
+
+/** An agent the person could hand an item to themselves now. */
+async function checkAgent(db: PrismaTx, ctx: RequestContext, agentId: string): Promise<void> {
+    if ((await agentsToHand(db, ctx, agentId)).length === 0) throw new ConflictError('The agent this rule hands work to cannot take work now. Choose another one, or save the rule once it can.', { reason: 'DELEGATE_NOT_AVAILABLE' });
 }
 
 /** Every check a whole rule passes, a new one and a changed one alike, under the workspace's rule lock. */
@@ -224,6 +262,7 @@ async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | nul
     }
     if (rule.action.actionType === 'NOTIFY') await checkChatChannels(db, ctx, rule.action.config.chatChannelIds);
     if (rule.action.actionType === 'WEBHOOK') await checkWebhook(db, ctx, rule.action.config.webhookId, rule.projectId);
+    if (rule.action.actionType === 'HAND_TO_AGENT') await checkAgent(db, ctx, rule.action.config.agentId);
     await checkChain(db, ctx, ruleId, rule);
     if (rule.triggerEvent === RECURRING_TRIGGER && status === 'ENABLED' && (await AutomationRuleRepository.countRecurringOn(db, ctx, ruleId)) >= RECURRING_RULES_MAX) {
         throw new ConflictError(`A workspace can have ${RECURRING_RULES_MAX} recurring rules turned on.`, { reason: 'RECURRING_LIMIT', limit: RECURRING_RULES_MAX });
@@ -239,36 +278,37 @@ const jsonOrNull = (value: unknown) => (value === null || value === undefined ? 
 const storedAction = ({ actionType, config }: PlannedRule['action']) =>
     actionType === 'NOTIFY' && config.chatChannelIds.length === 0 ? { ...config, chatChannelIds: undefined } : config;
 
-/** The columns a checked rule is stored in. */
-const columnsOf = (rule: PlannedRule) => ({
+/** The columns a rule checked for `ctx` is stored in. */
+const columnsOf = (ctx: RequestContext, rule: PlannedRule) => ({
     triggerEvent: rule.triggerEvent,
     triggerFilterJson: jsonOrNull(rule.triggerFilter),
     conditionJson: jsonOrNull(rule.conditions),
     scheduleConfigJson: jsonOrNull(rule.schedule),
     actionType: rule.action.actionType,
     actionConfigJson: JSON.stringify(storedAction(rule.action)),
+    asksAsUserId: rule.action.actionType === 'HAND_TO_AGENT' ? ctx.userId : null,
     nextRuleId: rule.nextRuleId,
     elseRuleId: rule.elseRuleId,
 });
 
 // ─── Rules ────────────────────────────────────────────────────────────────
 
-/** The workspace's rules, the newest first; archived ones only when asked for. */
+/** The rules the caller sees, the newest first; archived ones only when asked for. */
 export async function listAutomationRules(ctx: RequestContext, query: AutomationRuleListQuery = {}): Promise<AutomationRuleList> {
     await assertCanReadAutomations(ctx);
     const { held, ...filters } = query;
     return runInPmReadContext(ctx, async (db) => {
-        const rows = await AutomationRuleRepository.list(db, ctx, { ...filters, ...(held === undefined ? {} : { held: held === 'true' }) }, AUTOMATION_RULES_LISTED + 1);
-        return { rules: rows.slice(0, AUTOMATION_RULES_LISTED).map(toRuleData), truncated: rows.length > AUTOMATION_RULES_LISTED };
+        const rows = await AutomationRuleRepository.list(db, ctx, await visibleProjects(ctx, db), { ...filters, ...(held === undefined ? {} : { held: held === 'true' }) }, AUTOMATION_RULES_LISTED + 1);
+        return { rules: await rulesData(db, ctx, rows.slice(0, AUTOMATION_RULES_LISTED)), truncated: rows.length > AUTOMATION_RULES_LISTED };
     });
 }
 
 export async function getAutomationRule(ctx: RequestContext, id: string): Promise<AutomationRuleData> {
     await assertCanReadAutomations(ctx, id);
     return runInPmReadContext(ctx, async (db) => {
-        const row = await AutomationRuleRepository.getRow(db, ctx, id);
+        const row = await AutomationRuleRepository.visibleRow(db, ctx, await visibleProjects(ctx, db), id);
         if (!row) throw notFound('Automation rule not found');
-        return toRuleData(row);
+        return ruleData(db, ctx, row);
     });
 }
 
@@ -291,7 +331,7 @@ export async function createAutomationRule(ctx: RequestContext, input: CreateAut
         await AutomationRuleRepository.lockWorkspaceRules(db, ctx);
         await checkRule(db, ctx, null, rule, status);
         const row = await AutomationRuleRepository.create(db, ctx, {
-            ...columnsOf(rule),
+            ...columnsOf(ctx, rule),
             nextFireAt: await nextFireFor(db, ctx, { ...rule, status }, now),
             name,
             description: plain(input.description),
@@ -309,21 +349,21 @@ export async function createAutomationRule(ctx: RequestContext, input: CreateAut
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmAutomationRule', operation: 'created' },
             metadata: { projectId: row.projectId, triggerEvent: row.triggerEvent, actionType: row.actionType, status: row.status },
         });
-        return toRuleData(row);
+        return ruleData(db, ctx, row);
     });
 }
 
-const stale = (row: RuleRow) => new ConflictError('The rule changed since you read it.', { reason: 'VERSION_CONFLICT', version: row.version, rule: toRuleData(row) });
+const stale = async (db: PrismaTx, ctx: RequestContext, row: RuleRow) => new ConflictError('The rule changed since you read it.', { reason: 'VERSION_CONFLICT', version: row.version, rule: await ruleData(db, ctx, row) });
 
 /** The rule's row under its lock, for a change of the version the person read. */
 async function ruleToChange(db: PrismaTx, ctx: RequestContext, id: string, expectedVersion: number | undefined): Promise<RuleRow> {
     if (expectedVersion === undefined) throw new AppError("Send the rule's version in an If-Match header.", 'PRECONDITION_REQUIRED', 428);
     await AutomationRuleRepository.lockWorkspaceRules(db, ctx);
     await AutomationRuleRepository.lockForWrite(db, ctx, id);
-    const row = await AutomationRuleRepository.getRow(db, ctx, id);
+    const row = await AutomationRuleRepository.visibleRow(db, ctx, await visibleProjects(ctx, db), id);
     if (!row) throw notFound('Automation rule not found');
     if (row.deletedAt) throw new ConflictError('The rule is archived.', { reason: 'RULE_ARCHIVED' });
-    if (row.version !== expectedVersion) throw stale(row);
+    if (row.version !== expectedVersion) throw await stale(db, ctx, row);
     return row;
 }
 
@@ -334,7 +374,15 @@ const keeping =
         input[key] === undefined ? stored : (input[key] as Exclude<UpdateAutomationRuleInput[K], undefined>);
 
 /** The whole rule a change makes, every check passed. */
-async function checkedChange(db: PrismaTx, ctx: RequestContext, before: RuleRow, input: UpdateAutomationRuleInput, status: string): Promise<PlannedRule> {
+async function checkedChange(db: PrismaTx, ctx: RequestContext, before: RuleRow, sent: UpdateAutomationRuleInput, status: string): Promise<PlannedRule> {
+    // A project they were not shown goes back where it stood, so a save of something else drops it from no condition.
+    const unseen = await unseenProjects(ctx, db, await visibleProjects(ctx, db));
+    const input = {
+        ...sent,
+        conditions: withUnseenBack(sent.conditions, before.conditionJson, unseen),
+        triggerFilter: withUnseenBack(sent.triggerFilter, before.triggerFilterJson, unseen),
+        actionConfig: withUnseenBack(sent.actionConfig, storedConfig(before), unseen),
+    };
     const kept = keeping(input);
     const triggerEvent = kept('triggerEvent', before.triggerEvent);
     // A schedule the change does not name is kept while the trigger still takes one of its kind.
@@ -372,7 +420,7 @@ export async function updateAutomationRule(ctx: RequestContext, id: string, inpu
         const rule = onlyStops ? null : await checkedChange(db, ctx, before, input, status);
         const nextFireAt = rule ? await nextFireAfter(db, ctx, before, rule, status, turnedOn, now) : status === 'ENABLED' ? before.nextFireAt : null;
         const after = await AutomationRuleRepository.updateVersioned(db, ctx, id, before.version, {
-            ...(rule ? columnsOf(rule) : {}),
+            ...(rule ? columnsOf(ctx, rule) : {}),
             nextFireAt,
             name: plain(input.name) ?? before.name,
             description: input.description === undefined ? before.description : plain(input.description),
@@ -382,7 +430,7 @@ export async function updateAutomationRule(ctx: RequestContext, id: string, inpu
             priority: kept('priority', before.priority),
             ...(turnedOn ? { heldAt: null, holdReason: null, consecutiveFailures: 0 } : {}),
         });
-        if (!after) throw stale(before);
+        if (!after) throw await stale(db, ctx, before);
         await logEvent(db, ctx, {
             action: 'AUTOMATION_RULE_UPDATED',
             entityType: 'PmAutomationRule',
@@ -402,7 +450,7 @@ export async function updateAutomationRule(ctx: RequestContext, id: string, inpu
                 metadata: { ...(turnedOn && before.heldAt ? { tookOffHold: before.holdReason } : {}) },
             });
         }
-        return toRuleData(after);
+        return ruleData(db, ctx, after);
     });
 }
 
@@ -411,7 +459,7 @@ export async function archiveAutomationRule(ctx: RequestContext, id: string, exp
     await assertCanManageAutomations(ctx, id);
     return runInPmContext(ctx, async (db) => {
         const before = await ruleToChange(db, ctx, id, expectedVersion);
-        if (!(await AutomationRuleRepository.updateVersioned(db, ctx, id, before.version, { status: 'ARCHIVED', deletedAt: now, nextFireAt: null }))) throw stale(before);
+        if (!(await AutomationRuleRepository.updateVersioned(db, ctx, id, before.version, { status: 'ARCHIVED', deletedAt: now, nextFireAt: null }))) throw await stale(db, ctx, before);
         await logEvent(db, ctx, {
             action: 'AUTOMATION_RULE_ARCHIVED',
             entityType: 'PmAutomationRule',

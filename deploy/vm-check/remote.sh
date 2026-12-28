@@ -7,6 +7,8 @@
 # on the VM, and its database queries run in read-only transactions.
 # tei-embed-timing sends tei-embed a bounded, serial, synthetic load to time it;
 # that changes no state, and it starts, stops and recreates nothing.
+# file-store starts one container of its own, removed when it ends, which writes
+# and removes objects under one prefix of the files bucket.
 #
 #   remote.sh <check>
 #
@@ -55,7 +57,8 @@
 #                        directories that grow (Docker's layers, logs and
 #                        volumes, the journal, /tmp, the deploy directory):
 #                        sizes and counts only (#6124, a VM apply that failed
-#                        writing to /tmp)
+#                        writing to /tmp). Also the type of each disk the VM
+#                        has (Infleqt Audit 6a, how large an import it can take)
 #   images               every image on the VM: repository, tag, short digest,
 #                        size, age, and the containers (running or stopped) that
 #                        use it; plus Docker's own disk-use summary. Names and
@@ -75,10 +78,10 @@
 #                        they are this VM's address, what HTTPS /api/readyz
 #                        answers on it, and the app's settings for it and for
 #                        client files, each reduced to a shape: the audit
-#                        hosts, the senders' DOMAINS only, the virus-scan mode,
-#                        whether a scanner host is set, the upload size limit
-#                        and how many file types are allowed; plus the
-#                        scanner container's health
+#                        hosts, the senders' DOMAINS only, whether a
+#                        scanner host is set (the project module's), the
+#                        upload size limit and how many file types are
+#                        allowed; plus the scanner container's health
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are
@@ -91,6 +94,12 @@
 #                        in 30 days or only evidence due for review by then,
 #                        and how many tenants have the panel on. One row of
 #                        counts (docs/reasoning/ROADMAP.md, F1)
+#   workspace-purge      whether the nightly purge empties deleted workspaces:
+#                        how many are within their 90 days and how many past
+#                        them, and each of the project module's tables that
+#                        still holds rows of one past them; fails if any does.
+#                        Table names and counts only (docs/data-retention.md,
+#                        "Proof of a purge")
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -100,6 +109,13 @@
 #                        the last copy of the uploaded files, what waits to be
 #                        sent, and the watch's verdict; fails on a fault. If it
 #                        is off, whether anything of it is left behind
+#   file-store           whether the files bucket works from the app's image
+#                        (docs/runbooks/files-bucket.md): write, read, part of
+#                        a file, list, an upload in two parts, an abandoned
+#                        one, a signed upload address and the length it
+#                        refuses, delete, and what a browser on each of our
+#                        sites is told. Steps, codes and counts only. Says so,
+#                        and passes, while the bucket is not configured
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -120,6 +136,27 @@ need() {
     id="$(container "$1")"
     [ -n "$id" ] || { echo "no running '$1' container" >&2; exit 1; }
     printf '%s' "$id"
+}
+
+# The files bucket. None of these is a secret; the key that opens it is, and is
+# read by the container alone, out of .env.prod. Given here, so the bucket can be
+# checked before the compose file names it to the running app.
+FILES_BUCKET=inflect-files-hazel
+FILES_ENDPOINT=https://storage.googleapis.com
+FILES_REGION=auto
+
+# The bucket check's own lines, and nothing else: every line it means to print
+# starts `[file-store-probe] ` (scripts/file-store-probe.ts). No verdict is a
+# failure, whatever the exit code: an image without the program prints only
+# node's error, which is withheld.
+probe_lines() {
+    awk '
+        /^\[file-store-probe\] / { print substr($0, 20); if ($2 == "RESULT:" || $2 == "NOT") seen = 1; next }
+        { n++ }
+        END {
+            if (0 < n) printf "[%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no verdict: the check failed to run, or the app image is older than it"; exit 1 }
+        }'
 }
 
 # ── tei-embed-timing ──────────────────────────────────────────────────────────
@@ -628,9 +665,8 @@ END {
 # audit-domain's reading of the app's settings, run with `node -e` in the app
 # container. Each named variable is reduced to a shape before it is printed:
 # a host list only when every entry is a plain host name, a sender only as its
-# domain, the scan mode only when it is one of the three it may be, the size
-# only when it is digits, the allowed types only as a count, the scanner host
-# only as set or unset. Nothing else of the environment is read.
+# domain, the size only when it is digits, the allowed types only as a count,
+# the scanner host only as set or unset. Nothing else of the environment is read.
 AUDIT_DOMAIN_SHAPES='
 const e = process.env;
 const host = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
@@ -650,10 +686,6 @@ function origin(v) {
   try { const u = new URL(v); return host.test(u.hostname) ? u.protocol + "//" + u.hostname : "set, unreadable"; }
   catch (err) { return "set, unreadable"; }
 }
-function mode(v) {
-  if (!v) return "unset (the default, strict)";
-  return ["strict", "permissive", "disabled"].includes(v) ? v : "set, unrecognised";
-}
 function size(v) {
   if (!v) return "unset (the default applies)";
   return /^[0-9]+$/.test(v) ? v + " bytes" : "set, unreadable";
@@ -668,7 +700,6 @@ const rows = [
   ["SMTP_FROM", sender(e.SMTP_FROM)],
   ["APP_URL", origin(e.APP_URL)],
   ["NEXTAUTH_URL", origin(e.NEXTAUTH_URL)],
-  ["AV_SCAN_MODE", mode(e.AV_SCAN_MODE)],
   ["CLAMAV_HOST", e.CLAMAV_HOST ? "set" : "unset"],
   ["FILE_MAX_SIZE_BYTES", size(e.FILE_MAX_SIZE_BYTES)],
   ["FILE_ALLOWED_MIME", types(e.FILE_ALLOWED_MIME)],
@@ -1069,6 +1100,12 @@ disk)
         df -h --output=target,fstype,size,used,avail,pcent "$mount" | awk -v m="$mount" 'NR == 2 { printf "| %s (on %s) | %s | %s | %s | %s | %s |\n", m, $1, $2, $3, $4, $5, $6 }'
     done
     echo
+    # A large import of client data is only safe on a disk that is not the
+    # slowest kind (Infleqt Audit 6a). The VM's metadata service names each
+    # disk's type; anything that is not one word in capitals reads "unknown".
+    disk_types="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/disks/?recursive=true&alt=json' | grep -oE '"type": ?"[A-Z0-9_-]{1,40}"' | cut -d'"' -f4 | sort | uniq -c | awk '{ printf "%s%s x%s", sep, $2, $1; sep = ", " }' || true)"
+    echo "Disk types of the VM, as its metadata service names them: ${disk_types:-unknown}"
+    echo
     echo "## Filesystems (inodes)"
     echo
     echo "| Mount | Inodes | Used | Free | Use% |"
@@ -1208,12 +1245,12 @@ knowledge-index)
     # gave up leaves nothing behind but a log line, so this counts what is
     # missing from the tables themselves. "Should hold" is the reader's own rule
     # (readFileRecord in src/app-layer/services/knowledge-sources.ts): stored,
-    # scanned clean, not deleted, not replaced by a newer version, and held by
+    # not found infected, not deleted, not replaced by a newer version, and held by
     # live evidence. Counts per size band only: a file's name, id, tenant and
     # exact size are the tenant's, and this log is public.
     echo "## Evidence PDFs in the knowledge index"
     echo
-    echo "A file the index should hold is stored, scanned clean, current, and held by live evidence."
+    echo "A file the index should hold is stored, not found infected, current, and held by live evidence."
     echo
     docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
         sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
@@ -1231,7 +1268,7 @@ FROM (
     (SELECT count(c.page) FROM "KnowledgeChunk" c
       WHERE c."tenantId" = f."tenantId" AND c."sourceModel" = 'FileRecord' AND c."sourceId" = f.id) AS chunks_with_page
   FROM "FileRecord" f
-  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" = 'CLEAN'
+  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" != 'INFECTED'
     AND NOT EXISTS (SELECT 1 FROM "FileRecord" n WHERE n."tenantId" = f."tenantId" AND n."previousFileRecordId" = f.id)
     AND EXISTS (SELECT 1 FROM "Evidence" e WHERE e."tenantId" = f."tenantId" AND e."fileRecordId" = f.id
       AND e."deletedAt" IS NULL AND e."isArchived" = false)
@@ -1284,7 +1321,7 @@ SQL
 
 audit-domain)
     # Infleqt Audit 5a (#6246): is the domain served, and are client files
-    # scanned and limited. Prints addresses, status codes and shapes; never a
+    # limited. Prints addresses, status codes and shapes; never a
     # value that could be a secret (a sender is reduced to its domain, a
     # scanner host to set or unset).
     domain="audit.infleqt.io"
@@ -1314,11 +1351,53 @@ audit-domain)
     echo "| --- | --- |"
     docker exec "$(need app)" node -e "$AUDIT_DOMAIN_SHAPES"
     echo
-    echo "## The virus scanner"
+    echo "## The virus scanner (the project module's files only)"
     echo
     id="$(container clamav)"
     if [ -z "$id" ]; then echo "no running clamav container"
     else echo "clamav health: $(docker inspect -f '{{.State.Health.Status}}' "$id")"
+    fi
+    ;;
+
+workspace-purge)
+    # Does a deleted workspace's data really go (Islestone module H8)? The
+    # nightly data-lifecycle job empties a workspace 90 days after its deletion
+    # (src/app-layer/usecases/tenant-purge.ts). Of the project module it keeps no
+    # table, so there the answer is a plain one: a day after those 90, for the
+    # job to have come round, none of its tables may hold a row of that workspace.
+    found="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT count(*) FILTER (WHERE at.due <= "deletedAt") AS waiting, count(*) FILTER (WHERE "deletedAt" < at.due) AS due
+FROM public."Tenant", (SELECT now() AT TIME ZONE 'UTC' - interval '91 days' AS due) at WHERE "deletedAt" IS NOT NULL;
+SELECT module_table, rows_left
+FROM (
+  SELECT c.relname AS module_table, (xpath('//n/text()', query_to_xml(format(
+    'SELECT count(*) AS n FROM pm.%I r JOIN public."Tenant" t ON t.id = r."tenantId" WHERE t."deletedAt" < now() AT TIME ZONE ''UTC'' - interval ''91 days''',
+    c.relname), false, false, '')))[1]::text::bigint AS rows_left
+  FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenantId'
+  WHERE c.relnamespace = 'pm'::regnamespace AND c.relkind = 'r'
+) held WHERE 0 < rows_left ORDER BY module_table;
+SQL
+)"
+    IFS='|' read -r waiting due <<< "$found"
+    left="$(sed 1d <<< "$found")"
+    echo "## Deleted workspaces"
+    echo
+    echo "| Within their 90 days | Past them |"
+    echo "| --- | --- |"
+    echo "| $waiting | $due |"
+    echo
+    if [ -n "$left" ]; then
+        echo "LEFT BEHIND in the project module, of workspaces past their 90 days:"
+        echo
+        echo "| Table | Rows |"
+        echo "| --- | --- |"
+        sed 's/^/| /; s/|\([0-9]*\)$/ | \1 |/' <<< "$left"
+        exit 1
+    elif [ "$due" -eq 0 ]; then
+        echo "No workspace is past its 90 days, so there was nothing to purge and this proves nothing yet."
+    else
+        echo "EMPTY: no table of the project module holds a row of a workspace past its 90 days."
     fi
     ;;
 
@@ -1393,6 +1472,17 @@ SQL
         echo "NOT WELL."
         exit 1
     fi
+    ;;
+
+file-store)
+    # A container of its own from the worker service (its image, environment and
+    # networks), removed when it ends: it reads .env.prod as it is now, so a key
+    # the owner has just added is seen with nothing restarted. `--pull never`
+    # keeps to the image already on the VM; the label keeps Watchtower off it.
+    echo "## The files bucket"
+    echo
+    cd /opt/inflect
+    docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false -e S3_BUCKET="$FILES_BUCKET" -e S3_ENDPOINT="$FILES_ENDPOINT" -e S3_REGION="$FILES_REGION" --entrypoint node worker dist/file-store-probe.mjs 2>&1 | probe_lines
     ;;
 
 *)

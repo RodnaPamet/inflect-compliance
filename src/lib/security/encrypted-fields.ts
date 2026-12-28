@@ -376,6 +376,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  Evidence.description is not searched, so it is encrypted (#5018).
     Evidence: ['description'],
     EvidenceReview: ['comment'],
+    //  What a person wrote beside a file sent in pieces (title, description,
+    //  folder…), as JSON, until its record is made. Named `uploadDetails`, a
+    //  name no other model carries.
+    StoredUpload: ['uploadDetails'],
+    //  The same words beside a ZIP (folder, category), as JSON, from its arrival
+    //  until 30 days after its import ended.
+    ArchiveImport: ['importOptions'],
 
     // ─── Policy ────────────────────────────────────────
     //  Policy.description omitted — searched via PolicyRepository.
@@ -1012,6 +1019,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ChecklistRecord: ['cancelReasonText'],
     // PM 6.3a — what a person asked an agent, and what the agent wrote back.
     DelegateEntry: ['entryText'],
+    // PM 7.4b — a status report whole: what people wrote in it, and its figures, which
+    // name the project's items by title.
+    StatusReport: ['contentJson', 'factsJson'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

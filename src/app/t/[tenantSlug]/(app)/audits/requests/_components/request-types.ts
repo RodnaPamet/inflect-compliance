@@ -68,11 +68,13 @@ export interface EvidenceRequestRow {
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
-        /** FILE only: whether its virus check lets it be opened (Infleqt Audit 3H). */
+        /** FILE only: whether it may be opened (Infleqt Audit 3H). */
         safety?: FileSafetyState | null;
         addedBy: PersonRef;
         createdAt: string;
         promotedEvidenceId: string | null;
+        /** FILE only: when it was deleted under the period the firm keeps client files for. */
+        fileDeletedAt?: string | null;
     }>;
     /** Files the firm attached for the client to download (Infleqt Audit 4Uf). */
     templates?: RequestTemplate[];
@@ -82,6 +84,7 @@ export interface EvidenceRequestRow {
     tags?: RequestTagView[];
     /** Whether the caller may put tags on and take them off (4Uh). */
     tagsEditable?: boolean;
+    auditClosed?: boolean;
     createdByUserId: string;
     createdAt: string;
     /** When it last changed; an edit sends it back so a stale form is refused (4UH). */

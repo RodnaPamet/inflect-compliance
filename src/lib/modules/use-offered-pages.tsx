@@ -35,7 +35,7 @@ export function offersPage(pages: readonly string[] | undefined, href: string): 
     const path = href.split(/[?#]/)[0].replace(/^\/t\/[^/]+/, '');
     const [first, second] = path.split('/').filter(Boolean);
     if (first === undefined || Object.prototype.hasOwnProperty.call(GRANTED_MODULE_ROOTS, first)) return true;
-    if (!pages.includes(first)) return false;
+    if (!pages.includes(first)) return second !== undefined && pages.includes(`${first}/${second}`);
     if (first !== 'admin' || second === undefined) return true;
     return moduleOfAdminSection(second) !== null || pages.includes(`admin/${second}`);
 }

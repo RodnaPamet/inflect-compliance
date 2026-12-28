@@ -31,6 +31,7 @@
  * get fresh ADMIN rows.
  */
 
+import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { isOrgAdminTier } from '@/lib/org-roles';
 import { financialYearEndOf } from '@/lib/financial-year-end';
 import { financialYearEndColumnsForNewWorkspace } from './financial-year-end';

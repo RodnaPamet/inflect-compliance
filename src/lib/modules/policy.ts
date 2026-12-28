@@ -59,6 +59,17 @@ export const EXPLICIT_PAGE_ROOTS: readonly string[] = [
     'tasks',
 ];
 
+/**
+ * Pages an explicit workspace reaches under a root that is otherwise GRC's, by
+ * their first two segments, each with everything below it: the map's
+ * `routeOverrides`. The review queue of agents' proposals and an agent's runs
+ * serve every module, and live under the register's root since they moved there
+ * from `/agent-proposals` and `/agent-runs`. The register itself stays refused.
+ */
+export const EXPLICIT_PAGE_FAMILIES: Readonly<Record<string, readonly string[]>> = {
+    agents: ['proposals', 'runs'],
+};
+
 /** Admin page sections (`/t/[slug]/admin/<section>`) an explicit workspace reaches. */
 export const EXPLICIT_ADMIN_PAGE_ROOTS: readonly string[] = [
     'agent-builder',
@@ -85,6 +96,7 @@ export const EXPLICIT_API_ROOTS: readonly string[] = [
     'admin',
     'agent-proposals',
     'agent-runs',
+    'assistant',
     'audit-log',
     'automation',
     'billing',
@@ -108,7 +120,6 @@ export const EXPLICIT_ADMIN_API_ROOTS: readonly string[] = [
     'agent-driver',
     'ai-features',
     'api-keys',
-    'av-rescan',
     'calendar',
     'code-execution',
     'device-tokens',
@@ -157,7 +168,6 @@ export const EXPLICIT_FLAT_API_ROOTS: readonly string[] = [
     'scim',
     'security',
     'staging',
-    'storage',
     'stripe',
     'tasks',
     'telemetry',
@@ -220,6 +230,9 @@ export function explicitPolicyAdmitsTenantPath(pathname: string): boolean {
     const [first, second] = segments;
     if (first === undefined) return !api;
     if (isModuleRoot(first)) return true;
+    if (!api && Object.prototype.hasOwnProperty.call(EXPLICIT_PAGE_FAMILIES, first)) {
+        return second !== undefined && EXPLICIT_PAGE_FAMILIES[first].includes(second);
+    }
     const roots = api ? EXPLICIT_API_ROOTS : EXPLICIT_PAGE_ROOTS;
     if (!roots.includes(first)) return false;
     if (first !== 'admin') return true;
@@ -230,13 +243,18 @@ export function explicitPolicyAdmitsTenantPath(pathname: string): boolean {
 
 /**
  * The page roots an explicit workspace is offered, for its screens: each page
- * root, and each admin section as `admin/<section>`. The server sends this to
- * the browser instead of this module (`OfferedPagesProvider`), so a screen
- * asks the same lists without shipping them, and a LEGACY workspace is sent
- * nothing. Module roots and module admin sections are not in it, as above.
+ * root, and each admin section and page of a family as `<root>/<second>`. The
+ * server sends this to the browser instead of this module
+ * (`OfferedPagesProvider`), so a screen asks the same lists without shipping
+ * them, and a LEGACY workspace is sent nothing. Module roots and module admin
+ * sections are not in it, as above.
  */
 export function explicitOfferedPages(): string[] {
-    return [...EXPLICIT_PAGE_ROOTS, ...EXPLICIT_ADMIN_PAGE_ROOTS.map((section) => `admin/${section}`)];
+    return [
+        ...EXPLICIT_PAGE_ROOTS,
+        ...EXPLICIT_ADMIN_PAGE_ROOTS.map((section) => `admin/${section}`),
+        ...Object.entries(EXPLICIT_PAGE_FAMILIES).flatMap(([root, pages]) => pages.map((page) => `${root}/${page}`)),
+    ];
 }
 
 /** Whether explicit mode admits a flat `/api/<root>/…` path. */

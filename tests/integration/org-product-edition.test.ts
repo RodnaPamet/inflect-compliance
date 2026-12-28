@@ -12,6 +12,7 @@ import { prismaTestClient } from '../helpers/db';
 import { deleteAuditRowsForTenants, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { POST } from '@/app/api/admin/organizations/[slug]/edition/route';
 import { setOrganizationEditionAsPlatform } from '@/app-layer/usecases/org-product-edition';
+import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { assertEditionAdmitsRequest, readTenantEdition, tenantEditionAdmitsPage } from '@/lib/edition/tenant-edition';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -184,6 +185,105 @@ describe('moving back', () => {
         const rows = await auditRows(FIRM);
         expect(rows).toHaveLength(2);
         expect(rows[1].detailsJson).toMatchObject({ before: 'AUDIT', after: 'COMPLIANCE' });
+    });
+});
+
+describe('the switch to the audit edition waits for what it would leave running', () => {
+    const SETUP = `edition-setup-${SUITE}`;
+    const LIVE = `edition-setup-live-${SUITE}`;
+    const GONE = `edition-setup-gone-${SUITE}`;
+
+    beforeAll(async () => {
+        orgIds[SETUP] = (await prisma.organization.create({ data: { name: SETUP, slug: SETUP } })).id;
+        await prisma.tenant.create({ data: { id: LIVE, name: LIVE, slug: LIVE, organizationId: orgIds[SETUP] } });
+        // A deleted workspace runs nothing, so what it holds stops nothing.
+        await prisma.tenant.create({
+            data: { id: GONE, name: GONE, slug: GONE, organizationId: orgIds[SETUP], deletedAt: new Date() },
+        });
+        await prisma.integrationConnection.create({ data: { tenantId: GONE, provider: 'bamboohr', name: 'Old HR' } });
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: GONE, identityLeaverMode: 'AUTOMATIC' } });
+    });
+    afterAll(async () => {
+        await prisma.integrationConnection.deleteMany({ where: { tenantId: { in: [LIVE, GONE] } } });
+        await prisma.tenantSecuritySettings.deleteMany({ where: { tenantId: { in: [LIVE, GONE] } } });
+        await prisma.organizationModuleGrant.deleteMany({ where: { organizationId: orgIds[SETUP] } });
+        await deleteAuditRowsForTenants(prisma, [LIVE, GONE]);
+        await prisma.tenant.deleteMany({ where: { id: { in: [LIVE, GONE] } } });
+    });
+
+    /** The switch is refused, nothing moved, and the refusal is handed back. */
+    async function refusedSwitch() {
+        const res = await post(SETUP, { edition: 'AUDIT' });
+        expect(res.status).toBe(409);
+        expect(await readTenantEdition({ tenantId: LIVE })).toBe('COMPLIANCE');
+        expect(await auditRows(SETUP)).toHaveLength(0);
+        return ((await res.json()) as { error: { message: string; details: Record<string, unknown> } }).error;
+    }
+
+    it.each(['CRM', 'PM'] as const)('a live %s grant refuses it, by name', async (granted) => {
+        await setOrganizationModuleGrantAsPlatform({ organizationSlug: SETUP, module: granted, granted: true });
+        const error = await refusedSwitch();
+        expect(error.message).toContain(`Withdraw these modules`);
+        expect(error.message).toContain(granted);
+        expect(error.details).toMatchObject({ reason: 'EDITION_SWITCH_NOT_CLEAR', modules: [granted] });
+        await setOrganizationModuleGrantAsPlatform({ organizationSlug: SETUP, module: granted, granted: false });
+    });
+
+    it('an enabled integration connection in a live workspace refuses it, naming the workspace', async () => {
+        const row = await prisma.integrationConnection.create({ data: { tenantId: LIVE, provider: 'entra-id', name: 'Directory' } });
+        const error = await refusedSwitch();
+        expect(error.message).toContain(`${LIVE} (entra-id)`);
+        expect(error.message).not.toContain(GONE);
+        expect(error.details).toMatchObject({
+            reason: 'EDITION_SWITCH_NOT_CLEAR',
+            connections: [{ workspace: LIVE, providers: ['entra-id'] }],
+        });
+        // Switched off, it no longer stands in the way (the next case refuses for another reason).
+        await prisma.integrationConnection.update({ where: { id: row.id }, data: { isEnabled: false } });
+    });
+
+    it.each([
+        ['leaver', { identityLeaverMode: 'AUTOMATIC' }],
+        ['joiner', { identityJoinerMode: 'DRY_RUN' }],
+    ] as const)('a %s direction above Disabled in a live workspace refuses it', async (direction, modes) => {
+        const off = { identityLeaverMode: 'DISABLED', identityJoinerMode: 'DISABLED' } as const;
+        await prisma.tenantSecuritySettings.upsert({
+            where: { tenantId: LIVE },
+            create: { tenantId: LIVE, ...off, ...modes },
+            update: { ...off, ...modes },
+        });
+        const error = await refusedSwitch();
+        expect(error.message).toContain('Directory write policy');
+        expect(error.message).toContain(`${LIVE} (${direction})`);
+        expect(error.details).toMatchObject({
+            reason: 'EDITION_SWITCH_NOT_CLEAR',
+            connections: [],
+            identityAutomation: [{ workspace: LIVE, directions: [direction] }],
+        });
+        await prisma.tenantSecuritySettings.update({ where: { tenantId: LIVE }, data: off });
+    });
+
+    it('explicit module mode refuses it for good, and says so', async () => {
+        const slug = `edition-explicit-${SUITE}`;
+        orgIds[slug] = (await prisma.organization.create({ data: { name: slug, slug, modulePolicy: 'EXPLICIT' } })).id;
+        const res = await post(slug, { edition: 'AUDIT' });
+        expect(res.status).toBe(409);
+        const { error } = (await res.json()) as { error: { message: string; details: Record<string, unknown> } };
+        expect(error.message).toContain('explicit module mode, which cannot be undone');
+        expect(error.details).toMatchObject({ reason: 'EDITION_SWITCH_NOT_CLEAR', explicitModuleMode: true });
+    });
+
+    it('goes through once everything is cleared, and stating AUDIT again stays allowed whatever was set up since', async () => {
+        expect((await post(SETUP, { edition: 'AUDIT' })).status).toBe(200);
+        expect(await readTenantEdition({ tenantId: LIVE })).toBe('AUDIT');
+
+        await prisma.integrationConnection.updateMany({ where: { tenantId: LIVE }, data: { isEnabled: true } });
+        const again = await post(SETUP, { edition: 'AUDIT' });
+        expect(again.status).toBe(200);
+        expect(await again.json()).toMatchObject({ edition: 'AUDIT', changed: false });
+
+        // Moving back is never held up.
+        expect((await post(SETUP, { edition: 'COMPLIANCE' })).status).toBe(200);
     });
 });
 

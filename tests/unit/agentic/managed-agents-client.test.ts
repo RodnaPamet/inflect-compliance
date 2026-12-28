@@ -131,6 +131,19 @@ describe('managedAgentsClientFor', () => {
         }
     });
 
+    it('a session\'s client keeps the SDK\'s spans of its own calls, without content; the memory calls\' client opens none', () => {
+        // The engine opens one span for each memory call (`remember.ts`, 6.6d);
+        // the calls that drive a session have no other span.
+        const tracesOf = (rememberModel?: string) => {
+            const choice = managedAgentsClientFor({ apiKey: 'k', workspaceId: 'wrkspc_abc', workspaceKind: 'TENANT', ...(rememberModel ? { rememberModel } : {}) });
+            if (!choice.ok) throw new Error(choice.reason);
+            expect(choice.client.openTelemetry.propagation).toBe(false);
+            return choice.client.openTelemetry.traces;
+        };
+        expect(tracesOf()).toEqual(expect.objectContaining({ enabled: true, contentMode: 'metadata_only' }));
+        expect(tracesOf('claude-sonnet-5-5')).toEqual(expect.objectContaining({ enabled: false, contentMode: 'metadata_only' }));
+    });
+
     it('builds a new client per call', () => {
         const a = managedAgentsClientFor({ apiKey: 'k1', workspaceId: 'wrkspc_a', workspaceKind: 'TENANT' });
         const b = managedAgentsClientFor({ apiKey: 'k2', workspaceId: 'wrkspc_b', workspaceKind: 'TENANT' });

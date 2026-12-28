@@ -17,8 +17,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { useSavedViews } from '@/components/pm/work-items/data/use-saved-views';
-import { useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
-import { buildWorkItemFilterDefs } from '@/components/pm/work-items/filter-defs';
+import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
+import { useWorkItemFilterDefs } from '@/components/pm/work-items/use-work-item-filter-context';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
@@ -48,10 +48,7 @@ const SHARES = [25, 50, 75, 100] as const;
 /** The scope editor: the list's filter toolbar over its own state, reporting each change. */
 function ScopeEditor({ initial, onChange }: { initial: WidgetScope; onChange: (scope: WidgetScope) => void }) {
     const tFields = useTranslations('modules.pm.analytics.dashboards.picker');
-    const tDefs = useTranslations('modules.pm.workItems');
-    const config = useWorkConfig();
-    const { members } = useMembers();
-    const defs = useMemo(() => buildWorkItemFilterDefs(config, members, NO_SCOPE, (k, v) => tDefs(k, v)), [config, members, tDefs]);
+    const defs = useWorkItemFilterDefs(NO_SCOPE);
     const offered = useMemo(() => defs.filters.filter((d) => !SET_ASIDE.includes(d.key) && !d.key.startsWith('cf.')), [defs]);
     const ctx = useFilterContext(defs.filters, defs.filterKeys, { syncUrl: false, initialState: initial.filters });
     const { setSearch } = ctx;

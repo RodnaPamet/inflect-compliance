@@ -224,7 +224,7 @@ describeFn('Slack channels automation rules post to', () => {
     async function fire(saved: { id: string; name: string; actionConfig: unknown }, about = itemId, executionId = `run-${randomUUID().slice(0, 8)}`): Promise<ActionResult> {
         const item = await readItemSnapshot(a.ctx, about);
         const event = { event: 'WORK_ITEM_CREATED', entityType: 'WorkItem', entityId: about, projectId: item!.projectId, at: new Date(), data: {} };
-        return runRuleAction(a.ctx, { ruleId: saved.id, ruleName: saved.name, executionId, action: { actionType: 'NOTIFY', config: saved.actionConfig as never }, event }, item);
+        return runRuleAction(a.ctx, { ruleId: saved.id, ruleName: saved.name, executionId, asksAsUserId: null, action: { actionType: 'NOTIFY', config: saved.actionConfig as never }, event }, item);
     }
     const postOf = (ruleId: string, channelId: string, over: Partial<ChannelPost> = {}): ChannelPost => ({ tenantId: a.tenantId, ruleId, executionId: 'run-1', channelId, workItemId: itemId, pageId: null, attempt: 1, ...over });
 

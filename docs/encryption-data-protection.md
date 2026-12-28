@@ -234,7 +234,6 @@ docker compose -f docker-compose.prod.yml exec app \
 | `JWT_SECRET` | Required by the env schema; signs nothing since the legacy `token` cookie was removed | Environment variable |
 | `POSTGRES_PASSWORD` | Database authentication | Environment variable |
 | `S3_SECRET_ACCESS_KEY` | S3/R2 authentication | Environment variable |
-| `AV_WEBHOOK_SECRET` | AV scan webhook HMAC | Environment variable |
 
 ### Key rotation
 
@@ -343,6 +342,11 @@ What that means, stated plainly:
 - **It leaves with its chunk and its tenant.** A chunk's vectors are deleted
   with it (`ON DELETE CASCADE`), and the tenant purge removes both tables
   (`docs/data-retention.md`).
+- **It may come from a module's records.** With `PM_KNOWLEDGE` open, a work
+  item's title and description, a page and the comments on both are cut into
+  chunks and embedded in the same way. A row of a module names it, and a
+  transaction that does not hold the module reads neither the chunk nor its
+  vector (the policy `module_visibility`).
 - **Only the worker writes it.** The `knowledge-index` job embeds a chunk
   through the in-deployment embedding seam (`src/lib/ai/embeddings/`) and files
   the vector through `VectorRepository`, the only module that touches the

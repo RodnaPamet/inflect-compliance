@@ -58,7 +58,7 @@ import { tenantRefusesSideDoor } from '@/lib/edition/tenant-edition';
 import { createHash } from 'node:crypto';
 import { WorkflowRunStatus } from '@prisma/client';
 
-import { runInTenantContext, runInGlobalContext } from '@/lib/db/rls-middleware';
+import { runInTenantContext, runInGlobalContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { initiatorAuthority } from '@/app-layer/context-system';
 import { keyAuthorityFromScopes } from '@/lib/auth/api-key-auth';
 import { resolveApiKeyModuleAuthority } from '@/lib/auth/api-key-modules';
@@ -72,6 +72,7 @@ import { enqueue } from '@/app-layer/jobs/queue';
 import { agentRunExecuteJobId } from '@/app-layer/jobs/agent-run-job-id';
 import {
     failRun,
+    MODULE_STOP_MESSAGE,
     OPERATOR_ABORT_MESSAGE,
     readRunSettlementState,
 } from '@/lib/agentic/drivers/run-settlement';
@@ -79,6 +80,7 @@ import { isLiveRunStatus, LIVE_RUN_STATUSES } from '@/lib/agentic/run-concurrenc
 import { parseEnumListFilter } from '@/app-layer/domain/list-filter';
 import { assertCanRead, assertCanWrite } from '@/app-layer/policies/common';
 import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
+import { assertRunShown, isRunHidden, readShownRuns, withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
 import { withholdStepText } from '@/lib/agentic/run-step-projection';
 import { badRequest, notFound, forbidden, staleData } from '@/lib/errors/types';
 import { appendAuditEntry, appendAuditEntryOrQueue } from '@/lib/audit';
@@ -97,7 +99,8 @@ import {
     UNTRUSTED_PROVENANCE,
     type ContentProvenance,
 } from '@/lib/agentic/content-provenance';
-import { resolvePolicyCardPin } from '@/lib/agentic/policy-card-pin';
+import { pinFromCard } from '@/lib/agentic/policy-card-pin';
+import { loadPolicyCardInForce } from '@/lib/agentic/policy-card-store';
 import {
     RESIDENCY_SELECT,
     residencyTermsFrom,
@@ -110,6 +113,7 @@ import { resolveRunSkillMount } from '@/lib/agentic/flue/skills/tenant-mount';
 import { pinForRow, type MountedSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
 import { resolveDriverForRun } from '@/lib/agentic/agent-driver-policy';
 import { assertWithinMonthlyBudget } from '@/lib/agentic/monthly-budget-policy';
+import { assertWithinAgentBudget, readAgentMonthlyBudget } from '@/lib/agentic/run-budgets-policy';
 import {
     assertWithinConcurrencyCap,
     assertConcurrencyUnderLock,
@@ -335,7 +339,9 @@ export async function startWorkflowRun(
          * allows (`resolveRunDefinition`): `'TEST_RUN'` from the Test-run
          * usecase (which alone also admits a Test-run key and a SUBMITTED
          * version), `'ASK'` from `startInteractiveRun`, `'AUTOMATION'` from the
-         * `agent-invoke` dispatcher. Ignored for a registered workflow key
+         * `agent-invoke` dispatcher, `'MESSAGE'` from the Teams and Outlook
+         * endpoint, `'DELEGATION'` from a module's request
+         * (`startModuleAgentRun`). Ignored for a registered workflow key
          * but one: the ad-hoc question is refused a start that names no
          * trigger and is no A2A delivery (#5304).
          * The generic start route passes none, so it starts no profile
@@ -343,6 +349,15 @@ export async function startWorkflowRun(
          * (`AD_HOC_QUESTION_USE_QUESTIONS_ROUTE`).
          */
         profileTrigger?: ProfileTrigger;
+        /**
+         * Runs in the transaction that writes the run's row, right after it.
+         * What it writes commits with the run or not at all, and when it throws
+         * there is no run: how a module's request is given its run exactly once
+         * (`startModuleAgentRun`), with no moment in which one exists that
+         * nothing names. It is also where the module's group is held to its
+         * budget, over the month `startedAt` lies in.
+         */
+        withRunRow?: (db: PrismaTx, runId: string, startedAt: Date) => Promise<void>;
     } = {},
 ): Promise<StartWorkflowResult> {
     // Infleqt Audit has no agents (0H). Every start passes here — a person, a
@@ -488,7 +503,13 @@ export async function startWorkflowRun(
     // carries the version that decided it. This column answers the question
     // those rows cannot once the card has moved on: what did this run open
     // under.
-    const policyCardVersion = await resolvePolicyCardPin(ctx.tenantId, ctx.agentId);
+    //
+    // The same card says how many tokens the run may use at most, which the row
+    // keeps (`tokenCap`): what the monthly budgets of its agent and its module's
+    // group count it at while it lives (`run-budgets.ts`).
+    const openingCard = ctx.agentId ? await loadPolicyCardInForce(ctx.tenantId, ctx.agentId) : null;
+    const policyCardVersion = pinFromCard(openingCard);
+    const tokenCap = resolveRunCaps(openingCard?.value ?? null).TOKENS.limit;
 
     // WHICH ENGINE executes this run. Resolved here, beside the card pin,
     // because both are properties of the run's OPENING — the question is "what
@@ -592,15 +613,24 @@ export async function startWorkflowRun(
     // a refusal after the row exists leaves a RUNNING run nothing will
     // advance, which the reaper later reports as a crashed executor — a
     // refusal wearing the costume of an outage.
+    //
+    // The agent's own monthly budget comes with the same read; it is held to in
+    // the transaction that creates the row. A run of another engine that acts as
+    // an agent asks for it alone, and a run of no agent has none.
+    let agentBudget: number | null = null;
     if (isReasoningEngine(chosenDriver)) {
         const gate = await evaluateAgentRegistration(ctx);
+        agentBudget = gate.monthlyTokenBudget ?? null;
         if (gate.standing !== 'vouched') {
             throw forbidden(
                 `flue_requires_registered_agent: a Flue run must be started by an ACTIVE ` +
                     `registered agent (standing: ${gate.standing}). The reasoning loop's tool ` +
                     `allowlist is keyed on the register, so an unvouched run would have none.`,
+                { reason: 'AGENT_NOT_VOUCHED' },
             );
         }
+    } else if (ctx.agentId) {
+        agentBudget = await readAgentMonthlyBudget(ctx.tenantId, ctx.agentId);
     }
 
     // ── AN AGENT REGISTERED WITH MICROSOFT AGENT 365 ANSWERS TO ENTRA (#6337) ──
@@ -656,6 +686,8 @@ export async function startWorkflowRun(
         opts.parentExecutionId ?? null, mountedSkills,
         def.profile ? { versionId: def.profile.versionId, instructionsHash: def.profile.instructionsHash } : null,
         runMayClaimWorkIq(ctx, opts),
+        { tokenCap, agentBudget },
+        opts.withRunRow,
     );
 
     await appendAuditEntry({
@@ -1160,6 +1192,26 @@ export async function resumeWorkflowRun(
  *  are proposals, so aborting simply stops the run. */
 export async function abortWorkflowRun(ctx: RequestContext, runId: string): Promise<void> {
     assertCanWrite(ctx);
+    // Whoever may not see the run is told what they would be told of none. The
+    // agent's own stops (its kill switch, a suspension) ask nothing of the kind.
+    await assertRunShown(ctx, await getRunRow(ctx, runId));
+    await stopLiveRun(ctx, runId, 'OPERATOR');
+}
+
+/**
+ * Stop a run a module asked for, once the module has authorised the stop
+ * (`stopModuleAgentRuns`, the only caller; Islestone module 6.3c). Whoever may
+ * stop a work item's agent need not hold the write authority the runs page asks
+ * for, so nothing is asked here: the caller's rule stands. The audit entry names
+ * whoever asked, and a job's stop is recorded as a job's, never as a person's
+ * refusal of what the run decided.
+ */
+export async function stopRunForModule(ctx: RequestContext, runId: string): Promise<void> {
+    await stopLiveRun(ctx, runId, ctx.actorType === 'JOB' || ctx.actorType === 'SYSTEM' ? 'JOB' : 'OPERATOR');
+}
+
+/** The stop itself, whoever asked for it. A run that already settled is refused by name. */
+async function stopLiveRun(ctx: RequestContext, runId: string, by: 'OPERATOR' | 'JOB'): Promise<void> {
     const run = await getRunRow(ctx, runId);
     // ONLY A RUN THAT CAN STILL PRODUCE STEPS IS ABORTABLE, by the shared
     // allowlist of live statuses. The list this replaced named three terminal
@@ -1179,7 +1231,11 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
                 // engines' settlement seam reads to tell this stop from an
                 // engine's own ABORTED, and no engine writes over it:
                 // `updateRun` lands no settlement on an ABORTED row.
-                data: { status: 'ABORTED', completedAt: new Date(), errorMessage: OPERATOR_ABORT_MESSAGE },
+                data: {
+                    status: 'ABORTED',
+                    completedAt: new Date(),
+                    errorMessage: by === 'JOB' ? MODULE_STOP_MESSAGE : OPERATOR_ABORT_MESSAGE,
+                },
                 // The operator's stop has to work on a run this build cannot
                 // name the engine of (#4241) — that is when it is most likely
                 // needed.
@@ -1197,7 +1253,9 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
             // 'PENDING'` and the DB trigger enforces the same. That is the right
             // reading — the human accepted what the run had done at the checkpoint,
             // and then refused what it did next.
-            await recordDecisionOutcome(db, ctx, runId, 'REJECTED');
+            //
+            // A job's stop is nobody's refusal: its rows are settled below.
+            if (by === 'OPERATOR') await recordDecisionOutcome(db, ctx, runId, 'REJECTED');
             // A run parked on a deferred call (Step 2f): its deferral settles
             // NOT_RESUMED and its transcript is cleared, in this transaction.
             // The proposal stays in the queue as an ordinary proposal.
@@ -1213,8 +1271,9 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
         if (now && !isLiveRunStatus(now.status)) throw badRequest(`Run is already ${now.status}`);
         throw err;
     }
+    if (by === 'JOB') await settleRunDecisionLog(ctx, runId, 'ABORTED');
     await appendAuditEntry({
-        tenantId: ctx.tenantId, userId: ctx.userId, actorType: 'USER',
+        tenantId: ctx.tenantId, userId: ctx.userId, actorType: by === 'JOB' ? 'JOB' : 'USER',
         entity: 'WorkflowRun', entityId: runId, action: 'WORKFLOW_RUN_ABORTED',
         requestId: ctx.requestId, detailsJson: { category: 'access' },
     }).catch(() => undefined);
@@ -1239,12 +1298,14 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
  * A run's own text columns as this reader may see them: whole, or kept back
  * and said to be (`services/personal-run-text.ts`). The status, the error, the
  * spend and who started it stay, because standing over a run is not standing
- * over the records it read.
+ * over the records it read. What the run is about is a module's id, which said
+ * whether this reader sees the run at all and goes no further.
  */
-function withRunTextFor<T extends { contextJson: string | null; summary: string | null }>(row: T, withheld: boolean) {
+function withRunTextFor<T extends { contextJson: string | null; summary: string | null; sourceModule: unknown; moduleScopeId: unknown }>(row: T, withheld: boolean) {
+    const { sourceModule: _module, moduleScopeId: _about, ...run } = row;
     return withheld
-        ? { ...row, contextJson: null, summary: null, textWithheld: true }
-        : { ...row, textWithheld: false };
+        ? { ...run, contextJson: null, summary: null, textWithheld: true }
+        : { ...run, textWithheld: false };
 }
 
 export async function getWorkflowRun(ctx: RequestContext, runId: string) {
@@ -1274,6 +1335,7 @@ export async function getWorkflowRun(ctx: RequestContext, runId: string) {
                 // sorted list; `null` sorts first, which is correct for a
                 // proposal that names no step.
                 proposals: {
+                    where: await withoutClosedProposals(db, ctx),
                     select: {
                         id: true,
                         kind: true,
@@ -1287,7 +1349,7 @@ export async function getWorkflowRun(ctx: RequestContext, runId: string) {
                 },
             },
         });
-        if (!row) return null;
+        if (!row || (await isRunHidden(db, ctx, row))) return null;
         const withheld = (await runsWithheldFrom(db, ctx, [row.id])).has(row.id);
         return {
             ...withRunTextFor(row, withheld),
@@ -1327,7 +1389,8 @@ export async function listWorkflowRuns(
         'workflow run status',
     );
     return runInTenantContext(ctx, async (db) => {
-        const runs = await db.workflowRun.findMany({
+        const proposals = await withoutClosedProposals(db, ctx);
+        const runs = await readShownRuns(db, ctx, (shown) => db.workflowRun.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 status,
@@ -1335,6 +1398,7 @@ export async function listWorkflowRuns(
                 // which Prisma treats the same way, and which a reader has to
                 // know to be sure. Spread so the shape says it.
                 ...(opts.agentId ? { agentId: opts.agentId } : {}),
+                ...shown,
             },
             orderBy: { startedAt: 'desc' },
             take: opts.take ?? 50,
@@ -1353,9 +1417,9 @@ export async function listWorkflowRuns(
             // queued nothing at all. Without this the list can only guess,
             // and it guessed wrong in one direction for every such run.
             include: {
-                _count: { select: { proposals: { where: { status: 'PENDING' } } } },
+                _count: { select: { proposals: { where: { status: 'PENDING', ...proposals } } } },
             },
-        });
+        }));
         // ONE text read for the page, not one per row.
         const driverOf = await readRecordedRunDrivers(db, ctx.tenantId, runs.map((r) => r.id));
         // WHICH PARKED RUNS WAIT ON A PROPOSAL (Step 2f): the list offers "Open
@@ -1396,7 +1460,7 @@ export async function listWorkflowRuns(
  * decision, with no database in it.
  *
  * Separated from the read so it can be tested directly, because the thing that
- * matters is not reachable from the start of a run: `withInboundOrigin` rebuilds
+ * matters is not reachable from the start of a run: `withRunOrigin` rebuilds
  * this flag on EVERY later segment — a person's resume and a queued Flue segment
  * alike — and the two narrowings keyed on it (the `PROPOSE_ONLY` clamp, R17, and
  * the refusal of an outbound send, R14) are lost on that segment if this returns
@@ -1433,7 +1497,14 @@ export function inboundOriginFromRow(
     return undefined;
 }
 
-async function withInboundOrigin(ctx: RequestContext, runId: string): Promise<RequestContext> {
+/**
+ * The context a segment of this run works with: the caller's, narrowed by what the
+ * run's own row says of where it came from. A run an A2A peer started keeps that
+ * (above); and every run carries which module asked for it and what it is about
+ * (`RequestContext.agentRun`, Islestone module 8.4c), nulls included, so that a
+ * module can tell a run's reads from those of the person it works for.
+ */
+async function withRunOrigin(ctx: RequestContext, runId: string): Promise<RequestContext> {
     const row = await runInTenantContext(ctx, (db) =>
         db.workflowRun.findFirst({
             where: { id: runId, tenantId: ctx.tenantId },
@@ -1442,11 +1513,14 @@ async function withInboundOrigin(ctx: RequestContext, runId: string): Promise<Re
                 inboundMessageId: true,
                 inboundHostConsumerId: true,
                 inboundHostMessageId: true,
+                sourceModule: true,
+                moduleScopeId: true,
             },
         }),
     );
     const a2aInbound = inboundOriginFromRow(row) ?? ctx.a2aInbound;
-    return a2aInbound ? { ...ctx, a2aInbound } : ctx;
+    const agentRun = { sourceModule: row?.sourceModule ?? null, moduleScopeId: row?.moduleScopeId ?? null };
+    return { ...ctx, agentRun, ...(a2aInbound ? { a2aInbound } : {}) };
 }
 
 async function executeFrom(
@@ -1485,7 +1559,9 @@ async function executeFrom(
     // above PROPOSE_ONLY) and R14 (no outbound A2A send) for every step after
     // the checkpoint. It only ever narrows: an origin already on the context is
     // kept if the row somehow carried none.
-    const runCtx = await withInboundOrigin(ctx, runId);
+    // Beside it, what the run is about, for a module whose records some people of
+    // it may not see: that narrows the segment's reads too.
+    const runCtx = await withRunOrigin(ctx, runId);
 
     // THE ONE SEAM BOTH ENGINES PASS THROUGH (#3484). The static driver and
     // Flue each settle their own runs — four `status: 'COMPLETED'` sites
@@ -1629,6 +1705,8 @@ async function yieldToOperatorAbort(
     try {
         const row = await readRunSettlementState(ctx, runId);
         if (row?.status !== 'ABORTED') return outcome;
+        // A module's job stopped it: ABORTED, and nobody reviewed anything.
+        if (row.errorMessage === MODULE_STOP_MESSAGE) return { ...outcome, status: 'ABORTED' };
         const byOperator = row.errorMessage === OPERATOR_ABORT_MESSAGE || outcome.status !== 'ABORTED';
         if (!byOperator) return outcome;
         await runInTenantContext(ctx, (db) => recordDecisionOutcome(db, ctx, runId, 'REJECTED'));
@@ -1774,7 +1852,7 @@ async function pinSkillsOrRefuse(ctx: RequestContext, def: WorkflowDefinition): 
     try {
         return (await resolveRunSkillMount(ctx, def, 'admission')).pins;
     } catch (err) {
-        if (err instanceof SkillLoadError) throw badRequest(`skill_not_mountable: ${err.message}`);
+        if (err instanceof SkillLoadError) throw badRequest(`skill_not_mountable: ${err.message}`, { reason: 'SKILL_NOT_MOUNTABLE' });
         throw err;
     }
 }
@@ -1828,6 +1906,14 @@ async function createSealedRun(
      * and the claim commit together or not at all.
      */
     claimsWorkIq: boolean,
+    /**
+     * The most tokens the run may use, written in the CREATE because the
+     * budgets count the row at it from the moment it is committed; and its
+     * agent's monthly budget, `null` for none (Islestone module 6.3f).
+     */
+    { tokenCap, agentBudget }: { tokenCap: number; agentBudget: number | null },
+    /** `startWorkflowRun`'s own option: the caller's write beside the run's row. */
+    withRunRow?: (db: PrismaTx, runId: string, startedAt: Date) => Promise<void>,
 ): Promise<{ id: string; startedAt: Date }> {
     try {
         return await runInTenantContext(ctx, async (db) => {
@@ -1883,7 +1969,7 @@ async function createSealedRun(
                     // …and, for a run a third party's request started, WHICH
                     // principal and WHICH record (#3679 for a peer, #3861 for a
                     // host consumer). Write-once at the database; R17 and R14
-                    // are keyed on these columns, and `withInboundOrigin` reads
+                    // are keyed on these columns, and `withRunOrigin` reads
                     // them back on every later segment — which is why a host
                     // consumer has its OWN pair rather than borrowing
                     // `inboundPeerId`.
@@ -1903,10 +1989,15 @@ async function createSealedRun(
                     mountedSkills: mountedSkills.map(pinForRow),
                     profileVersionId: profilePin?.versionId ?? null,
                     profileInstructionsHash: profilePin?.instructionsHash ?? null,
+                    tokenCap,
                 },
                 // `startedAt` names the run's first segment's job (#5854).
                 select: { id: true, startedAt: true },
             });
+            // The agent's budget, over its runs of the month WITH this one: a
+            // refusal rolls the row back, so it too leaves none.
+            if (ctx.agentId) await assertWithinAgentBudget(db, ctx, ctx.agentId, agentBudget, created.startedAt);
+            if (withRunRow) await withRunRow(db, created.id, created.startedAt);
             // THE WORK IQ CLAIM (Agent 365 Step 5b3): a person-started run of
             // an agent that holds a Work IQ grant takes its starter's staged
             // sign-in here, beside the row it is claimed for. The run starts
@@ -2629,6 +2720,7 @@ async function runAgentStillInService(tenantId: string, agentId: string | null):
 
 async function loadRunAndDef(ctx: RequestContext, runId: string) {
     const run = await getRunRow(ctx, runId);
+    await assertRunShown(ctx, run);
     // The registry for a registered workflow, the PINNED version for a profile
     // run (Step 2c): a resume continues what admission admitted.
     const def = await resolvePinnedRunDefinition(ctx, run);

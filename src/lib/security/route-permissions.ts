@@ -442,6 +442,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read or set this tenant\'s monthly token budget for agentic runs. ' +
             'Inbound A2A refuses until it and the concurrency cap are both set.',
     },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/budget$`),
+        permission: 'admin.agent_registry',
+        note:
+            "Set one agent's own monthly token budget (Islestone module 6.3f), " +
+            "under the key of the workspace's.",
+    },
     // ── Agent RUNS and agent PROPOSALS (#3472, #3710) ───────────────
     //
     // Every route under `/agent-runs` and the four proposal routes behind the
@@ -1624,7 +1631,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.tenant_lifecycle',
         methods: ['GET'],
         note:
-            'Enumerates the files ClamAV condemned. Same OWNER-only key ' +
+            'Enumerates the files found infected. Same OWNER-only key ' +
             'as the reversal it feeds, deliberately: it is the ONLY ' +
             'source of the fileId that write consumes, so a weaker tier ' +
             'here would be disclosure with no matching capability — and ' +
@@ -1638,26 +1645,11 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         path: new RegExp(`^${T}\\/admin\\/files\\/[^/]+\\/clear-quarantine$`),
         permission: 'admin.tenant_lifecycle',
         note:
-            'Returns a file ClamAV condemned to circulation — the only ' +
+            'Returns a file found infected to circulation — the only ' +
             'way back from a terminal INFECTED verdict. Serving suspected ' +
             'malware again is OWNER-grade authority, the same class as ' +
             'tenant deletion and DEK rotation; ADMIN is explicitly denied ' +
             'this key. Audited as FILE_QUARANTINE_CLEARED before the write.',
-    },
-    // ── Bounded AV catch-up rescan ──────────────────────────────────
-    {
-        path: new RegExp(`^${T}\\/admin\\/av-rescan$`),
-        permission: 'admin.tenant_lifecycle',
-        note:
-            'Enqueues the bounded per-tenant `av-rescan` job, which turns ' +
-            'evidence stuck at scanStatus PENDING into CLEAN or INFECTED. ' +
-            'Same OWNER-only key as clear-quarantine directly above, because ' +
-            'it is the same authority — deciding what the download gate will ' +
-            'serve — applied in BULK rather than one file at a time. A ' +
-            'SIBLING of admin/files rather than nested under it: matching is ' +
-            'first-match-wins, and an exact-anchored path here means a future ' +
-            'sub-route cannot silently inherit this gate. Audited as ' +
-            'AV_RESCAN_INITIATED at enqueue time.',
     },
     // ── Per-tenant DEK rotation — GAP-22 alias path ─────────────────
     {
@@ -1736,7 +1728,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.members',
         note:
             'Inviting the people at an audited company as Clients, with their level, ' +
-            'and changing a Client’s level. Changes who can reach the client namespace — the members key.',
+            'and changing a Client’s level. Changes who can reach the client namespace — the members key. ' +
+            'Also how long the client’s files are kept (owner decision 24), the same partner’s or manager’s.',
     },
 
     // ── Trust Center — publish toggle (OWNER) ───────────────────────
@@ -2368,8 +2361,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST'],
         permission: 'admin.manage',
         note:
-            'Upload a client\'s evidence into an external NIS2 assessment (#6287): type, size, ' +
-            'virus scan and hash checked per file, each refused by name. The files stay with ' +
+            'Upload a client\'s evidence into an external NIS2 assessment (#6287): type, size ' +
+            'and hash checked per file, each refused by name. The files stay with ' +
             'the assessment and never enter the evidence register.',
     },
     {
@@ -2428,6 +2421,39 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             'Make a remediation task in this workspace for one confirmed gap of an external ' +
             'NIS2 assessment (#6290). Idempotent; createNis2ExternalGapTask asks the Admin tier again.',
+    },
+    // Infleqt Audit 6a, 6b: the client data imported for an audit. A person
+    // only, and the audit edition only; the usecase refuses both. The first
+    // three also ask evidence.download there: they show a client's file.
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/(sources|[^/]+\\/refusals(\\/export)?)$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'The client files that may be imported into an audit, and the rows a refused import could not take, as a page and as CSV.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/preview$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'The first lines of a client file and how it is probably to be read. Stores nothing.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Import a client file into an audit, read as the auditor said.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets(\\/[^/]+(\\/rows)?)?$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'List the client data imported for an audit, read one import, and page through the lines of a complete one.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: 'audits.fieldwork',
+        note: 'Remove an attempt, or delete a complete dataset; the usecase asks audits.manage for the second and records a refusal.',
     },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
@@ -2531,6 +2557,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST', 'DELETE'],
         permission: 'audits.fieldwork',
         note: 'Attach or remove a template file; whoever may edit the request, while it is draft, open or returned.',
+    },
+    // Infleqt Audit 5 — a template file of any size, sent in pieces. Looking at
+    // one's own unfinished files and stopping one take what seeing requests
+    // takes; sending takes fieldwork, and the usecase asks the edit right.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/template-uploads(\\/[^/]+)?$`),
+        methods: ['GET', 'DELETE'],
+        permission: 'audits.view',
+        note: "The caller's own template files still being sent: list them, see one, or stop one.",
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/template-uploads(\\/[^/]+\\/(complete|parts(\\/[^/]+)?))?$`),
+        methods: ['POST', 'PUT'],
+        permission: 'audits.fieldwork',
+        note: 'Send a template file in pieces to a request the caller may edit, while it is draft, open or returned.',
     },
     // Infleqt Audit 4Uh (#6451) — the firm's tags on a request: put on and
     // taken off by fieldwork at any status; the usecase asks again. The
@@ -3008,18 +3049,22 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'in createAccessReview: OWNER + ADMIN.',
     },
     {
-        // The in-product assistant. Both surfaces take the SAME key, and the
+        // The in-product assistant. Both surfaces take the SAME keys, and the
         // reason is worth stating: proposing is safe at reader level because a
         // proposal lands in the review queue as PENDING and creates nothing —
         // the route's own docblock makes that argument. So the gate is about
-        // what the assistant may READ, which is `controls.view`.
+        // what the assistant may READ: the compliance product
+        // (`controls.view`), or a held module that declares itself to the
+        // assistant (`pm.view`, Islestone module 6.4d). One function then says
+        // who has it and for which of the two (`requireAssistantAccess`).
         //
         // The streaming route must MATCH this, never loosen it: a transport
         // that is easier to reach than the POST it mirrors would be a privilege
         // escalation introduced by a change of transport.
         path: new RegExp(`^${T}\\/assistant\\/ask$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'pm.view'],
+        mode: 'any',
         note:
             'Asks the assistant and returns a finished answer. Reader-level '
             + 'because every action it can take is queued as an agent-proposal '
@@ -3028,11 +3073,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/assistant\\/stream$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'pm.view'],
+        mode: 'any',
         note:
-            'The same turn as /assistant/ask, streamed as SSE. Same key by '
+            'The same turn as /assistant/ask, streamed as SSE. Same keys by '
             + 'design — see the note above; a streaming transport grants no '
             + 'additional read.',
+    },
+    {
+        path: new RegExp(`^${T}\\/assistant\\/agents$`),
+        methods: ['GET'],
+        permission: 'controls.view',
+        note:
+            'The agents a person may put a question to: names and ids. The key '
+            + 'that asking takes, since the asker need not read the register.',
     },
     {
         // Asking the workspace a question (#3869). SAME KEY as the assistant

@@ -134,6 +134,7 @@ export async function getFileRecordText(ctx: RequestContext, fileId: string): Pr
                 pathKey: true,
                 mimeType: true,
                 storageProvider: true,
+                sizeBytes: true,
                 status: true,
                 scanStatus: true,
             },
@@ -146,12 +147,12 @@ export async function getFileRecordText(ctx: RequestContext, fileId: string): Pr
     // it. Matches the download gate in evidence.ts.
     if (file.status !== 'STORED') return null;
 
-    // AV gate. Extraction feeds the document text to the AI extractor and
+    // Infected-file gate. Extraction feeds the document text to the AI extractor and
     // persists it for the reviewer, so a malicious payload here reaches both
     // a model prompt and a human surface — the same shared predicate the
     // evidence download path uses, not a local reimplementation.
     if (!isDownloadAllowed(file.scanStatus)) {
-        throw forbidden(getBlockedReason(file.scanStatus));
+        throw forbidden(getBlockedReason());
     }
 
     // The row was fetched scoped to tenantId, but the pathKey it carries is
@@ -161,6 +162,8 @@ export async function getFileRecordText(ctx: RequestContext, fileId: string): Pr
     // read straight out of the wrong bucket. This is the guard evidence.ts
     // and file.ts already apply before any storage operation.
     assertTenantKey(file.pathKey, ctx.tenantId);
+
+    if (file.sizeBytes > MAX_EXTRACT_BYTES) throw tooLargeToRead();
 
     const provider = getProviderByName((file.storageProvider ?? 'local') as StorageProviderType);
     const isPdf = file.mimeType === 'application/pdf' || file.pathKey.toLowerCase().endsWith('.pdf');

@@ -178,8 +178,9 @@ function withoutRow(pages: WorkItemPage[], id: string): { pages: WorkItemPage[];
 /**
  * Place `row` in a list's pages (pure). A row that sorts after everything
  * loaded while more pages exist is left for the next page. A row that came
- * without custom-field values (a read across projects, A5c) or without its
- * files' count (a write's answer, A31c) keeps what the list's own row held; a
+ * without custom-field values (a read across projects, A5c), without its
+ * files' count (a write's answer, A31c) or without its agent (a refused
+ * write's row, 6.3b) keeps what the list's own row held; a
  * sort the client cannot evaluate (A5b: created, due, priority, key, a field)
  * keeps the row where it was, and the next revalidation settles it.
  */
@@ -190,6 +191,7 @@ export function placeRow(pages: WorkItemPage[], filters: WorkItemListFilters, in
         ...incoming,
         ...(!incoming.customFields && held?.customFields ? { customFields: held.customFields } : {}),
         ...(incoming.attachmentCount === undefined && held?.attachmentCount !== undefined ? { attachmentCount: held.attachmentCount } : {}),
+        ...(incoming.delegate === undefined && held?.delegate !== undefined ? { delegate: held.delegate } : {}),
     };
     if (belongs === 'no') return removed;
     if (belongs === 'unknown' || !clientOrdered(filters.order, filters.dir)) {

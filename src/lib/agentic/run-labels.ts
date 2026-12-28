@@ -33,7 +33,7 @@ export const RUN_STATUSES = [
 export const STEP_STATUSES = ['PENDING', 'RUNNING', 'DONE', 'FAILED', 'SKIPPED'] as const;
 
 /** `SuggestionItemStatus`, the column `AgentProposal.status` stores, mirrored. */
-export const PROPOSAL_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'EDITED', 'QUARANTINED', 'EXPIRED'] as const;
+export const PROPOSAL_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'EDITED', 'QUARANTINED', 'EXPIRED', 'AUTOMATIC'] as const;
 
 const RUN: ReadonlySet<string> = new Set(RUN_STATUSES);
 const STEP: ReadonlySet<string> = new Set(STEP_STATUSES);

@@ -7,14 +7,14 @@
  *
  * An email at once goes only to a person whose choice for that type, under
  * the workspace's settings, is IMMEDIATE: the default for an assignment,
- * "waiting on", a mention, a review asked of them and an item returned. A DAILY choice leaves the bell to the digest.
+ * "waiting on", a mention, a review asked of them, an item returned and an agent's question. A DAILY choice leaves the bell to the digest.
  * Several items assigned to one person by one action are one email. An email
  * about a comment also carries its text and where a reply to it goes, while the
  * deployment opens comment by email (A38a; Islestone's decision 714).
  *
  * A returned timesheet (A20a) is the person's own, a page's mention (A26a) is
- * about no item, a sign-off asked (A33d) and a completion (A33e) are about a checklist record, and an
- * automation rule's notice (A35c) says the rule's words, so each goes one by one.
+ * about no item, a sign-off asked (A33d) and a completion (A33e) are about a checklist record, a
+ * status report's (7.4c) are about the report, and an automation rule's notice (A35c) says the rule's words, so each goes one by one.
  *
  * Every row names the module (`sourceModules`), so the outbox sends it only
  * while the workspace still holds it.
@@ -36,9 +36,9 @@ export interface MailContact {
     email: string;
 }
 
-/** One thing a person is told of at once: an item is theirs, waits on them, mentions them, has a new comment, asks for their review, or was returned to them. */
+/** One thing a person is told of at once: an item is theirs, waits on them, mentions them, has a new comment, asks for their review, was returned to them, or an agent works on it. */
 export interface PmMailNotice {
-    kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON' | 'PM_WORK_ITEM_MENTIONED' | 'PM_WORK_ITEM_COMMENTED' | 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_RETURNED';
+    kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON' | 'PM_WORK_ITEM_MENTIONED' | 'PM_WORK_ITEM_COMMENTED' | 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_RETURNED' | 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED';
     userId: string;
     item: { id: string; key: string; title: string; typeName: string | null };
     /** Where the item opens, from the site's root; null when the workspace has no address. */
@@ -52,6 +52,8 @@ export interface PmMailNotice {
     replyTo?: string;
     /** A review's step: its name is said, a response's text never (Islestone's decision 157). */
     step?: { id: string; name: string };
+    /** An agent session's event (6.3b), as its key names it, and its bell's own title and sentence, which the email says in the workspace's language. */
+    session?: { event: string; title: string; message: string };
 }
 
 /** The module's home, where a person's own work is. */
@@ -74,7 +76,7 @@ export async function mailPmNotices(db: PrismaTx, ctx: RequestContext, notices: 
     // One email per person for everything one action assigned them; one each for the rest.
     const groups = new Map<string, PmMailNotice[]>();
     for (const n of due) {
-        const key = n.kind === 'PM_WORK_ITEM_ASSIGNED' ? `${n.kind}:${n.userId}` : `${n.kind}:${n.userId}:${n.item.id}:${n.commentId ?? n.step?.id ?? ''}`;
+        const key = n.kind === 'PM_WORK_ITEM_ASSIGNED' ? `${n.kind}:${n.userId}` : `${n.kind}:${n.userId}:${n.item.id}:${n.commentId ?? n.step?.id ?? n.session?.event ?? ''}`;
         groups.set(key, [...(groups.get(key) ?? []), n]);
     }
     let enqueued = 0;
@@ -94,7 +96,9 @@ export async function mailPmNotices(db: PrismaTx, ctx: RequestContext, notices: 
                   ? `${first.item.id}:${first.commentId ?? 'description'}`
                   : first.step
                     ? `${first.item.id}:${first.step.id}`
-                    : first.item.id,
+                    : first.session
+                      ? `${first.item.id}:${first.session.event}`
+                      : first.item.id,
             payload: {
                 module: 'PM',
                 fields: {
@@ -105,6 +109,7 @@ export async function mailPmNotices(db: PrismaTx, ctx: RequestContext, notices: 
                         : { label: itemLabel(first.item), link: appLink(first.path!) }),
                     ...(first.kind === 'PM_WORK_ITEM_MENTIONED' ? { where: first.commentId ? 'comment' : 'description' } : {}),
                     ...(first.step ? { step: first.step.name } : {}),
+                    ...(first.session ? { title: first.session.title, message: first.session.message } : {}),
                     ...(first.comment ? { commentHtml: first.comment.html, commentText: first.comment.text, replyable: first.replyTo ? 'yes' : null } : {}),
                 },
             },
@@ -190,6 +195,41 @@ export async function mailRecordCompleted(
                 module: 'PM',
                 fields: { name: to.name || to.email, label: done.record, passed: String(passed), failed: String(failed), notApplicable: String(notApplicable), opened: String(opened), link: appLink(done.path) },
             },
+            sourceModules: ['PM'],
+            requestId: ctx.requestId,
+        }),
+    );
+}
+
+/** What a status report's email is about, in the outbox row's key: the report and its reader, whom the outbox asks about again as it leaves. */
+const STATUS_REPORT_EMAIL = /:statusReport:([\w-]{1,64}):([\w-]{1,64}):\d{4}-\d{2}-\d{2}$/;
+
+/** The report and the reader a status report's queued email names, or null. */
+export function statusReportEmailOf(dedupeKey: string): { reportId: string; userId: string } | null {
+    const found = STATUS_REPORT_EMAIL.exec(dedupeKey);
+    return found ? { reportId: found[1]!, userId: found[2]! } : null;
+}
+
+/**
+ * A status report's draft that waits for its writer, or a filed report, to one
+ * person at once (7.4c): its bell's own title and sentence and a link, never a text
+ * or a figure of it, and no file: nothing keeps a report's PDF, so there is none
+ * whose malware check an email could rely on, as a checklist record's does.
+ */
+export async function mailStatusReport(
+    db: PrismaTx,
+    ctx: RequestContext,
+    type: 'PM_STATUS_REPORT_DRAFTED' | 'PM_STATUS_REPORT_FILED',
+    said: { reportId: string; userId: string; label: string; title: string; message: string; path: string },
+    to: MailContact,
+): Promise<boolean> {
+    return Boolean(
+        await enqueueEmail(db, {
+            tenantId: ctx.tenantId,
+            type,
+            toEmail: to.email,
+            entityId: `statusReport:${said.reportId}:${said.userId}`,
+            payload: { module: 'PM', fields: { name: to.name || to.email, label: said.label, title: said.title, message: said.message, link: appLink(said.path) } },
             sourceModules: ['PM'],
             requestId: ctx.requestId,
         }),

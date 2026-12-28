@@ -5,10 +5,10 @@
  * `use-rule-names.ts`, sub-phases 5.1b and 5.1d, same licensor): projects, teams, states,
  * labels, types, cycles, milestones and goals from the page's view
  * configuration, people from the roster, recipient lists from their route,
- * rules from the rules read, and webhooks from theirs for a viewer who manages
- * them (`webhooks`; nobody else may read them), as Slack channels are
- * (`channels`, A38e). An id none of them holds reads "something no longer
- * there" (`rule-words.ts`), never an id.
+ * rules, and the agents they hand work to (6.3d), from the rules read, and
+ * webhooks from theirs for a viewer who manages them (`webhooks`; nobody else
+ * may read them), as Slack channels are (`channels`, A38e). An id none of them
+ * holds reads "something no longer there" (`rule-words.ts`), never an id.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
@@ -23,6 +23,8 @@ import type { RuleNames } from './rule-words';
 
 /** The key, among the page's `heldKeys`, that lets its viewer read webhooks and point a rule at one. */
 export const MANAGES_WEBHOOKS = 'pm_integrations.manage';
+/** The key a rule that hands its item to an agent asks of whoever saves it, and the list of agents of whoever reads it (6.3d). */
+export const HANDS_TO_AGENTS = 'pm_work_items.delegate';
 
 /** Whether a rule posts to a Slack channel, so channels' names are worth reading. */
 const namesChannels = ({ actionType, actionConfig }: AutomationRuleData): boolean => {
@@ -42,6 +44,7 @@ export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, c
         const hookById = new Map((hooks?.webhooks ?? []).map((w) => [w.id, w.name]));
         const listById = new Map((lists ?? []).map((l) => [l.id, l.name]));
         const ruleById = new Map(rules.map((r) => [r.id, r.name]));
+        const agentById = new Map(rules.flatMap(({ agent }) => (agent?.name ? [[agent.id, agent.name] as const] : [])));
         const goalById = new Map((config.goals ?? []).map((g) => [g.id, g.title]));
         const teamById = new Map(config.teams.map((team) => [team.id, team.name]));
         return {
@@ -65,6 +68,7 @@ export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, c
             rule: (id) => ruleById.get(id),
             webhook: (id) => hookById.get(id),
             chatChannel: (id) => channelById.get(id),
+            agent: (id) => agentById.get(id),
         };
     }, [config, members, lists, rules, hooks, chat, tCycle]);
 }

@@ -29,7 +29,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
-import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
+import { buildTenantObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { getBlockedReason, isDownloadAllowed } from '@/lib/storage/av-scan';
 import { CRM_QUOTE_PRESENTATION_ACTIVE } from '@/lib/crm/quote-brake';
 import { renderQuoteDocument } from '@/lib/crm/quote-document/render';
@@ -139,13 +139,13 @@ export async function revisionWasApproved(db: PrismaTx, tenantId: string, revisi
  */
 export async function loadStoredDocumentBytes(doc: StoredDocument): Promise<Buffer> {
     if (!isDownloadAllowed(doc.fileRecord.scanStatus)) {
-        throw forbidden(getBlockedReason(doc.fileRecord.scanStatus));
+        throw forbidden(getBlockedReason());
     }
     if (doc.fileRecord.sha256 !== doc.sha256) {
         throw new ConflictError('The stored quote document does not check out.', { reason: 'CRM_QUOTE_DOCUMENT_ALTERED' });
     }
-    const storage = getStorageProvider();
-    const bytes = await readStoredBytes(storage.readStream(doc.fileRecord.pathKey));
+    const provider = getProviderByName(doc.fileRecord.storageProvider as StorageProviderType);
+    const bytes = await readStoredBytes(provider.readStream(doc.fileRecord.pathKey));
     if (bytes.length !== doc.sizeBytes || sha256Hex(bytes) !== doc.sha256) {
         throw new ConflictError('The stored quote document does not check out.', { reason: 'CRM_QUOTE_DOCUMENT_ALTERED' });
     }

@@ -20,6 +20,7 @@ Click a request on [{{ui:audits.evidenceRequests.title}}](audit-evidence-request
 | Attach or remove template files (audit firms) | The requesters, while it is a draft, open or returned |
 | Put tags on or take them off (audit firms) | People doing audit fieldwork, at any status, until the audit is completed or cancelled |
 | Relate it to other requests, or unlink one (audit firms) | People doing audit fieldwork, at any status, while this request's audit is not completed or cancelled |
+| Import a file the company provided as data (audit firms) | People doing audit fieldwork who may download evidence, once the request is accepted |
 | Discuss it | Everyone who can see it |
 
 The buttons on the page are exactly what you can do now. A button you do not see is something the request's status, or your part in it, does not allow. Nobody accepts their own answer: if a requester also submitted it, another requester accepts it.
@@ -58,6 +59,8 @@ To take back a link, click **{{ui:audits.evidenceRequests.evidence.unlink}}**. Y
 - **{{ui:audits.evidenceRequests.transition.RETURN}}** sends it back to the people asked. Give a **{{ui:audits.evidenceRequests.act.reasonLabel}}**; they see it.
 - **{{ui:audits.evidenceRequests.transition.REOPEN}}** sends an accepted request back, also with a reason.
 
+In an audit firm, a file on an accepted request that is a table, such as a stock list or the year's sales, can also become data of the audit: click **{{ui:auditDatasets.importAction}}** beside it. See [Import a client's file](client-data-import.md).
+
 Your decision is about the answer you read. If the people asked take it back and submit again while the page is open, the page says so: click **{{ui:audits.evidenceRequests.resubmitted.show}}** and read it, and then you can accept or return it.
 
 ### Send a draft
@@ -68,7 +71,7 @@ In an audit firm, to send it later by itself, choose **{{ui:audits.evidenceReque
 
 ### Attach templates
 
-In an audit firm, while the request is a draft, open or returned, a requester can attach up to ten files for the company to download and fill in, such as a blank workbook. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:requestTemplates.heading}}**, choose a file and click **{{ui:requestTemplates.attach}}**; click **{{ui:requestTemplates.remove}}** to take one away, and you have a few seconds to click **{{ui:requestTemplates.undo}}**. The company's users see the templates on their own page of the request. A file still waiting for its virus check is named but cannot be opened yet. Once the request is submitted or accepted its templates no longer change. When requests are copied to next year's audit, **{{ui:requestTemplates.copyLabel}}** brings their templates along.
+In an audit firm, while the request is a draft, open or returned, a requester can attach up to ten files for the company to download and fill in, such as a blank workbook. A file may be of any size; one larger than 25 MB is sent [in the background](evidence.md#send-a-large-file) and joins the list once it is saved. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:requestTemplates.heading}}**, choose a file and click **{{ui:requestTemplates.attach}}**; click **{{ui:requestTemplates.remove}}** to take one away, and you have a few seconds to click **{{ui:requestTemplates.undo}}**. The company's users see the templates on their own page of the request. Once the request is submitted or accepted its templates no longer change. When requests are copied to next year's audit, **{{ui:requestTemplates.copyLabel}}** brings their templates along.
 
 ### Choose what this request tells you
 

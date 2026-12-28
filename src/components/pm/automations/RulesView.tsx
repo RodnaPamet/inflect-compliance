@@ -17,6 +17,7 @@ import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
 import { EntityListPage, type EntityListPageTable } from '@/components/layout/EntityListPage';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { WIDE_CELL } from '@/components/pm/wide-cell';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
@@ -28,13 +29,14 @@ import { AUTOMATION_ACTION_TYPES } from '@/lib/pm/automation/action-config';
 import { AUTOMATION_EVENT_NAMES } from '@/lib/pm/automation/events';
 import type { RuleDraft } from '@/lib/pm/automation/rule-draft';
 import type { AutomationPageAffordances, AutomationRuleData } from '@/lib/pm/automation/types';
+import { typeShowsAnswer } from '@/lib/pm/work-items/question-preset';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { AutomationsTabs, RuleStatusBadge, useOpenInAddress } from './automation-parts';
 import { RuleFlowView } from './RuleFlowView';
 import { actionWords, statusKey, triggerWords } from './rule-words';
 import { useAutomationRules } from './use-automations';
-import { MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
+import { HANDS_TO_AGENTS, MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
 
 const RuleSheet = dynamic(() => import('./RuleSheet').then((m) => m.RuleSheet), { ssr: false });
 const RuleBuilderModal = dynamic(() => import('./builder/RuleBuilderModal').then((m) => m.RuleBuilderModal), { ssr: false });
@@ -87,8 +89,10 @@ export type BuilderTarget = { mode: 'create'; draft?: RuleDraft } | { mode: 'edi
 function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps, 'serverFilters'> & { filterDefs: ReturnType<typeof createFilterDefs>['filters'] }) {
     const t = useTranslations('modules.pm.automations');
     const { state, search } = useFilters();
+    const { types, fieldSetEntries, projects } = useWorkConfig();
     const { data, error, isLoading } = useAutomationRules();
     const rules = useMemo(() => data?.rules ?? [], [data]);
+    const privateIds = useMemo(() => new Set(projects.flatMap((p) => (p.isPrivate ? [p.id] : []))), [projects]);
     const names = useRuleNames(rules, { webhooks: affordances.heldKeys.includes(MANAGES_WEBHOOKS), channels: affordances.chatChannels });
     const [openRuleId, setOpenRule] = useOpenInAddress('rule');
     const [view, setView] = useOpenInAddress('view');
@@ -117,12 +121,12 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
                 },
                 { id: 'trigger', header: t('col.trigger'), cell: ({ row }) => <span className={WIDE_CELL}>{triggerWords(t, row.original.triggerEvent)}</span> },
                 { id: 'action', header: t('col.action'), cell: ({ row }) => <span className={WIDE_CELL}>{actionWords(t, row.original, names)}</span> },
-                { id: 'scope', header: t('col.scope'), cell: ({ row }) => (row.original.projectId ? (names.project(row.original.projectId) ?? t('words.unknown')) : t('scopeWorkspace')) },
+                { id: 'scope', header: t('col.scope'), cell: ({ row }) => (row.original.projectId ? <ProjectName isPrivate={privateIds.has(row.original.projectId)}>{names.project(row.original.projectId) ?? t('words.unknown')}</ProjectName> : t('scopeWorkspace')) },
                 { id: 'createdBy', header: t('col.createdBy'), cell: ({ row }) => names.person(row.original.createdByUserId) ?? t('formerMember') },
                 { id: 'status', header: t('col.status'), cell: ({ row }) => <RuleStatusBadge status={statusKey(row.original)} /> },
                 { id: 'lastExecuted', header: t('col.lastExecuted'), cell: ({ row }) => formatDateTime(row.original.lastExecutedAt, t('never')) },
             ]),
-        [t, names, setOpenRule],
+        [t, names, privateIds, setOpenRule],
     );
 
     const table: EntityListPageTable<AutomationRuleData> = {
@@ -206,6 +210,8 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
             {library && (
                 <TemplateLibrary
                     channels={affordances.chatChannels}
+                    agents={affordances.heldKeys.includes(HANDS_TO_AGENTS)}
+                    questionTypeIds={types.filter((type) => typeShowsAnswer(fieldSetEntries, type.id)).map((type) => type.id)}
                     onClose={() => setLibrary(false)}
                     onChoose={(draft) => {
                         setLibrary(false);

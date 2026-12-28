@@ -5,7 +5,7 @@
  * the upload: the magic-number webp sniff, the size cap, and the
  * empty-payload guard — plus the deterministic key/URL helpers.
  */
-jest.mock('@/lib/storage', () => ({ getStorageProvider: jest.fn() }));
+jest.mock('@/lib/storage', () => ({ replaceObjectByKey: jest.fn(), findObjectByKey: jest.fn(), deleteObjectByKey: jest.fn() }));
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -24,10 +24,11 @@ import {
     canViewAvatar,
     AVATAR_MAX_BYTES,
 } from '@/lib/account/avatar';
-import { getStorageProvider } from '@/lib/storage';
+import { deleteObjectByKey, findObjectByKey, replaceObjectByKey } from '@/lib/storage';
 import prisma from '@/lib/prisma';
 
-const mockGetStorageProvider = getStorageProvider as jest.Mock;
+const mockFind = findObjectByKey as jest.Mock;
+const mockDelete = deleteObjectByKey as jest.Mock;
 const mockUserUpdate = (prisma as unknown as {
     user: { update: jest.Mock };
 }).user.update;
@@ -90,12 +91,11 @@ describe('storage key / serve URL helpers', () => {
 });
 
 describe('uploadOwnAvatar — validation branches', () => {
-    const write = jest.fn();
+    const write = replaceObjectByKey as jest.Mock;
 
     beforeEach(() => {
         write.mockReset();
         mockUserUpdate.mockReset();
-        mockGetStorageProvider.mockReturnValue({ write });
     });
 
     it('rejects an empty upload', async () => {
@@ -131,6 +131,7 @@ describe('uploadOwnAvatar — validation branches', () => {
         const result = await uploadOwnAvatar('u1', webpBuffer());
         expect(write).toHaveBeenCalledWith(
             'avatars/u1.webp',
+            { avatarOf: 'u1' },
             expect.any(Buffer),
             expect.objectContaining({ mimeType: 'image/webp' }),
         );
@@ -144,13 +145,12 @@ describe('uploadOwnAvatar — validation branches', () => {
 
 describe('removeOwnAvatar', () => {
     it('deletes the stored object and clears User.image', async () => {
-        const del = jest.fn().mockResolvedValue(undefined);
-        mockGetStorageProvider.mockReturnValue({ delete: del });
+        mockDelete.mockResolvedValue(undefined);
         mockUserUpdate.mockReset();
 
         await removeOwnAvatar('u1');
 
-        expect(del).toHaveBeenCalledWith('avatars/u1.webp');
+        expect(mockDelete).toHaveBeenCalledWith('avatars/u1.webp', { avatarOf: 'u1' });
         expect(mockUserUpdate).toHaveBeenCalledWith({
             where: { id: 'u1' },
             data: { image: null },
@@ -158,8 +158,7 @@ describe('removeOwnAvatar', () => {
     });
 
     it('still clears User.image when the stored object is already gone', async () => {
-        const del = jest.fn().mockRejectedValue(new Error('not found'));
-        mockGetStorageProvider.mockReturnValue({ delete: del });
+        mockDelete.mockRejectedValue(new Error('not found'));
         mockUserUpdate.mockReset();
 
         await expect(removeOwnAvatar('u1')).resolves.toBeUndefined();
@@ -173,24 +172,22 @@ describe('removeOwnAvatar', () => {
 describe('getAvatarStream — serve-route resolution', () => {
     it('returns the stream when the stored object exists', async () => {
         const fakeStream = { id: 'stream' };
-        const head = jest.fn().mockResolvedValue({ sizeBytes: 1 });
-        const readStream = jest.fn().mockReturnValue(fakeStream);
-        mockGetStorageProvider.mockReturnValue({ head, readStream });
+        mockFind.mockResolvedValue({ sizeBytes: 1, open: () => fakeStream });
 
         const result = await getAvatarStream('u1');
 
-        expect(head).toHaveBeenCalledWith('avatars/u1.webp');
-        expect(readStream).toHaveBeenCalledWith('avatars/u1.webp');
+        expect(mockFind).toHaveBeenCalledWith('avatars/u1.webp', { avatarOf: 'u1' });
         expect(result).toBe(fakeStream);
     });
 
     it('returns null when the user has no stored avatar', async () => {
-        const head = jest.fn().mockRejectedValue(new Error('not found'));
-        const readStream = jest.fn();
-        mockGetStorageProvider.mockReturnValue({ head, readStream });
-
+        mockFind.mockResolvedValue(null);
         expect(await getAvatarStream('u1')).toBeNull();
-        expect(readStream).not.toHaveBeenCalled();
+    });
+
+    it('returns null when the store cannot answer', async () => {
+        mockFind.mockRejectedValue(new Error('bucket unreachable'));
+        expect(await getAvatarStream('u1')).toBeNull();
     });
 });
 

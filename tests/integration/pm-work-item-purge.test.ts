@@ -258,6 +258,9 @@ describeFn('the PM nightly jobs', () => {
         const read = WorkItemRepository.purgeableProjectIds.bind(WorkItemRepository);
         const spy = jest.spyOn(WorkItemRepository, 'purgeableProjectIds').mockImplementationOnce(async (...args) => {
             const ids = await read(...args);
+            // One that is due comes back no more (f5): the restore that is under way began before its last moment.
+            await expect(restoreProject(ctx, projectId)).rejects.toMatchObject({ status: 404 });
+            await prisma.project.updateMany({ where: { tenantId: A, id: projectId }, data: { deletedAt: new Date() } });
             await restoreProject(ctx, projectId);
             return ids;
         });
@@ -304,7 +307,7 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-api-idempotency-purge', 'pm-attachment-purge', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-comment-email-purge', 'pm-cycle-rollover', 'pm-goal-purge', 'pm-import-source-expiry', 'pm-import-staged-purge', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-timesheet-reminder', 'pm-webhook-purge', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-api-idempotency-purge', 'pm-attachment-purge', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-comment-email-purge', 'pm-cycle-rollover', 'pm-goal-purge', 'pm-import-source-expiry', 'pm-import-staged-purge', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-knowledge-upkeep', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-timesheet-reminder', 'pm-webhook-purge', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
@@ -330,6 +333,7 @@ describeFn('the PM nightly jobs', () => {
             dispatchJobId('pm-import-staged-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-import-source-expiry', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-comment-email-purge', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-knowledge-upkeep', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
         // The rules on a date wait for 00:20 in NOTIFICATIONS_TZ, the due reminder for 08:00, the digest for 08:10 and the timesheet reminder for 09:20; the rest run with the pass.
         expect(mine.filter((e) => e.delay !== undefined).map((e) => [e.name, e.delay]).sort()).toEqual([

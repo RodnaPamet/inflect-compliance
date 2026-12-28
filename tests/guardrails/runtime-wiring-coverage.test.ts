@@ -148,6 +148,9 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-file-recheck': 'enqueued when a person asks for a held file to be scanned again (requestFileRecheck)',
     'pm-checklist-record-pdf': 'enqueued when a checklist record is completed, by pm-file-check when the PDF could not be checked and by pm-file-sweep',
     'pm-checklist-record-send': "enqueued by pm-file-check once the check of a completed checklist record's PDF has ended, at its completion where no PDF is filed, and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM",
+    'pm-status-report-draft': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_STATUS_REPORT_SENDING is 1',
+    'pm-status-report-send': 'enqueued when a person files a status report whose definition names a recipient list (fileStatusReport), and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_STATUS_REPORT_SENDING is 1',
+    'pm-workspace-export': 'enqueued when an Owner of the PM module asks for an export of everything (requestWorkspaceExport), by its own run when more is left, and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_WORKSPACE_EXPORT is 1',
     'pm-electrical-pack-pdf': 'enqueued when a person asks for the documentation pack of an electrical design as a PDF (requestElectricalPackPdf)',
     'pm-file-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_FILES is 1',
     'pm-attachment-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
@@ -170,7 +173,10 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-comment-email-fetch': 'enqueued by the PM inbound email webhook (receiveCommentEmailEvent), one job per accepted reply and attempt, and by pm-comment-email-sweep',
     'pm-comment-email-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_EMAIL_COMMENTS is 1',
     'pm-delegate-session-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
+    'pm-access-cleanup': 'enqueued by each act that takes a project from people (askAccessCleanup), and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
     'pm-comment-email-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-knowledge-index': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_KNOWLEDGE is 1, and by the run before it for the next workspace in line',
+    'pm-knowledge-upkeep': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-chat-event': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per event that stops a connection',
     'pm-chat-teardown': 'enqueued when a person disconnects a workspace from Slack (disconnectChatConnection)',
     'pm-chat-preview': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per message that links to a work item of the workspace',
@@ -189,16 +195,12 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'subflow-dispatch': 'automation engine internal sub-flow fan-out',
     'key-rotation': 'admin-triggered master-KEK rotation sweep (API)',
     'tenant-dek-rotation': 'admin-triggered per-tenant DEK rotation sweep (API)',
-    'evidence-import': 'user-triggered evidence import from a connected source',
+    'evidence-import': 'dispatched by askToImport (services/archive-import-start.ts) once the archive is stored, when its page '
+        + 'looks at one that went quiet, and by the daily data-lifecycle sweep.',
     'vendor-renewal-check': 'on-demand vendor renewal check',
     'health-check': 'liveness probe / on-demand diagnostic',
     'deadline-monitor': 'on-demand deadline recompute (superseded on cron by incident-notification-deadlines)',
     'evidence-expiry-monitor': 'on-demand expiry recompute (superseded on cron by daily-evidence-expiry)',
-    // Deliberately not scheduled. It re-reads every candidate object out of
-    // storage and pays a clamd round trip per row, so it is an operator tool
-    // run against one tenant at a time — a cron would turn a backlog into
-    // recurring load on both storage and the scanner.
-    'av-rescan': 'operator-triggered one-off rescan of PENDING FileRecords',
     // Vector store Phase 2.1. Deliberately NOT scheduled: the unit is one
     // source row whose text changed, so the job is queued by that row's write
     // path after it commits. A clock would re-read every source to find the
@@ -209,9 +211,14 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'nis2-external-extract': 'dispatched by addNis2ExternalAssessmentFiles and the read-again '
         + 'action (usecases/nis2-external-assessment.ts) after a file row commits: one file of an '
         + 'external NIS2 assessment is read when it is uploaded, never on a schedule.',
+    'audit-dataset-import': 'dispatched by askToImport (services/audit-dataset-sweep.ts) once an auditor starts the '
+        + 'import of a client file (usecases/audit-dataset-import.ts), and by the ten-minute audit-dataset-sweep for '
+        + 'one whose job was lost.',
+    'stored-upload-finish': 'dispatched by askToFinish (services/stored-upload-store.ts) once every piece of a '
+        + 'file has arrived, when its page looks at one left unfinished, and by the daily data-lifecycle sweep.',
     'nis2-external-unpack': 'dispatched by addNis2ExternalAssessmentFiles '
         + '(usecases/nis2-external-assessment.ts) after an archive row commits: one ZIP uploaded into an '
-        + 'external NIS2 assessment is unpacked when it is uploaded, never on a schedule.',
+        + 'external NIS2 assessment is unpacked when it is uploaded, or asked for again by the daily data-lifecycle sweep.',
     'knowledge-index': 'dispatched by enqueueKnowledgeIndex (app-layer/jobs/knowledge-index-enqueue.ts), the '
         + 'job\'s only enqueue site, which a source\'s write path calls after its transaction '
         + 'commits (an approved PolicyVersion: decidePolicyApproval, and a policy\'s soft delete '

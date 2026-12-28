@@ -14,7 +14,8 @@
  * required one is marked, and an open item lists what it lacks. The marked
  * answer (A10c) is pinned under the description, and the review steps (A13d)
  * follow it; while a round is open the item waits on its reviewers, so the
- * waiting-on picker steps aside.
+ * waiting-on picker steps aside. An item may be handed to an agent, which stands
+ * beside the assignee; its sessions follow the answer (6.3b).
  *
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
  * refusal; a delete leaves every view at once and is sent when the undo window
@@ -33,7 +34,6 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { RequiredMarker } from '@/components/ui/required-marker';
 import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -46,6 +46,8 @@ import type { WorkItemRow } from '@/lib/pm/work-items/types';
 import { ItemRichText } from '../item-text/ItemRichText';
 import { ItemTextBox } from '../item-text/ItemTextBox';
 import { LazyItemHereNow } from '../presence/lazy-here-now';
+import { ProjectName } from '../projects/access/PrivateMark';
+import { WhoCanSeeLink } from '../projects/access/WhoCanSeeLink';
 import { PriorityBadge, StateBadge } from './badges';
 import { useReviewWaitingOn } from './data/use-review';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
@@ -57,8 +59,11 @@ import { CustomFieldInput } from './fields/CustomFieldInput';
 import { EstimateInput } from './fields/EstimateInput';
 import { AncestryBreadcrumb } from './detail/AncestryBreadcrumb';
 import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
+import type { Arrival } from './detail/arrive';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
+import { DelegateProperty } from './detail/DelegateProperty';
+import { PropertyRow } from './detail/PropertyRow';
 import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
@@ -67,8 +72,14 @@ import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker,
 const WorkItemChecklistRecords = dynamic(() => import('@/components/pm/checklists/record/WorkItemChecklistRecords').then((m) => m.WorkItemChecklistRecords), { ssr: false });
 /** The review section, with its dialogs, loads apart from the page (A13d). */
 const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
+/** What is near the item in meaning (6.5c); asked for only where the deployment opened that search. */
+const RelatedToItem = dynamic(() => import('@/components/pm/search/RelatedByMeaning').then((m) => m.RelatedToItem), { ssr: false });
+/** Read after the page, over the whole project's timeline, and shown only when there is something to say (7.5a). */
+const WhyLatePanel = dynamic(() => import('@/components/pm/why-late/WhyLatePanel').then((m) => m.WhyLatePanel), { ssr: false });
 const ImportedChanges = dynamic(() => import('./detail/imported-changes').then((m) => m.ImportedChanges), { ssr: false });
 const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
+/** The agent's sessions on the item (6.3b); nothing where there never was one. */
+const LazyDelegatePanel = dynamic(() => import('./detail/DelegatePanel').then((m) => m.DelegatePanel), { ssr: false });
 const LazyReviewSteps = dynamic(() => import('./detail/ReviewSteps').then((m) => m.ReviewSteps), {
     ssr: false,
     loading: () => <Skeleton className="h-20 w-full" />,
@@ -93,31 +104,6 @@ export interface WorkItemDetailProps {
     back?: EntityDetailLayoutProps['back'];
 }
 
-function PropertyRow({ label, htmlFor, required, children }: { label: string; htmlFor?: string; required?: string; children: ReactNode }) {
-    // `required` is the screen-reader word for a field the type requires (A10b).
-    const text = required ? (
-        <>
-            {label}
-            <RequiredMarker />
-            <span className="sr-only"> ({required})</span>
-        </>
-    ) : (
-        label
-    );
-    return (
-        <div className="grid grid-cols-[7rem_1fr] items-center gap-tight">
-            {htmlFor ? (
-                <label htmlFor={htmlFor} className="text-xs text-content-muted">
-                    {text}
-                </label>
-            ) : (
-                <span className="text-xs text-content-muted">{text}</span>
-            )}
-            <div className="min-w-0">{children}</div>
-        </div>
-    );
-}
-
 export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, back }: WorkItemDetailProps) {
     const t = useTranslations('modules.pm.workItems');
     const push = useGuardedPush();
@@ -139,6 +125,17 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     // The estimate (A19b): shown and written in the item's team's current unit only.
     const estimateUnit = config.estimateUnitOfTeam(item?.teamId) ?? null;
     const [tab, setTab] = useState<DetailTab>('overview');
+    // A comment that asked an agent and the agent's session lead to each other (6.3d).
+    const [arrival, setArrival] = useState<Arrival | null>(null);
+    const goTo = (kind: Arrival['kind'], id: string) => {
+        setTab(kind === 'session' ? 'overview' : 'comments');
+        setArrival({ kind, id });
+    };
+    const openTab = (key: DetailTab) => {
+        setTab(key);
+        setArrival(null);
+    };
+    const arriving = (kind: Arrival['kind']) => ({ arriveAt: arrival?.kind === kind ? arrival.id : null, onArrived: () => setArrival(null) });
 
     // The title follows the server only while the person has not changed it.
     const [title, setTitle] = useState('');
@@ -179,6 +176,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const archived = !!item?.project?.archivedAt;
     const mayEdit = can.edit && !archived;
     const isClosed = item?.stateCategory === 'DONE' || item?.stateCategory === 'CANCELLED';
+    // Its own page only, and only an item that can be late: open, and with a date, a milestone or sub-items to be dated by.
+    const asksWhyLate = variant === 'page' && !!item && !isClosed && !archived && Boolean(item.startDate || item.dueDate || item.milestoneId || item.counts.subItems > 0);
     const project = item ? config.projectById.get(item.projectId) : undefined;
     const serverDescription = item?.description ? itemTextPlainText(item.description) : '';
     const fieldValues: FieldValues = item
@@ -241,9 +240,10 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             </PropertyRow>
             {offers('assignee') && (
                 <PropertyRow label={t('fields.assignee')} htmlFor={`pm-assignee-${item.id}`} required={requiredMark('assignee')}>
-                    <AssigneePicker id={`pm-assignee-${item.id}`} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
+                    <AssigneePicker id={`pm-assignee-${item.id}`} projectId={item.projectId} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
                 </PropertyRow>
             )}
+            <DelegateProperty item={item} />
             {/* A10a: whom the open item waits on; a closed one waits on nobody. */}
             {offers('waitingOn') && (
                 <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
@@ -260,7 +260,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             <p className="text-xs text-content-muted">{t('review.waitingOnHint')}</p>
                         </div>
                     ) : (
-                        <WaitingOnPicker id={`pm-waiting-on-${item.id}`} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
+                        <WaitingOnPicker id={`pm-waiting-on-${item.id}`} projectId={item.projectId} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
                     )}
                 </PropertyRow>
             )}
@@ -366,6 +366,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                                 {mayEdit && description !== null ? (
                                     <>
                                         <ItemTextBox
+                                            projectId={item.projectId}
                                             id={`pm-description-input-${item.id}`}
                                             initial={description.doc}
                                             onChange={(doc) => setDescription((d) => d && { ...d, doc, changed: true })}
@@ -386,7 +387,9 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                                 )}
                             </section>
                         )}
+                        {asksWhyLate && <WhyLatePanel about={{ kind: 'ITEM', workItemId: item.id }} stamp={String(item.version)} />}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        <LazyDelegatePanel item={item} {...arriving('session')} onOpenComment={(id) => goTo('comment', id)} />
                         {can.files && <AttachmentsPanel workItemId={item.id} />}
                         <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
                         <WorkItemChecklistRecords workItemId={item.id} project={archived ? null : (config.projectById.get(item.projectId) ?? null)} />
@@ -402,10 +405,20 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         <RelationsPanel workItemId={item.id} canEdit={mayEdit} />
                         <LinksPanel workItemId={item.id} canEdit={mayEdit} />
                         <MentionedInPages workItemId={item.id} />
+                        {can.related && <RelatedToItem workItemId={item.id} />}
                     </div>
                 );
             case 'comments':
-                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }} onWriting={setWritingComment} />;
+                return (
+                    <CommentsPanel
+                        item={item}
+                        canComment={can.comment && !archived}
+                        answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }}
+                        onWriting={setWritingComment}
+                        {...arriving('comment')}
+                        onOpenSession={(id) => goTo('session', id)}
+                    />
+                );
             case 'activity':
                 return (
                     <div className="space-y-section">
@@ -431,7 +444,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 <StateBadge name={item.state?.name ?? config.stateById.get(item.stateId)?.name} category={item.stateCategory} />
                 <PriorityBadge priority={item.priority} />
                 {item.type && <span>{item.type.name}</span>}
-                {project && <span>{project.name}</span>}
+                {project && <ProjectName isPrivate={project.isPrivate}>{project.name}</ProjectName>}
+                {project && <WhoCanSeeLink keyPrefix={project.keyPrefix} />}
                 {archived && <span>{t('detail.archivedProject')}</span>}
                 {item.parent && (
                     <span>
@@ -461,7 +475,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         {actions}
                     </div>
                 </div>
-                <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => setTab(v as DetailTab)} />
+                <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => openTab(v as DetailTab)} />
                 {sectionFor(tab)}
                 {markAnswer.dialog}
             </div>
@@ -479,7 +493,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             empty={notFound ? { message: t('detail.notFound') } : null}
             tabs={tabs}
             activeTab={tab}
-            onTabChange={setTab}
+            onTabChange={openTab}
             rail={properties || undefined}
         >
             {sectionFor(tab)}

@@ -13,6 +13,9 @@
  *   - A person's mention is a chip only when the source's `Mention` rows name
  *     them (`mentions`, from the server); any other is their name as text, or
  *     "Unknown person" for someone who is no member.
+ *   - An agent's is a chip only for the agent the comment asked (`askedAgent`,
+ *     from the server, 6.3d), whose name comes with it; any other is "Unknown
+ *     agent" as text.
  *   - A link opens in a new tab, and only while its target passes the
  *     module's schemes.
  *   - A work-item key whose prefix is one of the workspace's projects links
@@ -23,6 +26,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Fragment, useMemo, type ReactNode } from 'react';
 
+import type { AskedAgent } from '@/lib/pm/delegate/types';
 import type { ItemTextDocument, ItemTextMark, ItemTextNode } from '@/lib/pm/item-text';
 import { segmentKeys } from '@/lib/pm/keys-in-text';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
@@ -36,6 +40,8 @@ interface Reading {
     nameOf: (userId: string) => string | undefined;
     recorded: ReadonlySet<string>;
     unknownPerson: string;
+    askedAgent: { id: string; name: string } | null;
+    unknownAgent: string;
     isKnownPrefix: (prefix: string) => boolean;
     keyHref: (key: string) => string;
 }
@@ -88,6 +94,15 @@ function Person({ id, read }: { id: string; read: Reading }) {
     );
 }
 
+function Agent({ id, read }: { id: string; read: Reading }) {
+    const asked = read.askedAgent?.id === id ? read.askedAgent : null;
+    return (
+        <span className={asked ? PERSON_CHIP_CLASS : 'text-content-muted'} data-agent-chip={asked ? 'asked' : 'text'}>
+            @{asked?.name ?? read.unknownAgent}
+        </span>
+    );
+}
+
 function nodeOf(node: ItemTextNode, read: Reading): ReactNode {
     const inside = () => (node.content ?? []).map((child, i) => <Fragment key={i}>{nodeOf(child, read)}</Fragment>);
     switch (node.type) {
@@ -120,6 +135,8 @@ function nodeOf(node: ItemTextNode, read: Reading): ReactNode {
             return <br />;
         case 'personMention':
             return typeof node.attrs?.id === 'string' ? <Person id={node.attrs.id} read={read} /> : null;
+        case 'agentMention':
+            return typeof node.attrs?.id === 'string' ? <Agent id={node.attrs.id} read={read} /> : null;
         case 'text':
             return (node.marks ?? []).reduceRight<ReactNode>((inner, mark) => marked(mark, inner), textOf(node, read));
         default:
@@ -129,8 +146,19 @@ function nodeOf(node: ItemTextNode, read: Reading): ReactNode {
 
 const NOBODY: readonly string[] = [];
 
-export function ItemRichText({ document, mentions = NOBODY, className }: { document: ItemTextDocument | null; mentions?: readonly string[]; className?: string }) {
+export function ItemRichText({
+    document,
+    mentions = NOBODY,
+    askedAgent = null,
+    className,
+}: {
+    document: ItemTextDocument | null;
+    mentions?: readonly string[];
+    askedAgent?: AskedAgent | null;
+    className?: string;
+}) {
     const tText = useTranslations('modules.pm.itemText');
+    const tAgent = useTranslations('modules.pm.workItems.delegateList');
     const { byId } = useMembers();
     const { projects } = useWorkConfig();
     const tenantHref = useTenantHref();
@@ -140,10 +168,12 @@ export function ItemRichText({ document, mentions = NOBODY, className }: { docum
             nameOf: (id) => memberLabel(byId.get(id)) ?? undefined,
             recorded: new Set(mentions),
             unknownPerson: tText('unknownPerson'),
+            askedAgent: askedAgent && { id: askedAgent.id, name: askedAgent.name ?? tAgent('removedAgent') },
+            unknownAgent: tText('unknownAgent'),
             isKnownPrefix: (prefix) => prefixes.has(prefix),
             keyHref: (key) => tenantHref(`/pm/work-items/${encodeURIComponent(key)}`),
         };
-    }, [byId, mentions, projects, tText, tenantHref]);
+    }, [byId, mentions, askedAgent, projects, tText, tAgent, tenantHref]);
     if (!document) return null;
     return (
         <div className={[ITEM_TEXT_CLASS, className].filter(Boolean).join(' ')}>

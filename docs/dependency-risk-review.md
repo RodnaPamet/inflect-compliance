@@ -78,12 +78,12 @@ declared in `dependencies`.
 | | |
 |---|---|
 | **Direct?** | Yes (sole copy in the tree — no transitive dupes). |
-| **Runtime use** | `src/app-layer/jobs/evidence-import.ts` — `JSZip.loadAsync()` on uploaded evidence archives. Registered as the `evidence-import` executor in `src/app-layer/jobs/executor-registry.ts`, so it is a live background-job path. |
-| **Classification** | `dependencies` — **correct**. The job runs in the shipped worker. |
+| **Runtime use** | Writes the workbooks and packs people export (`src/lib/xlsx/write-xlsx.ts`, `src/app-layer/usecases/audit-pack-sharepoint-export.ts`) and opens a policy document read from SharePoint (`src/app-layer/integrations/providers/sharepoint/docx.ts`). Uploaded ZIP archives do not reach it: `src/lib/archive/zip-reader.ts` reads those. |
+| **Classification** | `dependencies` — **correct**. The exports run in the shipped app. |
 | **Version** | `3.10.1` is `latest`. v3 is the current stable line (no v4). |
-| **Exposure** | Decompresses untrusted ZIPs — a zip-bomb / path-traversal surface. The code already mitigates: `evidence-import.ts` cross-checks the central directory's declared sizes via jszip and rejects oversized entries, and `tests/integration/evidence-import.test.ts` exercises traversal-form normalisation. The decompression bound is the application's responsibility and is already implemented. |
+| **Exposure** | One untrusted input: a `.docx` from a connected SharePoint. `src/lib/archive/inflate-entry.ts` bounds what one entry may unpack to, whatever its header claims (`tests/unit/bounded-inflation.test.ts`). |
 | **Maintenance** | Slower cadence (last publish 2025-03) but stable and not deprecated. |
-| **Decision** | **Reviewed — correctly classified, at latest, no action.** The untrusted-archive risk is real but already bounded in `evidence-import.ts`; that bound is the durable mitigation. |
+| **Decision** | **Reviewed — correctly classified, at latest, no action.** The bound on what an entry unpacks to is the durable mitigation, and it is ours. |
 
 ### pdfkit — `^0.18.0`
 
@@ -135,7 +135,7 @@ re-added: `tests/unit/mailer.test.ts` (nodemailer transport
 wiring), `tests/pdf/generators.test.ts` + `tests/pdf/table.test.ts`
 (pdfkit), `tests/unit/library-loader.test.ts` +
 `tests/unit/mapping-set-importer.test.ts` (js-yaml parsing),
-`tests/integration/evidence-import.test.ts` (jszip archive
+`tests/unit/bounded-inflation.test.ts` (jszip archive
 extraction) — 192 tests, all green.
 
 ## Review — 2026-09-20 — the agent runtime
@@ -571,7 +571,7 @@ raw-`fetch` providers (decision 3 of that design).
 | **Runtime use** | `src/lib/agentic/tool-runner/client.ts`, `clientForRun`: one `new Anthropic({...})` per agent run. It is the only file under `src/` that may load the package at all (`local/anthropic-client-single-seam`, see below); everything else may write `import type` only. Today nothing calls `clientForRun` outside its tests. The engine that will (Step 2b) is not selectable until Step 2c. |
 | **Classification** | `dependencies`, the deliberate answer for the same reason `@flue/runtime`'s entry gives: the client is built to be executed by the worker, and `npm prune --omit=dev` stripping it would crash a path CI cannot see. |
 | **Version** | `1.3.0` is `latest` (published 2026-10-23). Apache-2.0 from 1.0.0 (MIT before; the package ships both texts and says which applies to which version). Pinned EXACTLY, like pi-ai: this is the layer that talks to the provider, and a caret on 1.x would admit every future minor. The package ships a `require` export condition, so it loads under Jest's CommonJS `node` project and needs no dynamic-import boundary (unlike `@flue/runtime`, see `flue/driver.ts`). |
-| **Exposure** | Holds the API key and sends tenant content to Anthropic, the existing sub-processor. The constructor reads several `ANTHROPIC_*` variables on its own. `clientForRun` pins every one that would move a run's traffic or widen what is logged or traced: `baseURL` (else `ANTHROPIC_BASE_URL`), `logLevel: 'warn'` with our own logger (else `ANTHROPIC_LOG`, which at `debug` logs requests), `openTelemetry` at `metadata_only` with no trace propagation (else `ANTHROPIC_OPEN_TELEMETRY_*`), and `webhookKey: null`. Passing `apiKey` means the SDK reads no other credential source. One variable cannot be pinned: `ANTHROPIC_CUSTOM_HEADERS` is merged into every request, so `clientForRun` refuses while it is set (`SDK_AMBIENT_HEADERS_SET`). The SDK keeps no process-wide default client or provider registry, so one client per run is complete isolation. The SDK can also reach Files, Skills, batches, server-held threads and Managed Agents; each client carries a middleware that refuses, before `fetch`, anything but a Messages call, and a Messages call asking for a `thread`, a `container`, `mcp_servers` or a server tool. |
+| **Exposure** | Holds the API key and sends tenant content to Anthropic, the existing sub-processor. The constructor reads several `ANTHROPIC_*` variables on its own. `clientForRun` pins every one that would move a run's traffic or widen what is logged or traced: `baseURL` (else `ANTHROPIC_BASE_URL`), `logLevel: 'warn'` with our own logger (else `ANTHROPIC_LOG`, which at `debug` logs requests), `openTelemetry` at `metadata_only` with no trace propagation (else `ANTHROPIC_OPEN_TELEMETRY_*`; since 2026-12-25 the SDK's own spans are off for this client, because the engines open theirs), and `webhookKey: null`. Passing `apiKey` means the SDK reads no other credential source. One variable cannot be pinned: `ANTHROPIC_CUSTOM_HEADERS` is merged into every request, so `clientForRun` refuses while it is set (`SDK_AMBIENT_HEADERS_SET`). The SDK keeps no process-wide default client or provider registry, so one client per run is complete isolation. The SDK can also reach Files, Skills, batches, server-held threads and Managed Agents; each client carries a middleware that refuses, before `fetch`, anything but a Messages call, and a Messages call asking for a `thread`, a `container`, `mcp_servers` or a server tool. |
 | **API version** | 1.x hard-codes `anthropic-version: 2026-10-21` and sends the key as `Authorization: Bearer`. That version refuses `temperature` / `top_p` / `top_k` on every Messages request, a `document` block in an assistant turn, and a cited `text` block in a user turn. The Tool Runner engine is written against it (a Step 2b obligation in the design doc), and a unit test asserts the version a request carries, so a bump that moves it fails there. The raw-`fetch` Anthropic callers (posture summary, risk suggestions, the assistant) do not use this package and stay on `2023-06-01`. |
 | **Maintenance** | Anthropic's official SDK, frequent releases (1.0.0 to 1.3.0 in three days). No advisories. |
 | **Audit** | `npm audit --omit=dev` reports the same findings before and after the addition: the tracked tiptap/tldraw exemption (28 moderate) and nothing else. No new advisory. |
@@ -981,6 +981,34 @@ a separate reading when it is taken.
 
 `npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
 install, and `npm run license:check` passes.
+
+## `@prisma/client` is patched — 2026-12-27
+
+`patches/@prisma+client+7.10.1.patch` changes two places of
+`runtime/client.js`: Prisma's table of query arguments stays packed, where the
+published runtime unpacks it into about 400 MB of objects per client on this
+schema. The queries, their plans and their results are the same: all 1,598,089
+entries were read both ways and compared
+([note](./implementation-notes/2026-12-27-prisma-memory.md)).
+
+`patch-package` stops the install when the patch no longer applies, which every
+Prisma update can bring about. Then read the two places again in the new version,
+and renew the patch or drop it if Prisma has solved it: with the patch gone,
+`tests/guardrails/prisma-client-memory.test.ts` says whether it has.
+
+## `next` is patched — 2026-12-28
+
+`patches/next+16.5.0.patch` changes four files of Next's build, none of which runs
+in production: `build/compiler.js` and three webpack plugins. As
+published, a production build of this product held 8.0 GB of an 8 GB heap. The
+patch lets a finished compilation go, shares what was copied for every page, and
+minifies sixteen chunks at a time instead of reading out all of them. What is
+built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
+
+`tests/guardrails/next-build-memory.test.ts` runs the patched code and fails
+without the patch. An update of Next stops at `npm ci` when the patch no longer
+fits. Then run that test on the new version without it: drop the parts that pass,
+and renew the others.
 
 ## Re-running this review
 

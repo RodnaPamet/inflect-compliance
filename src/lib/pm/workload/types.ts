@@ -206,6 +206,8 @@ export interface WorkloadCellData {
     items: WorkloadCellItem[];
     /** Items with minutes in the week beyond the 200 shown. */
     moreItems: number;
+    /** The week's minutes on work of projects the caller does not see, as one figure (8.4b): 0 when there is none. */
+    otherProjectsMinutes: number;
     /** Whether the caller may read the items (`pm_work_items.view`); the figures are shown either way. */
     itemsShown: boolean;
     timeSpentCounted: boolean;

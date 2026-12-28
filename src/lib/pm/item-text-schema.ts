@@ -21,18 +21,14 @@ import Link from '@tiptap/extension-link';
 import { isAllowedPageUri } from './link-uri';
 import { isRefId } from './ref-id';
 
-/**
- * A person, by id (decision 354): an atom holding one `id`, never a name.
- * `data-person-mention` names it in HTML; nothing in it is text, so a
- * projection's plain text holds none of it.
- */
-export const PersonMention = Node.create({
-    name: 'personMention',
+/** What an atom that names somebody by one `id`, never a name, shares: nothing in it is text, so a projection's plain text holds none of it. */
+const NAMED_BY_ID = {
     group: 'inline',
     inline: true,
     atom: true,
     selectable: true,
     draggable: false,
+    renderText: () => '',
     addAttributes() {
         return {
             id: {
@@ -45,14 +41,33 @@ export const PersonMention = Node.create({
             },
         };
     },
+} as const;
+
+/** A person (decision 354). `data-person-mention` names it in HTML. */
+export const PersonMention = Node.create({
+    ...NAMED_BY_ID,
+    name: 'personMention',
     parseHTML() {
         return [{ tag: 'span[data-person-mention]' }];
     },
     renderHTML({ HTMLAttributes }) {
         return ['span', mergeAttributes(HTMLAttributes, { 'data-person-mention': '' })];
     },
-    renderText() {
-        return '';
+});
+
+/**
+ * The agent a work item's comment asks (6.3d). Item text's alone: a page's schema
+ * does not hold it (`./pages/schema.ts`). `data-agent-mention` names it in HTML,
+ * and without an id it is no agent.
+ */
+export const AgentMention = Node.create({
+    ...NAMED_BY_ID,
+    name: 'agentMention',
+    parseHTML() {
+        return [{ tag: 'span[data-agent-mention][data-id]' }];
+    },
+    renderHTML({ HTMLAttributes }) {
+        return ['span', mergeAttributes(HTMLAttributes, { 'data-agent-mention': '' })];
     },
 });
 
@@ -70,9 +85,9 @@ export function hardenedLink() {
 
 /**
  * The item-text set: the core blocks with headings 1 to 3 and the hardened
- * link, and person mentions. The editor binds history to Yjs on pages, so
- * Tiptap's own undo is off, as Islestone has it; the item-text editor, which
- * holds its text itself, asks for it (`undo`).
+ * link, person mentions and the agent a comment asks. The editor binds history
+ * to Yjs on pages, so Tiptap's own undo is off, as Islestone has it; the
+ * item-text editor, which holds its text itself, asks for it (`undo`).
  */
 export function itemTextSchemaExtensions({ undo = false }: { undo?: boolean } = {}): Extensions {
     return [
@@ -85,5 +100,6 @@ export function itemTextSchemaExtensions({ undo = false }: { undo?: boolean } = 
         }),
         hardenedLink(),
         PersonMention,
+        AgentMention,
     ];
 }

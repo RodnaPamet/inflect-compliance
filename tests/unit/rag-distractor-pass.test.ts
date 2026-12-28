@@ -271,6 +271,8 @@ describe('4. the workflow step', () => {
         refuseCopy?: boolean;
         /** The night is under a floor. */
         underFloor?: boolean;
+        /** The set asked, by its file's name: the weekly run's unless said. */
+        set?: string;
     }
 
     /** The judge step's script in an empty directory, with every program it calls replaced but real `node -e` / `node -p`. */
@@ -321,6 +323,7 @@ describe('4. the workflow step', () => {
                 env: {
                     NODE_ENV: 'test',
                     PATH: `${bin}:${process.env.PATH}`,
+                    RAG_EVAL_SET: told.set ?? 'seed-corpus',
                     REAL_NODE: process.execPath,
                     GITHUB_OUTPUT: output,
                     GITHUB_STEP_SUMMARY: path.join(dir, 'summary'),
@@ -382,9 +385,17 @@ describe('4. the workflow step', () => {
         it('a record under a floor is kept and never offered for committing', () => {
             const out = runStep({ underFloor: true });
             expect(out).toMatchObject({ status: 0, record: { pass: true }, toCommit: null });
-            expect(out.stdout).toContain('Under a floor: do not commit this record. Committing it closes document search.');
+            expect(out.stdout).toContain('Under a floor: do not commit this record. Committing it closes the search it measured.');
             expect(out.stdout).not.toContain('To commit:');
             expect(runStep({}).stdout).toContain('To commit: evals/rag/records/0123456789abcdef-01234567.json');
+        });
+
+        it('a set without distractor documents, the projects’, pays for no pass and misses none', () => {
+            const out = runStep({ set: 'projects' });
+            expect(out).toMatchObject({ status: 0, failedPass: false, record: { pass: false }, toCommit: { pass: false } });
+            expect(out.calls).toEqual(['answers', 'judge', 'metered']);
+            expect(out.stdout).toContain('This set has no distractor documents');
+            expect(runStep({ set: 'projects', underFloor: true }).toCommit).toBeNull();
         });
 
         it.each<[string, Told]>([

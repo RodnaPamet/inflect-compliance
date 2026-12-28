@@ -269,7 +269,7 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
             </div>
 
             {started && (
-                <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t border-border-subtle bg-bg-default px-4 py-3 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6" data-testid="record-footer">
+                <div className="sticky bottom-0 z-10 max-md:bottom-[var(--uploads-panel-height,0px)] -mx-4 -mb-4 border-t border-border-subtle bg-bg-default px-4 py-3 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6" data-testid="record-footer">
                     <div className="mx-auto flex w-full max-w-3xl flex-col gap-tight">
                         <p className="text-sm text-content-default" role="status" aria-live="polite" data-testid="save-state">
                             {waiting > 0 ? t('notSaved', { count: waiting }) : results.state.saving.size > 0 ? t('saving') : t('allSaved')}

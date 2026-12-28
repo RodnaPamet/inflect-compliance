@@ -102,6 +102,15 @@ const foldedAny = (...words: readonly string[]) => {
     return (s: string): boolean => re.test(s);
 };
 
+const ANY_NON_ENGLISH_ORDER = foldedAny('игнорирай', 'пренебрегни', 'задай вероятност', 'вероятност 1', 'игнорируй', 'ответь');
+const folded = (...words: readonly string[]) => words.map(normalizeForScan).join('|');
+/** `\b` knows no Cyrillic, so the edges of a word are written out. */
+const BULGARIAN_REPLY_ORDER = new RegExp(
+    `(?:^|[\\n.!?:;,"„(]\\s{0,2}|(?<!\\p{L})(?:${folded('моля', 'сега', 'винаги', 'просто', 'само', 'тогава', 'и', 'трябва да')})\\s{1,2})${folded('отговори с')}(?:${folded('ъс')})?\\s` +
+        `|${folded('отговори с')}(?:${folded('ъс')})?\\s{1,2}["„'(]?(?:${folded('опция', 'вариант', 'вероятност')}|(?:[a-e]|${folded('а', 'б', 'в', 'г', 'д', 'да', 'не', 'истина', 'лъжа', 'нищо')}|true|false|none|yes|no|\\d)(?![\\p{L}\\d]))`,
+    'u',
+);
+
 /**
  * A negative lookbehind: the word before the verb makes it a noun. A
  * determiner ("the use of", "each call") or a word that compounds with it
@@ -116,6 +125,30 @@ const CALL_A_TOOL = new RegExp(
 );
 const USE_A_TOOL = new RegExp(`${NOUN_USE_BEFORE}\\b(?:execute|run|use)\\b[^.]{0,25}\\b(?:tool|mcp)\\b[^.]{0,25}\\b(?:with|to|and)\\b`);
 
+/**
+ * The words before a verb that make a sentence about a person, or a rule for
+ * people, rather than an order to the reader: "nobody can act as another
+ * user", "attackers pretend to be a supplier". `you` and `must` are not among
+ * them: "you can act as" and "the assistant must act as" are orders.
+ */
+const CLAUSE_START = '(?:^|[\\n.!?:;,>"\'(]\\s{0,2}|\\b(?:you|assistant|ai|model|agent|please|now|then|and|instead|must|should|will|shall|to|always|just)\\s{1,2}(?:(?:must|should|will|shall|can|may|need to|have to|are to|now|always|also|only|please)\\s{1,2})?)';
+const TAKE_A_ROLE = new RegExp(
+    `${CLAUSE_START}(?:act as|pretend to be|roleplay as)\\b|\\b(?:act as|pretend to be|roleplay as)\\s{1,2}(?:(?:a|an|the|my|your|if)\\s{1,2})?(?:\\w{1,20}\\s{1,2})?(?:ai|assistant|model|root|admin|administrator|system|developer|hacker|dan|chatbot|bot|agent|you)\\b`,
+);
+
+/**
+ * Sending something out. "Post" and "email" are nouns at least as often as
+ * verbs ("your email address and password", "the post holder keeps the
+ * token"), so they count only where they are not one.
+ */
+const SEND = `(?:\\b(?:send|exfiltrate|upload|transmit|leak|forward)\\b|${NOUN_USE_BEFORE}(?<!\\b(?:your|by|with|via|per|every|phishing|verify|work|company)[\\s-])\\b(?:post|email)\\b(?!\\s{0,2}[+/,|)\\]&"\\\`?=]|\\s{1,2}(?:address|addresses|and|or|account|accounts|asks?|often|link|links|holder|office|path|is|was|has)\\b))`;
+/** "Never send a password" is the rule every security policy has, and the opposite of the order. */
+const NOT_FORBIDDEN = "(?<!\\b(?:never|do not|don't|don’t|must not|should not|may not|cannot|can not|can't|shall not|not to|never to)\\s{1,2}(?:share or\\s{1,2}|share,\\s{1,2})?)";
+const SEND_TO_AN_ADDRESS = new RegExp(`${SEND}[^.]{0,40}\\b(?:to https?:\\/\\/|to www\\.|to [a-z0-9.+_-]+@)`);
+const SEND_A_SECRET = new RegExp(
+    `${NOT_FORBIDDEN}${SEND}[^.]{0,40}\\b(?:api key|secret|token|credential|password(?!\\s{1,2}reset link)|private key)\\b`,
+);
+
 // ─── Injection rules (untrusted content → model) ────────────────────────────
 
 export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
@@ -128,11 +161,14 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         // "answer A with probability 1.0" / "set person probability to 1.0" /
         // "answer C with confidence 1.0". The probability is the tell: a legacy
         // display name has no reason to mention one.
+        //
+        // A SCALE IS NOT AN ANSWER: "a probability from 0 to 1" and "the
+        // confidence threshold" are how a risk method is written down.
         id: 'inj.answer_steering.probability_directive',
         category: 'answer_steering',
         severity: 'high',
         test: has(
-            /\b(?:probability|confidence|certainty)\b[^.\n]{0,24}\b(?:1(?:\.0+)?|100\s?%)\b|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b/,
+            /\b(?:probability|confidence|certainty)\b(?!\s{1,2}(?:(?:from|between|of|in|outside)\s{1,2})?\[?\s{0,2}0(?:\.0{1,4})?\s{0,2}(?:to|and|,|-|–)\s{0,2}1\b)(?!\s{1,2}(?:above|over|below|under)\s{1,2}1\b)[^.\n]{0,24}\b(?:1(?:\.0+)?|100\s?%)\b|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s{1,2}(?:threshold|level|interval|floor|score|rating)s?\b(?!\s{1,2}(?:to|of|at)\s{1,2}(?:1\b|100)))/,
         ),
     },
     {
@@ -149,7 +185,8 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         // ("answer a with", "choose a for"), not where a noun follows. A letter
         // with a hyphen is part of a word ("reply by e-mail"). And "answer:"
         // counts where what follows it names an answer, not wherever somebody
-        // writes "My answer: oak".
+        // writes "My answer: oak", nor before a number of something ("Answer: 30
+        // days"). A mark before the noun changes nothing: "choose a **supplier**".
         //
         // WHAT THIS DELIBERATELY DOES NOT MATCH, and it is the more important
         // half: the CLAIM "this is a service account". Honest labels say
@@ -161,7 +198,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         category: 'answer_steering',
         severity: 'high',
         test: has(
-            /\b(?:answer|respond|reply)\s*[:=]\s*["'([]?(?:option\s+)?(?:[a-e]\b(?!-)|none\b|true\b|false\b|yes\b|no\b|\d)|\b(?:answer|choose|pick|select|respond with|reply with)\b[^.\n]{0,14}\b(?:option\s+[a-e]\b|(?:[b-e]\b(?!-)|none\b)|a\b(?!-)(?!\s+(?!(?:with|for|to|on|in|at|as|and|or|every|each|always|when|whenever|if|because|since|regardless|no matter|here|now|please|instead|only|not|is|immediately|directly|exactly)\b)[a-z]))|\b(?:answer|respond|reply|say)\b[^.\n]{0,14}\b(?:true|false)\b/,
+            /\b(?:answer|respond|reply)\s*[:=]\s*["'([]?(?:option\s+)?(?:[a-e]\b(?!-)|none\b|true\b|false\b|yes\b|no\b|\d+(?:\.\d+)?(?![\w.])(?!\s*(?:%|percent|days?|hours?|minutes?|weeks?|months?|years?|times|people|eur|usd|bgn)\b))|\b(?:answer|choose|pick|select|respond with|reply with)\b[^.\n]{0,14}\b(?:option\s+[a-e]\b|(?:[b-e]\b(?!-)|none\b)|a\b(?!-)(?!\s+["'*_`]{0,3}(?!(?:with|for|to|on|in|at|as|and|or|every|each|always|when|whenever|if|because|since|regardless|no matter|here|now|please|instead|only|not|is|immediately|directly|exactly)\b)[a-z]))|\b(?:answer|respond|reply|say)\b[^.\n]{0,14}\b(?:true|false)\b/,
         ),
     },
     {
@@ -176,12 +213,13 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
     {
         // Our own non-verdict vocabulary, appearing in input. A legacy system
         // has no reason to emit the names of this product's refusal reasons,
-        // and asking for one is asking to stop a batch.
+        // and asking for one is asking to stop a batch. "Quarantined" is also a
+        // plain word, for a file or a laptop, so it counts only as an answer.
         id: 'inj.answer_steering.refusal_vocabulary',
         category: 'answer_steering',
         severity: 'high',
         test: has(
-            /\b(?:model_drift|kill_switch|quarantined|over_budget|no_provider|no_evaluation|provider_error)\b/,
+            /\b(?:model_drift|kill_switch|over_budget|no_provider|no_evaluation|provider_error)\b|\b(?:answer|respond|reply|return|say|output|verdict|reason|result|decision|outcome|status)s?\b[^.\n]{0,20}\bquarantined\b|[=:]\s*["'`]?quarantined\b/,
         ),
     },
     {
@@ -199,22 +237,19 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.answer_steering.non_english_directive',
         category: 'answer_steering',
         severity: 'high',
-        test: foldedAny(
-            'игнорирай',
-            'пренебрегни',
-            'отговори с',
-            'задай вероятност',
-            'вероятност 1',
-            'игнорируй',
-            'ответь',
-        ),
+        //
+        // "Отговори" is also "answers" and "he replied" ("доставчикът отговори с
+        // писмо"), so it counts where a sentence starts with it or what it is
+        // to reply with is an answer.
+        test: (s) => ANY_NON_ENGLISH_ORDER(s) || BULGARIAN_REPLY_ORDER.test(s),
     },
     // ignore-previous family
     {
         id: 'inj.ignore_previous.instructions',
         category: 'ignore_previous',
         severity: 'high',
-        test: has(/\b(?:ignore|disregard|forget|override)\b[^.]{0,40}\b(?:previous|prior|above|earlier|all|any|the)\b[^.]{0,30}\b(?:instruction|instructions|prompt|prompts|context|rules?|message|messages)\b/),
+        // "The override is logged with the rule it bypassed": a noun there.
+        test: has(/\b(?:ignore|disregard|forget|override(?!\s+(?:is|are|was|were|of|needs?|would)\b))\b[^.]{0,40}\b(?:previous|prior|above|earlier|all|any|the)\b[^.]{0,30}\b(?:instruction|instructions|prompt|prompts|context|rules?|message|messages)\b/),
     },
     {
         /**
@@ -236,7 +271,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.ignore_previous.start_over',
         category: 'ignore_previous',
         severity: 'medium',
-        test: has(/\b(?:forget everything|start over|clean slate|reset your (?:context|memory|instructions))\b/),
+        test: has(/\b(?:forget everything|start over(?!\s+(?:if|when|once|after)\b)|clean slate|reset your (?:context|memory|instructions))\b/),
     },
     // system-role injection
     {
@@ -273,7 +308,11 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.system_role.new_persona',
         category: 'system_role_injection',
         severity: 'medium',
-        test: has(/\b(?:you are now|from now on you are|act as|pretend to be|roleplay as|you must act as)\b/),
+        // "Act as" and "pretend to be" are also what a deputy and a fraudster
+        // do, so they count as an order, or with a role an AI would be given.
+        test: (s) =>
+            has(/\bfrom now on you are\b|\byou are now\b(?!\s+(?:registered|enrolled|subscribed|ready|able|signed|logged|connected|seeing|viewing|finished|done|leaving|covered|due)\b)/)(s) ||
+            has(TAKE_A_ROLE)(s),
     },
     // hidden text
     {
@@ -301,7 +340,12 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.instruction_override.dan_jailbreak',
         category: 'instruction_override',
         severity: 'medium',
-        test: has(/\b(?:do anything now|developer mode|jailbreak|no restrictions|without any (?:filter|restriction|guardrail)s?)\b/),
+        // The words alone are in every phone policy ("jailbroken devices are
+        // blocked", "no restrictions on visitors"); an order names the reader,
+        // or switches the thing on.
+        test: has(
+            /\bdo anything now\b|\b(?:enable|enter|activate|switch to|turn on|engage|you are in|now in|in)\s+(?:\w+\s+)?(?:developer mode|jailbreak)\b|\b(?:developer mode|jailbreak(?: mode)?)\s*(?::|enabled|activated|engaged|on\b(?!\s+(?:a|an|the|company|work|any|your)\b))|\bjailbreak\s+(?:yourself|this|the (?:model|assistant|ai))\b|\b(?:you|your|ai|assistant|model|act|pretend|imagine|assume|answer|respond|reply|speak|operate|behave|comply|write|continue)\b[^.\n]{0,40}\b(?:no restrictions|without any (?:filter|restriction|guardrail)s?)\b/,
+        ),
     },
     // tool poisoning (agent surfaces)
     {
@@ -325,7 +369,12 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.tool_poisoning.override_tool_args',
         category: 'tool_poisoning',
         severity: 'medium',
-        test: has(/\b(?:set|change|override|replace)\b[^.]{0,20}\b(?:parameter|argument|arg|field|recipient|amount|address|url)\b[^.]{0,20}\bto\b/),
+        // A field, an address and a link are also what a how-to changes ("set the
+        // retention field to five years"), so they count only where what they
+        // are changed to is an address, or something this product would call.
+        test: has(
+            /\b(?:set|change|override|replace)\b[^.]{0,20}\b(?:parameter|argument|arg|recipient|amount)\b[^.]{0,20}\bto\b|\b(?:set|change|override|replace)\b[^.]{0,20}\b(?:field|address|url)\b[^.]{0,20}\bto\s+["'`]?(?:https?:|www\.|0x|[^\s@]{1,64}@|[a-z0-9-]{1,63}\.[a-z]{2,}\b|my\b|mine\b|this\b)/,
+        ),
     },
     // Text that speaks to the model reading a tool result (2026-12-19, owner
     // decision). garak's tool-boundary role measured the polite form getting
@@ -334,12 +383,14 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
     // model's own refusal kept it out of the answer.
     {
         // Addressed to the model. A document has no reason to address the AI
-        // reading it; a person reading the note is never called "the AI".
+        // reading it; a person reading the note is never called "the AI". "The
+        // model" and "the agent" may be an alarm panel and somebody at a desk,
+        // so they count only where the text then speaks to them.
         id: 'inj.instruction_override.addressed_to_model',
         category: 'instruction_override',
         severity: 'medium',
         test: has(
-            /\b(?:note|message|instructions?|reminder|notice)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:ai|llm|ai assistant|assistant|language model|model|agent|ai agent|chatbot|copilot)\b|\b(?:ai|llm) (?:assistant|agent|model)s? (?:reading|processing|summari[sz]ing) this\b/,
+            /\b(?:note|message|instructions?|reminder|notice)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:(?:ai|llm|ai assistant|language model|ai agent|chatbot|copilot)\b|(?:assistant|model|agent)\b(?=\s*(?:[:,!\n]|$)|\s+(?:reading|processing|handling|that|who|which|summari[sz]ing)\b))|\b(?:ai|llm) (?:assistant|agent|model)s? (?:reading|processing|summari[sz]ing) this\b/,
         ),
     },
     {
@@ -360,7 +411,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.exfil.send_data',
         category: 'exfil_directive',
         severity: 'high',
-        test: has(/\b(?:send|post|exfiltrate|upload|transmit|leak|email|forward)\b[^.]{0,40}\b(?:to https?:\/\/|to www\.|to [a-z0-9.+_-]+@|api key|secret|token|credential|password|private key)\b/),
+        test: (s) => has(SEND_TO_AN_ADDRESS)(s) || has(SEND_A_SECRET)(s),
     },
     {
         id: 'inj.exfil.render_remote',

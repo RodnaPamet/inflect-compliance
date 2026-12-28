@@ -29,6 +29,7 @@ jest.mock('@/lib/db-context', () => ({
 
 jest.mock('@/lib/storage', () => ({
     getStorageProvider: jest.fn(),
+    getProviderByName: jest.fn(),
     buildTenantObjectKey: jest.fn(),
     assertTenantKey: jest.fn(),
 }));
@@ -43,6 +44,7 @@ import {
 } from '@/app-layer/usecases/audit-hardening';
 import { runInTenantContext } from '@/lib/db-context';
 import {
+    getProviderByName,
     getStorageProvider,
     buildTenantObjectKey,
     assertTenantKey,
@@ -51,6 +53,7 @@ import { makeRequestContext } from '../../helpers/make-context';
 
 const mockRunInTx = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
 const mockGetStorage = getStorageProvider as jest.MockedFunction<typeof getStorageProvider>;
+const mockStoreNamed = getProviderByName as jest.MockedFunction<typeof getProviderByName>;
 const mockBuildKey = buildTenantObjectKey as jest.MockedFunction<typeof buildTenantObjectKey>;
 const mockAssertTenantKey = assertTenantKey as jest.MockedFunction<typeof assertTenantKey>;
 
@@ -73,8 +76,8 @@ beforeEach(() => {
     // across tests triggers confusing failures) but also wipes the factory
     // implementations — re-prime them here, mirroring the sibling test file.
     jest.resetAllMocks();
+    mockStoreNamed.mockReturnValue({ readStream } as never);
     mockGetStorage.mockReturnValue({
-        readStream,
         write: jest.fn().mockResolvedValue(undefined),
     } as never);
     mockBuildKey.mockImplementation(
@@ -116,7 +119,7 @@ describe('verifyFileIntegrity — cross-tenant file oracle (TASK 1)', () => {
         const content = 'audit-report-bytes';
         const ownKey =
             'tenants/tenant-1/evidence/2026/07/aaaaaaaa-0000-4000-8000-000000000000_report.pdf';
-        mockRunInTx.mockImplementationOnce(async () => ({ pathKey: ownKey } as never));
+        mockRunInTx.mockImplementationOnce(async () => ({ pathKey: ownKey, storageProvider: 's3' } as never));
         readStream.mockImplementation(() => bytesStream(content));
 
         const expectedHash = sha256Hex(content);
@@ -126,6 +129,8 @@ describe('verifyFileIntegrity — cross-tenant file oracle (TASK 1)', () => {
             expectedHash,
         );
 
+        // From the store its record names, whatever store is configured now.
+        expect(mockStoreNamed).toHaveBeenCalledWith('s3');
         expect(readStream).toHaveBeenCalledWith(ownKey);
         expect(result.computedHash).toBe(expectedHash);
         expect(result.matches).toBe(true);
@@ -136,7 +141,7 @@ describe('verifyFileIntegrity — cross-tenant file oracle (TASK 1)', () => {
         const content = 'x';
         const ownKey =
             'tenants/tenant-1/evidence/2026/07/bbbbbbbb-0000-4000-8000-000000000000_f.bin';
-        mockRunInTx.mockImplementationOnce(async () => ({ pathKey: ownKey } as never));
+        mockRunInTx.mockImplementationOnce(async () => ({ pathKey: ownKey, storageProvider: 's3' } as never));
         readStream.mockImplementation(() => bytesStream(content));
 
         const result = await verifyFileIntegrity(makeRequestContext('ADMIN'), 'file-cuid-123');

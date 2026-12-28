@@ -1,7 +1,7 @@
 /**
- * What a rule's action is told to do (Islestone modules A35b, A35c and A36b;
- * Islestone's `lib/automation/action-config.ts`, sub-phases 5.1a, 5.1b and 5.1d,
- * same licensor): one schema per action and `parseActionConfig`. Client-safe, so
+ * What a rule's action is told to do (Islestone modules A35b, A35c, A36b and
+ * 6.3d; Islestone's `lib/automation/action-config.ts`, sub-phases 5.1a, 5.1b and
+ * 5.1d, same licensor): one schema per action and `parseActionConfig`. Client-safe, so
  * a builder reads a stored configuration with the server's own parser.
  */
 import { z } from 'zod';
@@ -117,6 +117,16 @@ export const AddReviewStepConfig = z
 /** One configured webhook, by id: never an address, so a rule reaches only where those who manage webhooks allow (its decision 659). */
 export const WebhookConfig = z.object({ webhookId: Id }).strict();
 
+/** What a rule asks an agent to do. Within what one run of an agent takes (`DELEGATE_LIMITS.runPrompt`), so a rule that was saved never asks too much. */
+export const AGENT_TEXT_MAX = 2_000;
+
+/**
+ * One agent, and what it is asked to do (6.3d). The text is said to the agent as
+ * it is written: it takes no placeholder, because an item's title is other
+ * people's words and would reach the agent as its task.
+ */
+export const HandToAgentConfig = z.object({ agentId: Id, text: z.string().trim().min(1).max(AGENT_TEXT_MAX) }).strict();
+
 export type NotifyActionConfig = z.infer<typeof NotifyConfig>;
 export type CreateWorkItemActionConfig = z.infer<typeof CreateWorkItemConfig>;
 export type SetFieldActionConfig = z.infer<typeof SetFieldConfig>;
@@ -124,6 +134,7 @@ export type AssignActionConfig = z.infer<typeof AssignConfig>;
 export type AddCommentActionConfig = z.infer<typeof AddCommentConfig>;
 export type AddReviewStepActionConfig = z.infer<typeof AddReviewStepConfig>;
 export type WebhookActionConfig = z.infer<typeof WebhookConfig>;
+export type HandToAgentActionConfig = z.infer<typeof HandToAgentConfig>;
 
 export type AutomationActionConfig =
     | { actionType: 'NOTIFY'; config: NotifyActionConfig }
@@ -132,15 +143,16 @@ export type AutomationActionConfig =
     | { actionType: 'ASSIGN'; config: AssignActionConfig }
     | { actionType: 'ADD_COMMENT'; config: AddCommentActionConfig }
     | { actionType: 'ADD_REVIEW_STEP'; config: AddReviewStepActionConfig }
-    | { actionType: 'WEBHOOK'; config: WebhookActionConfig };
+    | { actionType: 'WEBHOOK'; config: WebhookActionConfig }
+    | { actionType: 'HAND_TO_AGENT'; config: HandToAgentActionConfig };
 
 export type AutomationActionTypeName = AutomationActionConfig['actionType'];
 
 /** The actions a rule may name, in the order a builder offers them. */
-export const AUTOMATION_ACTION_TYPES = ['NOTIFY', 'CREATE_WORK_ITEM', 'SET_FIELD', 'ASSIGN', 'ADD_COMMENT', 'ADD_REVIEW_STEP', 'WEBHOOK'] as const satisfies readonly AutomationActionTypeName[];
+export const AUTOMATION_ACTION_TYPES = ['NOTIFY', 'CREATE_WORK_ITEM', 'SET_FIELD', 'ASSIGN', 'ADD_COMMENT', 'ADD_REVIEW_STEP', 'WEBHOOK', 'HAND_TO_AGENT'] as const satisfies readonly AutomationActionTypeName[];
 
 /** Which actions act on the event's own item, so an event about none cannot run them. */
-export const ITEM_ACTION_TYPES: ReadonlySet<AutomationActionTypeName> = new Set(['SET_FIELD', 'ASSIGN', 'ADD_COMMENT', 'ADD_REVIEW_STEP']);
+export const ITEM_ACTION_TYPES: ReadonlySet<AutomationActionTypeName> = new Set(['SET_FIELD', 'ASSIGN', 'ADD_COMMENT', 'ADD_REVIEW_STEP', 'HAND_TO_AGENT']);
 
 /** Parse a configuration against its action; `null` when it does not parse. */
 export function parseActionConfig(actionType: string, raw: unknown): AutomationActionConfig | null {
@@ -171,6 +183,10 @@ export function parseActionConfig(actionType: string, raw: unknown): AutomationA
         }
         case 'WEBHOOK': {
             const r = WebhookConfig.safeParse(raw);
+            return r.success ? { actionType, config: r.data } : null;
+        }
+        case 'HAND_TO_AGENT': {
+            const r = HandToAgentConfig.safeParse(raw);
             return r.success ? { actionType, config: r.data } : null;
         }
         default:

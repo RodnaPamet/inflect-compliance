@@ -36,6 +36,11 @@
  * proposes waits in the one proposal queue for a person, who approves it as
  * their own act). The EU AI Act questionnaire is the
  * person's to answer, all four questions.
+ *
+ * A version may be taught with skills (Islestone module 7.1b): the page offers
+ * those of the held modules that a run may mount, a template names its own, and
+ * a revision keeps what the version before it had. The person who approves is
+ * shown them, and the profile's own checks decide which are accepted.
  */
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
@@ -47,9 +52,14 @@ import {
     mcpToolCapabilityClass,
     moduleOfMcpTool,
 } from '@/lib/mcp/tool-catalogue';
+import type { ProfileSkillRef } from '@/lib/agentic/agent-profile';
+import { repositorySkillCatalogue } from '@/lib/agentic/flue/skills/resolve';
 import { MODULE_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
 import { AUTONOMY_REQUIRED_BY_CAPABILITY } from '@/lib/agentic/autonomy-ceiling';
+import { moduleOfSkill } from '@/lib/modules/agent-skills';
+import { BUILDER_VERSION_DEFAULTS } from '@/lib/modules/agent-template-types';
 import { agentTemplateFor, agentTemplatesFor } from '@/lib/modules/agent-templates';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { AgentDataAccessScope, AgentProfileVersionStatus, AgentRiskTier, AgentStatus } from '@prisma/client';
@@ -68,6 +78,7 @@ import { grantAgentTool } from './agent-tool-exposure';
 import {
     approveAgentProfileVersion,
     assertMayManageProfiles,
+    checkAgentProfileSkills,
     checkAgentProfileVersionInput,
     createAgentProfile,
     createAgentProfileVersion,
@@ -81,13 +92,6 @@ import {
     getAgentRiskAssessmentState,
     saveAgentAssessmentAnswer,
 } from './agent-risk-assessment';
-
-/** The settings a builder version takes and the person does not choose. */
-export const BUILDER_VERSION_DEFAULTS = {
-    modelTier: 'balanced',
-    effort: 'medium',
-    maxTurns: 12,
-} as const;
 
 /** At most this many agents are listed; one more is read to say there are more. */
 export const BUILDER_AGENT_LIST_CAP = 100;
@@ -122,7 +126,8 @@ export interface BuilderTool {
  * released: the brake that withdraws them from every engine's catalogue
  * withdraws them here too, so the builder never saves a tool no run is offered.
  * For the same reason it leaves out the tools an agent works its own record with
- * (`MCP_OWN_RECORD_TOOL_NAMES`): only an agent calling with its own key has them.
+ * (`MCP_OWN_RECORD_TOOL_NAMES`): only an agent calling with its own key has them;
+ * and a tool while no evaluation record opens it (`toolMounted`).
  */
 export function builderToolsFor(held: readonly GrantedModuleId[] | null | undefined): BuilderTool[] {
     const holds = new Set(held ?? []);
@@ -130,11 +135,23 @@ export function builderToolsFor(held: readonly GrantedModuleId[] | null | undefi
         .sort()
         .filter((m) => holds.has(m))
         .flatMap((m): BuilderTool[] => [
-            ...MCP_MODULE_READ_TOOL_NAMES[m].filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name)).map((name: string) => ({ name, module: m, capability: 'read' as const })),
+            ...MCP_MODULE_READ_TOOL_NAMES[m].filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name) && toolMounted(name)).map((name: string) => ({ name, module: m, capability: 'read' as const })),
             ...(MODULE_PROPOSALS_IMPLEMENTED
-                ? MCP_MODULE_PROPOSE_TOOL_NAMES[m].map((name) => ({ name, module: m, capability: 'propose' as const }))
+                ? MCP_MODULE_PROPOSE_TOOL_NAMES[m].filter(toolMounted).map((name: string) => ({ name, module: m, capability: 'propose' as const }))
                 : []),
         ]);
+}
+
+/**
+ * The skills of the modules a workspace holds that a run may mount, by name.
+ * None while no evaluation record passes: the picker offers what a save accepts.
+ */
+export function builderSkillsFor(held: readonly GrantedModuleId[] | null | undefined): ProfileSkillRef[] {
+    if (!held || held.length === 0) return [];
+    return [...repositorySkillCatalogue(held).keys()]
+        .filter((name) => moduleOfSkill(name) !== null)
+        .sort()
+        .map((name) => ({ origin: 'repository' as const, name }));
 }
 
 /**
@@ -237,7 +254,7 @@ function versionInputOf(behaviour: BuilderBehaviourInput): AgentProfileVersionIn
     return {
         instructions: behaviour.instructions,
         toolNames: [...new Set(behaviour.toolNames)].sort(),
-        skillRefs: [],
+        skillRefs: behaviour.skillRefs ?? [],
         modelTier: BUILDER_VERSION_DEFAULTS.modelTier,
         effort: BUILDER_VERSION_DEFAULTS.effort,
         maxTurns: behaviour.maxTurns ?? BUILDER_VERSION_DEFAULTS.maxTurns,
@@ -349,22 +366,25 @@ async function assertBuilderAgent(ctx: RequestContext, agentId: string): Promise
 }
 
 /**
- * The builder's page: what it offers (the held modules' tools and templates)
- * and the agents it shows, each with what it needs next.
+ * The builder's page: what it offers (the held modules' tools, skills and
+ * templates) and the agents it shows, each with what it needs next.
  */
 export async function getAgentBuilder(ctx: RequestContext) {
     await assertMayManageProfiles(ctx);
     const tools = builderToolsFor(ctx.heldModules);
+    const skills = builderSkillsFor(ctx.heldModules);
     // A template naming a tool that is not offered (the propose tools while
-    // their brake is set) could not be built, so it is not shown.
-    const offered = new Set(tools.map((t) => t.name));
-    const templates = agentTemplatesFor(ctx.heldModules).filter((t) => t.toolNames.every((n) => offered.has(n))).map((t) => ({
+    // their brake is set) or a skill no run may mount could not be built, so it
+    // is not shown.
+    const offered = new Set([...tools, ...skills].map((t) => t.name));
+    const templates = agentTemplatesFor(ctx.heldModules).filter((t) => [...t.toolNames, ...(t.skillNames ?? [])].every((n) => offered.has(n))).map((t) => ({
         key: t.key,
         module: t.module,
         name: t.name,
         instructions: t.instructions,
         toolNames: [...t.toolNames],
         allowedTriggers: [...t.allowedTriggers],
+        skillNames: [...(t.skillNames ?? [])],
     }));
     const rows = await runInTenantContext(ctx, (db) =>
         db.registeredAgent.findMany({
@@ -377,7 +397,7 @@ export async function getAgentBuilder(ctx: RequestContext) {
     const read = rows as AgentRow[];
     const truncated = read.length > BUILDER_AGENT_LIST_CAP;
     const agents = read.slice(0, BUILDER_AGENT_LIST_CAP).filter(isBuilderRow).map(summaryOf);
-    return { tools, templates, agents, truncated, defaults: BUILDER_VERSION_DEFAULTS };
+    return { tools, skills, templates, agents, truncated, defaults: BUILDER_VERSION_DEFAULTS };
 }
 
 /** One builder agent, with its profile as the Behaviour view reads it. */
@@ -412,7 +432,7 @@ async function saveBehaviour(ctx: RequestContext, agentId: string, behaviour: Bu
 /**
  * Build an agent: register it, grant its tools, write and submit its first
  * version. Everything that can be refused without writing is asked first (the
- * tools offered, the template, the version's text), so a refusal leaves
+ * tools offered, the template, the version's text, its skills), so a refusal leaves
  * nothing behind; the name is checked under a lock in the registration's own
  * transaction, so a second click makes no second agent. A later failure (a
  * grant or the save racing a change) leaves a builder agent whose next step
@@ -425,12 +445,13 @@ export async function buildAgent(ctx: RequestContext, input: unknown) {
     const version = versionInputOf(parsed.behaviour);
     assertToolsOffered(ctx, version.toolNames ?? []);
     if (parsed.templateKey && !agentTemplateFor(ctx.heldModules, parsed.templateKey)) {
-        throw new ValidationError('This template is not one of the modules this workspace holds.', {
+        throw new ValidationError('This template is not offered in this workspace.', {
             reason: 'TEMPLATE_NOT_OFFERED' satisfies BuilderRefusal,
             templateKey: parsed.templateKey,
         });
     }
     checkAgentProfileVersionInput(version);
+    await checkAgentProfileSkills(ctx, version.skillRefs);
 
     const toolNames = version.toolNames ?? [];
     const registration = RegisterAgentSchema.parse({
@@ -483,6 +504,7 @@ export async function saveBuilderBehaviour(ctx: RequestContext, agentId: string,
     const version = versionInputOf(behaviour);
     assertToolsOffered(ctx, version.toolNames ?? []);
     checkAgentProfileVersionInput(version);
+    await checkAgentProfileSkills(ctx, version.skillRefs);
     return saveBehaviour(ctx, agentId, behaviour);
 }
 

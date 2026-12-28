@@ -312,10 +312,12 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/working-calendars/[teamId]',
     '/admin/pm/workload',
     '/admin/pm/files',
+    '/admin/pm/public-links',
     '/admin/pm/webhooks',
     '/admin/pm/webhooks/[webhookId]',
     '/admin/pm/import',
     '/admin/pm/import/[importId]',
+    '/admin/pm/export',
     '/admin/pm/electrical-design',
     '/admin/pm/electrical-equipment',
     // P16.H: ERP's section of the admin console (behind the module gate).
@@ -405,6 +407,9 @@ export const SUBPAGES: readonly string[] = [
     '/audits/requests/import', // #6039 — import evidence requests from a CSV
     '/audits/requests/new', // Infleqt Audit 4Uc — a new evidence request, on its own page
     '/audits/requests/[requestId]/edit', // Infleqt Audit 4Uc — editing one, on the same page
+    '/audits/datasets', // Infleqt Audit 6b — client data imported for an audit
+    '/audits/datasets/new', // 6b — importing one of the client's files
+    '/audits/datasets/[datasetId]', // 6b — one import
 
     // Auth (in-app)
     '/auth/mfa',
@@ -486,6 +491,13 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
+    // Islestone module 8.4d: who can see it.
+    '/pm/projects/[projectKey]/people',
+    // Islestone module 7.4a: and its status.
+    '/pm/projects/[projectKey]/status',
+    // Islestone module 7.4b: its status reports open from its status, one report from their list.
+    '/pm/projects/[projectKey]/status/reports',
+    '/pm/projects/[projectKey]/status/reports/[reportId]',
     // Islestone module A33c: a checklist opens from the Checklists page or a
     // project's, a record from their Records tab; a project's from its page.
     '/pm/automations/analytics',

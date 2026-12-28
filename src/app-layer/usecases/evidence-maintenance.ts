@@ -9,7 +9,7 @@
  * RLS enforcement via the app_user role + app.tenant_id session variable.
  */
 import { withTenantDb } from '@/lib/db-context';
-import { getProviderByName } from '@/lib/storage';
+import { deleteStoredObject } from '@/lib/storage';
 import { heldFileIds, lockFiles } from '../services/stored-file-release';
 
 /**
@@ -85,8 +85,7 @@ export async function cleanupFailedOrPendingUploads(
         for (const record of pending) {
             if (held.has(record.id)) continue;
             try {
-                const provider = getProviderByName((record.storageProvider || 'local') as 'local' | 's3');
-                await provider.delete(record.pathKey);
+                await deleteStoredObject(record.pathKey, (record.storageProvider || 'local') as 'local' | 's3');
             } catch { /* best effort */ }
 
             await db.fileRecord.update({

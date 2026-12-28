@@ -307,6 +307,9 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // #3777 — the FIRST capacity axis, the monthly token budget, which had a
     // reader and no writer. Set beside the cap on the register page.
     't/[tenantSlug]/admin/agents/budget/route.ts',
+    // Islestone module 6.3f: one agent's own monthly token budget, set in the
+    // card "Tokens this month" of its Overview tab (AgentTokensCard).
+    't/[tenantSlug]/admin/agents/[agentId]/budget/route.ts',
     // Morpheus 1.3 — the behaviour fingerprint's panel on the agent Overview
     // (BehaviourFingerprintCard) reads and posts here.
     't/[tenantSlug]/admin/agents/[agentId]/behaviour-fingerprint/route.ts',
@@ -658,6 +661,9 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // API-only for now: M3 (#3870) is the asking surface.
     't/[tenantSlug]/agents/questions/route.ts',
     't/[tenantSlug]/agents/questions/[runId]/route.ts',
+    // The agents a person may put a question to, by name: the list in the
+    // assistant's window. Reader-level, as asking is.
+    't/[tenantSlug]/assistant/agents/route.ts',
 ] as const;
 
 /** Every `.ts`/`.tsx` file under `src/`, comment-stripped, by repo-relative path. */

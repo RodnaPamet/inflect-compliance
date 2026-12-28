@@ -21,6 +21,7 @@ import { createHash, randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { Readable } from 'stream';
 import { NextRequest } from 'next/server';
 import sharp from 'sharp';
 
@@ -389,6 +390,40 @@ describeFn("the PM module's attachments", () => {
             const [shown] = (await listWorkItemAttachments(ctx('vic'), ids.item!)).attachments.filter((a) => a.id === id);
             expect(shown).toMatchObject({ preview: 'image', thumbnail: true, imageWidth: copy.width, imageHeight: copy.height });
             expect(await audits('FILE_DOWNLOADED', id)).toEqual([]);
+        });
+
+        it('of an image whose record moves to the bucket while they are made is made again there', async () => {
+            const { LocalStorageProvider } = await import('@/lib/storage/local-provider');
+            const { S3StorageProvider } = await import('@/lib/storage/s3-provider');
+            const bytes = await photo(600, 300);
+            const upload = await uploaded(bytes, 'moving.jpg');
+            await check(upload);
+            const id = await storedFileOf(upload);
+            const real = LocalStorageProvider.prototype.write;
+            const onDisk: string[] = [];
+            const local = jest.spyOn(LocalStorageProvider.prototype, 'write').mockImplementation(async function (this: InstanceType<typeof LocalStorageProvider>, key, body, opts) {
+                onDisk.push(key);
+                const done = await real.call(this, key, body, opts);
+                await prisma.$executeRaw`UPDATE pm."StoredFile" SET "provider" = 'S3' WHERE "id" = ${id} AND "provider" = 'LOCAL'`;
+                return done;
+            });
+            const inBucket: string[] = [];
+            const spies = [
+                local,
+                jest.spyOn(S3StorageProvider.prototype, 'readStream').mockImplementation(() => Readable.from([bytes])),
+                jest.spyOn(S3StorageProvider.prototype, 'write').mockImplementation(async (key) => { inBucket.push(key); return { sha256: '', sizeBytes: 0 }; }),
+            ];
+            process.env.S3_BUCKET = 'test-bucket';
+            try {
+                expect(await makeFileThumbnail(await system(), id)).toBe('MADE');
+                const file = await prisma.storedFile.findUniqueOrThrow({ where: { id } });
+                expect([file.provider, inBucket]).toEqual(['S3', [file.thumbnailKey, file.previewKey]]);
+                // The disk keeps no copy its record does not name.
+                expect([onDisk.length, ...onDisk.map((key) => fs.existsSync(path.join(process.env.FILE_STORAGE_ROOT!, key)))]).toEqual([2, false, false]);
+            } finally {
+                for (const spy of spies) spy.mockRestore();
+                delete process.env.S3_BUCKET;
+            }
         });
 
         it('of a PDF is the PDF itself; any other type has none, and an image that cannot be read keeps its download', async () => {

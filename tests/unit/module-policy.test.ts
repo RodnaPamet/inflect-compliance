@@ -8,13 +8,16 @@
  * root the map gives to GRC or Audit can never be listed: listing one is the
  * way a CRM-only workspace would inherit GRC.
  */
-import { readOwnershipMap } from '../helpers/module-ownership';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { readOwnershipMap, routePopulation, routeTemplateId } from '../helpers/module-ownership';
 import {
     EXPLICIT_ADMIN_API_ROOTS,
     EXPLICIT_ADMIN_PAGE_ROOTS,
     EXPLICIT_API_ROOTS,
     EXPLICIT_FLAT_API_FAMILIES,
     EXPLICIT_FLAT_API_ROOTS,
+    EXPLICIT_PAGE_FAMILIES,
     EXPLICIT_PAGE_ROOTS,
     MODULE_FLAT_API_PATHS,
     coerceModulePolicy,
@@ -47,6 +50,33 @@ describe('the explicit allowlists equal the ownership map', () => {
             .filter((k) => k.startsWith('admin/'))
             .map((k) => k.slice('admin/'.length));
         expect(sorted(EXPLICIT_ADMIN_PAGE_ROOTS)).toEqual(sorted(sections));
+    });
+
+    it("Platform pages under a GRC root, by their first two segments: the map's overrides, whole", () => {
+        const pages = routePopulation().filter((r) => r.surface === 'page');
+        const familyOf = (template: string) => template.split('/').slice(0, 2).join('/');
+        const overridden = pages.filter((r) => map.routeOverrides[routeTemplateId(r)]?.owner === 'PLATFORM').map((r) => r.template);
+        const listed = Object.entries(EXPLICIT_PAGE_FAMILIES).flatMap(([root, seconds]) => seconds.map((s) => `${root}/${s}`));
+        expect(listed.length).toBeGreaterThan(0);
+        expect(sorted(listed)).toEqual(sorted(overridden.map(familyOf)));
+        // The policy admits everything below a listed pair, so the map gives
+        // all of it to Platform; and a root whole in one list is in no other.
+        const under = pages.filter((r) => listed.includes(familyOf(r.template))).map((r) => r.template);
+        expect(sorted(under)).toEqual(sorted(overridden));
+        expect(Object.keys(EXPLICIT_PAGE_FAMILIES).filter((root) => EXPLICIT_PAGE_ROOTS.includes(root))).toEqual([]);
+    });
+
+    it('a page that only sends its reader on sends them to a page explicit mode admits (#6796)', () => {
+        const sends: Array<[string, string]> = [];
+        for (const route of routePopulation().filter((r) => r.surface === 'page')) {
+            if (!explicitPolicyAdmitsTenantPath(route.url)) continue;
+            const source = fs.readFileSync(path.join(process.cwd(), route.rel), 'utf8');
+            for (const [, to] of source.matchAll(/\bredirect\(`\/t\/\$\{tenantSlug\}(\/[^`?#]*)/g)) {
+                sends.push([route.template, to.replace(/\$\{[^}]+\}/g, 'x')]);
+            }
+        }
+        expect(sends.map(([page]) => page)).toEqual(expect.arrayContaining(['agent-proposals', 'agent-runs']));
+        expect(sends.filter(([, to]) => !explicitPolicyAdmitsTenantPath(`/t/acme${to}`))).toEqual([]);
     });
 
     it('tenant API roots, admin by its sections', () => {
@@ -119,6 +149,16 @@ describe('explicitPolicyAdmitsTenantPath', () => {
         ['/t/acme/client', false],
         ['/t/acme/external-audit', false],
         ['/t/acme/admin/agents', false],
+        // The proposal queue and the runs, under a root that stays GRC's.
+        ['/t/acme/agents', false],
+        ['/t/acme/agents/', false],
+        ['/t/acme/agents/proposals', true],
+        ['/t/acme/agents/runs', true],
+        ['/t/acme/agents/runs/r1', true],
+        ['/t/acme/agents/ask', false],
+        ['/t/acme/agents/agent-1', false],
+        ['/api/t/acme/agents', false],
+        ['/api/t/acme/agents/runs', false],
         ['/t/acme/admin/trust-center', false],
         ['/t/acme/admin/not-a-section', false],
         ['/api/t/acme', false],

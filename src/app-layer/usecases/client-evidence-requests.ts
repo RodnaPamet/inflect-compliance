@@ -14,8 +14,13 @@
  *     this year's. Narrowed to some audits or statuses, the database applies
  *     them before the cap (4UH).
  *   • An item is an upload or a web link, held on the request alone
- *     (decisions 61, 62). An upload is scanned and stored as a file record of
- *     its own (`storeScannedUploadAlone`), never one reused by SHA-256 dedup.
+ *     (decisions 61, 62). An upload is stored as a file record of
+ *     its own (`storeUploadAlone`), never one reused by SHA-256 dedup.
+ *   • A file too large for one request comes in pieces through this
+ *     namespace's own door (`CLIENT_UPLOADS`), held at every step to what the
+ *     ordinary upload is held to. A request that takes no files when one
+ *     arrives refuses it by name; one the person is still sending keeps the
+ *     request from being submitted.
  *   • The person who added an item removes it while the request is Open or
  *     Returned and the item is not yet in the register (decision 64). A
  *     removed upload's file record is marked DELETED and its bytes dropped,
@@ -39,6 +44,7 @@ import type { Prisma } from '@prisma/client';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { isAllowedMime } from '@/lib/storage';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import {
@@ -65,7 +71,10 @@ import {
     clientEvidenceRequestWhere,
     clientViewerOf,
 } from '../policies/client-scope';
-import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { resolveClientContext } from '../context-system';
+import { ClientRequestFileDetailsSchema } from '../schemas/stored-upload.schemas';
+import { recordStoredFileAloneInTx, storeUploadAlone } from '../services/stored-upload';
+import { detailsOf, targetOf, type UploadDoor } from '../services/stored-upload-rules';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
@@ -86,6 +95,7 @@ import {
     clientTemplateViewOf,
     REQUEST_TEMPLATE_CAP,
     TEMPLATE_SELECT,
+    templateFileName,
     type ClientRequestTemplateView,
 } from './evidence-request-templates';
 
@@ -143,6 +153,7 @@ const itemSelect = {
     createdAt: true,
     promotedAt: true,
     fileRecord: { select: { originalName: true, sizeBytes: true, mimeType: true, scanStatus: true } },
+    deletedFileName: true,
 } satisfies Prisma.AuditEvidenceRequestClientItemSelect;
 
 type ItemRow = Prisma.AuditEvidenceRequestClientItemGetPayload<{ select: typeof itemSelect }>;
@@ -156,7 +167,7 @@ export interface ClientRequestItemView {
     /** FILE only. */
     fileName: string | null;
     sizeBytes: number | null;
-    /** FILE only: whether its virus check lets it be opened (3H, decision 79). */
+    /** FILE only: whether it may be opened (3H). */
     safety: FileSafety | null;
     addedBy: { id: string; name: string | null };
     addedByMe: boolean;
@@ -174,6 +185,8 @@ export interface ClientRequestItemView {
      * (4Ul, decision 149); the file then shows by name only.
      */
     canDownload: boolean;
+    /** FILE only: deleted under the period the auditors keep client files for; its name stays. */
+    fileDeleted: boolean;
 }
 
 export interface ClientRequestListRow {
@@ -384,7 +397,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             take: CLIENT_ITEM_CAP,
         });
         const templates = await db.auditEvidenceRequestTemplate.findMany({
-            where: { tenantId: ctx.tenantId, requestId },
+            where: { tenantId: ctx.tenantId, requestId, fileDeletedAt: null },
             select: TEMPLATE_SELECT,
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: REQUEST_TEMPLATE_CAP,
@@ -438,9 +451,9 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             kind: i.kind,
             title: i.title,
             url: i.kind === 'LINK' ? i.webAddress : null,
-            fileName: i.fileRecord?.originalName ?? null,
+            fileName: i.fileRecord?.originalName ?? i.deletedFileName,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
-            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
+            safety: i.fileRecord ? fileSafetyOf(i.fileRecord.scanStatus) : null,
             addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
             addedByMe: i.addedByUserId === ctx.userId,
             createdAt: i.createdAt.toISOString(),
@@ -454,9 +467,10 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
                 viewer !== null &&
                 clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
             canDownload:
-                i.kind === 'FILE' &&
+                i.fileRecord !== null &&
                 viewer !== null &&
                 clientItemDownloadRefusal(viewer, facts, { addedByUserId: i.addedByUserId }) === null,
+            fileDeleted: i.kind === 'FILE' && i.fileRecord === null,
         });
         return {
             ...listRowOf(ctx, row, new Date(), await readFirmRequestFields(ctx.tenantId)),
@@ -551,7 +565,7 @@ export async function readClientRequestsForExport(
             take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
         });
         const templates = await db.auditEvidenceRequestTemplate.findMany({
-            where: { tenantId: ctx.tenantId, requestId: { in: ids } },
+            where: { tenantId: ctx.tenantId, requestId: { in: ids }, fileDeletedAt: null },
             select: { ...TEMPLATE_SELECT, requestId: true },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
@@ -589,7 +603,7 @@ export async function readClientRequestsForExport(
                         kind: i.kind,
                         title: i.title,
                         url: i.kind === 'LINK' ? i.webAddress : null,
-                        fileName: i.fileRecord?.originalName ?? null,
+                        fileName: i.fileRecord?.originalName ?? i.deletedFileName,
                         sizeBytes: i.fileRecord?.sizeBytes ?? null,
                         addedBy: names.get(i.addedByUserId) ?? null,
                         createdAt: i.createdAt.toISOString(),
@@ -597,8 +611,8 @@ export async function readClientRequestsForExport(
                         accepted: i.promotedAt !== null,
                     })),
                 templates: (templatesOf.get(r.id) ?? []).map((t) => ({
-                        fileName: t.fileRecord.originalName,
-                        sizeBytes: t.fileRecord.sizeBytes,
+                        fileName: templateFileName(t),
+                        sizeBytes: t.fileRecord?.sizeBytes ?? 0,
                         createdAt: t.createdAt.toISOString(),
                     })),
             };
@@ -696,47 +710,153 @@ async function logItem(
     });
 }
 
+/** Throws unless this Client may add a file to the request now, and it has room for one. */
+async function assertClientMayAddFile(db: PrismaTx, ctx: RequestContext, requestId: string, row: RequestRow): Promise<void> {
+    await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+    assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+}
+
+/** The same, with the request's row locked until the transaction ends. */
+async function lockRequestForFile(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
+    const row = await lockVisibleRequest(db, ctx, requestId);
+    await assertClientMayAddFile(db, ctx, requestId, row);
+    return row;
+}
+
+interface ClientFileInput {
+    title?: string | null;
+    description?: string | null;
+}
+
+/**
+ * Record a stored file as an item of the request, in the caller's transaction:
+ * everything about the act is asked again under the request's lock, so a
+ * request that moved while the file was on its way refuses.
+ */
+async function recordClientFileInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    requestId: string,
+    file: { name: string; createRecord: () => Promise<{ fileRecordId: string }> },
+    input: ClientFileInput,
+): Promise<string> {
+    const title = cleanItemTitle(input.title, sanitizePlainText(file.name).trim() || 'File');
+    const description = cleanClientItemDescription(input.description);
+    const row = await lockRequestForFile(db, ctx, requestId);
+    const { fileRecordId } = await file.createRecord();
+    const item = await db.auditEvidenceRequestClientItem.create({
+        data: {
+            tenantId: ctx.tenantId,
+            requestId,
+            kind: 'FILE',
+            fileRecordId,
+            title,
+            itemDescription: description,
+            addedByUserId: ctx.userId,
+        },
+        select: { id: true },
+    });
+    await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
+    return item.id;
+}
+
+/** What is asked before a file is taken: what the person wrote, the act, and the room. */
+async function assertClientFileWelcome(ctx: RequestContext, requestId: string, input: ClientFileInput): Promise<void> {
+    cleanClientItemDescription(input.description);
+    await runInTenantContext(ctx, async (db) => {
+        await assertClientMayAddFile(db, ctx, requestId, await loadVisibleRequest(db, ctx, requestId));
+    });
+}
+
 /**
  * Upload one file to a request. The act is asked before the bytes are
- * scanned and stored, and again under the request's lock in the transaction
+ * stored, and again under the request's lock in the transaction
  * that records the item, so a request that moved during the upload refuses and
- * the bytes are dropped. Nothing is locked while the file is scanned.
+ * the bytes are dropped. Nothing is locked while the file is stored.
  */
 export async function uploadClientRequestFile(
     ctx: RequestContext,
     requestId: string,
     file: File,
-    input: { title?: string | null; description?: string | null },
+    input: ClientFileInput,
 ): Promise<ClientRequestItemView> {
-    const description = cleanClientItemDescription(input.description);
-    await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
-        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
-        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
-    });
-    const title = cleanItemTitle(input.title, file.name || 'File');
-    const stored = await storeScannedUploadAlone(ctx, file);
-    const itemId = await runWithWrittenFile(ctx, stored.write, async (db) => {
-        const row = await lockVisibleRequest(db, ctx, requestId);
-        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
-        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
-        const record = await stored.create(db);
-        const item = await db.auditEvidenceRequestClientItem.create({
-            data: {
-                tenantId: ctx.tenantId,
-                requestId,
-                kind: 'FILE',
-                fileRecordId: record.fileRecordId,
-                title,
-                itemDescription: description,
-                addedByUserId: ctx.userId,
-            },
-            select: { id: true },
-        });
-        await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
-        return item.id;
-    });
+    await assertClientFileWelcome(ctx, requestId, input);
+    const stored = await storeUploadAlone(ctx, file);
+    const itemId = await runWithWrittenFile(ctx, stored.write, (db) =>
+        recordClientFileInTx(db, ctx, requestId, { name: file.name, createRecord: () => stored.create(db) }, input),
+    );
     return itemOf(ctx, requestId, itemId);
+}
+
+/** The Client's door for a file sent in pieces: the ordinary upload's rules, and no other purpose. */
+export const CLIENT_UPLOADS = {
+    purposes: {
+        CLIENT_REQUEST_FILE: {
+            accepts: (file) => isAllowedMime(file.type),
+            authorize: (ctx, subject) => assertClientFileWelcome(ctx, targetOf(subject), detailsOf(ClientRequestFileDetailsSchema, subject)),
+            // Submitting counts the files on their way under the same lock (`assertNoFileOnItsWay`).
+            assertTakenInTx: async (db, ctx, subject) => void (await lockRequestForFile(db, ctx, targetOf(subject))),
+            record: async (db, ctx, subject, stored) => {
+                const recordId = await recordClientFileInTx(
+                    db,
+                    ctx,
+                    targetOf(subject),
+                    { name: stored.originalName, createRecord: () => recordStoredFileAloneInTx(db, ctx, stored) },
+                    detailsOf(ClientRequestFileDetailsSchema, subject),
+                );
+                return { recordId, kind: 'CREATED', bytesRedundant: false };
+            },
+            after: async () => {},
+            uploader: resolveClientContext,
+        },
+    },
+    // The role holds no permission key: its authority on the context is the whole of it.
+    assertMayEnter: (ctx) => {
+        if (!ctx.client) throw notFound('Upload not found');
+    },
+    partPath: (ctx, uploadId, partNumber) => `/api/t/${ctx.tenantSlug}/client/uploads/${uploadId}/parts/${partNumber}`,
+} satisfies UploadDoor;
+
+/** How long a file that has all arrived holds its request back once its job is silent, or first failed. */
+const SAVING_HOLDS_MS = 60 * 60_000;
+/** And at most, counted from its arrival: a job that dies without a word leaves neither sign. */
+const SAVING_HOLDS_AT_MOST_MS = 24 * 60 * 60_000;
+
+/**
+ * Refuse to submit while a file is on its way to the request: once submitted
+ * the request takes no files, so hours of sending would be lost. It counts what
+ * the person themselves is still sending, which they can cancel, and any file
+ * that has arrived and is being saved. A colleague's unfinished one is not
+ * counted, or an upload nobody finishes would hold the answer back for days.
+ *
+ * Saving a very large file, or waiting for a turn to be saved, can take longer
+ * than an hour. Its job marks the row all that while (`stored-upload-turn`), so
+ * the hour is counted from the last mark. A file that cannot be saved is asked
+ * for again and again, and marked each time; an hour after it first went wrong
+ * it no longer counts, because nobody can cancel it.
+ */
+async function assertNoFileOnItsWay(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<void> {
+    const now = Date.now();
+    const anHourAgo = new Date(now - SAVING_HOLDS_MS);
+    const sentHere = { tenantId: ctx.tenantId, uploadPurpose: 'CLIENT_REQUEST_FILE', targetId: requestId };
+    if (await db.storedUpload.count({ where: { ...sentHere, status: 'OPEN', expiresAt: { gt: new Date(now) }, uploadedByUserId: ctx.userId } })) {
+        throw new ConflictError('A file is still on its way to this evidence request. Wait until it is saved, or cancel it, and then submit.', {
+            reason: 'FILE_ON_ITS_WAY',
+        });
+    }
+    if (await db.storedUpload.count({
+        where: {
+            ...sentHere,
+            status: 'RECEIVED',
+            updatedAt: { gt: anHourAgo },
+            receivedAt: { gt: new Date(now - SAVING_HOLDS_AT_MOST_MS) },
+            OR: [{ failingSince: null }, { failingSince: { gt: anHourAgo } }],
+        },
+    })) {
+        throw new ConflictError('A file sent to this evidence request has arrived and is still being saved. Wait until it is saved, and then submit.', {
+            reason: 'FILE_ON_ITS_WAY',
+        });
+    }
 }
 
 /** Add a web link to a request. */
@@ -890,6 +1010,7 @@ export async function submitClientEvidenceRequest(
     await runInTenantContext(ctx, async (db) => {
         const row = await lockVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'SUBMIT');
+        await assertNoFileOnItsWay(db, ctx, requestId);
         const items = await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } });
         if (items === 0 && !note) {
             throw badRequest('Add a file or a link, or write a note, before submitting.', { reason: 'NOTHING_SUBMITTED' });

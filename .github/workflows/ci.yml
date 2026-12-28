@@ -1044,7 +1044,14 @@ jobs:
           # flag that NODE_OPTIONS refuses ("not allowed in NODE_OPTIONS"), so
           # node runs jest's bin directly instead of through npx.
           # tests/guards/in-band-shard-heap-bound.test.ts holds the flag here.
-          node --no-compilation-cache node_modules/jest/bin/jest.js --runInBand --coverage --coverageReporters=json \
+          #
+          # `--retain-maps-for-n-gc=0`: V8 keeps the hidden classes of finished
+          # code for two more full collections by default, and each holds the
+          # whole context of its test file, now about half a gigabyte for one
+          # that loads the application. Finished files then stay in the heap
+          # for as long as V8 waits between full collections. See the same
+          # note, "A second retainer". NODE_OPTIONS refuses this one as well.
+          node --no-compilation-cache --retain-maps-for-n-gc=0 node_modules/jest/bin/jest.js --runInBand --coverage --coverageReporters=json \
             --selectProjects node jsdom \
             --shard=${{ matrix.shard }}/${{ matrix.total }}
 
@@ -2955,7 +2962,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4.39.5
+        uses: github/codeql-action/init@v4.39.7
         with:
           languages: ${{ matrix.language }}
           # `.github/codeql/codeql-config.yml` pins the language list,
@@ -2970,10 +2977,10 @@ jobs:
       # CodeQL auto-builds JavaScript/TypeScript — no manual build needed.
       # The autobuild step handles source extraction.
       - name: Autobuild
-        uses: github/codeql-action/autobuild@v4.39.5
+        uses: github/codeql-action/autobuild@v4.39.7
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4.39.5
+        uses: github/codeql-action/analyze@v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
 
@@ -3377,7 +3384,7 @@ jobs:
 
       - name: Upload Trivy SARIF to GitHub Security
         if: ${{ always() && vars.CODE_SCANNING_ENABLED == 'true' }}
-        uses: github/codeql-action/upload-sarif@v4.39.5
+        uses: github/codeql-action/upload-sarif@v4.39.7
         with:
           sarif_file: "trivy-results.sarif"
           category: "trivy-container-scan"

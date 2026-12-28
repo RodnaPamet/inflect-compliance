@@ -20,6 +20,8 @@
  * resolution and provider (a scripted fake), and the tool set.
  */
 
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({
     enforceFeatureGate: jest.fn(),
 }));
@@ -43,6 +45,11 @@ jest.mock('@/lib/db-context', () => ({
 const logAiDecisionMock = jest.fn(async (..._args: unknown[]) => 'row-1');
 jest.mock('@/app-layer/ai/decision-log', () => ({
     logAiDecision: (...args: unknown[]) => logAiDecisionMock(...args),
+}));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
 }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
@@ -75,8 +82,8 @@ import {
     streamAssistant,
     HISTORY_REFUSAL_SENTENCE,
     GUARD_REFUSAL_PREFIXES,
-    EARLIER_TURNS_RULE,
 } from '@/app-layer/usecases/assistant';
+import { EARLIER_TURNS_RULE } from '@/app-layer/ai/assistant/system-prompt';
 import {
     AssistantHistorySchema,
     ASSISTANT_HISTORY_REFUSED,
@@ -131,6 +138,8 @@ function readToolSet() {
         omitted: [],
         externalConnections: [],
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 
@@ -344,7 +353,7 @@ describe('history passes the same input guard as the question', () => {
         );
 
         expect(events).toEqual([
-            { type: 'refusal', reason: HISTORY_REFUSAL_SENTENCE },
+            { type: 'refusal', reason: HISTORY_REFUSAL_SENTENCE, sentence: { code: 'HISTORY' } },
             { type: 'done', truncatedAny: false },
         ]);
         expect(complete).not.toHaveBeenCalled();
@@ -359,6 +368,7 @@ describe("the server's own sentences scan clean, so a genuine answer does not re
         'halted-output-limit',
         'halted-provider-unavailable',
         'halted-guard-review',
+        'halted-agents-stopped',
     ];
 
     it.each(outcomes)('the halt notice for %s', (outcome) => {
@@ -466,8 +476,8 @@ describe('what is recorded about a turn with history', () => {
 // ─── The server's own answers are not scanned as the person's (#5054 review) ──
 //
 // The history guard scans with rules written for typed questions, and some of
-// them fire on ordinary assistant prose and on sentences the product itself
-// composes ("…review the quarantined item."). Before the seal, one such answer
+// them fire on ordinary assistant prose, and did on sentences the product
+// itself composes ("…review the quarantined item."). Before the seal, one such answer
 // refused every later question in the conversation and wrote an injection row
 // naming the person as its author.
 
@@ -498,13 +508,15 @@ function quarantiningToolSet() {
         omitted: [],
         externalConnections: [],
         proposals: () => outcomes,
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 
 describe("the server's own answers come back sealed, and are not re-scanned", () => {
     // Model prose the injection rules flag. Asserted, so the tests below are
     // not passing on text the guard would have let through anyway.
-    const FLAGGED_PROSE = 'Three agent proposals are quarantined and two are pending.';
+    const FLAGGED_PROSE = 'Managers may override the default rules once a quarter.';
 
     it('the prose under test is flagged when scanned as input', () => {
         expect(scanInjection(FLAGGED_PROSE).verdict).toBe('malicious');
@@ -524,7 +536,6 @@ describe("the server's own answers come back sealed, and are not re-scanned", ()
         });
         const first = await askAssistant(ctx, { question: 'raise a finding about the vendor' });
         expect(first.message).toContain('quarantined item');
-        expect(scanInjection(first.message).verdict).not.toBe('clean');
         expect(first.answerSeal).toMatch(/^[0-9a-f]{64}$/);
 
         appendAuditEntryMock.mockClear();

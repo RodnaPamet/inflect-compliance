@@ -25,6 +25,7 @@
  */
 
 import type { RequestContext } from '@/app-layer/types';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /** The identity of one chunk's vector inside a tenant, minus the tenant. */
 export interface VectorKey {
@@ -59,7 +60,8 @@ export interface StoredVectorKey extends VectorKey {
 /**
  * How a search reaches its rows (vector store Phase 3.2).
  *
- *   auto   the store decides: an EXACT scan while the tenant holds at most
+ *   auto   the store decides. A module's rows (`moduleRows`): always an EXACT
+ *          scan. Of the others: an EXACT scan while the tenant holds at most
  *          `EXACT_SCAN_MAX_ROWS` vectors of the revision, the shared ANN index
  *          above that, and an exact scan again when the index returned fewer
  *          than `k` rows of a tenant that holds more. What every caller uses.
@@ -71,6 +73,23 @@ export interface StoredVectorKey extends VectorKey {
 export const VECTOR_SEARCH_STRATEGIES = ['auto', 'index', 'exact'] as const;
 export type VectorSearchStrategy = (typeof VECTOR_SEARCH_STRATEGIES)[number];
 
+/**
+ * The rows of a granted module a caller may see (Islestone module 6.5a). A row
+ * takes its module and scope from its chunk (`KnowledgeChunk.sourceModule`,
+ * `moduleScopeId`); what a scope is, only the module knows.
+ *
+ * It narrows what is read, counted and compared; it admits nothing by itself.
+ * The row policy `module_visibility` still decides whether this request holds
+ * the module, and the module still reads each hit's source again.
+ */
+export interface VectorModuleRows {
+    readonly module: GrantedModuleId;
+    /** The scopes the caller may see now. A row of any other is not read. */
+    readonly scopes: readonly string[];
+    /** Also the module's rows that stand in no scope. */
+    readonly unscoped: boolean;
+}
+
 export interface VectorSearchQuery {
     embeddingRevision: string;
     embedding: readonly number[];
@@ -78,8 +97,21 @@ export interface VectorSearchQuery {
     k: number;
     /** Restrict the search to these source models; absent = every model. */
     sourceModels?: readonly string[];
+    /**
+     * Whose rows. Absent = the rows of NO module, which is what GRC's search
+     * asks for: a caller that forgets this misses a module's rows and never
+     * reads them. No scope and `unscoped: false` admits nothing.
+     */
+    moduleRows?: VectorModuleRows;
     /** Absent = `auto`. */
     strategy?: VectorSearchStrategy;
+    /**
+     * The longest any one statement of this search may run in the database,
+     * which then stops it and the search is refused `SEARCH_TIMEOUT` (Islestone
+     * module 6.5c). Absent = the connection's own limit. The transaction's own
+     * timeout frees the caller and leaves the statement running.
+     */
+    statementTimeoutMs?: number;
 }
 
 /** A search hit: a reference to hydrate under RLS, and a cosine similarity. */
@@ -131,17 +163,20 @@ export interface VectorStoreBackend {
         limit: number,
     ): Promise<StoredVectorKey[]>;
     deleteSource(ctx: RequestContext, sourceModel: string, sourceId: string): Promise<number>;
+    /** Every vector of the tenant the context may see: a module's only while it holds the module. */
     deleteTenant(ctx: RequestContext): Promise<number>;
     /**
-     * Make the tenant's rows for `embeddingRevision` exactly the records the
-     * batches yield. Rows the batches do not yield are deleted only after the
-     * LAST batch was written: a source that throws part-way leaves a superset
-     * and deletes nothing.
+     * Make the tenant's rows for `embeddingRevision`, those of `module` (null =
+     * of no module), exactly the records the batches yield. Rows the batches do
+     * not yield are deleted only after the LAST batch was written: a source that
+     * throws part-way leaves a superset and deletes nothing. Another module's
+     * rows are not the batches' to judge and are never deleted.
      */
     rebuildRevision(
         ctx: RequestContext,
         embeddingRevision: string,
         batches: AsyncIterable<readonly VectorRecord[]>,
+        module: GrantedModuleId | null,
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
@@ -164,6 +199,8 @@ export type VectorStoreRefusal =
     | 'DUPLICATE_KEY_IN_BATCH'
     | 'BATCH_TOO_LARGE'
     | 'INVALID_QUERY'
+    /** pgvector only: a statement passed the query's `statementTimeoutMs`. */
+    | 'SEARCH_TIMEOUT'
     | 'MIXED_REVISIONS'
     | 'EMPTY_REBUILD_SOURCE';
 
@@ -179,16 +216,29 @@ export class VectorStoreError extends Error {
 
 /** Bounds, in one place. */
 export const MAX_SEARCH_K = 50;
+/** The most scopes one search may name: more projects than a workspace is expected to hold. */
+export const MAX_SEARCH_SCOPES = 5_000;
 
 // The search and build parameters live in a leaf module outside this
 // directory, so the retriever revision (and the mount gate that keys on it) can
 // read them without loading a backend.
 export { EXACT_SCAN_MAX_ROWS, HNSW_BUILD, HNSW_SEARCH } from '../vector-search-params';
 
-export const MAX_UPSERT_BATCH = 500;
+/**
+ * How many vectors one call may write. They go in one transaction, which has five
+ * seconds (`TENANT_TX_TIMEOUT_MS`), and each is placed in every graph over its
+ * model, a few milliseconds a graph. 500 took over half of that on an idle machine
+ * and all of it on a busy one. The indexer writes 8 at a time.
+ */
+export const MAX_UPSERT_BATCH = 100;
 export const MAX_LIST_KEYS = 5000;
 export const MAX_DIMENSIONS = 4096;
 export const MAX_CHUNK_INDEX = 100_000;
+
+/** True when a search of these rows can return nothing, whatever is stored. */
+export function admitsNoRow(rows: VectorModuleRows | undefined): boolean {
+    return rows !== undefined && rows.scopes.length === 0 && !rows.unscoped;
+}
 
 /** The map key of one row inside a tenant. */
 export function keyOf(k: VectorKey): string {

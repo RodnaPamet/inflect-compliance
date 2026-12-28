@@ -20,6 +20,8 @@ import { assertCanRead } from '../policies/common';
 import { getExecutiveDashboard } from './dashboard';
 import { listFrameworks } from './framework';
 import { getCompliancePostureProvider } from '../ai/compliance-posture/provider';
+import { StubCompliancePostureProvider } from '../ai/compliance-posture/stub-provider';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { applyPostureOutputGuard } from '../ai/compliance-posture/output-guard';
 import { describePayload } from '../ai/compliance-posture/privacy';
@@ -268,7 +270,12 @@ export async function generateCompliancePostureSummary(
             select: RESIDENCY_SELECT,
         }),
     );
-    const provider = getCompliancePostureProvider(residencyTermsFrom(secSettings));
+    // Infleqt Audit has no AI: an audit workspace's snapshot never leaves,
+    // whatever its residency setting, which the firm has no page to change.
+    const provider =
+        (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT'
+            ? new StubCompliancePostureProvider(/* isFallbackMode */ false)
+            : getCompliancePostureProvider(residencyTermsFrom(secSettings));
     const raw = await provider.generate(signals);
     const result = applyPostureOutputGuard(raw);
 

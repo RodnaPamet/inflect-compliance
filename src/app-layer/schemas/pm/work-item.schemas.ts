@@ -12,7 +12,7 @@ import { DELEGATE_LIMITS } from '@/lib/pm/delegate/types';
 import { COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { ESTIMATE_LIMITS, ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
-import { isListOrder } from '@/lib/pm/work-items/list-sorts';
+import { isListOrder, QUESTION_ORDER } from '@/lib/pm/work-items/list-sorts';
 import { RESCHEDULE_MAX } from '@/lib/pm/work-items/reschedule';
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
 import { DateOnly } from './date-only.schemas';
@@ -131,6 +131,10 @@ export const WorkItemQuerySchema = z
         waitingOnId: z.string().max(2000).optional(),
         /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
         reviewerId: z.string().max(2000).optional(),
+        /** Ids of the agents items are handed to, `any` (some agent) and `none` (no agent), comma-joined (6.3b). */
+        delegate: z.string().max(2000).optional(),
+        /** Only `me`: items whose agent waits for an answer from the caller, the item's assignee or whoever handed it over (6.3b). */
+        agentAsks: z.enum(['me']).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
         watching: z.enum(['me']).optional(),
@@ -139,11 +143,11 @@ export const WorkItemQuerySchema = z
         /** Item ids (comma-joined, at most 100): which of these the list holds. */
         ids: z.string().max(7000).optional(),
         includeArchived: z.enum(['true', 'false', '1', '0']).optional(),
-        /** A named sort or `cf:<fieldId>` (A5b; checked again by the usecase). */
+        /** A named sort or `cf:<fieldId>` (A5b), or `asked` with `agentAsks` (6.3b); checked again by the usecase. */
         order: z
             .string()
             .max(70)
-            .refine((o) => isListOrder(o), 'Unknown order.')
+            .refine((o) => isListOrder(o) || o === QUESTION_ORDER, 'Unknown order.')
             .optional(),
         dir: z.enum(['asc', 'desc']).optional(),
         limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -200,9 +204,12 @@ export const MoveWorkItemSchema = z
         position: PositionSchema.optional(),
         parentId: Id.nullable().optional(),
         projectId: Id.optional(),
+        /** With `projectId`: the mover was told that the move changes who sees the item (409 `MOVE_CHANGES_WHO_SEES`), and wants it (8.4d). */
+        confirmWhoSees: z.boolean().optional(),
         stateId: Id.optional(),
     })
     .strict()
+    .refine((b) => b.confirmWhoSees === undefined || b.projectId !== undefined, 'confirmWhoSees goes with projectId.')
     .refine((b) => {
         const modes = (b.projectId !== undefined ? 1 : 0) + (b.parentId !== undefined ? 1 : 0) + (b.stateId !== undefined ? 1 : 0);
         return modes === 1 || (modes === 0 && b.position !== undefined);
