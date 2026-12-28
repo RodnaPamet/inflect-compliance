@@ -1392,6 +1392,19 @@ new tenant-membership creation path).
   1,500,000 item-months it is `PARTIAL`, without that table. A partner or a manager
   may remove a COMPLETED audit's lines by hand once there are summaries; the dataset
   stays `COMPLETE`, so whoever reads lines also asks `linesRemovedAt IS NULL`.
+  **The inventory work reads the client's data and never writes it** (7a, #6255;
+  `docs/implementation-notes/2026-12-28-audit-inventory-register.md`):
+  `AuditInventoryReadRepository` is SELECT only and every statement asks for
+  COMPLETE and READY. What an audit's data is enough for is the pure
+  `lib/audit-datasets/column-uses.ts`, asked by the page and by each procedure,
+  which refuses with the same code; whether a list has values is asked of its
+  items, never of its total. Codes are searched and ordered in byte order
+  (`COLLATE "C"`), by two partial indexes; measure at a million items before
+  changing a statement of the register. The auditor's own records are only added
+  (`audit_inventory_added_only`), a correction is another record, and one is
+  matched to a list by its content hash. In the side menu the longest address
+  that fits is marked (`lib/nav/active-href.ts`), because the page is under
+  `/audits`.
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its

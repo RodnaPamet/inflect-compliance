@@ -1,0 +1,52 @@
+---
+route: /t/[tenantSlug]/audits/inventory
+---
+
+# {{ui:auditInventory.title}}
+
+In an audit firm's client workspace, the {{ui:auditInventory.title}} page shows the items of the client's stock list, whether that list agrees with the accounts, and what the data in the audit is enough for.
+
+## Where to find it
+
+Open **{{ui:nav.inventory}}** in the sidebar, under {{ui:nav.audits}}. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.audits}}** › **{{ui:auditInventory.title}}**.
+
+## Who can use it
+
+| Action | Who |
+| --- | --- |
+| See the page, search it and open an item | Everyone in the firm who can see this client's audits |
+| Record the balance in the accounts | People who do audit fieldwork, while the audit is planned or in progress |
+| Ask the client for what is missing | People who do audit fieldwork |
+
+The page exists only in an audit firm's client workspaces. The client's own people never see it.
+
+## What you see
+
+**{{ui:auditDatasets.list.audit}}** and, when the audit has more than one, **{{ui:auditInventory.list}}**. The page opens on the newest audit that is still open and on its newest stock list.
+
+**{{ui:auditInventory.ledger.title}}.** Three figures: the total of the list, the balance in the accounts, and the difference between them. Until somebody records the balance it reads **{{ui:auditInventory.ledger.notAgreed}}**. The difference is always the list less the accounts, and a sentence says which of the two is lower. It stops nothing. If some rows of the list have no value, the page says how many, because the total is then too low.
+
+**What the data is enough for.** Open the line under the figures to see the four pieces of inventory work: {{ui:auditInventory.procedure.COUNT}}, {{ui:auditInventory.procedure.VALUATION}}, {{ui:auditInventory.procedure.SLOW_MOVING}} and {{ui:auditInventory.procedure.CUT_OFF}}. Each says whether the audit's data is enough for it. If not, it says what is missing, with a link to a request that asks the client for it. The pages for this work come later; this shows what to collect meanwhile.
+
+**The items**, one row each, fifty at a time:
+
+| Column | What it shows |
+| --- | --- |
+| {{ui:auditDatasets.field.itemName}} | The name in the client's file, or the code where there is none |
+| {{ui:auditDatasets.field.itemCode}} | The code, exactly as the client writes it |
+| {{ui:auditDatasets.field.productGroup}} | The group in the client's file |
+| {{ui:auditDatasets.field.quantity}} | Added up over all the item's rows. **{{ui:auditInventory.item.severalUnits}}** means that its rows cannot be added |
+| {{ui:auditInventory.item.value}} | Added up over all its rows. **{{ui:auditInventory.item.noValue}}** is not zero: the file gives none |
+| {{ui:auditInventory.item.unitCost}} | The value divided by the quantity, where every row has both |
+
+A code is one item only where it is written the same way. `00123` and `123` are two items, and so are `a1` and `A1`.
+
+## What you can do
+
+- **Search.** Type the beginning of a code, or at least three letters from anywhere in a name. In a list of more than 200,000 rows the names are searched only when you click **{{ui:auditInventory.search.names}}**.
+- **Filter.** Under **{{ui:common.ui.filter}}**, choose a **{{ui:auditInventory.filters.group}}**, or **{{ui:auditInventory.filters.look}}**: {{ui:auditInventory.look.COST_MISSING}}, {{ui:auditInventory.look.ZERO_QUANTITY}}, {{ui:auditInventory.look.BELOW_ZERO}} or {{ui:auditInventory.look.SEVERAL_UNITS}}. Beside each choice is how many items it finds.
+- **Order.** **{{ui:auditInventory.order.code}}** or **{{ui:auditInventory.order.value}}**. By value you can go through the 10,000 largest; to see others, search or choose a group.
+- **Open an item.** Click its row. Beside the list you see its figures, its rows in the client's file with their row numbers, and what the audit's other data says about the same code: the last receipt, issue or sale, and the last cost or price.
+- **{{ui:auditInventory.ledger.record}}.** See [Check the client's stock list](../../how-to/audit-firm/check-the-stock-list.md).
+
+The address keeps the audit, the list, the search, the filters and the open item, so you can send a colleague a link to exactly what you see.
