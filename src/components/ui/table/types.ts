@@ -135,6 +135,8 @@ type BaseTableProps<T extends TableRowData> = {
   error?: string;
   emptyState?: ReactNode;
   resourceName?: (plural: boolean) => string;
+  /** The scroll region's name. Defaults to `common.table.tableContents`. */
+  "aria-label"?: string;
 
   defaultColumn?: Partial<ColumnDef<T>>;
   columnPinning?: ColumnPinningState;

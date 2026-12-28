@@ -121,6 +121,14 @@ describe.each(['en', 'bg'] as const)('a public link in a workspace whose languag
         expect(await axe(container)).toHaveNoViolations();
     });
 
+    it('numbers the tables of a page, so that the boxes they scroll in are told apart (#6907)', async () => {
+        const table = (text: string): PublicBlock => ({ is: 'table', rows: [[{ header: true, blocks: [line(text)] }]] });
+        const { container } = await open(locale, { shows: 'page', title: 'Shifts', blocks: [table('Day'), { is: 'toggle', summary: [words('Winter')], blocks: [table('Night')] }] });
+        expect([...container.querySelectorAll('[role="region"]')].map((r) => [r.getAttribute('aria-label'), r.textContent])).toEqual(locale === 'en' ? [['Table 1', 'Day'], ['Table 2', 'Night']] : [['Таблица 1', 'Day'], ['Таблица 2', 'Night']]);
+        container.querySelector('details')!.open = true;
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
     it('says of a page nobody wrote in, and of a roadmap with nothing on it, that there is nothing yet', async () => {
         const page = await open(locale, EMPTY);
         expect(page.container).toHaveTextContent(locale === 'en' ? 'There is nothing on this page yet.' : 'На тази страница още няма нищо.');
