@@ -1257,6 +1257,17 @@ While files are being moved to the bucket one can have a copy in both places. A
 deletion reaches both. The disk's copy of a moved file is removed by an operator,
 no sooner than 30 days after the move.
 
+### Deleted files in the backups — 30 days
+
+While [continuous backup](disaster-recovery.md#continuous-backup) is on (since
+2026-12-28), every uploaded file on the VM's disk is copied to the private backup
+bucket within minutes, and that bucket's key cannot delete. So a file the product
+deletes from the disk, a client's file whose period has passed included, stays in
+that bucket until its copy is 30 days old, and in the next one if it was copied
+again before the deletion: **up to 30 days after it was deleted.** The rows about it
+stay in the nightly dumps and the copied changes for the same 30 days. Only a
+person with rights on the Google Cloud project can read them.
+
 ### Candidate cleanup jobs the policy implies (NOT built here — follow-up PRs)
 
 - **`operational-prune`** — hard-delete `Notification`, `NotificationOutbox`,

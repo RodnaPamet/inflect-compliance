@@ -564,10 +564,10 @@ read from its bytes and the malware scanner has passed it.
 3. **The room.** A file may be 100 MB and a workspace may hold 10 GB. Lower either
    with `PM_FILE_MAX_BYTES` and `PM_FILE_WORKSPACE_MAX_BYTES`, in bytes, if the
    disk is short; never set the first above 100 MB, the most the scanner reads.
-   With `STORAGE_PROVIDER=local` files are on the uploads volume, and on the
-   production VM nothing copies that volume off its disk
-   ([`docs/disaster-recovery.md`](disaster-recovery.md)): move files to the bucket
-   or turn on continuous backup before people rely on them.
+   With `STORAGE_PROVIDER=local` files are on the uploads volume, and only
+   continuous backup copies that volume off the disk
+   ([`docs/disaster-recovery.md`](disaster-recovery.md)): check that it is on, or
+   move files to the bucket, before people rely on them.
 4. Set `PM_FILES=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`. A
    production process refuses to start with it when one of the three is missing, and
    says which.
@@ -1815,7 +1815,7 @@ No approval sits between steps 1 and 3. See
 
 - **Backup and restore** are a nightly dump of the database to a bucket. It does
   not hold the evidence uploads or the env file. A continuous backup of the
-  database and the uploads is built and off. The recovery point, retention,
+  database and the uploads runs beside it since 2026-12-28. The recovery point, retention,
   restore steps and what the dump does not protect against are
   in [`docs/disaster-recovery.md`](disaster-recovery.md).
 - **Scaling** is vertical: one VM and one container of each service (`collab` must

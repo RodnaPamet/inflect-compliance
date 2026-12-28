@@ -321,16 +321,15 @@ All methods wrapped with `traceRepository(...)` from `src/lib/observability/repo
 This is what today's architecture delivers, not what a compliance SaaS should
 aim for. Production is one GCP VM whose database is dumped to a bucket once a
 night at 02:15 UTC; the recovery point is the most recent dump. **The objective
-covers the database.** Uploaded evidence files and `DATA_ENCRYPTION_KEY` have no
-copy off the VM's disk that this repository knows of, so for them it is not
-met.
+covers the database.** `DATA_ENCRYPTION_KEY` has no copy off the VM's disk that
+this repository knows of, so for it the objective is not met. Uploaded evidence
+files are copied by the continuous backup alone.
 
 Tightening it does **not** require cross-region replication. A continuous backup
-of the database and the evidence files is built and **off**: when on, the
-database is about 2 minutes behind and the files 5. It needs no restart. See
-[`docs/disaster-recovery.md`](disaster-recovery.md#continuous-backup-off-by-default).
-This objective stays at 24 hours until it is on and its restore drill has
-passed.
+of the database and the evidence files has been **on** since 2026-12-28: the
+database is about 2 minutes behind and the files 5. See
+[`docs/disaster-recovery.md`](disaster-recovery.md#continuous-backup).
+This objective stays at 24 hours until its restore drill has passed.
 
 Earlier revisions of this document claimed **1 hour**, on the strength of "RDS
 continuous transaction log shipping". There is no RDS. See
@@ -344,9 +343,9 @@ replaced by the dump on 2026-10-25
 
 | Layer | Mechanism | Recoverable to |
 |---|---|---|
-| Postgres (`postgres-pgvector:16-alpine` container) | Nightly `pg_dump -Fc` plus the roles, to `gs://inflect-db-backups-hazel` (`eu` multi-region, 30-day retention). No replica. Continuous backup of the change log is built and off. | The 02:15 UTC dump, ≤ 24h old |
+| Postgres (`postgres-pgvector:16-alpine` container) | Nightly `pg_dump -Fc` plus the roles, to `gs://inflect-db-backups-hazel` (`eu` multi-region, 30-day retention). No replica. Continuous backup of the change log beside it, on since 2026-12-28, its restore not yet drilled. | The 02:15 UTC dump, ≤ 24h old |
 | Encrypted column data | In the same dump, as ciphertext. Readable only with `DATA_ENCRYPTION_KEY`, which the dump does not hold. | Same, if the key survives |
-| Evidence / uploaded files | **None** while continuous backup is off. `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk. Once moved to the files bucket they are in the `eu` multi-region with 30 days of soft delete ([`docs/disaster-recovery.md`](disaster-recovery.md)). | Not recoverable if the disk is lost |
+| Evidence / uploaded files | Continuous backup, every 5 minutes, on since 2026-12-28 and its restore not yet drilled; the dump holds none. `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk. Once moved to the files bucket they are in the `eu` multi-region with 30 days of soft delete ([`docs/disaster-recovery.md`](disaster-recovery.md)). | About 5 minutes, once a restore has been shown to work |
 | Secrets | **None.** `/opt/inflect/.env.prod` on the same disk. There is no managed secret store. | Not recoverable if the disk is lost |
 
 ### Verification
@@ -708,5 +707,6 @@ App (metrics.ts)
 | 2026-04-28 | Added Load-Test Validation section: k6 scenario → SLO mapping, CI smoke vs full-baseline thresholds, operating procedure (GAP-11 closure). |
 | 2026-09-02 | Rewrote SLO 6 and SLO 7 against measured production (#2226). RPO corrected **1h → 24h**: the 1-hour figure rested on RDS PITR and there is no RDS — production is one GCP VM with a daily crash-consistent disk snapshot, `archive_mode=off`, `pg_stat_archiver.archived_count` 0. RTO scenarios rewritten from Kubernetes/RDS/Secrets-Manager to the actual Compose-on-a-VM topology, including that loss of `DATA_ENCRYPTION_KEY` is unrecoverable. Verification now names the drill that actually runs — `RodnaPamet/agri-saas`, leg `Restore Test (inflect-compliance)` — with the three observed restores, and records that no *scheduled* run of it has ever succeeded. |
 | 2026-12-21 | SLO 6 and SLO 7 corrected again (#6096): the recovery source is the nightly database dump, not a daily disk snapshot, so evidence files and `DATA_ENCRYPTION_KEY` have no recovery point. Verification moved to this repository's own `Restore drill` workflow; the targets are unchanged. |
+| 2026-12-28 | SLO 6 records that the continuous backup is on. The target is unchanged until its restore drill has passed. |
 | 2026-12-22 | SLO 6 records that a continuous backup of the database and the evidence files is built and off. The target is unchanged. |
 | 2026-12-26 | Added SLO 8, the project module's latency (Islestone module H8): the budgets the nightly `PM perf` run enforces, four k6 scripts for ten people at once, and what is not measured. |
