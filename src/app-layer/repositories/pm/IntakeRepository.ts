@@ -14,6 +14,7 @@ import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/p
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import { escapeLike } from '@/lib/pm/search/query';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
@@ -206,9 +207,14 @@ export class IntakeRepository {
         return db.intakeForm.findFirst({ where: { id, tenantId: ctx.tenantId }, select: intakeFormSelect });
     }
 
+    /**
+     * Whether another form of the project holds the name, in whatever case.
+     * Prisma asks an insensitive `equals` with `ILIKE` too, so the name is
+     * escaped like a search is.
+     */
     static async formNameTaken(db: PrismaTx, ctx: Ctx, projectId: string, name: string, exceptId?: string): Promise<boolean> {
         const row = await db.intakeForm.findFirst({
-            where: { tenantId: ctx.tenantId, projectId, name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+            where: { tenantId: ctx.tenantId, projectId, name: { equals: escapeLike(name), mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
             select: { id: true },
         });
         return row !== null;

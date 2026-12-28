@@ -316,7 +316,8 @@ export function customFieldValueSortSpec(type: CustomFieldType, direction: SortD
  * A custom-field condition as a relation filter over `CustomFieldValue`
  * (Islestone's 2.4; A5b). `empty` and every "not" read `none` (no value
  * row), so a negative condition includes empty values. Each is served by the
- * value table's `[tenantId, fieldId, <column>]` index.
+ * value table's `[tenantId, fieldId, <column>]` index. `contains` finds the
+ * text as it was typed: Prisma hands it to `ILIKE` without escaping it.
  */
 export function customFieldWhere(
     ctx: Pick<RequestContext, 'tenantId'>,
@@ -351,7 +352,7 @@ export function customFieldWhere(
         const ops = { eq: 'equals', before: 'lt', after: 'gt', onOrBefore: 'lte', onOrAfter: 'gte' } as const;
         return has({ dateValue: { [ops[condition.op]]: d } });
     }
-    return has({ textValue: condition.op === 'contains' ? { contains: condition.text, mode: 'insensitive' } : condition.text });
+    return has({ textValue: condition.op === 'contains' ? { contains: escapeLike(condition.text), mode: 'insensitive' } : condition.text });
 }
 
 export const workItemListSelect = {

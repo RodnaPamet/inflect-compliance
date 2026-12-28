@@ -74,8 +74,12 @@ describe('customFieldWhere', () => {
         expect(customFieldWhere(ctx, field('TEXT'), { op: 'contains', text: 'Ab' })).toEqual({
             customFieldValues: { some: { ...base, textValue: { contains: 'Ab', mode: 'insensitive' } } },
         });
-        expect(customFieldWhere(ctx, field('URL'), { op: 'eq', text: 'https://e.com' })).toEqual({
-            customFieldValues: { some: { ...base, textValue: 'https://e.com' } },
+        // A wildcard stands for itself in "contains"; an exact value is compared as it is.
+        expect(customFieldWhere(ctx, field('TEXT'), { op: 'contains', text: '5%_\\' })).toEqual({
+            customFieldValues: { some: { ...base, textValue: { contains: '5\\%\\_\\\\', mode: 'insensitive' } } },
+        });
+        expect(customFieldWhere(ctx, field('URL'), { op: 'eq', text: 'https://e.com/a_b' })).toEqual({
+            customFieldValues: { some: { ...base, textValue: 'https://e.com/a_b' } },
         });
     });
 });
