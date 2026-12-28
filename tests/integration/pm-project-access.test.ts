@@ -169,7 +169,8 @@ describeFn('who can see a project', () => {
             const name = (await prisma.project.findUniqueOrThrow({ where: { id } })).name;
             for (const e of said) {
                 const text = JSON.stringify([e.details, e.detailsJson, e.metadataJson]);
-                expect(text).not.toMatch(/@example\.com|lena|mia/);
+                // Whole words: a random id may hold the three letters of a name.
+                expect(text).not.toMatch(/@example\.com|\b(lena|mia)\b/);
                 expect(text.includes(name)).toBe(e.action === 'PROJECT_OPENED');
             }
         });

@@ -183,13 +183,15 @@ function wholeLines(start: Buffer, encoding: CsvEncoding | undefined): Buffer {
     const wide = little || (start[0] === 0xfe && start[1] === 0xff) || encoding === 'utf-16be';
     if (!wide) {
         const at = Math.max(start.lastIndexOf(0x0a), start.lastIndexOf(0x0d));
-        return at === -1 ? start : start.subarray(0, at + 1);
+        if (at !== -1) return start.subarray(0, at + 1);
+    } else {
+        for (let at = start.length - (start.length % 2) - 2; at >= 0; at -= 2) {
+            const [low, high] = little ? [start[at], start[at + 1]] : [start[at + 1], start[at]];
+            if (high === 0 && (low === 0x0a || low === 0x0d)) return start.subarray(0, at + 2);
+        }
     }
-    for (let at = start.length - (start.length % 2) - 2; at >= 0; at -= 2) {
-        const [low, high] = little ? [start[at], start[at + 1]] : [start[at + 1], start[at]];
-        if (high === 0 && (low === 0x0a || low === 0x0d)) return start.subarray(0, at + 2);
-    }
-    return start.subarray(0, start.length - (start.length % 2));
+    // Not a table, and not a wrong encoding, which the end of the piece would look like.
+    throw new TabularRefusal('TABULAR_NOT_A_TABLE');
 }
 
 async function oneWorkbookAtATime<T>(work: () => Promise<T>): Promise<T> {

@@ -97,7 +97,7 @@ the request made of it. The heap reached 400 of its 576.
 
 The half-second stops come with each document, not with the import, and the long waits
 are the five places all being taken: an import takes one of them for its whole time.
-The design wants at most 50 ms and 500 ms of the event loop (6H). The import keeps to
+The design wants at most 50 ms and 500 ms of the event loop. The import keeps to
 that, the mix does not.
 
 **Stand-ins.** The document parser and the embedding service answered from a small
@@ -114,7 +114,9 @@ free where the import wants 15.2. No client's file was used.
 log, and was not part of these runs. By calculation it fits: a full import writes about
 2.5 GB of log and its summaries about 1.8 GB, and the backup lets 4 GB of log and 2 GB
 of compressed segments wait (`SLOT_CAP_MB`, `SPOOL_CAP_MB`) before its chain has a gap.
-The copy can lag by some minutes meanwhile. To be measured in 6H.
+The copy can lag by some minutes meanwhile. Measured since: a full import and its summaries
+wrote about 2 GB of log together
+([6H](2026-12-28-audit-dataset-hardening.md)).
 
 The 20 MB and not the 25 of the design is the index's own limit; a larger document is
 refused before it is read. The one reader that takes 25 MB runs in the web app.
