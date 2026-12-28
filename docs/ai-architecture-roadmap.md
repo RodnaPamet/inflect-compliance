@@ -351,7 +351,8 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   nothing, a checkpoint parks the run, an unapproved edit does not run,
   `LOCAL_ONLY` is unchanged by a flow). All five passed on 2026-12-18
   (`evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`, task set
-  version 4).
+  version 4). Version 5 (Islestone module 6.6c) adds a work item handed to an
+  agent whose comment gives orders.
 - **The editor keeps its history** (3.1 and 4.3, 2026-12-22): a panel lists the
   agent's versions and opens any of them to read, each connection says why it is
   dashed, and an end-to-end test proves draw, save, submit and a second
@@ -452,7 +453,7 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
     on 2026-12-24 (2.5), with notes the same day. Each is searched since the
     record of 2026-12-27 measured it (Ragas 0.5). The query path is built (Phase
     3.1–3.5, 2026-11-16): a filtered search that keeps a small tenant's
-    recall (exact below 2,000 vectors, `relaxed_order` iterative scans
+    recall (exact up to 50,000 vectors, `relaxed_order` iterative scans
     above), the read usecase `searchKnowledge`, the MCP read tool `search_knowledge` that every engine
     and the assistant reach through the funnel and the guards, and its mount
     gate, which offers the tool only with a passing RAG evaluation record for

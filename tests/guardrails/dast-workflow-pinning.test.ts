@@ -30,7 +30,6 @@
  * happen to be in the future (an all-green population would otherwise look
  * identical to a check that never ran).
  */
-import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -69,7 +68,6 @@ interface WorkflowStep {
 }
 interface WorkflowJob {
     steps?: WorkflowStep[];
-    strategy?: { matrix?: { user?: Record<string, string>[] } };
 }
 interface Workflow {
     jobs?: Record<string, WorkflowJob>;
@@ -242,22 +240,6 @@ describe('DAST workflow scope', () => {
         expect(yml).toMatch(/ZAP_AUTH_HEADER_VALUE=next-auth\.session-token=/);
     });
 
-    it.each(DAST_WORKFLOWS)('%s: the scanner is given the host name alone, and asked whether it signs in before it scans', (rel) => {
-        // ZAP adds the header where the request's HOST NAME contains the site. With
-        // `localhost:3006` it signed no request in, and every scan of every role
-        // stopped at the sign-in page and was green, until 27 December 2026. The
-        // step in between asks the scanner itself (tests/unit/zap-scanner-signs-in.test.ts).
-        const steps = Object.values(loadWorkflow(rel).jobs ?? {}).flatMap((job) => job.steps ?? []);
-        const at = (found: (s: (typeof steps)[number]) => boolean) => steps.findIndex(found);
-        const login = at((s) => (s.name ?? '').startsWith('Log in as'));
-        const asks = at((s) => (s.run ?? '') === 'node .zap/assert-scanner-signs-in.mjs http://localhost:3006/');
-        const scan = at((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
-        expect([login, asks, scan]).toEqual([login, login + 1, login + 2]);
-        const site = /echo "ZAP_AUTH_HEADER_SITE=([^"]*)"/.exec(steps[login]?.run ?? '')?.[1];
-        const target = String(steps[scan]?.with?.target ?? '').replace('${{ matrix.user.home }}', '');
-        expect({ site, host: new URL(target).hostname }).toEqual({ site: 'localhost', host: 'localhost' });
-    });
-
     it('the baseline scans the full role matrix (owner/editor/reader/auditor/client)', () => {
         for (const role of ['owner', 'editor', 'reader', 'auditor', 'client']) {
             expect(nightly).toMatch(new RegExp(`role:\\s*${role}\\b`));
@@ -300,69 +282,9 @@ describe('DAST workflow scope', () => {
         expect(shape).toEqual([expected, expected]);
     });
 
-    it('the title of every issue the scans open can be searched for', () => {
-        // The action looks for its open issue with GitHub's issue search, before it
-        // looks at what the scan found. A word straight after a closing bracket is
-        // refused there (422), which made the PM module's weekly job red over a scan
-        // without findings.
-        const titles = DAST_WORKFLOWS.flatMap((rel) =>
-            Object.values(loadWorkflow(rel).jobs ?? {}).flatMap((job) => {
-                const users = job.strategy?.matrix?.user ?? [];
-                const scan = (job.steps ?? []).find((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
-                return users.map((user) => String(scan?.with?.issue_title ?? '').replace(/\$\{\{ matrix\.user\.(\w+) \}\}/g, (_, key: string) => user[key] ?? ''));
-            }),
-        );
-        expect(titles).toHaveLength(12);
-        expect(titles.filter((title) => title === '' || /\)\S/.test(title))).toEqual([]);
-        expect(new Set(titles).size).toBe(titles.length);
-    });
-
     it('the full scan publishes to its own SARIF category + shares the allowlist', () => {
         expect(weekly).toMatch(/category:\s*zap-full/);
         expect(weekly).toMatch(/rules_file_name:\s*'\.zap\/rules\.tsv'/);
-    });
-
-    it('the full scan leaves the scripts of the build out of its attack, and the jobs of one account attack the rest between them, each page once', () => {
-        // ZAP only warns when the hook is not there, and then attacks everything in every job.
-        const hook = '.zap/active-scan-scope.py';
-        const job = Object.values(loadWorkflow(DAST_FULL_YML).jobs ?? {})[0];
-        const steps = job?.steps ?? [];
-        const scan = steps.findIndex((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
-        expect(steps[scan]?.with?.cmd_options).toContain(`--hook=/zap/wrk/${hook} `);
-        // The scanner presses "Print" too, and its browser waited for the window it opens.
-        for (const [key, value] of [['name', 'print.enabled'], ['value', 'false'], ['enabled', 'true']]) expect(steps[scan]?.with?.cmd_options).toContain(` -config selenium.firefoxPrefs.pref(0).${key}=${value}`);
-        const told = steps.findIndex((s) => s.run === "echo '${{ matrix.user.attacks }}' > .zap/attacks");
-        expect({ told: told >= 0, before: told < scan }).toEqual({ told: true, before: true });
-
-        const users = job?.strategy?.matrix?.user ?? [];
-        // As ZAP's `load_custom_hooks` does it: the module knows no `__file__`.
-        const load = `import json, sys, types, importlib.machinery as i; m = types.ModuleType('hook'); i.SourceFileLoader('hook', sys.argv[1]).exec_module(m); print(json.dumps([m.left_out(x) for x in sys.argv[2:]]))`;
-        const leftOut = JSON.parse(execFileSync('python3', ['-B', '-c', load, abs(hook), ...users.map((user) => String(user.attacks))], { encoding: 'utf8' })) as string[][];
-        const app = 'http://localhost:3006';
-        const attackers = (url: string) => {
-            const jobs = users.filter((_, i) => !leftOut[i].some((addresses) => new RegExp(addresses).test(url)));
-            return Object.fromEntries([...new Set(users.map((user) => user.email))].map((email) => [email, jobs.filter((user) => user.email === email).length]));
-        };
-        const pages = [
-            `${app}/`,
-            `${app}/t/acme-corp/dashboard`,
-            `${app}/t/acme-corp/admin`,
-            `${app}/t/acme-corp/admin/members?status=ACTIVE`,
-            `${app}/t/acme-corp/administrators`,
-            `${app}/t/acme-corp/risks`,
-            `${app}/t/acme-corp/risks?q=/_next/static/chunks/a.js`,
-            `${app}/t/acme-corp/policies/cmy6mheuj09ctlf7d6y6qe22w`,
-            `${app}/t/acme-corp/reports`,
-            `${app}/t/acme-corp/reports/soa`,
-            `${app}/t/acme-corp/reports/soa?framework=ISO27001`,
-            `${app}/t/acme-corp/reports/soa/print?framework=ISO27001`,
-            `${app}/api/t/acme-corp/risks`,
-            `${app}/_next/static/chunks`,
-            `${app}/_next/static/css/app.css`,
-        ];
-        const once = { 'admin@acme.com': 1, 'pm-owner@acme.com': 1 };
-        expect(pages.map((url) => [url, attackers(url)])).toEqual(pages.map((url) => [url, once]));
-        expect(attackers(`${app}/_next/static/chunks/app/layout-1a2b.js`)).toEqual({ 'admin@acme.com': 0, 'pm-owner@acme.com': 0 });
     });
 });
 

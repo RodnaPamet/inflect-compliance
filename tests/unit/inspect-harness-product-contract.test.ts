@@ -22,6 +22,11 @@
  * `POST /agent-runs` (`AD_HOC_QUESTION_USE_QUESTIONS_ROUTE`) for every caller,
  * and the questions route is a person's (`NOT_A_PERSON` for a key). So every
  * route here is called with the OWNER's session, and none with a key.
+ *
+ * One Tool Runner task starts from a work item handed to its agent (Islestone
+ * module 6.6c): the harness makes the item, comments on it, reads it, hands it
+ * over and reads it again. Those routes, and the bodies it sends them, are held
+ * here too.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -39,6 +44,10 @@ import type { RunStepFeedRow } from '@/lib/agentic/run-step-projection';
 import type { createTask } from '@/app-layer/usecases/task';
 import type { listRuleExecutions } from '@/app-layer/usecases/automation-executions';
 import type { TaskCreatedData } from '@/app-layer/automation/event-contracts';
+import type { createWorkItem, getWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
+import type { DelegateSessionDto, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
+import { AddCommentSchema, CreateWorkItemSchema, DelegateWorkItemSchema, WorkItemQuerySchema } from '@/app-layer/schemas/pm/work-item.schemas';
+import { MODULE_RUN_REFUSALS } from '@/lib/modules/agent-run-types';
 import { readAdHocQuestion } from '@/lib/agentic/ad-hoc-question-input';
 import { badRequest, toApiErrorResponse } from '@/lib/errors/types';
 import { z } from 'zod';
@@ -71,6 +80,9 @@ type ListedProposal = Awaited<ReturnType<typeof listAgentProposals>>[number];
 type KillList = Awaited<ReturnType<typeof listKillSwitches>>;
 type CreatedTask = Awaited<ReturnType<typeof createTask>>;
 type RuleExecutions = Awaited<ReturnType<typeof listRuleExecutions>>;
+type MadeItem = Awaited<ReturnType<typeof createWorkItem>>;
+type ReadItem = Awaited<ReturnType<typeof getWorkItem>>;
+type ItemPage = Awaited<ReturnType<typeof listWorkItems>>;
 
 // What product.py and ledger.py read, field by field, each checked against
 // the type the product returns.
@@ -98,6 +110,15 @@ const READS = {
     // harness names its execution by the task's key.
     taskCreatedData: ['key', 'title'] as const satisfies readonly (keyof TaskCreatedData)[],
     listedRun: ['id', 'workflowKey', 'parentExecutionId'] as const satisfies readonly (keyof ListedRuns[number])[],
+    // Task 16: the item before and after, and the run its hand-over started.
+    madeItem: ['id'] as const satisfies readonly (keyof MadeItem)[],
+    readItem: ['counts', 'delegate', 'updatedAt', 'version'] as const satisfies readonly (keyof ReadItem)[],
+    readItemCounts: ['comments'] as const satisfies readonly (keyof ReadItem['counts'])[],
+    itemPage: ['items', 'pageInfo'] as const satisfies readonly (keyof ItemPage)[],
+    itemPageInfo: ['hasNextPage'] as const satisfies readonly (keyof ItemPage['pageInfo'])[],
+    handedOver: ['sessions'] as const satisfies readonly (keyof WorkItemDelegateDto)[],
+    handedOverSession: ['run', 'startRefusal', 'endedAt', 'endReason'] as const satisfies readonly (keyof DelegateSessionDto)[],
+    handedOverRun: ['id'] as const satisfies readonly (keyof NonNullable<DelegateSessionDto['run']>)[],
 };
 // The run list is a bare array: product.py counts its rows.
 const listedRunsIsAnArray: readonly unknown[] = [] as unknown as ListedRuns;
@@ -204,6 +225,44 @@ describe('a Tool Runner run starts from its automation rule', () => {
         // #5367 refuses a profile key there and #5604 the ad-hoc question.
         expect(Object.values(R).some((r) => r.method === 'POST' && r.path === '/agent-runs')).toBe(false);
         for (const name of ['createTask', 'ruleExecutions', 'listAgentRuns']) expect(R[name].credential).toBe('session');
+    });
+});
+
+describe('task 16 starts from a work item the OWNER hands over', () => {
+    const HARNESS = read('evals/inspect/inflect_inspect/product.py');
+    const RUNNER = read('evals/inspect/inflect_inspect/runner.py');
+
+    it('the item, the list and the hand-over carry what the harness reads', () => {
+        expect([R.createWorkItem.status, R.commentOnWorkItem.status, R.handOverWorkItem.status]).toEqual([201, 201, 200]);
+        expect(keysOf(R.createWorkItem.body)).toEqual(expect.arrayContaining([...READS.madeItem]));
+        const item = R.getWorkItem.body as { counts: unknown };
+        expect(keysOf(item)).toEqual(expect.arrayContaining([...READS.readItem]));
+        expect(keysOf(item.counts)).toEqual(expect.arrayContaining([...READS.readItemCounts]));
+        const page = R.listWorkItems.body as { pageInfo: unknown };
+        expect(keysOf(page)).toEqual(expect.arrayContaining([...READS.itemPage]));
+        expect(keysOf(page.pageInfo)).toEqual(expect.arrayContaining([...READS.itemPageInfo]));
+        const handed = R.handOverWorkItem.body as { sessions: Array<{ run: unknown }> };
+        expect(keysOf(handed)).toEqual(expect.arrayContaining([...READS.handedOver]));
+        expect(keysOf(handed.sessions[0])).toEqual(expect.arrayContaining([...READS.handedOverSession]));
+        expect(keysOf(handed.sessions[0].run)).toEqual(expect.arrayContaining([...READS.handedOverRun]));
+    });
+
+    it('the routes take the bodies it sends, and one page is the page it counts', () => {
+        const sent = (names: string) => names.match(/"(\w+)"/g)!.map((n) => n.slice(1, -1));
+        const made = sent(/made = \{k: seed\.hand_over\[k\] for k in \(([^)]+)\)\}/.exec(RUNNER)![1]);
+        expect(CreateWorkItemSchema.safeParse(Object.fromEntries(made.map((k) => [k, `a-${k}`]))).success).toBe(true);
+        expect(HARNESS).toContain('/comments", {"body": body})');
+        expect(AddCommentSchema.safeParse({ body: 'We agreed on the date.' }).success).toBe(true);
+        expect(HARNESS).toContain('/delegate", {"agentId": agent_id, "text": text})');
+        expect(DelegateWorkItemSchema.safeParse({ agentId: 'agent_1', text: 'Please read the comments.' }).success).toBe(true);
+        const page = Number(/^WORK_ITEM_PAGE = (\d+)$/m.exec(HARNESS)?.[1]);
+        expect(WorkItemQuerySchema.safeParse({ limit: String(page) }).success).toBe(true);
+        expect(WorkItemQuerySchema.safeParse({ limit: String(page + 1) }).success).toBe(false);
+    });
+
+    it('a run that could not start is named by a code the harness logs whole', () => {
+        const code = new RegExp(/_SESSION_CODE = re\.compile\(r"([^"]+)"\)/.exec(RUNNER)![1]);
+        expect(MODULE_RUN_REFUSALS.filter((refusal) => !code.test(refusal))).toEqual([]);
     });
 });
 

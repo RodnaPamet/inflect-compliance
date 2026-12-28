@@ -24,7 +24,7 @@ function served(address: string, options?: UseFilterContextOptions) {
             h(PathnameContext.Provider, { value: '/t/acme/assets' },
                 h(SearchParamsContext.Provider, { value: new URLSearchParams(address) }, h(List, { options })))),
     );
-    return JSON.parse(html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"'));
+    return JSON.parse(html.slice(html.indexOf('>') + 1, html.lastIndexOf('<')).replace(/&quot;/g, '"'));
 }
 
 describe("a list's first filters on the server", () => {

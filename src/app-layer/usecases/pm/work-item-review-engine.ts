@@ -47,7 +47,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
 
-import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
+import { recordAutomationEvent } from './automation-events';
 import { ringReviewCompleted, ringReviewRequested, ringReviewReturned, ringReviewStalled } from './bells';
 import { recordWaitingOn } from './waiting-on';
 import { keyOf } from './work-item-shared';
