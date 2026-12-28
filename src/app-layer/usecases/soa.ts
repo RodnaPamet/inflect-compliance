@@ -146,7 +146,7 @@ export async function getSoA(ctx: RequestContext, options: SoAOptions = {}): Pro
     const fw = await runInTenantContext(ctx, (db) =>
         db.framework.findFirst({ where: { key: frameworkKey } })
     );
-    if (!fw) throw notFound(`Framework "${frameworkKey}" not found`);
+    if (!fw) throw notFound('Framework not found');
 
     const requirements = await runInTenantContext(ctx, (db) =>
         db.frameworkRequirement.findMany({

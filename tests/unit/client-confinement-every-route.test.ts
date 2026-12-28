@@ -31,6 +31,12 @@
  *
  * A route in none of them fails, naming it. A new route a Client can reach is
  * a reviewed entry, never a silent one.
+ *
+ * A guest of a project (`PROJECT_GUEST`, module map 8.4f) is asked the same of the
+ * same population: the classes are the Client's but for the namespace, which is not
+ * theirs. The two builders refuse a guest too
+ * (tests/unit/project-guest-server-gates.test.ts), and what a guest may open of the
+ * module is tests/unit/project-guest-edge-allowlist.test.ts.
  */
 import { readFileSync } from 'fs';
 import { NextRequest } from 'next/server';
@@ -47,7 +53,7 @@ jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }));
 
 import middleware from '../../src/middleware';
 import { getToken } from 'next-auth/jwt';
-import { isPublicPath } from '@/lib/auth/guard';
+import { isMfaAllowedPath, isPublicPath } from '@/lib/auth/guard';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { createAnalyzer } from '../helpers/route-authorization-graph';
 import { REPO_ROOT } from '../helpers/repo-files';
@@ -64,6 +70,15 @@ const CLIENT_ONLY = {
     tenantSlug: 'acme',
     memberships: [{ slug: 'acme', role: 'CLIENT', tenantId: 'tenant-1', edition: 'AUDIT' }],
     orgMemberships: [],
+};
+
+/** A guest of a project of `acme`, which holds the Islestone module, and nothing else. */
+const GUEST_ONLY = {
+    ...CLIENT_ONLY,
+    sub: 'guest-1',
+    userId: 'guest-1',
+    role: 'PROJECT_GUEST',
+    memberships: [{ slug: 'acme', role: 'PROJECT_GUEST', tenantId: 'tenant-1' }],
 };
 
 /** Covered by tests/unit/client-edge-allowlist.test.ts, route by route. */
@@ -100,6 +115,7 @@ const OWN_ACCOUNT: Readonly<Record<string, string>> = {
     'src/app/page.tsx': 'the front door: sends a signed-in person to their own workspace home (a Client: its namespace)',
     'src/app/dashboard/page.tsx': 'a legacy redirect to the caller’s own workspace home',
     'src/app/tenants/page.tsx': 'the caller’s own workspaces, read by their own user id',
+    'src/app/tenants/new-work-item/page.tsx': 'the caller’s own workspaces that hold the PM module, never one where they are a Client',
     'src/app/account/profile/page.tsx': 'the caller’s own profile',
     'src/app/account/security/page.tsx': 'the caller’s own password and sessions',
     'src/app/api/account/profile/route.ts': 'the caller’s own profile',
@@ -153,9 +169,12 @@ function classOf(rel: string, url: string): Verdict {
 }
 
 let admitted: { rel: string; url: string }[] = [];
+let admittedToAGuest: { rel: string; url: string }[] = [];
 
-beforeAll(async () => {
-    mockGetToken.mockResolvedValue(CLIENT_ONLY);
+/** What the edge lets this session through to, of everything in the population. */
+async function reachedBy(token: unknown): Promise<{ rel: string; url: string }[]> {
+    const reached: { rel: string; url: string }[] = [];
+    mockGetToken.mockResolvedValue(token);
     for (const rel of population) {
         const url = urlOf(rel);
         const res = await middleware(
@@ -165,8 +184,14 @@ beforeAll(async () => {
             }),
             {} as any,
         );
-        if (passedThrough(res)) admitted.push({ rel, url });
+        if (passedThrough(res)) reached.push({ rel, url });
     }
+    return reached;
+}
+
+beforeAll(async () => {
+    admitted = await reachedBy(CLIENT_ONLY);
+    admittedToAGuest = await reachedBy(GUEST_ONLY);
 }, 120_000);
 
 describe('a Client, over every route on disk outside its tenant’s populations', () => {
@@ -268,5 +293,19 @@ describe('a Client, over every route on disk outside its tenant’s populations'
         );
         expect(unguardedPost).not.toBe(source);
         expect(everyHandlerRefusesAClient(rel, unguardedPost)).toBe(false);
+    });
+});
+
+describe('a guest of a project, over the same routes', () => {
+    it('every route the edge lets them reach is public, refused on the server, or their own account', () => {
+        expect(admittedToAGuest.length).toBeGreaterThan(0);
+        const elsewhere = admittedToAGuest.filter(({ rel, url }) => !['PUBLIC', 'SERVER_REFUSES', 'OWN_ACCOUNT'].includes(classOf(rel, url))).map((a) => a.rel);
+        expect(elsewhere).toEqual([]);
+    });
+
+    it('nothing of the workspace outside the module’s list, and no organization: not at the edge', () => {
+        const refused = admittedToAGuest.filter(({ url }) => !isPublicPath(url) && /^\/(api\/)?(org\/|t\/acme)/.test(url)).map((a) => a.url);
+        // Its own two MFA pages alone, which every role reaches before anything is asked.
+        expect(refused.filter((url) => !isMfaAllowedPath(url))).toEqual([]);
     });
 });

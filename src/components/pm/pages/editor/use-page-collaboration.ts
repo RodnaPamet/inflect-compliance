@@ -21,6 +21,10 @@
  *     collaboration server may not run on a deployment yet);
  *   - `offline` while the socket is down after a sync: the document is whole,
  *     so the person writes on, and the provider sends it all when it is back;
+ *   - `moduleReadOnly` while the workspace may only read the module (its plan has
+ *     run out, 8.1b): no live document is given out then, so none is asked for and
+ *     the page is read as it was last stored. A page that was open when it happened
+ *     stays in view, closed for writing;
  *   - `forbidden` when the token route or the server refuses (the page was
  *     deleted, the person lost access, the session was revoked): closed for
  *     good. Only their own word closes it: what is not one (a lapsed token, a
@@ -44,14 +48,14 @@ import * as Y from 'yjs';
 
 import { acquireCollabSocket, releaseCollabSocket } from '@/lib/pm/collab/shared-socket';
 import { useTabIdle } from '@/lib/pm/collab/use-tab-idle';
-import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
 import type { CanvasOverCap } from '@/lib/pm/canvas/projection';
 import type { CollaborationToken } from '@/lib/pm/pages/types';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useModuleIsReadOnly, useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { PAGE_PATHS } from '../use-pages';
 
-export type CollaborationStatus = 'connecting' | 'connected' | 'offline' | 'unavailable' | 'forbidden' | 'tooLarge';
+export type CollaborationStatus = 'connecting' | 'connected' | 'offline' | 'unavailable' | 'moduleReadOnly' | 'forbidden' | 'tooLarge';
 export type CollaborationAccess = CollaborationToken['access'];
 
 export interface PageCollaboration {
@@ -79,9 +83,13 @@ export const CONNECT_PATIENCE_MS = 4_000;
 export const MINT_RETRY_MS = 10_000;
 
 const START: PageCollaboration = { doc: null, provider: null, status: 'connecting', access: null, ready: false, full: null };
+/** What there is of a page while the module may only be read: what was last stored. */
+const STORED_ONLY: PageCollaboration = { ...START, status: 'moduleReadOnly', access: 'read' };
 
 /** A page the person cannot read (404) or a key they lack (403); a rate limit or the network is not an answer. */
 const refused = (err: unknown): boolean => err instanceof ApiClientError && err.status < 500 && err.status !== 429;
+/** What such a refusal makes of the page: closed, or only read while the whole module is. */
+const refusedAs = (err: unknown): CollaborationStatus => (refusalReasonOf(err) === 'MODULE_READ_ONLY' ? 'moduleReadOnly' : 'forbidden');
 
 /** The server's `canvas-full` message, or `null` for another. */
 function canvasFullOf(message: { type?: unknown; cap?: unknown; count?: unknown; limit?: unknown }): CanvasOverCap | null {
@@ -94,8 +102,10 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
     const apiUrl = useTenantApiUrl();
     const [state, setState] = useState<PageCollaboration>(START);
     const idle = useTabIdle();
+    const readOnlyModule = useModuleIsReadOnly('PM');
 
     useEffect(() => {
+        if (readOnlyModule) return;
         let disposed = false;
         let synced = false;
         let provider: HocuspocusProvider | null = null;
@@ -124,7 +134,7 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
             holdsSocket = false;
         };
         const stop = (status: CollaborationStatus) => {
-            update({ status });
+            update(status === 'moduleReadOnly' ? { status, access: 'read' } : { status });
             release();
         };
         const mint = async (): Promise<CollaborationToken> => {
@@ -148,7 +158,7 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
                     if (!connected()) return false;
                     pending = token;
                 } catch (err) {
-                    if (refused(err)) stop('forbidden');
+                    if (refused(err)) stop(refusedAs(err));
                     return false;
                 }
                 await opened.sendToken();
@@ -183,7 +193,7 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
                     try {
                         return (await mint()).token;
                     } catch (err) {
-                        if (refused(err)) stop('forbidden');
+                        if (refused(err)) stop(refusedAs(err));
                         throw err;
                     }
                 },
@@ -237,7 +247,7 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
             } catch (err) {
                 if (disposed) return;
                 if (refused(err)) {
-                    stop('forbidden');
+                    stop(refusedAs(err));
                     return;
                 }
                 down();
@@ -254,13 +264,13 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
             release();
             doc.destroy();
         };
-    }, [apiUrl, pageId]);
+    }, [apiUrl, pageId, readOnlyModule]);
 
     useEffect(() => {
         state.provider?.setAwarenessField('idle', idle);
     }, [state.provider, idle]);
 
-    return state;
+    return readOnlyModule ? STORED_ONLY : state;
 }
 
 /** Hands a page's or a canvas's connection up while it is open, so the page's view can show who else is here (A28c). */

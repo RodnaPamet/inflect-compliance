@@ -1145,7 +1145,7 @@ executorRegistry.register('pm-intake-snooze-wake', async (payload) => {
     const { tenantId } = payload;
     const { runPmIntakeSnoozeWake } = await import('@/lib/modules/pm/jobs');
     const r = await runPmIntakeSnoozeWake({ tenantId });
-    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken });
+    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken, asked: r.asked });
 });
 
 executorRegistry.register('pm-intake-purge', async (payload) => {
@@ -1225,6 +1225,15 @@ executorRegistry.register('pm-delegate-session-sweep', async (payload) => {
     const { runPmDelegateSessionSweep } = await import('@/lib/modules/pm/jobs');
     const { checked, ended } = await runPmDelegateSessionSweep({ tenantId });
     return makeResult('pm-delegate-session-sweep', startedAt, startMs, checked, ended, checked - ended, { tenantId, checked, ended });
+});
+
+executorRegistry.register('pm-access-cleanup', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, projectId } = payload;
+    const { runPmAccessCleanup } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAccessCleanup({ tenantId, projectId });
+    return makeResult('pm-access-cleanup', startedAt, startMs, r.projects + r.left, r.projects, r.left, { tenantId, ...r });
 });
 
 executorRegistry.register('pm-comment-email-purge', async (payload) => {

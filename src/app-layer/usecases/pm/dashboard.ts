@@ -22,7 +22,9 @@
  *   - **What a widget shows is read later, by the viewer**: nothing here reads
  *     a measure; each widget's analytics read runs under the viewer's own
  *     visibility and keys, so a shared dashboard can show
- *     different figures to different people.
+ *     different figures to different people. A widget that names a project its
+ *     viewer does not see reads as naming one that is not there (8.4b,
+ *     `domain/pm/unseen-projects.ts`).
  *   - **Audit**: counts and types, never a filter's values, which can hold a
  *     person's id. Names and titles are sanitised plaintext, like saved views'.
  *   - **A member's removal** deletes their personal dashboards in its
@@ -33,8 +35,10 @@
  */
 import type { Prisma } from '@prisma/client';
 
+import { withUnseenBack, withoutUnseen } from '@/app-layer/domain/pm/unseen-projects';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanViewAnalytics, dashboardAffordances, dashboardDeleteBasis, mayChangeDashboard, maySaveDashboard } from '@/app-layer/policies/pm/analytics';
+import { unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { DASHBOARD_LIST_CAP, DashboardRepository, type DashboardRow, type DashboardSummaryRow, type DashboardWidgetRow, type DashboardWidgetWrite } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import type { RequestContext } from '@/app-layer/types';
@@ -60,14 +64,14 @@ import { refusePm } from './policy';
 
 // ─── Shapes ─────────────────────────────────────────────────────────
 
-export function toWidgetData(row: DashboardWidgetRow): DashboardWidgetData {
+function toWidgetData(row: DashboardWidgetRow, unseen: ReadonlySet<string>): DashboardWidgetData {
     const shape = parseStoredWidget(row.type, row.configJson);
     return {
         id: row.id,
         type: row.type,
         title: row.title,
         // A configuration that no longer parses reads as null: the widget says so, the rest shows.
-        shape: (shape as WidgetShape | null) ?? null,
+        shape: withoutUnseen((shape as WidgetShape | null) ?? null, unseen),
         position: { x: row.x, y: row.y },
         size: { w: row.w, h: row.h },
     };
@@ -85,10 +89,13 @@ function toSummary(row: DashboardSummaryRow, ctx: RequestContext, members: Reado
     };
 }
 
-function toDashboardData(row: DashboardRow, ctx: RequestContext, members: ReadonlySet<string>): DashboardData {
+/** The private projects the caller does not see: what no widget may name to them. */
+const unseenBy = async (db: PrismaTx, ctx: RequestContext) => unseenProjects(ctx, db, await visibleProjects(ctx, db));
+
+function toDashboardData(row: DashboardRow, ctx: RequestContext, members: ReadonlySet<string>, unseen: ReadonlySet<string>): DashboardData {
     return {
         ...toSummary(row, ctx, members),
-        widgets: row.widgets.map(toWidgetData),
+        widgets: row.widgets.map((w) => toWidgetData(w, unseen)),
         viewer: dashboardAffordances(ctx, row),
     };
 }
@@ -102,7 +109,7 @@ async function readDashboard(db: PrismaTx, ctx: RequestContext, id: string): Pro
     const row = await DashboardRepository.getReadable(db, ctx, id);
     if (!row) throw notFound('Dashboard not found');
     const members = await membersAmong(db, ctx, [row.createdByUserId]);
-    return toDashboardData(row, ctx, members);
+    return toDashboardData(row, ctx, members, await unseenBy(db, ctx));
 }
 
 // ─── Input ──────────────────────────────────────────────────────────
@@ -157,7 +164,7 @@ async function throwConflict(db: PrismaTx, ctx: RequestContext, id: string): Pro
     const current = await DashboardRepository.getReadable(db, ctx, id);
     if (!current) throw notFound('Dashboard not found');
     const members = await membersAmong(db, ctx, [current.createdByUserId]);
-    throw new ConflictError('The dashboard changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, dashboard: toDashboardData(current, ctx, members) });
+    throw new ConflictError('The dashboard changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, dashboard: toDashboardData(current, ctx, members, await unseenBy(db, ctx)) });
 }
 
 // ─── Reads ──────────────────────────────────────────────────────────
@@ -216,7 +223,7 @@ export async function createDashboard(ctx: RequestContext, input: CreateDashboar
             metadata: { visibility: input.visibility, ...widgetCounts(widgets) },
         });
         // Its creator is the caller, an active member: answered as written, no read back.
-        return toDashboardData(created, ctx, new Set([ctx.userId]));
+        return toDashboardData(created, ctx, new Set([ctx.userId]), await unseenBy(db, ctx));
     });
 }
 
@@ -287,8 +294,12 @@ export async function setDashboardWidgets(ctx: RequestContext, id: string, widge
                 own ? 'You do not have permission to change a shared dashboard.' : 'Only the person who saved a dashboard can change it.',
             );
         }
-        const current = new Set(row.widgets.map((w) => w.id));
-        const writes = widgets.map((w) => widgetWrite(w, w.id !== undefined && current.has(w.id)));
+        const current = new Map(row.widgets.map((w) => [w.id, w.configJson]));
+        const unseen = await unseenBy(db, ctx);
+        const writes = widgets.map((w) => {
+            const stored = w.id === undefined ? undefined : current.get(w.id);
+            return widgetWrite(stored === undefined ? w : { ...w, config: withUnseenBack(w.config, stored, unseen) } as DashboardWidgetInput, stored !== undefined);
+        });
         const ids = writes.map((w) => w.id).filter((x): x is string => !!x);
         if (new Set(ids).size !== ids.length) throw badRequest('A widget appears twice.');
         // The version claims the row: a concurrent layout write waits, then finds it moved.
@@ -303,7 +314,7 @@ export async function setDashboardWidgets(ctx: RequestContext, id: string, widge
             metadata: { visibility: row.visibility, ...widgetCounts(writes), previousWidgetCount: row.widgets.length },
         });
         // Only its creator changes it, so the caller, a member: answered as written, the version the claim left.
-        return toDashboardData({ ...row, version: row.version + 1, updatedAt: new Date(), widgets: written }, ctx, new Set([ctx.userId]));
+        return toDashboardData({ ...row, version: row.version + 1, updatedAt: new Date(), widgets: written }, ctx, new Set([ctx.userId]), unseen);
     });
 }
 

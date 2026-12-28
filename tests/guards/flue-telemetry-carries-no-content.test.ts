@@ -333,16 +333,20 @@ describe('the shared span file has no place for content', () => {
 });
 
 describe('every engine opens its spans through the shared file, and through nothing else', () => {
-    /** What runs an agent or a turn of the assistant, by where it lives. */
+    /** The modules' one door to a model (Islestone module 7.9): one call, no agent. */
+    const DOOR = 'src/app-layer/usecases/module-answers.ts';
+    /** What runs an agent or a turn of the assistant, by where it lives, and that door. */
     const AGENT_CODE = repoRelativeFiles().filter(
         (f) =>
             /\.tsx?$/.test(f) &&
             (f.startsWith('src/lib/agentic/') ||
                 f.startsWith('src/app-layer/ai/') ||
+                f === DOOR ||
                 /^src\/(?:app-layer|lib)\/.*(?:agent|assistant)[^/]*\.ts$/.test(f)),
     );
     const USERS = [
         'src/app-layer/ai/assistant/tool-loop.ts',
+        DOOR,
         TELEMETRY,
         'src/lib/agentic/managed-agents/execute.ts',
         'src/lib/agentic/tool-runner/checkpoint.ts',
@@ -369,9 +373,8 @@ describe('every engine opens its spans through the shared file, and through noth
 
     it('no other agent code reaches the tracing library at all', () => {
         // Without one of these there is no span to open or to write on. Our own
-        // `traceOperation` and `traceUsecase` are the likely mistake: they put an
-        // error's message and stack on the span, and an error out of a tool or a
-        // provider can quote content.
+        // `traceOperation` and `traceUsecase` are the likely mistake: they take
+        // any attribute, and put an event with a stack's frames on the span.
         const TRACING = /from '@opentelemetry\/|\b(?:getTracer|traceOperation|traceUsecase|recordException)\b/;
         const reaches = AGENT_CODE.filter((f) => TRACING.test(read(f)));
         expect([...reaches].sort()).toEqual([TELEMETRY, SHARED].sort());

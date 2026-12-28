@@ -178,7 +178,9 @@ describe('the scripts it runs', () => {
         // +knowledge-index: the evidence PDFs in the knowledge index.
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
         // +evidence-gap-prevalence: one row of counts over the evidence dates.
-        expect(psql).toHaveLength(9);
+        // +workspace-purge: what deleted workspaces still hold.
+        // +pm-without-subscription: one row of counts over the module's grants.
+        expect(psql).toHaveLength(11);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -273,7 +275,9 @@ describe('the scripts it runs', () => {
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
         // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
-        expect(queries).toHaveLength(9);
+        // +workspace-purge (one heredoc, two statements).
+        // +pm-without-subscription.
+        expect(queries).toHaveLength(11);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -330,6 +334,23 @@ describe('the scripts it runs', () => {
         expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
         expect(statements[0].trim().endsWith(') supported')).toBe(true);
         expect(statements[0]).not.toMatch(/"(name|title|code|slug|key)"/);
+    });
+
+    it('the pm-without-subscription query returns one row of counts, and names no organization', () => {
+        const left = queries.filter((q) => q.includes('without_a_subscription'));
+        expect(left).toHaveLength(1);
+        const statements = left[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'organizations_with_a_live_grant',
+            'without_a_subscription',
+            'of_those_with_a_workspace',
+        ]);
+        expect(outer.filter((c) => !/^count\(\*\)/.test(c.trim()))).toEqual([]);
+        // The row under those counts holds two yes-or-no answers, and nothing groups it.
+        expect(statements[0].match(/\bAS (subscribed|in_use)\b/g)).toHaveLength(2);
+        expect(statements[0]).not.toMatch(/GROUP BY|"(name|slug|seats)"/);
     });
 
     it('remote.sh writes no file on the VM', () => {
@@ -980,6 +1001,53 @@ esac
         expect([...lists[0]].sort()).toEqual([...CALENDAR_VENDOR_OPERATIONS].sort());
         expect([...lists[1]].sort()).toEqual([...new Set(CALENDAR_VENDOR_OPERATIONS.map((o) => o.split('.')[0]))].sort());
         expect([...lists[2]].sort()).toEqual([...ALL_DAY_DATE_SHAPES].sort());
+    });
+});
+
+/**
+ * workspace-purge (Islestone module H8): its verdict, with a database that
+ * answers what it is told to. What its two statements find is tested on a real
+ * one, in tests/integration/pm-workspace-purge.test.ts.
+ */
+describe('workspace-purge', () => {
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+case "$1" in
+ps) echo id-postgres ;;
+exec) cat >/dev/null; [ -n "$FAKE_ANSWER" ] || { echo 'ERROR: SENTINELVALUE' >&2; exit 3; }; printf '%s\n' "$FAKE_ANSWER" ;;
+*) echo "fake docker: $1" >&2; exit 2 ;;
+esac
+`;
+    function run(answer: string) {
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-purge-'));
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'workspace-purge'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ANSWER: answer },
+            encoding: 'utf8',
+        });
+        fs.rmSync(bin, { recursive: true, force: true });
+        return p;
+    }
+
+    it('fails and names each table that still holds rows of a workspace past its time', () => {
+        const p = run('2|1\nPmComment|12\nWorkItem|340');
+        expect(p.status).toBe(1);
+        expect(p.stdout.split('\n').filter((l) => /^\| \w+ \| \d+ \|$/.test(l))).toEqual(['| 2 | 1 |', '| PmComment | 12 |', '| WorkItem | 340 |']);
+        expect(p.stdout).toContain('LEFT BEHIND');
+        expect(p.stdout).not.toContain('EMPTY');
+    });
+
+    it('says EMPTY only when a workspace was due', () => {
+        expect(run('0|3')).toMatchObject({ status: 0, stdout: expect.stringContaining('EMPTY') });
+        const none = run('4|0');
+        expect(none.status).toBe(0);
+        expect(none.stdout).toContain('proves nothing yet');
+        expect(none.stdout).not.toContain('EMPTY');
+    });
+
+    it('fails without a verdict when the database does not answer', () => {
+        const p = run('');
+        expect(p.status).not.toBe(0);
+        expect(p.stdout).not.toMatch(/EMPTY|proves nothing|LEFT BEHIND/);
     });
 });
 

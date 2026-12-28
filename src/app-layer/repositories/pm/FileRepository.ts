@@ -22,6 +22,7 @@ import { recordNotice, rowNotices, type RowResolver } from '@/lib/pm/live/collec
 import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
 
 import { ChecklistRecordRepository } from './ChecklistRecordRepository';
+import { pageNotice, pageNotices } from './page-notices';
 import { itemPartNotices } from './work-item-notices';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -181,14 +182,15 @@ const RECORDS: RowResolver = async (db, tenantId, recordIds) => {
 /** A file whose check ended (or whose thumbnail was made) changes the attachments of the items, pages and checklist records that show it. */
 const PLACES_OF_FILES: RowResolver = async (db, tenantId, fileIds) => {
     const rows = (await (db as unknown as PrismaTx).$queryRaw`
-        SELECT DISTINCT a."pageId", a."checkResultId", a."checklistRecordId", w."id", w."projectId"
+        SELECT DISTINCT a."pageId", g."projectId" AS "pageProjectId", a."checkResultId", a."checklistRecordId", w."id", w."projectId"
           FROM "pm"."Attachment" a
           LEFT JOIN "pm"."WorkItem" w ON w."id" = a."workItemId" AND w."tenantId" = a."tenantId"
-         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; checkResultId: string | null; checklistRecordId: string | null; id: string | null; projectId: string | null }>;
+          LEFT JOIN "pm"."Page" g ON g."id" = a."pageId" AND g."tenantId" = a."tenantId"
+         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; pageProjectId: string | null; checkResultId: string | null; checklistRecordId: string | null; id: string | null; projectId: string | null }>;
     const results = rows.flatMap((r) => r.checkResultId ?? []);
     const records = rows.flatMap((r) => r.checklistRecordId ?? []);
     const notices = rows.flatMap((r): ChangeNotice[] => {
-        if (r.pageId) return [{ kind: 'page', op: 'attachments', pageId: r.pageId }];
+        if (r.pageId) return [pageNotice('attachments', r.pageId, r.pageProjectId)];
         return r.id && r.projectId ? [{ kind: 'workItemPart', id: r.id, projectId: r.projectId, part: 'attachments' }] : [];
     });
     if (results.length > 0) notices.push(...(await RECORDS_OF_RESULTS(db, tenantId, results)));
@@ -206,7 +208,7 @@ function recordPlaces(db: PrismaTx, ctx: Ctx, places: ReadonlyArray<PlaceColumns
         db,
         ctx.tenantId,
         ...itemPartNotices('attachments', items),
-        ...pages.map((pageId): ChangeNotice => ({ kind: 'page', op: 'attachments', pageId })),
+        ...pageNotices('attachments', pages),
         ...(results.length > 0 ? rowNotices(RECORDS_OF_RESULTS, results) : []),
         ...(records.length > 0 ? rowNotices(RECORDS, records) : []),
     );
@@ -248,6 +250,13 @@ export class FileRepository {
     /** Write the counters the caller computed under `lockUsage`. */
     static async setUsage(db: PrismaTx, ctx: Ctx, usage: FileUsage): Promise<void> {
         await db.tenantFileUsage.update({ where: { tenantId: ctx.tenantId }, data: { byteCount: usage.byteCount, reservedByteCount: usage.reservedByteCount } });
+    }
+
+    /** What one person's files take: the stored ones, removed ones until their purge among them, and the uploads that hold a reservation. Read under `lockUsage`. */
+    static async bytesOf(db: PrismaTx, ctx: Ctx, userId: string): Promise<bigint> {
+        const stored = await db.storedFile.aggregate({ where: { tenantId: ctx.tenantId, uploadedByUserId: userId }, _sum: { byteCount: true } });
+        const coming = await db.fileUpload.aggregate({ where: { tenantId: ctx.tenantId, uploadedByUserId: userId, storedFileId: null, failure: null }, _sum: { byteCount: true } });
+        return (stored._sum.byteCount ?? BigInt(0)) + (coming._sum.byteCount ?? BigInt(0));
     }
 
     // ─── Uploads ─────────────────────────────────────────────────────
@@ -552,6 +561,12 @@ export class FileRepository {
     /** One live attachment with its file; the caller asks what it is attached to. */
     static async attachment(db: PrismaTx, ctx: Ctx, id: string): Promise<AttachmentReadRow | null> {
         return db.attachment.findFirst({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: attachmentReadSelect });
+    }
+
+    /** The stored file of the attachment `where` finds, for the workspace's owner to take away (8.1b); null when it finds none. */
+    static async exportedFile(db: PrismaTx, ctx: Ctx, where: Prisma.AttachmentWhereInput): Promise<AttachmentReadRow['storedFile'] | null> {
+        const row = await db.attachment.findFirst({ where: { AND: [{ tenantId: ctx.tenantId }, where] }, select: { storedFile: attachmentReadSelect.storedFile } });
+        return row?.storedFile ?? null;
     }
 
     /** Lock one live attachment and read it; null when it is gone. */

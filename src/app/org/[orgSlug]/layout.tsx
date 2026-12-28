@@ -15,6 +15,7 @@ import { OrgProvider } from '@/lib/org-context-provider';
 import { AppShell } from '@/components/layout/AppShell';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { ClientProviders } from '@/components/layout/ClientProviders';
+import { installableMetadata } from '@/lib/app-manifest';
 
 /**
  * Epic O-4 — organization-scoped layout.
@@ -42,6 +43,8 @@ import { ClientProviders } from '@/components/layout/ClientProviders';
  * via a stale cache (same rationale as the tenant layout).
  */
 export const dynamic = 'force-dynamic';
+
+export const generateMetadata = installableMetadata;
 
 export default async function OrgLayout({
     children,

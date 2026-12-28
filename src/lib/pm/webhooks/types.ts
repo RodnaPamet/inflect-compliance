@@ -56,7 +56,7 @@ export interface WebhookData {
     /** The whole URL: only on the one webhook's own read (the edit form). */
     url?: string;
     eventNames: string[];
-    project: { id: string; name: string; keyPrefix: string } | null;
+    project: { id: string; name: string; keyPrefix: string; isPrivate?: boolean } | null;
     status: WebhookStatusValue;
     heldAt: string | null;
     holdReason: WebhookHoldValue | null;
@@ -92,6 +92,8 @@ export interface WebhookDeliveryData {
     type: string;
     entityType: string | null;
     entityId: string | null;
+    /** It is about a project the reader does not see: what it was about, and what it carried, is left out (8.4b). */
+    unseen: boolean;
     status: WebhookDeliveryStatusValue;
     attemptCount: number;
     nextAttemptAt: string | null;

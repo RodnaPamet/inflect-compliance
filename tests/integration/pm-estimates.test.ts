@@ -160,7 +160,7 @@ describeFn('estimates', () => {
             expect(checks.find((c) => c.conname === 'WorkItem_estimate_minutes_range')!.def).toContain('"estimateMinutes" <= 60000');
             const [trg] = await prisma.$queryRaw<Array<{ def: string }>>`
                 SELECT pg_get_triggerdef(oid)::text AS def FROM pg_trigger WHERE tgname = 'work_item_transition_update' AND tgrelid = 'pm."WorkItem"'::regclass`;
-            expect(trg?.def).toMatch(/UPDATE OF "stateId", "cycleId", "milestoneId", "waitingOnUserId", "projectId", "deletedAt", "estimatePoints", "estimateMinutes"/);
+            expect(trg?.def).toMatch(/UPDATE OF "stateId", "cycleId", "milestoneId", "waitingOnUserId", "waitingOnFirmId", "projectId", "deletedAt", "estimatePoints", "estimateMinutes"/);
             expect(trg?.def).not.toContain('goalId');
         });
 

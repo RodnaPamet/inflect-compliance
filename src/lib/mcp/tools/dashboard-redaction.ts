@@ -371,7 +371,7 @@ export const UNLISTED_ACTIVITY_KEY = 'admin.view' satisfies PermissionKey;
  */
 const MODULE_ENTITY_PREFIXES = ['crm', 'erp'] as const;
 export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
-    'Team', 'WorkflowState', 'Project', 'ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemType',
+    'Team', 'WorkflowState', 'Project', 'ProjectMember', 'ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemType',
     'WorkItem', 'WorkItemKeyAlias', 'WorkItemRelation', 'Label', 'WorkItemLabel', 'PmComment',
     'WorkItemWatcher', 'WorkItemLink', 'CycleSchedule', 'Cycle', 'WorkItemTransition', 'CustomField',
     'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
@@ -393,7 +393,8 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemReviewer', 'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry',
     'Timesheet', 'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery',
     'WebhookDeliveryAttempt', 'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity',
-    'TimeOff', 'FirstStepsEnd',
+    'TimeOff', 'FirstStepsEnd', 'PublicLink', 'TenantPublicLinkSettings', 'TenantGuestSettings', 'ProjectGuestInvite',
+    'Firm', 'FirmMember',
     // ERP's fixed asset register, the one part of ERP not named for it.
     'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent',
     // Platform rows that carry a module's event, or what a rule matched, whole.

@@ -52,10 +52,12 @@ import type { CommentAnchor, PageCommentData, PageCommentsData } from '@/lib/pm/
 import type { PageKindValue } from '@/lib/pm/pages/types';
 
 import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
+import { auditWords } from './audit-words';
 import { recordPageEvent } from './automation-events';
 import { ringPageCommented, ringPageMentioned } from './bells';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { planMentionChange, writesAsPerson } from './mention';
+import { offeredIn } from './guest-offers';
 import { loadReadablePage, logPageWatch } from './page';
 import type { PageRef } from './page-mention';
 import { refusePm } from './policy';
@@ -65,7 +67,7 @@ export const PAGE_COMMENT_REPLIES_MAX = 200;
 
 type CommentRow = NonNullable<Awaited<ReturnType<typeof PageCommentRepository.get>>>;
 
-function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[], attachments: AttachmentData[] = []): PageCommentData {
+function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[], attachments: AttachmentData[] = [], mayChange = true): PageCommentData {
     return {
         id: row.id,
         pageId: row.pageId ?? '',
@@ -79,7 +81,7 @@ function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[]
         editedAt: row.editedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         attachments,
-        affordances: { edit: mayEditComment(ctx, row), deleteBasis: commentDeleteBasis(ctx, row) },
+        affordances: { edit: mayChange && mayEditComment(ctx, row), deleteBasis: mayChange ? commentDeleteBasis(ctx, row) : null },
     };
 }
 
@@ -130,22 +132,24 @@ async function recordCommentPeopleInTx(
     const change = planMentionChange(recorded, named, present);
     if (change.remove.length > 0) {
         await MentionRepository.removeForPageComments(db, ctx, page.id, [commentId], change.remove);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_MENTIONS_REMOVED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Removed the mention of ${people(change.remove.length)} from a comment on the page ${page.title}`,
+            details: `Removed the mention of ${people(change.remove.length)} from a comment on the page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Mention', operation: 'deleted', summary: 'page comment' },
             metadata: { commentId, mentionedUserIds: change.remove },
         });
     }
     if (change.add.length > 0) {
         await MentionRepository.addForPage(db, ctx, page.id, change.add, commentId);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_MENTIONED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Mentioned ${people(change.add.length)} in a comment on the page ${page.title}`,
+            details: `Mentioned ${people(change.add.length)} in a comment on the page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Mention', operation: 'created', summary: 'page comment' },
             metadata: { commentId, mentionedUserIds: change.add },
         });
@@ -172,10 +176,13 @@ export async function listPageComments(ctx: RequestContext, pageId: string): Pro
         const mentions = await MentionRepository.listForComments(db, ctx, shown.map((r) => r.id));
         const archived = scope.kind === 'project' && scope.archived;
         const files = await filesOf(db, ctx, page.id, shown, archived);
+        // A guest whose level has been lowered since keeps what they wrote, and changes it no more (8.4g).
+        const mayComment = mayCommentOnPages(page.projectId ? await offeredIn(db, ctx, page.projectId) : ctx);
+        const mayChange = mayComment || !ctx.projectGuest;
         return {
-            comments: shown.map((r) => toDto(ctx, r, mentions.get(r.id) ?? [], files.get(r.id))),
+            comments: shown.map((r) => toDto(ctx, r, mentions.get(r.id) ?? [], files.get(r.id), mayChange)),
             truncated: rows.length > PAGE_COMMENTS_MAX,
-            mayComment: !archived && mayCommentOnPages(ctx),
+            mayComment: !archived && mayComment,
         };
     });
 }
@@ -219,11 +226,12 @@ export async function addPageComment(ctx: RequestContext, pageId: string, input:
         await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: page.id, commentId: row.id }, text.plainText);
         // Before the audit entry: a file's check locks the usage row, then the trail, and so does this.
         const taken = await takeCommentUploadsInTx(db, ctx, onPage(page.id), row.id, input.uploadIds);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_COMMENT_ADDED',
             entityType: 'PmComment',
             entityId: row.id,
-            details: parentCommentId ? `Replied to a comment on the page ${page.title}` : `Commented on the page ${page.title}`,
+            details: parentCommentId ? `Replied to a comment on the page ${say(page.title)}` : `Commented on the page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created', summary: parentCommentId ? 'page reply' : 'page comment' },
             metadata: { pageId: page.id, parentCommentId, anchored: anchor !== null, ...(taken > 0 ? { files: taken } : {}) },
         });
@@ -246,11 +254,12 @@ export async function editPageComment(ctx: RequestContext, pageId: string, comme
         if (!mayEditComment(ctx, locked)) await refusePm(ctx, 'PmComment', commentId, 'COMMENT_EDIT_AUTHOR_ONLY', "Only the comment's author can edit it.");
         await PageCommentRepository.edit(db, ctx, page.id, commentId, { body: text.plainText, bodyJson: text.json });
         await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: page.id, commentId }, text.plainText);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_COMMENT_EDITED',
             entityType: 'PmComment',
             entityId: commentId,
-            details: `Edited a comment on the page ${page.title}`,
+            details: `Edited a comment on the page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'updated', changedFields: ['body'] },
             metadata: { pageId: page.id },
         });
@@ -283,11 +292,12 @@ export async function deletePageComment(ctx: RequestContext, pageId: string, com
         await FileRepository.softDeleteAttachments(db, ctx, onPage(page.id), { commentIds: ids }, new Date());
         await AttachmentSearchVectorRepository.removeForComments(db, ctx, { pageId: page.id }, ids);
         const moderation = basis === 'moderation';
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: moderation ? 'COMMENT_MODERATED' : 'PAGE_COMMENT_DELETED',
             entityType: 'PmComment',
             entityId: commentId,
-            details: moderation ? `Deleted another member's comment on the page ${page.title} (moderation)` : `Deleted a comment on the page ${page.title}`,
+            details: moderation ? `Deleted another member's comment on the page ${say(page.title)} (moderation)` : `Deleted a comment on the page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'deleted', summary: moderation ? 'moderation' : 'author' },
             metadata: { pageId: page.id, basis, authorUserId: locked.authorUserId, replyIds: replies },
         });
@@ -304,11 +314,12 @@ export async function resolvePageComment(ctx: RequestContext, pageId: string, co
         if (!locked) commentNotFound();
         if (locked.parentCommentId !== null) throw badRequest('Resolve the conversation, not a reply.', { reason: 'RESOLVE_REPLY' });
         if (await PageCommentRepository.setResolved(db, ctx, page.id, commentId, resolved)) {
+            const say = await auditWords(db, ctx, page.projectId);
             await logEvent(db, ctx, {
                 action: resolved ? 'PAGE_COMMENT_RESOLVED' : 'PAGE_COMMENT_REOPENED',
                 entityType: 'PmComment',
                 entityId: commentId,
-                details: `${resolved ? 'Resolved' : 'Reopened'} a comment on the page ${page.title}`,
+                details: `${resolved ? 'Resolved' : 'Reopened'} a comment on the page ${say(page.title)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'updated', summary: resolved ? 'resolved' : 'reopened' },
                 metadata: { pageId: page.id },
             });

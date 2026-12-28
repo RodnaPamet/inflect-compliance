@@ -48,7 +48,7 @@ export const bellKeys = {
     ) => `${tenantId}:${kind}:${itemId}:${about}:${userId}`,
     /** A review due (A13c): once per window, step and person; a step's due day never moves once it opens. */
     reviewDue: (tenantId: string, window: string, itemId: string, stepId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_REVIEW_DUE:${itemId}:${window}:${stepId}:${userId}`,
-    /** An agent session on an item (6.3b): once per session, event and person. `event` is the session's id, with the question's number after it for a question. */
+    /** An agent session on an item (6.3b): once per session, event and person. `event` is the session's id, with the question's number after it for a question, and the run's request for a run the content guard stopped. */
     delegate: (tenantId: string, type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED', itemId: string, event: string, userId: string) => `${tenantId}:${type}:${itemId}:${event}:${userId}`,
     intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
     /** A timesheet submitted or decided: once per version of its row, since a week may be returned, submitted again and returned again. */
@@ -94,6 +94,61 @@ export const bellKeys = {
     statusReportFiled: (tenantId: string, reportId: string, userId: string) => `${tenantId}:PM_STATUS_REPORT_FILED:${reportId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
+
+/** A stored bell, as far as it says what it is about. */
+export interface StoredBell {
+    type: string;
+    dedupeKey: string | null;
+    linkUrl: string | null;
+}
+
+/** What a bell names that belongs to a project, or did: a record by its id, or a project by the prefix in the bell's link. */
+export interface NamedSubject {
+    kind: 'workItem' | 'page' | 'checklistRecord' | 'statusReport' | 'intakeRequest' | 'webhook' | 'rule' | 'rulesOf' | 'execution' | 'reply' | 'prefix';
+    id: string;
+}
+
+const LINKED_PREFIX = /\/pm\/(?:projects\/([A-Z][A-Z0-9]*)(?=[/?#]|$)|work-items\/([A-Z][A-Z0-9]*)-\d)/;
+
+/**
+ * Everything a stored bell names that a project may own (8.4b). Most kinds name one
+ * record. A bell about somebody who left names the rules they made, a rule's own
+ * words the run that said them. A bell about a person's calendar says a key or a
+ * milestone, whose project its link names; one about their reply names the item it
+ * was to, and the email it came in may be gone, so its link is asked too.
+ */
+export function bellSubjectsNamed(row: StoredBell): NamedSubject[] {
+    const subject = bellSubject(row);
+    if (!subject) return [];
+    const { about, id } = subject;
+    const linked = LINKED_PREFIX.exec(row.linkUrl ?? '');
+    const prefix = linked?.[1] ?? linked?.[2];
+    const byLink: NamedSubject[] = prefix ? [{ kind: 'prefix', id: prefix }] : [];
+    switch (about) {
+        case 'workItem':
+        case 'page':
+        case 'checklistRecord':
+        case 'statusReport':
+        case 'intakeRequest':
+        case 'webhook':
+            return [{ kind: about, id }];
+        case 'automationRules':
+            return row.type === 'PM_AUTOMATION_AUTHOR_LEFT' ? [{ kind: 'rulesOf', id }] : [{ kind: 'rule', id }];
+        case 'ruleWords':
+            return [{ kind: 'execution', id: row.dedupeKey!.split(':')[4] ?? '' }];
+        case 'ownCalendar':
+            return byLink;
+        case 'ownReply':
+            return [{ kind: 'reply', id }, ...byLink];
+        // A person's week or days, a connection to Slack, an import: counts and names of people, never of a project.
+        case 'timesheet':
+        case 'ownWeek':
+        case 'ownTimeOff':
+        case 'chatConnection':
+        case 'import':
+            return [];
+    }
+}
 
 /** The record a stored bell is about, or null when its key does not say (a row this module did not write). */
 export function bellSubject(row: { type: string; dedupeKey: string | null }): BellSubject | null {

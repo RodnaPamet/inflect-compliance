@@ -63,7 +63,7 @@ function mount({ editable = true, files = true, holds }: { editable?: boolean; f
         doc.getXmlFragment('default').insert(0, [node]);
     }
     const provider = { awareness: new Awareness(doc) } as unknown as HocuspocusProvider;
-    const view = render(<PageEditor pageId="pg-1" comments={{}} doc={doc} provider={provider} editable={editable} files={files} />);
+    const view = render(<PageEditor pageId="pg-1" projectId={null} comments={{}} doc={doc} provider={provider} editable={editable} files={files} />);
     return { ...view, text: () => doc.getXmlFragment('default').toString() };
 }
 const box = () => screen.findByRole('textbox', { name: copy.editorAria });

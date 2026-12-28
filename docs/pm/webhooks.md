@@ -6,7 +6,7 @@ A webhook sends a signed `POST` to a URL you choose each time something happens 
 
 A webhook is the workspace's, not a person's. It is made and changed in **Settings → Webhooks** (`/admin/pm/webhooks`) by a holder of `pm_integrations.manage` (Owners and Admins), a signed-in person: an API key, an automation or an agent never configures where data goes. Deliveries are built as the workspace's system user, so nothing stops when the person who made a webhook leaves.
 
-A webhook is either the workspace's (it hears every project's events and the workspace's pages) or one project's (it hears only that project's events). A workspace holds at most 25 webhooks.
+A webhook is either the workspace's (it hears the events of every project but the [private](work-items.md#private-projects) ones, and the workspace's pages) or one project's (it hears only that project's events). What came into a project from a private one says `unseen-project` where the other project's id would be. A workspace holds at most 25 webhooks.
 
 Each webhook has:
 
@@ -69,7 +69,7 @@ Every delivery's body is one JSON object:
 
 - `id` is the delivery's identity, also sent as the `webhook-id` header: the same on every attempt and on "Send again". Use it to drop a delivery you already handled.
 - `actor.kind` is `member` (with `memberId`), `api_key` (with `memberId`, the key's person), `automation` or `system`.
-- `data` holds the event's ids and enums, never a description, a comment's text or a field's value.
+- `data` holds the event's ids and enums, never a description, a comment's text or a field's value. `work_item.waiting_on_changed` says a person as `fromWaitingOnId` and `toWaitingOnId`, and a firm (8.4h) as `fromWaitingOnFirmId` and `toWaitingOnFirmId`: ids, not names.
 - For an event about a work item or one of its comments, `data.workItem` adds the item's key, its title, its status's name and its project's key (decision 654). They are read when the delivery is built, after the change committed, so they may be newer than the change the event names: `version` says which version they were read at. An item that has since been purged keeps its `id` with `key`, `version`, `title`, `statusName` and `projectKey` set to `null`; a deleted item still has its names. Events about anything else carry ids and enums only.
 - Deliveries are not promised in order. Each carries `occurredAt` and, for an item, its `version`; compare them rather than relying on arrival.
 - `webhook.test`'s `data` is `{ "webhookId": "…" }`.

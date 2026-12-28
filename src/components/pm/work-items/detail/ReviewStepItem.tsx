@@ -19,7 +19,7 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { ReviewOutcomeValue, ReviewRoundData, ReviewStepData, WorkItemReviewData } from '@/lib/pm/work-items/types';
 
-import { memberLabel, useMembers } from '../data/use-work-config';
+import { memberChoice, useMembersOf } from '../data/use-work-config';
 
 export type NameOf = (userId: string | null) => string;
 
@@ -44,8 +44,12 @@ export function ReviewStepItem({
     headingLevel,
     pendingIndex,
     pendingCount,
+    locked = false,
     actions,
+    projectId,
 }: {
+    /** The item's project, whose people a step may ask. */
+    projectId: string;
     step: ReviewStepData;
     round: ReviewRoundData;
     review: WorkItemReviewData;
@@ -55,11 +59,13 @@ export function ReviewStepItem({
     /** The step's index among the steps not yet opened, when it is one and may be edited. */
     pendingIndex: number | null;
     pendingCount: number;
+    /** Another step's removal can still be taken back: nothing else is changed until then. */
+    locked?: boolean;
     actions: StepActions | null;
 }) {
     const tStep = useTranslations('modules.pm.workItems.review');
     const tItem = useTranslations('modules.pm.workItems');
-    const { members } = useMembers();
+    const { members } = useMembersOf(projectId, actions !== null);
     const headingId = useId();
     const viewer = review.viewer;
     const live = round.status === 'PLANNED' || round.status === 'OPEN';
@@ -68,7 +74,7 @@ export function ReviewStepItem({
     const canRespond = actions && viewer.respondStepId === step.id;
     const canSkip = actions && viewer.skip && round.status === 'OPEN' && (step.status === 'OPEN' || step.status === 'PENDING');
     const onStep = new Set(step.reviewers.map((r) => r.userId));
-    const addOptions = members.filter((m) => !onStep.has(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? tItem('detail.unknownMember') }));
+    const addOptions = members.filter((m) => !onStep.has(m.id)).map((m) => ({ value: m.id, label: memberChoice(m) ?? tItem('detail.unknownMember') }));
 
     return (
         <ShadedRow as="li" className="space-y-tight" aria-labelledby={headingId} data-testid={`pm-review-step-${step.id}`}>
@@ -176,13 +182,13 @@ export function ReviewStepItem({
                     )}
                     {pendingIndex !== null && (
                         <>
-                            <Button variant="ghost" size="sm" text={tStep('edit')} aria-label={tStep('editStep', { step: step.name })} onClick={() => actions.edit(pendingIndex)} />
+                            <Button variant="ghost" size="sm" text={tStep('edit')} aria-label={tStep('editStep', { step: step.name })} disabled={locked} onClick={() => actions.edit(pendingIndex)} />
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 text={tStep('moveUp')}
                                 aria-label={tStep('moveStepUp', { step: step.name })}
-                                disabled={pendingIndex === 0}
+                                disabled={locked || pendingIndex === 0}
                                 onClick={() => actions.move(pendingIndex, -1)}
                             />
                             <Button
@@ -190,10 +196,10 @@ export function ReviewStepItem({
                                 size="sm"
                                 text={tStep('moveDown')}
                                 aria-label={tStep('moveStepDown', { step: step.name })}
-                                disabled={pendingIndex === pendingCount - 1}
+                                disabled={locked || pendingIndex === pendingCount - 1}
                                 onClick={() => actions.move(pendingIndex, 1)}
                             />
-                            <Button variant="ghost" size="sm" text={tStep('remove')} aria-label={tStep('removeStep', { step: step.name })} onClick={() => actions.remove(step)} />
+                            <Button variant="ghost" size="sm" text={tStep('remove')} aria-label={tStep('removeStep', { step: step.name })} disabled={locked} onClick={() => actions.remove(step)} />
                         </>
                     )}
                     {canSkip && (

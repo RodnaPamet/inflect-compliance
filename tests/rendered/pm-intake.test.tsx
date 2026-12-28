@@ -35,12 +35,25 @@ jest.mock('next-intl', () => {
 });
 
 const mockRefresh = jest.fn();
+/** The query of the address, which the page reads its request from. */
+let mockQuery = '';
+const mockReaders = new Set<() => void>();
+const mockReplace = jest.fn((href: string) => {
+    mockQuery = href.split('?')[1] ?? '';
+    mockReaders.forEach((read) => read());
+});
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: mockRefresh, back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: mockReplace, refresh: mockRefresh, back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/t/acme/admin/pm/teams',
-    useSearchParams: () => new URLSearchParams(),
+    useSearchParams: () => {
+        const { useMemo, useSyncExternalStore } = jest.requireActual('react') as typeof React;
+        const query = useSyncExternalStore((read) => (mockReaders.add(read), () => mockReaders.delete(read)), () => mockQuery);
+        return useMemo(() => new URLSearchParams(query), [query]);
+    },
 }));
+let mockPhone = false;
+jest.mock('@inflect/ui/components/ui/hooks/use-is-below-md', () => ({ useIsBelowMd: () => mockPhone }));
 
 jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
@@ -107,13 +120,14 @@ jest.mock('@/lib/pm/data/api-client', () => ({
 import { IntakeView } from '@/components/pm/intake/IntakeView';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { toYMD } from '@/components/ui/date-picker/date-utils';
+import { ApiClientError } from '@/lib/api-client';
 import type { IntakeAffordances, IntakeRequestDetail, IntakeRequestRow } from '@/lib/pm/intake/types';
 import type { WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
 const CONFIG: WorkItemViewConfig = {
     projects: [
         { id: 'p-1', teamId: 't-core', name: 'Islands', keyPrefix: 'ISL', archived: false },
-        { id: 'p-2', teamId: 't-core', name: 'Harbour', keyPrefix: 'HAR', archived: false },
+        { id: 'p-2', teamId: 't-core', name: 'Harbour', keyPrefix: 'HAR', archived: false, isPrivate: true },
     ],
     teams: [{ id: 't-core', name: 'Core' }],
     states: [
@@ -195,6 +209,8 @@ beforeEach(() => {
     for (const k of Object.keys(mockReads)) delete mockReads[k];
     mockSend.mockReset();
     mockToasts.length = 0;
+    mockQuery = '';
+    mockPhone = false;
 });
 
 describe('Intake', () => {
@@ -211,6 +227,33 @@ describe('Intake', () => {
         expect(within(shown).getByText('Islands (ISL)')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Forms' })).toHaveAttribute('href', '/t/acme/pm/forms');
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it.each([
+        ['on a phone goes to the request that was chosen, which stands below the list', true],
+        ['beside the list moves nothing: the request is in sight', false],
+    ])('%s', async (_name, phone) => {
+        mockPhone = phone;
+        reads();
+        mockReads['/pm/intake/requests/r-2'] = detail(DARK);
+        const scrolled: string[] = [];
+        const scroll = jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            scrolled.push(this.textContent ?? '');
+        });
+        renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        const title = (name: string) => screen.findByRole('heading', { name });
+        await title('Crash on save');
+        // Opened by itself, the first one takes nobody anywhere.
+        expect(scrolled).toEqual([]);
+        await userEvent.click(within(screen.getByTestId('pm-intake-list')).getByRole('button', { name: /A dark mode/ }));
+        const dark = await title('A dark mode');
+        if (phone) await waitFor(() => expect(dark).toHaveFocus());
+        else expect(dark).not.toHaveFocus();
+        // The one that is shown already is gone to again.
+        await userEvent.click(within(screen.getByTestId('pm-intake-list')).getByRole('button', { name: /A dark mode/ }));
+        expect(scrolled).toEqual(phone ? ['A dark mode', 'A dark mode'] : []);
+        if (phone) expect(dark).toHaveFocus();
+        scroll.mockRestore();
     });
 
     it('names a public request\'s requester as they gave themselves, with their address and whether they get updates', async () => {
@@ -244,6 +287,22 @@ describe('Intake', () => {
             expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/intake/requests/r-1/accept', { typeId: 'ty-task', priority: 'NONE', stateId: 's-todo' }, { ifMatch: 3 }),
         );
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Request accepted.' });
+    });
+
+    it('names a private project so in the list to move to, and asks before a move changes who sees the request (8.4d)', async () => {
+        reads();
+        const sight = { reason: 'MOVE_CHANGES_WHO_SEES', losing: { count: 1, names: ['Ana'] }, gaining: 0, held: {} };
+        mockSend.mockRejectedValueOnce(new ApiClientError('This move changes who can see it. Confirm it to go on.', 'CONFLICT', 409, sight));
+        mockSend.mockResolvedValue(detail(row('r-1', 'Crash on save')));
+        renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        await userEvent.click(within(await screen.findByRole('group', { name: 'Triage' })).getByRole('button', { name: 'Move' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Move the request' });
+        await userEvent.click(within(dialog).getByRole('combobox', { name: 'Project' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Harbour (HAR, private)' }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+        expect(await within(dialog).findByTestId('pm-move-sight')).toHaveTextContent(/will no longer see it.*: Ana$/);
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Move anyway' }));
+        await waitFor(() => expect(mockSend.mock.calls.map((c) => c[2])).toEqual([{ projectId: 'p-2' }, { projectId: 'p-2', confirmWhoSees: true }]));
     });
 
     it('declines a request with its explanation and remark', async () => {

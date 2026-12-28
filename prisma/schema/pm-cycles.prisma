@@ -107,6 +107,8 @@ model WorkItemTransition {
   milestoneId       String?
   /// A10a: the person the item waits on after the change.
   waitingOnUserId   String?
+  /// 8.4h: the firm it waits on after the change; NULL in rows from before.
+  waitingOnFirmId   String?
   /// A19: the item's estimate columns after the change; NULL in rows from before.
   estimatePoints    Int?
   estimateMinutes   Int?
@@ -115,6 +117,8 @@ model WorkItemTransition {
   /// insert row has nothing before. NULL is "no date" only where
   /// `datesRecorded` is true. An item none of whose rows moved a date had the
   /// one it has now, or the one its next change moved it from.
+  /// The rows in which a due date moved are read through the partial index
+  /// `WorkItemTransition_due_date_moves` (SQL only, f6).
   startDate         DateTime?              @db.Date
   fromStartDate     DateTime?              @db.Date
   dueDate           DateTime?              @db.Date
