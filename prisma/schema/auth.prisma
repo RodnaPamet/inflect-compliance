@@ -737,9 +737,6 @@ model Tenant {
   pmStatusReportSends       StatusReportSend[]
   // 8.3a: exports of the whole workspace.
   pmWorkspaceExports        WorkspaceExport[]
-  // 8.4e: roadmaps and pages shown to anyone with a link.
-  pmPublicLinks             PublicLink[]
-  pmPublicLinkSettings      TenantPublicLinkSettings?
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]

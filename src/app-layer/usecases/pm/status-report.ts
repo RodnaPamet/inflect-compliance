@@ -98,14 +98,10 @@ async function factsToStore(db: PrismaTx, ctx: RequestContext, projectId: string
 
 // ─── Reads ────────────────────────────────────────────────────────────────
 
-/**
- * One report of a project the caller sees, in the caller's transaction and behind its
- * gate; else a 404. A guest (8.4f) is shown what was filed: a draft is the
- * workspace's own work, and to them it is not there.
- */
+/** One report of a project the caller sees, in the caller's transaction and behind its gate; else a 404. */
 async function loadReport(db: PrismaTx, ctx: RequestContext, id: string): Promise<{ row: StatusReportRow; project: Project }> {
     const row = await StatusReportRepository.report(db, ctx, id);
-    if (!row || (ctx.projectGuest && row.filedAt === null)) throw notFound('Status report not found');
+    if (!row) throw notFound('Status report not found');
     return { row, project: await loadReportProject(db, ctx, row.projectId) };
 }
 
@@ -157,10 +153,9 @@ export async function readStatusReportInTx(db: PrismaTx, ctx: RequestContext, id
         filedAt: row.filedAt?.toISOString() ?? null,
         contentHash: row.contentHash,
         corrects: refOf(corrected),
-        correction: ctx.projectGuest && next?.filedAt === null ? null : refOf(next),
+        correction: refOf(next),
         willSend: await willSendOf(db, ctx, row, project),
-        // To whom it went is not a guest's to know.
-        sent: row.filedAt && !ctx.projectGuest ? sentOf(await StatusReportRepository.sendOf(db, ctx, row.id), now) : null,
+        sent: row.filedAt ? sentOf(await StatusReportRepository.sendOf(db, ctx, row.id), now) : null,
     };
 }
 
@@ -177,13 +172,13 @@ function decodeCursor(raw: string | undefined): StatusReportCursor | undefined {
     return { createdAt, id };
 }
 
-/** A project's reports, drafts among them but for a guest, the last drafted first. */
+/** A project's reports, drafts among them, the last drafted first. */
 export async function listStatusReports(ctx: RequestContext, projectId: string, query: { cursor?: string; limit?: number } = {}): Promise<StatusReportPage> {
     await assertCanReadStatusReports(ctx);
     const take = query.limit ?? STATUS_REPORTS_PAGE;
     return runInPmReadContext(ctx, async (db) => {
         const project = await loadReportProject(db, ctx, projectId);
-        const rows = await StatusReportRepository.page(db, ctx, project.id, decodeCursor(query.cursor), take + 1, { filedOnly: ctx.projectGuest !== undefined });
+        const rows = await StatusReportRepository.page(db, ctx, project.id, decodeCursor(query.cursor), take + 1);
         const page = rows.slice(0, take);
         const after = new Map((await StatusReportRepository.at(db, ctx, page.map(following))).map((r) => [placeKey(r), r]));
         const people = await PmMemberRepository.partiesOf(db, ctx, page.map((r) => r.filedByUserId ?? r.createdByUserId));

@@ -172,11 +172,6 @@ export class IntakeRepository {
         });
     }
 
-    /** Take people off a project's notify list (8.4d: they no longer see the project). How many. */
-    static async removeNotifyMembers(db: PrismaTx, ctx: Ctx, projectId: string, userIds: readonly string[]): Promise<number> {
-        return (await db.intakeNotifyMember.deleteMany({ where: { tenantId: ctx.tenantId, projectId, userId: { in: [...userIds] } } })).count;
-    }
-
     static async replaceNotifyMembers(db: PrismaTx, ctx: Ctx, projectId: string, userIds: readonly string[]) {
         await db.intakeNotifyMember.deleteMany({ where: { tenantId: ctx.tenantId, projectId, userId: { notIn: [...userIds] } } });
         if (userIds.length > 0) {

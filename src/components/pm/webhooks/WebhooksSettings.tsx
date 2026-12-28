@@ -18,7 +18,6 @@ import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { PM_SETTINGS_PAGES } from '@/components/pm/settings/settings-data';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
@@ -80,7 +79,7 @@ function WebhookCard({ webhook, writes, onEdit, onReplace }: { webhook: WebhookD
                 </div>
                 <div>
                     <dt className="text-content-muted">{t('scope')}</dt>
-                    <dd>{webhook.project ? <ProjectName isPrivate={webhook.project.isPrivate}>{t('scopeProject', { name: webhook.project.name })}</ProjectName> : t('scopeWorkspace')}</dd>
+                    <dd>{webhook.project ? t('scopeProject', { name: webhook.project.name }) : t('scopeWorkspace')}</dd>
                 </div>
                 <div>
                     <dt className="text-content-muted">{t('events')}</dt>

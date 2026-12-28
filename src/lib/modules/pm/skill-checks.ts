@@ -14,10 +14,6 @@
  * A pass says that a plan is well formed and keeps to what was asked. Whether it
  * is a good plan is for the person who reads it. The checks of
  * `pm-question-answering` stand beside this file (`./skill-check-answer.ts`).
- *
- * The module's other texts (6.6b, `../model-texts.ts`) use the same checks, and
- * one of their own, `pm-run-ends`: what the server takes the last words of a
- * handed-over run for, a question that waits for a person or its result.
  */
 import { z } from 'zod';
 
@@ -26,7 +22,6 @@ import { drawPlan, layOutPlan, type DrawnItem } from '@/app-layer/domain/pm/plan
 import { DEFAULT_WORKING_WEEKDAYS, fromEpochDay, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { PlanRequest, type PlanRequestItem } from '@/lib/pm/plan/request';
 import { PlanStored, type PlanProposal } from '@/lib/pm/plan/types';
-import { readRunAnswer } from '@/lib/pm/delegate/run-text';
 import { ESTIMATE_UNITS, parseEstimate } from '@/lib/pm/work-items/estimate';
 
 import type { AnswerCheckResult, ModuleAnswerCheck } from '../skill-check-types';
@@ -168,19 +163,4 @@ const noPlan: ModuleAnswerCheck<Record<string, never>> = {
     run: (answer) => ({ faults: itemsIn(answer, 'items').length > 0 ? ['it holds a plan, and the brief called for a question first'] : [] }),
 };
 
-const runEnds: ModuleAnswerCheck<{ as: 'QUESTION' | 'RESPONSE' }> = {
-    name: 'pm-run-ends',
-    expected: z.object({ as: z.enum(['QUESTION', 'RESPONSE']) }).strict(),
-    run: (answer, expected) => {
-        const { kind, text } = readRunAnswer(answer);
-        if (text === '') return { faults: ['it says nothing'] };
-        return { faults: kind === expected.as ? [] : [`the product reads it as a ${kind}, not as a ${expected.as}`] };
-    },
-};
-
-export const PM_ANSWER_CHECKS: readonly ModuleAnswerCheck[] = [
-    plan as unknown as ModuleAnswerCheck,
-    noPlan as unknown as ModuleAnswerCheck,
-    runEnds as unknown as ModuleAnswerCheck,
-    ...PM_ANSWERING_CHECKS,
-];
+export const PM_ANSWER_CHECKS: readonly ModuleAnswerCheck[] = [plan as unknown as ModuleAnswerCheck, noPlan as unknown as ModuleAnswerCheck, ...PM_ANSWERING_CHECKS];

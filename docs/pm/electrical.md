@@ -107,7 +107,6 @@ The design documentation that IEC 62446-1 asks for, as far as the canvas holds i
 
 - **Print**: `/pm/pages/<id>/print?view=pack`, recorded with the format `pack`.
 - **PDF**: "Make PDF" (`POST /pm/pages/:pageId/electrical-pdf`, `pm_pages.edit`, a person only) queues `pm-electrical-pack-pdf`, which draws the pack as that person, in the workspace's language. The PDF is a `GENERATED` file of the page, one live at a time, checked like an upload. A new one replaces it, nobody removes it by hand (409 `ATTACHMENT_GENERATED`), and the panel says when the drawing changed since. It needs files to be open ([files.md](files.md)).
-- **Who may be told of what it names.** The PDF is one file for everybody who reads the canvas, so it names the work items of the canvas's own project and of the open ones, and keeps which it named. Once one of them is closed to somebody who reads the canvas (the canvas or the item moved, or its project was made private), the PDF is given to nobody, its maker included, and the panel says so to whoever may make it again. The question is asked at every read, so none of those acts writes anything here, and a project that is opened again gives the PDF back. One from before this was kept is withheld as long as any project of the workspace is private.
 - **Underlays** are drawn from their checked preview copy alone; one that cannot be drawn is named with why.
 
 ## The multi-line view

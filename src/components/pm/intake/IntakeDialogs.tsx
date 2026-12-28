@@ -21,9 +21,6 @@ import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { sightOfRefusedMove } from '@/components/pm/projects/access/access-data';
-import { MoveSightNotice } from '@/components/pm/projects/access/AccessEnds';
-import { useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
@@ -32,7 +29,6 @@ import { EstimateInput } from '@/components/pm/work-items/fields/EstimateInput';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
 import { apiGet } from '@/lib/api-client';
 import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow, type SimilarToRequest } from '@/lib/pm/intake/types';
-import type { MoveChangesSight } from '@/lib/pm/projects/access';
 import { estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
@@ -89,8 +85,7 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
         setCycleId(null);
         setMilestoneId(null);
     };
-    const labelOf = useProjectLabel();
-    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: labelOf(p) }));
+    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
     const stateValue = openStates.some((s) => s.id === stateId) ? stateId : ((openStates.find((s) => s.isDefault) ?? openStates[0])?.id ?? '');
 
     return (
@@ -153,12 +148,12 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
             )}
             {offered('assignee') && (
                 <FormField label={tAccept('assignee')} required={isRequired('assignee')}>
-                    <AssigneePicker id="pm-intake-accept-assignee" projectId={projectId} label={tAccept('assignee')} value={assigneeId} onChange={setAssigneeId} />
+                    <AssigneePicker id="pm-intake-accept-assignee" label={tAccept('assignee')} value={assigneeId} onChange={setAssigneeId} />
                 </FormField>
             )}
             {isRequired('waitingOn') && (
                 <FormField label={tAccept('waitingOn')} required>
-                    <WaitingOnPicker id="pm-intake-accept-waiting-on" projectId={projectId} value={waitingOnUserId} onChange={setWaitingOnUserId} />
+                    <WaitingOnPicker id="pm-intake-accept-waiting-on" value={waitingOnUserId} onChange={setWaitingOnUserId} />
                 </FormField>
             )}
             {isRequired('labels') && (
@@ -372,28 +367,23 @@ function MoveDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const tMove = useTranslations('modules.pm.intake.move');
     const config = useWorkConfig();
     const { send } = useIntakeApi();
-    const labelOf = useProjectLabel();
-    const options = config.projects.filter((p) => !p.archived && p.id !== request.projectId).map((p) => ({ value: p.id, label: labelOf(p) }));
+    const options = config.projects.filter((p) => !p.archived && p.id !== request.projectId).map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
     const [projectId, setProjectId] = useState<string | null>(null);
-    /** The server's question: the move changes who sees the request (8.4d). Another project asks anew. */
-    const [sight, setSight] = useState<MoveChangesSight | null>(null);
     return (
         <SettingsFormModal
             open={open}
             onOpenChange={onOpenChange}
             title={tMove('title')}
             description={tMove('description', { title: request.title })}
-            submitLabel={sight ? tMove('submitAnyway') : tMove('submit')}
+            submitLabel={tMove('submit')}
             submitDisabled={!projectId}
             onSubmit={async () => {
                 try {
-                    const next = await send<IntakeRequestDetail>('POST', `${INTAKE_PATHS.request(request.id)}/move`, { projectId, ...(sight ? { confirmWhoSees: true } : {}) }, request.version);
+                    const next = await send<IntakeRequestDetail>('POST', `${INTAKE_PATHS.request(request.id)}/move`, { projectId }, request.version);
                     onDone(next);
                     return null;
                 } catch (err) {
-                    const asked = sightOfRefusedMove(err);
-                    if (asked) setSight(asked);
-                    return asked ? '' : intakeRefusal(err, tMove('failed'));
+                    return intakeRefusal(err, tMove('failed'));
                 }
             }}
         >
@@ -401,16 +391,12 @@ function MoveDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                 <Combobox
                     id="pm-intake-move-project"
                     selected={options.find((o) => o.value === projectId) ?? null}
-                    setSelected={(o) => {
-                        setProjectId(o?.value ?? null);
-                        setSight(null);
-                    }}
+                    setSelected={(o) => setProjectId(o?.value ?? null)}
                     options={options}
                     caret
                     buttonProps={{ 'aria-label': tMove('project') }}
                 />
             </FormField>
-            {sight && <MoveSightNotice sight={sight} />}
         </SettingsFormModal>
     );
 }

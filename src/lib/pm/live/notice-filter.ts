@@ -31,8 +31,8 @@ export interface PmNoticeKeys {
 export interface NoticeViewer {
     userId: string;
     keys: PmNoticeKeys;
-    /** `ALL`: every live project; `GRANTED`: these ids alone (a private project the person is not in is missing), and with `projectsOnly`, a guest's, nothing of no project (8.4f). */
-    visibility: { kind: 'ALL' } | { kind: 'GRANTED'; projectIds: readonly string[]; projectsOnly?: true };
+    /** `ALL`: every live project; `GRANTED`: these ids alone (a private project the person is not in is missing; a guest's is empty before 8.4f). */
+    visibility: { kind: 'ALL' } | { kind: 'GRANTED'; projectIds: readonly string[] };
 }
 
 /** The viewer's notice keys, read from a permission set's module domains. */
@@ -56,10 +56,6 @@ function sees(viewer: NoticeViewer, projectId: string): boolean {
     return viewer.visibility.kind === 'ALL' || viewer.visibility.projectIds.includes(projectId);
 }
 
-/** The same of a record that may belong to no project: the workspace's own reaches everybody but a guest. */
-const seesOrNone = (viewer: NoticeViewer, projectId: string | undefined): boolean =>
-    projectId === undefined ? viewer.visibility.kind === 'ALL' || !viewer.visibility.projectsOnly : sees(viewer, projectId);
-
 export function noticeReaches(notice: ChangeNotice, viewer: NoticeViewer): boolean {
     const k = viewer.keys;
     switch (notice.kind) {
@@ -79,16 +75,16 @@ export function noticeReaches(notice: ChangeNotice, viewer: NoticeViewer): boole
         case 'cycle':
             return k.cycles;
         case 'savedView':
-            return k.views && (notice.userId === undefined || notice.userId === viewer.userId) && seesOrNone(viewer, notice.projectId);
+            return k.views && (notice.userId === undefined || notice.userId === viewer.userId) && (notice.projectId === undefined || sees(viewer, notice.projectId));
         case 'page':
         case 'pageTree':
-            return k.pages && seesOrNone(viewer, notice.projectId);
+            return k.pages && (notice.projectId === undefined || sees(viewer, notice.projectId));
         case 'checklist':
-            return k.checklists && seesOrNone(viewer, notice.projectId);
+            return k.checklists && (notice.projectId === undefined || sees(viewer, notice.projectId));
         case 'checklistRecord':
             return k.checklists && sees(viewer, notice.projectId);
         case 'automationRule':
-            return k.automations && seesOrNone(viewer, notice.projectId);
+            return k.automations && (notice.projectId === undefined || sees(viewer, notice.projectId));
         default: {
             const unknown: never = notice;
             void unknown;

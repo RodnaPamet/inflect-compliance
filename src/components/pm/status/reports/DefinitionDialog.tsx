@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react';
 
 import { useUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -38,7 +38,7 @@ export function DefinitionDialog({ projectId, definition, viewerId, sending, onC
     const t = useTranslations('modules.pm.statusReports');
     const toast = useToast();
     const writes = useDefinitionWrites(projectId);
-    const { members } = useMembersOf(projectId);
+    const { members } = useMembers();
     const [name, setName] = useState(definition?.name ?? '');
     const [frequency, setFrequency] = useState<StatusReportFrequencyName>(definition?.frequency ?? 'WEEKLY');
     const [sections, setSections] = useState<readonly StatusReportSectionKey[]>(definition?.sections ?? STATUS_REPORT_SECTIONS);

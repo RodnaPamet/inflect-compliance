@@ -2209,7 +2209,7 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
                     tenantId: ctx.tenantId,
                     userId: { in: people },
                     status: 'ACTIVE',
-                    role: { notIn: ['EXTERNAL_AUDITOR', 'PROJECT_GUEST'] },
+                    role: { not: 'EXTERNAL_AUDITOR' },
                 },
                 select: { userId: true, role: true, user: { select: { email: true, name: true } } },
                 take: people.length,

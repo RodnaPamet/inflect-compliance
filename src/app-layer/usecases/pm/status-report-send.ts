@@ -17,8 +17,8 @@
  *
  * **Whom**, resolved then: the list's people, each once, while they are ACTIVE
  * members who may read the project's reports, and whom the bell or an email reaches.
- * A member confined to their own pages has no role in the module, and a project's
- * guest (8.4f) none of its keys, so neither is ever among them. No outside address.
+ * A member confined to their own pages has no role in the module, so is never among
+ * them. No outside address.
  *
  * **What**: a bell and an email, by each person's choice and in the workspace's
  * language, with the report's name, its project, its days and a link. No text or

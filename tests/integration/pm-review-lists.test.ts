@@ -19,7 +19,6 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
-import { withoutModuleRole } from '../helpers/pm-no-module-role';
 import { DB_AVAILABLE } from './db-helper';
 import { runPmWorkItemPurge } from '@/lib/modules/pm/jobs';
 import type { RequestContext } from '@/app-layer/types';
@@ -143,7 +142,9 @@ describeFn('a recipient list named as a reviewer', () => {
             expect(planned.steps[0]).toMatchObject({ lists: [{ id: legal, name: expect.any(String), archived: false }], status: 'PENDING' });
             expect(asked(planned.steps[0]!)).toEqual([['max', null]]);
 
-            const sent = await withoutModuleRole(prisma, A, users.leo!, () => sendWorkItemReview(owner(), id));
+            const roleOf = { where: { tenantId_userId_module: { tenantId: A, userId: users.leo!, module: 'PM' as const } } };
+            await prisma.tenantModuleRole.update({ ...roleOf, data: { role: 'GUEST' } });
+            const sent = await sendWorkItemReview(owner(), id).finally(() => prisma.tenantModuleRole.update({ ...roleOf, data: { role: 'MEMBER' } }));
             const step = sent.rounds[0]!.steps[0]!;
             expect(step.status).toBe('OPEN');
             expect(asked(step)).toEqual([['max', null], ['rae', legal], ['vic', legal]]);

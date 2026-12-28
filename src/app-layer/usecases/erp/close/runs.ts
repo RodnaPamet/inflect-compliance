@@ -10,7 +10,6 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { closeItemsOf, isYearEndPeriod, type ErpCloseItemCode } from '@/lib/erp/close/codes';
 import { figureMatches } from '@/lib/erp/close/contract';
-import { CONFINED_ROLES } from '@/lib/roles';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion } from '../policy';
 import { asJson, cleanPeriodCode, lockTaxBook, readTaxBook } from '../tax-support';
 import {
@@ -21,7 +20,9 @@ import { frozenCloseOfInTx } from './snapshot';
 import { revealPayrollReadingInTx } from './sources/payroll';
 import { assertVersion, assertWorking, closeAudit, closeRunSelect, closeRunView, commandReused, lockWorkingRunInTx, readCloseRunInTx } from './support';
 
-/** Memberships confined to a namespace of their own (`CONFINED_ROLES`) do no accounting work. */
+/** Memberships confined to a namespace of their own do no accounting work. */
+const CONFINED_ROLES = ['EXTERNAL_AUDITOR', 'CLIENT'] as const;
+
 async function assertAssignee(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     const member = await db.tenantMembership.findFirst({
         where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { id: true },

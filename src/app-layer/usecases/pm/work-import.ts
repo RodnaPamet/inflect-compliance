@@ -227,7 +227,6 @@ export function parseDryRun(raw: unknown): (Omit<ImportDryRunSummary, 'values' |
         ...(typeof r.changes === 'number' ? { changes: r.changes } : {}),
         ...(typeof r.attachmentBytes === 'number' ? { attachmentBytes: r.attachmentBytes } : {}),
         ...(r.notImported && typeof r.notImported === 'object' ? { notImported: r.notImported as Record<string, number> } : {}),
-        ...(typeof r.privateTo === 'number' ? { privateTo: r.privateTo } : {}),
         ...(r.held && typeof r.held === 'object' ? { held: r.held as Record<string, number> } : {}),
     };
 }
@@ -486,7 +485,7 @@ async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Pro
     const projectId = importProjectOf(row);
     if (projectId) {
         const p = await ProjectRepository.getAny(db, ctx, projectId);
-        if (p) project = { id: p.id, keyPrefix: p.keyPrefix, name: p.name, isPrivate: p.isPrivate };
+        if (p) project = { id: p.id, keyPrefix: p.keyPrefix, name: p.name };
     }
     // A tracker's chain also walks its links and attachments, staged after its issues.
     const total = scope ? (dry?.rows ?? row.stagedCount) : row.stagedCount;
@@ -721,7 +720,7 @@ async function checkMappingTargets(db: PrismaTx, ctx: RequestContext, row: WorkI
     for (const typeId of [mapping.defaultTypeId, ...Object.values(mapping.types)]) if (!types.has(typeId)) throw badRequest('A type is not a live work item type.', { reason: 'MAPPING_INVALID' });
     if (mapping.defaults.assigneeId) {
         const active = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(mapping), [mapping.defaults.assigneeId]);
-        if (!active.has(mapping.defaults.assigneeId)) throw badRequest('The default assignee is not an active member who can see the project.', { reason: 'MAPPING_INVALID' });
+        if (!active.has(mapping.defaults.assigneeId)) throw badRequest('The default assignee is not an active member.', { reason: 'MAPPING_INVALID' });
     }
 }
 
@@ -742,7 +741,7 @@ export async function setImportPeople(
         const row = await loadImport(db, ctx, id, true);
         const chosen = [...new Set(decisions.flatMap((d) => (d.userId ? [d.userId] : [])))];
         const members = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(parseTargetMapping(row)), chosen);
-        if (chosen.some((u) => !members.has(u))) throw badRequest('A chosen person is not an active member who can see the project.', { reason: 'NOT_A_MEMBER' });
+        if (chosen.some((u) => !members.has(u))) throw badRequest('A chosen person is not an active member.', { reason: 'NOT_A_MEMBER' });
         await claimAct(db, ctx, row, ['MAPPING', 'CHECKED'], version, { status: 'MAPPING' }, (at) => new ConflictError('People are matched only before the import starts.', { reason: 'IMPORT_STARTED', ...at }));
         let decided = 0;
         for (const d of decisions) {

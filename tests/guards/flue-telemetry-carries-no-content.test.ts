@@ -333,20 +333,16 @@ describe('the shared span file has no place for content', () => {
 });
 
 describe('every engine opens its spans through the shared file, and through nothing else', () => {
-    /** The modules' one door to a model (Islestone module 7.9): one call, no agent. */
-    const DOOR = 'src/app-layer/usecases/module-answers.ts';
-    /** What runs an agent or a turn of the assistant, by where it lives, and that door. */
+    /** What runs an agent or a turn of the assistant, by where it lives. */
     const AGENT_CODE = repoRelativeFiles().filter(
         (f) =>
             /\.tsx?$/.test(f) &&
             (f.startsWith('src/lib/agentic/') ||
                 f.startsWith('src/app-layer/ai/') ||
-                f === DOOR ||
                 /^src\/(?:app-layer|lib)\/.*(?:agent|assistant)[^/]*\.ts$/.test(f)),
     );
     const USERS = [
         'src/app-layer/ai/assistant/tool-loop.ts',
-        DOOR,
         TELEMETRY,
         'src/lib/agentic/managed-agents/execute.ts',
         'src/lib/agentic/tool-runner/checkpoint.ts',

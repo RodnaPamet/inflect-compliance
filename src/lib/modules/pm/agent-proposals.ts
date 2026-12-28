@@ -5,12 +5,11 @@
  * In a workspace that holds the module an agent may propose a new work item, a
  * change of one, who it is assigned to and a comment on it and, each while the
  * module's skill for it has a passing evaluation record, a whole plan of one
- * project (7.1b) and an answer to a question (7.8b). A change of a project's
- * dates (7.5b) is read and decided here, and offered to no agent before the
- * release after. Each joins the ONE review queue; nothing is written until a
- * person approves it, and approving runs the module's own write as that person,
- * with the key the write asks of anybody (`pm_work_items.create`, `.edit`,
- * `.assign`, `.comment`). A change
+ * project (7.1b) and an answer to a question (7.8b). Each joins the ONE review
+ * queue;
+ * nothing is written until a person approves it, and approving
+ * runs the module's own write as that person, with the key the write asks of
+ * anybody (`pm_work_items.create`, `.edit`, `.assign`, `.comment`). A change
  * shows the reviewer what the item holds beside what is proposed, and is
  * refused where that has changed since.
  *
@@ -32,9 +31,6 @@ import { ANSWER_LIMITS, AnswerRequest, AnswerStored, type AnswerProposal, type A
 import { planLines } from '@/lib/pm/plan/outline';
 import { PlanRequest, type PlanRequestItem } from '@/lib/pm/plan/request';
 import { PLAN_LIMITS, PlanStored, type PlanProposal, type PlanShownTo } from '@/lib/pm/plan/types';
-import { scheduleChangeLines } from '@/lib/pm/schedule-change/lines';
-import { ScheduleChangeRequest, type ScheduleChangeRequestItem } from '@/lib/pm/schedule-change/request';
-import { SCHEDULE_CHANGE_LIMITS, ScheduleChangeStored, type ScheduleChange, type ScheduleChangeShownTo } from '@/lib/pm/schedule-change/types';
 
 import type { ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
 
@@ -399,61 +395,7 @@ const answerAction: ModuleProposalAction<AnswerRequestItem, AnswerProposal, Answ
     apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await answers()).makeProposedAnswer(ctx, stored, proposalId) }),
 };
 
-// ─── A change of a project's dates ────────────────────────────────────────
-
-const scheduleChanges = () => import('@/app-layer/usecases/pm/schedule-change');
-
-/**
- * A person approves every change of dates, at every rung, as they do a plan. The
- * agent names what must hold and never a new date of an item; nobody is
- * reassigned by it (ADR 0006).
- */
-const scheduleChangeAction: ModuleProposalAction<ScheduleChangeRequestItem, ScheduleChange, ScheduleChangeShownTo> = {
-    action: 'schedule_change',
-    toolName: 'pm_propose_schedule_change',
-    // Its readers ship first: 7.5c takes this out, names the skill it then stands behind and lists the tool.
-    offered: false,
-    description:
-        'Propose a SCHEDULE CHANGE of ONE project for human approval (NOT changed). Send one ' +
-        `item: constraints (1 to ${SCHEDULE_CHANGE_LIMITS.items}): [{ workItem, fixed, notBefore, finishBy }]. workItem is an ` +
-        'id or a key such as ENG-12, named once, and every one is of the same project. ' +
-        'Give it fixed: true (it keeps the dates it has), or notBefore and finishBy, one or ' +
-        'both (YYYY-MM-DD). Give NO new date of an item and name NO people: the new dates ' +
-        'are computed from the constraints, what waits for what and the teams’ calendars, ' +
-        'and nobody is reassigned. What waits for a moved item moves with it, and what an ' +
-        'item to be done by a day waits for is moved earlier as far as that needs, so name ' +
-        'only what a person asked for, and as fixed only what must not move. A constraint ' +
-        'on an item with sub-items holds for each of those. Work that has started and work of ' +
-        `other projects stays, and at most ${SCHEDULE_CHANGE_LIMITS.moves} items move. Constraints that cannot all be met are ` +
-        'shown to the reviewer with the nearest day there is. A refusal names everything ' +
-        'at fault. It is approved or rejected as a whole. Returns the pending proposal id.',
-    itemNoun: 'schedule change',
-    permissionKey: 'pm_work_items.edit',
-    drawsReview: true,
-    resourceScope: READ_WORK_ITEMS,
-    mirrors: 'POST /api/t/:slug/pm/work-items/bulk/dates',
-    itemSchema: ScheduleChangeRequest,
-    storedSchema: ScheduleChangeStored,
-    prepare: async (ctx, item) => (await scheduleChanges()).readScheduleChange(ctx, item),
-    check: async (ctx, stored) => (await scheduleChanges()).assertScheduleChangeStillStands(ctx, stored),
-    shownTo: async (db, ctx, stored) => (await scheduleChanges()).scheduleChangesShown(db, ctx, stored),
-    reviewFields: (c) => {
-        const said = scheduleChangeLines(c);
-        return [
-            { field: 'project', value: c.project.name },
-            { field: 'constraints', value: said.constraints },
-            { field: 'moves', value: said.moves },
-            { field: 'unmet', value: said.unmet },
-            { field: 'stays', value: said.stays },
-            { field: 'milestones', value: said.milestones },
-            { field: 'finish', value: said.finish },
-            { field: 'asOf', value: c.asOf },
-        ];
-    },
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await scheduleChanges()).applyScheduleChange(ctx, stored, proposalId) }),
-};
-
-/** What a stored proposal is about: an item there is, or, for one it would make, the project and the item it would stand beneath. A plan and a schedule change are about their project. */
+/** What a stored proposal is about: an item there is, or, for one it would make, the project and the item it would stand beneath. A plan is about its project. */
 export type ProposalSubject =
     | { readonly workItemId: string }
     | { readonly projectId: string; readonly parentId: string | null };
@@ -473,5 +415,4 @@ export const PM_AGENT_PROPOSALS: readonly ModuleProposalAction[] = [
     commentAction as unknown as ModuleProposalAction,
     planAction as unknown as ModuleProposalAction,
     answerAction as unknown as ModuleProposalAction,
-    scheduleChangeAction as unknown as ModuleProposalAction,
 ];

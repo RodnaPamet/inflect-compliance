@@ -29,7 +29,7 @@ export async function statusReportsPageContext(tenantSlug: string, keyPrefix: st
         if (!found) throw notFound('Project not found');
         if (report && report.projectId !== found.id) throw notFound('Status report not found');
         const archived = Boolean(found.archived);
-        return { project: { id: found.id, key: found.keyPrefix, name: found.name, isPrivate: found.isPrivate === true, archived }, viewerId: ctx.userId, canWrite: !archived && mayWriteStatusReports(ctx) };
+        return { project: { id: found.id, key: found.keyPrefix, name: found.name, archived }, viewerId: ctx.userId, canWrite: !archived && mayWriteStatusReports(ctx) };
     });
     // `next/navigation` is reached dynamically, as in `orNotFound`: the worker bundles this tree.
     if (page.movedTo !== undefined) return (await import('next/navigation')).redirect(tenantPageLink(tenantSlug, page.movedTo)!);

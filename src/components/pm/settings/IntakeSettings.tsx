@@ -26,8 +26,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
 import { TextLink } from '@/components/ui/text-link';
-import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { intakeFormPath, projectIntakePath, publicIntakeFormPath } from '@/lib/pm/intake/paths';
 import type { IntakeAffordances, IntakeFormData, ProjectIntakeSettings } from '@/lib/pm/intake/types';
@@ -60,7 +59,7 @@ function ProjectIntakeCard({
     const toast = useToast();
     const tenantHref = useTenantHref();
     const { send } = useIntakeApi();
-    const { members } = useMembersOf(project.projectId, project.enabled);
+    const { members } = useMembers(project.enabled);
     // A public form's link is this page's own origin; there is none while rendering on the server.
     const origin = useSyncExternalStore(noSubscribe, () => window.location.origin, () => '');
     const [editing, setEditing] = useState<IntakeFormData | 'new' | null>(null);
@@ -104,9 +103,7 @@ function ProjectIntakeCard({
         <section aria-labelledby={`pm-intake-project-${project.projectId}`} className="space-y-default rounded-md border border-border-subtle p-default" data-testid="pm-intake-project">
             <div className="flex flex-wrap items-center justify-between gap-tight">
                 <Heading level={2} id={`pm-intake-project-${project.projectId}`}>
-                    <ProjectName isPrivate={project.isPrivate}>
-                        {project.projectName} ({project.keyPrefix})
-                    </ProjectName>
+                    {project.projectName} ({project.keyPrefix})
                 </Heading>
                 <div className="flex items-center gap-tight">
                     {project.enabled && (

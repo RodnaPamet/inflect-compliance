@@ -3,7 +3,6 @@
 import { useOrgEdition } from '@/lib/org-context-provider';
 import { orgRoleLabel, tenantRoleLabel } from '@/lib/edition/roles';
 import { startsWithCiphertext } from '@/lib/security/ciphertext-start';
-import type { ModuleOfferId } from '@/lib/billing/module-plans';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ScrollText } from 'lucide-react';
@@ -394,11 +393,10 @@ export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pag
 }
 
 /** A module offer (P12.1a), as words. */
-const MODULE_OFFER_LABEL_KEY: Readonly<Record<ModuleOfferId, string>> = {
+const MODULE_OFFER_LABEL_KEY: Record<string, string> = {
     CRM: 'audit.moduleCrm',
     ERP: 'audit.moduleErp',
     BUSINESS: 'audit.moduleBusiness',
-    PM: 'audit.modulePm',
 };
 
 /** What an organization admin did to a module seat (P12.1c), as words. */

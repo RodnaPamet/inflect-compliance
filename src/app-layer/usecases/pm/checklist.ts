@@ -273,7 +273,6 @@ export interface ChecklistProjectRef {
     name: string;
     keyPrefix: string;
     archived: boolean;
-    isPrivate: boolean;
 }
 
 /** The visible projects (archived included), for the pages' scope column and project lookups. */
@@ -285,7 +284,6 @@ export async function listChecklistProjects(ctx: RequestContext): Promise<Checkl
             name: p.name,
             keyPrefix: p.keyPrefix,
             archived: p.archivedAt !== null,
-            isPrivate: p.isPrivate,
         })),
     );
 }

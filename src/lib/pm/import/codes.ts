@@ -33,7 +33,6 @@ export const IMPORT_CODES = [
     'IMPORT_PROJECT_STILL_HERE',
     'PROJECT_NOT_FOUND',
     'PROJECT_ARCHIVED',
-    'PRIVATE_PROJECTS_LIMIT',
     // A tracker's: Jira's (A39d), Linear's (A40a).
     'OUTSIDE_PROJECT',
     'LINK_OUTSIDE_IMPORT',

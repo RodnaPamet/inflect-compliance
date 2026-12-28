@@ -39,8 +39,6 @@ export interface ImportDryRunSummary {
     notImported?: Record<string, number>;
     /** The columns and custom fields left, with how many rows or issues hold a value there, most first (f4). */
     leftFields?: ImportLeftField[];
-    /** The project this import makes is private, as the one an earlier import of the source made (8.4d): how many people are in it. */
-    privateTo?: number;
 }
 
 /** A column left at "Do not import" (its place in the file, from 1), or a custom field an import does not read. */
@@ -169,7 +167,7 @@ export interface WorkImportDto {
     actingUser: { id: string; name: string | null };
     previousImportId: string | null;
     /** The project the import wrote into, once known. */
-    project: { id: string; keyPrefix: string; name: string; isPrivate: boolean } | null;
+    project: { id: string; keyPrefix: string; name: string } | null;
     /** What "Undo import" asks the person to type: the project's key prefix. */
     undoConfirmation: string | null;
     viewer: WorkImportViewer;

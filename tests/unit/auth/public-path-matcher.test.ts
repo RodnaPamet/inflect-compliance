@@ -20,7 +20,6 @@ describe('isPublicPath — dynamic public API routes (H1)', () => {
         '/api/pm-chat/slack/interactions',
         '/api/pm-chat/slack/commands',
         '/api/pm-chat/slack/options',
-        `/api/pm-share/${'A'.repeat(43)}/pictures/${'B'.repeat(22)}`,
     ])('matches public token/slug-authed route: %s', (p) => {
         expect(isPublicPath(p)).toBe(true);
         expect(PUBLIC_API_REGEXES.some((re) => re.test(p))).toBe(true);
@@ -50,12 +49,6 @@ describe('isPublicPath — dynamic public API routes (H1)', () => {
         '/api/pm-chat/slack/identity-callback',
         '/api/pm-intake-admin/confirm',
         '/api/t/acme/pm/intake/requests',
-        '/api/pm-share',
-        `/api/pm-share/${'A'.repeat(43)}`,
-        `/api/pm-share/${'A'.repeat(43)}/pictures`,
-        `/api/pm-share/${'A'.repeat(43)}/pictures/${'B'.repeat(22)}/extra`,
-        `/api/pm-share/${'A'.repeat(43)}/files/${'B'.repeat(22)}`,
-        '/api/t/acme/pm/public-links',
     ])('does NOT match non-public route: %s', (p) => {
         expect(PUBLIC_API_REGEXES.some((re) => re.test(p))).toBe(false);
     });

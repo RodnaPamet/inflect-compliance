@@ -56,7 +56,7 @@ export interface WebhookData {
     /** The whole URL: only on the one webhook's own read (the edit form). */
     url?: string;
     eventNames: string[];
-    project: { id: string; name: string; keyPrefix: string; isPrivate?: boolean } | null;
+    project: { id: string; name: string; keyPrefix: string } | null;
     status: WebhookStatusValue;
     heldAt: string | null;
     holdReason: WebhookHoldValue | null;

@@ -185,15 +185,7 @@ export const ProjectTemplateContentSchema = z
 export type ProjectTemplateContent = z.infer<typeof ProjectTemplateContentSchema>;
 
 /** "Save as template": a project of the workspace, a name, and whether its open items come too. */
-export const SaveProjectTemplateSchema = z
-    .object({
-        fromProjectId: Id,
-        name: Name,
-        includeItems: z.boolean().optional(),
-        /** Of a private project: whoever saves it was told that the template is the whole workspace's (409 `TEMPLATE_OF_PRIVATE_PROJECT`), and wants it (8.4d). */
-        confirmPrivate: z.boolean().optional(),
-    })
-    .strict();
+export const SaveProjectTemplateSchema = z.object({ fromProjectId: Id, name: Name, includeItems: z.boolean().optional() }).strict();
 
 export const UpdateProjectTemplateSchema = z
     .object({ name: Name.optional(), archived: z.boolean().optional() })

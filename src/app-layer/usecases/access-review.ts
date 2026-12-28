@@ -455,13 +455,6 @@ function assertModifyLeavesClientsAlone(subjectRole: Role): void {
     throw new ConflictError(`${reason}: ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]}`, { reason });
 }
 
-/** Nor a project guest's (module map, 8.4f), for the same reason. A REVOKE stays allowed. */
-function assertModifyLeavesProjectGuestsAlone(subjectRole: Role): void {
-    if (subjectRole !== 'PROJECT_GUEST') return;
-    const reason = MEMBER_DECISION_REFUSAL.PROJECT_GUEST_STAYS_A_GUEST;
-    throw new ConflictError(`${reason}: ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]}`, { reason });
-}
-
 /** A close refusal naming its reason and the decisions that carry it. */
 function closeRefusal(
     kind: 'conflict' | 'forbidden',
@@ -553,7 +546,6 @@ export async function submitDecision(
         assertNotDecidingOwnAccess(ctx, decision.subjectUserId);
         if (parsed.decision === 'MODIFY') assertModifyLeavesExternalAuditorsAlone(decision.snapshotRole);
         if (parsed.decision === 'MODIFY') assertModifyLeavesClientsAlone(decision.snapshotRole);
-        if (parsed.decision === 'MODIFY') assertModifyLeavesProjectGuestsAlone(decision.snapshotRole);
 
         if (decision.decision !== null) {
             throw badRequest(
@@ -1003,17 +995,6 @@ export async function closeAccessReview(
                 MEMBER_DECISION_REFUSAL.CLIENT_STAYS_CLIENT,
                 MEMBER_DECISION_REFUSAL_MESSAGE.CLIENT_MEMBERSHIP_STAYS_CLIENT,
                 modifiesAClient.map((d) => d.id),
-                RE_RECORD,
-            );
-        }
-        // 2d. Nor a project guest's (module map, 8.4f), on the live role.
-        const modifiesAGuest = modifies.filter((d) => d.membership?.role === 'PROJECT_GUEST');
-        if (modifiesAGuest.length > 0) {
-            throw closeRefusal(
-                'conflict',
-                MEMBER_DECISION_REFUSAL.PROJECT_GUEST_STAYS_A_GUEST,
-                MEMBER_DECISION_REFUSAL_MESSAGE.PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST,
-                modifiesAGuest.map((d) => d.id),
                 RE_RECORD,
             );
         }

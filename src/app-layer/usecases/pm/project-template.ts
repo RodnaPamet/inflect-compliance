@@ -34,7 +34,7 @@ import { labelsByName } from '@/app-layer/domain/pm/by-name';
 import { addDays, daysBetween } from '@/app-layer/domain/pm/cycle';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { templateToCreateInput } from '@/app-layer/domain/pm/work-item-template';
-import { isOpenProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanManageProjectTemplates, assertCanUseProjectTemplates, mayManageProjectTemplates } from '@/app-layer/policies/pm/template';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { FieldSetRepository } from '@/app-layer/repositories/pm/FieldSetRepository';
@@ -256,17 +256,13 @@ async function captureProject(
 
 export async function saveProjectAsTemplate(
     ctx: RequestContext,
-    input: { fromProjectId: string; name: string; includeItems?: boolean; confirmPrivate?: boolean },
+    input: { fromProjectId: string; name: string; includeItems?: boolean },
 ): Promise<ProjectTemplateSummary> {
     await assertCanManageProjectTemplates(ctx);
     const name = cleanName(input.name);
     return runInPmContext(ctx, async (db) => {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), input.fromProjectId);
         if (!project) throw notFound('Project not found');
-        // 8.4d: a template is the workspace's, and so is what it carries out of a private project: its structure, and its items' titles and texts when they are asked for. Whoever saves it says so once more.
-        if (!input.confirmPrivate && !(await isOpenProject(db, ctx.tenantId, project.id))) {
-            throw new ConflictError('This project is private. Everybody who can make a project will see what the template holds. Confirm it to go on.', { reason: 'TEMPLATE_OF_PRIVATE_PROJECT' });
-        }
         // Saves and renames take turns (the name and the order).
         await ProjectTemplateRepository.lockSaves(db, ctx);
         if (await ProjectTemplateRepository.nameTaken(db, ctx, name)) nameTaken(name);

@@ -728,8 +728,8 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
     function noticeTouches(notice: ChangeNotice, context: PersonContext): boolean {
         if (notice.kind === 'access') return context.userId === notice.userId;
         if (isPage(context)) return notice.kind === 'page' && pageOpTouchesAccess(notice.op) && context.pageId === notice.pageId;
-        // An item's room: its item deleted, or moved to another project, which may be closed to them; or its project deleted.
-        if (notice.kind === 'workItem') return context.workItemId === notice.id && (notice.op === 'delete' || notice.fromProjectId !== undefined);
+        // An item's room: its item deleted, or its project.
+        if (notice.kind === 'workItem') return notice.op === 'delete' && context.workItemId === notice.id;
         return notice.kind === 'project' && notice.op === 'delete' && context.state.projectId === notice.id;
     }
 

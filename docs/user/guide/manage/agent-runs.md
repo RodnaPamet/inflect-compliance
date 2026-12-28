@@ -40,7 +40,7 @@ Use the page to see what agent workflows have done and what they are doing now, 
 - **Greyed out, with the reason on hover:** the agent recertification pack, which an agent access review starts when it prepares its reviewer packs, and the SAP transaction review, which a connected host system starts with the document facts it reviews.
 - **Greyed out for some custom roles:** audit preparation and framework onboarding when your role cannot view frameworks, and the discovered-agent review when it cannot read the agent inventory. The reason is shown on hover.
 
-**The list.** The 50 most recent runs, newest first. When older runs exist, a notice above the list says so. A run about a private project of {{ui:modules.names.PM}} is listed only for people who see that project. Each run shows:
+**The list.** The 50 most recent runs, newest first. When older runs exist, a notice above the list says so. Each run shows:
 
 - **Its status:**
 

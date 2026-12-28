@@ -12,7 +12,7 @@ import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarButton';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
-import { appFrameRefusalHome, refusedPageHome } from '@/lib/server/external-auditor-frame.server';
+import { appFrameRefusalHome } from '@/lib/server/external-auditor-frame.server';
 import { headers } from 'next/headers';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
@@ -55,11 +55,10 @@ export default async function AppLayout({
     // (#6041, Infleqt Audit 2a); this one is never theirs, MFA pages aside.
     // Before anything renders, so no shell component calls an API it is refused.
     const { tenantSlug } = await params;
-    // A project's guest is let in to the module's listed pages (module map, 8.4f).
-    const viewer = session.user.id ? { userId: session.user.id, tenantSlug, memberships: session.user.memberships } : null;
-    const confinedHome = viewer ? await appFrameRefusalHome(viewer) : null;
+    const confinedHome = session.user.id
+        ? await appFrameRefusalHome({ userId: session.user.id, tenantSlug, memberships: session.user.memberships })
+        : null;
     if (confinedHome) redirect(confinedHome);
-    const goElsewhere = async (home: string) => redirect(viewer ? await refusedPageHome(viewer, home) : home);
 
     // The workspace's product edition (Infleqt Audit 0b): a page outside it is
     // not rendered, whatever the session's claim said at the edge.
@@ -69,18 +68,18 @@ export default async function AppLayout({
     // is not re-rendered on a client navigation inside it, so each module's
     // own layout asks the same gate without needing the path.
     if (pathname && moduleRefusalFor(pathname)) {
-        await goElsewhere(editionHome(tenantSlug));
+        redirect(editionHome(tenantSlug));
     }
     // An organization in EXPLICIT module mode (P02.1b) reaches the Platform
     // pages and its modules, nothing of GRC or Audit, also before the edition.
     // The mode is read only for a page that mode would refuse.
     if (await explicitPolicyRefusesPage(tenantSlug, pathname)) {
-        await goElsewhere(explicitPolicyHome(tenantSlug));
+        redirect(explicitPolicyHome(tenantSlug));
     }
     // One read of the edition serves the page gate and the assistant below.
     const edition = await readTenantEdition({ tenantSlug });
     if (!editionAdmitsPage(edition, pathname)) {
-        await goElsewhere(editionHome(tenantSlug));
+        redirect(editionHome(tenantSlug));
     }
 
     // Resolve translations server-side — passed as plain string to AppShell

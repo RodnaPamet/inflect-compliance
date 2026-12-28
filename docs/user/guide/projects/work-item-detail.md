@@ -31,14 +31,14 @@ Use it to agree on a piece of work, to follow it, and to find out later why some
 
 ## What you see
 
-**At the top:** the goal or initiative the item serves, if it has one, then its key, state, priority, type and project. A private project says **{{ui:modules.pm.projectAccess.private}}** beside its name, and **{{ui:modules.pm.projectAccess.whoCanSee}}** opens [the list of its people](project-people.md). **{{ui:modules.pm.hereNow.label}}** names the colleagues who have the same item open.
+**At the top:** the goal or initiative the item serves, if it has one, then its key, state, priority, type and project. **{{ui:modules.pm.hereNow.label}}** names the colleagues who have the same item open.
 
 **{{ui:modules.pm.workItems.detail.properties}}:**
 
 | Property | What it is |
 | --- | --- |
 | {{ui:modules.pm.workItems.fields.state}} | Where the work stands, in the team's own workflow |
-| {{ui:modules.pm.workItems.fields.assignee}} | The one person who answers for it. You choose from the people who see the project |
+| {{ui:modules.pm.workItems.fields.assignee}} | The one person who answers for it |
 | {{ui:modules.pm.workItems.fields.delegate}} | An agent that works on it for the assignee, where your workspace has agents |
 | {{ui:modules.pm.workItems.fields.waitingOn}} | The person whose answer the work needs. While a review is open, its reviewers stand here |
 | {{ui:modules.pm.workItems.fields.priority}}, {{ui:modules.pm.workItems.fields.type}}, {{ui:modules.pm.workItems.fields.labels}} | How urgent it is, what kind it is, and any labels |
@@ -95,7 +95,7 @@ The assignee, the people you mention and the watchers are told in their [{{ui:mo
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| {{ui:modules.pm.workItems.detail.notFound}} | The item was deleted, the address is wrong, or the item is in a private project you are not in | Check the key. Ask an Owner of the module |
+| {{ui:modules.pm.workItems.detail.notFound}} | The item was deleted, or the address is wrong | Check the key. Ask an Admin of the module whether it was deleted |
 | {{ui:modules.pm.workItems.detail.archivedProject}} | Its project is archived | Ask an Admin of the module to unarchive the project |
 | {{ui:modules.pm.workItems.toast.conflict}} | A colleague saved a change before you | Look at the item, then make your change again |
 | A line that begins "Required fields not filled yet" | The item's type requires them | Fill them in, or choose another type |

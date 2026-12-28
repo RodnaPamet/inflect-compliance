@@ -38,7 +38,7 @@ export const webhookSelect = {
     deletedAt: true,
     createdAt: true,
     updatedAt: true,
-    project: { select: { id: true, name: true, keyPrefix: true, isPrivate: true, archivedAt: true, deletedAt: true } },
+    project: { select: { id: true, name: true, keyPrefix: true, archivedAt: true, deletedAt: true } },
 } satisfies Prisma.WebhookSelect;
 
 export type WebhookRow = Prisma.WebhookGetPayload<{ select: typeof webhookSelect }>;

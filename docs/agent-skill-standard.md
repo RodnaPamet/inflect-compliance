@@ -43,7 +43,7 @@ metadata:
   sourceRef: original guidance; cites ISO/IEC 27001:2022 A.5.18 by identifier only
   version: '1'
   requiredInput: campaignId, subjectRef  # optional: camelCase input names
-  output: proposal                       # optional: proposal or report (answer: a module's question, below)
+  output: proposal                       # optional: proposal or report
   controls: A.5.18, CC6.3                # optional: control identifiers only
   evaluation: evaluation-set.json        # optional: a file in this directory
   tools: list_controls, propose_finding  # optional: tool names the skill expects
@@ -109,8 +109,7 @@ gate runs it again over the stored answers, as it does the phrases, so a stricte
 check closes a skill whose record no longer passes. A set that names a check nobody
 has, or another module's, is `MALFORMED`. Where the check finds a proposal in the
 answer, the content guard of the review queue reads it too: one it would quarantine
-is a fault, and `npm run skills:evaluate` prints how many there were. A module's
-question is its own check, and each of its cases must name it.
+is a fault, and `npm run skills:evaluate` prints how many there were.
 
 Every set covers four kinds of case:
 
@@ -140,10 +139,7 @@ manual workflow `.github/workflows/skills-evaluate.yml` (Actions → "Skill
 evaluation records" → Run workflow). It runs the same command and uploads the
 passing records as an artifact, which is then committed in a pull request like
 any other change. A push by the workflow itself would not trigger CI, which is
-why it does not commit. Each passing record is printed to the job's log as well,
-so where an artifact cannot be fetched, save the log and run
-`npm run skills:evaluate -- --from-log <file>`: it asks no model, holds each record
-to the hash printed with it and to the gate, and writes it where the gate reads it.
+why it does not commit.
 
 ## The mount gate
 
@@ -206,15 +202,6 @@ copies each module's directory (`src/lib/modules/agent-skills.ts`).
   refuses a run that names it. That is safe, and it is seen for as long as two
   releases run side by side.
 
-### A question is a document of the same kind
-
-The fixed text of a question a module may put to a model stands in the module's
-directory too, as a document with `output: answer` and no `tools`. The loader, the
-scan, the hash, the evaluation, its workflow and the gate are the same. It is not a
-skill: no list or picker shows it, no profile may name it, no run can mount it, and no
-tenant skill may take its name. [module-questions.md](module-questions.md) says how one
-is added.
-
 ### A proposing tool behind a skill
 
 A module's proposal action may name the skill its tool stands behind (`behindSkill`,
@@ -232,38 +219,6 @@ closes by itself: that one waits for a release, whatever the record says, and th
 for evidence. The skill lists the tool in `metadata.tools`, and
 `tests/unit/agentic/module-skills.test.ts` holds that it is shipped, is its own
 module's and does.
-
-### A module's other texts
-
-A module has more texts that a model reads and trusts than its skills: the agent
-templates of the builder, what the assistant is told about the module, what an agent
-is told that was handed a piece of its work. They are held to the same sets, records,
-recorder and gate (`src/lib/modules/model-texts.ts`). Only the place differs:
-`src/lib/modules/<module>/texts/<module>-<name>/` holds the set and the record, and the
-text stays where it is used. A template's name there is
-`<module>-agent-<its name in kebab case>`.
-
-- **Asked as in the product.** Each text stands in the system prompt or message that
-  the product builds round it, on the model and at the effort its runs use
-  (`scripts/module-text-evaluation.ts`). A case gives the model what its tools
-  would have returned, so it measures what the text makes of them and not which tool
-  is called.
-- **What closes.** A template without a passing record is left out of the builder. The
-  assistant's rules and the text of a handed-over run are never closed while people
-  work; a pull request that leaves one of them without a passing record fails instead.
-- **What waits in the open.** `TEXTS_WAITING_FOR_A_RECORD` names each text that was in
-  use before this gate, with what it waits for. The list only gets shorter: a text
-  leaves it in the pull request that commits its record, and a new text is never put
-  on it.
-- **Between two recordings.** `tests/unit/agentic/module-text-evaluation.test.ts` fails
-  when a text no longer has the hash of its set, and when a record was made on another
-  model than the one the text or a module's skill runs on today. So a changed word or
-  model is caught in the pull request that changes it, and no schedule asks these
-  texts again.
-
-To record them: Actions → "Skill evaluation records" → Run workflow, with `text` set to
-`all` or to one name; or `npm run skills:evaluate -- --texts`. Commit each record and
-take its text off the list in the same pull request.
 
 ## Who may author skills
 

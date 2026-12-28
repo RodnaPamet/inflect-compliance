@@ -11,8 +11,7 @@
  *     at a time, drawn by the job as that person and filed as the canvas's one live
  *     PDF, which the malware check takes like any upload; it is stale once the drawing
  *     or an underlay changes, is read through its canvas alone, is not listed among
- *     the canvas's files and is taken away by nobody; and it is given to nobody once
- *     a work item it names is closed to somebody who reads the canvas.
+ *     the canvas's files and is taken away by nobody.
  *
  * Islestone's `tests/integration/electrical-pack-pdf.test.ts` (sub-phase 4.6g; its
  * owner decisions 408 and 593), same licensor.
@@ -39,7 +38,6 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 }));
 
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
-import type { RequestContext } from '@/app-layer/types';
 import { onPage } from '@/app-layer/repositories/pm/FileRepository';
 import { CreatePageSchema } from '@/app-layer/schemas/pm/page.schemas';
 import { readAttachmentFile } from '@/app-layer/usecases/pm/attachment';
@@ -52,13 +50,11 @@ import { checkUpload } from '@/app-layer/usecases/pm/file-check';
 import { makeFileThumbnail } from '@/app-layer/usecases/pm/file-thumbnail';
 import { finishUpload } from '@/app-layer/usecases/pm/file-upload';
 import { fileGeneratedPdf } from '@/app-layer/usecases/pm/generated-file';
-import { createPage, movePage } from '@/app-layer/usecases/pm/page';
+import { createPage } from '@/app-layer/usecases/pm/page';
 import { filesOfPage, listPageAttachments, removePageAttachment, startPageUpload } from '@/app-layer/usecases/pm/page-attachment';
 import { printPage } from '@/app-layer/usecases/pm/page-export';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
-import { makeProjectPrivate, openPrivateProject } from '@/app-layer/usecases/pm/project-access';
 import { createWorkItem, getWorkItem } from '@/app-layer/usecases/pm/work-item';
-import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { runPmElectricalPackPdf } from '@/lib/modules/pm/jobs';
 import type { CanvasPageKind } from '@/lib/pm/canvas/kind';
 import { CANVAS_RECORDS_MAP, type CanvasRecord } from '@/lib/pm/canvas/schema';
@@ -316,62 +312,6 @@ describeFn("an electrical design's documentation pack", () => {
             // A canvas of "Tender" itself is read by those in it, and names both.
             const theirs = await printed(secret);
             expect(['DEP-', 'TND-', 'Outbidthem'].map((words) => theirs.includes(words))).toEqual([true, true, true]);
-        });
-
-        describe('once somebody who reads the canvas may not be told of what it names', () => {
-            const max = () => w.users.max!;
-            const project = async (name: string, keyPrefix: string) => (await createProject(w.owner(), { teamId: w.teamId, name, keyPrefix })).id;
-            const item = (projectId: string, title: string) => createWorkItem(member(), { projectId, typeId: w.typeId, title } as never);
-            /** A canvas of `projectId` that names the item, with its PDF. */
-            async function naming(projectId: string, workItemId: string) {
-                const id = await make('Roof L', 'ELECTRICAL_DESIGN', projectId);
-                await storeCanvasContent({ tenantId: w.a, pageId: id, state: stateOf([...ELECTRICAL_RECORDS, { ...WORK_ITEM, id: 'shape:wi', index: 'Y0', props: { ...WORK_ITEM.props, workItemId } }]), auditFor: [] });
-                const made = await filed(id);
-                expect(await check(made.uploadId)).toBe('CLEAN');
-                return { id, pdf: made.attachmentId };
-            }
-            const given = async (ctx: RequestContext, { id, pdf }: { id: string; pdf: string }) => {
-                const { pdf: shown, withheld, stale } = await getElectricalPackPdf(ctx, id);
-                const bytes = await readAttachmentFile(ctx, pdf, 'download', filesOfPage(id)).then(() => 200, (e: { status?: number }) => e.status);
-                return { shown: shown?.id ?? null, withheld, stale, bytes };
-            };
-            const whole = ({ pdf }: { pdf: string }) => ({ shown: pdf, withheld: undefined, stale: false, bytes: 200 });
-            const NOBODY = { shown: null, withheld: true, stale: false, bytes: 404 };
-
-            it('is given to nobody when the canvas leaves the private project, and names nothing of it when it is made again', async () => {
-                const from = await project('Bid', 'BID');
-                await makeProjectPrivate(w.owner(), from, { userIds: [max()] });
-                const canvas = await naming(from, (await item(from, 'Undercut them')).id);
-                expect(await given(member(), canvas)).toEqual(whole(canvas));
-                await movePage(member(), canvas.id, { projectId: w.projectId, parentId: null, confirmWhoSees: true });
-                expect([await given(w.viewer(), canvas), await given(member(), canvas), await given(w.owner(), canvas)]).toEqual([NOBODY, NOBODY, NOBODY]);
-                const again = await filed(canvas.id);
-                await check(again.uploadId);
-                expect(await given(w.viewer(), { id: canvas.id, pdf: again.attachmentId })).toEqual(whole({ pdf: again.attachmentId }));
-            });
-
-            it('nor when a project it names is made private, or the item moves into one; opened again, it is given back', async () => {
-                const [closes, closed] = [await project('Annex', 'ANX'), await project('Vault', 'VLT')];
-                const [first, second] = [await item(closes, 'Move the meter'), await item(closes, 'Second meter')];
-                await makeProjectPrivate(w.owner(), closed, { userIds: [max()] });
-                const [one, two] = [await naming(w.projectId, first.id), await naming(w.projectId, second.id)];
-                expect([await given(w.viewer(), one), await given(w.viewer(), two)]).toEqual([whole(one), whole(two)]);
-                await moveWorkItemToProject(member(), second.id, { projectId: closed, confirmWhoSees: true });
-                expect([await given(w.viewer(), one), await given(w.viewer(), two)]).toEqual([whole(one), NOBODY]);
-                await makeProjectPrivate(w.owner(), closes, { userIds: [max()] });
-                expect(await given(w.viewer(), one)).toEqual(NOBODY);
-                await openPrivateProject(w.owner(), closes);
-                expect(await given(w.viewer(), one)).toEqual(whole(one));
-            });
-
-            it('nor when it does not say what it names and some project is private', async () => {
-                const canvas = await naming(w.projectId, (await item(w.projectId, 'Label the board')).id);
-                expect(await given(w.viewer(), canvas)).toEqual(whole(canvas));
-                await prisma.attachment.update({ where: { id: canvas.pdf }, data: { packSourceJson: { savedAt: null, drawn: [], waiting: [] } } });
-                expect(await given(w.viewer(), canvas)).toEqual(NOBODY);
-                await prisma.project.updateMany({ where: { tenantId: w.a }, data: { isPrivate: false } });
-                expect((await given(w.viewer(), canvas)).bytes).toBe(200);
-            });
         });
 
         it('leaves no bytes behind when nothing is filed, or when filing fails', async () => {

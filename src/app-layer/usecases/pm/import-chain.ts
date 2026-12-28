@@ -24,7 +24,6 @@ import {
     type WorkImportRow,
 } from '@/app-layer/repositories/pm/ImportRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
-import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -42,7 +41,6 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { loadFieldSets } from './field-set';
 import type { CsvRowIdentity, CsvRowPlan, CsvStagedPayload, PlanCustomField, PlannedItem, SourcePeople } from './import-csv-plan';
 import type { IssuePlanContext } from './import-issue-plan';
-import { peopleOfImportedProject } from './project-access';
 import { parseAnyScope, parseCursor, projectEntityIdOf, type ImportCursor, type TargetMapping } from './work-import';
 
 /** A chunk's transaction: up to 100 creates with their comments (decision 735). */
@@ -103,8 +101,6 @@ export interface ProjectPlan {
     project: { id: string; keyPrefix: string; teamId: string; deletedAt: Date | null } | null;
     /** For one made now: the project its prefix is taken back from; null when the prefix was never used. */
     prefixFrom: string | null;
-    /** For one made now: the earlier project of the source, where that was private (8.4d). The new one is private to its people. */
-    privateLike: string | null;
     /** Why the mapping cannot be followed. */
     refusal: 'KEY_PREFIX_TAKEN' | 'IMPORT_PROJECT_STILL_HERE' | null;
 }
@@ -125,21 +121,12 @@ export async function planProject(db: PrismaTx, ctx: RequestContext, row: WorkIm
     const itsOwn = project !== null && holder?.projectId === project.id;
     if (project && (entity!.undoneAt === null || (project.deletedAt === null && itsOwn))) {
         const followed = itsOwn && project.teamId === target.teamId;
-        return { entity, project, prefixFrom: null, privateLike: null, refusal: followed ? null : 'IMPORT_PROJECT_STILL_HERE' };
+        return { entity, project, prefixFrom: null, refusal: followed ? null : 'IMPORT_PROJECT_STILL_HERE' };
     }
-    const taken = holder !== null && ((await isHere(db, ctx, holder.projectId)) || !(holder.projectId === entity?.recordId || (await wasUndoneProject(db, ctx, row, holder.projectId))));
     const makes = { entity, project: null };
-    if (taken) return { ...makes, prefixFrom: null, privateLike: null, refusal: 'KEY_PREFIX_TAKEN' };
-    // What the source came to before, and what held its prefix: where either was private, so is this one.
-    const earlier = [...(entity ? [entity.recordId] : []), ...(holder ? [holder.projectId] : [])];
-    const { privateIds } = await ProjectAccessRepository.accessOf(db, ctx.tenantId, [], earlier);
-    return { ...makes, prefixFrom: holder?.projectId ?? null, privateLike: earlier.find((id) => privateIds.includes(id)) ?? null, refusal: null };
-}
-
-/** How many people will be in the private project an import makes (8.4d), whoever imports among them; undefined for one that is not. */
-export async function peopleOfPlan(db: PrismaTx, ctx: RequestContext, plan: ProjectPlan | null): Promise<number | undefined> {
-    if (!plan?.privateLike) return undefined;
-    return (await peopleOfImportedProject(db, ctx, plan.privateLike)).length;
+    if (!holder) return { ...makes, prefixFrom: null, refusal: null };
+    const taken = (await isHere(db, ctx, holder.projectId)) || !(holder.projectId === entity?.recordId || (await wasUndoneProject(db, ctx, row, holder.projectId)));
+    return { ...makes, prefixFrom: taken ? null : holder.projectId, refusal: taken ? 'KEY_PREFIX_TAKEN' : null };
 }
 
 /** What the import does with its project. */

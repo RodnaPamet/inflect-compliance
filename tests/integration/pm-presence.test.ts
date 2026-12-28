@@ -136,7 +136,7 @@ describeFn('presence on the PM collaboration server', () => {
         await person('max', A, 'EDITOR', 'MEMBER');
         await person('mia', A, 'EDITOR', 'MEMBER');
         await person('vic', A, 'READER', 'VIEWER');
-        await person('gus', A, 'PROJECT_GUEST', 'GUEST');
+        await person('gus', A, 'READER', 'GUEST');
         await person('otto', B, 'OWNER', 'OWNER');
         for (const level of ['info', 'warn', 'error'] as const) jest.spyOn(logger, level).mockImplementation(() => undefined);
         // Hocuspocus writes its own refusals and errors to the console.

@@ -26,7 +26,6 @@ import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-ite
 import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
-import { assertCanReadCycles } from '@/app-layer/policies/pm/cycle';
 import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects, type OfProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
@@ -105,12 +104,10 @@ import { estimateWriteFor } from './work-item-estimate';
 import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
-import { takeOutsidersOffItems } from './project-outsiders';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
-    answeredDto,
     assertProjectWritable,
     assertStartNotAfterDue,
     customFieldsOf,
@@ -164,9 +161,9 @@ function uniqueIds(ids: readonly string[]): string[] {
 export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, projectId: OfProjects, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [userId]);
     if (active.has(userId)) return;
-    if (who === 'assignee') throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
-    if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
-    throw badRequest(`${who.fieldName} must be an active member who can see this project.`, { reason: 'NOT_A_MEMBER' });
+    if (who === 'assignee') throw badRequest('The assignee must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+    if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+    throw badRequest(`${who.fieldName} must be an active member of this workspace with a role in projects.`, { reason: 'NOT_A_MEMBER' });
 }
 
 /** Naming whom a closed item waits on is refused: its work is over (A10a; owner decision 104). */
@@ -999,7 +996,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const allSkipped = [...new Set([...(fromTemplate?.skipped ?? []), ...checked.skipped, ...subSkipped])];
     const skipped = allSkipped.length > 0 ? { templateSkipped: allSkipped } : {};
     // A new item has no agent yet: handing one over is its own act (6.3a).
-    const made = { ...answeredDto(ctx, withLabels), delegate: null, ...skipped };
+    const made = { ...toWorkItemDto(withLabels), delegate: null, ...skipped };
     if (customFieldIds.length === 0) return made;
     return { ...made, customFields: (await readWorkItem(db, ctx, v, row.id)).customFields };
 }
@@ -1153,8 +1150,6 @@ export function inCreateTurn<T>(ctx: RequestContext, input: Pick<CreateWorkItemI
 export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput, steps?: CreateWorkItemSteps): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
     if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
-    // The cycles are closed to a guest (8.4f), who names none and is not told whose one is.
-    if (input.cycleId && ctx.projectGuest) await assertCanReadCycles(ctx, input.cycleId);
     return inCreateTurn(ctx, input, async (db) => {
         await steps?.before(db);
         const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
@@ -1315,8 +1310,6 @@ export async function applyStateAudit(
     from: { id: string; name: string; category: WorkflowStateCategory },
     to: { id: string; name: string; category: WorkflowStateCategory },
 ) {
-    // 8.4d: a closed item keeps its people. Opened again, it lets go of whoever lost its project meanwhile.
-    if (isClosedCategory(from.category) && !isClosedCategory(to.category)) await takeOutsidersOffItems(db, ctx, item.projectId, await WorkItemRepository.lockForWrite(db, ctx, [item.id]));
     const say = await auditWords(db, ctx, item.projectId);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_STATE_CHANGED',
@@ -1589,8 +1582,6 @@ export async function restoreWorkItem(ctx: RequestContext, id: string) {
             const placed = group.filter((r) => r.projectId === item.projectId);
             const rekeyed = await rekeyRestoredRows(db, ctx, item.projectId, placed, lockedSubset(locked, placed.map((r) => r.id)));
             const count = await WorkItemRepository.restoreDeletion(db, ctx, item.deletionId, lockedSubset(locked, [...inGroup]));
-            // 8.4d: whoever lost the project while the items were deleted is still named on them.
-            await takeOutsidersOffItems(db, ctx, item.projectId, lockedSubset(locked, placed.map((r) => r.id)));
             syncCalendars(db, ctx, { workItemIds: [...inGroup] });
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_RESTORED',

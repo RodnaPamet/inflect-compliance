@@ -188,7 +188,7 @@ describeFn('waiting on', () => {
         it('refuses a person who is no member, a closed item and a Viewer', async () => {
             const member = as('member', 'MEMBER');
             const item = await newItem('refusals');
-            expect(await refusal(setWorkItemWaitingOn(member, item.id, { userId: users.stranger! }))).toBe('The person it waits on must be an active member who can see this project.');
+            expect(await refusal(setWorkItemWaitingOn(member, item.id, { userId: users.stranger! }))).toBe('The person it waits on must be an active member of this workspace with a role in projects.');
             expect(await reason(setWorkItemWaitingOn(as('viewer', 'VIEWER', 'READER'), item.id, { userId: users.member! }))).toBe('PM_WORK_ITEMS_EDIT_REQUIRED');
             await setWorkItemState(member, item.id, { stateId: doneId });
             expect(await reason(setWorkItemWaitingOn(member, item.id, { userId: users.member! }))).toBe('ITEM_CLOSED');

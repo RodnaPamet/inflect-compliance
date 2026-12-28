@@ -85,9 +85,7 @@ function assertListOpen(list: RecipientListRow): void {
 /** Active members who see the list's project, if it has one. Their memberships are read FOR KEY SHARE, so a removal in flight is waited for and seen. */
 async function assertActiveMembers(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[]): Promise<void> {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, userIds);
-    if (userIds.every((id) => active.has(id))) return;
-    if (projectId !== null) throw badRequest('Only active members who can see this project can be on its recipient list.');
-    throw badRequest('Only active members who use Islestone can be on a recipient list.');
+    if (userIds.some((id) => !active.has(id))) throw badRequest('Only active members who use Islestone can be on a recipient list.');
 }
 
 function assertSize(count: number): void {

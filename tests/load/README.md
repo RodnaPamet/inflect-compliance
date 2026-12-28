@@ -220,50 +220,6 @@ SQL
 handlers (and `/purge` requires `deletedAt` first), so HTTP-only
 cleanup isn't possible. The SQL above is the supported path.
 
-## The project module
-
-`pm-list.js`, `pm-board.js`, `pm-search.js` and `pm-writes.js` ask what several
-people at work in the project module (Islestone) ask at once: lists of work items,
-a board with all its columns, the search box, and new items that are edited and
-moved. The nightly `PM perf` workflow times the same things for one person at a
-time and enforces their budgets (`scripts/pm-perf/`); these say whether they hold
-with ten, and it runs them after that, for a minute each.
-
-They have a seed of their own, and it is the only thing they work on: 10,000 work
-items in each of two workspaces, with one account that signs in.
-
-```bash
-export MODULE_PREVIEW_PM_TENANTS=pm-perf-10k,pm-perf-10k-sib
-npm run seed:pm-scale -- --shape 10k          # into the empty database of DATABASE_URL
-PM_FILES=1 AUTH_TEST_MODE=1 RATE_LIMIT_ENABLED=0 PORT=3006 npm start
-npm run load:pm:list                          # and :board, :search, :writes
-```
-
-**Never at production.** `pm-writes.js` makes work items and removes none, so run it
-on a database you will drop. The scripts refuse any host but this machine's own
-unless it is named twice, in `BASE_URL` and in `PM_LOAD_HOST`, and they take no
-account but the seed's.
-
-| Script         | One turn of one person                                                            | Limits at 10,000 items (`p95`)                                   |
-| -------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `pm-list.js`   | One of four lists: a project's, by due date, by a custom field, with words        | 250 ms, 375 ms, 438 ms, 338 ms                                   |
-| `pm-board.js`  | The board's page, then the first cards of every column together                   | 250 ms a column, 625 ms the whole (`pm_board_load`)              |
-| `pm-search.js` | Work items and files for a word, in English or Bulgarian                          | 313 ms each                                                      |
-| `pm-writes.js` | A new item, its title changed, moved to another column, put beside another        | 500 ms each                                                      |
-
-A limit is the budget in `scripts/pm-perf/budgets.json` with that file's tolerance of
-a quarter, read when the script starts, so there is one place to change it. Beside
-it, under 1% of requests may fail, and over 99% of answers must hold what was asked
-for: a signed-out or empty answer is quick, and no measurement.
-
-| env                | default | what it does                                             |
-| ------------------ | ------- | -------------------------------------------------------- |
-| `PM_LOAD_SHAPE`    | `10k`   | The seed behind the server, `10k` or `100k`              |
-| `PM_LOAD_HOST`     | none    | The host of `BASE_URL`, when it is not this machine      |
-| `VUS`              | `10`    | People at once                                           |
-| `THINK_SECONDS`    | `1`     | How long each waits between turns                        |
-| `DURATION`, `RAMP_UP`, `RAMP_DOWN` | `2m`, `15s`, `5s` | As above                       |
-
 ## Result artifacts
 
 Each run writes a JSON summary to `tests/load/results/`:
@@ -271,8 +227,6 @@ Each run writes a JSON summary to `tests/load/results/`:
 - `auth-summary.json`
 - `lists-summary.json`
 - `mutations-summary.json`
-- `pm-list-summary.json`, `pm-board-summary.json`, `pm-search-summary.json`,
-  `pm-writes-summary.json`
 
 The directory is gitignored; the CI workflow uploads it as an artifact.
 

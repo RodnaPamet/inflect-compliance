@@ -437,28 +437,6 @@ What bounds it is in the code and not in the environment: 200 requests a day for
 a form and 2,000 for a workspace, a proof of work in the browser, and one email a
 day to an address for each form. No other company is asked anything.
 
-### Public links (`PM_PUBLIC_LINKS`)
-
-Open, a project's dates and milestones, or one page, can be shown to anyone who has
-its address, with no sign-in, until a day somebody chose. Closed, every address answers "not
-found", no link can be made, and the pages do not speak of them.
-
-1. **Every container first.** Wait until the release that brings this section, or a
-   later one, runs as `app`: an earlier one does not end a link when its project is
-   archived.
-2. Set `PM_PUBLIC_LINKS=1` and recreate `app` and `worker`.
-3. In the workspace: Settings, Public links, turned on by an Owner of the module. Then
-   "Share with a link" on a project or a page, and open the address in a private window.
-
-What a link shows is served by this deployment and by nobody else, its pictures
-included. It is never cached, indexed or given a referrer, and one address of the
-internet asks 120 times a minute at most. Every link made and ended is in the audit
-trail by its id; the address is written nowhere.
-
-Closed again, nothing opens from the moment `app` runs without it. The links are kept,
-and open again if the switch is set before their last day; to end them for good, turn
-public links off in the workspace first.
-
 ### Intake by email (`PM_INTAKE_EMAIL`)
 
 Open, a project can have an address, and an email to it becomes a request.
@@ -818,25 +796,6 @@ alone: they are offered the module's tools and nothing of the compliance product
 
 Closed again, the next question of a person who had it this way is refused, and they
 are no longer offered it. Nothing they asked for before is undone.
-
-### Drafts a module asks a model for (`AI_MODULE_QUESTIONS`)
-
-Closed, no module can ask a model a question. Open, a person who has the assistant may
-have a module draft a text from its own records, on a click
-([`docs/module-questions.md`](module-questions.md)). In this release no module has such a
-question, so opening it changes nothing.
-
-1. **Each question has passed its evaluation.** One without a passing record in the code
-   stays closed, whatever this switch says.
-2. **What it sends is named** in [`docs/sub-processors.md`](sub-processors.md), entry (i).
-3. **The cost.** At most 100 answers a day for each workspace (`ANSWERS_A_DAY` in
-   `src/app-layer/usecases/module-answers.ts`), counted apart from `AI_RISK_DAILY_QUOTA`,
-   and `AI_RISK_USER_RPM` a minute for each person. One answer is one call of at most
-   16,000 tokens written and about 60,000 characters read.
-4. Set `AI_MODULE_QUESTIONS=1` and recreate `app`. No other service reads it. A person who
-   has only the PM module needs `AI_ASSISTANT_MODULE_ACCESS=1` as well.
-
-Closed again, the next question is refused. Texts that people filed stay.
 
 ## The production VM's Compose file is repo-canonical
 
@@ -1851,7 +1810,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). `mode: continuous` restores the database as it was 15 minutes ago from continuous backup, with the same checks, and fails saying so while that is off. It also starts itself on the 1st of each month, in `drill` mode, and waits for the same approval. |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now, and the memory and CPU limit each one runs with; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed list that changes nothing on the VM (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124; and the type of each disk the VM has, which decides how large an import of client data it can take), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `evidence-gap-prevalence` (how often the evidence-gap panel would have something to say: one row counting the tenants and controls that hold current evidence, the ones that lose their last in 30 days or rest on evidence due for review by then, and the tenants with the panel on; see `docs/reasoning/ROADMAP.md`), `workspace-purge` (whether the nightly purge empties deleted workspaces: how many are within their 90 days and how many past them; it fails if a table of the project module still holds rows of one past them, and names it; see `docs/data-retention.md`, "Proof of a purge"), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, whether the project module's scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health; see `docs/runbooks/infleqt-audit-first-firm.md`), `file-store` (whether the files bucket works from the app's image, step by step; it says so and passes while the bucket is not set up; see `docs/runbooks/files-bucket.md`). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed list that changes nothing on the VM (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124; and the type of each disk the VM has, which decides how large an import of client data it can take), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `evidence-gap-prevalence` (how often the evidence-gap panel would have something to say: one row counting the tenants and controls that hold current evidence, the ones that lose their last in 30 days or rest on evidence due for review by then, and the tenants with the panel on; see `docs/reasoning/ROADMAP.md`), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, whether the project module's scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health; see `docs/runbooks/infleqt-audit-first-firm.md`), `file-store` (whether the files bucket works from the app's image, step by step; it says so and passes while the bucket is not set up; see `docs/runbooks/files-bucket.md`). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session

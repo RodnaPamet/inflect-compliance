@@ -42,7 +42,7 @@ Use it to keep other people's wishes apart from work your team has agreed to do.
 
 **{{ui:modules.pm.intake.actions.snooze}}.** Choose the day it should come back to {{ui:modules.pm.intake.views.new}}.
 
-**{{ui:modules.pm.intake.actions.move}}.** Send it to another project that takes requests. If the move changes who sees the request, because one of the projects is private, you are told who loses it and confirm once more.
+**{{ui:modules.pm.intake.actions.move}}.** Send it to another project that takes requests.
 
 **{{ui:modules.pm.intake.actions.reopen}}.** Bring a snoozed, declined or merged request back to {{ui:modules.pm.intake.views.new}}. An accepted one stays accepted: change or cancel its work item instead.
 

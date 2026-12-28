@@ -132,7 +132,7 @@ export async function setMembershipRestrictedAccess(ctx: RequestContext, members
                 });
             }
             if (isConfinedRole(membership.role)) {
-                throw new ConflictError('An external auditor, a client or a project guest is never granted payroll, medical, bank or treasury access.', {
+                throw new ConflictError('An external auditor or a client is never granted payroll, medical, bank or treasury access.', {
                     reason: RESTRICTED_ACCESS_CONFINED_ROLE,
                 });
             }

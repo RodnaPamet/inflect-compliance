@@ -3,11 +3,7 @@
  * a failed run names each case and a failed case's answer, and a written record
  * comes back from the log as the same bytes, checked by the hash on its markers.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
-import * as path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import {
     caseDiagnosisLines,
@@ -57,30 +53,5 @@ describe('recordLogBlock', () => {
         const block = recordLogBlock('s', Buffer.alloc(1000, 7));
         expect(block.slice(1, -1).every((l) => l.length <= 76)).toBe(true);
         expect(block.length).toBeGreaterThan(3);
-    });
-});
-
-describe('exitOncePrinted', () => {
-    const LINES = 4_000;
-    /** What a reader gets, once `begins` has come, of a script that prints 300 KB, more than a pipe holds, and ends by `last`. */
-    const printed = async (last: string, begins: (child: ChildProcess) => Promise<unknown>) => {
-        const log = JSON.stringify(path.resolve(__dirname, '../../scripts/skills-evaluate-log.ts'));
-        const script = `const { exitOncePrinted } = require(${log}); for (let i = 0; i < ${LINES}; i++) console.log('x'.repeat(75)); ${last}`;
-        const child = spawn(process.execPath, ['--import', pathToFileURL(require.resolve('tsx')).href, '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
-        const closed = once(child, 'close') as Promise<[number | null]>;
-        await begins(child);
-        let length = 0;
-        child.stdout.on('data', (part: Buffer) => (length += part.length));
-        return { code: (await closed)[0], length };
-    };
-
-    it('lets a reader who is late have all of it, with the exit code', async () => {
-        expect(await printed('void exitOncePrinted(3);', (child) => once(child.stdout!, 'readable'))).toEqual({ code: 3, length: LINES * 76 });
-    });
-
-    it('is needed: a bare exit drops what the pipe had no room for', async () => {
-        const { code, length } = await printed('process.exit(3);', (child) => once(child, 'exit'));
-        expect(code).toBe(3);
-        expect(length).toBeLessThan(LINES * 76);
     });
 });

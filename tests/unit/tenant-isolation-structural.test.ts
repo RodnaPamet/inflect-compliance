@@ -132,14 +132,6 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // form that is not open to the public, and the confirmation page
             // reads nothing (tests/guards/pm-public-intake-boundary.test.ts).
             'pm-forms',
-            // Islestone module 8.4e — a project's roadmap, or a page, shown to
-            // anyone with a link (/pm-share/<token>). The reader has no session
-            // and no membership; the page reads through
-            // `usecases/pm/public-link-read.ts` alone, which answers null for
-            // every link that does not open, and shows what the closed schema
-            // of `domain/pm/public-view.ts` names
-            // (tests/guards/pm-public-link-boundary.test.ts).
-            'pm-share',
         ]);
 
         // Get immediate children of app/ that are page directories
@@ -311,12 +303,6 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // runs in that workspace as its system user
             // (`usecases/pm/intake-email.ts`).
             'pm-email',
-            // Islestone module 8.4e — `/api/pm-share/[token]/pictures/[ref]`,
-            // a picture of a page shown to anyone with a link. The workspace
-            // comes from the link row found by its token's SHA-256, never from
-            // the request; everything after that runs in that workspace as its
-            // system user (`usecases/pm/public-link-read.ts`).
-            'pm-share',
             // Islestone module A18a — `/api/pm-calendar/callback`, where
             // Google and Microsoft return after a member connects their
             // calendar: each redirects to one fixed URI. The workspace comes

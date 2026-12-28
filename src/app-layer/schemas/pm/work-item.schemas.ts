@@ -204,12 +204,9 @@ export const MoveWorkItemSchema = z
         position: PositionSchema.optional(),
         parentId: Id.nullable().optional(),
         projectId: Id.optional(),
-        /** With `projectId`: the mover was told that the move changes who sees the item (409 `MOVE_CHANGES_WHO_SEES`), and wants it (8.4d). */
-        confirmWhoSees: z.boolean().optional(),
         stateId: Id.optional(),
     })
     .strict()
-    .refine((b) => b.confirmWhoSees === undefined || b.projectId !== undefined, 'confirmWhoSees goes with projectId.')
     .refine((b) => {
         const modes = (b.projectId !== undefined ? 1 : 0) + (b.parentId !== undefined ? 1 : 0) + (b.stateId !== undefined ? 1 : 0);
         return modes === 1 || (modes === 0 && b.position !== undefined);

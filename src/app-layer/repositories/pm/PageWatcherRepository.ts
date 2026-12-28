@@ -8,8 +8,6 @@
  * It records no change notice: who watches is shown to the person themselves
  * and as a count, read again after their own act.
  */
-import { Prisma } from '@prisma/client';
-
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 
@@ -60,18 +58,5 @@ export class PageWatcherRepository {
     static async remove(db: PrismaTx, ctx: Ctx, pageId: string, userId: string): Promise<boolean> {
         const { count } = await db.pageWatcher.deleteMany({ where: { tenantId: ctx.tenantId, pageId, userId } });
         return count > 0;
-    }
-
-    /** Stop these people watching a project's live pages, or these pages, at most `take` rows (8.4d: they no longer see them). How many went. */
-    static async removeMany(db: PrismaTx, ctx: Ctx, of: { projectId: string } | { pageIds: readonly string[] }, userIds: readonly string[], take = 1_000_000): Promise<number> {
-        if (userIds.length === 0) return 0;
-        const pages = 'projectId' in of ? Prisma.sql`p."projectId" = ${of.projectId} AND p."deletedAt" IS NULL` : Prisma.sql`p."id" = ANY(${[...of.pageIds]}::text[])`;
-        return db.$executeRaw`
-            DELETE FROM "pm"."PageWatcher" d USING (
-                SELECT w."pageId", w."userId"
-                  FROM "pm"."Page" p JOIN "pm"."PageWatcher" w ON w."pageId" = p."id" AND w."tenantId" = p."tenantId"
-                 WHERE p."tenantId" = ${ctx.tenantId} AND ${pages} AND w."userId" = ANY(${[...userIds]}::text[])
-                 LIMIT ${take}) gone
-             WHERE d."tenantId" = ${ctx.tenantId} AND d."pageId" = gone."pageId" AND d."userId" = gone."userId"`;
     }
 }

@@ -21,7 +21,7 @@ The `pm_pages` domain: `view`, `create`, `edit` (rename, move, reorder, the body
 
 - **Create** puts a page in a tree, optionally under a parent and at a place; an empty title is "Untitled".
 - **Rename** names the version read (`If-Match`; 409 `VERSION_CONFLICT`).
-- **Move** takes the whole subtree, deleted pages included, to another parent or another tree in one transaction. A page keeps its address (`/pm/pages/<id>`), so a move breaks no link. Open editors on the moved pages check their access again. A move that changes who sees the pages, because a project at one end is [private](work-items.md#private-projects), is refused once with who loses them, and goes through with `confirmWhoSees`.
+- **Move** takes the whole subtree, deleted pages included, to another parent or another tree in one transaction. A page keeps its address (`/pm/pages/<id>`), so a move breaks no link. Open editors on the moved pages check their access again.
 - **Delete** takes the page and its live subtree as one group (a subtree past 2,000 pages is refused), through the undo toast. **Restore** works only through the group's root (409 `DELETED_WITH_PARENT`) and under a live parent (409 `PARENT_DELETED`).
 - **Nightly**: `pm-page-purge` removes groups deleted more than 30 days ago, and `pm-page-sortkey-rebalance` rewrites a sibling group whose sort keys grew long.
 

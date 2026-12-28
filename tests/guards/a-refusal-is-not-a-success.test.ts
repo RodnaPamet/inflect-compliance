@@ -329,12 +329,9 @@ describe('an executor that computes a refusal must report one', () => {
             // 138 since `module-weekly-numbers` (Islestone module 9.1), which refuses nothing:
             // a workspace that could not be read is counted as skipped, and a run that could
             // read none throws and is tried again.
-            // 139 since `pm-access-cleanup` (Islestone module 8.4d), which refuses nothing: a
-            // project whose clean-up failed counts as skipped, the run then throws, and its
-            // mark stands for the next one.
-            callSites: 139,
+            callSites: 138,
             carryingASignal: 31,
-            withoutASignal: 108,
+            withoutASignal: 107,
         });
     });
 

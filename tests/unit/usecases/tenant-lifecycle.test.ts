@@ -67,9 +67,7 @@ jest.mock('@/lib/audit/audit-writer', () => ({
 import {
     createTenantWithOwner,
     transferTenantOwnership,
-    CONFINED_MEMBERSHIP_IS_NO_OWNER,
 } from '@/app-layer/usecases/tenant-lifecycle';
-import { CONFINED_ROLES } from '@/lib/roles';
 import prisma from '@/lib/prisma';
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -264,17 +262,6 @@ describe('transferTenantOwnership — guards', () => {
         // membership without a token check.
     });
 
-    it.each(CONFINED_ROLES)('refuses a new owner who holds %s, before anything is written (#6839)', async (role) => {
-        mockUserFind.mockResolvedValueOnce({ id: 'u-new' } as never);
-        mockMembershipFind.mockResolvedValueOnce({ id: 'm-new', role, customRoleId: null } as never);
-
-        await expect(
-            transferTenantOwnership({ tenantId: 't1', currentOwnerUserId: 'u1', newOwnerEmail: 'new@b.com' }),
-        ).rejects.toMatchObject({ details: { reason: CONFINED_MEMBERSHIP_IS_NO_OWNER } });
-        expect(mockTransaction).not.toHaveBeenCalled();
-        expect(mockAppendAudit).not.toHaveBeenCalled();
-    });
-
     it('throws ConflictError when new owner === current owner', async () => {
         mockUserFind.mockResolvedValueOnce({ id: 'u1' } as never);
         mockMembershipFind.mockResolvedValueOnce({ id: 'm1', role: 'OWNER' } as never);
@@ -339,7 +326,7 @@ describe('transferTenantOwnership — happy path', () => {
         ]);
         // Both writes re-check their row under the lock.
         expect(tx.tenantMembership.updateMany.mock.calls[0][0].where).toEqual({
-            id: 'm-new', tenantId: 't1', status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] },
+            id: 'm-new', tenantId: 't1', status: 'ACTIVE',
         });
         expect(tx.tenantMembership.updateMany.mock.calls[1][0].where).toEqual({
             id: 'm-old', tenantId: 't1', role: 'OWNER', status: 'ACTIVE',

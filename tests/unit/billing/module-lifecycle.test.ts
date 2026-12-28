@@ -54,11 +54,6 @@ describe('offboarding: when the platform ends a lapsed subscription', () => {
         expect(offboardingOf(sub({ status: 'PAST_DUE', graceEndsAt: at(-29) }), NOW)).toBeNull();
     });
 
-    it('never ends a subscription to an offer this build does not sell or know', () => {
-        expect(offboardingOf({ ...lapsed, offer: 'BUSINESS' }, NOW)).toEqual({ dueAt: at(-1) });
-        for (const offer of ['PM', 'EVERYTHING']) expect(offboardingOf({ ...lapsed, offer }, NOW)).toBeNull();
-    });
-
     it('never ends a subscription whose payment is held', () => {
         const held = { ...lapsed, paymentHeldSince: at(-40) };
         expect(offboardingDueAt(held)).toBeNull();

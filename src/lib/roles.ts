@@ -49,7 +49,6 @@ export const TENANT_ROLES = [
     'AI_ADMIN',
     'EXTERNAL_AUDITOR',
     'CLIENT',
-    'PROJECT_GUEST',
 ] as const satisfies readonly Role[];
 
 /**
@@ -229,18 +228,12 @@ export function ownerManagedSessionRevokeMessage(role: string): string {
  * CLIENT (Infleqt Audit 2a): its reach is its own scope, and a custom role
  * would hand the audited company's people the role's base. Both CHECKs were
  * widened by `20261211160100_built_in_scope_roles_client`.
- *
- * PROJECT_GUEST (module map, 8.4f): its reach is a list of the Islestone module's
- * routes, and a custom role would hand a person of another company the role's base.
- * Both CHECKs were widened by `20270305120000_project_guest_readers`.
  */
-export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'] as const satisfies readonly Role[];
+export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT'] as const satisfies readonly Role[];
 
 /**
  * The roles that reach one namespace of their own and hold nothing outside it
- * (`EXTERNAL_AUDITOR`: `external-audit/`, `CLIENT`: `client/`), or, for
- * `PROJECT_GUEST`, the listed routes and pages of the Islestone module and there
- * the projects that name them (`src/lib/modules/pm/contract/guest-routes.ts`).
+ * (`EXTERNAL_AUDITOR`: `external-audit/`, `CLIENT`: `client/`).
  *
  * Whoever addresses a person as a member of the workspace leaves these out: a
  * sender choosing whom to email or ring about the workspace's own records, a
@@ -251,7 +244,7 @@ export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'C
  * itself. `tests/guards/workspace-notice-recipients-name-a-role.test.ts` asks
  * every recipient read which roles it admits.
  */
-export const CONFINED_ROLES = ['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'] as const satisfies readonly Role[];
+export const CONFINED_ROLES = ['EXTERNAL_AUDITOR', 'CLIENT'] as const satisfies readonly Role[];
 
 export function isConfinedRole(role: string): boolean {
     return (CONFINED_ROLES as readonly string[]).includes(role);
@@ -324,11 +317,6 @@ export function unassignableRoleMessage(role: string): string {
     // come only from the audit firm's invitation (2c).
     if (role === 'CLIENT') {
         return 'The CLIENT role cannot be assigned here, or anywhere yet.';
-    }
-    // Module map, 8.4f: no writer assigns it yet; a guest's membership will come
-    // only from a project's own invitation (8.4g).
-    if (role === 'PROJECT_GUEST') {
-        return 'The PROJECT_GUEST role cannot be assigned here, or anywhere yet.';
     }
     return (
         `The ${role} role cannot be assigned here. An OWNER assigns it to an existing ` +

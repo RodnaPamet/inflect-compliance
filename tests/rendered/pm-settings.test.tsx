@@ -538,24 +538,6 @@ describe('Projects', () => {
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Project Growth app created' });
     });
 
-    it('makes a project private from its first moment, to the people chosen, and says nothing of it otherwise (8.4d)', async () => {
-        mockReads['/pm/members'] = [{ id: 'u-ana', name: 'Ana', email: 'ana@example.com' }, { id: 'u-bob', name: 'Bob', email: 'bob@example.com' }];
-        mockSend.mockResolvedValue({ id: 'p-3', teamId: 'team-1', name: 'Bid', keyPrefix: 'BID', version: 1, archivedAt: null });
-        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
-        await screen.findByRole('link', { name: 'Islands' });
-        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
-        const dialog = screen.getByRole('dialog');
-        fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Bid' } });
-        fireEvent.change(within(dialog).getByLabelText(/Key prefix/), { target: { value: 'BID' } });
-        expect(within(dialog).queryByRole('combobox', { name: 'People who will see it' })).toBeNull();
-        await userEvent.click(within(dialog).getByRole('switch', { name: 'Private' }));
-        await userEvent.click(within(dialog).getByRole('combobox', { name: 'People who will see it' }));
-        await userEvent.click(await screen.findByRole('option', { name: 'Bob' }));
-        await userEvent.keyboard('{Escape}');
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }));
-        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects', { teamId: 'team-1', name: 'Bid', keyPrefix: 'BID', isPrivate: true, userIds: ['u-bob'] }));
-    });
-
     it('shows a refused prefix in the dialog', async () => {
         mockSend.mockRejectedValue(refusal('The key prefix ISL was used before and is never reused.'));
         renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);

@@ -261,7 +261,7 @@ describeFn('a role in the module from a directory group', () => {
             groupVersion: 1,
         });
         await expect(prisma.tenantModuleRole.create({ data: given('OWNER') })).rejects.toThrow(/no_owner_or_guest/);
-        await expect(prisma.tenantModuleRole.create({ data: given('GUEST') })).rejects.toThrow(/TENANT_MODULE_ROLE_GUEST/);
+        await expect(prisma.tenantModuleRole.create({ data: given('GUEST') })).rejects.toThrow(/no_owner_or_guest/);
         await prisma.tenantModuleRole.create({ data: given('ADMIN') });
     });
 

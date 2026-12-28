@@ -146,15 +146,6 @@ export const PROPOSAL_FIELD_NAMES = [
     // A PM answer (7.8a): beside its `workItem`, the text and what it rests on.
     'draft',
     'sources',
-    // A PM schedule change (7.5b): beside its `project` and `milestones`, what was
-    // asked for, what moves, what cannot be met or stays, and the project's end.
-    'constraints',
-    'moves',
-    'unmet',
-    'stays',
-    'finish',
-    'asOf',
-    'restsOn',
     // A code run's file asked to become Evidence (code execution, Step 5):
     // beside `title` and `description`, the file, its run and its controls.
     'runId',
@@ -203,7 +194,7 @@ export function proposalFieldValueKey(field: string, value: string | null): stri
 }
 
 /** The fields that hold a calendar day, stored as `2027-01-20`. */
-const DAY_FIELDS: ReadonlySet<string> = new Set(['startDate', 'dueDate', 'finishDate', 'wishedStart', 'wishedFinish', 'asOf']);
+const DAY_FIELDS: ReadonlySet<string> = new Set(['startDate', 'dueDate', 'finishDate', 'wishedStart', 'wishedFinish']);
 
 /** Whether a field's stored value is a calendar day, which a reviewer reads as every other date on the page. */
 export function isProposalDay(field: string, value: string | null): value is string {

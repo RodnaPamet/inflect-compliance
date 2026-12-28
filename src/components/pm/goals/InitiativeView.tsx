@@ -23,7 +23,6 @@ import { useSWRConfig } from 'swr';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
-import { ProjectName, useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
@@ -72,8 +71,7 @@ function LinkProjectDialog({
         setWasOpen(open);
         if (open) setProjectId('');
     }
-    const labelOf = useProjectLabel();
-    const options: ComboboxOption[] = projects.map((p) => ({ value: p.id, label: labelOf(p.archived ? { ...p, keyPrefix: `${p.keyPrefix}, ${tLink('detail.projectArchived')}` } : p) }));
+    const options: ComboboxOption[] = projects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix}${p.archived ? `, ${tLink('detail.projectArchived')}` : ''})` }));
     const submit = async (): Promise<string | null> => {
         const chosen = projects.find((p) => p.id === projectId);
         if (!chosen) return tLink('detail.linkProject');
@@ -194,7 +192,7 @@ export function InitiativeView({
                     cell: ({ row }) => (
                         <span className={row.original.archived ? 'text-content-muted' : undefined}>
                             <TableTitleCell href={tenantHref(`/pm/projects/${encodeURIComponent(row.original.keyPrefix)}`)}>
-                                <ProjectName isPrivate={row.original.isPrivate}>{row.original.name}</ProjectName>
+                                {row.original.name}
                             </TableTitleCell>
                             {row.original.archived && <span className="ml-2 text-xs">{t('detail.projectArchived')}</span>}
                         </span>

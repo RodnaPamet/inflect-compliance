@@ -51,7 +51,6 @@ import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import type { SuggestionDto } from '@/lib/pm/suggestions/types';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 import { planDiff, planOf } from '../helpers/pm-plan';
-import { changeDiff, changeOf } from '../helpers/pm-schedule-change';
 
 const words = () => ({ en, bg })[mockLocale];
 const says = () => words().modules.pm.assistant.suggestions;
@@ -219,25 +218,6 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(within(done).getByRole('link')).toHaveAttribute('href', '/t/acme/pm/projects/POR');
         expect(within(done).getByRole('link')).toHaveTextContent('Portal');
         expect(await axe(baseElement)).toHaveNoViolations();
-    });
-
-    it('shows a change of a project’s dates as its own drawing, and once it was made the way to the project (7.5b)', async () => {
-        const project = { id: 'p1', keyPrefix: 'POR', name: 'Portal' };
-        const of = { moduleAction: 'schedule_change', item: null, project };
-        const writes = answers({ proposals: [queued('pr-1')] }, { [READ]: [read(suggestion('pr-1', { ...of, review: review({ diff: changeDiff(changeOf()) }) }))], [APPROVE]: [refusal(409, 'ENG-1 changed since this was proposed.'), read(approved('pr-1', of))] });
-        const { baseElement } = await ask();
-        const drawn = await within(await card()).findByTestId('pm-schedule-change');
-        expect(within(drawn).getByTestId('pm-schedule-moves')).toHaveTextContent('ENG-1 Sketch');
-        expect(approveButton()).toHaveAccessibleName(new RegExp(words().agents.proposals.moduleAction.PM_schedule_change, 'i'));
-        expect(await axe(baseElement)).toHaveNoViolations();
-
-        fireEvent.click(approveButton());
-        expect(await screen.findByRole('alert')).toHaveTextContent('ENG-1 changed since this was proposed.');
-        fireEvent.click(approveButton());
-        const done = await outcome();
-        expect(writes).toEqual([APPROVE, APPROVE]);
-        expect(within(done).getByRole('link')).toHaveAttribute('href', '/t/acme/pm/projects/POR');
-        expect(within(done).getByRole('link')).toHaveTextContent('Portal');
     });
 
     it('says how each stands that waits no longer, and that one cannot be shown', async () => {

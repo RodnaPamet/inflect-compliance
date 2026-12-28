@@ -122,8 +122,8 @@ function mount({ text, canvas = false }: { text?: string; /** A canvas's panel i
     }
     const view = render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            {text && <PageEditor pageId="pg-1" projectId={null} comments={slot} doc={doc} provider={provider} editable />}
-            <PageCommentsPanel pageId="pg-1" projectId={null} bridge={canvas ? null : slot} />
+            {text && <PageEditor pageId="pg-1" comments={slot} doc={doc} provider={provider} editable />}
+            <PageCommentsPanel pageId="pg-1" bridge={canvas ? null : slot} />
         </SWRConfig>,
     );
     return { ...view, slot };

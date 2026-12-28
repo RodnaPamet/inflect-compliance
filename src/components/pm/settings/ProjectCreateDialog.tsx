@@ -20,8 +20,7 @@
  * Islestone module A4b: Islestone's `ProjectCreateDialog.tsx`, same licensor,
  * cut to A2's project; A14c adds its due date, A16d an optional Initiative,
  * offered where the page's server side says the reader may read goals
- * (`offerInitiative`) and there is one to choose; 8.4d "Private": seen by whoever makes
- * it, the people chosen here and the Owners, from its first moment.
+ * (`offerInitiative`) and there is one to choose.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -30,11 +29,9 @@ import { useState } from 'react';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
-import { PeopleChooser } from '@/components/pm/projects/access/AccessDialogs';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 
 import { refusalText, type SettingsProject, useInitiatives, useProjectTemplates, useSettingsApi, useTeams } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
@@ -68,8 +65,6 @@ export function ProjectCreateDialog({
     const [templateId, setTemplateId] = useState('');
     const [dueDate, setDueDate] = useState<string | null>(null);
     const [initiativeId, setInitiativeId] = useState('');
-    const [isPrivate, setIsPrivate] = useState(false);
-    const [people, setPeople] = useState<string[]>([]);
     const { data: templates } = useProjectTemplates(open);
     const { data: initiativeList } = useInitiatives(open && offerInitiative);
 
@@ -85,8 +80,6 @@ export function ProjectCreateDialog({
             setTemplateId('');
             setDueDate(null);
             setInitiativeId(presetInitiativeId ?? '');
-            setIsPrivate(false);
-            setPeople([]);
         }
     }
 
@@ -109,7 +102,6 @@ export function ProjectCreateDialog({
                 ...(templateId ? { templateId } : {}),
                 ...(dueDate ? { dueDate } : {}),
                 ...(initiativeId ? { initiativeId } : {}),
-                ...(isPrivate ? { isPrivate, userIds: people } : {}),
             });
             toast.success(t('projects.created', { name: value }));
             const skipped = project.fromTemplate?.skipped ?? [];
@@ -189,10 +181,6 @@ export function ProjectCreateDialog({
                     />
                 </FormField>
             )}
-            <FormField label={t('projects.private')} description={t('projects.privateHint')}>
-                <Switch id="pm-project-private-input" checked={isPrivate} onCheckedChange={setIsPrivate} aria-label={t('projects.private')} />
-            </FormField>
-            {isPrivate && <PeopleChooser id="pm-project-people-input" label={t('projects.privatePeople')} hint={t('projects.privatePeopleHint')} value={people} exclude={[]} onChange={setPeople} />}
         </SettingsFormModal>
     );
 }

@@ -527,8 +527,6 @@ const API_DIRS: Record<string, string> = {
         'The inbound email provider’s signed webhook: a module surface, stored nowhere unless the recipient address’s workspace holds PM, which no audit-edition workspace can (Islestone module A9c).',
     'pm-intake':
         'Public PM intake form by its publicId, and its requester’s emailed token: a module surface, refused (404) unless the form’s workspace holds PM, which no audit-edition workspace can (Islestone module A9b).',
-    'pm-share':
-        'The pictures of a PM page shown by its public link’s token: a module surface, one 404 for a link whose workspace does not hold PM (`usecases/pm/public-link-read.ts`), which no audit-edition workspace can hold (Islestone module 8.4e).',
     webhooks: 'Side door: `integration-inbound`.',
     integrations: 'Side door: `integration-inbound`, except the calendar callbacks, which the edition keeps.',
     audit: 'Public audit-pack share link: Audits are in the edition.',
@@ -562,8 +560,6 @@ const PAGE_DIRS: Record<string, string> = {
         'Public CRM booking link page by its token: a shell over `/api/crm-booking/:token`, which refuses (404) a link whose workspace does not hold CRM, which no audit-edition workspace can (P08.3d).',
     'pm-forms':
         'Public PM intake form and its confirmation page: a form whose workspace does not hold PM is a 404 (`usecases/pm/intake-public.ts`), which no audit-edition workspace can hold (Islestone module A9b2).',
-    'pm-share':
-        'A PM project\'s roadmap or page by its public link\'s token: a link whose workspace does not hold PM is a 404 (`usecases/pm/public-link-read.ts`), which no audit-edition workspace can hold (Islestone module 8.4e).',
 };
 
 /**

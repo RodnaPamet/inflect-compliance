@@ -2,22 +2,16 @@
  * Inflect Business P12.1a — a module's commercial term, judged from an
  * organization's subscriptions. Pure: no database.
  */
-import { ModuleOffer } from '@prisma/client';
-
 import {
     COMMERCIALLY_GOVERNED_MODULES,
     MODULE_OFFERS,
     OFFER_MODULES,
-    SOLD_OFFERS,
     commercialTermsOf,
-    isKnownOffer,
-    isSoldOffer,
     offersCovering,
     termOfSubscription,
     type ModuleSubscriptionFacts,
 } from '@/lib/billing/module-plans';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
-import { withModuleOnSale } from '../../helpers/module-on-sale';
 
 const NOW = new Date('2026-12-20T12:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -45,27 +39,15 @@ function termFor(moduleId: 'CRM' | 'ERP' | 'PM', subs: ModuleSubscriptionFacts[]
 
 describe('the offer catalogue', () => {
     it('sells CRM and ERP apart, and together as Inflect Business', () => {
-        expect(OFFER_MODULES).toEqual({ CRM: ['CRM'], ERP: ['ERP'], BUSINESS: ['CRM', 'ERP'], PM: ['PM'] });
+        expect(OFFER_MODULES).toEqual({ CRM: ['CRM'], ERP: ['ERP'], BUSINESS: ['CRM', 'ERP'] });
         expect(offersCovering('CRM')).toEqual(['CRM', 'BUSINESS']);
         expect(offersCovering('ERP')).toEqual(['ERP', 'BUSINESS']);
-        expect(offersCovering('PM')).toEqual(['PM']);
+        expect(offersCovering('PM')).toEqual([]);
     });
 
-    it('governs exactly the modules some sold offer covers', () => {
-        const covered = new Set(SOLD_OFFERS.flatMap((o) => OFFER_MODULES[o]));
+    it('governs exactly the modules some offer covers', () => {
+        const covered = new Set(MODULE_OFFERS.flatMap((o) => OFFER_MODULES[o]));
         expect([...covered].sort()).toEqual([...COMMERCIALLY_GOVERNED_MODULES].sort());
-    });
-
-    it('knows every offer a stored row may name, and nothing else', () => {
-        expect([...MODULE_OFFERS]).toEqual(Object.values(ModuleOffer));
-        for (const o of Object.values(ModuleOffer)) expect(isKnownOffer(o)).toBe(true);
-        for (const o of ['EVERYTHING', 'pm', '', 'toString', 'constructor']) {
-            expect({ o, known: isKnownOffer(o), sold: isSoldOffer(o) }).toEqual({ o, known: false, sold: false });
-        }
-    });
-
-    it('knows the offer PM and does not sell it', () => {
-        expect(MODULE_OFFERS.filter((o) => !isSoldOffer(o))).toEqual(['PM']);
     });
 });
 
@@ -172,70 +154,5 @@ describe('a module’s commercial term', () => {
 
     it('does not govern PM', () => {
         expect(termFor('PM', [], 'SAAS')).toMatchObject({ access: 'FULL', phase: 'NOT_GOVERNED' });
-    });
-
-    it('leaves PM as it is whatever subscription a later release wrote for it', () => {
-        for (const status of ['TRIALING', 'ACTIVE', 'PAST_DUE', 'SUSPENDED', 'ENDED', 'PAUSED_FOREVER']) {
-            for (const mode of ['SAAS', 'SELFHOSTED'] as const) {
-                expect(termFor('PM', [sub({ offer: 'PM', status, seats: 1 })], mode)).toEqual({
-                    module: 'PM',
-                    access: 'FULL',
-                    phase: 'NOT_GOVERNED',
-                    seats: null,
-                    decidedBy: [],
-                    exportOpen: false,
-                });
-            }
-        }
-    });
-
-    it('gives CRM and ERP nothing for the offer PM', () => {
-        const pm = [sub({ offer: 'PM', status: 'ACTIVE' })];
-        for (const m of ['CRM', 'ERP'] as const) {
-            expect(termFor(m, pm)).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION', decidedBy: [] });
-        }
-    });
-});
-
-/** The day PM is put on the list of sold modules, on a hosted server. */
-describe('a module held before it was sold, once it is governed', () => {
-    const onSale = (subs: ModuleSubscriptionFacts[], mode: 'SAAS' | 'SELFHOSTED' = 'SAAS') =>
-        withModuleOnSale('PM', () => termFor('PM', subs, mode));
-
-    it('stays in full, and asks for no seat, while no subscription covers it', async () => {
-        const unsold = { access: 'FULL', phase: 'NOT_GOVERNED', seats: null, decidedBy: [], exportOpen: false };
-        expect(await onSale([])).toMatchObject(unsold);
-        // What the organization had of CRM and ERP says nothing about PM.
-        const others = [
-            sub({ offer: 'CRM', status: 'SUSPENDED' }),
-            sub({ offer: 'ERP', seats: 3 }),
-            sub({ offer: 'BUSINESS', status: 'ENDED', endedAt: at(-90), exportUntil: at(-60) }),
-        ];
-        expect(await onSale(others)).toMatchObject(unsold);
-    });
-
-    it('is decided by its subscription from the first one on, in any status', async () => {
-        expect(await onSale([sub({ offer: 'PM', seats: 4 })])).toMatchObject({ access: 'FULL', phase: 'ACTIVE', seats: 4 });
-        expect(await onSale([sub({ offer: 'PM', status: 'SUSPENDED' })])).toMatchObject({ access: 'READ_ONLY', phase: 'SUSPENDED' });
-        const ended = sub({ offer: 'PM', status: 'ENDED', endedAt: at(-90), exportUntil: at(-60) });
-        expect(await onSale([ended])).toMatchObject({ access: 'NONE', phase: 'ENDED' });
-        expect(await onSale([sub({ offer: 'PM', status: 'PAUSED_FOREVER' })])).toMatchObject({ access: 'NONE', phase: 'UNKNOWN' });
-    });
-
-    it('is closed while a subscription names an offer this build does not know', async () => {
-        expect(await onSale([sub({ offer: 'EVERYTHING' })])).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION' });
-        expect(await onSale([sub({ offer: 'CRM' }), sub({ offer: 'EVERYTHING' })])).toMatchObject({ access: 'NONE' });
-    });
-
-    it('does not reach CRM and ERP, which were sold from their first grant', async () => {
-        await withModuleOnSale('PM', () => {
-            for (const m of ['CRM', 'ERP'] as const) {
-                expect(termFor(m, [])).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION' });
-            }
-        });
-    });
-
-    it('is the self-hosted default on a self-hosted server, as any other module', async () => {
-        expect(await onSale([], 'SELFHOSTED')).toMatchObject({ access: 'FULL', phase: 'SELF_HOSTED_DEFAULT', seats: null });
     });
 });

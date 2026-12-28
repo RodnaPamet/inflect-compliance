@@ -17,7 +17,6 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -41,7 +40,7 @@ interface Edits {
     texts: Partial<Record<StatusReportSectionKey, string>>;
 }
 
-export function StatusReportView({ reportId, project, canWrite, back }: { reportId: string; project: { key: string; name: string; isPrivate?: boolean }; /** Asked on the server; false in an archived project. */ canWrite: boolean; back?: { smart: true } }) {
+export function StatusReportView({ reportId, project, canWrite, back }: { reportId: string; project: { key: string; name: string }; /** Asked on the server; false in an archived project. */ canWrite: boolean; back?: { smart: true } }) {
     const t = useTranslations('modules.pm.statusReports');
     // The destructive-vocabulary guard reads a confirm label under a namespace with no dot, and the guard of
     // message keys reads a file with two namespaces only while each has one name: hence `ReportAbout`'s own file.
@@ -152,7 +151,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
         <DashboardLayout
             header={{
                 title: report.name,
-                description: <ProjectName isPrivate={project.isPrivate}>{`${project.name}, ${formatDateRange(report.period.from, report.period.to)}`}</ProjectName>,
+                description: `${project.name}, ${formatDateRange(report.period.from, report.period.to)}`,
                 ...(back ? { back } : {}),
                 actions: writing ? (
                     <Button variant="ghost" text={t('draft.discard')} onClick={() => setAsking('discard')} />

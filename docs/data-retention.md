@@ -280,8 +280,6 @@ a `userId` but stores no contact PII).
 | `TenantAutomationSettings` | Configuration | none | Life of the tenant | The workspace's hourly limits on PM automation (A35b); no row is the defaults |
 | `TenantAutomationUsage` | Operational | none | 2 days (`pm-automation-purge`) | How many PM automation runs each hour held (A35b): counts per workspace and rule |
 | `AutomationEvent` | Operational | ind. (who made the change) | Deleted once the rules that listen to it have been asked, normally within seconds; one that could not be handled in ten attempts or a day is given up with its reason and goes 7 days later (`pm-automation-purge`, A35b); cascade with the tenant | One change waiting for the PM module's automation rules (A35a): ids, enum values and names of fields, never a title, a text or a value. Written only where a rule that is On listens. One a rule's own date or schedule made (A36a) names that rule, and may wait some hours for its turn |
-| `PublicLink` | Operational | ind. (who made it) | A row is deleted the moment its link ends: by hand, when another takes its place, when its project is archived, deleted or made private, when its page is deleted, when the workspace turns public links off or no longer holds the module, and when whoever made it leaves the workspace. One that reached its last day opens nothing from the next day on, and its row goes when the workspace makes its next link, or with its project, page or tenant | A project's dates and milestones, or a page, shown to anyone with its address (8.4e): what it shows by id, the SHA-256 of the address's token, the last day, who made it, and the day it was last opened, never by whom |
-| `TenantPublicLinkSettings` | Configuration | No | Cascade with the tenant | Whether the workspace has public links (8.4e); at most one row per tenant |
 | `TenantElectricalDesignSettings` | Configuration | No | Cascade with the tenant | Whether the workspace offers electrical design (A34b); at most one row per tenant |
 | `ElectricalEquipment` | Configuration | No (`remark`, encrypted, is about a product and may name a person who sells it) | Deleted for good by an admin; cascade with the tenant | One entry of a workspace's equipment library (A34b): a kind, a manufacturer, a model and datasheet values. A drawing copies the values and keeps them |
 | `StoredFileRemoval` | Operational | No | Until its object is deleted from the store, normally within a quarter of an hour | An object whose file row is gone (A31a): an opaque key of ids, written by a trigger. It outlives the workspace purge by design, until the bytes are deleted |
@@ -1171,23 +1169,6 @@ the person held a membership. Neither deletes the row that holds the key (a
 removed connection is disabled, not deleted), so both are retried by
 `data-lifecycle` until done, or end `ABANDONED` with the same alert after 30
 days.
-
-#### Proof of a purge
-
-That the rows are gone is shown twice, and a log line is neither.
-
-- **On every pull request**, `tests/integration/pm-workspace-purge.test.ts` fills a
-  workspace with nearly every record of the project module, purges it, and asks
-  every table of schema `pm` that the database lists. None may hold a row.
-- **In production**, the `VM check` named `workspace-purge` counts the workspaces
-  within their 90 days and past them, and names each table of the module that still
-  holds rows of one past them. It passes only when there is none, and says when no
-  workspace was old enough to prove anything. The run in the Actions tab, with its
-  date and who approved it, is the record. It reads and changes nothing.
-
-Both ask the project module, of which the purge keeps nothing, so "no row" is the
-whole answer there. For the other tables the answer depends on the retained list
-above.
 
 ### Identity write artefacts — 730 days
 

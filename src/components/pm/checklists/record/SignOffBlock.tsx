@@ -16,7 +16,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import type { ChecklistRecordData, ChecklistRecordSectionData } from '@/lib/pm/checklists/record-types';
 
 import { useChecklistRecordWrites, recordRefusal } from '../data/use-checklist-record';
@@ -28,7 +28,7 @@ export function SignOffBlock({ record, section, position, nameOf }: { record: Ch
     const [signing, setSigning] = useState(false);
     const [naming, setNaming] = useState(false);
     const [signerId, setSignerId] = useState<string | null>(null);
-    const { members } = useMembersOf(record.projectId, naming);
+    const { members } = useMembers(naming);
     const options = useMemo<ComboboxOption[]>(() => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })), [members]);
     const signOff = section.signOff;
     if (!signOff) return null;

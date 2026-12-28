@@ -135,7 +135,7 @@ describeFn('the deleted projects', () => {
         ]);
         const { deletedAt } = await prisma.project.findUniqueOrThrow({ where: { id: first.id } });
         expect(answer.projects[2]).toEqual({
-            id: first.id, name: 'First', keyPrefix: first.keyPrefix, isPrivate: false, deletedBy: 'The admin',
+            id: first.id, name: 'First', keyPrefix: first.keyPrefix, deletedBy: 'The admin',
             deletedAt: deletedAt!.toISOString(), restorableUntil: new Date(deletedAt!.getTime() + DELETED_DAYS * DAY).toISOString(),
         });
     });

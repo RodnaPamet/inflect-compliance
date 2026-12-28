@@ -155,8 +155,6 @@ const ROLE_HIERARCHY: Record<Role, number> = {
     EXTERNAL_AUDITOR: 0,
     // Infleqt Audit 2a — below the chain, as EXTERNAL_AUDITOR.
     CLIENT: 0,
-    // Module map, 8.4f — below the chain, as the two above.
-    PROJECT_GUEST: 0,
 };
 
 export function hasMinRole(userRole: Role, minRole: Role): boolean {

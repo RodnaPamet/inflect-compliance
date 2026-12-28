@@ -10,7 +10,6 @@ import { z } from 'zod';
 
 import { WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { COLOR_PATTERN, WORK_ITEM_TYPE_ICONS } from '@/app-layer/domain/pm/work-item-type-icons';
-import { PEOPLE_OF_MANY_MAX, PROJECT_PEOPLE_MAX } from '@/lib/pm/projects/access';
 import { SAMPLE_LANGUAGES } from '@/lib/pm/sample/plan';
 import { ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
 import { CONFIGURABLE_BUILT_IN_FIELDS, FIELD_REQUIREMENTS } from '@/lib/pm/work-items/field-sets';
@@ -47,20 +46,10 @@ export const DeleteWorkflowStateSchema = z.object({ moveToStateId: Id.optional()
 
 const KeyPrefix = z.string().trim().min(2).max(10);
 
-/** A project, optionally from a project template of the workspace (A7c2), with a due date (A14) and private to the people named (8.4d). */
+/** A project, optionally from a project template of the workspace (A7c2) and with a due date (A14). */
 export const CreateProjectSchema = z
-    .object({
-        teamId: Id,
-        name: Name,
-        keyPrefix: KeyPrefix,
-        templateId: Id.optional(),
-        dueDate: DateOnly.nullable().optional(),
-        initiativeId: Id.nullable().optional(),
-        isPrivate: z.boolean().optional(),
-        userIds: z.array(Id).max(PROJECT_PEOPLE_MAX).optional(),
-    })
-    .strict()
-    .refine((p) => p.isPrivate || p.userIds === undefined, 'People are named for a private project alone.');
+    .object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional(), dueDate: DateOnly.nullable().optional(), initiativeId: Id.nullable().optional() })
+    .strict();
 export const UpdateProjectSchema = z
     .object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional(), dueDate: DateOnly.nullable().optional() })
     .strict();
@@ -105,5 +94,5 @@ export const IncludeArchivedQuery = z
 /** `?teamId=` on the labels list. */
 export const ListLabelsQuery = z.object({ teamId: Id.optional() }).strict();
 
-/** `?projectId=` on the picker's members (8.4a): those who see that project, or every one of several (8.4d: one person for items of many projects). */
-export const ListMembersQuery = z.object({ projectId: z.string().min(1).transform((ids) => ids.split(',')).pipe(z.array(Id).min(1).max(PEOPLE_OF_MANY_MAX)).optional() }).strict();
+/** `?projectId=` on the picker's members (8.4a): those who see that project. */
+export const ListMembersQuery = z.object({ projectId: Id.optional() }).strict();

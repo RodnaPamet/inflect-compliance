@@ -90,7 +90,7 @@ describe.each(SECRET_PATHS)('%s', (pathname) => {
     it('is recorded as its template', () => {
         const label = maskCapabilitySegments(pathname);
         expect(label).not.toContain(SECRET);
-        expect(label).toBe(pathname.replaceAll(SECRET, '[token]'));
+        expect(label).toBe(pathname.replace(SECRET, '[token]'));
     });
 });
 

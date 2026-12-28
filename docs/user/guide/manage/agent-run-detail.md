@@ -17,7 +17,7 @@ On the [{{ui:agents.runs.title}}](agent-runs.md) page, click a run's workflow na
 | Open a run and read its steps | Owner, Admin, AI admin, Auditor |
 | {{ui:agents.runs.resume}} or {{ui:agents.runs.abort}} a run | Owner, Admin |
 
-Editors and Readers see **{{ui:agents.runs.accessTitle}}** instead of the page. An AI admin or Auditor sees **{{ui:agents.runs.resume}}** and **{{ui:agents.runs.abort}}** turned off, with the reason on hover. A run from another workspace, or one that does not exist, shows the page-not-found screen. So does a run about a private project of {{ui:modules.names.PM}} for anybody who does not see that project.
+Editors and Readers see **{{ui:agents.runs.accessTitle}}** instead of the page. An AI admin or Auditor sees **{{ui:agents.runs.resume}}** and **{{ui:agents.runs.abort}}** turned off, with the reason on hover. A run from another workspace, or one that does not exist, shows the page-not-found screen.
 
 ## What you see
 
@@ -80,7 +80,7 @@ Above the steps, **{{ui:agents.runs.detail.scrubber.next}}** and **{{ui:agents.r
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | **{{ui:agents.runs.detail.emptyTitle}}** | {{ui:agents.runs.detail.emptyDesc}} | Reload the page later |
-| The page-not-found screen | The run does not exist in this workspace, or it is about a private project you are not in | Check the link, or open the run from the [{{ui:agents.runs.title}}](agent-runs.md) page |
+| The page-not-found screen | The run does not exist in this workspace | Check the link, or open the run from the [{{ui:agents.runs.title}}](agent-runs.md) page |
 | **{{ui:agents.runs.accessTitle}}** | Your role cannot see agent activity | Ask an Owner or Admin |
 | {{ui:agents.runs.resumeFailed}} or {{ui:agents.runs.abortFailed}} | The run did not change; a reason may be shown with it | Reload the page; the run may already have moved on |
 

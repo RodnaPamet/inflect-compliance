@@ -43,7 +43,6 @@ import {
     builtInScopeRoleMessage,
     customRoleCarriageRefusal,
     isAssignableTenantRole,
-    isConfinedRole,
     isOwnerManagedRole,
     mayCarryCustomRole,
     unassignableRoleMessage,
@@ -199,7 +198,6 @@ export async function createInviteToken(
             // A Client's membership is never moved into a firm role (2a), and
             // an invitation is a deferred move (Infleqt Audit 2c).
             refuseClientMembershipMove(existing?.role);
-            refuseGuestMembershipMove(existing?.role);
             if (existing?.customRoleId && !mayCarryCustomRole(input.role)) {
                 throw new ConflictError(builtInScopeRoleMessage(input.role, 'invite'), {
                     reason: BUILT_IN_SCOPE_REFUSAL,
@@ -331,18 +329,6 @@ function refuseClientMembershipMove(existingRole: Role | null | undefined): void
         throw new ConflictError(
             'This person’s membership here is a client’s. Remove it on the Members page first.',
             { reason: CLIENT_MEMBERSHIP_STAYS_CLIENT },
-        );
-    }
-}
-
-/** A project guest's membership is never moved into another role by an invitation of the workspace (module map, 8.4f). */
-export const PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST = 'PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST' as const;
-
-function refuseGuestMembershipMove(existingRole: Role | null | undefined): void {
-    if (existingRole === 'PROJECT_GUEST') {
-        throw new ConflictError(
-            'This person’s membership here is a project guest’s. Remove it on the Members page first.',
-            { reason: PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST },
         );
     }
 }
@@ -529,7 +515,6 @@ export async function writeExternalAuditorInviteInTx(
             throw badRequest('User is already a member of this tenant');
         }
         refuseClientMembershipMove(existing?.role);
-        refuseGuestMembershipMove(existing?.role);
         if (existing?.customRoleId) {
             throw new ConflictError(
                 'This person’s earlier membership carries a custom role, which an External auditor cannot hold. Remove it on the Members page first.',
@@ -1210,8 +1195,6 @@ async function finalizeInviteRedemption(
             }
         } else if (current && current.role === CLIENT && current.status !== 'ACTIVE') {
             refuseClientMembershipMove(current.role);
-        } else if (current && current.status !== 'ACTIVE') {
-            refuseGuestMembershipMove(current.role);
         }
         if (current?.status === 'ACTIVE') {
             // The role stands, but the person has now accepted belonging here.
@@ -1228,7 +1211,7 @@ async function finalizeInviteRedemption(
             // confined member reaches no module and takes none; its
             // reservation lapses an hour after the invitation's acceptance.
             const seatsClaimed =
-                isConfinedRole(current.role)
+                current.role === EXTERNAL_AUDITOR || current.role === CLIENT
                     ? []
                     : await claimInviteSeatsInTx(tx, { inviteId: invite.id, userId });
             return {
@@ -1530,7 +1513,7 @@ export async function redeemPendingInvitesByEmail(input: {
             if (activeIn.has(invite.tenantId)) continue;
             const held = roleIn.get(invite.tenantId);
             if (held && held !== CLIENT) continue;
-        } else if ((roleIn.get(invite.tenantId) === CLIENT || roleIn.get(invite.tenantId) === 'PROJECT_GUEST') && !activeIn.has(invite.tenantId)) {
+        } else if (roleIn.get(invite.tenantId) === CLIENT && !activeIn.has(invite.tenantId)) {
             continue;
         }
         // Skipped BEFORE the claim, so it neither burns the invite nor stops

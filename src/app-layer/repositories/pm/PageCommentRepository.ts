@@ -9,7 +9,7 @@
  * `pageId`; the caller has already read the page as readable. Every write
  * records a content-free `page` notice of op `comments` (its decision 487).
  */
-import { ofTheWorkspace, projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
 import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
@@ -160,7 +160,7 @@ export class PageCommentRepository {
                 tenantId: ctx.tenantId,
                 id: { in: [...ids] },
                 deletedAt: null,
-                page: { deletedAt: null, OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v) }] },
+                page: { deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }] },
             },
             take: SEARCH_ROW_CAP,
             select: { id: true, body: true },

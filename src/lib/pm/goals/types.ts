@@ -109,8 +109,6 @@ export interface InitiativeProjectRow {
     id: string;
     name: string;
     keyPrefix: string;
-    /** Only its people and the Owners see it (8.4d). */
-    isPrivate?: boolean;
     teamId: string;
     archived: boolean;
     dueDate: string | null;
@@ -204,7 +202,5 @@ export interface LinkableProject {
     id: string;
     name: string;
     keyPrefix: string;
-    /** Only its people and the Owners see it (8.4d). */
-    isPrivate?: boolean;
     archived: boolean;
 }

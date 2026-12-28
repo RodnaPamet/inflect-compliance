@@ -135,7 +135,7 @@ export function FailureItemDialog({ open, onOpenChange, projectId, check, remark
                     )}
                     {offered('assignee') && (
                         <FormField label={t('assignee')} required={isRequired('assignee')}>
-                            <AssigneePicker id="failure-item-assignee" projectId={projectId} value={assigneeId} onChange={setAssigneeId} />
+                            <AssigneePicker id="failure-item-assignee" value={assigneeId} onChange={setAssigneeId} />
                         </FormField>
                     )}
                     {offered('dueDate') && (
@@ -145,7 +145,7 @@ export function FailureItemDialog({ open, onOpenChange, projectId, check, remark
                     )}
                     {isRequired('waitingOn') && (
                         <FormField label={t('waitingOn')} required>
-                            <WaitingOnPicker id="failure-item-waiting-on" projectId={projectId} value={waitingOnUserId} onChange={setWaitingOnUserId} />
+                            <WaitingOnPicker id="failure-item-waiting-on" value={waitingOnUserId} onChange={setWaitingOnUserId} />
                         </FormField>
                     )}
                     {isRequired('startDate') && (

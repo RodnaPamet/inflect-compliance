@@ -11,7 +11,6 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
-import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { createColumns } from '@/components/ui/table';
@@ -42,7 +41,7 @@ export function DeletedProjectsView({ onBack }: { onBack: () => void }) {
             setRestoring(null);
         };
         return createColumns<DeletedProjectData>([
-            { id: 'name', header: t('projects.col.name'), cell: ({ row }) => <ProjectName isPrivate={row.original.isPrivate}>{row.original.name}</ProjectName> },
+            { id: 'name', header: t('projects.col.name'), cell: ({ row }) => row.original.name },
             { id: 'key', header: t('projects.col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.keyPrefix}</span> },
             { id: 'deletedAt', header: t('projects.deleted.col.deletedAt'), cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.deletedAt)}</span> },
             {

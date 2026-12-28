@@ -1153,7 +1153,7 @@ describe('the agentic path is swept, and the sweep is real', () => {
         expect(AGENTIC_FILES).toContain('src/app-layer/usecases/workflow-runs.ts');
         expect(AGENTIC_FILES).toContain('src/lib/agentic/workflow-registry.ts');
         // A held module's: the seam its runs go through, and PM's own (H6).
-        for (const file of ['module-agent-runs', 'module-agent-run-results', 'module-answers', 'module-knowledge', 'pm/agent-reads', 'pm/delegate-runs', 'pm/suggestions', 'pm/related']) {
+        for (const file of ['module-agent-runs', 'module-agent-run-results', 'module-knowledge', 'pm/agent-reads', 'pm/delegate-runs', 'pm/suggestions', 'pm/related']) {
             expect(AGENTIC_FILES).toContain(`src/app-layer/usecases/${file}.ts`);
         }
         expect(AGENTIC_FILES).toContain('src/lib/pm/delegate/run-text.ts');

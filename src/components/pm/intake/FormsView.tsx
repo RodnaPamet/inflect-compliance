@@ -11,7 +11,6 @@ import { useTranslations } from 'next-intl';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { TextLink } from '@/components/ui/text-link';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { intakeFormPath } from '@/lib/pm/intake/paths';
 import type { OpenIntakeForm } from '@/lib/pm/intake/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -32,9 +31,7 @@ export function FormsView({ title, initialForms }: { title: string; initialForms
             {[...byProject.values()].map((list) => (
                 <section key={list[0]!.projectId} aria-labelledby={`pm-forms-${list[0]!.projectId}`} className="space-y-tight">
                     <Heading level={2} id={`pm-forms-${list[0]!.projectId}`}>
-                        <ProjectName isPrivate={list[0]!.isPrivate}>
-                            {list[0]!.projectName} ({list[0]!.projectKeyPrefix})
-                        </ProjectName>
+                        {list[0]!.projectName} ({list[0]!.projectKeyPrefix})
                     </Heading>
                     <ul className="space-y-tight">
                         {list.map((f) => (

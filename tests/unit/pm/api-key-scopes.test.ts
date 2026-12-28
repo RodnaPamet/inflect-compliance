@@ -72,7 +72,7 @@ describe('the projects a key is limited to', () => {
         expect(projectVisibilityWhere(limited)).toEqual({ project: { deletedAt: null, archivedAt: null }, projectId: { in: ['p1'] } });
         expect(projectRowVisibilityWhere(limited)).toEqual({ deletedAt: null, archivedAt: null, id: { in: ['p1'] } });
         const guest = await sees({ moduleRoles: { PM: 'GUEST' }, apiKeyId: 'k', apiKeyModuleLimits: { PM: { projectIds: ['p1'] } } });
-        expect(guest).toEqual({ kind: 'GRANTED', projectIds: [], projectsOnly: true });
+        expect(guest).toEqual({ kind: 'GRANTED', projectIds: [] });
     });
 
     it('fail closed: a key whose limit was never read, or whose projects are gone, sees none', async () => {

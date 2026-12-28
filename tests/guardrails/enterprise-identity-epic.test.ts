@@ -274,8 +274,7 @@ describe('Context Integration', () => {
 
     test('API key auth returns null for non-API-key tokens (no session conflict)', () => {
         expect(appContext).toContain('isApiKeyToken');
-        // Of this function: other gates of the file return null as well (a project's guest, 8.4f).
-        expect(functionBodyOf(appContext, 'tryApiKeyAuth')).toContain('return null');
+        expect(appContext).toContain('return null');
     });
 
     test('API key auth throws unauthorized for invalid API keys (no fallthrough)', () => {

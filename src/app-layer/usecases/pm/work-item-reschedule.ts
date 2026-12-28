@@ -30,21 +30,17 @@
  *
  * Each item's watchers hear of its new dates, as after any change of dates,
  * and one whose new due date is near reminds its people at once (A12c).
- * A person's act only: an agent proposes a schedule change (roadmap 7.5b,
- * `schedule-change.ts`), and approving one is a write of its own, beside this
- * one. The two share what a change of several items' dates is: the locks and
- * their order ({@link lockForDates}), the versions ({@link staleAmong}), what
- * the rows must allow ({@link assertDatesWritable}) and the write with its
- * audit entries, bells and calendars ({@link writeDatesOfLocked}).
+ * A person's act only: agents propose schedule changes (Islestone's ADR 0003,
+ * its 7.5), never this.
  */
 import { randomUUID } from 'node:crypto';
 
 import { logEvent } from '@/app-layer/events/audit';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
-import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/pm/work-item-locks';
+import { lockedSubset } from '@/app-layer/repositories/pm/work-item-locks';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -129,94 +125,6 @@ async function assertDatesShown(db: PrismaTx, ctx: RequestContext, changes: read
     }
 }
 
-/** The rows a change of several items' dates holds, and those of them its writer sees. */
-export interface HeldForDates {
-    v: ProjectVisibility;
-    locked: LockedWorkItemIds;
-    byId: ReadonlyMap<string, WorkItemGateRow>;
-}
-
-/** FIRST the graph lock, then the rows in id order (decision 173), then the rows read. */
-export async function lockForDates(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<HeldForDates> {
-    await lockWorkItemGraph(db, ctx.tenantId);
-    const v = await visibleProjects(ctx, db);
-    const locked = await WorkItemRepository.lockForWrite(db, ctx, ids);
-    const items = await WorkItemRepository.listByIds(db, ctx, v, locked);
-    return { v, locked, byId: new Map(items.map((i) => [i.id, i])) };
-}
-
-/** Those of the changes whose item is no longer at the version it was read at. */
-export function staleAmong<C extends Pick<RescheduleDates, 'id' | 'version'>>(changes: readonly C[], byId: ReadonlyMap<string, Pick<WorkItemGateRow, 'version'>>): C[] {
-    return changes.filter((c) => byId.get(c.id)!.version !== c.version);
-}
-
-/** Every item open, in a project that takes changes, its type showing the dates written, and none ending before it starts. */
-export async function assertDatesWritable(db: PrismaTx, ctx: RequestContext, changes: readonly RescheduleDates[], byId: ReadonlyMap<string, WorkItemGateRow>): Promise<void> {
-    const closed = changes.filter((c) => isClosedCategory(byId.get(c.id)!.stateCategory));
-    if (closed.length > 0) {
-        throw new ConflictError(`${keyOf(byId.get(closed[0]!.id)!)} is closed; its dates are history.`, {
-            reason: 'ITEM_CLOSED',
-            workItemIds: closed.map((c) => c.id),
-        });
-    }
-    for (const c of changes) assertProjectWritable(byId.get(c.id)!.project);
-    await assertDatesShown(db, ctx, changes, byId);
-    for (const c of changes) assertStartNotAfterDue(c.startDate, c.dueDate, [c.id]);
-}
-
-/** What an item's audit entry says beside its dates. */
-export interface DatesEntry {
-    details: string;
-    metadata: Readonly<Record<string, string>>;
-}
-
-/**
- * One versioned write an item, its audit entry (`entryOf`: what it says of this
- * item beside the dates) and what a change of dates tells: the item's watchers,
- * a due date that is near, the calendars that show it.
- */
-export async function writeDatesOfLocked(
-    db: PrismaTx,
-    ctx: RequestContext,
-    { v, locked, byId }: HeldForDates,
-    changes: readonly RescheduleDates[],
-    entryOf: (item: WorkItemGateRow) => DatesEntry,
-): Promise<void> {
-    const count = await WorkItemRepository.setDatesOfLocked(
-        db,
-        ctx,
-        v,
-        lockedSubset(locked, changes.map((c) => c.id)),
-        changes.map((c) => ({ id: c.id, version: c.version, startDate: parseDateOnly(c.startDate), dueDate: parseDateOnly(c.dueDate) })),
-    );
-    if (count !== changes.length) await throwWriteConflict(db, ctx, v, changes[0]!.id);
-
-    for (const c of changes) {
-        const item = byId.get(c.id)!;
-        const from = datesOf(item);
-        const changedFields = changedDates(item, c);
-        const { details, metadata } = entryOf(item);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_UPDATED',
-            entityType: 'WorkItem',
-            entityId: c.id,
-            details,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
-            metadata: {
-                changedFields,
-                startDate: { from: from.startDate, to: c.startDate },
-                dueDate: { from: from.dueDate, to: c.dueDate },
-                ...metadata,
-            },
-        });
-        recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', item, { changed: changedFields });
-        const dates = dateChangePhrase(Object.fromEntries(changedFields.map((f) => [f, c[f]])));
-        if (dates) ringWatchers(db, ctx, c.id, 'updated', dates);
-        if (changedFields.includes('dueDate')) ringDue(db, ctx, c.id, parseDateOnly(c.dueDate));
-        syncCalendars(db, ctx, { workItemIds: [c.id] });
-    }
-}
-
 export async function rescheduleWorkItems(ctx: RequestContext, input: RescheduleInput): Promise<RescheduleResult> {
     await assertCanEditWorkItems(ctx, input.dragged.id);
     const changes = [input.dragged, ...input.pushed];
@@ -227,12 +135,16 @@ export async function rescheduleWorkItems(ctx: RequestContext, input: Reschedule
     // The workspace's graph turn before the transaction (Islestone's decision 254).
     return inWorkItemGraphQueue(ctx.tenantId, () =>
         runInPmContext(ctx, async (db) => {
-            const held = await lockForDates(db, ctx, ids);
-            const { byId } = held;
+            // FIRST the graph lock, then the rows in id order (decision 173).
+            await lockWorkItemGraph(db, ctx.tenantId);
+            const v = await visibleProjects(ctx, db);
+            const locked = await WorkItemRepository.lockForWrite(db, ctx, ids);
+            const items = await WorkItemRepository.listByIds(db, ctx, v, locked);
+            const byId = new Map(items.map((i) => [i.id, i]));
             if (changes.some((c) => !byId.has(c.id))) throw notFound('Work item not found');
             const dragged = byId.get(input.dragged.id)!;
 
-            const stale = staleAmong(changes, byId);
+            const stale = changes.filter((c) => byId.get(c.id)!.version !== c.version);
             if (stale.length > 0) {
                 throw new ConflictError('Some of these work items changed since you read them; nothing was moved.', {
                     reason: 'VERSION_CONFLICT',
@@ -257,11 +169,51 @@ export async function rescheduleWorkItems(ctx: RequestContext, input: Reschedule
                 });
             }
 
-            await assertDatesWritable(db, ctx, changes, byId);
-            await writeDatesOfLocked(db, ctx, held, changes, (item): DatesEntry => {
-                if (item.id === dragged.id) return { details: `Changed the dates of ${keyOf(item)}`, metadata: { rescheduleId } };
-                return { details: `Moved the dates of ${keyOf(item)}, pushed later by ${keyOf(dragged)}`, metadata: { rescheduleId, pushedBy: dragged.id } };
-            });
+            const closed = changes.filter((c) => isClosedCategory(byId.get(c.id)!.stateCategory));
+            if (closed.length > 0) {
+                throw new ConflictError(`${keyOf(byId.get(closed[0]!.id)!)} is closed; its dates are history.`, {
+                    reason: 'ITEM_CLOSED',
+                    workItemIds: closed.map((c) => c.id),
+                });
+            }
+            for (const c of changes) assertProjectWritable(byId.get(c.id)!.project);
+            await assertDatesShown(db, ctx, changes, byId);
+            for (const c of changes) assertStartNotAfterDue(c.startDate, c.dueDate, [c.id]);
+
+            const count = await WorkItemRepository.setDatesOfLocked(
+                db,
+                ctx,
+                v,
+                lockedSubset(locked, ids),
+                changes.map((c) => ({ id: c.id, version: c.version, startDate: parseDateOnly(c.startDate), dueDate: parseDateOnly(c.dueDate) })),
+            );
+            if (count !== changes.length) await throwWriteConflict(db, ctx, v, dragged.id);
+
+            for (const c of changes) {
+                const item = byId.get(c.id)!;
+                const from = datesOf(item);
+                const changedFields = changedDates(item, c);
+                const pushed = c.id !== dragged.id;
+                await logEvent(db, ctx, {
+                    action: 'WORK_ITEM_UPDATED',
+                    entityType: 'WorkItem',
+                    entityId: c.id,
+                    details: pushed ? `Moved the dates of ${keyOf(item)}, pushed later by ${keyOf(dragged)}` : `Changed the dates of ${keyOf(item)}`,
+                    detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
+                    metadata: {
+                        changedFields,
+                        startDate: { from: from.startDate, to: c.startDate },
+                        dueDate: { from: from.dueDate, to: c.dueDate },
+                        rescheduleId,
+                        ...(pushed ? { pushedBy: dragged.id } : {}),
+                    },
+                });
+                recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', item, { changed: changedFields });
+                const dates = dateChangePhrase(Object.fromEntries(changedFields.map((f) => [f, c[f]])));
+                if (dates) ringWatchers(db, ctx, c.id, 'updated', dates);
+                if (changedFields.includes('dueDate')) ringDue(db, ctx, c.id, parseDateOnly(c.dueDate));
+                syncCalendars(db, ctx, { workItemIds: [c.id] });
+            }
             await logEvent(db, ctx, {
                 action: 'WORK_ITEMS_RESCHEDULED',
                 entityType: 'WorkItem',

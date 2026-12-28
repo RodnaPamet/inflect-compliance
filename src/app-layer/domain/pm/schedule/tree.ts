@@ -18,34 +18,6 @@ export interface ItemTree {
     withinFamily(e: ScheduleEdge): boolean;
 }
 
-/** The leaves a leaf waits for, or is waited for by, each with the first relation that says so. */
-export interface LeafNeighbours {
-    before(id: string): ReadonlyMap<string, ScheduleEdge>;
-    after(id: string): ReadonlyMap<string, ScheduleEdge>;
-}
-
-/** The blocks relations as they hold the leaves: an item's own first, then its parents'. Each question costs what it finds. */
-export function leafNeighbours(tree: ItemTree, edges: readonly ScheduleEdge[]): LeafNeighbours {
-    const into = new Map<string, ScheduleEdge[]>();
-    const outOf = new Map<string, ScheduleEdge[]>();
-    for (const e of edges) {
-        if (tree.withinFamily(e)) continue;
-        for (const [side, id] of [[into, e.to], [outOf, e.from]] as const) {
-            const list = side.get(id);
-            if (list) list.push(e);
-            else side.set(id, [e]);
-        }
-    }
-    const across = (id: string, side: ReadonlyMap<string, readonly ScheduleEdge[]>, end: 'from' | 'to'): ReadonlyMap<string, ScheduleEdge> => {
-        const out = new Map<string, ScheduleEdge>();
-        for (const at of [id, ...tree.ancestorsOf(id)]) {
-            for (const e of side.get(at) ?? []) for (const leaf of tree.leavesOf(e[end])) if (!out.has(leaf)) out.set(leaf, e);
-        }
-        return out;
-    };
-    return { before: (id) => across(id, into, 'from'), after: (id) => across(id, outOf, 'to') };
-}
-
 /** Throws on parents that form a loop: a programmer error, refused where a parent is set. */
 export function itemTree(items: readonly ScheduleItem[]): ItemTree {
     const ids = new Set(items.map((i) => i.id));

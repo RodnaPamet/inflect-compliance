@@ -177,7 +177,7 @@ describe('NOTIFY_USER', () => {
                 tenantId: 't-1',
                 userId: { in: ['u-1', 'foreign-1'] },
                 status: 'ACTIVE',
-                role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'] },
+                role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] },
             },
             select: { userId: true },
         });

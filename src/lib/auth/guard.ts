@@ -54,11 +54,6 @@ const PUBLIC_PATH_PREFIXES = [
     // confirmation page reads nothing. Metered first
     // (`pmPublicIntakeRateKey`).
     '/pm-forms/',
-    // Islestone module 8.4e — a PM public link's page (`/pm-share/<token>`): a
-    // project's roadmap or one page, shown to anyone with the address. It reads
-    // no session and asks `openPublicLink`, which answers one 404 for every
-    // address that shows nothing now. Metered first (`pmPublicLinkRateKey`).
-    '/pm-share/',
     // Trust Center — INTENTIONALLY public, unauthenticated compliance page at
     // /trust/<slug>. The page reads ONLY the curated TrustCenter row (enabled
     // ones), never tenant data. Middleware edge-rate-limits /trust/ BEFORE
@@ -147,11 +142,6 @@ function isStaticAsset(pathname: string): boolean {
  *     emailed token names the workspace, and the handlers refuse, with one
  *     404, a deployment whose switch is off, a form that is not open and a
  *     workspace that does not hold PM. Metered first (`pmPublicIntakeRateKey`)
- *   - `GET /api/pm-share/<token>/pictures/<ref>`     — one picture of a page
- *     shown to anyone with a link (Islestone module 8.4e): the token's hash
- *     names the link, and the handler refuses, with one 404, everything its
- *     page refuses and every picture that does not stand in the page's text
- *     now. Metered first (`pmPublicLinkRateKey`)
  *   - `POST /api/pm-email/resend`                    — the inbound email
  *     provider's webhook (Islestone module A9c): `admitResendWebhook` checks
  *     the deployment's switch, a per-IP limit, a body cap and the Svix
@@ -171,7 +161,6 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/crm-quote-document\/[^/]+$/,
     /^\/api\/crm-booking\/[^/]+$/,
     /^\/api\/pm-intake\/(?:forms\/[^/]+|confirm)$/,
-    /^\/api\/pm-share\/[^/]+\/pictures\/[^/]+$/,
     /^\/api\/pm-email\/resend$/,
     /^\/api\/pm-chat\/slack\/(?:events|interactions|commands|options)$/,
 ];
@@ -187,20 +176,6 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
 export function pmPublicIntakeRateKey(pathname: string): string | null {
     if (pathname === '/api/pm-intake/confirm' || pathname.startsWith('/pm-forms/confirm/')) return 'pmintakeconfirm';
     return pathname.startsWith('/pm-forms/') || pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/') ? 'pmintakeform' : null;
-}
-
-/** Whether a path belongs to a PM public link (Islestone module 8.4e): its page, or a picture of it. */
-export const isPmPublicLinkPath = (pathname: string): boolean => pathname.startsWith('/pm-share/') || pathname.startsWith('/api/pm-share/');
-
-/**
- * The edge's read-tier key for a PM public link, or `null` for any other path: `pmshare`
- * for the page, `pmsharepicture` for its pictures, which a page asks for many at a time.
- * Fixed words, as {@link pmPublicIntakeRateKey}'s are and for its reason: a guessed token
- * must not buy a budget of its own.
- */
-export function pmPublicLinkRateKey(pathname: string): string | null {
-    if (!isPmPublicLinkPath(pathname)) return null;
-    return pathname.startsWith('/api/') ? 'pmsharepicture' : 'pmshare';
 }
 
 /**
@@ -902,62 +877,6 @@ export function checkClientAccess(
     if (!CLIENT_WRITE_TEMPLATES.some((w) => w.method === m && matchesClientWriteTemplate(template, w.template))) {
         return 'deny';
     }
-    return shouldBlockAdminRequest(secFetchSite, m) ? 'deny' : 'allow';
-}
-
-// ── Project guest gate (module map, 8.4f) ────────────────────────────
-
-/**
- * What the edge admits a `PROJECT_GUEST` to: the listed routes and pages of the
- * Islestone module, each by its exact template and method
- * (`src/lib/modules/pm/contract/guest-routes.ts`), and the MFA challenge and
- * enrolment paths (`isMfaAllowedPath`), any method, for the reason the External
- * auditor's gate gives. A write never cross-site (`shouldBlockAdminRequest`), as the
- * Client's. Everything else refuses, the rest of the module first, and a route or
- * page added tomorrow with it. A non-canonical path is refused.
- *
- * The edge only PRE-FILTERS: `getTenantCtx` reads the same list and gives a listed
- * request its keys, `getLegacyCtx` refuses the role, and so does the `(app)` layout
- * but for a listed page. Pinned by `tests/unit/project-guest-edge-allowlist.test.ts`.
- */
-import { pmGuestAccessTo, type PmGuestAccess } from '@/lib/modules/pm/contract/guest-routes';
-export { projectGuestHome, PROJECT_GUEST_WITHOUT_MODULE } from './project-guest-paths';
-
-/** What a guest's request to `pathname` asks and holds, or null: the list does not name it. */
-export function projectGuestAccess(pathname: string, method: string | null | undefined): PmGuestAccess | null {
-    return pmGuestAccessTo(tenantPathTemplate(pathname), method);
-}
-
-/** Whether the claim names this request's workspace as one where the person is a guest. */
-export function isProjectGuestAt(pathname: string, memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined): boolean {
-    const urlSlug = extractTenantSlugFromPath(pathname);
-    return urlSlug !== null && memberships?.find((m) => m.slug === urlSlug)?.role === 'PROJECT_GUEST';
-}
-
-/**
- * The tenant to send a refused guest home to, or `null` when this gate has nothing
- * to say, as `clientRefusalSlug`.
- */
-export function projectGuestRefusalSlug(
-    pathname: string,
-    method: string | null | undefined,
-    memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined,
-    headers?: Pick<Headers, 'get'> | null,
-): string | null {
-    if (!isProjectGuestAt(pathname, memberships)) return null;
-    return checkProjectGuestAccess(pathname, method, headers?.get('sec-fetch-site') ?? null) === 'deny' ? extractTenantSlugFromPath(pathname) : null;
-}
-
-export function checkProjectGuestAccess(
-    pathname: string,
-    method: string | null | undefined,
-    secFetchSite?: string | null,
-): 'allow' | 'deny' {
-    if (isMfaAllowedPath(pathname)) return 'allow';
-    if (!projectGuestAccess(pathname, method)) return 'deny';
-    const m = (method ?? '').toUpperCase();
-    // A read may come from another site: a link in somebody's webmail is one.
-    if (m === 'GET' || m === 'HEAD') return 'allow';
     return shouldBlockAdminRequest(secFetchSite, m) ? 'deny' : 'allow';
 }
 

@@ -17,7 +17,7 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Modal } from '@/components/ui/modal';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import type { MovePreviewData, ChecklistRecordData } from '@/lib/pm/checklists/record-types';
 
 import { useChecklistRecordWrites, recordRefusal } from '../data/use-checklist-record';
@@ -34,7 +34,7 @@ export function MoveDialog({ record, open, onOpenChange }: { record: ChecklistRe
     const [moving, setMoving] = useState(false);
     const { previewMove } = writes;
     const needsSigner = (preview?.signOffs.signerRequired.length ?? 0) > 0;
-    const { members } = useMembersOf(record.projectId, open && needsSigner);
+    const { members } = useMembers(open && needsSigner);
     const memberOptions = useMemo<ComboboxOption[]>(() => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })), [members]);
 
     useEffect(() => {

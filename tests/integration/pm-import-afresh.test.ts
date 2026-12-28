@@ -26,7 +26,6 @@ import type { RequestContext } from '@/app-layer/types';
 import { processImportDryRun, processImportUndo, processImportWrite } from '@/app-layer/usecases/pm/import-run';
 import { createPage } from '@/app-layer/usecases/pm/page';
 import { deleteProject, restoreProject } from '@/app-layer/usecases/pm/project';
-import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { searchWorkspace } from '@/app-layer/usecases/pm/search';
 import { addTimeEntry } from '@/app-layer/usecases/pm/time-entry';
 import { createCsvImport, getWorkImport, requestDryRun, setImportMapping, startImport, undoImport } from '@/app-layer/usecases/pm/work-import';
@@ -210,28 +209,6 @@ describeFn('an import after an undo', () => {
         expect(await undone(first)).toMatchObject({ undo: { projectDeleted: true } });
         const made = await imported(await checked(fileOf('NUM'), right(intoNew('NUM'))));
         expect((await createWorkItem(owner, { projectId: made.project!.id, typeId: w.typeId, title: 'After' })).key).toBe('NUM-7');
-    });
-
-    it('a private project made again is private to the same people, from its first moment, and the dry run says so (8.4d)', async () => {
-        const rows = fileOf('PRI');
-        const people = async (projectId: string) => (await prisma.projectMember.findMany({ where: { projectId } })).map((m) => Object.keys(w.users).find((k) => w.users[k] === m.userId)).sort();
-        const lena = await w.addMember('lena', 'EDITOR');
-        const first = await imported(await checked(rows, wrong(intoNew('PRI'))));
-        expect([first.dryRun!.privateTo, first.project!.isPrivate]).toEqual([undefined, false]);
-        await makeProjectPrivate(owner, first.project!.id, { userIds: [w.users.member!, lena] });
-        await undone(first);
-        // One of them has no place in a project any more when it is made again.
-        await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: lena }, data: { status: 'DEACTIVATED' } });
-        const again = await checked(rows, right(intoNew('PRI')));
-        expect(again.dryRun!.privateTo).toBe(1);
-        const made = await imported(again);
-        expect([made.project!.isPrivate, await people(made.project!.id)]).toEqual([true, ['member']]);
-        const entry = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: w.tenantId, entityId: made.project!.id, action: 'PROJECT_CREATED' } });
-        expect(entry.metadataJson).toMatchObject({ isPrivate: true, userIds: [w.users.member] });
-        // Under another prefix too: it is the same source.
-        await undone(made);
-        const other = await imported(await checked(rows, right(intoNew('PRIX'))));
-        expect([other.project!.isPrivate, await people(other.project!.id)]).toEqual([true, ['member']]);
     });
 
     it('a prefix tried in between does not spend the first one', async () => {

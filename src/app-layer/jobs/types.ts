@@ -1066,8 +1066,6 @@ export interface JobPayloadMap {
     'pm-comment-email-sweep': { tenantId: string };
     /** Islestone module 6.3a: end a workspace's agent sessions whose agent fell silent, is stopped or no longer active. */
     'pm-delegate-session-sweep': { tenantId: string };
-    /** Islestone module 8.4d: take the people who no longer see a project off its records: the project an act named, or each of a workspace whose clean-up is due. */
-    'pm-access-cleanup': { tenantId: string; projectId?: string };
     /** Islestone module A38a: delete a workspace's emailed replies past 30 days, and its expired reply addresses. */
     'pm-comment-email-purge': { tenantId: string };
     /** Islestone module 6.5b2: bring the knowledge index up to date with a workspace's changed texts, one run at a time in the deployment. */
@@ -2486,13 +2484,6 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-delegate-session-sweep': {
         // Retried: a session ends once, by a claim, and an ended one is not read again.
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 60_000 },
-        removeOnComplete: 100,
-        removeOnFail: 500,
-    },
-    'pm-access-cleanup': {
-        // Retried: it takes off whoever is still named, a page a transaction, and finds nobody the second time.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

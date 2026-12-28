@@ -24,7 +24,7 @@ import type { ReviewStepListData, ReviewStepModeValue } from '@/lib/pm/work-item
 
 import { useUsableRecipientLists, useWorkspaceRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import type { ReviewStepDraft, ReviewWriteResult } from '../data/use-review';
-import { memberLabel, useMembersOf } from '../data/use-work-config';
+import { memberLabel, useMembers } from '../data/use-work-config';
 
 export function StepEditorDialog({
     projectId,
@@ -43,7 +43,7 @@ export function StepEditorDialog({
 }) {
     const tEditor = useTranslations('modules.pm.workItems.review');
     const tItem = useTranslations('modules.pm.workItems');
-    const { members, isLoading: membersLoading } = useMembersOf(projectId);
+    const { members, isLoading: membersLoading } = useMembers();
     const [name, setName] = useState(initial?.name ?? '');
     const [mode, setMode] = useState<ReviewStepModeValue>(initial?.mode ?? 'ALL');
     const [days, setDays] = useState(String(initial?.dueInWorkingDays ?? 3));

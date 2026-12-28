@@ -100,7 +100,7 @@ const COMPLETED = dto({
     completedAt: '2026-12-17T09:05:00.000Z',
     undoUntil: '2027-01-16',
     outcome: { counts: { WORK_ITEM: { CREATED: 2, REFUSED: 1 } }, refused: { TITLE_MISSING: 1 }, peopleGone: 1 },
-    project: { id: 'p1', keyPrefix: 'PMP', name: 'Pumps', isPrivate: false },
+    project: { id: 'p1', keyPrefix: 'PMP', name: 'Pumps' },
     undoConfirmation: 'PMP',
     viewer: { ...NONE, undo: true, importAgain: true },
 });
@@ -383,17 +383,6 @@ describe('one import', () => {
         }
     });
 
-    it('says that the project it makes will be private again, and marks the private one it made (8.4d)', async () => {
-        installFetch({ 'GET /pm/imports/imp1': { body: dto({ dryRun: { ...dto().dryRun!, privateTo: 3 } }) } });
-        const { unmount } = renderPage(view);
-        expect(within(await region('What the import will do')).getByText('The project this makes is private, as the earlier one was. In it: 3 people.')).toBeInTheDocument();
-        unmount();
-        installFetch({ 'GET /pm/imports/imp1': { body: { ...COMPLETED, project: { ...COMPLETED.project!, isPrivate: true } } } });
-        renderPage(view);
-        expect(await screen.findByTestId('pm-private-mark')).toHaveTextContent('Private');
-        expect(screen.queryByText(/as the earlier one was/)).toBeNull();
-    });
-
     it('names what a failed import stopped at, and a code it has no sentence for as it is', async () => {
         installFetch({ 'GET /pm/imports/imp1': { body: dto({ status: 'FAILED', failureCode: 'IMPORTER_GONE', dryRun: { ...dto().dryRun!, notes: { NEW_CODE: 2 } }, viewer: NONE }) } });
         renderPage(view);
@@ -406,7 +395,7 @@ describe('one import', () => {
         const { container } = renderPage(view);
         const outcome = await region('What the import did');
         expect(within(outcome).getByRole('link', { name: 'Download refused rows' })).toHaveAttribute('href', '/api/t/acme/pm/imports/imp1/refused.csv');
-        expect(within(outcome).getByText('1 person had left or cannot see the project, and was written as nobody.')).toBeInTheDocument();
+        expect(within(outcome).getByText('1 person had left and was written as nobody.')).toBeInTheDocument();
         expect(within(outcome).getByRole('button', { name: 'Import again' })).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
         fireEvent.click(within(outcome).getByRole('button', { name: 'Undo import' }));

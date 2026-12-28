@@ -132,5 +132,4 @@ export const MergeIntakeRequestSchema = z.union([z.object({ workItemId: Id }).st
 
 export const SnoozeIntakeRequestSchema = z.object({ until: DateOnly }).strict();
 
-/** `confirmWhoSees`: the mover was told that the move changes who sees the request (409 `MOVE_CHANGES_WHO_SEES`), and wants it (8.4d). */
-export const MoveIntakeRequestSchema = z.object({ projectId: Id, confirmWhoSees: z.boolean().optional() }).strict();
+export const MoveIntakeRequestSchema = z.object({ projectId: Id }).strict();

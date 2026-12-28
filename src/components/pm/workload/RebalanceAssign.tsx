@@ -64,7 +64,7 @@ export function RebalanceAssign({ request, onDone }: { request: RebalanceAssignR
             )}
             {row && (
                 <FormField label={t('assign.assignee')} description={suggested ? t('assign.hint', { name: suggested.name ?? t('someone'), hours: hours(suggested.freeMinutes) }) : undefined}>
-                    <AssigneePicker id="pm-workload-rebalance-assignee" projectId={row.projectId} value={assigneeId} onChange={setAssigneeId} label={t('assign.assignee')} />
+                    <AssigneePicker id="pm-workload-rebalance-assignee" value={assigneeId} onChange={setAssigneeId} label={t('assign.assignee')} />
                 </FormField>
             )}
         </SettingsFormModal>

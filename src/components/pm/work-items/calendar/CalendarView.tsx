@@ -32,10 +32,8 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { CalendarItem } from '@/lib/pm/work-items/calendar';
 
-import { ProjectName } from '../../projects/access/PrivateMark';
 import type { WorkItemListFilters } from '../data/list-filters';
 import { useHiddenDates } from '../data/use-field-sets';
-import { useWorkConfig } from '../data/use-work-config';
 import { useWorkItemCalendar } from '../data/use-work-item-calendar';
 import { CalendarMonth } from './CalendarMonth';
 import { CalendarMove, type CalendarMoveRequest } from './CalendarMove';
@@ -72,14 +70,13 @@ function DayPanel({
 }) {
     const tPanel = useTranslations('modules.pm.workItems.calendar.day');
     const tCategory = useTranslations('modules.pm.workItems');
-    const { projectById } = useWorkConfig();
     const columns = useMemo(
         () =>
             createColumns<CalendarItem>([
                 { id: 'key', header: tPanel('col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.key}</span> },
                 { id: 'title', header: tPanel('col.title'), cell: ({ row }) => row.original.title },
                 { id: 'state', header: tPanel('col.state'), cell: ({ row }) => tCategory(`category.${row.original.stateCategory}`) },
-                { id: 'project', header: tPanel('col.project'), cell: ({ row }) => <ProjectName isPrivate={projectById.get(row.original.projectId)?.isPrivate}>{projectName(row.original.projectId)}</ProjectName> },
+                { id: 'project', header: tPanel('col.project'), cell: ({ row }) => projectName(row.original.projectId) },
                 { id: 'start', header: tPanel('col.start'), cell: ({ row }) => formatDate(row.original.startDate, '') },
                 {
                     id: 'actions',
@@ -96,7 +93,7 @@ function DayPanel({
                     },
                 },
             ]),
-        [tPanel, tCategory, projectById, projectName, movable, onMove],
+        [tPanel, tCategory, projectName, movable, onMove],
     );
     const heading = tPanel('heading', { date: formatDateLong(`${ymd}T00:00:00.000Z`) });
     return (

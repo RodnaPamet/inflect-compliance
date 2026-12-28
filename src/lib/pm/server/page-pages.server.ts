@@ -18,20 +18,18 @@ import { getPage, getPageTree } from '@/app-layer/usecases/pm/page';
 import { printPage } from '@/app-layer/usecases/pm/page-export';
 import { listPageVersions } from '@/app-layer/usecases/pm/page-version';
 import { listProjects } from '@/app-layer/usecases/pm/project';
-import { getPublicLinkState } from '@/app-layer/usecases/pm/public-link';
 import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { notFound } from '@/lib/errors/types';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { PageAffordances, PageChildren, PageDetail, PagePrintData, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
 import type { PageVersionsData } from '@/lib/pm/pages/versions';
-import type { PublicLinkState } from '@/lib/pm/public-links/types';
 
 import { orNotFound } from './work-item-pages.server';
 
 /** The workspace's tree and every live, unarchived project the reader sees, by name. */
 async function moveTrees(ctx: RequestContext, workspaceLabel: string): Promise<PageTreeOption[]> {
     const projects = mayReadWorkConfig(ctx) ? await listProjects(ctx) : [];
-    return [{ key: { kind: 'workspace' }, label: workspaceLabel }, ...projects.map((p) => ({ key: { kind: 'project' as const, projectId: p.id }, label: `${p.name} (${p.keyPrefix})`, project: { name: p.name, keyPrefix: p.keyPrefix, isPrivate: p.isPrivate } }))];
+    return [{ key: { kind: 'workspace' }, label: workspaceLabel }, ...projects.map((p) => ({ key: { kind: 'project' as const, projectId: p.id }, label: `${p.name} (${p.keyPrefix})` }))];
 }
 
 /** The project's tree, by the key prefix in the address (an archived project's is readable). */
@@ -74,18 +72,11 @@ export async function pagePageContext(
     tenantSlug: string,
     pageId: string,
     workspaceLabel: string,
-): Promise<{ detail: PageDetail; trees: PageTreeOption[]; canvas: CanvasPageItems | undefined; publicLink: PublicLinkState | null }> {
+): Promise<{ detail: PageDetail; trees: PageTreeOption[]; canvas: CanvasPageItems | undefined }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const detail = await getPage(ctx, pageId);
-        const isCanvas = detail.page.kind === 'CANVAS';
-        return {
-            detail,
-            trees: await moveTrees(ctx, workspaceLabel),
-            canvas: isCanvas ? await canvasItems(ctx, detail) : undefined,
-            // What the page says of its public link (8.4e); a canvas has none.
-            publicLink: isCanvas ? null : await getPublicLinkState(ctx, { pageId }),
-        };
+        return { detail, trees: await moveTrees(ctx, workspaceLabel), canvas: detail.page.kind === 'CANVAS' ? await canvasItems(ctx, detail) : undefined };
     });
 }
 

@@ -34,7 +34,7 @@ import type * as Y from 'yjs';
 
 import { PersonPickList } from '@/components/pm/item-text/PersonPickList';
 import { findPeople, PersonSuggestion, type PersonPickState } from '@/components/pm/item-text/person-suggestion';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Card } from '@/components/ui/card';
 import { PAGE_FRAGMENT } from '@/lib/pm/pages/schema';
 
@@ -53,8 +53,6 @@ const ReferenceDialog = dynamic(() => import('./ReferenceDialog'), { ssr: false 
 
 export interface PageEditorProps {
     pageId: string;
-    /** The page's project, whose people the text may name; null: the workspace's page. */
-    projectId: string | null;
     doc: Y.Doc;
     provider: HocuspocusProvider;
     /** The server's answer: a `read` connection is shown, never edited. */
@@ -80,7 +78,7 @@ function drawCaret(user: Record<string, unknown>): HTMLElement {
     return caret;
 }
 
-export default function PageEditor({ pageId, projectId, doc, provider, editable, comments, files = false }: PageEditorProps) {
+export default function PageEditor({ pageId, doc, provider, editable, comments, files = false }: PageEditorProps) {
     const t = useTranslations('modules.pm.pages.editor');
     const listId = useId();
     const peopleListId = useId();
@@ -88,7 +86,7 @@ export default function PageEditor({ pageId, projectId, doc, provider, editable,
     const [pick, setPick] = useState<PersonPickState | null>(null);
     const [picking, setPicking] = useState<ReferenceKind | null>(null);
     // Read when a person types `@`; the extensions are built once per document.
-    const { members } = useMembersOf(projectId, editable);
+    const { members } = useMembers(editable);
     const people = useRef<Array<{ id: string; label: string }>>([]);
     useEffect(() => {
         people.current = members.flatMap((m) => {

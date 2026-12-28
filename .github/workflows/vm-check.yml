@@ -57,7 +57,6 @@ on:
                     - image-prune
                     - knowledge-index
                     - evidence-gap-prevalence
-                    - workspace-purge
                     - audit-domain
                     - backup-sizes
                     - continuous-backup

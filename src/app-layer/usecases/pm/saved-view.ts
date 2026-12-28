@@ -45,7 +45,7 @@ function toSavedViewDto(row: SavedViewRow, ctx: Pick<RequestContext, 'userId'>, 
         name: row.name,
         visibility: row.visibility,
         projectId: row.projectId,
-        project: row.project ? { keyPrefix: row.project.keyPrefix, name: row.project.name, ...(row.project.isPrivate ? { isPrivate: true } : {}) } : null,
+        project: row.project ? { keyPrefix: row.project.keyPrefix, name: row.project.name } : null,
         layout: row.layout,
         // A stored config that no longer parses (a later or narrower schema)
         // reads as the defaults rather than failing the whole list.

@@ -65,7 +65,6 @@ page	admin/pm/intake	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/labels	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/project-templates	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/projects	-	REFUSE	REFUSE	REFUSE
-page	admin/pm/public-links	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/recipient-lists	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/teams	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/teams/[teamId]	-	REFUSE	REFUSE	REFUSE
@@ -275,7 +274,6 @@ page	pm/projects/[projectKey]/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/pages	-	REFUSE	REFUSE	REFUSE
-page	pm/projects/[projectKey]/people	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/recipient-lists	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/status	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/status/reports	-	REFUSE	REFUSE	REFUSE
@@ -1924,8 +1922,6 @@ api	pm/pages/[pageId]/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/mentions	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
-api	pm/pages/[pageId]/public-link	POST	REFUSE	REFUSE	REFUSE
-api	pm/pages/[pageId]/public-link	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/restore	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/uploads	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/uploads/[uploadId]	HEAD	REFUSE	REFUSE	REFUSE
@@ -1950,9 +1946,6 @@ api	pm/projects	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	DELETE	REFUSE	REFUSE	REFUSE
-api	pm/projects/[projectId]/access	GET	REFUSE	REFUSE	REFUSE
-api	pm/projects/[projectId]/access	PUT	REFUSE	REFUSE	REFUSE
-api	pm/projects/[projectId]/access/preview	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/billable-default	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/billable-rates	PUT	REFUSE	REFUSE	REFUSE
@@ -1979,10 +1972,6 @@ api	pm/projects/[projectId]/milestones/[milestoneId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]/why-late	GET	REFUSE	REFUSE	REFUSE
-api	pm/projects/[projectId]/people	POST	REFUSE	REFUSE	REFUSE
-api	pm/projects/[projectId]/people/[userId]	DELETE	REFUSE	REFUSE	REFUSE
-api	pm/projects/[projectId]/public-link	POST	REFUSE	REFUSE	REFUSE
-api	pm/projects/[projectId]/public-link	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
@@ -2003,8 +1992,6 @@ api	pm/projects/[projectId]/token-budget	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/deleted	GET	REFUSE	REFUSE	REFUSE
-api	pm/public-links	GET	REFUSE	REFUSE	REFUSE
-api	pm/public-links	PUT	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
@@ -2634,7 +2621,6 @@ flat	pm-chat/slack/options	POST	REFUSE	REFUSE	REFUSE
 flat	pm-email/resend	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/confirm	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/forms/[publicId]	POST	REFUSE	REFUSE	REFUSE
-flat	pm-share/[token]/pictures/[ref]	GET	REFUSE	REFUSE	REFUSE
 flat	readyz	GET	UNGATED	UNGATED	UNGATED
 flat	risk-templates	GET	UNGATED	UNGATED	UNGATED
 flat	scim/v2/Groups	GET	UNGATED	UNGATED	UNGATED
@@ -2759,7 +2745,6 @@ public	manifest.webmanifest	GET	UNGATED	UNGATED	UNGATED
 public	no-tenant	-	UNGATED	UNGATED	UNGATED
 public	pm-forms/[publicId]	-	REFUSE	REFUSE	REFUSE
 public	pm-forms/confirm/[token]	-	REFUSE	REFUSE	REFUSE
-public	pm-share/[token]	-	REFUSE	REFUSE	REFUSE
 public	privacy	-	UNGATED	UNGATED	UNGATED
 public	reset-password	-	UNGATED	UNGATED	UNGATED
 public	tenants	-	UNGATED	UNGATED	UNGATED
@@ -2781,5 +2766,4 @@ role	CLIENT	-	REFUSE	REFUSE	ADMIT
 role	EDITOR	-	ADMIT	ADMIT	REFUSE
 role	EXTERNAL_AUDITOR	-	ADMIT	ADMIT	ADMIT
 role	OWNER	-	ADMIT	ADMIT	ADMIT
-role	PROJECT_GUEST	-	ADMIT	ADMIT	REFUSE
 role	READER	-	ADMIT	ADMIT	REFUSE

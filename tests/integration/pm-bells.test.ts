@@ -295,8 +295,7 @@ describeFn('the PM bells', () => {
             const item = await newItem('Followed');
             for (const who of ['paused', 'roleless', 'viewer']) await addWatcher(owner(), item.id, users[who]!);
             await prisma.tenantMembership.update({ where: { id: memberships.paused }, data: { status: 'DEACTIVATED' } });
-            // An AI admin has no role in the module (decision 817).
-            await prisma.tenantMembership.update({ where: { id: memberships.roleless }, data: { role: 'AI_ADMIN' } });
+            await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.roleless!, module: 'PM', role: 'GUEST' } });
             await setWorkItemState(owner(), item.id, { stateId: doing.id });
             expect((await rung()).map((r) => r.split(':')[0])).toEqual(['viewer']);
         });

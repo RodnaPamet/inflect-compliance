@@ -224,24 +224,6 @@ describe('the PM work-item detail', () => {
         expect(offered.join()).not.toMatch(/Ana Petrova|Unassigned/);
     });
 
-    it('says that its project is private, who can see it, and offers those people alone (8.4d)', async () => {
-        const open = renderSheet();
-        const link = () => screen.getByRole('link', { name: 'Who can see this' });
-        expect(link()).toHaveAttribute('href', '/t/acme/pm/projects/WEB/people');
-        expect(screen.queryByTestId('pm-private-mark')).toBeNull();
-        open.unmount();
-
-        const closed = { ...CONFIG, projects: CONFIG.projects.map((p) => ({ ...p, isPrivate: true as const })) };
-        // Who sees this one project; the workspace's list, which the page holds for names, has Bob in it too.
-        mockReads['/pm/members?projectId=p-web'] = [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }, { id: 'u-vera', name: 'Vera Lind', email: 'vera@example.test', image: null }];
-        renderSheet(ALL, closed);
-        expect(screen.getAllByTestId('pm-private-mark')[0]).toHaveTextContent('Private');
-        expect(link()).toBeInTheDocument();
-        await userEvent.setup().click(within(screen.getByRole('region', { name: 'Watchers' })).getByRole('combobox', { name: 'Add a watcher' }));
-        expect((await screen.findAllByRole('option')).map((o) => o.textContent).join()).toBe('Vera Lind');
-        delete mockReads['/pm/members?projectId=p-web'];
-    });
-
     it('saves a title edit naming the version read', async () => {
         renderSheet();
         fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, title: 'Fix the footer links', version: 5 }) });

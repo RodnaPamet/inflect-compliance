@@ -1,9 +1,8 @@
 /**
- * The PM module's writes that take people's names off work items: a member's
- * removal (Islestone module A1; Islestone's `lockItemsOfPerson`, `unassignAll`
- * and `clearPersonValuesInTx`, same licensor; person values since A5a), and, since
- * 8.4d, people who no longer see a project, off the items `among` names alone,
- * which that caller has locked (`usecases/pm/project-outsiders.ts`).
+ * The PM module's writes to work items that name a member, run only inside a
+ * member's removal (Islestone module A1; Islestone's `lockItemsOfPerson`,
+ * `unassignAll` and `clearPersonValuesInTx`, same licensor; person values
+ * since A5a).
  *
  * Every query names `tenantId` and the `pm` schema (owner decision 808).
  * Items are locked in id order in one statement before anything writes them
@@ -11,19 +10,10 @@
  * same items take their locks in the same order. Each write that raises an
  * item's version records its change notice, as every other writer does.
  */
-import { Prisma } from '@prisma/client';
-
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
 
-import type { LockedWorkItemIds } from './work-item-locks';
 import { itemNotices } from './work-item-notices';
-
-/** One person, or several. */
-type Who = string | readonly string[];
-const idsOf = (who: Who): string[] => (typeof who === 'string' ? [who] : [...who]);
-/** The items a write keeps to, when it is given any. */
-const within = (column: Prisma.Sql, among?: LockedWorkItemIds): Prisma.Sql => (among === undefined ? Prisma.empty : Prisma.sql`AND ${column} = ANY(${[...among]}::text[])`);
 
 export class WorkItemMemberRepository {
     /**
@@ -51,59 +41,59 @@ export class WorkItemMemberRepository {
     }
 
     /**
-     * Unassign every item assigned to `who`, each version increased. The
+     * Unassign every item assigned to `userId`, each version increased. The
      * predicate, not the locked ids, decides the rows: after the membership
      * is locked no writer can name the person again, so the second pass finds
      * exactly what a writer committed between the two.
      */
-    static async unassignAll(db: PrismaTx, tenantId: string, who: Who, among?: LockedWorkItemIds): Promise<number> {
+    static async unassignAll(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
         const written = await db.$queryRaw<Array<{ id: string }>>`
             UPDATE pm."WorkItem"
                SET "assigneeId" = NULL, "version" = "version" + 1, "updatedAt" = now()
-             WHERE "tenantId" = ${tenantId} AND "assigneeId" = ANY(${idsOf(who)}::text[]) ${within(Prisma.sql`"id"`, among)}
+             WHERE "tenantId" = ${tenantId} AND "assigneeId" = ${userId}
          RETURNING "id"`;
         recordNotice(db, tenantId, ...itemNotices('upsert', written.map((r) => r.id)));
         return written.length;
     }
 
     /**
-     * Clear `who` from every item that waits on them (A10a), each version
+     * Clear `userId` from every item that waits on them (A10a), each version
      * increased. The predicate decides the rows, as `unassignAll`'s does.
      */
-    static async clearWaitingOnAll(db: PrismaTx, tenantId: string, who: Who, among?: LockedWorkItemIds): Promise<number> {
+    static async clearWaitingOnAll(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
         const written = await db.$queryRaw<Array<{ id: string }>>`
             UPDATE pm."WorkItem"
                SET "waitingOnUserId" = NULL, "version" = "version" + 1, "updatedAt" = now()
-             WHERE "tenantId" = ${tenantId} AND "waitingOnUserId" = ANY(${idsOf(who)}::text[]) ${within(Prisma.sql`"id"`, among)}
+             WHERE "tenantId" = ${tenantId} AND "waitingOnUserId" = ${userId}
          RETURNING "id"`;
         recordNotice(db, tenantId, ...itemNotices('upsert', written.map((r) => r.id)));
         return written.length;
     }
 
     /**
-     * Clear `who` from every item template, or every one of a project, that
-     * names them as its assignee (A7c; Islestone's `WorkItemTemplateRepository.clearAssignee`).
+     * Clear `userId` from every item template that names them as its
+     * assignee (A7c; Islestone's `WorkItemTemplateRepository.clearAssignee`).
      * The column has no key, so nothing would refuse the removal: this keeps
      * a template from naming a person who is gone. Answers how many changed.
      */
-    static async clearTemplateAssignee(db: PrismaTx, tenantId: string, who: Who, projectId?: string): Promise<number> {
+    static async clearTemplateAssignee(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
         return db.$executeRaw`
             UPDATE pm."WorkItemTemplate"
                SET "assigneeId" = NULL, "updatedAt" = now()
-             WHERE "tenantId" = ${tenantId} AND "assigneeId" = ANY(${idsOf(who)}::text[]) ${projectId === undefined ? Prisma.empty : Prisma.sql`AND "projectId" = ${projectId}`}`;
+             WHERE "tenantId" = ${tenantId} AND "assigneeId" = ${userId}`;
     }
 
     /**
-     * Clear every person value naming `who` (its key is NO ACTION, so the
+     * Clear every person value naming `userId` (its key is NO ACTION, so the
      * membership's delete would be refused), each item's version increased
      * once. Answers how many items changed. The predicate decides the rows, as
      * `unassignAll`'s does.
      */
-    static async clearPersonValues(db: PrismaTx, tenantId: string, who: Who, among?: LockedWorkItemIds): Promise<number> {
+    static async clearPersonValues(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
         const written = await db.$queryRaw<Array<{ id: string }>>`
             WITH cleared AS (
                 DELETE FROM pm."CustomFieldValue"
-                 WHERE "tenantId" = ${tenantId} AND "userId" = ANY(${idsOf(who)}::text[]) ${within(Prisma.sql`"workItemId"`, among)}
+                 WHERE "tenantId" = ${tenantId} AND "userId" = ${userId}
              RETURNING "workItemId")
             UPDATE pm."WorkItem"
                SET "version" = "version" + 1, "updatedAt" = now()

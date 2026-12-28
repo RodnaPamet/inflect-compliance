@@ -238,7 +238,7 @@ describe("a page's files", () => {
 describe("a page comment's files", () => {
     it('stand under it, and are removed by the comment they are on', async () => {
         mockReads[`${PAGE}/comments`] = comments([file('drawing')]);
-        show(<PageCommentsPanel pageId="pg-1" projectId={null} bridge={null} files />);
+        show(<PageCommentsPanel pageId="pg-1" bridge={null} files />);
         const files = await screen.findByRole('list', { name: "Files attached to Bob's comment" });
         expect(within(files).getByRole('link', { name: 'Download drawing.pdf' })).toHaveAttribute('href', `${PAGE}/files/drawing?as=download`);
         fireEvent.click(within(files).getByRole('button', { name: 'Remove drawing.pdf' }));
@@ -250,7 +250,7 @@ describe("a page comment's files", () => {
     it('are sent while it is written, and it is posted with those that finished, never before', async () => {
         mockReads[`${PAGE}/comments`] = comments(null);
         mockReads[`${PAGE}/attachments`] = list([]);
-        show(<PageCommentsPanel pageId="pg-1" projectId={null} bridge={null} files />);
+        show(<PageCommentsPanel pageId="pg-1" bridge={null} files />);
         fireEvent.click(await screen.findByRole('button', { name: 'Comment on the canvas' }));
         fireEvent.change(await screen.findByRole('textbox', { name: 'New comment' }), { target: { value: 'Here it is' } });
         await screen.findByRole('button', { name: 'Attach files' });

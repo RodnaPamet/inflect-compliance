@@ -12,7 +12,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
 
-import { memberLabel, useMembersOf, useWorkConfig, type PeopleOf } from './data/use-work-config';
+import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
 
 interface PickerCommon {
@@ -58,12 +58,11 @@ export function StatePicker({
 /**
  * The member an item is assigned to, or nobody. With `trigger` it is an action
  * on several items (the bulk bar), not a field: nothing reads as chosen and
- * every choice is told, "Unassigned" included. `projectId` is whose people it offers,
- * here and below: the item's project, or those of all the items.
+ * every choice is told, "Unassigned" included.
  */
-export function AssigneePicker({ projectId, value, onChange, trigger, ...common }: PickerCommon & { projectId: PeopleOf; value: string | null; onChange: (userId: string | null) => void; trigger?: ReactNode }) {
+export function AssigneePicker({ value, onChange, trigger, ...common }: PickerCommon & { value: string | null; onChange: (userId: string | null) => void; trigger?: ReactNode }) {
     const tAssignee = useTranslations('modules.pm.workItems');
-    const { members, isLoading } = useMembersOf(projectId);
+    const { members, isLoading } = useMembers();
     const options = useMemo<ComboboxOption[]>(
         () => [{ value: '', label: tAssignee('detail.unassigned') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tAssignee('detail.unknownMember') }))],
         [members, tAssignee],
@@ -84,9 +83,9 @@ export function AssigneePicker({ projectId, value, onChange, trigger, ...common 
 }
 
 /** Adds one member at a time: the button says so, and the people already there are not offered. */
-export function AddMemberPicker({ projectId, label, exclude, onAdd, id, disabled }: { projectId: PeopleOf; label: string; exclude: readonly string[]; onAdd: (userId: string) => void; id?: string; disabled?: boolean }) {
+export function AddMemberPicker({ label, exclude, onAdd, id, disabled }: { label: string; exclude: readonly string[]; onAdd: (userId: string) => void; id?: string; disabled?: boolean }) {
     const tAdd = useTranslations('modules.pm.workItems');
-    const { members, isLoading } = useMembersOf(projectId);
+    const { members, isLoading } = useMembers();
     const options = useMemo<ComboboxOption[]>(
         () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? tAdd('detail.unknownMember') })),
         [members, exclude, tAdd],
@@ -110,9 +109,9 @@ export function AddMemberPicker({ projectId, label, exclude, onAdd, id, disabled
  * nobody. The assignee's roster (its owner decision 103); it never makes the
  * person accountable.
  */
-export function WaitingOnPicker({ projectId, value, onChange, ...common }: PickerCommon & { projectId: PeopleOf; value: string | null; onChange: (userId: string | null) => void }) {
+export function WaitingOnPicker({ value, onChange, ...common }: PickerCommon & { value: string | null; onChange: (userId: string | null) => void }) {
     const tWaiting = useTranslations('modules.pm.workItems');
-    const { members, isLoading } = useMembersOf(projectId);
+    const { members, isLoading } = useMembers();
     const options = useMemo<ComboboxOption[]>(
         () => [{ value: '', label: tWaiting('detail.waitingOnNobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tWaiting('detail.unknownMember') }))],
         [members, tWaiting],

@@ -20,7 +20,7 @@ import {
     getOrganizationModuleSubscriptionsAsPlatform,
     recordModuleBillingEvent,
 } from '@/app-layer/usecases/module-subscriptions';
-import { MODULE_PLAN_BOUNDS, SOLD_OFFERS } from '@/lib/billing/module-plans';
+import { MODULE_OFFERS, MODULE_PLAN_BOUNDS } from '@/lib/billing/module-plans';
 import { MODULE_BILLING_EVENT_KINDS } from '@/lib/billing/module-subscription-transitions';
 
 const days = (b: { min: number; max: number }) => z.number().int().min(b.min).max(b.max).nullable().optional();
@@ -33,7 +33,7 @@ const Body = z
             .min(1)
             .max(200)
             .regex(/^[A-Za-z0-9_.:-]+$/),
-        offer: z.enum(SOLD_OFFERS),
+        offer: z.enum(MODULE_OFFERS),
         kind: z.enum(MODULE_BILLING_EVENT_KINDS),
         /** When the event happened; the server's clock when absent. */
         occurredAt: z.string().datetime({ offset: true }).optional(),

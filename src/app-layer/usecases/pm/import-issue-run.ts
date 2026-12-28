@@ -67,7 +67,6 @@ import {
     peopleDecisions,
     PLAN_PAGE,
     predictPage,
-    peopleOfPlan,
     projectOutcome,
     readAllStaged,
     sha256,
@@ -399,7 +398,6 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
         CHUNK_TX,
     );
 
-    const privateTo = await runInPmContext(ctx, (db) => peopleOfPlan(db, ctx, cat.projectPlan));
     const summary = {
         counts: normaliseCounts(counts),
         refused,
@@ -411,7 +409,6 @@ export async function issueDryRun(ctx: RequestContext, row: WorkImportRow, mappi
         attachmentBytes: files.bytes,
         notImported: { ...source.notImported(scope), links: ignoredLinks.size, ...leftOut },
         ...(stage.held ? { held: stage.held } : {}),
-        privateTo,
     };
     const checked: IssueScope = { ...scope, planned: { cycles: cycles.planned, milestones } };
     const done = await runInPmContext(ctx, async (db) => {

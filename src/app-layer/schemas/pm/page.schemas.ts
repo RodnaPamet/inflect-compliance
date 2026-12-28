@@ -69,8 +69,6 @@ export const MovePageSchema = z
         projectId: Id.nullable(),
         /** The new parent in that tree; null: the top level. */
         parentId: Id.nullable(),
-        /** The mover was told that the move changes who sees the pages (409 `MOVE_CHANGES_WHO_SEES`), and wants it (8.4d). */
-        confirmWhoSees: z.boolean().optional(),
         ...placement,
     })
     .strict();

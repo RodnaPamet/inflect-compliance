@@ -128,8 +128,7 @@ export async function processEvidenceRequestDueNotifications(
         .filter((d): d is { r: (typeof requests)[number]; window: TaskDueWindow } => d.window !== null);
 
     // Who is still a member, read once for every tenant the reminders touch. An
-    // External auditor is asked nothing and opens no request, so is never one,
-    // nor is a project's guest.
+    // External auditor is asked nothing and opens no request, so is never one.
     const people = [...new Set(due.flatMap(({ r }) => [...r.requesters, ...r.requestees].map((p) => p.userId)))];
     const tenants = [...new Set(due.map(({ r }) => r.tenantId))];
     const memberships = people.length === 0
@@ -139,7 +138,7 @@ export async function processEvidenceRequestDueNotifications(
                   tenantId: { in: tenants },
                   userId: { in: people },
                   status: 'ACTIVE',
-                  role: { notIn: ['EXTERNAL_AUDITOR', 'PROJECT_GUEST'] },
+                  role: { not: 'EXTERNAL_AUDITOR' },
               },
               select: { tenantId: true, userId: true, role: true, user: { select: { email: true, name: true } } },
               take: tenants.length * people.length,

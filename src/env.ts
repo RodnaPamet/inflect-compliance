@@ -534,11 +534,6 @@ export const env = createEnv({
         // of a workspace that has the compliance product. More people share
         // the same AI_RISK_DAILY_QUOTA.
         AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
-        // Whether a module may put its declared questions to the model
-        // (Islestone module 7.9, docs/module-questions.md). '1' opens them;
-        // anything else, and each is refused before a fact is read. They have
-        // a daily number of their own, apart from AI_RISK_DAILY_QUOTA.
-        AI_MODULE_QUESTIONS: z.enum(['0', '1']).optional(),
         AI_QUESTIONNAIRE_ENABLED: z.string().default('true'),
 
         // ─── Sandbox runtime (#3995) ───────────────────────────────────────
@@ -1013,12 +1008,6 @@ export const env = createEnv({
         // form answers, and no form can be made public.
         PM_INTAKE_PUBLIC_FORMS: z.enum(['0', '1']).optional(),
 
-        // The PM module's public links (Islestone module 8.4e): '1' opens
-        // them, '0' closes them, unset closes them in production and opens
-        // them elsewhere. Closed, every address answers the one 404 a wrong
-        // one answers, no link can be made, and no page speaks of them.
-        PM_PUBLIC_LINKS: z.enum(['0', '1']).optional(),
-
         // The PM module's inbound email (Islestone module A9c; its decisions
         // 120 to 123): '1' opens it, '0' closes it, unset closes it in
         // production and opens it elsewhere. Closed, the webhook answers 200
@@ -1313,7 +1302,6 @@ export const env = createEnv({
         AI_RISK_SUGGESTIONS_ENABLED: process.env.AI_RISK_SUGGESTIONS_ENABLED,
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
         AI_ASSISTANT_MODULE_ACCESS: process.env.AI_ASSISTANT_MODULE_ACCESS,
-        AI_MODULE_QUESTIONS: process.env.AI_MODULE_QUESTIONS,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
@@ -1372,7 +1360,6 @@ export const env = createEnv({
         VENDOR_MONITOR_TLS_PROVIDER: process.env.VENDOR_MONITOR_TLS_PROVIDER,
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
-        PM_PUBLIC_LINKS: process.env.PM_PUBLIC_LINKS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
         PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,

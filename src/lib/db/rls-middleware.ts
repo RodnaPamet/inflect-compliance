@@ -117,14 +117,6 @@ export type RlsBypassReason =
      * (`tests/guards/pm-public-intake-boundary.test.ts`).
      */
     | 'pm-public-intake-resolve'
-    /**
-     * A PM public link's address (`PublicLink.tokenHash`), resolved to its workspace
-     * before any workspace is known (Islestone module 8.4e). One narrow read by the
-     * token's hash; everything after runs in the workspace's context. Used only by
-     * `src/app-layer/usecases/pm/public-link-read.ts`
-     * (`tests/guards/pm-public-link-boundary.test.ts`).
-     */
-    | 'pm-public-link-resolve'
     /** Tests exercising the bypass path itself. */
     | 'test';
 
@@ -187,7 +179,6 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'admin-script',
     'library-import',
     'pm-public-intake-resolve',
-    'pm-public-link-resolve',
     'test',
 ]);
 

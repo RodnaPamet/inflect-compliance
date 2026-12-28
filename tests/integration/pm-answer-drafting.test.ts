@@ -46,7 +46,6 @@ import { draftToBody } from '@/lib/pm/automation/rule-draft';
 import en from '../../messages/en.json';
 import { prismaTestClient } from '../helpers/db';
 import { moduleSkillDirectory } from '../helpers/module-skill-fixture';
-import { moduleTextDirectory } from '../helpers/module-text-fixture';
 import { PmAgentWorld } from '../helpers/pm-agent-world';
 import { ANSWER_SKILL, RIGHT_ANSWERS as RECORD } from '../helpers/pm-answer-cases';
 import { call, resultsIn, say, ScriptedModel, type Turn } from '../helpers/scripted-model';
@@ -69,7 +68,6 @@ const ENV: Record<string, string> = {
 };
 const saved = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]));
 let pm: ReturnType<typeof moduleSkillDirectory>;
-let texts: ReturnType<typeof moduleTextDirectory>;
 let questionType = '';
 let gate: { id: string; key: string };
 
@@ -126,9 +124,6 @@ describeFn('an agent drafts an answer and says what it rests on', () => {
     beforeAll(async () => {
         Object.assign(process.env, ENV);
         pm = moduleSkillDirectory('PM');
-        // The template's own text is passed throughout, so that what opens and closes it here is the skill.
-        texts = moduleTextDirectory();
-        texts.record('pm-agent-question-answering');
         pm.ship(ANSWER_SKILL, RECORD);
         await world.open({ tools: [...READS, TOOL] });
         questionType = (await addQuestionType(olive())).id;
@@ -140,7 +135,6 @@ describeFn('an agent drafts an answer and says what it rests on', () => {
     afterAll(async () => {
         model.restore();
         pm.restore();
-        texts.restore();
         for (const [key, value] of Object.entries(saved)) {
             if (value === undefined) delete process.env[key];
             else process.env[key] = value;

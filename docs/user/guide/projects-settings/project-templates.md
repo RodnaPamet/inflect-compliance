@@ -27,7 +27,7 @@ Each template with what it holds: how many fields, milestones, item templates, w
 
 ## What you can do
 
-- **Make one.** You do not make it here. Open the [project settings](projects.md), choose **{{ui:modules.pm.settings.projects.saveAsTemplate}}** on a project that went well, and tick **{{ui:modules.pm.settings.projects.includeItems}}** if its open items should come along. A template is not private, also when the project is: everybody who can make a project sees it, so you confirm that first.
+- **Make one.** You do not make it here. Open the [project settings](projects.md), choose **{{ui:modules.pm.settings.projects.saveAsTemplate}}** on a project that went well, and tick **{{ui:modules.pm.settings.projects.includeItems}}** if its open items should come along.
 - **{{ui:modules.pm.settings.common.rename}}** or **{{ui:modules.pm.settings.common.archive}}** one. An archived template is not offered for new projects.
 - **{{ui:modules.pm.settings.common.delete}}** one. Projects made from it stay as they are.
 
@@ -35,7 +35,7 @@ A template cannot be edited. Change a project and save it as a new template.
 
 ## What happens next
 
-Choose the template when you make a project. Milestones get dates counted from that day. People are not kept, so the new items have no assignee. The new project is open unless whoever makes it turns on **{{ui:modules.pm.settings.projects.private}}**.
+Choose the template when you make a project. Milestones get dates counted from that day. People are not kept, so the new items have no assignee.
 
 ## Empty and error states
 

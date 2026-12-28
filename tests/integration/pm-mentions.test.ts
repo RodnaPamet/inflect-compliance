@@ -107,7 +107,7 @@ describeFn('mentions', () => {
             ['max', A, 'EDITOR'],
             ['mia', A, 'EDITOR'],
             ['vic', A, 'READER'],
-            ['gus', A, 'PROJECT_GUEST'],
+            ['gus', A, 'EDITOR'],
             ['ina', A, 'EDITOR'],
             ['gone', A, 'EDITOR'],
             ['bea', B, 'OWNER'],
@@ -119,6 +119,7 @@ describeFn('mentions', () => {
             users[key] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name } })).id;
             memberships[key] = (await prisma.tenantMembership.create({ data: { tenantId, userId: users[key]!, role, status: key === 'ina' ? 'DEACTIVATED' : 'ACTIVE' } })).id;
         }
+        await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.gus!, module: 'PM', role: 'GUEST' } });
         const team = await createTeam(owner(), { name: 'Core' });
         projectId = (await createProject(owner(), { teamId: team.id, name: 'Support', keyPrefix: 'MEN' })).id;
         typeId = (await listWorkItemTypes(owner()))[0]!.id;

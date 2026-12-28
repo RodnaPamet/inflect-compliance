@@ -17,12 +17,12 @@ import { statusReportsPath } from '@/lib/pm/status/report-types';
 
 import { orNotFound } from './work-item-pages.server';
 
-export async function projectStatusPageContext(tenantSlug: string, keyPrefix: string): Promise<{ project: { id: string; name: string; isPrivate: boolean; archived: boolean }; today: string; reportsPath?: string }> {
+export async function projectStatusPageContext(tenantSlug: string, keyPrefix: string): Promise<{ project: { id: string; name: string; archived: boolean }; today: string; reportsPath?: string }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const { today } = await getAnalyticsToday(ctx);
         const found = (await getPmWorkItemViewConfig(ctx)).projects.find((p) => p.keyPrefix === keyPrefix.toUpperCase());
         if (!found) throw notFound('Project not found');
-        return { project: { id: found.id, name: found.name, isPrivate: found.isPrivate === true, archived: Boolean(found.archived) }, today, ...(mayReadStatusReports(ctx) ? { reportsPath: statusReportsPath(found.keyPrefix) } : {}) };
+        return { project: { id: found.id, name: found.name, archived: Boolean(found.archived) }, today, ...(mayReadStatusReports(ctx) ? { reportsPath: statusReportsPath(found.keyPrefix) } : {}) };
     });
 }

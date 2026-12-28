@@ -35,8 +35,6 @@ export const projectSelect = {
     dueDate: true,
     timeBillableByDefault: true,
     isSample: true,
-    /** Shown beside the name (8.4d); who sees the project is `policies/pm/project-visibility.ts`'s to say. */
-    isPrivate: true,
     version: true,
     archivedAt: true,
     deletedAt: true,
@@ -191,7 +189,7 @@ export class ProjectRepository {
             where: { tenantId: ctx.tenantId, AND: [deletedProjectVisibilityWhere(v, since)] },
             orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
             take: DELETED_PROJECTS_TAKE + 1,
-            select: { id: true, name: true, keyPrefix: true, isPrivate: true, deletedAt: true, deletedByUserId: true },
+            select: { id: true, name: true, keyPrefix: true, deletedAt: true, deletedByUserId: true },
         });
     }
 
@@ -276,10 +274,10 @@ export class ProjectRepository {
     static async create(
         db: PrismaTx,
         ctx: RequestContext,
-        data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null; isSample?: boolean; prefixFrom?: string | null; isPrivate?: boolean },
+        data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null; isSample?: boolean; prefixFrom?: string | null },
     ) {
         const project = await db.project.create({
-            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null, isSample: data.isSample ?? false, isPrivate: data.isPrivate ?? false },
+            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null, isSample: data.isSample ?? false },
             select: projectSelect,
         });
         if (data.prefixFrom) {

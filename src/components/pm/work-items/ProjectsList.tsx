@@ -13,7 +13,6 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
-import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
@@ -57,7 +56,7 @@ export function ProjectsList({
                     header: t('projects.col.name'),
                     cell: ({ row }) => (
                         <TableTitleCell href={tenantHref(`/pm/projects/${row.original.keyPrefix}`)}>
-                            <ProjectName isPrivate={row.original.isPrivate}>{row.original.name}</ProjectName>
+                            {row.original.name}
                         </TableTitleCell>
                     ),
                 },

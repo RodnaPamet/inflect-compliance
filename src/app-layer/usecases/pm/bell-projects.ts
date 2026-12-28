@@ -10,8 +10,8 @@
  *     read. For most kinds the record itself is read; for the rest, and for the act
  *     below, {@link projectsOfBells} says which projects the bell speaks of;
  *   - {@link finishBellsOfProject} marks every such bell of the people who lost the
- *     project Done, which takes it out of Platform's bell too. The clean-up job of
- *     8.4d calls it (`project-outsiders.ts`).
+ *     project Done, which takes it out of Platform's bell too. Nothing calls it before
+ *     8.4d, whose act on a project's people and whose clean-up job do.
  */
 import { bellSubject, bellSubjectsNamed, type StoredBell } from '@/app-layer/domain/pm/bell-key';
 import { PmInboxRepository } from '@/app-layer/repositories/pm/PmInboxRepository';
