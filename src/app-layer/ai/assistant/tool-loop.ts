@@ -219,7 +219,7 @@ export const DEFAULT_LOOP_BOUNDS: LoopBounds = {
 };
 
 /** The sentence a halted turn appends. Exported so the UI and tests share one wording. */
-export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds, flaggedRecords: readonly string[] = []): string | null {
+export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds): string | null {
     switch (outcome) {
         case 'answered':
             return null;
@@ -238,7 +238,7 @@ export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds, flaggedReco
         case 'halted-provider-unavailable':
             return 'The language model was unavailable, so I could not answer this. Your data was not read and nothing was created.';
         case 'halted-guard-review':
-            return `I stopped: the content guard flagged something in ${flaggedRecords.join(', ') || 'what I read'} and it needs a human to look at it. Nothing was created, and I have not answered from the flagged material.`;
+            return 'I stopped: the content guard flagged something in what I read and it needs a human to look at it. Nothing was created, and I have not answered from the flagged material.';
         case 'halted-agents-stopped':
             // Whoever pulled the switch, and claims nothing of what was made: a
             // proposal may have been queued before it.
@@ -324,8 +324,6 @@ export interface RunLoopOptions {
      * thrown error meant. See `LoopOutcome['halted-guard-review']`.
      */
     readonly guardTripped?: () => boolean;
-    /** The keys of the records at fault, for the notice of that halt. */
-    readonly flaggedRecords?: () => readonly string[];
     /**
      * Is the caller's stop switch pulled? Asked before every model call and
      * before every tool call, so nothing begins after it. A throw ends the turn.
@@ -426,7 +424,7 @@ async function runTurn(opts: RunLoopOptions): Promise<LoopResult> {
     let iterations = 0;
 
     const finish = (outcome: LoopOutcome): LoopResult => {
-        const notice = haltNotice(outcome, bounds, opts.flaggedRecords?.());
+        const notice = haltNotice(outcome, bounds);
         const body = (lastText ?? '').trim();
         // The notice is APPENDED, never substituted. A halted turn that did
         // partial work should show the work and the caveat — replacing the body

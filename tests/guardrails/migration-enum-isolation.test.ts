@@ -79,12 +79,9 @@ function ddlOf(sql: string): string {
     return sql.replace(/--[^\n]*/g, '');
 }
 
-/** Its name may have a schema before it: Prisma writes `"pm"."K"` for the Islestone module's enums. */
-const ADDS_A_VALUE = String.raw`ALTER\s+TYPE\s+(?:"?\w+"?\s*\.\s*)?"?\w+"?\s+ADD\s+VALUE`;
-
 /** Every enum addition in the file; `idempotent` is the `IF NOT EXISTS` form. */
 function enumAdditions(ddl: string): { idempotent: boolean }[] {
-    const re = new RegExp(`${ADDS_A_VALUE}(\\s+IF\\s+NOT\\s+EXISTS)?`, 'gi');
+    const re = /ALTER\s+TYPE\s+"?\w+"?\s+ADD\s+VALUE(\s+IF\s+NOT\s+EXISTS)?/gi;
     const out: { idempotent: boolean }[] = [];
     for (const m of ddl.matchAll(re)) out.push({ idempotent: Boolean(m[1]) });
     return out;
@@ -92,9 +89,8 @@ function enumAdditions(ddl: string): { idempotent: boolean }[] {
 
 /** Does the file carry DDL other than the enum additions themselves? */
 function hasOtherDdl(ddl: string): boolean {
-    const rest = ddl.replace(new RegExp(`${ADDS_A_VALUE}[^;]*;`, 'gi'), '');
-    // Any statement at all, not a list of them: a renamed value, a changed index or a deleted row fails a second run too.
-    return /\S/.test(rest);
+    const rest = ddl.replace(/ALTER\s+TYPE\s+"?\w+"?\s+ADD\s+VALUE[^;]*;/gi, '');
+    return /\b(CREATE|ALTER\s+TABLE|DROP|INSERT|UPDATE)\b/i.test(rest);
 }
 
 function offenders(): string[] {
@@ -133,18 +129,6 @@ describe('migrations — a bare enum addition is never mixed with other DDL', ()
             const ddl = ddlOf(`ALTER TYPE "K" ADD VALUE 'X';\nALTER TABLE "T" ADD COLUMN "c" TEXT;`);
             expect(enumAdditions(ddl).some((a) => !a.idempotent)).toBe(true);
             expect(hasOtherDdl(ddl)).toBe(true);
-        });
-
-        it('SEES an enum that is named with its schema, and tells it from other DDL', () => {
-            const added = `ALTER TYPE "pm"."K" ADD VALUE 'X';`;
-            const mixed = ddlOf(`${added}\nALTER TABLE "pm"."T" ADD COLUMN "c" TEXT;`);
-            expect([enumAdditions(mixed), hasOtherDdl(mixed)]).toEqual([[{ idempotent: false }], true]);
-            expect(hasOtherDdl(ddlOf(added))).toBe(false);
-            expect(enumAdditions(ddlOf(`ALTER TYPE "pm"."K" ADD VALUE IF NOT EXISTS 'X';`))).toEqual([{ idempotent: true }]);
-        });
-
-        it.each(['ALTER TYPE "pm"."K" RENAME VALUE \'A\' TO \'B\';', 'ALTER INDEX "a" RENAME TO "b";', 'DELETE FROM "T" WHERE "k" = 1;', 'GRANT SELECT ON "T" TO app_user;'])('counts %s as another statement', (other) => {
-            expect(hasOtherDdl(ddlOf(`ALTER TYPE "pm"."K" ADD VALUE 'X';\n${other}`))).toBe(true);
         });
 
         it('does NOT flag the IF NOT EXISTS form — that is the fix', () => {

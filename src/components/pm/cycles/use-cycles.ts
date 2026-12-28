@@ -78,19 +78,35 @@ export function useCycleWrites() {
     );
 
     const remove = useCallback(
-        (cycle: CycleData) => {
+        (cycle: CycleData, shown?: CycleData[]) => {
+            let before: CycleData[] | undefined;
+            void mutate<CycleData[]>(
+                apiUrl(CYCLE_PATHS.list),
+                (current) => {
+                    // Before the first read the page shows the server's list (`shown`).
+                    before = current ?? shown;
+                    return before?.filter((c) => c.id !== cycle.id);
+                },
+                { revalidate: false },
+            );
+            const putBack = () => mutate<CycleData[]>(apiUrl(CYCLE_PATHS.list), () => before, { revalidate: false });
             triggerUndo({
                 message: t('deleted'),
                 undoMessage: t('undo'),
-                removedFrom: [{ key: apiUrl(CYCLE_PATHS.list), without: (rows: CycleData[]) => rows.filter((c) => c.id !== cycle.id) }],
                 action: () => pmSend('DELETE', apiUrl(CYCLE_PATHS.one(cycle.id))),
-                onError: (err) => {
+                undoAction: () => {
+                    void putBack();
+                },
+                onCommit: () => {
                     void revalidate();
+                },
+                onError: (err) => {
+                    void putBack().then(() => revalidate());
                     toast.error(cycleRefusal(err, t('failed')));
                 },
             });
         },
-        [apiUrl, triggerUndo, toast, t, revalidate],
+        [apiUrl, mutate, triggerUndo, toast, t, revalidate],
     );
 
     return useMemo(

@@ -241,7 +241,6 @@ describe('refused', () => {
         ['AI_ROLE_REQUIRED', /Your role here cannot ask the AI model/],
         ['AI_QUESTION_NOT_EVALUATED', /the AI model used here has not passed its evaluation/],
         ['AI_STOPPED', /AI is stopped here for now/],
-        ['AI_MONTH_USED_UP', /The AI that the plan includes is used up for this month/],
         ['AI_DAILY_LIMIT_REACHED', /used up its AI answers for today/],
         ['AI_NO_FACTS', /not enough here/],
         ['AI_ANSWER_NOT_SUPPORTED', /something that the records do not say.*Try again, or go on by hand/],
@@ -256,13 +255,6 @@ describe('refused', () => {
 
     it('names the items whose titles read as an order', async () => {
         expect((await says(refusal(403, 'AI_FACT_READS_AS_ORDER', { items: ['PLT-3', 'PLT-4'] }))).getByText(/reads like an instruction to the AI model: PLT-3, PLT-4\./)).toBeInTheDocument();
-    });
-
-    it.each([
-        ['names the items whose titles seem to hold a key', ['PLT-3'], /hold a password or a key: PLT-3\./],
-        ['says so without a name where there is none to give', [], /one of the texts seems to hold a password or a key\./],
-    ])('%s', async (_what, items, sentence) => {
-        expect((await says(refusal(403, 'AI_FACT_HOLDS_SECRET', { items }))).getByText(sentence)).toBeInTheDocument();
     });
 
     it('for another reason says what the server says, and reads the report again after somebody else’s change', async () => {

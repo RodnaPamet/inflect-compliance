@@ -25,7 +25,6 @@ import { QUEUE_NAME, JOB_DEFAULTS, type JobName, type JobPayload } from './types
 import { OTEL_CARRIER_KEY } from '@/lib/observability/job-trace';
 import { isValidBullMqJobId } from './fan-out';
 import { logger } from '@/lib/observability/logger';
-import { recordSpanError } from '@/lib/observability/span-error';
 
 // ─── Singleton queue (survives HMR) ───
 
@@ -155,7 +154,13 @@ export async function enqueue<T extends JobName>(
 
                 return job;
             } catch (err) {
-                recordSpanError(span, err);
+                if (err instanceof Error) {
+                    span.recordException(err);
+                }
+                span.setStatus({
+                    code: SpanStatusCode.ERROR,
+                    message: err instanceof Error ? err.message : String(err),
+                });
                 throw err;
             } finally {
                 span.end();

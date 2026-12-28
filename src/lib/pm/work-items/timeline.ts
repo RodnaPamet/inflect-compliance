@@ -333,3 +333,9 @@ export function withRowDates(current: TimelineData, changes: readonly TimelineDa
 export function withoutEdge(current: TimelineData, edgeId: string): TimelineData {
     return { ...timelineDataOf(current), edges: current.edges.filter((e) => e.id !== edgeId) };
 }
+
+/** A relation put back into a cached timeline (an undone removal). */
+export function withEdge(current: TimelineData, edge: TimelineEdge): TimelineData {
+    if (current.edges.some((e) => e.id === edge.id)) return current;
+    return { ...timelineDataOf(current), edges: [...current.edges, edge] };
+}

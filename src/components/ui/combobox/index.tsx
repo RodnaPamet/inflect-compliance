@@ -35,9 +35,6 @@
  *     augments with `aria-expanded` / `aria-controls`. We additionally
  *     set `aria-haspopup="listbox"` so screen readers announce the
  *     select-like affordance correctly.
- *   - Its name is the field's: the `<label htmlFor>` that points at `id`
- *     (`<FormField>` writes one), or `buttonProps`' `aria-label`. What was
- *     chosen is its value.
  *   - The popover body uses cmdk's `Command` + `Command.List` (role
  *     `listbox`) and `Command.Item` (role `option`, aria-selected).
  *   - `Escape` / `Backspace`-on-empty-search close the popover.
@@ -60,7 +57,6 @@ import {
     ReactNode,
     useCallback,
     useEffect,
-    useLayoutEffect,
     useMemo,
     useState,
 } from "react";
@@ -187,17 +183,6 @@ function isMultipleSelection(
     setSelected: unknown,
 ): setSelected is (tags: ComboboxOption[]) => void {
     return multiple === true;
-}
-
-/** Whether a `<label>` names the element with this id. Asked after each render: a label can come later. */
-function useLabelled(id: string | undefined): boolean {
-    const [labelled, setLabelled] = useState(false);
-    useLayoutEffect(() => {
-        const field = id ? document.getElementById(id) : null;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- what the document holds is known only after the render
-        setLabelled(field instanceof HTMLButtonElement && field.labels.length > 0);
-    });
-    return labelled;
 }
 
 // ─── Component ──────────────────────────────────────────────────────
@@ -449,14 +434,12 @@ export function Combobox<
     // same a11y + form props injected. For the default Button we pass
     // them directly; for a custom trigger we cloneElement and inject.
 
-    // The accessible name of the trigger: the explicit `aria-label` on
-    // `buttonProps`, else the `<label>` that points at it, which an
-    // `aria-label` would silence (#6856): the chosen option is the VALUE of
-    // a combobox, read beside its name. A trigger with neither is named by
-    // what it holds, or by its placeholder, so that it always has a name
-    // (axe's `button-name`), also when its children are a ReactNode tree
-    // that assistive tech doesn't flatten into text.
-    const labelled = useLabelled(id);
+    // Compute an accessible name for the trigger. We prefer the
+    // explicit `aria-label` already on `buttonProps`, then the
+    // collapsed-selection label (from selected options), and finally
+    // the placeholder. This guarantees axe's `button-name` rule is
+    // satisfied even when the Button's children render as a ReactNode
+    // tree that assistive tech doesn't flatten into text.
     const selectedTriggerText =
         selected.map((option) =>
             typeof option.label === "string" ? option.label : option.value,
@@ -465,12 +448,10 @@ export function Combobox<
         (buttonProps as { "aria-label"?: string } | undefined)?.[
             "aria-label"
         ] ??
-        (labelled
-            ? undefined
-            : selectedTriggerText ||
-              (typeof placeholder === "string"
-                  ? placeholder
-                  : t("triggerLabel")));
+        (selectedTriggerText ||
+            (typeof placeholder === "string"
+                ? placeholder
+                : t("triggerLabel")));
 
     const triggerA11yProps = {
         id,

@@ -16,9 +16,7 @@
  *   - only the owner export asks `readModuleExportStanding`;
  *   - the widened context is built by one unexported function, and used only
  *     as the context of `runInTenantReadContext`; the file never opens a
- *     writable tenant transaction;
- *   - the bytes of a file (Islestone module 8.1b) leave through the same person,
- *     standing and transaction, and one route asks for them.
+ *     writable tenant transaction.
  *
  * The behaviour is in `tests/integration/module-owner-export.test.ts`.
  */
@@ -78,15 +76,6 @@ describe('the module owner export', () => {
             .filter((s) => s.rel !== STANDING_HOME && /\breadModuleExportStanding\s*\(/.test(s.code))
             .map((s) => s.rel);
         expect(callers).toEqual([EXPORT]);
-    });
-
-    it('hands a file out on the terms of a page, to one route', () => {
-        const body = functionBodyOf(exportCode, 'exportModuleFile');
-        const at = ['await assertExportingPerson(ctx, moduleId)', 'await assertExportOpen(', 'await inExport(ctx, moduleId', 'files.find(db', 'MODULE_FILE_EXPORTED', 'return file.read()'].map((s) => body.indexOf(s));
-        expect(at.every((i) => i > -1)).toBe(true);
-        expect(at).toEqual([...at].sort((a, b) => a - b));
-        const callers = sources.filter((s) => s.rel !== EXPORT && /\bexportModuleFile\s*\(/.test(s.code)).map((s) => s.rel);
-        expect(callers).toEqual(['src/app/api/t/[tenantSlug]/admin/module-exports/[moduleId]/route.ts']);
     });
 
     it('builds the widened context in one unexported function, used only to read', () => {

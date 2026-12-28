@@ -88,9 +88,7 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
    list, a page view, a job or a public request. The route needs room for two minutes. Where
    the person could never ask, show no button. In the PM module `questionOffer`
    (`usecases/pm/question-offer.ts`) says whether a page shows it, and
-   `components/pm/questions/refusal.ts` has the sentence for each refusal. That module asks
-   with `askOfModel` (`usecases/pm/ask-of-model.ts`): the door, and then a look at how much
-   of the month's amount is used.
+   `components/pm/questions/refusal.ts` has the sentence for each refusal.
 8. **File it.** Show the claims as a draft the person can change, never over words of their
    own, and say that a model wrote it (`answer.model`). When they decide, call
    `recordModuleAnswerOutcome(ctx, answer.answerId, 'ACCEPTED' | 'EDITED' | 'REJECTED')`.
@@ -113,11 +111,10 @@ Before the call nothing is counted or paid for, and down to the limits no fact i
 | `AI_STOPPED` | A stop is in force, for the workspace or the product |
 | `LOCAL_ONLY_RESIDENCY` | The workspace keeps AI inside the deployment |
 | `MODEL_NOT_CONFIGURED` | The deployment has no key for a model |
-| `AI_MONTH_USED_UP` | What the module's plan includes for the month is used up (`src/lib/billing/module-ai-allowance.ts`). There is no such limit today, for anybody |
 | `AI_DAILY_LIMIT_REACHED`, `AI_TOO_MANY_REQUESTS` | The workspace's day (`ANSWERS_A_DAY`) or the person's minute is used up |
 | `AI_NO_FACTS`, `AI_TOO_MANY_FACTS` | Nothing to rest on, or more than one draft takes in |
 | `AI_FACT_READS_AS_ORDER` | A text reads like an instruction. `details.facts` lists your `ref`s of the ones the patterns found |
-| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password. `details.facts` lists your `ref`s of the ones that do |
+| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password |
 
 After the call, which is counted and has a row in the decision log whatever comes of it:
 

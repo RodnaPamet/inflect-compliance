@@ -37,8 +37,6 @@ import {
     type Attributes,
 } from '@opentelemetry/api';
 
-import { recordSpanError } from './span-error';
-
 /**
  * Sentinel payload key under which the W3C trace carrier
  * (`traceparent` + `tracestate`) rides on a BullMQ job payload.
@@ -110,7 +108,7 @@ export function stripTraceCarrier<T extends Record<string, unknown>>(
  * request that enqueued the job.
  *
  * The span status is set to OK on success and ERROR (with the
- * exception's class, code and stack, never its message) when `fn` throws; the error is always
+ * exception recorded) when `fn` throws; the error is always
  * re-thrown so BullMQ's retry semantics are preserved.
  */
 export async function runJobInTraceContext<T>(
@@ -129,7 +127,13 @@ export async function runJobInTraceContext<T>(
                 span.setStatus({ code: SpanStatusCode.OK });
                 return result;
             } catch (err) {
-                recordSpanError(span, err);
+                if (err instanceof Error) {
+                    span.recordException(err);
+                }
+                span.setStatus({
+                    code: SpanStatusCode.ERROR,
+                    message: err instanceof Error ? err.message : String(err),
+                });
                 throw err;
             } finally {
                 span.end();

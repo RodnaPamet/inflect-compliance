@@ -30,8 +30,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useFollowedAddress } from "@/lib/hooks/use-followed-address";
+import { usePathname, useRouter } from "next/navigation";
 import type { FilterDef } from "./filter-definitions";
 import {
   addFilterValue,
@@ -106,12 +105,6 @@ export function useFilters(): FilterContextValue {
   return ctx;
 }
 
-/** What an address says about these filters and the search, and nothing of what else it holds. */
-function filterPart(address: string, filterKeys: string[], { prefix = "" }: FilterUrlConfig): string {
-  const params = new URLSearchParams(address);
-  return JSON.stringify([...filterKeys.map((key) => params.get(`${prefix}${key}`) || null), params.get("q") || null]);
-}
-
 // ── Factory Hook ────────────────────────────────────────────────────
 
 export interface UseFilterContextOptions {
@@ -121,11 +114,7 @@ export interface UseFilterContextOptions {
   urlConfig?: FilterUrlConfig;
   /** Initial filter state (overrides URL). */
   initialState?: FilterState;
-  /**
-   * The filters a page's server part read, for the server's own render. The
-   * browser takes them from the address: after "back" the router may bring an
-   * older server part of the page, whose filters are not the address's.
-   */
+  /** Server-provided filters for SSR hydration. */
   serverFilters?: Record<string, string>;
 }
 
@@ -147,9 +136,6 @@ export function useFilterContext(
 
   const router = useRouter();
   const pathname = usePathname();
-  // The address of the page being rendered. `window.location` is still the page
-  // that is being left while the router renders the one a link leads to (#6710).
-  const address = useSearchParams()?.toString() ?? "";
 
   // ── Initialize state ──
   const [state, setState] = useState<FilterState>(() => {
@@ -164,12 +150,15 @@ export function useFilterContext(
       }
       return result;
     }
-    return parseUrlToFilterState(address, filterKeys, urlConfig);
+    if (typeof window !== "undefined") {
+      return parseUrlToFilterState(window.location.search, filterKeys, urlConfig);
+    }
+    return {};
   });
 
   const [search, setSearchRaw] = useState<string>(() => {
-    if (typeof window === "undefined" && serverFilters) return serverFilters.q ?? "";
-    return new URLSearchParams(address).get("q") ?? "";
+    if (typeof window === "undefined") return serverFilters?.q ?? "";
+    return new URLSearchParams(window.location.search).get("q") ?? "";
   });
 
   const stateRef = useRef(state);
@@ -182,22 +171,6 @@ export function useFilterContext(
   useEffect(() => {
     searchRef.current = search;
   }, [search]);
-
-  /** The address's filters become the page's. */
-  const follow = useCallback(
-    (from: string) => {
-      const next = parseUrlToFilterState(from, filterKeys, urlConfig);
-      stateRef.current = next;
-      setState(next);
-      const q = new URLSearchParams(from).get("q") ?? "";
-      setSearchRaw(q);
-      searchRef.current = q;
-    },
-    [filterKeys, urlConfig],
-  );
-
-  // A link to this very list, with other filters, while it is open (#6857).
-  const wrote = useFollowedAddress(syncUrl ? filterPart(address, filterKeys, urlConfig) : "", () => follow(address));
 
   // ── URL sync ──
   const pushToUrl = useCallback(
@@ -229,10 +202,9 @@ export function useFilterContext(
       }
 
       const qs = params.toString();
-      wrote(filterPart(qs, filterKeys, urlConfig));
       router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false });
     },
-    [syncUrl, router, pathname, filterKeys, urlConfig, wrote],
+    [syncUrl, router, pathname, filterKeys, urlConfig],
   );
 
   // ── Mutations ──
@@ -310,10 +282,17 @@ export function useFilterContext(
   // ── Popstate sync ──
   useEffect(() => {
     if (!syncUrl) return;
-    const handlePopState = () => follow(window.location.search);
+    const handlePopState = () => {
+      const next = parseUrlToFilterState(window.location.search, filterKeys, urlConfig);
+      stateRef.current = next;
+      setState(next);
+      const q = new URLSearchParams(window.location.search).get("q") ?? "";
+      setSearchRaw(q);
+      searchRef.current = q;
+    };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [syncUrl, follow]);
+  }, [syncUrl, filterKeys, urlConfig]);
 
   // ── Derived ──
   const hasActive = useMemo(() => checkHasActive(state) || search.length > 0, [state, search]);

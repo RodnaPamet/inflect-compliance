@@ -29,7 +29,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { emailDomainAllowed, isConfiguredDirectory } from '@/lib/auth/entra-gate-scope';
-import { directoryGroupKey, resolveModuleRoleFromGroups } from '@/lib/auth/entra-role-mapping';
+import { resolveModuleRoleFromGroups } from '@/lib/auth/entra-role-mapping';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { announceAccessChange } from '@/lib/modules/access-changes';
 import { PM_ROLE_LAYER } from '@/lib/modules/role-layers';
@@ -67,15 +67,13 @@ async function mayDecide(
     mappedGroupIds: readonly string[],
 ): Promise<boolean> {
     if (source.kind === 'SCIM_PUSH') {
-        const keys = new Set(mappedGroupIds.map(directoryGroupKey));
-        const spelled = [...new Set([...mappedGroupIds, ...keys])];
         const pushed = await db.scimGroup.findMany({
-            where: { tenantId, externalId: { in: spelled } },
+            where: { tenantId, externalId: { in: [...mappedGroupIds] } },
             select: { externalId: true },
             distinct: ['externalId'],
-            take: spelled.length,
+            take: mappedGroupIds.length,
         });
-        return new Set(pushed.map((g) => directoryGroupKey(g.externalId))).size === keys.size;
+        return pushed.length === new Set(mappedGroupIds).size;
     }
     const provider = await db.tenantIdentityProvider.findFirst({
         where: { tenantId, type: 'ENTRA_ID' },

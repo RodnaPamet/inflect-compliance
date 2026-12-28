@@ -15,7 +15,7 @@ import { resolvePublicOrigin } from '@/lib/http/request-origin';
 import { CONNECT_CALLBACK_PATH, CONNECT_STATE_COOKIE, STATE_MAX_AGE_MS } from './oauth-state';
 import { isPmCalendarSyncOpen } from './switch';
 
-export const CONNECT_OUTCOMES = ['connected', 'declined', 'failed', 'sync_off', 'not_authorised', 'no_refresh_token', 'refused', 'read_only'] as const;
+export const CONNECT_OUTCOMES = ['connected', 'declined', 'failed', 'sync_off', 'not_authorised', 'no_refresh_token', 'refused'] as const;
 export type ConnectCallbackOutcome = (typeof CONNECT_OUTCOMES)[number];
 
 /** Closed (`PM_CALENDAR_SYNC`), a calendar sync route answers 404, before its permission check. */

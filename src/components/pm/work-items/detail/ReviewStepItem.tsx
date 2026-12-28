@@ -44,7 +44,6 @@ export function ReviewStepItem({
     headingLevel,
     pendingIndex,
     pendingCount,
-    locked = false,
     actions,
     projectId,
 }: {
@@ -59,8 +58,6 @@ export function ReviewStepItem({
     /** The step's index among the steps not yet opened, when it is one and may be edited. */
     pendingIndex: number | null;
     pendingCount: number;
-    /** Another step's removal can still be taken back: nothing else is changed until then. */
-    locked?: boolean;
     actions: StepActions | null;
 }) {
     const tStep = useTranslations('modules.pm.workItems.review');
@@ -182,13 +179,13 @@ export function ReviewStepItem({
                     )}
                     {pendingIndex !== null && (
                         <>
-                            <Button variant="ghost" size="sm" text={tStep('edit')} aria-label={tStep('editStep', { step: step.name })} disabled={locked} onClick={() => actions.edit(pendingIndex)} />
+                            <Button variant="ghost" size="sm" text={tStep('edit')} aria-label={tStep('editStep', { step: step.name })} onClick={() => actions.edit(pendingIndex)} />
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 text={tStep('moveUp')}
                                 aria-label={tStep('moveStepUp', { step: step.name })}
-                                disabled={locked || pendingIndex === 0}
+                                disabled={pendingIndex === 0}
                                 onClick={() => actions.move(pendingIndex, -1)}
                             />
                             <Button
@@ -196,10 +193,10 @@ export function ReviewStepItem({
                                 size="sm"
                                 text={tStep('moveDown')}
                                 aria-label={tStep('moveStepDown', { step: step.name })}
-                                disabled={locked || pendingIndex === pendingCount - 1}
+                                disabled={pendingIndex === pendingCount - 1}
                                 onClick={() => actions.move(pendingIndex, 1)}
                             />
-                            <Button variant="ghost" size="sm" text={tStep('remove')} aria-label={tStep('removeStep', { step: step.name })} disabled={locked} onClick={() => actions.remove(step)} />
+                            <Button variant="ghost" size="sm" text={tStep('remove')} aria-label={tStep('removeStep', { step: step.name })} onClick={() => actions.remove(step)} />
                         </>
                     )}
                     {canSkip && (

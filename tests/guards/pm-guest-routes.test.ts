@@ -171,7 +171,7 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
             'checklist-records/[recordId]/pdf GET',
             'exports/[exportId]/parts/[part] GET',
             'exports GET POST',
-            'pages/[pageId]/canvas/export GET',
+            'pages/[pageId]/canvas/export POST',
             'pages/[pageId]/electrical-pdf GET POST',
             'pages/[pageId]/export GET',
             'pages/[pageId]/public-link DELETE POST',
@@ -209,7 +209,6 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
     {
         why: 'settings of the workspace, its teams, types, labels, fields and templates',
         routes: [
-            'ai-use GET',
             'electrical-design-settings GET PUT',
             'electrical-equipment/[equipmentId] DELETE GET PATCH',
             'electrical-equipment/import POST',

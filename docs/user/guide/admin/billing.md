@@ -53,9 +53,7 @@ When a payment has failed, **{{ui:admin.billing.paymentIssue}}** appears under t
 
 ### Upgrade the plan
 
-Click the upgrade button on the Pro or Enterprise card. Inflect opens Stripe's checkout page in the same tab. When you finish or cancel there, Stripe returns you to this page, which says **{{ui:admin.billing.checkoutSuccessTitle}}** or **{{ui:admin.billing.checkoutCanceledTitle}}**. The new plan shows once Stripe has told Inflect about it, usually within moments.
-
-While a subscription runs, in its trial too, its plan is changed under **{{ui:admin.billing.manageSubscription}}** instead.
+Click the upgrade button on the Pro or Enterprise card, or in the trial banner. Inflect opens Stripe's checkout page in the same tab. When you finish or cancel there, Stripe returns you to this page, which says **{{ui:admin.billing.checkoutSuccessTitle}}** or **{{ui:admin.billing.checkoutCanceledTitle}}**. The new plan shows once Stripe has told Inflect about it, usually within moments.
 
 ### Manage the subscription
 

@@ -77,8 +77,6 @@ interface AssistantSheetProps {
     agents: boolean;
     open: boolean;
     onClose: () => void;
-    /** Where the focus goes once the sheet is gone. */
-    onCloseAutoFocus: (event: Event) => void;
     titleId: string;
 }
 
@@ -88,7 +86,7 @@ const COUNTER_FROM = 0.8;
 /** The input grows with its text up to this height (`max-h-48`), then scrolls. */
 const INPUT_MAX_HEIGHT_PX = 192;
 
-export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleId }: AssistantSheetProps) {
+export function AssistantSheet({ agents, open, onClose, titleId }: AssistantSheetProps) {
     const t = useTranslations('assistant');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
@@ -249,7 +247,6 @@ export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleI
             title={t('title')}
             description={description}
             data-testid="assistant-sheet"
-            contentProps={{ onCloseAutoFocus }}
         >
             <Sheet.Header>
                 <Sheet.Title id={titleId}>{t('title')}</Sheet.Title>

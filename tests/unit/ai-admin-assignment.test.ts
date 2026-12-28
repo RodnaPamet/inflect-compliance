@@ -268,8 +268,6 @@ describe('Entra group mappings that yield AI_ADMIN — OWNER-only', () => {
             OWNER_ONLY,
         );
         expect(table.create).not.toHaveBeenCalled();
-        // No mapping names the group yet.
-        table.findFirst.mockResolvedValueOnce(null);
         await createEntraGroupMapping(owner(), { aadGroupId: GUID, role: 'AI_ADMIN' });
         expect(table.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ role: 'AI_ADMIN' }) }));
     });

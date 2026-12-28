@@ -262,8 +262,7 @@ describe('List / Flow on the Rules tab', () => {
 
     it('a search narrows the cards, and draws the Next rule it leads to as outside the filter', async () => {
         // The filters read their part of the address from the window.
-        mockQuery = 'view=flow&q=assignee';
-        window.history.replaceState(null, '', `/t/acme/pm/automations?${mockQuery}`);
+        window.history.replaceState(null, '', '/t/acme/pm/automations?view=flow&q=assignee');
         server();
         show(<RulesView affordances={READ} configured />);
         const flow = await region();

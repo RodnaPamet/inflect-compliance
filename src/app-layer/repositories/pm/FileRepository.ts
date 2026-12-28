@@ -563,12 +563,6 @@ export class FileRepository {
         return db.attachment.findFirst({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: attachmentReadSelect });
     }
 
-    /** The stored file of the attachment `where` finds, for the workspace's owner to take away (8.1b); null when it finds none. */
-    static async exportedFile(db: PrismaTx, ctx: Ctx, where: Prisma.AttachmentWhereInput): Promise<AttachmentReadRow['storedFile'] | null> {
-        const row = await db.attachment.findFirst({ where: { AND: [{ tenantId: ctx.tenantId }, where] }, select: { storedFile: attachmentReadSelect.storedFile } });
-        return row?.storedFile ?? null;
-    }
-
     /** Lock one live attachment and read it; null when it is gone. */
     static async lockAttachment(db: PrismaTx, ctx: Ctx, id: string): Promise<AttachmentReadRow | null> {
         await db.$queryRaw`SELECT 1 FROM "pm"."Attachment" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} AND "deletedAt" IS NULL FOR UPDATE`;

@@ -23,7 +23,6 @@ import { TextLink } from '@/components/ui/text-link';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { WhoMayChange } from './WhoMayChange';
 
 export interface CalendarSyncSettingsProps {
     /** `pm_integrations.manage`. */
@@ -50,7 +49,7 @@ export function CalendarSyncSettings({ canManage, open, integrations, back }: Ca
     return (
         <DashboardLayout header={{ title: t('title'), description: t('description'), back }} data-testid="pm-calendar-sync-settings">
             {!open && <p className="text-sm text-content-muted">{t('closed')}</p>}
-            {open && !canManage && <WhoMayChange unseen>{t('managersOnly')}</WhoMayChange>}
+            {open && !canManage && <p className="text-sm text-content-muted">{t('managersOnly')}</p>}
             {error && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}

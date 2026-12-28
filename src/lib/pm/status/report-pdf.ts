@@ -21,7 +21,7 @@ import { BRAND, createPdfDocument, MARGINS } from '@/lib/pdf/pdfKitFactory';
 import { addKeyValueBlock, addSectionTitle, addSpacer, addSummaryMetrics } from '@/lib/pdf/sections';
 import type { ReportMeta } from '@/lib/pdf/types';
 import { reportDates, type ReportWording } from '@/lib/pdf/wording';
-import { line, PDF_MADE_WITH, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
+import { line, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
 import { dateFormattersFor } from '@inflect/ui/lib/format-date';
 
 import { draftedText, reportDocument, type ReportBlock } from './report-document';
@@ -80,7 +80,6 @@ export function renderStatusReportPdf({ report, workspaceName, link, generatedAt
 
     const meta: ReportMeta = {
         wording,
-        madeWith: PDF_MADE_WITH,
         tenantName: line(workspaceName),
         reportTitle: t('report.kind'),
         reportSubtitle: short(`${line(project.name)}: ${name}, ${dates}`),

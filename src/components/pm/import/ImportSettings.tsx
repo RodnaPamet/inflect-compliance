@@ -18,7 +18,6 @@ import { useTranslations } from 'next-intl';
 import { TextLink } from '@/components/ui/text-link';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import type { WorkImportListItem } from '@/lib/pm/import/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -79,7 +78,7 @@ export function ImportSettings({ canImport, open, jiraOpen = false, linearOpen =
             data-testid="pm-import-settings"
         >
             {!open && <p className="text-sm text-content-muted">{t('closed')}</p>}
-            {open && !canImport && <WhoMayChange unseen>{t('readOnly')}</WhoMayChange>}
+            {open && !canImport && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
             {open && canImport && <p className="text-sm text-content-muted">{t('fileHint')}</p>}
             {open && canImport && (
                 <>

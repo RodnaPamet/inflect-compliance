@@ -167,7 +167,7 @@ export function CyclesView({
                                 </Heading>
                                 <ul>
                                     {upcoming.map((c) => (
-                                        <CycleRow key={c.id} cycle={c} canDelete={affordances.manageCycles} onDelete={(c) => writes.remove(c)} />
+                                        <CycleRow key={c.id} cycle={c} canDelete={affordances.manageCycles} onDelete={(c) => writes.remove(c, cycles)} />
                                     ))}
                                 </ul>
                             </div>

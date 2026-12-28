@@ -47,8 +47,8 @@ export interface AssistantTurnState {
     refusalSentence: AssistantSentence | null;
     /** A bound was hit and the turn stopped early. */
     halt: string | null;
-    /** Which bound, the number `halt` names, and the records the content guard flagged, by their keys. */
-    haltedBy: { outcome: string; limit: number | null; flagged: readonly string[] } | null;
+    /** Which bound, and the number `halt` names. */
+    haltedBy: { outcome: string; limit: number | null } | null;
     /**
      * Any tool result was truncated (#3850). Surfaced separately from the
      * per-call flag so the answer can be labelled even when the user has not
@@ -216,7 +216,7 @@ export function applyAssistantEvent(
                 callingTool: null,
             };
         case 'halt':
-            return { ...state, halt: event.notice, haltedBy: { outcome: event.outcome, limit: event.limit ?? null, flagged: event.flagged ?? [] } };
+            return { ...state, halt: event.notice, haltedBy: { outcome: event.outcome, limit: event.limit ?? null } };
         case 'done':
             return {
                 ...state,

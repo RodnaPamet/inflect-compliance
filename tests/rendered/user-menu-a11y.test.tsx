@@ -109,14 +109,6 @@ describe('the OPEN account menu is accessible (#3254)', () => {
         expect(screen.getByRole('menuitem', { name: 'Account security' })).toBeInTheDocument();
     });
 
-    it('names its button by the initials it shows, and whose menu it is (#6690)', async () => {
-        renderOpenMenu();
-        const button = screen.getByTestId('top-chrome-user-menu');
-        expect(button).toHaveTextContent('AL');
-        expect(button).toHaveAccessibleName('AL: account menu for Ada Lovelace');
-        expect(await axe(button, { rules: { 'label-content-name-mismatch': { enabled: true } } })).toHaveNoViolations();
-    });
-
     it('has no axe violations with the menu open', async () => {
         renderOpenMenu();
         // Radix PORTALS the content, so `container` would miss the popover and

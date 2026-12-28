@@ -15,8 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
-import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { useWithoutHeld } from '@/lib/hooks/pending-removals';
+import { useToastWithUndo } from '@/components/ui/hooks';
 import { EvidenceUploadSection } from '@/components/evidence/EvidenceUploadSection';
 import {
     EvidenceSubTable,
@@ -51,10 +50,8 @@ export function AttachedEvidencePanel({
     canWrite,
 }: AttachedEvidencePanelProps) {
     const triggerUndoToast = useToastWithUndo();
-    const toast = useToast();
     const t = useTranslations('panels.attachedEvidence');
-    const [read, setRead] = useState<EvidenceTabData | undefined>(undefined);
-    const data = useWithoutHeld(apiUrl(endpoint), read);
+    const [data, setData] = useState<EvidenceTabData | undefined>(undefined);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
 
@@ -62,7 +59,7 @@ export function AttachedEvidencePanel({
         try {
             const res = await fetch(apiUrl(endpoint));
             if (!res.ok) throw new Error('load failed');
-            setRead(await res.json());
+            setData(await res.json());
             setError(false);
         } catch {
             setError(true);
@@ -76,13 +73,16 @@ export function AttachedEvidencePanel({
         void refetch();
     }, [refetch]);
 
-    // Epic 67 — delayed-commit removal (detach the FK). The row is left out
-    // of what is shown meanwhile; Undo or a refusal shows it again.
+    // Epic 67 — delayed-commit removal (detach the FK). Optimistic
+    // filter, undo restores, commit-failure rolls back.
     const removeEvidence = (evidenceId: string) => {
-        const without = (d: EvidenceTabData | undefined) =>
-            d && { ...d, evidence: (d.evidence ?? []).filter((ev) => ev.id !== evidenceId) };
+        const previous = data;
+        setData((prev) =>
+            prev
+                ? { ...prev, evidence: (prev.evidence ?? []).filter((ev) => ev.id !== evidenceId) }
+                : prev,
+        );
         triggerUndoToast({
-            removedFrom: [{ key: apiUrl(endpoint), without }],
             message: t('removed'),
             undoMessage: t('undo'),
             action: async () => {
@@ -90,10 +90,10 @@ export function AttachedEvidencePanel({
                     method: 'DELETE',
                 });
                 if (!res.ok) throw new Error('Remove evidence failed');
-                setRead(without);
                 await refetch();
             },
-            onError: () => toast.error(t('removeFailed')),
+            undoAction: () => setData(previous),
+            onError: () => setData(previous),
         });
     };
 

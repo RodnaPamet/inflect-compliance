@@ -44,7 +44,7 @@ const DOERS = ['OWNER', 'ADMIN', 'MEMBER'];
 const ADMINS = ['OWNER', 'ADMIN'];
 const OWNERS = ['OWNER'];
 
-/** The module roles that hold each key, or one of two, as Islestone's decisions 92, 213, 265, 298, 329, 339, 467 and 616 state them. */
+/** The module roles that hold each key, as Islestone's decisions 92, 213, 265, 298, 329, 339, 467 and 616 state them. */
 export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm.export': OWNERS,
     'pm.view (asked by the usecase)': EVERYONE,
@@ -81,7 +81,6 @@ export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm_time.approve': ADMINS,
     'pm_time.rates': ADMINS,
     'pm_time.track': DOERS,
-    'pm_time.track,pm_time.view': EVERYONE,
     'pm_time.view': EVERYONE,
     'pm_views.create': EVERYONE,
     'pm_views.edit': EVERYONE,
@@ -189,7 +188,6 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'DELETE working-calendar/holidays/[holidayId]',
     ],
     'pm_admin.view': [
-        'GET ai-use',
         'GET electrical-design-settings',
         'GET file-settings',
         'GET firms',
@@ -369,7 +367,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET pages',
         'GET pages/[pageId]',
         'GET pages/[pageId]/attachments',
-        'GET pages/[pageId]/canvas/export',
+        'POST pages/[pageId]/canvas/export',
         'POST pages/[pageId]/collaboration-token',
         'GET pages/[pageId]/comments',
         'GET pages/[pageId]/content',
@@ -484,15 +482,12 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'PUT projects/[projectId]/billable-rates',
     ],
     'pm_time.track': [
-        'POST time-entries',
+        'GET POST time-entries',
         'PATCH DELETE time-entries/[timeEntryId]',
         'GET POST time-entries/timer',
         'POST time-entries/timer/stop',
         'POST timesheets',
         'POST timesheets/[timesheetId]/withdraw',
-    ],
-    'pm_time.track,pm_time.view': [
-        'GET time-entries',
         'GET timesheets/week',
     ],
     'pm_time.view': [

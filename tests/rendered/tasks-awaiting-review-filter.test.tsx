@@ -67,23 +67,15 @@ jest.mock('next-intl', () => {
 
 const routerPush = jest.fn();
 jest.mock('next/navigation', () => {
-    // ONE instance per address, hoisted. A fresh `new URLSearchParams()` per call is a
+    // ONE instance, hoisted. A fresh `new URLSearchParams()` per call is a
     // new identity every render, and `useCreateQueryParam` has it in an
     // effect dep array — the page would re-render forever.
-    let address = '';
-    let searchParams = new URLSearchParams();
-    const useSearchParams = () => {
-        if (window.location.search !== address) {
-            address = window.location.search;
-            searchParams = new URLSearchParams(address);
-        }
-        return searchParams;
-    };
+    const searchParams = new URLSearchParams();
     const router = { push: routerPush, replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() };
     return {
         useRouter: () => router,
         usePathname: () => '/t/acme/tasks',
-        useSearchParams,
+        useSearchParams: () => searchParams,
         // TasksClient publishes its displayed order, and that key is scoped by
         // the route slug — so the client's render path now reads useParams.
         useParams: () => ({ tenantSlug: 'acme' }),

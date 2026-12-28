@@ -8,7 +8,6 @@ import { useSWRConfig } from 'swr';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantSWR, usePrefetchTenant } from '@/lib/hooks/use-tenant-swr';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
-import { rowsTakenOff } from '@/lib/hooks/pending-removals';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { DataTable, createColumns, useColumnsDropdown, sortRowsByDisplay, type SortAccessors } from '@/components/ui/table';
 import {
@@ -188,14 +187,11 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
         () => new Map((deletedMembers ?? []).map((m) => [m.id, m])),
         [deletedMembers],
     );
-    const deletedByLabel = useCallback(
-        (id: string | null): string => {
-            if (!id) return tx('deleted.byUnknown');
-            const m = memberById.get(id);
-            return (m?.name || m?.email) ?? tx('deleted.byUnknown');
-        },
-        [memberById, tx],
-    );
+    const deletedByLabel = (id: string | null): string => {
+        if (!id) return tx('deleted.byUnknown');
+        const m = memberById.get(id);
+        return (m?.name || m?.email) ?? tx('deleted.byUnknown');
+    };
     // Typed-confirm purge modal — Purge is irreversible, so it uses the
     // sanctioned type-to-confirm pattern (mirrors the org TenantsTable
     // remove flow), NOT the undo-toast.
@@ -218,7 +214,7 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
     // Stable across renders — a bare arrow here rebuilds the table model
     // mid-double-click and kills row navigation (#1678).
     const tenantHref = useTenantHref();
-    const apiUrl = useCallback((path: string) => `/api/t/${tenantSlug}${path}`, [tenantSlug]);
+    const apiUrl = (path: string) => `/api/t/${tenantSlug}${path}`;
 
     const filterCtx = useFilters();
     const { state, search, hasActive } = filterCtx;
@@ -270,8 +266,7 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
             ? { rows: initialAssets, truncated: false }
             : undefined,
     });
-    const readAssets = assetsQuery.data?.rows;
-    const assets = useMemo(() => readAssets ?? [], [readAssets]);
+    const assets = assetsQuery.data?.rows ?? [];
     const truncated = assetsQuery.data?.truncated ?? false;
     // A failed load must read as a failure, not as "No assets match your
     // filters" / "No deleted assets" — nor as the previous query's rows.
@@ -361,15 +356,25 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
         const ids = Array.from(selected);
 
         // Bulk delete is a soft/restorable delete → Epic 67 undo-toast instead
-        // of a blocking confirm. The rows are left out of the list at once and
-        // the real bulk-delete fires after the undo window; Undo and a failure
-        // show them again. See docs/destructive-actions.md.
+        // of a blocking confirm. Optimistically drop the rows from the SWR
+        // cache, fire the real bulk-delete after the undo window, restore on
+        // Undo / failure. See docs/destructive-actions.md.
         if (action === 'delete') {
+            const idSet = new Set(ids);
             setSelected(new Set());
+            // guardrail-ignore: optimistic-delete cache update (drop the just-deleted rows during the Epic 67 undo window), NOT display refiltering — server owns the list filter; mutate() restores on Undo/failure.
+            void assetsQuery.mutate((cur) => ({
+                // guardrail-ignore: optimistic-delete cache update (drop the just-deleted rows during the Epic 67 undo window), NOT display refiltering — server owns the list filter; mutate() restores on Undo/failure.
+                rows: (cur?.rows ?? []).filter((a) => !idSet.has(a.id)),
+                // A local removal doesn't change whether the SERVER's page
+                // was clipped, so the flag is carried through untouched.
+                truncated: cur?.truncated ?? false,
+            }), {
+                revalidate: false,
+            });
             triggerUndoToast({
                 message: tx('bulk.deletedToast', { count: ids.length }),
                 undoMessage: tx('deleted.undo'),
-                removedFrom: [rowsTakenOff(apiUrl(CACHE_KEYS.assets.list()), ids)],
                 action: async () => {
                     const res = await fetch(apiUrl('/assets/bulk/delete'), {
                         method: 'POST',
@@ -377,9 +382,12 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
                         body: JSON.stringify({ assetIds: ids }),
                     });
                     if (!res.ok) throw new Error('Bulk delete failed');
+                    await assetsQuery.mutate();
                 },
+                undoAction: () => { void assetsQuery.mutate(); },
                 onError: () => {
                     toast.error(tx('bulk.actionFailed'));
+                    void assetsQuery.mutate();
                 },
             });
             return;
@@ -691,8 +699,7 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
     });
 
     // ─── Deleted-asset lifecycle actions ───
-    const { mutate: readAssetsAgain } = assetsQuery;
-    const handleRestore = useCallback(async (id: string, name: string) => {
+    const handleRestore = async (id: string, name: string) => {
         try {
             const res = await fetch(apiUrl(`/assets/${id}/restore`), {
                 method: 'POST',
@@ -710,12 +717,12 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
                 );
                 return;
             }
-            await readAssetsAgain();
+            await assetsQuery.mutate();
             toast.success(tx('deleted.restoredToast'));
         } catch {
             toast.error(tx('deleted.restoreFailed'));
         }
-    }, [apiUrl, readAssetsAgain, toast, tx]);
+    };
     const closePurge = () => {
         setPurgeTarget(null);
         setConfirmText('');
@@ -964,7 +971,7 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
                   },
               ]
             : []),
-    ]), [t, tx, tenantHref, sortAccessors, typeLabel, showDeleted, canManageLifecycle, deletedByLabel, handleRestore]);
+    ]), [t, tx, sortAccessors, typeLabel, showDeleted, canManageLifecycle]);
 
     // `orderColumns` spreads its input, so it returns a NEW array every
     // call. Calling it inline in JSX would hand DataTable a fresh

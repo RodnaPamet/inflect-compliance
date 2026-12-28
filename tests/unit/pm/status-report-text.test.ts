@@ -9,7 +9,7 @@ import * as path from 'node:path';
 
 import { answersIn, draftedSections, emptyContent, reportFactsOf, sectionsOf, withItemsUnnamed, withTexts, type DraftMark } from '@/app-layer/domain/pm/status/report-content';
 import { NAMED, namesBehind, questionFactsOf, textsFrom } from '@/app-layer/domain/pm/status/report-question';
-import { modelQuestionMessage, sayWithNames } from '@/components/pm/questions/refusal';
+import { modelQuestionMessage } from '@/components/pm/questions/refusal';
 import { hidesOwnText, inUse, markOf, NOTHING_YET, offeredText, putBack, saved, takeBack, takeIn, textOf, theirs, toSave, withDraftFor, write, type Report, type Work } from '@/components/pm/status/reports/text-draft';
 import { factsToSend } from '@/lib/modules/question-message';
 import { STATUS_REPORT_SECTIONS, type StatusReportSectionKey, type StatusReportTextDraft } from '@/lib/pm/status/report-types';
@@ -77,7 +77,7 @@ describe('what a model is told of a report', () => {
 
     it('is told back to a person by the keys they know', () => {
         expect(namesBehind(facts, ['BLOCKED:wi-3', 'RISKS:CRITICAL:wi-4'])).toEqual(['PLT-3', 'PLT-4']);
-        expect(namesBehind(facts, ['REPORT'])).toEqual(['PLT']);
+        expect(namesBehind(facts, ['REPORT'])).toEqual(['Platform']);
         expect(namesBehind(facts, [])).toEqual([]);
     });
 
@@ -253,15 +253,9 @@ describe('a refusal of the question', () => {
         for (const language of ['en', 'bg'] as const) for (const code of codes) expect(messages(language)[modelQuestionMessage(code)!]).toBeTruthy();
     });
 
-    it('has ones that name the items at fault, and none for other refusals', () => {
+    it('has one that names the items whose titles read as an order, and none for other refusals', () => {
         expect(modelQuestionMessage('AI_FACT_READS_AS_ORDER')).toBe('order');
-        expect(modelQuestionMessage('AI_FACT_HOLDS_SECRET')).toBe('secret');
-        for (const language of ['en', 'bg'] as const) for (const key of ['order', 'secret'] as const) {
-            expect(messages(language)[key]).toContain('{items}');
-            // Where no item can be named, a sentence of its own: never "…: ."
-            expect(sayWithNames((k, v) => `${k}${v ? `:${v.items}` : ''}`, key, [])).toBe(`${key}Unnamed`);
-            expect(messages(language)[`${key}Unnamed`]).not.toContain('{');
-        }
+        for (const language of ['en', 'bg'] as const) expect(messages(language).order).toContain('{items}');
         for (const other of ['VERSION_CONFLICT', 'REPORT_FIGURES_OLD', 'toString', undefined]) expect(modelQuestionMessage(other)).toBeNull();
     });
 });

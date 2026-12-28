@@ -33,17 +33,15 @@
 import { Prisma, Role } from '@prisma/client';
 
 import { projectRowVisibilityWhere } from '@/app-layer/policies/pm/project-visibility';
-import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageVersionRepository } from '@/app-layer/repositories/pm/PageVersionRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, internal } from '@/lib/errors/types';
-import type { ModuleExportedBytes, ModuleExportPage, ModuleExportScope } from '@/lib/modules/export-types';
+import type { ModuleExportPage, ModuleExportScope } from '@/lib/modules/export-types';
 import { defaultPmRole } from '@/lib/modules/pm/contract/roles';
 import { PM_EXPORT_KINDS, type PmExportKind } from '@/lib/modules/pm/exports';
 import * as shapes from '@/lib/pm/export/shapes';
-import { assertServable } from '@/lib/pm/files/servable';
 
 /** The bytes of stored documents one page of `pages` or `page-versions` stops at. */
 export const DOCUMENT_BYTES = 8 * 1024 * 1024;
@@ -65,24 +63,6 @@ const livePage = (scope: ModuleExportScope): Prisma.PageWhereInput => ({ deleted
 const liveComment = (scope: ModuleExportScope): Prisma.PmCommentWhereInput => ({ deletedAt: null, OR: [{ workItem: liveItem(scope) }, { page: livePage(scope) }] });
 /** The workspace's own, or a project's that is in the export. */
 const ofWorkspaceOrProject = (scope: ModuleExportScope) => ({ OR: [{ projectId: null }, { project: exportedProject(scope) }] });
-
-/** A file that was not removed, on something that is in the export. */
-const exportedFile = (scope: ModuleExportScope): Prisma.AttachmentWhereInput => ({
-    deletedAt: null,
-    AND: [
-        { OR: [{ commentId: null }, { comment: liveComment(scope) }, { pageComment: liveComment(scope) }] },
-        {
-            OR: [
-                { workItem: liveItem(scope) },
-                { page: livePage(scope) },
-                { comment: liveComment(scope) },
-                { pageComment: liveComment(scope) },
-                { checkResult: { record: { project: exportedProject(scope) } } },
-                { checklistRecord: { project: exportedProject(scope) } },
-            ],
-        },
-    ],
-});
 
 /** The roles whose holders have a role in the module without being given one. */
 const ROLES_WITH_THE_MODULE = Object.values(Role).filter((role) => defaultPmRole(role) !== null);
@@ -160,9 +140,7 @@ const badCursor = () => badRequest('The cursor is not one this export gave.', { 
  * Where a file is fetched, under the workspace's API address. The bytes are not in the
  * export: the address asks for a sign-in and a right to what the file is attached to,
  * and answers with a link that lives five minutes, so nothing in an export opens a
- * file by itself. It is the module's own route, which closes with the module; the
- * Platform's door hands the same file out by its id for as long as the export is open
- * ({@link findPmExportFile}).
+ * file by itself.
  */
 function fileAddress(file: { id: string; pageId: string | null }, recordId: string | null): string {
     if (recordId !== null) return `pm/checklist-records/${recordId}/files/${file.id}`;
@@ -263,7 +241,24 @@ const READS: Readonly<Record<PmExportKind, Read>> = {
     },
     files: async (db, scope, { tenantId, after, take }) => {
         const rows = await db.attachment.findMany({
-            where: { tenantId, ...after, ...exportedFile(scope) },
+            where: {
+                tenantId,
+                ...after,
+                deletedAt: null,
+                AND: [
+                    { OR: [{ commentId: null }, { comment: liveComment(scope) }, { pageComment: liveComment(scope) }] },
+                    {
+                        OR: [
+                            { workItem: liveItem(scope) },
+                            { page: livePage(scope) },
+                            { comment: liveComment(scope) },
+                            { pageComment: liveComment(scope) },
+                            { checkResult: { record: { project: exportedProject(scope) } } },
+                            { checklistRecord: { project: exportedProject(scope) } },
+                        ],
+                    },
+                ],
+            },
             select: { ...shapes.FILE, checkResult: { select: { recordId: true } } },
             orderBy: BY_ID,
             take,
@@ -329,23 +324,4 @@ export async function readPmExportPage(db: PrismaTx, scope: ModuleExportScope, k
     const page = found.rows.slice(0, take);
     const cursorAt = found.cursorAt ?? ((i: number) => String(page[i]!.id));
     return { rows: page.map(shapes.plainRow), nextCursor: found.rows.length > take ? cursorAt(take - 1) : null };
-}
-
-/**
- * One file of the kind `files`, for the Platform's door to hand out (8.1b): exactly the
- * rows that kind gives, asked again for this one. A file still being checked or held is
- * refused, as the module's own routes refuse it. The bytes are read after the
- * transaction, by the one usecase that reads them.
- */
-export async function findPmExportFile(db: PrismaTx, scope: ModuleExportScope, fileId: string): Promise<{ read: () => Promise<ModuleExportedBytes> } | null> {
-    const { tenantId } = scope;
-    const file = await FileRepository.exportedFile(db, { tenantId }, { id: fileId, ...exportedFile(scope) });
-    if (!file) return null;
-    assertServable(file);
-    return {
-        read: async () => {
-            const { readExportedFile } = await import('./attachment');
-            return readExportedFile({ tenantId }, file);
-        },
-    };
 }
