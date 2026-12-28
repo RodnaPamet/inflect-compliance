@@ -34,6 +34,39 @@ and completing the audit waits milliseconds. A draw holds nothing but the worksp
 turn while it reads the list; then it takes the audit's row, asks everything again,
 and writes.
 
+## The pages
+
+```
+counts/              the counts of an audit
+counts/new           list or none, places, misstatement or number, day; the estimate is
+                     worked out in the browser by the functions the server draws with
+counts/[id]          the desk: lines beside the book, places and memo, how it was drawn
+counts/[id]/enter    the store: a card per line, blind; also typing from paper
+```
+
+**A number on the phone.** Save puts it in the browser's storage and only then sends it.
+It is sent when a page of the count opens, when the signal returns, when the page is
+looked at again, and every 30 s while there are any; one at a time and in the order
+typed. A request waits 20 s for its answer. Another line goes on when one is refused.
+
+| Kept | Not kept |
+| --- | --- |
+| The line's id, what was typed, the split figures, the day and time, codes, round, parts known, the key | Names, codes of items, places, units, notes, where exactly, the book, others' counts |
+
+A number whose note was lost with the page says so (`hadWords`) and waits for the person
+to write it again or send it without. If it had been saved already, the server answers
+that the key was used, and the first words stand.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `src/lib/hooks/unsent-work.ts` | What a device keeps for a person until it is sent; knows nothing of counts |
+| `src/lib/hooks/use-sign-out.ts`, `components/auth/SignOutForm.tsx` | The only ways to sign out; both ask while something waits |
+| `src/lib/audit-inventory/waiting-numbers.ts` | The fields that are kept, the order and the answers of sending |
+| `src/lib/audit-inventory/entry-draft.ts` | What stops a number before it is sent, with the server's rules |
+| `counts/_components/use-waiting.ts` | Sends what waits, on every page of the count |
+
 ## A draw over a million items
 
 | Draw | Time |
@@ -72,5 +105,19 @@ the statistics as they are just after an import. A draw stops after 30 s with
   against pieces is not a difference.
 - **Counting has a rate limit of its own,** 300 a minute for an address: several
   people share one in a store, and a phone sends everything that waited at once.
+- **A line somebody counts while another types is asked about.** The page reads the sheet
+  again every two minutes, and the second person's number would have gone as one more
+  part. It goes with what they knew when they began.
+- **The day chosen while counting is in the address.** A phone throws a page away, and
+  the next numbers must not get another day. It is not in the browser's storage.
+- **A number names who typed it** (`typedByUserId`). On a shared phone a page can stay
+  open after somebody else signs in; their session does not send the first person's
+  numbers.
+- **Something found in the store needs a signal.** It has a name and a code in it, and
+  those are not kept on a phone.
+- **The steps to repeat a draw** are written for a spreadsheet with the draw's own
+  numbers. A random draw needs a SHA-256, which a spreadsheet has no function for, and
+  the page says so.
+- **Results are said to come later on every tab,** so nobody looks for them.
 - **An entry has an audit row of its own** with ids and codes. The automatic row
   would have held the quantity.

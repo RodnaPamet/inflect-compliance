@@ -731,7 +731,7 @@ firm revokes them by hand
 | Sub | What |
 | --- | --- |
 | 7a | The Inventory register: the audit's stock items from a snapshot, with search, filters and item detail. Built, with the list compared to the balance in the accounts, what the audit's data is enough for, and an import of the client's file again after its rows were removed (`docs/implementation-notes/2026-12-28-audit-inventory-register.md`). |
-| 7b | Stock count, in two pull requests (decision 198): a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. The server of the first, the day of the count, is built (`docs/implementation-notes/2026-12-28-audit-inventory-count-day.md`). |
+| 7b | Stock count, in two pull requests (decision 198): a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. The first, the day of the count, is built: the draw, the cards for a phone, the printed sheet and the memo (`docs/implementation-notes/2026-12-28-audit-inventory-count-day.md`). |
 | 7c | Valuation: cost against selling price and latest purchase cost, flagging items carried above what they can be sold for. |
 | 7d | Slow-moving and obsolete: ageing from last movement, with the auditor's threshold. |
 | 7e | Cut-off and roll-forward: movements around period end, and reconciling a count on another date to the period-end balance. |
