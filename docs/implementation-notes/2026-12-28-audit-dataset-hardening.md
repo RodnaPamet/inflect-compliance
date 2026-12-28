@@ -23,12 +23,14 @@ has two hashes.
 
 | Suite | What it does |
 | --- | --- |
-| `tests/integration/audit-dataset-hostile-files.test.ts` | 26 hostile, damaged or changed files through the real reader and import: a refusal by name with nothing stored, or the right data, and the file's own words in no log, bell or audit row |
+| `tests/integration/audit-dataset-hostile-files.test.ts` | 26 cases of hostile, damaged or changed files, through the real reader and import: a refusal by name with nothing stored, or the right data, and the file's own words in no log, bell or audit row |
 | `tests/integration/audit-dataset-interruption.test.ts` | Real worker processes, killed with SIGKILL at random moments, inside a batch's transaction, at the seal and while the summaries are made; their database connections cut; one frozen while another finishes its import; two at one import |
 | `tests/integration/audit-dataset-outside-the-edition.test.ts` | Everything the routes and pages of client data call refuses a workspace outside the audit edition, read from their imports, so a new route is asked too |
 
 After every interruption the lines, the totals, the hash and the three summary tables
-are compared with an import nobody disturbed. @@KILLS@@
+are compared with an import nobody disturbed. A longer run (`DATASET_KILL_ROUNDS=30`)
+killed a worker 92 times over 30 imports of 20,007 lines: 63 times before or during the
+import, 6 while the summaries were due, 23 after everything was done. All 30 ended whole.
 
 **The suite can fail.** With a commit put between the cursor and its lines, four of its
 seven tests failed; with a resume that stores again what is stored, the import never
@@ -36,7 +38,11 @@ ended and the test said so. With the lease taken out of the batch's own write no
 failed: the primary key and the transaction still refuse a second worker's lines, so
 that check is a second lock on the same door.
 
-**The built worker** imported 500,000 rows while @@REDIS@@
+**The built worker** imported 500,000 rows while its connections to
+Redis were cut every three seconds, 474 of them, and it was killed twice with SIGKILL.
+Every row was there once, with the file's sum. After the second kill it stood still for
+about eight and a half minutes, until the sweep asked for it again: the queue drops a
+job that was cut off twice, as the runbook says.
 
 ## What was measured
 
@@ -67,7 +73,7 @@ taken 1,111 ms in the same run, so the longest ones are not the import's alone.
 | The web app, showing the largest workbook: 34 MB with 47.8 of the 48 MB of shared text | 150 MB more | 45 MB the first time, 68 after five; under 0.8 s each |
 | Bytes a line, for good | recorded | 287, and 59 for the summaries |
 | Deleting 3,000,000 lines, as the page does | 1 min | 10.6 s |
-| Deleting an audit with 3,000,000 lines, by SQL | 2 min | @@AUDIT@@ |
+| Deleting an audit with 3,000,000 lines, by SQL | 2 min | 19 s |
 | Purging a workspace of 9,000,000 lines | 10 min | 72 s |
 | `pg_dump -Fc` of 12,100,000 lines | recorded | 65 s, 471 MB |
 | `pg_restore` of it | recorded | 155 s, 3.7 GB |
@@ -81,14 +87,15 @@ a CPU and 256 MB; the slot, its cap and the archive timeout were the script's to
 | Most log kept for the slot, of 4,096 MB | 187 MB | 103 MB | 2,178 MB |
 | Most in the spool, of 2,048 MB | 210 MB | 517 MB | 489 MB |
 | Oldest change not yet sent | 3 min 5 s | 12 min 45 s | – |
-| Everything sent after it began again | – | 8 min 11 s | @@CAUGHT@@ |
+| Everything sent after it began again | – | 8 min 11 s | 8 min 30 s |
 
 So neither cap comes near while the bucket or the receiver is away for one whole
 import, and 6c's calculation of 4.3 GB of log was twice too high. With nothing sent,
 the backup's own watch would have raised its fault after ten minutes, as it should.
 
 **With the finished code**, whose worker is the one that leaves unseen marks out, a
-fourth import alone took @@D@@
+fourth import took 7 min 30 s and 607 MB, with other work on the machine and nobody's
+calls beside it. Its lines, their sum and its hash were those of the runs before.
 
 ## What was real and what stood in
 

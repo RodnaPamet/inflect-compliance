@@ -113,7 +113,12 @@ describe('a file made to break the reader', () => {
         ['an encrypted workbook that is still a ZIP', () => Buffer.from(makeZip(workbookEntries({ sheets: [{ name: 'S', data: HEAD + LINE(2) }] }).map((e) => (e.name === SHEET ? { ...e, encrypted: true } : e)))), 'TABULAR_PASSWORD_PROTECTED', 'job'],
         ['an entity that names a file of the server', () => bookOf('', { parts: [{ name: SHEET, text: `<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]>${sheetXml(HEAD + LINE(2, '&a;'))}` }] }), 'TABULAR_XML_NOT_ALLOWED', 'job'],
     ])('refuses %s', async (_what, bytes, code, by) => {
-        expect(await refusedAs(bytes())).toEqual({ by, code });
+        const file = bytes();
+        expect(await refusedAs(file)).toEqual({ by, code });
+        // The page opens it in the web app before anybody imports it: by name too, or its first rows.
+        const { itemId } = await world.sent(A, file);
+        const shown = await previewImport(world.ctxOf(A), { itemId }).then(({ headers }) => headers.length, (err: { details?: { reason?: string } }) => err.details?.reason);
+        expect([code, SALES.length, 500]).toContain(shown);
     });
 
     it('refuses one line of 40 million characters in little memory, wherever it stands', async () => {
