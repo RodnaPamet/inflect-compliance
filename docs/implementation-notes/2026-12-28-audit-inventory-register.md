@@ -21,12 +21,17 @@ register: each statement asks that itself.
 chosen list and the audit's other datasets, judged for the list's own day. 7b to 7e
 ask it before they work, and refuse with the same code the page shows. Whether a list
 has values is asked of its items, never of its total: +500 and -500 add up to
-nothing.
+nothing. A column that is in the file and blank on every row is missing: the import
+counted the blank cells of each (`blankCells`), so it costs no read. `without` names
+what an enough answer still leaves out: a valuation without a price checks only the
+list's own arithmetic, and movements that begin later than 364 days before the list's
+day cannot tell what was not issued for a year. Files that follow each other without a
+gap count together there.
 
 **The balance in the accounts** covers one list or several of one day and currency.
 The totals are copied. A correction is another record, and the newest one that names
 a list counts for it. A list is matched by its content hash, so the same file
-imported again keeps its balance. The two tables take only INSERT, and a trigger
+imported again keeps its balance, and one balance never takes the two of them. The two tables take only INSERT, and a trigger
 refuses an update for every role, but for the re-wrap of a key rotation.
 
 **Rows that were removed** (6d) can come back. A dataset without its rows no longer
@@ -48,12 +53,14 @@ NULLS LAST, itemCode COLLATE "C")`.
 | Items in several units (10 of them) | 125 ms |
 | The number of items, of each look and of each group | 700 ms |
 | One item | 1 ms |
+| What the data is enough for, two such lists | 8 to 11 ms |
 
 Through the repository as `app_user` with row security, beside a million items of
 another dataset; PostgreSQL 16, 4 CPUs shared with other work, 256 MB of shared
 buffers, parallel workers on. Without parallel workers a part of a name takes 1.5 to
 1.7 s. In the minutes after an import, before the statistics know the list, an absent
-name takes up to 3.1 s, a code by value 125 ms, and the counts 1.8 s.
+name takes up to 3.1 s, a code by value 125 ms, and the counts 1.8 s. What the data
+is enough for took 9 to 46 ms then, with sorting off for that read too.
 
 The indexes take 65 and 74 MB for a million items and add 12 s to the 6 s in which a
 summary writes them.
@@ -77,6 +84,18 @@ summary writes them.
 - **The counts are a request of their own.** They read the whole list; a page does not.
 - **Item lines and "elsewhere" are by the exact code.** What is not found is said to
   be not found by its code.
+- **A code nobody finds is tried once more in the other alphabet's letters that look
+  the same,** and the page says so. It is two more ranges of the code index, and each
+  page decides it alone: a search that found something never gets there.
+- **The two agree to the cent.** A line's value has up to 6 decimals and an account
+  has 2, so a list of unit costs with 4 decimals never came to exactly nothing. The
+  whole difference is stored and shown. With rows that have no value the page says
+  "equal so far", and the audit trail records no agreement.
+- **Each read of the page starts from nothing** (`keepPreviousData: false`). With the
+  answer before it kept, another list's items and count stood under the new name, and
+  "show more" went on from where the old question had ended.
+- **The address holds the audit and the list also when nobody chose them.** A newer
+  list would otherwise open from the same link.
 - **The balance is typed as people type it.** `1,234` may be either in a file and is
   refused there. Money has no third decimal, so here it is a thousand, and the window
   shows what was understood before anything is saved.

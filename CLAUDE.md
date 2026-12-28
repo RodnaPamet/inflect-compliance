@@ -1398,7 +1398,9 @@ new tenant-membership creation path).
   COMPLETE and READY. What an audit's data is enough for is the pure
   `lib/audit-datasets/column-uses.ts`, asked by the page and by each procedure,
   which refuses with the same code; whether a list has values is asked of its
-  items, never of its total. Codes are searched and ordered in byte order
+  items, never of its total, and a column blank on every row is missing
+  (`filledColumns`). A list agrees with the accounts to the cent (`agreementOf`),
+  never while rows of it have no value. Codes are searched and ordered in byte order
   (`COLLATE "C"`), by two partial indexes; measure at a million items before
   changing a statement of the register. The auditor's own records are only added
   (`audit_inventory_added_only`), a correction is another record, and one is

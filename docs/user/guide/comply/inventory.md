@@ -24,9 +24,9 @@ The page exists only in an audit firm's client workspaces. The client's own peop
 
 **{{ui:auditDatasets.list.audit}}** and, when the audit has more than one, **{{ui:auditInventory.list}}**. The page opens on the newest audit that is still open and on its newest stock list.
 
-**{{ui:auditInventory.ledger.title}}.** Three figures: the total of the list, the balance in the accounts, and the difference between them. Until somebody records the balance it reads **{{ui:auditInventory.ledger.notAgreed}}**. The difference is always the list less the accounts, and a sentence says which of the two is lower. It stops nothing. If some rows of the list have no value, the page says how many, because the total is then too low.
+**{{ui:auditInventory.ledger.title}}.** Three figures: the total of the list, the balance in the accounts, and the difference between them. Until somebody records the balance it reads **{{ui:auditInventory.ledger.notAgreed}}**. The difference is always the list less the accounts, and a sentence says which of the two is lower. It stops nothing. A list has more decimals than an account, so the two agree when they are equal to two decimals; the exact difference is still shown. If some rows of the list have no value, the page says how many and shows them with **{{ui:auditInventory.ledger.showMissing}}**. Until those rows have a value, equal figures are called equal so far, not agreed. Open **{{ui:auditInventory.ledger.details}}** for the accounts, the trial balance, the explanation, who recorded it, and any earlier records.
 
-**What the data is enough for.** Open the line under the figures to see the four pieces of inventory work: {{ui:auditInventory.procedure.COUNT}}, {{ui:auditInventory.procedure.VALUATION}}, {{ui:auditInventory.procedure.SLOW_MOVING}} and {{ui:auditInventory.procedure.CUT_OFF}}. Each says whether the audit's data is enough for it. If not, it says what is missing, with a link to a request that asks the client for it. The pages for this work come later; this shows what to collect meanwhile.
+**What the data is enough for.** Open the line under the figures to see the four pieces of inventory work: {{ui:auditInventory.procedure.COUNT}}, {{ui:auditInventory.procedure.VALUATION}}, {{ui:auditInventory.procedure.SLOW_MOVING}} and {{ui:auditInventory.procedure.CUT_OFF}}. Each says whether the audit's data is enough for it. If something is missing, also when only a part of the work can be done without it, it says what, with a link to a request that asks the client for it. A column that is blank on every row counts as missing. The pages for this work come later; this shows what to collect meanwhile.
 
 **The items**, one row each, fifty at a time:
 
@@ -37,16 +37,18 @@ The page exists only in an audit firm's client workspaces. The client's own peop
 | {{ui:auditDatasets.field.productGroup}} | The group in the client's file |
 | {{ui:auditDatasets.field.quantity}} | Added up over all the item's rows. **{{ui:auditInventory.item.severalUnits}}** means that its rows cannot be added |
 | {{ui:auditInventory.item.value}} | Added up over all its rows. **{{ui:auditInventory.item.noValue}}** is not zero: the file gives none |
-| {{ui:auditInventory.item.unitCost}} | The value divided by the quantity, where every row has both |
+| {{ui:auditInventory.item.unitCost}} | The value divided by the quantity. The page works it out; the client's own cost is in the item's rows. There is none when some rows have no value, when the rows are in several units, or when the quantity is not above zero |
 
-A code is one item only where it is written the same way. `00123` and `123` are two items, and so are `a1` and `A1`.
+A code is one item only where it is written the same way. `00123` and `123` are two items, and so are `a1` and `A1`. A Cyrillic `А` and a Latin `A` look the same and are not.
+
+On a phone each item is a card with its name, code, quantity and value. The rest is on the item's own sheet.
 
 ## What you can do
 
-- **Search.** Type the beginning of a code, or at least three letters from anywhere in a name. In a list of more than 200,000 rows the names are searched only when you click **{{ui:auditInventory.search.names}}**.
+- **Search.** Type the beginning of a code, or at least three letters from anywhere in a name. In a list of more than 200,000 rows the names are searched only when you click **{{ui:auditInventory.search.names}}**. If nothing is found, the page tries the code with the letters that look the same in Cyrillic and in Latin, and says so.
 - **Filter.** Under **{{ui:common.ui.filter}}**, choose a **{{ui:auditInventory.filters.group}}**, or **{{ui:auditInventory.filters.look}}**: {{ui:auditInventory.look.COST_MISSING}}, {{ui:auditInventory.look.ZERO_QUANTITY}}, {{ui:auditInventory.look.BELOW_ZERO}} or {{ui:auditInventory.look.SEVERAL_UNITS}}. Beside each choice is how many items it finds.
 - **Order.** **{{ui:auditInventory.order.code}}** or **{{ui:auditInventory.order.value}}**. By value you can go through the 10,000 largest; to see others, search or choose a group.
-- **Open an item.** Click its row. Beside the list you see its figures, its rows in the client's file with their row numbers, and what the audit's other data says about the same code: the last receipt, issue or sale, and the last cost or price.
+- **Open an item.** Click its name or its row. Beside the list you see its figures, its rows in the client's file with their row numbers, and what the audit's other data says about the same code: the last receipt, issue or sale, and the last cost or price.
 - **{{ui:auditInventory.ledger.record}}.** See [Check the client's stock list](../../how-to/audit-firm/check-the-stock-list.md).
 
-The address keeps the audit, the list, the search, the filters and the open item, so you can send a colleague a link to exactly what you see.
+The address keeps the audit, the list, the search, the filters, the order and the open item, also when you did not choose them yourself. Send a colleague the link and they see the same page, even after a newer list is imported.
