@@ -1358,17 +1358,6 @@ new tenant-membership creation path).
   waiting sets `nextTryAt` and counts nothing; `restarts` counts a lease that
   lapsed or a run that threw, and a stored batch sets it back to 0. A refusal of
   the whole file lists no rows, because the check stopped before its end.
-  **A large file is loaded at a pace and never by night** (6c, decisions 192, 195
-  and 196; `docs/implementation-notes/2026-12-27-audit-dataset-large-imports.md`): a
-  batch of 2,500 starts at least 250 ms after the one before it, an import or a
-  summary never works from 00:00 to 05:30 UTC (`pausedUntil`), and both stop at a
-  place they can go on from when the worker is told to stop. Resuming replays the
-  file and compares the hash chain; it never trusts a position. The row limits are
-  `limits.ts`'s alone and stand on a memory measurement of the built worker: measure
-  again before raising one. Room in the workspace and on the disk is asked before the
-  first line and on every resume (`noRoomFor`). A store silent for a minute ends the
-  run, which is tried again. Whoever does fieldwork cancels; the
-  lease stays with the stopping run, so nothing starts beside it.
   Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
   offer what the server's `can` says. The form's rules are the pure
   `lib/audit-datasets/import-draft.ts`.

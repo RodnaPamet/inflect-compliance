@@ -382,7 +382,6 @@ function readInstruments(): Catalogue {
     };
 
     const srcFiles = files.filter((f) => f.startsWith('src/') && /\.tsx?$/.test(f) && !f.endsWith('.d.ts'));
-    const ASSIGNS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.QuestionQuestionEqualsToken]);
     const texts = new Map(srcFiles.map((f) => [f, read(f)] as const));
     const declaring = srcFiles.filter((f) => CREATE_CALL.test(texts.get(f) ?? ''));
 
@@ -420,10 +419,10 @@ function readInstruments(): Catalogue {
             const inst = instrument(name, kind, unit, rel);
             const getter = functionName(fn);
             if (getter) byGetter.set(getter, [...(byGetter.get(getter) ?? []), inst]);
-            // `const gauge = meter.create…()`, `_x = meter.create…()` or `_x ??= meter.create…()` — key it by the variable's declaration.
+            // `const gauge = meter.create…()` / `_x = meter.create…()` — key it by the variable's declaration.
             const parent = node.parent;
             if (ts.isVariableDeclaration(parent)) byDeclaration.set(parent, inst);
-            if (ts.isBinaryExpression(parent) && ASSIGNS.has(parent.operatorToken.kind) && ts.isIdentifier(parent.left)) {
+            if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(parent.left)) {
                 const decl = declarationOf(parent.left);
                 if (decl) byDeclaration.set(decl, inst);
             }

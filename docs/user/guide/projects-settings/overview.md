@@ -42,6 +42,7 @@ A card for each part, with a line that says what it is for. Some cards show how 
 | {{ui:modules.pm.settings.sections.timeTracking.title}} | [Time tracking settings](time-tracking.md) |
 | {{ui:modules.pm.settings.sections.workload.title}} | [Workload settings](workload.md) |
 | {{ui:modules.pm.settings.sections.files.title}} | [File settings](files.md) |
+| {{ui:modules.pm.settings.sections.aiUse.title}} | [AI use](ai-use.md) |
 | {{ui:modules.pm.settings.sections.publicLinks.title}} | [Public links](public-links.md) |
 | {{ui:modules.pm.settings.sections.guests.title}} | [Guests](guests.md) |
 | {{ui:modules.pm.settings.sections.firms.title}} | [Firms](firms.md) |
@@ -73,6 +74,7 @@ A change applies to the whole workspace at once. It is kept in the audit log wit
 | --- | --- | --- |
 | {{ui:modules.pm.settings.sections.countNone}} on a card | Nothing of this kind exists | Make the first one if you need it |
 | {{ui:modules.pm.settings.readOnly}} | Your role may read and not change | Ask an Owner or Admin of the module |
+| {{ui:modules.pm.settings.unseenWhileReadOnly}} | The module's plan or trial has run out or is on hold, and this page cannot be read without the right to change it | Tell an owner of your organization. Nothing on the page is lost |
 | {{ui:admin.forbidden.title}} | Your role in the module may not open the settings | Ask an Owner or Admin of the module |
 
 ## Related

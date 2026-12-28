@@ -16,15 +16,15 @@ import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { openTabular, TABULAR_LIMITS, TabularRefusal, type TabularFile, type TabularRow, type TabularRows } from '@/lib/tabular';
 import { csvRows } from '@/lib/tabular/csv';
-import { DATASET_MAX_ROWS, DATASET_STORE_SILENT_MS, DATASET_XLSX_MAX_BYTES, DATASET_XLSX_SHARED_TEXT_MAX_BYTES } from '@/lib/audit-datasets/limits';
+import { DATASET_MAX_ROWS, DATASET_XLSX_MAX_BYTES, DATASET_XLSX_SHARED_TEXT_MAX_BYTES } from '@/lib/audit-datasets/limits';
 import { headersAgainst } from '@/lib/audit-datasets/header-suggestions';
 import { columnNoOf, lineReader } from '@/lib/audit-datasets/read-line';
 import { headerText, mappedOf, type DatasetDeclaration, type MappedColumn, type MappedField } from '@/lib/audit-datasets/reading';
-import { placeOf, type DatasetWarning } from '@/lib/audit-datasets/refusals';
+import type { DatasetWarning } from '@/lib/audit-datasets/refusals';
 import { isDayAbove12, isSlashed } from '@/lib/audit-datasets/sample-reading';
 import type { CanonicalLine } from '../repositories/AuditDatasetRepository';
 import type { RequestContext } from '../types';
-import { SourceFailed, SourceRefused, type DatasetSource, type LeftOutLine, type RefusedLine } from './audit-dataset-loader';
+import { SourceFailed, SourceRefused, type DatasetSource, type RefusedLine } from './audit-dataset-loader';
 
 /** The record of the client's file: which store has it, and what it was when it came. */
 export interface StoredClientFile {
@@ -41,31 +41,8 @@ export const DATASET_TABULAR_LIMITS = {
     maxSharedStringBytes: DATASET_XLSX_SHARED_TEXT_MAX_BYTES,
 };
 
-/** A bucket that stopped sending and kept the connection open: nothing else would ever end the wait. */
-class StoreSilent extends Error {
-    override name = 'StoreSilent';
-}
-
-/**
- * The bytes of a client's file. Only the wait for the store is timed, never what
- * the reader does with what it got.
- */
-export async function* readClientFile(file: Pick<StoredClientFile, 'storageProvider' | 'pathKey'>, range?: { start: number; end: number }): AsyncGenerator<Uint8Array> {
-    const stream = getProviderByName((file.storageProvider || 'local') as StorageProviderType).readStream(file.pathKey, range);
-    // A read that is given up on may still fail, when nobody waits for it any more.
-    stream.on('error', () => undefined);
-    const chunks = stream[Symbol.asyncIterator]() as AsyncIterator<Uint8Array>;
-    try {
-        for (;;) {
-            let timer: NodeJS.Timeout | undefined;
-            const silent = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new StoreSilent()), DATASET_STORE_SILENT_MS)));
-            const next = await Promise.race([chunks.next(), silent]).finally(() => clearTimeout(timer));
-            if (next.done) return;
-            yield next.value;
-        }
-    } finally {
-        stream.destroy();
-    }
+export function readClientFile(file: Pick<StoredClientFile, 'storageProvider' | 'pathKey'>, range?: { start: number; end: number }) {
+    return getProviderByName((file.storageProvider || 'local') as StorageProviderType).readStream(file.pathKey, range);
 }
 
 /** The store says it has no such file. A store that does not answer is another matter: that is tried again. */
@@ -95,7 +72,7 @@ export class DatasetFileSource implements DatasetSource {
         this.noLongerAllowed = atTheSeal.noLongerAllowed;
     }
 
-    async *lines(): AsyncGenerator<CanonicalLine | RefusedLine | LeftOutLine> {
+    async *lines(): AsyncGenerator<CanonicalLine | RefusedLine> {
         this.leftOut = { ABOVE: 0, BELOW: 0, PERIOD: 0 };
         this.hidden = 0;
         this.rounded = {};
@@ -112,7 +89,6 @@ export class DatasetFileSource implements DatasetSource {
                 const line = read(row);
                 if ('leftOut' in line) {
                     this.leftOut[line.leftOut] += 1;
-                    yield { lineNo: row.line, leftOut: true };
                     continue;
                 }
                 if (row.hidden) this.hidden += 1;
@@ -186,8 +162,8 @@ export class DatasetFileSource implements DatasetSource {
     private async *whole(): AsyncGenerator<Uint8Array> {
         const hash = createHash('sha256');
         for await (const chunk of readClientFile(this.file)) {
-            hash.update(chunk);
-            yield chunk;
+            hash.update(chunk as Uint8Array);
+            yield chunk as Uint8Array;
         }
         if (hash.digest('hex') !== this.file.sha256) throw new SourceFailed('SOURCE_CHANGED');
     }
@@ -205,7 +181,7 @@ function asOfTheSource(err: unknown): unknown {
     if (err instanceof TabularRefusal) {
         // Not the size it was recorded with.
         if (err.code === 'TABULAR_FILE_INCOMPLETE') return new SourceFailed('SOURCE_CHANGED');
-        return err.code === 'TABULAR_NO_ROWS' ? new SourceRefused('NO_ROWS') : new SourceRefused(err.code, placeOf(err.code, err.detail));
+        return err.code === 'TABULAR_NO_ROWS' ? new SourceRefused('NO_ROWS') : new SourceRefused(err.code, err.detail.line);
     }
     return isFileGone(err) ? new SourceFailed('SOURCE_FILE_GONE') : err;
 }

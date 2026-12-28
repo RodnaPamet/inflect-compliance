@@ -9,8 +9,8 @@
  * reporting deadlines, an automation SLA breach, a SCIM AI-admin
  * deactivation, a framework update, an accepted A2A invitation, a comment
  * or reply on a control, evidence, a finding or an audit checklist item, an
- * evidence request's events, the end of an import of client data (Infleqt
- * Audit 6c), and a module's commercial term (P12.2c).
+ * evidence request's events, a module's commercial term (P12.2c), and a module's month of
+ * AI that is nearly used up (Islestone 8.1c).
  *
  * A row is written once, at emit time, for a recipient whose language the
  * server does not know (the UI locale is a per-browser cookie), so it carries
@@ -138,11 +138,6 @@ export const STOCK_NOTIFICATIONS = sentences({
             '{who} was deactivated in this workspace by your identity provider (SCIM). ' +
             'They held the AI admin role. Review the agents they own on the agent register.',
     },
-    // Nothing of the client's: the bell is also read over a shoulder.
-    CLIENT_DATA_IMPORTED: { type: 'GENERAL', title: 'Client data imported', body: 'An import you started is complete. Open it to see its rows and totals.' },
-    CLIENT_DATA_REFUSED: { type: 'GENERAL', title: 'Client data refused', body: 'An import you started was refused and nothing of the file was imported. Open it to see why.' },
-    CLIENT_DATA_NOT_FINISHED: { type: 'GENERAL', title: 'Client data import not finished', body: 'An import you started could not be finished and nothing of the file was imported. Open it to see why.' },
-    CLIENT_DATA_STOPPED: { type: 'GENERAL', title: 'Client data import stopped', body: 'An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.' },
     FRAMEWORK_UPDATED: { type: 'GENERAL', title: FRAMEWORK_UPDATED, body: '{added} new requirement(s) affect you.' },
     FRAMEWORK_UPDATED_REVIEW: {
         type: 'GENERAL',
@@ -222,6 +217,13 @@ export const STOCK_NOTIFICATIONS = sentences({
         type: 'GENERAL',
         title: '{module} export closes soon',
         body: 'An owner can export the {module} records until {date}. After that the export closes.',
+    },
+    // What a module's plan includes of AI, told to those who look after the module once
+    // a month (Islestone module 8.1c). `{date}` is the first day of the next month.
+    MODULE_AI_NEAR_LIMIT: {
+        type: 'GENERAL',
+        title: 'Most of the AI for {module} is used',
+        body: '{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.',
     },
 });
 

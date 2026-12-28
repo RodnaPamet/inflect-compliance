@@ -21,7 +21,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { DATASETS_PER_AUDIT, DATASET_CLEAR_STEP, DATASET_LEASE_MS, DATASET_MAPPINGS_KEPT, REFUSAL_GROUPS_SHOWN } from '@/lib/audit-datasets/limits';
 import { DATASET_KIND_SPECS, columnArrayType, columnTypeOf, valueSql, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { CLEARED_DATASET_STATUSES, RUNNING_DATASET_STATUSES } from '@/lib/audit-datasets/statuses';
-import type { DatasetWarning, RowRefusalCode } from '@/lib/audit-datasets/refusals';
+import type { DatasetFailedCode, DatasetWarning, RowRefusalCode } from '@/lib/audit-datasets/refusals';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -88,7 +88,6 @@ export const DATASET_IMPORT_SELECT = {
     readingJson: true,
     mappingJson: true,
     createdByUserId: true,
-    startedAt: true,
     presentColumns: true,
     currency: true,
     vatBasis: true,
@@ -160,13 +159,9 @@ export const DATASET_VIEW_SELECT = {
     costMissingRows: true,
     warnings: true,
     failureCode: true,
-    leaseExpiresAt: true,
-    nextTryAt: true,
     createdByUserId: true,
-    cancelledByUserId: true,
     deletedByUserId: true,
     createdAt: true,
-    startedAt: true,
     sealedAt: true,
     endedAt: true,
     deletedAt: true,
@@ -515,10 +510,10 @@ export class AuditDatasetRepository {
         return taken ?? null;
     }
 
-    /** Give a dataset back, and say when it goes on where that is known. */
-    static async releaseLease(db: PrismaTx, ctx: Ctx, id: string, holder: string, goesOnAt: Date | null = null): Promise<void> {
+    /** Give a dataset back. */
+    static async releaseLease(db: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<void> {
         await db.$executeRaw`
-            UPDATE "AuditDataset" SET "leaseHolder" = NULL, "leaseExpiresAt" = NULL, "nextTryAt" = ${goesOnAt}, "updatedAt" = now() AT TIME ZONE 'UTC'
+            UPDATE "AuditDataset" SET "leaseHolder" = NULL, "leaseExpiresAt" = NULL, "updatedAt" = now() AT TIME ZONE 'UTC'
              WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "leaseHolder" = ${holder}`;
     }
 
@@ -578,9 +573,6 @@ export class AuditDatasetRepository {
      * One batch and the cursor that says it is there, in the caller's transaction.
      * The cursor first: it takes the dataset's lock and asks that this run still
      * holds it and that exactly the lines before are stored.
-     *
-     * The commit does not wait for the disk. A database that crashes may lose the
-     * last batches, each whole with its cursor, and the next run reads them again.
      */
     static async storeBatch(
         db: PrismaTx,
@@ -590,7 +582,6 @@ export class AuditDatasetRepository {
         lines: readonly CanonicalLine[],
         after: { rowsStored: number; chainHash: string },
     ): Promise<boolean> {
-        await db.$queryRaw`SELECT set_config('synchronous_commit', 'off', true)`;
         const moved = await db.$executeRaw`
             UPDATE "AuditDataset"
                SET "rowsStored" = ${after.rowsStored}, "chainHash" = ${after.chainHash}, "restarts" = 0,
@@ -670,25 +661,12 @@ export class AuditDatasetRepository {
         return ended.count === 1;
     }
 
-    /** `code` is `withPlace` of a `DatasetFailedCode`. */
-    static async fail(db: PrismaTx, ctx: Ctx, id: string, holder: string, code: string): Promise<boolean> {
+    static async fail(db: PrismaTx, ctx: Ctx, id: string, holder: string, code: DatasetFailedCode): Promise<boolean> {
         const ended = await db.auditDataset.updateMany({
             where: { id, tenantId: ctx.tenantId, status: { in: ['CHECKING', 'LOADING'] }, leaseHolder: holder },
             data: { status: 'FAILED', failureCode: code, endedAt: new Date(), leaseHolder: null, leaseExpiresAt: null, nextTryAt: null },
         });
         return ended.count === 1;
-    }
-
-    /**
-     * Stop an import that has not ended, whoever is at work on it. That run keeps
-     * its lease until it finds out, so no other starts beside it.
-     */
-    static async cancel(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId' | 'userId'>, id: string): Promise<boolean> {
-        const cancelled = await db.auditDataset.updateMany({
-            where: { id, tenantId: ctx.tenantId, status: { in: [...RUNNING_DATASET_STATUSES] } },
-            data: { status: 'CANCELLED', cancelledByUserId: ctx.userId, endedAt: new Date(), nextTryAt: null },
-        });
-        return cancelled.count === 1;
     }
 
     // ─── The end of a dataset ───

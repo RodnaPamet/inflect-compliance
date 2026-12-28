@@ -7,7 +7,7 @@ import type { TabularRow } from '@/lib/tabular/types';
 import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { lineReader } from '@/lib/audit-datasets/read-line';
 import { declarationProblem, presentColumnsOf, type DatasetDeclaration, type DatasetMapping, type DatasetReading } from '@/lib/audit-datasets/reading';
-import { placeOf, ROW_REFUSAL_CODES, splitPlace, withPlace } from '@/lib/audit-datasets/refusals';
+import { ROW_REFUSAL_CODES, splitPlace, withPlace } from '@/lib/audit-datasets/refusals';
 
 const CSV = { encoding: 'utf-8', delimiter: ';', bomLength: 0, separatorLine: false } as const;
 const READING: DatasetReading = { csv: CSV, headerLine: 1, firstDataLine: null, lastDataLine: null, decimalStyles: {}, dayFormat: 'dd.mm.yyyy', daysConfirmed: false, flow: null, returnAmounts: 'SIGNED', leaveOutOtherPeriods: false, totalsAreItems: false };
@@ -233,14 +233,10 @@ describe('what the auditor states', () => {
     });
 });
 
-it('keeps what the end of an import is about beside its code: a line, a limit, what is held or another dataset', () => {
-    const none = { line: null, limit: null, held: null, datasetId: null };
-    expect(splitPlace(withPlace('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ ...none, code: 'TABULAR_ENCODING_MISMATCH', line: 7 });
-    expect(splitPlace(withPlace('NO_ROWS', undefined))).toEqual({ ...none, code: 'NO_ROWS' });
-    expect(splitPlace(withPlace('SAME_AS_EXISTING', 'ds-1'))).toEqual({ ...none, code: 'SAME_AS_EXISTING', datasetId: 'ds-1' });
-    expect(splitPlace(withPlace('WORKSPACE_FULL', 9_000_000))).toEqual({ ...none, code: 'WORKSPACE_FULL', held: 9_000_000 });
-    // Of a file with too many rows the limit is worth saying, not the line it was passed at.
-    expect(splitPlace(withPlace('TABULAR_TOO_MANY_ROWS', placeOf('TABULAR_TOO_MANY_ROWS', { line: 200_002, limit: 200_000 })))).toEqual({ ...none, code: 'TABULAR_TOO_MANY_ROWS', limit: 200_000 });
+it('keeps the line of a file’s refusal beside its code', () => {
+    expect(splitPlace(withPlace('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ code: 'TABULAR_ENCODING_MISMATCH', line: 7, datasetId: null });
+    expect(splitPlace(withPlace('NO_ROWS', undefined))).toEqual({ code: 'NO_ROWS', line: null, datasetId: null });
+    expect(splitPlace(withPlace('SAME_AS_EXISTING', 'ds-1'))).toEqual({ code: 'SAME_AS_EXISTING', line: null, datasetId: 'ds-1' });
 });
 
 it('counts what it warns of, in both languages', async () => {

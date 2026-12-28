@@ -65,10 +65,6 @@ export type DatasetFailedCode =
     | 'SAME_AS_EXISTING'
     /** It was cut off ten times in a row without storing one batch more. */
     | 'STOPPED_REPEATEDLY'
-    /** With what the workspace already holds, its lines are over the limit. */
-    | 'WORKSPACE_FULL'
-    /** Storing it would leave too little of the server's disk. Nothing an auditor can change. */
-    | 'NO_DISK_ROOM'
     | 'UNEXPECTED';
 
 /**
@@ -100,37 +96,18 @@ export type DatasetWarning =
     | `DAYS_OF_TWO_KINDS:${string}:${number}:${number}`
     | `ZERO_COLUMN:${string}`;
 
-/** Codes about a limit: the place after the colon is that limit, not a line. */
-const ABOUT_A_LIMIT: readonly string[] = ['TABULAR_TOO_MANY_ROWS', 'TABULAR_FILE_TOO_LARGE'] satisfies TabularRefusalCode[];
-
-/** What a `TabularRefusal` is about, as `withPlace` keeps it. */
-export function placeOf(code: TabularRefusalCode, detail: { line?: number; limit?: number }): number | undefined {
-    return ABOUT_A_LIMIT.includes(code) ? detail.limit : detail.line;
-}
-
 /**
- * Why a dataset ended is kept as its code, with what it is about after a colon
- * where that is known: a line of the file, a limit, the lines the workspace holds
- * (`WORKSPACE_FULL`), or for `SAME_AS_EXISTING` the dataset with the same data.
+ * A refusal of the whole file is kept as its code, with what it is about after a
+ * colon where that is known: a line of the file, or for `SAME_AS_EXISTING` the
+ * dataset that already holds the same data.
  */
-export function withPlace(code: DatasetRefusedCode | DatasetFailedCode, place: number | string | undefined): string {
+export function withPlace(code: DatasetRefusedCode, place: number | string | undefined): string {
     return place === undefined ? code : `${code}:${place}`;
 }
 
-export interface EndPlace {
-    code: string;
-    line: number | null;
-    limit: number | null;
-    held: number | null;
-    datasetId: string | null;
-}
-
-export function splitPlace(stored: string): EndPlace {
+export function splitPlace(stored: string): { code: string; line: number | null; datasetId: string | null } {
     const at = stored.indexOf(':');
-    const none = { line: null, limit: null, held: null, datasetId: null };
-    if (at === -1) return { code: stored, ...none };
+    if (at === -1) return { code: stored, line: null, datasetId: null };
     const [code, place] = [stored.slice(0, at), stored.slice(at + 1)];
-    if (code === 'SAME_AS_EXISTING') return { code, ...none, datasetId: place };
-    if (code === 'WORKSPACE_FULL') return { code, ...none, held: Number(place) };
-    return ABOUT_A_LIMIT.includes(code) ? { code, ...none, limit: Number(place) } : { code, ...none, line: Number(place) };
+    return code === 'SAME_AS_EXISTING' ? { code, line: null, datasetId: place } : { code, line: Number(place), datasetId: null };
 }

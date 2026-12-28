@@ -348,8 +348,8 @@ const moduleRule = require('../../eslint-rules/module-boundaries') as {
     moduleOfPath(rel: string): GrantedModuleId | null;
 };
 
-/** A module usecase asking the workspace it acts in whether it holds the module. */
-const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule)\(/;
+/** A module usecase asking the workspace it acts in whether it holds the module, or may still read it after a plan has ended (8.1b). */
+const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule|readModuleAccess|readModuleAccessById|tenantMayReadModule)\(/;
 
 /**
  * The module a flat route or a public page answers for, when it is module
@@ -657,7 +657,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/audit-datasets.ts': reader('GATE', 'Client data imported for an audit (Infleqt Audit 6a) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-dataset-summaries.ts': reader('GATE', 'Having the summaries of imported client data made again (Infleqt Audit 6d) is the audit edition’s'),
     'src/app-layer/usecases/audit-dataset-import.ts': reader('GATE', 'Importing a client’s file into an audit (Infleqt Audit 6b) is the audit edition’s; every entry refuses elsewhere'),
-    'src/app-layer/services/audit-dataset-end.ts': reader('BEHAVIOUR', 'An import asks the edition again when it runs and when it ends (Infleqt Audit 6b, 6c); in a workspace that left it, it ends by name and tells nobody'),
+    'src/app-layer/services/audit-dataset-run.ts': reader('BEHAVIOUR', 'The import job asks the edition again when it runs (Infleqt Audit 6b); a workspace that left it ends its import by name'),
     'src/app-layer/usecases/evidence-request-relations.ts': reader('GATE', 'Related evidence requests (Infleqt Audit 4Uo) are the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/evidence-request-export.ts': reader('GATE', 'The auditors’ Excel export (Infleqt Audit 4Un), audit edition only; the CSV is both products’'),
     'src/app-layer/usecases/evidence-request-notes.ts': reader('GATE', 'The firm’s notes on a request (Infleqt Audit 4Ue), audit edition only'),

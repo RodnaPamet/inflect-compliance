@@ -324,7 +324,6 @@
     "page:audits/datasets/[datasetId]": {"owner": "AUDIT", "note": "One import of a client's file is the audit edition's (audits/datasets/load.ts refuses elsewhere)."},
     "api:audits/datasets": {"owner": "AUDIT", "note": "Client data imported for an audit is the audit edition's (audit-datasets refuses elsewhere)."},
     "api:audits/datasets/[datasetId]": {"owner": "AUDIT", "note": "Opening and deleting imported client data is the audit edition's (audit-datasets refuses elsewhere)."},
-    "api:audits/datasets/[datasetId]/cancel": {"owner": "AUDIT", "note": "Stopping an import of a client's file is the audit edition's (audit-datasets refuses elsewhere)."},
     "api:audits/datasets/[datasetId]/remove-lines": {"owner": "AUDIT", "note": "Removing the lines of a completed audit's client data is the audit edition's (audit-datasets refuses elsewhere)."},
     "api:audits/datasets/[datasetId]/summarise": {"owner": "AUDIT", "note": "Having the summaries of imported client data made again is the audit edition's (audit-dataset-summaries refuses elsewhere)."},
     "api:audits/datasets/[datasetId]/rows": {"owner": "AUDIT", "note": "The lines of imported client data are the audit edition's (audit-datasets refuses elsewhere)."},

@@ -154,20 +154,14 @@ export function useWorkloadWrites() {
             setCapacity: (userId: string, input: CapacityInput, version: number | undefined) => put(WORKLOAD_PATHS.capacity(userId), input, version),
             /** Remove a future capacity change, held behind the undo toast. */
             removeCapacity: (row: Pick<MemberCapacityData, 'id' | 'userId' | 'version'>) => {
-                void mutate(
-                    (key) => typeof key === 'string' && key.endsWith(WORKLOAD_PATHS.members),
-                    (read: WorkloadMembersData | undefined) => (read ? { ...read, members: read.members.map((m) => (m.next?.id === row.id ? { ...m, next: null } : m)) } : read),
-                    { revalidate: false },
-                );
+                const members = apiUrl(WORKLOAD_PATHS.members);
                 triggerUndo({
                     message: t('capacityRemoved'),
                     undoMessage: t('undo'),
+                    removedFrom: [{ key: members, without: (read: WorkloadMembersData) => ({ ...read, members: read.members.map((m) => (m.next?.id === row.id ? { ...m, next: null } : m)) }) }],
                     action: () => pmSend('DELETE', apiUrl(WORKLOAD_PATHS.capacityChange(row.userId, row.id)), undefined, { ifMatch: row.version }),
-                    undoAction: () => {
-                        void revalidate();
-                    },
                     onCommit: () => {
-                        void revalidate();
+                        void mutate((key) => key !== members && isWorkloadKey(key));
                     },
                     onError: (err) => {
                         void revalidate();

@@ -5,7 +5,6 @@
  *   - "Import data" is offered to whoever may import, into an audit still open;
  *   - a file already imported says so and links to it;
  *   - an import that runs asks again every three seconds, one that ended does not;
- *   - one that waits says why and when it goes on, and may be stopped after a question;
  *   - a refused one shows the kinds of mistake, the rows and the download, and
  *     starts the next try from this one; the same data again offers no try;
  *   - what the file did not have is said, never shown as zero;
@@ -89,10 +88,6 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
         warnings: [],
         failureCode: null,
         failureLine: null,
-        failureLimit: null,
-        rowsHeld: null,
-        waiting: null,
-        cancelledBy: null,
         sameAsId: null,
         createdAt: '2027-01-05T09:00:00.000Z',
         createdBy: { id: 'u-1', name: 'Ana Auditor' },
@@ -101,12 +96,12 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
         deletedBy: null,
         linesRemovedAt: null,
         linesRemovedBy: null,
-        summary: { status: 'READY', failureCode: null, at: '2027-01-05T09:02:00.000Z', triedAgain: false, waitsUntil: null },
+        summary: { status: 'READY', failureCode: null, at: '2027-01-05T09:02:00.000Z', triedAgain: false },
         audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' },
         request: { id: 'r-1', number: 4, title: 'Sales by line' },
         sourceFile: { deletedAt: null, keptYears: null },
         sameAs: null,
-        can: { import: true, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: false },
+        can: { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: false },
         ...over,
     } as DatasetDetailView;
 }
@@ -199,85 +194,11 @@ describe('one import', () => {
     const press = async (el: Element | null) => act(async () => { fireEvent.click(el!); });
 
     it('that runs says how far it is and asks again', () => {
-        expect(draw({ status: 'LOADING', rowsStored: 2, can: { import: true, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false } })).toBe(3000);
+        expect(draw({ status: 'LOADING', rowsStored: 2, can: { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false } })).toBe(3000);
         expect(byId('client-data-running')).not.toBeNull();
         expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2');
         expect(byId('client-data-delete')).toBeNull();
         expect(byId('client-data-again')).toBeNull();
-    });
-
-    describe('that has not ended', () => {
-        const NOBODY = { rowsChecked: 0, rowsTotal: 0, rowsStored: 0 };
-        const bar = () => screen.queryByRole('progressbar');
-
-        it('says that it waits for its turn, without a bar that moves', () => {
-            draw({ status: 'QUEUED', ...NOBODY, waiting: { until: '2027-01-05T12:00:30.000Z', quietHours: false } });
-            expect(byId('client-data-waits')?.textContent).toContain(words.detail.waitingDesc);
-            expect(bar()).toBeNull();
-        });
-
-        it('says at what hour it goes on after the night, and that what is stored is kept', () => {
-            const until = '2027-01-06T05:30:00.000Z';
-            draw({ status: 'LOADING', rowsTotal: 10, rowsStored: 5, waiting: { until, quietHours: true } });
-            const clock = `${String(new Date(until).getHours()).padStart(2, '0')}:30`;
-            expect(byId('client-data-waits')?.textContent).toContain(`goes on by itself at ${clock}.`);
-            expect(byId('client-data-waits')?.textContent).toContain(words.detail.waitsKept);
-            cleanup();
-            draw({ status: 'CHECKING', ...NOBODY, waiting: { until: null, quietHours: false } });
-            expect(byId('client-data-waits')?.textContent).toBe(words.detail.waitsInterrupted);
-        });
-
-        it('says that a half-way one stands behind another, and not that it was interrupted', () => {
-            draw({ status: 'LOADING', rowsTotal: 10, rowsStored: 5, waiting: { until: '2027-01-06T05:30:30.000Z', quietHours: false } });
-            expect(byId('client-data-waits')?.textContent).toBe(`${words.detail.waitsItsTurn} ${words.detail.waitsKept}`);
-        });
-
-        it('shows one clock, the reader’s, for when it began and when it goes on', () => {
-            jest.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-120);
-            draw({ status: 'LOADING', rowsTotal: 10, rowsStored: 5, createdAt: '2027-01-06T00:08:00.000Z', waiting: { until: '2027-01-06T05:30:00.000Z', quietHours: true } });
-            const said = byId('client-data-detail')!.textContent!;
-            jest.restoreAllMocks();
-            expect(said).toContain('by itself at 07:30');
-            expect(said).toContain('02:08');
-            expect(said).not.toContain('00:08');
-        });
-
-        it('is stopped by who may, after a question that says what is lost', async () => {
-            draw({ status: 'LOADING' });
-            expect(byId('client-data-stop')).toBeNull();
-            cleanup();
-            draw({ status: 'LOADING', can: { import: true, readRefusals: true, cancel: true, remove: false, removeLines: false, summariseAgain: false } });
-            await press(byId('client-data-stop'));
-            const dialog = screen.getByRole('dialog');
-            expect(dialog.textContent).toContain('“Sales 2025” is stopped, and the rows imported so far are removed.');
-            expect(global.fetch).not.toHaveBeenCalled();
-            await press(within(dialog).getByRole('button', { name: words.detail.stop }));
-            expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/audits/datasets/d-1/cancel', expect.objectContaining({ method: 'POST' }));
-            expect(toast.success).toHaveBeenCalledWith(words.detail.stopped);
-            expect(mutate).toHaveBeenCalled();
-        });
-
-        it('says who stopped it', () => {
-            draw({ status: 'CANCELLED', cancelledBy: { id: 'u-2', name: 'Boris Partner' }, endedAt: '2027-01-05T09:01:00.000Z' });
-            expect(byId('client-data-detail')?.textContent).toMatch(/Boris Partner stopped it on .*2027.*Nothing was imported\./);
-        });
-    });
-
-    it('that is over a limit says the limit, and for Excel the way round it', () => {
-        const why = (over: Partial<DatasetDetailView>) => {
-            cleanup();
-            draw(over);
-            return byId('client-data-why')?.textContent;
-        };
-        const tooMany = { status: 'REFUSED', failureCode: 'TABULAR_TOO_MANY_ROWS' };
-        expect(why({ ...tooMany, failureLimit: 3_000_000 })).toContain('3,000,000');
-        const workbook = why({ ...tooMany, failureLimit: 200_000, file: { name: 'a.xlsx', bytes: 1, sha256: 'a', kind: 'xlsx', sheetName: 'S' } });
-        expect(workbook).toContain('more than 200,000 rows');
-        expect(workbook).toContain('CSV, which may have 3,000,000');
-        // Stored before the limit was kept beside the code.
-        expect(why(tooMany)).toContain(words.problem.OVER_A_LIMIT);
-        expect(why({ status: 'FAILED', failureCode: 'WORKSPACE_FULL', rowsHeld: 9_500_000, rowsTotal: 750_000 })).toContain('already holds 9,500,000 rows of client data. With the 750,000 of this file it would be over its limit of 10,000,000. A partner or a manager can delete');
-        expect(why({ status: 'FAILED', failureCode: 'NO_DISK_ROOM' })).toContain(words.problem.NO_DISK_ROOM);
     });
 
     it('that is in shows every digit of its totals, what the file did not have, and its rows', () => {
@@ -322,7 +243,7 @@ describe('one import', () => {
     it('that is in says whether it was added up, and asks again only while that may change', () => {
         const summary = (status: string, failureCode: string | null = null, triedAgain = false) => {
             cleanup();
-            const again = draw({ summary: { status, failureCode, at: status === 'READY' ? '2027-01-05T09:02:00.000Z' : null, triedAgain, waitsUntil: null } });
+            const again = draw({ summary: { status, failureCode, at: status === 'READY' ? '2027-01-05T09:02:00.000Z' : null, triedAgain } });
             return [again, byId('client-data-summary')!.textContent] as const;
         };
         const said = (title: string, text: string) => title + text;
@@ -331,9 +252,6 @@ describe('one import', () => {
         expect(summary('FAILED', 'UNEXPECTED', true)).toEqual([15_000, said(words.detail.summaryRetryTitle, words.detail.summaryRetryDesc)]);
         expect(summary('FAILED', 'STOPPED_REPEATEDLY')).toEqual([0, said(words.detail.summaryFailedTitle, words.detail.summaryFailedDesc + words.detail.summaryAgainWho)]);
         expect(summary('FAILED', 'DOES_NOT_ADD_UP')).toEqual([0, said(words.detail.summaryFailedTitle, words.detail.summaryMismatchDesc + words.detail.summaryAgainWho)]);
-        cleanup();
-        draw({ summary: { status: 'PENDING', failureCode: null, at: null, triedAgain: false, waitsUntil: '2027-01-06T05:30:00.000Z' } });
-        expect(byId('client-data-summary')!.textContent).toMatch(new RegExp(`^${words.detail.summaryNightTitle}.* at \\d\\d:30 `));
         const [again, ready] = summary('READY');
         expect(again).toBe(0);
         expect(ready).toMatch(/by group and by month: ready since .*2027/);
@@ -342,7 +260,7 @@ describe('one import', () => {
     });
 
     it('whose summaries failed for good has them made again by who may', async () => {
-        draw({ summary: { status: 'FAILED', failureCode: 'UNEXPECTED', at: null, triedAgain: false, waitsUntil: null }, can: { import: true, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: true } });
+        draw({ summary: { status: 'FAILED', failureCode: 'UNEXPECTED', at: null, triedAgain: false }, can: { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: true } });
         expect(byId('client-data-summary')?.textContent).toContain(words.detail.summaryAgainHint);
         expect(byId('client-data-summary')?.textContent).not.toContain(words.detail.summaryAgainWho);
         await press(byId('client-data-summarise-again'));
@@ -351,7 +269,7 @@ describe('one import', () => {
     });
 
     describe('of a completed audit', () => {
-        const REMOVABLE = { import: false, readRefusals: true, cancel: false, remove: false, removeLines: true, summariseAgain: false };
+        const REMOVABLE = { import: false, readRefusals: true, remove: false, removeLines: true, summariseAgain: false };
         const asked = async (over: Partial<DatasetDetailView> = {}) => {
             draw({ can: REMOVABLE, ...over });
             await press(byId('client-data-remove-rows'));
@@ -380,7 +298,7 @@ describe('one import', () => {
         });
 
         it('says what is lost for good when the months of each item were not kept', async () => {
-            const dialog = await asked({ summary: { status: 'PARTIAL', failureCode: 'TOO_MANY_ITEM_MONTHS', at: '2027-01-05T09:02:00.000Z', triedAgain: false, waitsUntil: null } });
+            const dialog = await asked({ summary: { status: 'PARTIAL', failureCode: 'TOO_MANY_ITEM_MONTHS', at: '2027-01-05T09:02:00.000Z', triedAgain: false } });
             expect(within(dialog).getByText(words.detail.removeRowsMonths)).toBeTruthy();
         });
     });
@@ -441,7 +359,7 @@ describe('one import', () => {
     });
 
     it('that was refused shows no client cell to somebody who may not read them', () => {
-        draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, can: { import: false, readRefusals: false, cancel: false, remove: false, removeLines: false, summariseAgain: false } });
+        draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, can: { import: false, readRefusals: false, remove: false, removeLines: false, summariseAgain: false } });
         expect(byId('client-data-why')).not.toBeNull();
         expect(byId('client-data-groups')).toBeNull();
         expect(byId('client-data-refusals-download')).toBeNull();
@@ -454,22 +372,6 @@ describe('one import', () => {
         expect(byId('client-data-same')?.getAttribute('href')).toBe('/t/acme/audits/datasets/d-0');
         expect(byId('client-data-again')).toBeNull();
         expect(byId('client-data-delete')).not.toBeNull();
-    });
-
-    it('of more rows than a file may have leads to the request, where no choice helps', () => {
-        const tooMany = { status: 'REFUSED', failureCode: 'TABULAR_TOO_MANY_ROWS' };
-        draw({ ...tooMany, failureLimit: 3_000_000 });
-        expect(byId('client-data-again')).toBeNull();
-        expect(byId('client-data-request')?.getAttribute('href')).toBe('/t/acme/audits/requests/r-1');
-        cleanup();
-        // Another sheet of the workbook may be shorter.
-        draw({ ...tooMany, failureLimit: 200_000, file: { name: 'a.xlsx', bytes: 1, sha256: 'a', kind: 'xlsx', sheetName: 'S' } });
-        expect([byId('client-data-request'), byId('client-data-again')]).not.toContain(null);
-        cleanup();
-        // Refused under a lower limit than there is now.
-        draw({ ...tooMany, failureLimit: 100_000 });
-        expect(byId('client-data-request')).toBeNull();
-        expect(byId('client-data-again')).not.toBeNull();
     });
 
     it('of data here without its rows says what to do first; once that data is deleted, offers another try', () => {
@@ -519,7 +421,7 @@ describe('one import', () => {
     });
 
     it('that was deleted stays as a record without its rows', () => {
-        draw({ status: 'DELETED', deletedAt: '2027-01-06T09:00:00.000Z', deletedBy: { id: 'u-2', name: 'Boris Partner' }, can: { import: true, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false } });
+        draw({ status: 'DELETED', deletedAt: '2027-01-06T09:00:00.000Z', deletedBy: { id: 'u-2', name: 'Boris Partner' }, can: { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false } });
         expect(byId('client-data-deleted')?.textContent).toContain('Boris Partner');
         expect(screen.queryByTestId('client-data-rows')).toBeNull();
         expect(byId('client-data-delete')).toBeNull();

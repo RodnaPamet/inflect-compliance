@@ -98,12 +98,7 @@ export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tena
                     id: 'status',
                     header: t('list.status'),
                     accessorFn: (d) => d.status,
-                    cell: ({ row: { original: d } }) => (
-                        <>
-                            <StatusBadge variant={statusVariant(d.status)}>{words.status(d.status)}</StatusBadge>
-                            {d.waiting?.quietHours && d.waiting.until && <span className="block text-xs text-content-muted">{t('list.goesOnAt', { time: words.clock(d.waiting.until) })}</span>}
-                        </>
-                    ),
+                    cell: ({ row: { original: d } }) => <StatusBadge variant={statusVariant(d.status)}>{words.status(d.status)}</StatusBadge>,
                 },
                 {
                     id: 'by',

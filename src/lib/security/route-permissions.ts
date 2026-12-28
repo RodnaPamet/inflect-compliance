@@ -2438,12 +2438,6 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'The first lines of a client file and how it is probably to be read. Stores nothing.',
     },
     {
-        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/cancel$`),
-        methods: ['POST'],
-        permission: 'audits.fieldwork',
-        note: 'Stop an import of client data that waits or runs (6c), whoever started it. What it stored is cleared.',
-    },
-    {
         path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/remove-lines$`),
         methods: ['POST'],
         permission: 'audits.fieldwork',

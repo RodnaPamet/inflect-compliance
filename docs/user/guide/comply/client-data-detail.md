@@ -16,7 +16,7 @@ Everyone in the firm who can see this client's audits. The list of refused rows,
 
 ## What you see
 
-**While it runs**, which of its two steps it is at, how far, and when it goes on if it waits. You can leave the page: the import goes on, and whoever started it gets a notification when it ends. **{{ui:auditDatasets.detail.stop}}** ends it and imports nothing.
+**While it runs**, how far it is. You can leave the page; the import goes on.
 
 **When it is {{ui:auditDatasets.status.COMPLETE}}**:
 

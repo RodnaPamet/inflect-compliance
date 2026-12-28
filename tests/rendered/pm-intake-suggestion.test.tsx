@@ -343,6 +343,7 @@ describe('4. no suggestion', () => {
         ['a request that reads like an order, which is expected', refused('AI_FACT_READS_AS_ORDER', { facts: ['text:2'] }), { en: /^The request reads like an instruction .* by hand\.$/, bg: /^Заявката звучи като нареждане .* сами\.$/ }],
         ['a label and a project that read like one, by their names', refused('AI_FACT_READS_AS_ORDER', { facts: ['label:l-any', 'project:p-2'] }), { en: /: visitors, Harbour\.$/, bg: /: visitors, Harbour\.$/ }],
         ['a label this page has not heard of', refused('AI_FACT_READS_AS_ORDER', { facts: ['label:new'] }), { en: /one of the texts reads like/, bg: /един от текстовете звучи/ }],
+        ['the month’s amount, and when it is whole again', refused('AI_MONTH_USED_UP'), { en: /used up for this month\. You can ask again from the first day of next month \(UTC\)\.$/, bg: /за този месец е изчерпан\. Отново може да питате от първо число на следващия месец \(UTC\)\.$/ }],
         ['the day’s number', refused('AI_DAILY_LIMIT_REACHED'), { en: /used up/, bg: /изчерпало/ }],
         ['a stop', refused('AI_STOPPED'), { en: /stopped here/, bg: /спрян тук/ }],
         ['an answer the facts do not hold', refused('AI_ANSWER_NOT_SUPPORTED', { faults: ['MODULE_CHECK'] }), { en: /do not say/, bg: /не се вижда/ }],

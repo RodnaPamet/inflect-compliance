@@ -551,6 +551,10 @@ describeFn('an agent session whose agent runs here', () => {
         platform.runs.set(request.id, { runId: 'r1', state: 'ENDED' });
         // Its result is on its way.
         expect(await sweep(later(6))).toEqual({ checked: 1, ended: 0 });
+        // However long, while the Platform still means to bring it: it waited while the module could only be read (8.1b).
+        platform.runs.set(request.id, { runId: 'r1', state: 'ENDED', untold: true });
+        expect(await sweep(later(80))).toEqual({ checked: 1, ended: 0 });
+        platform.runs.set(request.id, { runId: 'r1', state: 'ENDED' });
         expect(await sweep(later(8))).toEqual({ checked: 1, ended: 1 });
         expect(await lastOf(item.id)).toMatchObject({ status: 'ERROR', endReason: 'RUN_FAILED', runRequestId: null });
         expect(await rung()).toEqual(both(`The agent runner could not finish its work on ${label}.`));

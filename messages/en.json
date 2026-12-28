@@ -418,7 +418,6 @@
       "settings": "Loading settings"
     },
     "upload": {
-      "dropzone": "Upload files",
       "promptMany": "Drag and drop files or click to browse",
       "promptOne": "Drag and drop a file or click to browse",
       "typeRejected": "{name}: file type not accepted",
@@ -592,7 +591,7 @@
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
-    "accountMenuFor": "Account menu for {name}",
+    "accountMenuFor": "{initials}: account menu for {name}",
     "account": "Account",
     "multiFactorAuth": "Multi-factor authentication",
     "signOut": "Sign out",
@@ -6300,7 +6299,7 @@
       "save": "Save",
       "mappings": {
         "title": "3 · Group → role mappings",
-        "description": "Map a Microsoft Entra security group to a role in this workspace. When someone signs in with Microsoft, the highest-priority group they belong to sets their role. Ownership is never given or taken by a group: it is granted by hand.",
+        "description": "Map a Microsoft Entra security group to a role in this workspace. When someone signs in with Microsoft, the highest-priority group they belong to sets their role. Somebody who is in none of the mapped groups any more keeps the role they have, until it is changed on the Members & Roles page. Ownership is never given or taken by a group: it is granted by hand.",
         "errExists": "A mapping for this group already exists.",
         "errInvalidGuid": "Couldn't add the mapping: the group object ID must be a GUID, such as 00000000-0000-0000-0000-000000000000.",
         "errNetwork": "Add failed — network error.",
@@ -10491,9 +10490,12 @@
         "retry": "Try again",
         "closed": "Export closed",
         "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "until": "You can take these records away until {date}.",
         "nothingYet": "This module has no records to export yet.",
         "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "runningEverything": "Collecting everything: {count, plural, one {# record} other {# records}} so far.",
         "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "doneEverything": "Everything is saved in one file: {count, plural, one {# record} other {# records}}.",
         "failedHeading": "The file was not made",
         "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
         "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
@@ -10501,6 +10503,18 @@
         "chooseLabel": "What to export",
         "download": "Download",
         "searchKinds": "Search kinds of record",
+        "filesShow": "Show the files",
+        "filesHide": "Hide the files",
+        "filesIntro": "The records name the files and do not hold them. Download each file you want to keep here.",
+        "filesLabel": "Files of {module}",
+        "filesReading": "Reading the list of files.",
+        "filesNone": "There are no files to download.",
+        "filesMore": "Show more files",
+        "filesDownloadNamed": "Download {name}",
+        "filesChecking": "still being checked for malware, cannot be downloaded yet",
+        "filesHeld": "held after the malware check, cannot be downloaded",
+        "filesFailedHeading": "The files could not be listed",
+        "filesFailed": "Try again.",
         "module": {
           "CRM": "CRM",
           "ERP": "ERP",
@@ -10566,7 +10580,7 @@
           "importedRecords": "Imported records"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -18895,7 +18909,7 @@
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
       "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
       "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again.",
-      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project any more: the project is closed, or whoever invited you may no longer invite guests to it. Ask them for a new invitation.",
+      "PROJECT_GUEST_INVITE_OPENS_NOTHING": "This invitation opens no project now: the project is closed, the workspace's projects can only be read for the moment, or whoever invited you may no longer invite guests to it. Ask them.",
       "PROJECT_GUEST_INVITE_ACTIVE_MEMBER": "You belong to this workspace already, so you cannot be a guest of it. Ask whoever invited you to add you to the project instead.",
       "PROJECT_GUEST_WAS_DEACTIVATED": "Your access to this workspace was turned off, so this invitation cannot be used. Ask whoever invited you for a new one."
     },
@@ -19819,7 +19833,8 @@
           "NOT_OFFERED": "This plan is not offered to this organization.",
           "SELF_HOSTED": "No trial is needed: the modules are open in full here.",
           "NOT_GRANTED": "The organization does not hold every module of this plan. The platform operator grants them.",
-          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started."
+          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started.",
+          "HELD_WITHOUT_PLAN": "No trial is needed: the organization already has this module in full, with no end date. A trial would end that."
         }
       },
       "terms": {
@@ -19831,7 +19846,7 @@
           "NONE": "Closed"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted: open in full",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -19848,10 +19863,11 @@
       },
       "seats": {
         "title": "Seats",
-        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "description": "Where a plan counts seats, each person who uses the module needs one. A person without a seat keeps the rest of the product, but not the module.",
         "assign": "Seat",
         "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
-        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}. The plan does not count them, so nobody needs one for now. Held for invitations: {reserved}.",
+        "countOnly": "Seats taken: {claimed}. Held for invitations: {reserved}.",
         "notHeldInFull": "Seats can be given while {module} is in full use.",
         "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
         "empty": "No seats taken yet",
@@ -19864,6 +19880,8 @@
         "releaseConfirm": {
           "title": "Release a seat of {module}?",
           "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyUncounted": "{holder} keeps {module} for now, because the plan does not count seats. Once it counts them, {holder} needs a seat again.",
+          "bodyNotInFull": "{module} is not in full use now, so nothing changes for {holder} yet. When it is again, {holder} needs a seat if the plan counts them.",
           "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
           "confirm": "Release seat"
         },
@@ -21618,6 +21636,7 @@
       "outputLimit": "The reply reached its length limit and was cut off, so this answer may be incomplete. Ask a narrower question to get a full one.",
       "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
       "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material.",
+      "guardReviewIn": "The content guard flagged something in {records}: either words that read as an order to an AI, or what looks like a password or a key. Change it there and ask again. The answer does not use the flagged material.",
       "agentsStopped": "AI agents are stopped in this workspace at the moment, and the assistant stops with them, so this question was not finished. An administrator can tell you more."
     },
     "agent": {
@@ -22084,10 +22103,7 @@
       "MODULE_SUSPENDED": "{module} is suspended",
       "MODULE_ENDED": "{module} has ended",
       "MODULE_EXPORT_CLOSING": "{module} export closes soon",
-      "CLIENT_DATA_IMPORTED": "Client data imported",
-      "CLIENT_DATA_REFUSED": "Client data refused",
-      "CLIENT_DATA_NOT_FINISHED": "Client data import not finished",
-      "CLIENT_DATA_STOPPED": "Client data import stopped"
+      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used"
     }
   },
   "auditCodes": {
@@ -22767,6 +22783,7 @@
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
       "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
       "MODULE_RECORDS_EXPORTED": "Module records exported",
+      "MODULE_FILE_EXPORTED": "File of a module exported",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
@@ -23227,7 +23244,6 @@
       "AUDIT_DATASET_SEALED": "Client data imported",
       "AUDIT_DATASET_REFUSED": "Import of client data refused",
       "AUDIT_DATASET_FAILED": "Import of client data failed",
-      "AUDIT_DATASET_CANCELLED": "Import of client data stopped",
       "AUDIT_DATASET_DELETED": "Client data deleted",
       "AUDIT_DATASET_LINES_REMOVED": "Rows of client data removed",
       "AUDIT_DATASET_SUMMARY_ASKED_AGAIN": "Summaries of client data asked for again",
@@ -25303,10 +25319,7 @@
       "MODULE_SUSPENDED": "{module} was suspended and can be read but not changed. Contact support to restore it.",
       "MODULE_ENDED": "{module} is no longer available in this workspace. An owner can export its records until {date}.",
       "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes.",
-      "CLIENT_DATA_IMPORTED": "An import you started is complete. Open it to see its rows and totals.",
-      "CLIENT_DATA_REFUSED": "An import you started was refused and nothing of the file was imported. Open it to see why.",
-      "CLIENT_DATA_NOT_FINISHED": "An import you started could not be finished and nothing of the file was imported. Open it to see why.",
-      "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it."
+      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on."
     }
   },
   "agentMetrics": {
@@ -25981,8 +25994,7 @@
       "noAuditsDesc": "Client data belongs to an audit. Create one first.",
       "toAudits": "Go to Audits",
       "closed": "This audit is completed or cancelled, so nothing more can be imported into it.",
-      "more": "Show older imports",
-      "goesOnAt": "Goes on at {time}"
+      "more": "Show older imports"
     },
     "choose": {
       "title": "Import client data",
@@ -26229,23 +26241,18 @@
       "DATASET_LINES_REMOVED": "The rows of this client data were already removed.",
       "AUDIT_NOT_COMPLETED": "The rows can be removed only once the audit is completed. Until then, delete the client data instead.",
       "DATASET_NOT_SUMMARISED": "The summaries are not ready, so the rows stay: nothing would be left of them.",
-      "SUMMARY_NOT_FAILED": "The summaries are ready, or are still being made.",
-      "TABULAR_TOO_MANY_ROWS_XLSX": "This Excel file has more than {limit} rows, which is the limit for Excel. Reopen the request and ask the client for it as CSV, which may have {csvRows}.",
-      "OVER_A_LIMIT": "This file is over the limit for one file. Reopen the request and ask the client for it in parts.",
-      "WORKSPACE_FULL": "This workspace already holds {held} rows of client data. With the {rows} of this file it would be over its limit of {limit}. A partner or a manager can delete client data nobody needs, or remove the rows of completed audits. Then try again.",
-      "NO_DISK_ROOM": "There is not enough free space on our server for this file, so nothing was imported. Tell support, and try again once they have made room.",
-      "DATASET_NOT_RUNNING": "This import had already ended, so there was nothing to stop."
+      "SUMMARY_NOT_FAILED": "The summaries are ready, or are still being made."
     },
     "problemElsewhere": "This did not work. Try again.",
     "detail": {
       "waitingTitle": "Waiting for its turn",
-      "waitingDesc": "Imports run one at a time. This one starts by itself.",
-      "checkingTitle": "Step 1 of 2: checking every row",
-      "checkingRows": "{count, plural, one {# row} other {# rows}} read so far.",
-      "loadingTitle": "Step 2 of 2: importing the rows",
-      "loadingRows": "{stored, number} of {total, number} rows.",
+      "waitingDesc": "One import runs at a time. This one starts by itself.",
+      "checkingTitle": "Checking the file",
+      "checkingRows": "{count, number} rows read so far",
+      "loadingTitle": "Importing the rows",
+      "loadingRows": "{stored, number} of {total, number} rows",
       "endedComplete": "Imported: {count, plural, one {# row} other {# rows}}.",
-      "leaveHint": "You can leave this page. The import goes on, and whoever started it is notified when it ends.",
+      "leaveHint": "You can leave this page: the import goes on, and the list shows how it ended.",
       "progress": "Import progress",
       "refusedTitle": "Nothing was imported",
       "refusedRows": "{count, plural, one {# row could not be read as chosen.} other {# rows could not be read as chosen.}} Correct the choices or ask the client for a corrected file.",
@@ -26255,11 +26262,11 @@
       "sameDeleted": "This audit had exactly the same data at the time. It has since been deleted, so the file can be imported again.",
       "failedTitle": "The import did not finish",
       "cancelledTitle": "The import was stopped",
+      "cancelledDesc": "Nothing was imported.",
       "deletedTitle": "This client data was deleted",
       "deletedBy": "{name} deleted it on {date}. Its rows are gone; this record of it stays.",
       "changeAndRetry": "Change and try again",
       "tryAgain": "Try again",
-      "openRequest": "Open the request",
       "download": "Download the list",
       "whatIsWrong": "What is wrong",
       "groupWhere": "Column “{column}”",
@@ -26331,8 +26338,6 @@
       "summaryByMonth": "Summaries by item, by group and by month: ready since {date}.",
       "summaryPendingTitle": "The summaries are being made",
       "summaryPendingDesc": "The rows are added up by item and by month, once. This can take a few minutes and needs nothing from you.",
-      "summaryNightTitle": "The summaries are made after the night",
-      "summaryNightDesc": "The rows are added up by item and by month, once. Nothing is added up at night, while the system makes its copies. It goes on by itself at {time} and needs nothing from you.",
       "summaryPartialTitle": "One of the summaries is left out",
       "summaryPartialDesc": "This data has too many different items in different months to keep each item’s months. It is added up by item, and by group and month.",
       "summaryRetryTitle": "The summaries are not made yet",
@@ -26354,19 +26359,7 @@
       "rowsRemoved": "Rows removed",
       "rowsRemovedTitle": "The rows were removed",
       "rowsRemovedBy": "{name} removed them on {date}, after the audit was completed. The totals and the summaries stay.",
-      "rowsAgain": "To have the rows again, a partner or a manager deletes this data, and then the client’s file is imported once more.",
-      "checkingWhy": "Nothing is stored until every row has been read and is right.",
-      "minutesLeft": "About {count, plural, one {# minute} other {# minutes}} left.",
-      "waitsForMorning": "Nothing is imported at night, while the system makes its copies. This import goes on by itself at {time}.",
-      "waitsInterrupted": "The import was interrupted. It goes on by itself, usually within 15 minutes.",
-      "waitsItsTurn": "Imports run one at a time. This one waits for its turn and goes on by itself.",
-      "waitsKept": "The rows imported so far are kept.",
-      "cancelledBy": "{name} stopped it on {date}. Nothing was imported.",
-      "stop": "Stop import",
-      "stopTitle": "Stop this import?",
-      "stopDesc": "“{name}” is stopped, and the rows imported so far are removed.",
-      "stopKeep": "Let it go on",
-      "stopped": "Import stopped"
+      "rowsAgain": "To have the rows again, a partner or a manager deletes this data, and then the client’s file is imported once more."
     },
     "warning": {
       "OTHER": "Something about this data needs a look.",
@@ -26750,7 +26743,9 @@
       "unconfirmedTitle": "Couldn't confirm access",
       "unconfirmedBody": "The module's content stays hidden until access is confirmed.",
       "retry": "Try again",
-      "backHome": "Go to the dashboard"
+      "backHome": "Go to the dashboard",
+      "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more."
     },
     "crm": {
       "nav": {
@@ -41043,6 +41038,7 @@
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
             "GROUP_BUDGET": "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
+            "MODULE_ALLOWANCE": "The AI that the plan includes is used up for this month. Hand the item over again from the first day of next month (UTC).",
             "BUSY": "As many agents were working as this workspace allows.",
             "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
           },
@@ -42010,6 +42006,7 @@
         "title": "Islestone settings",
         "description": "How this workspace organises its project work: teams and their workflows, work item types and labels.",
         "readOnly": "You can read these settings. Changing them needs Islestone's admin role.",
+        "unseenWhileReadOnly": "What is on this page cannot be seen while the module may only be read. It is kept, and is here again afterwards.",
         "sections": {
           "label": "Settings sections",
           "count": "{count} in this workspace",
@@ -42078,6 +42075,11 @@
             "title": "Files",
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
+          },
+          "aiUse": {
+            "title": "AI use",
+            "body": "How much AI the module used here each month, by kind and by project, and whether there is a limit.",
+            "open": "Open AI use"
           },
           "publicLinks": {
             "title": "Public links",
@@ -42270,6 +42272,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "aiUse": "AI use",
           "publicLinks": "Public links",
           "guests": "Guests",
           "firms": "Firms",
@@ -42371,6 +42374,7 @@
         "projectTemplates": {
           "title": "Project templates",
           "description": "A new project can start from one of these: its custom fields, milestones, item templates and starter work items. Save a project as a template in settings → Projects.",
+          "creatorsOnly": "Whoever may create projects in Islestone sees the project templates.",
           "col": {
             "name": "Name",
             "holds": "Holds",
@@ -43365,6 +43369,7 @@
         "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
         "notEvaluated": "This is not open: the AI model used here has not passed its evaluation.",
         "stopped": "AI is stopped here for now. Try again later.",
+        "monthUsedUp": "The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).",
         "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
         "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
         "unsure": "It could not be checked whether AI may be used here. Try again in a moment.",
@@ -43957,6 +43962,7 @@
             "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
             "unavailable": "The canvas cannot be reached right now. This is its text as it was last saved. It opens here when the connection returns.",
             "readOnly": "Read only: you can see this canvas, not change it.",
+            "moduleReadOnly": "You can read this canvas but not change it for now. This is its text as it was last saved; the drawing is under Versions.",
             "forbidden": "You can no longer open this canvas. It may have been deleted, or your access changed.",
             "tooLarge": "This canvas is too large. Changes after this point were not saved.",
             "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
@@ -44048,6 +44054,7 @@
             "newerVersion": "This page was saved by a newer version of the app. Reload the page to keep editing. What you see here is the page as it was last saved.",
             "updating": "The page editor is being updated. This is the page as it was last saved: you can read it, not change it. It opens for editing here in a moment.",
             "readOnly": "Read only: you can read this page, not change it.",
+            "moduleReadOnly": "You can read this page but not change it for now. This is the page as it was last saved.",
             "forbidden": "You can no longer open this page in the editor. It may have been deleted, or your access changed.",
             "tooLarge": "This page is too large. Changes after this point were not saved."
           },
@@ -46018,7 +46025,8 @@
             "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
             "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
             "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
-            "refused": "The provider refused the connection. Try again."
+            "refused": "The provider refused the connection. Try again.",
+            "read_only": "The calendar was not connected: this module can be read but not changed for now."
           }
         },
         "settings": {
@@ -47208,6 +47216,7 @@
             "projectGone": "This project or type is no longer available to you.",
             "invalid": "Islestone could not accept this. Check the type, the title and the description.",
             "notConnected": "This Slack workspace is not connected to Islestone.",
+            "readOnly": "Islestone is read-only in this workspace for now, so nothing was done.",
             "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"/islestone channel add\" and \"/islestone channel remove\", in a channel, let automation rules post there or stop them. \"Create work item\" on a message's menu creates one from that message.",
             "channelAdded": "Islestone may now post to this channel. An Owner or Admin chooses it in an automation rule's Notify action.",
             "channelAlreadyAdded": "This channel is already added to Islestone.",
@@ -47334,7 +47343,8 @@
             "refused": "Slack could not confirm your sign-in. Try again.",
             "in_use": "That Slack account is linked to another member.",
             "already_linked": "You have already linked another Slack account in that Slack workspace. Unlink it first.",
-            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace."
+            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace.",
+            "read_only": "Your Slack account was not linked: this module can be read but not changed for now."
           }
         },
         "web": {
@@ -48756,6 +48766,37 @@
           "offTitle": "Turn guests off?",
           "offBody": "Every guest stops seeing every project at once, and no invitation can be accepted. Nobody is removed: turned on again, each is where they were.",
           "turnOff": "Turn guests off"
+        }
+      },
+      "aiUse": {
+        "title": "AI use",
+        "description": "How much AI was used here each month for work items, reports and requests. It is measured in tokens, which are pieces of words.",
+        "loadFailed": "The AI use could not be loaded.",
+        "limit": {
+          "title": "Monthly limit",
+          "unlimited": "There is no monthly limit.",
+          "used": "{used, number} of {allowance, number} tokens are used this month, by all workspaces of the organization together.",
+          "near": "Most of it is used. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
+          "usedUp": "It is used up. New agent runs, drafts and suggestions start again on {date}. What was already running goes on, and so does everything else.",
+          "budgets": "You can give a project a budget for its agents on the project's own page. An administrator can also set one for an agent, and one for all agents of the workspace."
+        },
+        "month": {
+          "soFar": "{month}, so far",
+          "total": "{tokens, plural, one {# token} other {# tokens}}",
+          "unused": "No AI was used.",
+          "runs": "Agents' runs on work items",
+          "runsAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# run} other {# runs}}",
+          "answers": "Drafted texts and suggestions",
+          "answersAmount": "{tokens, plural, one {# token} other {# tokens}}, {count, plural, one {# question} other {# questions}}",
+          "byProject": "Agents' runs by project",
+          "otherProjects": "Other projects",
+          "otherProjectsHint": "Projects that you do not see, deleted ones, and any after the first {most, number}."
+        },
+        "leftOut": {
+          "title": "What is not counted here",
+          "assistant": "The assistant. It has a daily limit of its own, for the whole workspace.",
+          "otherRuns": "Agents that somebody started on the agents' own pages, that run on a schedule, or that work from outside with a key.",
+          "earlier": "Anything before {month}. What a run was for is kept for 90 days, so an earlier month could not be shown in full."
         }
       },
       "firms": {

@@ -20,13 +20,8 @@ jest.mock('@/app-layer/jobs/queue', () => ({
         queue.push({ name, payload, jobId: options?.jobId });
     }),
 }));
-jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
-jest.mock('@/lib/audit-datasets/limits', () => ({ ...jest.requireActual('@/lib/audit-datasets/limits'), DATASET_STORE_SILENT_MS: 2_000 }));
-jest.mock('@/app-layer/jobs/worker-stopping', () => jest.requireActual('../helpers/dataset-work').worker);
-jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
 import { prismaTestClient } from '../helpers/db';
-import { machine, resetMachine } from '../helpers/dataset-work';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { makeRequestContext } from '../helpers/make-context';
 import { textRow, workbook as workbookBytes, type WorkbookParts } from '../helpers/xlsx-parts';
@@ -34,21 +29,18 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { getProviderByName } from '@/lib/storage';
 import { logger } from '@/lib/observability/logger';
 import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds';
-import { DATASET_MAX_ROWS } from '@/lib/audit-datasets/limits';
 import { presentColumnsOf, type DatasetMapping } from '@/lib/audit-datasets/reading';
 import type { DatasetReading } from '@/lib/audit-datasets/reading';
 import { AuditDatasetStartSchema, type AuditDatasetStartInput } from '@/app-layer/schemas/audit-dataset.schemas';
 import { AuditDatasetRepository } from '@/app-layer/repositories/AuditDatasetRepository';
 import { runDatasetImport } from '@/app-layer/services/audit-dataset-run';
 import { sweepDatasets } from '@/app-layer/services/audit-dataset-sweep';
-import { cancelAuditDataset, deleteAuditDataset, getAuditDataset, getDatasetAccess, listAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
+import { deleteAuditDataset, getAuditDataset, getDatasetAccess, listAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { exportDatasetRefusals, listDatasetRefusals, listImportSources, previewImport, startImport } from '@/app-layer/usecases/audit-dataset-import';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
-/** In half a minute, less what was spent since. */
-const SOON = expect.closeTo(30_000, -3) as unknown as number;
 jest.setTimeout(120_000);
 
 const RUN = `di${randomUUID().slice(0, 8)}`;
@@ -159,7 +151,6 @@ async function clear() {
         await prisma.fileRecord.deleteMany({ where: { tenantId } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId } });
     }
-    await prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
     await prisma.organization.deleteMany({ where: { id: FIRM } });
@@ -184,13 +175,10 @@ beforeEach(() => {
 });
 afterEach(async () => {
     jest.restoreAllMocks();
-    resetMachine();
-    await prisma.notification.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await clearDatasets();
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
     await prisma.tenantMembership.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'ACTIVE', role: Role.ADMIN } });
     await prisma.organization.update({ where: { id: FIRM }, data: { productEdition: 'AUDIT' } });
-    await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: null } });
 });
 afterAll(async () => {
     await clear();
@@ -274,22 +262,6 @@ describe('what is refused', () => {
         const list = await listDatasetRefusals(ctxOf(A), id, { after: 0 });
         expect(list).toMatchObject({ code: 'HAS_REFUSED_ROWS', refusedRows: 1, listedRows: 1, cut: false, nextAfter: null });
         expect(list.refusals).toEqual([{ lineNo: 7_002, columnNo: 3, header: 'quantity', field: 'quantity', code: 'NOT_A_NUMBER', cellText: 'x' }]);
-    });
-
-    it('is a file of one row too many, of either kind, with its own limit and nothing stored', async () => {
-        jest.replaceProperty(DATASET_MAX_ROWS as { csv: number }, 'csv', 5_000);
-        jest.replaceProperty(DATASET_MAX_ROWS as { xlsx: number }, 'xlsx', 2);
-        const rows = (count: number) => csv(SALES_HEADERS, ...Array.from({ length: count }, () => ['A', '14.03.2025', '1', '1']));
-        const sheet = (count: number) => book(textRow(1, ...SALES_HEADERS) + Array.from({ length: count }, (_, i) => saleRow(i + 2, 'A', '2025-03-14', '1', '1')).join(''));
-        const days: Stated = { reading: { dayFormat: null } };
-        for (const [file, limit, more] of [[rows(5_001), 5_000, {}], [sheet(3), 2, days]] as const) {
-            const { outcome, id, dataset } = await imported(A, file, SALES_HEADERS, more);
-            expect(outcome).toEqual({ status: 'REFUSED', code: 'TABULAR_TOO_MANY_ROWS' });
-            expect(dataset).toMatchObject({ failureCode: 'TABULAR_TOO_MANY_ROWS', failureLimit: limit, failureLine: null });
-            expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(0);
-        }
-        expect((await imported(A, rows(5_000))).outcome).toEqual({ status: 'COMPLETE' });
-        expect((await imported(A, sheet(2), SALES_HEADERS, days)).outcome).toEqual({ status: 'COMPLETE' });
     });
 
     it('is listed by kind of mistake and by line, a page at a time', async () => {
@@ -510,15 +482,15 @@ describe('what its page needs', () => {
         const as = async (role: Role) => (await getAuditDataset(ctxOf(A, role), dataset.id)).can;
         expect(dataset).toMatchObject({ audit: { id: audits[A] }, request: { id: dataset.requestId, title: 'Sales' }, sameAsId: null });
         expect([await as(Role.ADMIN), await as(Role.EDITOR), await as(Role.READER)]).toEqual([
-            { import: true, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: false },
+            { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: false },
             // Complete client data is a manager's to delete.
-            { import: true, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false },
-            { import: false, readRefusals: false, cancel: false, remove: false, removeLines: false, summariseAgain: false },
+            { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false },
+            { import: false, readRefusals: false, remove: false, removeLines: false, summariseAgain: false },
         ]);
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'COMPLETED' } });
-        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, remove: false, removeLines: false, summariseAgain: false });
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'CANCELLED' } });
-        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: false });
+        expect(await as(Role.ADMIN)).toEqual({ import: false, readRefusals: true, remove: true, removeLines: false, summariseAgain: false });
         await prisma.audit.update({ where: { id: audits[A] }, data: { status: 'IN_PROGRESS' } });
     });
 
@@ -541,8 +513,6 @@ describe('what is asked again when the job runs', () => {
         ['IMPORTER_NOT_AUTHORISED', () => prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { status: 'DEACTIVATED' } })],
         ['IMPORTER_NOT_AUTHORISED', () => prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { role: Role.READER } })],
         ['IMPORTER_NOT_AUTHORISED', () => prisma.organization.update({ where: { id: FIRM }, data: { productEdition: 'COMPLIANCE' } })],
-        // Queued before the workspace was deleted: it takes nobody's turn for minutes.
-        ['IMPORTER_NOT_AUTHORISED', () => prisma.tenant.update({ where: { id: A }, data: { deletedAt: new Date() } })],
         ['SOURCE_FILE_GONE', async () => stored.clear()],
         ['SOURCE_CHANGED', async () => stored.forEach((bytes, key) => stored.set(key, Buffer.from(bytes.toString().replace('A-1', 'A-9'))))],
         ['SOURCE_CHANGED', async () => stored.forEach((bytes, key) => stored.set(key, bytes.subarray(0, -20)))],
@@ -566,7 +536,6 @@ describe('what is asked once more before it is sealed', () => {
             return prisma.auditEvidenceRequest.update({ where: { id: requestId }, data: { status: 'RETURNED', returnReason: 'x' } });
         }],
         ['IMPORTER_NOT_AUTHORISED', () => prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { role: Role.READER } })],
-        ['IMPORTER_NOT_AUTHORISED', () => prisma.tenant.update({ where: { id: A }, data: { deletedAt: new Date() } })],
     ])('ends it, with every line stored: %s', async (code, change) => {
         const item = await sent(A, csv(SALES_HEADERS, ...SALE_LINES));
         const id = await start(A, item);
@@ -582,9 +551,6 @@ describe('what is asked once more before it is sealed', () => {
         expect(passes).toBe(2);
         expect(await row(id)).toMatchObject({ status: 'FAILED', contentHash: null });
         expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(0);
-        // Whoever deleted the workspace is told nothing about it.
-        const { deletedAt } = await prisma.tenant.findUniqueOrThrow({ where: { id: A } });
-        expect(await prisma.notification.count({ where: { tenantId: A } })).toBe(deletedAt ? 0 : 1);
     });
 });
 
@@ -594,11 +560,11 @@ describe('whose turn it is', () => {
     it('is one import’s at a time, over every workspace, and waiting counts as nothing', async () => {
         const [first, second] = [await start(A, await sent(A, file(1))), await start(B, await sent(B, file(2)))];
         await prisma.auditDataset.update({ where: { id: first }, data: { leaseHolder: 'at work', leaseExpiresAt: new Date(Date.now() + 60_000) } });
-        for (let i = 0; i < 100; i++) expect(await job(B, second)).toEqual({ status: 'WAITING', waitMs: SOON });
+        for (let i = 0; i < 100; i++) expect(await job(B, second)).toEqual({ status: 'WAITING', waitMs: 30_000 });
         expect(await row(second)).toMatchObject({ status: 'QUEUED', restarts: 0, leaseHolder: null });
         expect((await row(second)).nextTryAt!.getTime()).toBeGreaterThan(Date.now() + 20_000);
         const executed = await executorRegistry.execute('audit-dataset-import', { tenantId: B, datasetId: second });
-        expect(executed).toMatchObject({ success: true, putBackMs: SOON });
+        expect(executed).toMatchObject({ success: true, putBackMs: 30_000 });
         await prisma.auditDataset.update({ where: { id: first }, data: { leaseHolder: null, leaseExpiresAt: null } });
         expect(await job(B, second)).toEqual({ status: 'COMPLETE' });
         expect(await job(B, second)).toEqual({ status: 'NOT_WAITING' });
@@ -622,31 +588,13 @@ describe('whose turn it is', () => {
         expect(await row(id)).toMatchObject({ restarts: 9, leaseHolder: null });
         openStore();
         await died(id);
-        const logged = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
         expect(await job(A, id)).toEqual({ status: 'FAILED', code: 'STOPPED_REPEATEDLY' });
-        // The component is all that `VM check` prints of it.
-        expect(logged).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ component: 'audit-datasets.stopped', datasetId: id }));
 
         const other = await start(A, await sent(A, file(6)));
         await died(other);
         await prisma.auditDataset.update({ where: { id: other }, data: { restarts: 8 } });
         expect(await job(A, other)).toEqual({ status: 'COMPLETE' });
         expect((await row(other)).restarts).toBe(0);
-    });
-
-    it('goes on after the file store fell silent in the middle of the file, and that run is counted', async () => {
-        const id = await start(A, await sent(A, file(9)));
-        const whole = stored.get([...stored.keys()].at(-1)!)!;
-        // It sends a part and then nothing, without an end or an error.
-        jest.spyOn(getProviderByName('local'), 'readStream').mockImplementation(() => {
-            const stream = new Readable({ read() {} });
-            stream.push(whole.subarray(0, 20));
-            return stream;
-        });
-        await expect(job(A, id)).rejects.toThrow('A dataset import stopped (StoreSilent).');
-        expect(await row(id)).toMatchObject({ status: 'CHECKING', restarts: 1, leaseHolder: null });
-        openStore();
-        expect(await job(A, id)).toEqual({ status: 'COMPLETE' });
     });
 
     it('ends one that a fault stops every time, and says nothing of the fault', async () => {
@@ -712,171 +660,6 @@ describe('whose turn it is', () => {
         expect((await sweepDatasets({ tenantId: A })).cleared).toBe(1);
         expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: done.id } })).toBe(0);
         expect((await sweepDatasets({ tenantId: A })).cleared).toBe(0);
-    });
-});
-
-describe('when it is not worked on', () => {
-    const morning = () => new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000 + 5.5 * 3_600_000);
-
-    it('waits for the end of the quiet hours, is not asked for meanwhile, and completes after them with nothing counted', async () => {
-        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)));
-        machine.quietUntil = morning();
-        const outcome = await job(A, id);
-        expect(outcome).toEqual({ status: 'WAITING', waitMs: expect.any(Number) });
-        const waits = machine.quietUntil.getTime() - Date.now();
-        expect((outcome as { waitMs: number }).waitMs).toBeGreaterThan(waits - 5_000);
-        expect(await getAuditDataset(ctxOf(A), id)).toMatchObject({ status: 'QUEUED', waiting: { until: machine.quietUntil.toISOString(), quietHours: true } });
-        queue.length = 0;
-        await sweepDatasets({ tenantId: A, now: new Date(Date.now() + 3_600_000 / 2) });
-        expect(queue).toEqual([]);
-        resetMachine();
-        expect(await job(A, id)).toEqual({ status: 'COMPLETE' });
-        expect(await row(id)).toMatchObject({ restarts: 0, nextTryAt: null });
-        expect((await getAuditDataset(ctxOf(A), id)).waiting).toBeNull();
-    });
-
-    it('goes back to the queue between two batches when the worker is replaced, and keeps what it stored', async () => {
-        const lines = Array.from({ length: 7_600 }, (_, i) => [`A-${i % 9}`, '14.03.2025', '1', '2']);
-        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...lines)));
-        const { storeBatch } = AuditDatasetRepository;
-        jest.spyOn(AuditDatasetRepository, 'storeBatch').mockImplementation((...args) => {
-            machine.stopping = true;
-            return storeBatch.apply(AuditDatasetRepository, args);
-        });
-        const executed = await executorRegistry.execute('audit-dataset-import', { tenantId: A, datasetId: id });
-        expect(executed).toMatchObject({ success: true, putBackMs: SOON });
-        expect(await row(id)).toMatchObject({ status: 'LOADING', rowsStored: 2_500, restarts: 0, leaseHolder: null });
-        // The new worker's process is not the one that was told to stop.
-        jest.restoreAllMocks();
-        openStore();
-        resetMachine();
-        expect(await job(A, id)).toEqual({ status: 'COMPLETE' });
-        expect(await row(id)).toMatchObject({ rowsStored: 7_600, restarts: 0 });
-        expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(7_600);
-    });
-
-    it('stops just as soon among lines that are left out, and they count as read', async () => {
-        const lines = [...Array.from({ length: 6_000 }, () => ['A-1', '14.03.2024', '1', '2']), ['A-1', '14.03.2025', '1', '2']];
-        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...lines)), SALES_HEADERS, { reading: { leaveOutOtherPeriods: true } });
-        const whole = stored.get([...stored.keys()].at(-1)!)!;
-        jest.spyOn(getProviderByName('local'), 'readStream').mockImplementation(() => {
-            machine.stopping = true;
-            return Readable.from([whole]);
-        });
-        expect(await job(A, id)).toEqual({ status: 'WAITING', waitMs: SOON });
-        expect(await row(id)).toMatchObject({ status: 'CHECKING', restarts: 0, leaseHolder: null });
-        resetMachine();
-        jest.restoreAllMocks();
-        openStore();
-        const said: number[] = [];
-        // A clock that runs fast enough for a sign of life every few hundred lines.
-        const now = Date.now.bind(Date);
-        let ahead = 0;
-        jest.spyOn(Date, 'now').mockImplementation(() => now() + (ahead += 10));
-        const { renewLease } = AuditDatasetRepository;
-        jest.spyOn(AuditDatasetRepository, 'renewLease').mockImplementation((...args) => { said.push(args[4]); return renewLease.apply(AuditDatasetRepository, args); });
-        expect(await job(A, id)).toEqual({ status: 'COMPLETE' });
-        expect(Math.max(...said)).toBeGreaterThan(2_500);
-        expect(await row(id)).toMatchObject({ rowsChecked: 1, rowsTotal: 1, leftOutOfPeriod: 6_000, fileRows: 6_001 });
-    });
-});
-
-describe('stopping one', () => {
-    const many = csv(SALES_HEADERS, ...Array.from({ length: 7_600 }, (_, i) => [`A-${i % 9}`, '14.03.2025', '1', '2']));
-
-    it('is fieldwork’s, whoever started it, and refused by name and on record to anybody else', async () => {
-        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)));
-        const can = async (role: Role) => (await getAuditDataset(ctxOf(A, role), id)).can.cancel;
-        expect([await can(Role.ADMIN), await can(Role.EDITOR), await can(Role.READER)]).toEqual([true, true, false]);
-        expect(await reasonOf(cancelAuditDataset(ctxOf(A, Role.READER), id))).toBe('NOT_FIELDWORK');
-        expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'AUTHZ_DENIED', entityId: id } })).toBe(1);
-        expect(await reasonOf(cancelAuditDataset(ctxOf(A, Role.ADMIN, { apiKeyId: 'k' }), id))).not.toBe('RESOLVED');
-        expect((await row(id)).status).toBe('QUEUED');
-        expect(await reasonOf(cancelAuditDataset(ctxOf(B), id))).toMatch(/not found/i);
-        expect(await cancelAuditDataset(ctxOf(A, Role.EDITOR), id)).toEqual({ cancelled: true, linesCleared: true });
-        expect(await getAuditDataset(ctxOf(A), id)).toMatchObject({ status: 'CANCELLED', cancelledBy: { id: person }, waiting: null, can: { cancel: false, remove: true } });
-        expect(await job(A, id)).toEqual({ status: 'NOT_WAITING' });
-        expect(await reasonOf(cancelAuditDataset(ctxOf(A), id))).toBe('DATASET_NOT_RUNNING');
-        // Whoever pressed the button knows: nobody is told by a bell.
-        expect(await prisma.notification.count({ where: { tenantId: A } })).toBe(0);
-    });
-
-    it('stops the check and stores nothing', async () => {
-        const id = await start(A, await sent(A, many));
-        const { startLoading } = AuditDatasetRepository;
-        const began = jest.spyOn(AuditDatasetRepository, 'startLoading').mockImplementation(async (...args) => {
-            await cancelAuditDataset(ctxOf(A), id);
-            return startLoading.apply(AuditDatasetRepository, args);
-        });
-        expect(await job(A, id)).toEqual({ status: 'STOPPED' });
-        expect(began).toHaveBeenCalledTimes(1);
-        expect(await row(id)).toMatchObject({ status: 'CANCELLED', rowsStored: 0, leaseHolder: null });
-    });
-
-    it('stops the load before its next batch, and what was stored is cleared', async () => {
-        const id = await start(A, await sent(A, many));
-        const { storeBatch } = AuditDatasetRepository;
-        const batches = jest.spyOn(AuditDatasetRepository, 'storeBatch').mockImplementation(async (...args) => {
-            const stored = await storeBatch.apply(AuditDatasetRepository, args);
-            // As from another connection, once this batch is committed.
-            if (batches.mock.calls.length === 1) setTimeout(() => void cancelAuditDataset(ctxOf(A), id), 20);
-            return stored;
-        });
-        expect(await job(A, id)).toEqual({ status: 'STOPPED' });
-        expect(await row(id)).toMatchObject({ status: 'CANCELLED', cancelledByUserId: person, rowsStored: 2_500, leaseHolder: null });
-        await sweepDatasets({ tenantId: A });
-        expect((await row(id)).rowsClearedAt).not.toBeNull();
-        expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(0);
-        const [event] = await prisma.auditLog.findMany({ where: { tenantId: A, action: 'AUDIT_DATASET_CANCELLED', entityId: id } });
-        expect(event).toMatchObject({ userId: person, detailsJson: { statusBefore: 'LOADING', rowsStored: 2_500 } });
-        expect(JSON.stringify(event)).not.toMatch(/Secret|secret/);
-    });
-});
-
-describe('what it says when it has ended', () => {
-    const bells = () => prisma.notification.findMany({ where: { tenantId: A }, orderBy: { createdAt: 'asc' } });
-
-    it('is one bell to whoever started it, for each way it ends, and names nothing of the client’s', async () => {
-        const done = await imported(A, csv(SALES_HEADERS, ...SALE_LINES));
-        const refused = await imported(A, csv(SALES_HEADERS, ['A', '14.03.2025', 'x', '1']));
-        machine.freeBytes = 0;
-        jest.spyOn(logger, 'error').mockImplementation(() => undefined);
-        const failed = await imported(A, csv(SALES_HEADERS, ...SALE_LINES, ['A-9', '14.03.2025', '1', '1']));
-        expect(failed.outcome).toEqual({ status: 'FAILED', code: 'NO_DISK_ROOM' });
-        // Asked again, it says nothing again.
-        for (const { id } of [done, refused, failed]) await job(A, id);
-        const told = await bells();
-        expect(told.map(({ userId, title, linkUrl }) => [userId, title, linkUrl])).toEqual([
-            [person, 'Client data imported', `/t/${A}/audits/datasets/${done.id}`],
-            [person, 'Client data refused', `/t/${A}/audits/datasets/${refused.id}`],
-            [person, 'Client data import not finished', `/t/${A}/audits/datasets/${failed.id}`],
-        ]);
-        expect(JSON.stringify(told)).not.toMatch(/secret|A-1|sales/i);
-    });
-
-    it('is told to whoever started it when a colleague stops it, and to nobody when they stop it themselves', async () => {
-        const [own, other] = [await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES))), await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)))];
-        await cancelAuditDataset(ctxOf(A), own);
-        expect(await bells()).toEqual([]);
-        await cancelAuditDataset(ctxOf(A, Role.EDITOR, { userId: client }), other);
-        expect((await bells()).map(({ userId, title, linkUrl }) => [userId, title, linkUrl])).toEqual([[person, 'Client data import stopped', `/t/${A}/audits/datasets/${other}`]]);
-    });
-
-    it('is told to nobody whose own role no longer opens audits', async () => {
-        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)));
-        const blind = await prisma.tenantCustomRole.create({ data: { tenantId: A, name: 'No audits', baseRole: Role.EDITOR, permissionsJson: { audits: { view: false, manage: false, freeze: false, share: false } } } });
-        await prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { role: Role.EDITOR, customRoleId: blind.id } });
-        expect(await job(A, id)).toEqual({ status: 'FAILED', code: 'IMPORTER_NOT_AUTHORISED' });
-        expect(await bells()).toEqual([]);
-        await prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { customRoleId: null } });
-        await prisma.tenantCustomRole.delete({ where: { id: blind.id } });
-    });
-
-    it.each([['has left', { status: 'DEACTIVATED' as const }], ['came back as an External auditor, who may not open it', { role: Role.EXTERNAL_AUDITOR }]])('is told to nobody who %s', async (_who, data) => {
-        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)));
-        await prisma.tenantMembership.updateMany({ where: { tenantId: A }, data });
-        expect((await job(A, id)).status).toBe('FAILED');
-        expect(await bells()).toEqual([]);
     });
 });
 
