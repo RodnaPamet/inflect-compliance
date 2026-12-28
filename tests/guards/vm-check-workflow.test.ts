@@ -175,7 +175,7 @@ describe('the scripts it runs', () => {
         // access-review-dates, automation-rules, migrate-role and
         // posture-provider-names.
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
-        // +audit-web-writes (#6923): the two kinds of a person's rows, by size.
+        // +audit-web-writes (#6923): people's requests and those with an automatic row, by size.
         // +knowledge-index: the evidence PDFs in the knowledge index.
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
         // +evidence-gap-prevalence: one row of counts over the evidence dates.
@@ -400,16 +400,16 @@ describe('the scripts it runs', () => {
     });
 
     it('the audit-web-writes query returns a size for each period, never how much people did', () => {
-        const rows = queries.filter((q) => q.includes('automatic_rows_naming_a_person'));
+        const rows = queries.filter((q) => q.includes('of_them_with_an_automatic_row'));
         expect(rows).toHaveLength(1);
         const statements = rows[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
         expect(statements).toHaveLength(1);
         const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
-        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual(['period', 'entries_of_people', 'automatic_rows_naming_a_person', 'automatic_rows_naming_nobody']);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual(['period', 'requests_of_people', 'of_them_with_an_automatic_row', 'automatic_rows_naming_nobody']);
         const size = /^CASE WHEN (\w+) = 0 THEN 'none' WHEN \1 < 10 THEN 'under 10' WHEN \1 < 100 THEN 'under 100' ELSE '100 or more' END AS \w+$/;
         expect(outer.slice(1).filter((c) => !size.test(c.trim()))).toEqual([]);
-        // What it reads of a row, beside the two JSON keys that tell the kinds apart.
-        expect([...new Set(statements[0].match(/"\w+"/g))].sort()).toEqual(['"AuditLog"', '"action"', '"actorType"', '"createdAt"', '"detailsJson"', '"metadataJson"', '"userId"']);
+        // What it reads of a row, beside the two JSON keys that tell the kinds apart. The ids only group the rows of one request.
+        expect([...new Set(statements[0].match(/"\w+"/g))].sort()).toEqual(['"AuditLog"', '"action"', '"actorType"', '"createdAt"', '"detailsJson"', '"id"', '"metadataJson"', '"requestId"', '"tenantId"', '"userId"']);
     });
 
     it('remote.sh writes no file on the VM', () => {

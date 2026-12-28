@@ -20,6 +20,7 @@ import { useSWRConfig } from 'swr';
 import { useTenantSWR, usePrefetchTenant } from '@/lib/hooks/use-tenant-swr';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { useTenantMutation } from '@/lib/hooks/use-tenant-mutation';
+import { rowsTakenOff } from '@/lib/hooks/pending-removals';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { TASK_DELETED_LIST_CAP, type CappedList } from '@/lib/list-backfill-cap';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
@@ -800,24 +801,16 @@ function TasksPageInner({
         // Bulk delete is a SOFT delete — `Task` is in SOFT_DELETE_MODELS,
         // so the rows are recoverable (and now visible in the Deleted
         // view). That makes the Epic 67 undo-toast the right convention
-        // rather than a blocking confirm: drop the rows now, fire the
-        // real DELETE after the undo window, restore on Undo or failure.
+        // rather than a blocking confirm: the rows are left out of the list
+        // now and the real DELETE fires after the undo window; Undo and a
+        // failure show them again.
         // Matches RisksClient / AssetsClient. See docs/destructive-actions.md.
         if (action === 'delete') {
-            const idSet = new Set(requested);
             setSelected(new Set());
-            void liveQuery.mutate(
-                (cur) => {
-                    if (!cur) return cur;
-                    // guardrail-ignore: optimistic-delete cache update (drops the just-deleted rows for the undo window), NOT display refiltering — the server still owns the list filter and mutate() restores on Undo/failure.
-                    const rows = cur.rows.filter((r) => !idSet.has(r.id));
-                    return { ...cur, rows };
-                },
-                { revalidate: false },
-            );
             triggerUndoToast({
                 message: t('bulk.deletedToast', { count: requested.length }),
                 undoMessage: t('bulk.undo'),
+                removedFrom: [rowsTakenOff(apiUrl(CACHE_KEYS.tasks.list()), requested)],
                 action: async () => {
                     const res = await fetch(apiUrl('/tasks/bulk/delete'), {
                         method: 'POST',
@@ -830,16 +823,12 @@ function TasksPageInner({
                     }
                     await invalidateAllTasks();
                 },
-                undoAction: () => {
-                    void liveQuery.mutate();
-                },
                 onError: (err: unknown) => {
                     toast.error(
                         err instanceof Error && err.message
                             ? err.message
                             : t('bulk.failed'),
                     );
-                    void liveQuery.mutate();
                 },
             });
             return;

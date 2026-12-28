@@ -19,6 +19,10 @@
  * (`Sheet.Header` / `Sheet.Body` / `Sheet.Footer` / `Sheet.Actions`) keep
  * every entity detail panel consistent with the Modal surface.
  *
+ * Focus: it goes into the sheet on open, and back to the control the sheet was
+ * opened from on close, as `<Modal>` does it (#6670). A field with `autoFocus`
+ * takes it itself. `contentProps` can answer either event in its own way.
+ *
  * Nesting: pass `nested` to mount Vaul `NestedRoot` when the sheet is
  * rendered inside another drawer (required by Vaul for focus-trap parity).
  */
@@ -32,6 +36,7 @@ import { ContentProps, type DialogProps, Drawer } from "vaul";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import { useMediaQuery } from "@inflect/ui/components/ui/hooks/use-media-query";
 import { OverlayDepthProvider } from "./overlay-depth";
+import { focusSurface, useOverlayOpener } from "./overlay-focus";
 import { ProgressiveBlur } from "./progressive-blur";
 import { Tooltip } from "./tooltip";
 import {
@@ -110,6 +115,8 @@ function SheetRoot({
     // of the panel then sits behind the keyboard.
     const keyboard = useKeyboardInset();
 
+    const { surface, returnToOpener } = useOverlayOpener(rest.open ?? rest.defaultOpen ?? false);
+
     const effectiveDirection: "right" | "bottom" | "left" =
         direction === "responsive"
             ? isMobile
@@ -148,6 +155,14 @@ function SheetRoot({
                     data-sheet-overlay
                 />
                 <Drawer.Content
+                    ref={surface}
+                    onOpenAutoFocus={focusSurface}
+                    onCloseAutoFocus={(e) => {
+                        // Or Radix looks for a Trigger, finds none, and the
+                        // focus is on nothing.
+                        e.preventDefault();
+                        returnToOpener();
+                    }}
                     {...contentProps}
                     onPointerDownOutside={(e) => {
                         if (
