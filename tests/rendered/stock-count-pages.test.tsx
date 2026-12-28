@@ -265,6 +265,13 @@ it('sends the draw as it was read, with one key for the same draw', async () => 
     expect(String(mockPush.mock.calls[0]![0])).toBe('/t/acme/audits/inventory/counts/c-9');
 });
 
+it('never estimates more lines than the list has rows, when one item is worth most of it', () => {
+    answers[READINESS] = readiness({ lists: [stock({ total: '11859300', lines: 12 })] });
+    render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
+    type('count-tolerable', '3000');
+    expect(byId('count-estimate')!.textContent).toMatch(/^About 12 lines\./);
+});
+
 it('adds an item of the list by hand, by its place', async () => {
     render(<CountDetailClient tenantSlug="acme" countId="c-1" />);
     press('count-pick-open');

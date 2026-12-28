@@ -130,7 +130,9 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
             return isTooFewFor(total, lines, limit, certainty) ? { text: t('form.tooFew', { count: lines, amount: money(limit, currency) }), warns: true } : { text: t('form.enoughLines', { count: lines, amount: money(limit, currency) }), warns: false };
         }
         const interval = intervalFromMisstatement(limit, certainty);
-        const about = aboutHowMany(total, interval);
+        // One item may be worth most of the list, and is one line: there are never more lines than rows.
+        const rows = inChosen.length > 0 ? inChosen.reduce((sum, one) => sum + one.lines, 0) : list.lines;
+        const about = Math.min(aboutHowMany(total, interval), rows);
         if (about <= 1 && toMillionths(total) < toMillionths(interval)) return { text: t('form.listTooSmall', { total: money(total, currency) }), warns: true };
         const text = t('form.about', { count: about, lines: number(about), interval: money(interval, currency) });
         return about > COUNT_LINES_MAX ? { text: `${text} ${t('form.aboutTooMany', { max: number(COUNT_LINES_MAX) })}`, warns: true } : { text, warns: false };
