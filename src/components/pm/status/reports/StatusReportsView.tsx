@@ -14,13 +14,11 @@ import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useIsGuest } from '@/components/guest/guest-view';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
-import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TextLink } from '@/components/ui/text-link';
-import type { ReportClock } from '@/lib/pm/status/report-clock';
 import { statusReportPath, type StatusReportDefinitionData, type StatusReportListRow, type StatusReportState } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -97,11 +95,10 @@ function DefinitionCard({ definition: d, canWrite, sending, onStart, onEdit, onA
     );
 }
 
-function ReportRow({ projectKey, report: r, clock }: { projectKey: string; report: StatusReportListRow; clock: ReportClock }) {
+function ReportRow({ projectKey, report: r }: { projectKey: string; report: StatusReportListRow }) {
     const t = useTranslations('modules.pm.statusReports');
     const tenantHref = useTenantHref();
     const name = r.by ?? t('formerMember');
-    const day = (at: string) => formatDate(clock.at(at));
     return (
         <li className="flex flex-col gap-x-default gap-y-1 border-t border-border-subtle py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between" data-testid="pm-status-report-row">
             <div className="min-w-0 space-y-1">
@@ -110,7 +107,7 @@ function ReportRow({ projectKey, report: r, clock }: { projectKey: string; repor
                 </TextLink>
                 <p className="text-xs text-content-muted">
                     {r.revision > 1 && <>{t('list.revision', { revision: r.revision })} · </>}
-                    {r.filedAt ? t('list.filedBy', { name, date: day(r.filedAt) }) : r.startedByItself ? t('list.startedByItself', { date: day(r.createdAt) }) : t('list.draftedBy', { name, date: day(r.createdAt) })}
+                    {r.filedAt ? t('list.filedBy', { name, date: formatDate(r.filedAt) }) : r.startedByItself ? t('list.startedByItself', { date: formatDate(r.createdAt) }) : t('list.draftedBy', { name, date: formatDate(r.createdAt) })}
                 </p>
             </div>
             <span className="shrink-0">
@@ -163,7 +160,7 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
             header={{ title: t('title'), description: <ProjectName isPrivate={project.isPrivate}>{t('description', { project: project.name })}</ProjectName>, ...(back ? { back } : {}), ...(canWrite ? { actions: create } : {}) }}
             data-testid="pm-status-reports-page"
         >
-            {!canWrite && !guest && (project.archived ? <p className="text-sm text-content-muted">{t('archivedProject')}</p> : <WhoMayChange>{t('readOnly')}</WhoMayChange>)}
+            {!canWrite && !guest && <p className="text-sm text-content-muted">{project.archived ? t('archivedProject') : t('readOnly')}</p>}
             {(error || list.error) && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}
@@ -198,7 +195,7 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
                     ) : (
                         <ul>
                             {list.reports.map((r) => (
-                                <ReportRow key={r.id} projectKey={project.key} report={r} clock={list.clock} />
+                                <ReportRow key={r.id} projectKey={project.key} report={r} />
                             ))}
                         </ul>
                     )}

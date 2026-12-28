@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ReactNode } from 'react';
 import { ModuleFrame } from '@/components/modules/ModuleFrame';
-import { ModuleReadOnlyNotice } from '@/components/modules/ModuleReadOnlyNotice';
 import { LiveUpdatesProvider } from '@/components/pm/live/live-updates';
 import { UpdatesPausedChip } from '@/components/pm/live/UpdatesPausedChip';
 import { TimerBar } from '@/components/pm/time/TimerBar';
@@ -18,8 +17,7 @@ export const dynamic = 'force-dynamic';
  * and hands the frame a fresh render id so a copy restored from a cache is
  * confirmed before it is shown (see `ModuleFrame`). The person's running timer
  * stands above every page (A19d), and the tab's change-notice stream is open
- * while one is shown (A28a). While the workspace may only read the module, every
- * page says so (`ModuleReadOnlyNotice`).
+ * while one is shown (A28a).
  */
 export default async function PMModuleLayout({
     children,
@@ -38,7 +36,6 @@ export default async function PMModuleLayout({
             <LiveUpdatesProvider>
                 <UpdatesPausedChip />
                 <TimerBar />
-                <ModuleReadOnlyNotice module="PM" />
                 {children}
             </LiveUpdatesProvider>
         </ModuleFrame>

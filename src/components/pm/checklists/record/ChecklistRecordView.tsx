@@ -63,7 +63,6 @@ function anchorOf(problem: CompletionProblem, w: ChecklistRecordData): string {
 
 export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial: ChecklistRecordData; hasWorkConfig: boolean; back?: { smart: true } }) {
     const t = useTranslations('modules.pm.checklists.record');
-    const tRecords = useTranslations('modules.pm.checklists.records');
     const toast = useToast();
     const guest = useIsGuest();
     const tenantHref = useTenantHref();
@@ -139,8 +138,6 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                 title,
                 description: t('headerLine', { project: w.project.name, number: w.versionNumber, status: t(`status.${w.status}`), name: nameOf(w.startedByUserId), when: formatDateTime(w.startedAt) }),
                 ...(back ? { back } : {}),
-                // The project's records: the way up of a guest, who has no workspace-wide list.
-                breadcrumbs: [{ label: tRecords('projectTitle', { project: w.project.name }), href: tenantHref(`/pm/projects/${encodeURIComponent(w.project.keyPrefix)}/checklists/records`) }, { label: title }],
                 actions:
                     started && w.viewer.manage ? <Button variant="secondary" className="min-h-11" text={t('cancelChecklistRecord')} onClick={() => setCancelOpen(true)} /> : undefined,
             }}

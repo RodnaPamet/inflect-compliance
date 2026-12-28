@@ -113,8 +113,6 @@ export interface AssistantToolSet {
      * for more than once.
      */
     reviewRequired(): boolean;
-    /** The keys of the records it flagged, for the person who asked (#6809). Empty where none can be named. */
-    flaggedRecords(): readonly string[];
     readonly omitted: ReadonlyArray<{ name: string; reason: string }>;
     /**
      * The connection facts of every EXTERNAL tool in the offer, as
@@ -297,7 +295,6 @@ export function assistantTools(
     return {
         tools: out,
         reviewRequired: () => set.review.required,
-        flaggedRecords: () => [...new Set(set.review.flags.flatMap((flag) => flag.records ?? []))],
         omitted: [
             ...set.omitted,
             ...set.tools.filter((t) => withheld.has(t.name)).map((t) => ({ name: t.name, reason: 'SCOPE' as const })),

@@ -59,7 +59,6 @@ import {
     stopTimer,
     updateTimeEntry,
 } from '@/app-layer/usecases/pm/time-entry';
-import { getTimesheetWeek } from '@/app-layer/usecases/pm/timesheet';
 import { createWorkItem, deleteWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { purgeWorkspaceWorkItems, WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
@@ -71,7 +70,7 @@ import { verifyAuditChain } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import { getPermissionsForRole, withHeldModules, withModuleRoles } from '@/lib/permissions';
+import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { myTimePageContext, timesheetsPageContext, timeTotalsPageContext } from '@/lib/pm/server/time-pages.server';
 import { weekStartOf } from '@/lib/pm/time/week';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -446,28 +445,7 @@ describeFn('time entries', () => {
             expect(await reasonOf(getTimeWeek(member, { week: day(14), userId: other.userId }))).toBe('TIME_APPROVE_REQUIRED');
             expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'AUTHZ_DENIED', entity: 'TimeEntry', entityId: other.userId } })).toBe(1);
             expect(await getTimeWeek(owner, { week: day(14), userId: other.userId })).toMatchObject({ totalMinutes: 90, viewer: { edit: false } });
-            // Whoever sees everyone's time may read their own week, which they cannot fill.
-            expect(await getTimeWeek(viewer, { week: day(14) })).toMatchObject({ totalMinutes: 0, viewer: { edit: false } });
-        });
-
-        it('while the module may only be read, whoever sees time reads their own week and writes nothing (8.1)', async () => {
-            // As the resolvers hand it on: the keys that write are off.
-            const readOnly = (ctx: RequestContext): RequestContext => ({ ...ctx, readOnlyModules: ['PM'], appPermissions: withHeldModules(ctx.appPermissions, ['PM'], ['PM']) });
-            const reader = readOnly(member);
-            expect(reader.appPermissions.pm_time).toEqual({ view: true, track: false, approve: false, rates: false });
-            const id = await item('own week, read only');
-            await addTimeEntry(member, { workItemId: id, workDate: day(7), minutes: 45 });
-            const before = await getTimeWeek(member, { week: day(7) });
-            expect(before.entries.map((e) => e.minutes)).toContain(45);
-            expect(await getTimeWeek(reader, { week: day(7) })).toEqual({ ...before, viewer: { edit: false } });
-            expect((await getTimesheetWeek(reader, { week: day(7) })).viewer).toEqual({ submit: false, withdraw: false, edit: false });
-            expect(await reasonOf(addTimeEntry(reader, { workItemId: id, workDate: day(7), minutes: 1 }))).toBe('PM_TIME_TRACK_REQUIRED');
-            // Another member's week stays closed, an approver's key being off too; without the key to see time so does one's own.
-            expect(await reasonOf(getTimeWeek(readOnly(owner), { week: day(7), userId: member.userId }))).toBe('TIME_APPROVE_REQUIRED');
-            const blind = { ...reader, appPermissions: { ...reader.appPermissions, pm_time: { view: false, track: false, approve: false, rates: false } } };
-            expect(await reasonOf(getTimeWeek(blind, { week: day(7) }))).toBe('PM_TIME_TRACK_REQUIRED');
-            mockCtx = reader;
-            expect((await myTimePageContext(A, day(7))).affordances).toEqual({ track: true, approve: false, view: true });
+            expect(await reasonOf(getTimeWeek(viewer, { week: day(14) }))).toBe('PM_TIME_TRACK_REQUIRED');
         });
 
         it("shows an item's entries and total to pm_time.view, only one's own to pm_time.track alone, nothing to neither", async () => {

@@ -21,7 +21,6 @@ import { startOfEpochDay } from '@/app-layer/domain/pm/analytics/zone';
 import { isoWeekday, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { assistantTools } from '@/app-layer/ai/assistant/tools';
 import { scanInjection } from '@/app-layer/ai/guard';
-import { stringEdges } from '@/app-layer/ai/guard/own-texts';
 import { DEFAULT_LOOP_BOUNDS } from '@/app-layer/ai/assistant/tool-loop';
 import { parseForecastQuery } from '@/app-layer/schemas/pm/analytics.schemas';
 import type { RequestContext } from '@/app-layer/types';
@@ -507,8 +506,7 @@ describeFn('what the assistant reads for a person', () => {
         // Those of a forecast that gives dates, which a workspace this young has not.
         const forecast = await answerForecast(owner, { cycleId }, NOW);
         expect(forecast).toMatchObject({ likelyDone: [expect.anything(), expect.anything(), expect.anything()] });
-        const read = JSON.stringify(forecast);
-        expect(scanInjection(read, stringEdges(read))).toMatchObject({ verdict: 'clean' });
+        expect(scanInjection(JSON.stringify(forecast))).toMatchObject({ verdict: 'clean' });
     });
 
     it('no answer about figures names anybody, who has work or whom it waits for', async () => {

@@ -29,7 +29,6 @@ import { requirePermission } from '@/lib/security/permission-middleware';
 const REFUSAL_OUTCOME: Readonly<Record<string, ConnectCallbackOutcome>> = {
     CALENDAR_SYNC_OFF: 'sync_off',
     MICROSOFT_NOT_AUTHORISED: 'not_authorised',
-    MODULE_READ_ONLY: 'read_only',
 };
 
 export const GET = withApiErrorHandling(

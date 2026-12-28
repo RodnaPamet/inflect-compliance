@@ -9,7 +9,7 @@ import * as path from 'node:path';
 
 import { answersIn, draftedSections, emptyContent, reportFactsOf, sectionsOf, withItemsUnnamed, withTexts, type DraftMark } from '@/app-layer/domain/pm/status/report-content';
 import { NAMED, namesBehind, questionFactsOf, textsFrom } from '@/app-layer/domain/pm/status/report-question';
-import { modelQuestionMessage, sayWithNames } from '@/components/pm/questions/refusal';
+import { modelQuestionMessage } from '@/components/pm/questions/refusal';
 import { hidesOwnText, inUse, markOf, NOTHING_YET, offeredText, putBack, saved, takeBack, takeIn, textOf, theirs, toSave, withDraftFor, write, type Report, type Work } from '@/components/pm/status/reports/text-draft';
 import { factsToSend } from '@/lib/modules/question-message';
 import { STATUS_REPORT_SECTIONS, type StatusReportSectionKey, type StatusReportTextDraft } from '@/lib/pm/status/report-types';
@@ -77,7 +77,7 @@ describe('what a model is told of a report', () => {
 
     it('is told back to a person by the keys they know', () => {
         expect(namesBehind(facts, ['BLOCKED:wi-3', 'RISKS:CRITICAL:wi-4'])).toEqual(['PLT-3', 'PLT-4']);
-        expect(namesBehind(facts, ['REPORT'])).toEqual(['PLT']);
+        expect(namesBehind(facts, ['REPORT'])).toEqual(['Platform']);
         expect(namesBehind(facts, [])).toEqual([]);
     });
 
@@ -154,7 +154,7 @@ describe('a draft on the page', () => {
         sections: (['SUMMARY', 'DONE', 'BLOCKED'] as const).map((key) => ({ key, text: texts[key] ?? null })),
         ...more,
     });
-    const answer = (n = 1, texts: StatusReportTextDraft['texts'] = [{ key: 'SUMMARY', text: `Model ${n} S` }, { key: 'DONE', text: `Model ${n} D` }]): StatusReportTextDraft => ({ answerId: `module-answer:${n}`, seal: `seal ${n}`, model: 'a-model', figuresReadAt: READ, texts });
+    const answer = (n = 1, texts: StatusReportTextDraft['texts'] = [{ key: 'SUMMARY', text: `Model ${n} S` }, { key: 'DONE', text: `Model ${n} D` }]): StatusReportTextDraft => ({ answerId: `module-answer:${n}`, model: 'a-model', figuresReadAt: READ, texts });
     const texts = (r: Report, w: Work) => r.sections.map((s) => textOf(r, w, s.key));
 
     it('fills what is empty, waits where a person wrote, saved or not, and saves nothing itself', () => {
@@ -165,7 +165,7 @@ describe('a draft on the page', () => {
         expect([offeredText(w, 'SUMMARY'), offeredText(w, 'DONE'), offeredText(w, 'BLOCKED')]).toEqual(['Model 1 S', null, 'Model 1 B']);
         expect([markOf(r, w, 'SUMMARY'), markOf(r, w, 'DONE')]).toEqual([null, { changed: false, olderFigures: false }]);
         expect(toSave(r, w)).toEqual([
-            { key: 'DONE', text: 'Model 1 D', drafted: { seal: 'seal 1' } },
+            { key: 'DONE', text: 'Model 1 D', drafted: { answerId: 'module-answer:1', of: 3, changed: false, figuresReadAt: READ } },
             { key: 'BLOCKED', text: 'Typed words' },
         ]);
     });
@@ -181,9 +181,7 @@ describe('a draft on the page', () => {
         expect(toSave(r, back).map((s) => s.key)).toEqual(['DONE']);
         // What they had changed in it was theirs too.
         expect(offeredText(back, 'SUMMARY')).toBe('Model 1 S, and mine');
-        const again = withDraftFor(r, back, 'SUMMARY');
-        expect(markOf(r, again, 'SUMMARY')).toMatchObject({ changed: true });
-        expect(toSave(r, again).find((s) => s.key === 'SUMMARY')).toEqual({ key: 'SUMMARY', text: 'Model 1 S, and mine', drafted: { seal: 'seal 1' } });
+        expect(toSave(r, withDraftFor(r, back, 'SUMMARY')).find((s) => s.key === 'SUMMARY')).toMatchObject({ drafted: { changed: true } });
     });
 
     it('is taken back as a whole, but for what the person changed in it', () => {
@@ -204,7 +202,7 @@ describe('a draft on the page', () => {
         expect(texts(r, second)).toEqual(['Model 2 S', 'Model 1 D, and mine', '']);
         expect(offeredText(second, 'DONE')).toBe('Model 2 D');
         expect(textOf(r, putBack(r, second, 'SUMMARY'), 'SUMMARY')).toBe('Saved words');
-        expect(toSave(r, second).map((s) => s.drafted?.seal)).toEqual(['seal 2', 'seal 1']);
+        expect(toSave(r, second).map((s) => s.drafted?.answerId)).toEqual(['module-answer:2', 'module-answer:1']);
     });
 
     it('is the person’s again once they empty the field, and is offered below it', () => {
@@ -253,15 +251,9 @@ describe('a refusal of the question', () => {
         for (const language of ['en', 'bg'] as const) for (const code of codes) expect(messages(language)[modelQuestionMessage(code)!]).toBeTruthy();
     });
 
-    it('has ones that name the items at fault, and none for other refusals', () => {
+    it('has one that names the items whose titles read as an order, and none for other refusals', () => {
         expect(modelQuestionMessage('AI_FACT_READS_AS_ORDER')).toBe('order');
-        expect(modelQuestionMessage('AI_FACT_HOLDS_SECRET')).toBe('secret');
-        for (const language of ['en', 'bg'] as const) for (const key of ['order', 'secret'] as const) {
-            expect(messages(language)[key]).toContain('{items}');
-            // Where no item can be named, a sentence of its own: never "…: ."
-            expect(sayWithNames((k, v) => `${k}${v ? `:${v.items}` : ''}`, key, [])).toBe(`${key}Unnamed`);
-            expect(messages(language)[`${key}Unnamed`]).not.toContain('{');
-        }
+        for (const language of ['en', 'bg'] as const) expect(messages(language).order).toContain('{items}');
         for (const other of ['VERSION_CONFLICT', 'REPORT_FIGURES_OLD', 'toString', undefined]) expect(modelQuestionMessage(other)).toBeNull();
     });
 });

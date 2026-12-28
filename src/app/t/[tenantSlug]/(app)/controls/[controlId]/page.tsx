@@ -35,7 +35,6 @@ import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
 import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useToastWithUndo, useToast } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Combobox, ComboboxOption } from '@/components/ui/combobox';
 import { UserCombobox } from '@/components/ui/user-combobox';
 import { Tooltip, InfoTooltip } from '@/components/ui/tooltip';
@@ -602,11 +601,6 @@ export default function ControlDetailPage() {
 
     const addContributor = async () => {
         if (!addContributorId) return;
-        // Removed a moment ago: the server still has them.
-        if (takeBackRemoval(`/controls/${controlId}/contributors/${addContributorId}`)) {
-            setAddContributorId(null);
-            return;
-        }
         setSavingContributor(true);
         try {
             const res = await fetch(apiUrl(`/controls/${controlId}/contributors`), {
@@ -626,21 +620,29 @@ export default function ControlDetailPage() {
         }
     };
 
-    // Epic 67 — deferred-commit contributor removal. The contributor is left
-    // out of the page data at once, so the badge disappears; the DELETE only
-    // fires after the 5 s undo window.
+    // Epic 67 — deferred-commit contributor removal. Optimistically drop
+    // the contributor from the page-data SWR cache so the badge disappears
+    // immediately; the DELETE only fires after the 5 s undo window. Undo (or
+    // a failed commit) restores the whole page-data snapshot.
     const removeContributor = (userId: string) => {
+        const previous = pageDataQuery.data;
+        if (previous) {
+            void pageDataQuery.mutate(
+                {
+                    ...previous,
+                    control: {
+                        ...previous.control,
+                        contributors: (previous.control.contributors ?? []).filter(
+                            (c) => c.user.id !== userId,
+                        ),
+                    },
+                },
+                { revalidate: false },
+            );
+        }
         triggerUndoToast({
             message: tx('detailPage.contributorRemoved'),
-            subject: `/controls/${controlId}/contributors/${userId}`,
             undoMessage: tx('detailPage.undo'),
-            removedFrom: [{
-                key: apiUrl(CACHE_KEYS.controls.pageData(controlId)),
-                without: (a: ControlPageDataDTO) => ({
-                    ...a,
-                    control: { ...a.control, contributors: (a.control.contributors ?? []).filter((c) => c.user.id !== userId) },
-                }),
-            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(`/controls/${controlId}/contributors/${userId}`),
@@ -649,8 +651,17 @@ export default function ControlDetailPage() {
                 if (!res.ok) {
                     throw new Error(tx('detailPage.errors.removeContributorFailed'));
                 }
+                await refetch();
+            },
+            undoAction: () => {
+                if (previous) {
+                    void pageDataQuery.mutate(previous, { revalidate: false });
+                }
             },
             onError: () => {
+                if (previous) {
+                    void pageDataQuery.mutate(previous, { revalidate: false });
+                }
                 toast.error(tx('detailPage.errors.removeContributorFailed'));
             },
         });
@@ -754,25 +765,54 @@ export default function ControlDetailPage() {
         }
     };
 
-    // Epic 67 — delayed-commit unlink from the Evidence tab's own read
-    // (#102 item 1). The row is left out of it at once; the DELETE fires
-    // after the 5 s undo window.
+    // Epic 67 — delayed-commit unlink. Optimistic remove via SWR
+    // `mutate(key, value, { revalidate: false })` so the row
+    // disappears immediately; the actual DELETE fires after the 5 s
+    // undo window. Snapshot is the WHOLE pageData so undo can
+    // restore even if the user concurrently triggered another
+    // change.
+    //
+    // Migrated from `queryClient.setQueryData/getQueryData` to the
+    // SWR equivalent in the Epic 69 pass — semantics identical.
     const unlinkEvidence = (linkId: string) => {
+        // Epic 67 delayed-commit unlink — now scoped to the Evidence
+        // tab's own SWR cache (#102 item 1). Optimistically drop the
+        // link so the row disappears immediately; the DELETE fires
+        // after the 5 s undo window. Snapshot is the whole tab
+        // payload so undo restores even after a concurrent change.
+        const previous = evidenceSWR.data;
+        if (previous) {
+            void evidenceSWR.mutate(
+                {
+                    ...previous,
+                    links: previous.links.filter(
+                        (link) => link.id !== linkId,
+                    ),
+                },
+                { revalidate: false },
+            );
+        }
         triggerUndoToast({
             message: tx('detailPage.evidenceUnlinked'),
             undoMessage: tx('detailPage.undo'),
-            removedFrom: [{
-                key: apiUrl(CACHE_KEYS.controls.evidence(controlId)),
-                without: (a: EvidenceTabData) => ({ ...a, links: a.links.filter((link) => link.id !== linkId) }),
-            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(`/controls/${controlId}/evidence/${linkId}`),
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(tx('detailPage.errors.unlinkFailed'));
-                // The header badge counts them too.
-                await refetch();
+                // Confirm the tab list + refresh the header badge.
+                await Promise.all([evidenceSWR.mutate(), refetch()]);
+            },
+            undoAction: () => {
+                if (previous) {
+                    void evidenceSWR.mutate(previous, { revalidate: false });
+                }
+            },
+            onError: () => {
+                if (previous) {
+                    void evidenceSWR.mutate(previous, { revalidate: false });
+                }
             },
         });
     };

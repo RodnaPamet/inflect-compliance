@@ -20,8 +20,8 @@ export type Report = Pick<StatusReportData, 'version' | 'factsReadAt' | 'section
 /** Which answer a field's text came from. */
 interface Source {
     answerId: string;
-    /** What the server said of that answer's texts, sent back as it came. */
-    seal: string;
+    /** How many sections that answer drafted. */
+    of: number;
     figuresReadAt: string;
     /** The text as the model wrote it, so that a change shows. */
     wrote: string;
@@ -119,9 +119,9 @@ export function withDraftFor(report: Report, work: Work, key: Key): Work {
 }
 
 /** A new draft arrives: into every field that holds no person's words. */
-export function takeIn(report: Report, work: Work, { answerId, seal, figuresReadAt, texts }: StatusReportTextDraft): Work {
+export function takeIn(report: Report, work: Work, { answerId, figuresReadAt, texts }: StatusReportTextDraft): Work {
     const earlier = work.draft?.before ?? {};
-    const held = Object.fromEntries(texts.map(({ key, text }) => [key, { answerId, seal, figuresReadAt, wrote: text, text }]));
+    const held = Object.fromEntries(texts.map(({ key, text }) => [key, { answerId, figuresReadAt, of: texts.length, wrote: text, text }]));
     const start: Work = { ...work, draft: { answerId, texts: held, before: earlier, saved: false } };
     return texts.reduce((so, { key }) => {
         const mark = markOf(report, work, key);
@@ -169,7 +169,7 @@ export function toSave(report: Report, { edits }: Work): SavedSection[] {
         const from = edits?.from[key];
         if (text === '') return [{ key, text: null }];
         if (from === undefined || (from === null && !sectionOf(report, key)?.drafted)) return [{ key, text }];
-        return [{ key, text, drafted: from && { seal: from.seal } }];
+        return [{ key, text, drafted: from && { answerId: from.answerId, of: from.of, changed: text !== from.wrote, figuresReadAt: from.figuresReadAt } }];
     });
 }
 

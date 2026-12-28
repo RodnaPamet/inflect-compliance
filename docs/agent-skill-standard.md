@@ -157,28 +157,14 @@ refusal, and a run that declares the skill is refused before its row exists:
 | `NO_RECORD` | The set exists and no model has answered it. |
 | `SET_MISMATCH` | The record answered a different set from the committed one; adding a case means re-recording. |
 | `UNANSWERED_CASE`, `UNKNOWN_ANSWER`, `DUPLICATE_ANSWER`, `BELOW_THRESHOLD` | The record, recomputed from its raw answers, does not pass. |
-| `OTHER_MODEL` | Of a module's documents alone: the record passes, for another model than the one this deployment names. |
 
 CI fails for any registered workflow that declares a skill the gate refuses,
 and for any committed record that no longer passes.
 
-A record counts for the model it names, where one model is known to read the text.
-A module's skills, the tools behind them, and a module's questions are held to the
-model the deployment names (`AGENT_FLUE_MODEL`; a dated snapshot of it counts as
-it), and a module's agent template to the one an agent of the builder starts on. A
-record of another model is `OTHER_MODEL`, so a deployment that changes its model
-closes them until each has a record of the new one.
-
-The product's own skills and a tenant's are not held to it. Their runs choose a
-model per tenant by residency and per profile by tier, and those runs are in use: a
-refusal would stop them by a changed setting. What their record shows is that a real
-model passed the text; the run's own pin records what that run was taught.
-
-When the application starts, it logs both by name: the documents a changed model
-closed (`evaluation-records.closed_for_this_model`) and the product's skills that go
-on being used on a model nobody tried them with
-(`evaluation-records.used_on_an_untested_model`). The page of the AI switches says
-which model closes the texts drafted inside a module.
+The gate does not require the record's model to be the model a given run uses.
+A run's model is chosen per tenant by residency, and a record per model would
+refuse every skill to a tenant on a model nobody recorded. The record shows a
+real model passed the text; the run's own pin records what that run was taught.
 
 ## The pin on every run
 

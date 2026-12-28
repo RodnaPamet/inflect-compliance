@@ -17,7 +17,6 @@ import { useId, useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import type { ChatChannelData, ChatConnectionData } from '@/lib/pm/chat/types';
 import { Card } from '@inflect/ui/components/ui/card';
@@ -191,7 +190,7 @@ export function ChatSettings({ canManage, open, outcome, back }: ChatSettingsPro
             data-testid="pm-chat-settings"
         >
             {!open && <p className="text-sm text-content-muted">{t('closed')}</p>}
-            {open && (canManage ? <p className="text-sm text-content-muted">{t('standing')}</p> : <WhoMayChange unseen>{t('managersOnly')}</WhoMayChange>)}
+            {open && <p className="text-sm text-content-muted">{canManage ? t('standing') : t('managersOnly')}</p>}
             {open && shown && (
                 <p role="status" className="text-sm text-content-emphasis">
                     {t(`outcome.${shown}`)}

@@ -20,7 +20,6 @@ const MESSAGES = {
     MODULE_READ_ONLY: 'readOnly',
     AI_QUESTION_NOT_EVALUATED: 'notEvaluated',
     AI_STOPPED: 'stopped',
-    AI_MONTH_USED_UP: 'monthUsedUp',
     AI_DAILY_LIMIT_REACHED: 'usedUp',
     AI_TOO_MANY_REQUESTS: 'tooFast',
     AI_AVAILABILITY_UNCONFIRMED: 'unsure',
@@ -38,33 +37,17 @@ const MESSAGES = {
 
 export type ModelQuestionMessage = (typeof MESSAGES)[keyof typeof MESSAGES];
 
-/** The messages that take `items`, the names of the records at fault, each with the sentence for when there is none to name. */
-const UNNAMED = { order: 'orderUnnamed', secret: 'secretUnnamed' } as const;
-
 /**
  * The message for a refusal's code, or null where the refusal is not the door's:
- * a record that is gone or was changed says that itself.
+ * a record that is gone or was changed says that itself. `order` takes `items`,
+ * the names of the records at fault (`factsAtFault`); where there is none to
+ * name, `orderUnnamed` is the sentence.
  */
 export function modelQuestionMessage(reason: string | undefined): ModelQuestionMessage | null {
     return reason !== undefined && Object.hasOwn(MESSAGES, reason) ? MESSAGES[reason as keyof typeof MESSAGES] : null;
 }
 
-/** Whether a message is about records that a person can look at, so that they are to be named. */
-export const namesRecords = (message: ModelQuestionMessage): message is keyof typeof UNNAMED => Object.hasOwn(UNNAMED, message);
-
-/** The sentence of such a message for these names, of `modules.pm.modelQuestion`. */
-export function sayWithNames(
-    t: (key: keyof typeof UNNAMED | (typeof UNNAMED)[keyof typeof UNNAMED], values?: { items: string }) => string,
-    message: keyof typeof UNNAMED,
-    names: readonly string[],
-): string {
-    return names.length > 0 ? t(message, { items: names.join(', ') }) : t(UNNAMED[message]);
-}
-
-/** A name that is itself the text at fault: whole for an order, its start alone for a secret, which must not be shown again. */
-export const nameAtFault = (message: keyof typeof UNNAMED, name: string): string => (message === 'secret' ? `${[...name].slice(0, 3).join('')}…` : name);
-
-/** The facts at fault, by the ids the module gave them. */
+/** The facts that read like an order, by the ids the module gave them. */
 export function factsAtFault(details: unknown): string[] {
     const facts = (details as { facts?: unknown } | null | undefined)?.facts;
     return Array.isArray(facts) ? facts.filter((f): f is string => typeof f === 'string') : [];

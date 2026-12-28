@@ -13,20 +13,22 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { WorkItemPage } from '@/lib/pm/work-items/types';
 
 import { listQueryString } from './data/list-filters';
-import { fieldProps, type PickerField } from './picker-field';
 
 export function WorkItemPicker({
+    id,
     excludeId,
     projectId,
     value,
     onChange,
-    ...field
-}: PickerField & {
+    label,
+}: {
+    id?: string;
     excludeId?: string;
     /** Only this project's items (a failed check's, A33c). */
     projectId?: string;
     value: { id: string; label: string } | null;
     onChange: (item: { id: string; label: string } | null) => void;
+    label?: string;
 }) {
     const t = useTranslations('modules.pm.workItems');
     const [search, setSearch] = useState('');
@@ -34,7 +36,7 @@ export function WorkItemPicker({
     const options = useMemo<ComboboxOption[] | undefined>(() => data?.items.filter((i) => i.id !== excludeId).map((i) => ({ value: i.id, label: `${i.key} ${i.title}` })), [data, excludeId]);
     return (
         <Combobox
-            {...fieldProps(field)}
+            id={id}
             selected={value ? { value: value.id, label: value.label } : null}
             setSelected={(o) => onChange(o ? { id: o.value, label: String(o.label) } : null)}
             options={isLoading && !data ? undefined : options}
@@ -43,6 +45,7 @@ export function WorkItemPicker({
             placeholder={t('detail.pickWorkItem')}
             searchPlaceholder={t('detail.searchWorkItems')}
             caret
+            buttonProps={label ? { 'aria-label': label } : undefined}
         />
     );
 }

@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-import { STATUS_REPORT_FREQUENCIES, STATUS_REPORT_NAME_MAX, STATUS_REPORT_SECTIONS, STATUS_REPORT_TEXT_MAX, STATUS_REPORTS_PAGE } from '@/lib/pm/status/report-types';
+import { STATUS_REPORT_DRAFTED_SECTIONS, STATUS_REPORT_FREQUENCIES, STATUS_REPORT_NAME_MAX, STATUS_REPORT_SECTIONS, STATUS_REPORT_TEXT_MAX, STATUS_REPORTS_PAGE } from '@/lib/pm/status/report-types';
 
 import { DateOnly } from './work-item.schemas';
 
@@ -42,8 +42,8 @@ export type DraftStatusReportInput = z.infer<typeof DraftStatusReportSchema>;
 
 const AnswerId = z.string().min(1).max(100);
 
-/** Which draft a section's text comes from (7.4d), by the server's own seal; `null` says that the text is the person's own. */
-const DraftedFrom = z.object({ seal: z.string().min(1).max(2000) }).strict();
+/** Which answer a section's text comes from (7.4d); `null` says that the text is the person's own. */
+const DraftedFrom = z.object({ answerId: AnswerId, of: z.number().int().min(1).max(STATUS_REPORT_DRAFTED_SECTIONS.length), changed: z.boolean(), figuresReadAt: z.iso.datetime() }).strict();
 
 /** The texts that changed; a section left out keeps its own. */
 export const StatusReportTextsSchema = z

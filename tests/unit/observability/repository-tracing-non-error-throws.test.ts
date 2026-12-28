@@ -1,9 +1,8 @@
 /**
  * `traceRepository` when the wrapped call throws something that is not an
  * `Error` (a string, a plain object): the error metric is labelled `unknown`,
- * the span status carries its code if it has one and never the value (#6816), no
- * exception is recorded on the span (there is none to record), and the thrown value
- * reaches the caller as is.
+ * the span status carries the value as text, no exception is recorded on the
+ * span (there is none to record), and the thrown value reaches the caller as is.
  */
 import { jest } from '@jest/globals';
 
@@ -42,7 +41,7 @@ beforeEach(() => {
 });
 
 describe('traceRepository with a thrown non-Error value', () => {
-    it('labels the error metric unknown, keeps the value out of the span, and rethrows it unchanged', async () => {
+    it('labels the error metric unknown, puts the value in the span status, and rethrows it unchanged', async () => {
         await expect(
             traceRepository('risk.list', ctx, async () => {
                 throw 'connection reset';
@@ -51,19 +50,19 @@ describe('traceRepository with a thrown non-Error value', () => {
 
         expect(mockErrorsAdd).toHaveBeenCalledWith(1, { 'repo.method': 'risk.list', 'error.type': 'unknown' });
         expect(mockCallsAdd).toHaveBeenCalledWith(1, { 'repo.method': 'risk.list', outcome: 'error' });
-        expect(mockSpan.setStatus).toHaveBeenCalledWith({ code: SpanStatusCode.ERROR, message: 'unknown' });
+        expect(mockSpan.setStatus).toHaveBeenCalledWith({ code: SpanStatusCode.ERROR, message: 'connection reset' });
         expect(mockSpan.recordException).not.toHaveBeenCalled();
         expect(mockSpan.end).toHaveBeenCalledTimes(1);
     });
 
-    it('names the code of a thrown plain object in the span status', async () => {
+    it('stringifies a thrown plain object into the span status', async () => {
         const thrown = { code: 'P2002' };
         await expect(
             traceRepository('control.create', ctx, async () => {
                 throw thrown;
             }),
         ).rejects.toBe(thrown);
-        expect(mockSpan.setStatus).toHaveBeenCalledWith({ code: SpanStatusCode.ERROR, message: 'P2002' });
+        expect(mockSpan.setStatus).toHaveBeenCalledWith({ code: SpanStatusCode.ERROR, message: '[object Object]' });
         expect(mockSpan.recordException).not.toHaveBeenCalled();
     });
 });

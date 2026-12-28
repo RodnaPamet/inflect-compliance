@@ -71,61 +71,6 @@ it.each([
     expect(await call('claude-sonnet-5-5')).toMatchObject({ ok: false, reason, detail, tokensIn: 1000, tokensOut: 80 });
 });
 
-/** A stream whose answer has begun: 1,000 tokens read, then 40 characters of thinking and `pieces` of 60. */
-function begun(pieces: number, then: (c: ReadableStreamDefaultController<Uint8Array>) => void) {
-    const start = answerStream('').split('\n\n')[0]!;
-    const delta = (index: number, d: object) => `data: ${JSON.stringify({ type: 'content_block_delta', index, delta: d })}`;
-    const events = [
-        start,
-        delta(0, { type: 'thinking_delta', thinking: 't'.repeat(40) }),
-        `data: ${JSON.stringify({ type: 'content_block_start', index: 1, content_block: { type: 'text' } })}`,
-        ...Array.from({ length: pieces }, () => delta(1, { type: 'text_delta', text: 'слово '.repeat(10) })),
-    ];
-    const body = new ReadableStream<Uint8Array>({
-        start(c) {
-            for (const e of events) c.enqueue(new TextEncoder().encode(`${e}\n\n`));
-            then(c);
-        },
-    });
-    return new Response(body, { status: 200 });
-}
-
-/** The provider says what an answer cost at its end, and one cut off before that is paid for all the same. */
-describe('an answer that was cut off counts what had come of it, upwards', () => {
-    const own = { error: null as null | ((err: Error) => void) };
-    const hangs = (pieces: number) => begun(pieces, (c) => { own.error = (err) => c.error(err); });
-    /** The provider's side of an abort: the body fails as `fetch` makes it fail. */
-    const abortable = (response: Response) => (async (_url: unknown, init: RequestInit) => {
-        init.signal!.addEventListener('abort', () => own.error!(new DOMException('aborted', 'AbortError')));
-        return response;
-    }) as unknown as typeof fetch;
-
-    it('when its time is over', async () => {
-        expect(await call('claude-sonnet-5-5', { timeoutMs: 100, fetchImpl: abortable(hangs(1)) })).toMatchObject({ ok: false, detail: 'TIMEOUT', tokensIn: 1000, tokensOut: 50 });
-    });
-
-    it('when the caller gave up', async () => {
-        const left = new AbortController();
-        setTimeout(() => left.abort(), 100);
-        expect(await call('claude-sonnet-5-5', { signal: left.signal, fetchImpl: abortable(hangs(1)) })).toMatchObject({ ok: false, tokensIn: 1000, tokensOut: 50 });
-    });
-
-    it.each([
-        ['the connection broke', () => begun(1, (c) => setTimeout(() => c.error(new TypeError('terminated')), 20)), 'NETWORK_ERROR', 50],
-        ['the stream ended with no last word', () => begun(1, (c) => c.close()), 'UNPARSEABLE', 50],
-        ['the provider failed half way', () => begun(1, (c) => { c.enqueue(new TextEncoder().encode('data: {"type":"error","error":{"type":"overloaded_error"}}\n\n')); c.close(); }), 'STREAM_OVERLOADED_ERROR', 50],
-        ['it was longer than is read', () => begun(5, () => undefined), 'ANSWER_TOO_LARGE', 80],
-    ])('when %s', async (_why, response, detail, tokensOut) => {
-        answer = response();
-        expect(await call('claude-sonnet-5-5')).toMatchObject({ ok: false, detail, model: 'claude-sonnet-5-5-20260901', tokensIn: 1000, tokensOut });
-    });
-
-    it('never above what the call could write', async () => {
-        answer = begun(100, (c) => c.close());
-        expect(await call('claude-sonnet-5-5', { maxAnswerChars: 100_000 })).toMatchObject({ ok: false, tokensOut: 1_000 });
-    });
-});
-
 it('names a failure by a code, with nothing of the answer', async () => {
     answer = '{"said":"yes","and":"SECRET"}';
     const wrong = await call('claude-sonnet-5-5');

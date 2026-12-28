@@ -41,7 +41,7 @@
 import { logEvent } from '@/app-layer/events/audit';
 import { fromEpochDay, isKnownTimeZone, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanReadOwnTime, assertCanTrackTime, assertCanRecordTime, mayApproveTime, mayRecordTime, mayTrackTime, mayViewTime } from '@/app-layer/policies/pm/time';
+import { assertCanTrackTime, assertCanRecordTime, mayApproveTime, mayRecordTime, mayTrackTime, mayViewTime } from '@/app-layer/policies/pm/time';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { ITEM_TIME_ORDER, TimeEntryRepository, WEEK_ENTRIES_TAKE, type TimeEntryPatch, type TimeEntryRow } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -511,13 +511,13 @@ export async function stopTimerOfRemovedMemberInTx(db: PrismaTx, ctx: RequestCon
  * A person's week (Monday to Sunday holding `week`): their entries with the
  * items' keys and titles, the day totals and the week's total (finished
  * entries only; a running timer is listed with no minutes). One's own with
- * `pm_time.track` or `pm_time.view`; another member's with `pm_time.approve` (decision 266).
+ * `pm_time.track`; another member's with `pm_time.approve` (decision 266).
  */
 export async function getTimeWeek(ctx: RequestContext, input: { week: string; userId?: string }): Promise<TimeWeekData> {
     const userId = input.userId ?? ctx.userId;
     const own = userId === ctx.userId;
     if (own) {
-        await assertCanReadOwnTime(ctx);
+        await assertCanTrackTime(ctx);
     } else {
         await pmGate(ctx);
         if (!mayApproveTime(ctx)) {

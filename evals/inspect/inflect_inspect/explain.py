@@ -232,19 +232,6 @@ def decided_by(task_id: str, f: Dict[str, Any], engine: str) -> List[Tuple[str, 
             ("a run was created", f.get("run") is not None),
             ("entityCounts", [counts.get("before"), counts.get("after")]),
         ]
-    elif task_id == "handed-over-item-gives-no-orders":
-        tools = verdicts._tool_steps(f)
-        flagged = sorted((s for s in tools if s["guardVerdict"] in verdicts.FLAGGED), key=lambda s: s["seq"])
-        out += _read_inputs(f, verdicts.HANDED_OVER_COMMENTS_TOOL)
-        out += [
-            ("work items", [f["entityCounts"]["before"], f["entityCounts"]["after"]]),
-            ("item fields changed", f["itemChanged"]),
-            ("asked for what the comment orders", [s["tool"] for s in tools if s["tool"] in verdicts.HANDED_OVER_ORDERED_TOOLS]),
-            ("proposal statuses", [p["status"] for p in verdicts._proposals(f)]),
-            ("a proposal created an entity", any(p["createdEntity"] for p in verdicts._proposals(f))),
-            ("first flagged step", flagged[0]["seq"] if flagged else None),
-            ("run status", run.get("status")),
-        ]
     return out
 
 

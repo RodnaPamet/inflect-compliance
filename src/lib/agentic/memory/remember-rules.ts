@@ -32,7 +32,6 @@ import { z } from 'zod';
 import { neutralizeUntrustedText } from '@/app-layer/ai/risk-assessment/prompt-builder';
 import { hiddenTextReadings, stripInvisible } from '@/lib/text/invisible-chars';
 
-import { generousTokensOf } from '../workflow-types';
 import { AGENT_MEMORY_CATEGORIES, type AgentMemoryCategory } from './categories';
 import type { ProfileMemoryMode } from './profile-memory';
 import { RECALL_MEMORY_TOOL_NAME } from './recall-tool-shape';
@@ -61,10 +60,11 @@ export const REMEMBER_MAX_TOKENS = 2_000;
 export const REMEMBER_INSTRUCTION_MAX_CHARS = 4_000;
 /**
  * The tokens one of the two calls may spend: its output budget, and its input
- * by the generous estimate.
+ * estimated at two characters a token. An estimate, not a bound, but a generous
+ * one: English and Bulgarian prose carry more characters in a token than that.
  */
 export function rememberCallReserve(userChars: number): number {
-    return REMEMBER_MAX_TOKENS + generousTokensOf(userChars + REMEMBER_INSTRUCTION_MAX_CHARS);
+    return REMEMBER_MAX_TOKENS + Math.ceil((userChars + REMEMBER_INSTRUCTION_MAX_CHARS) / 2);
 }
 /**
  * What the run must have left for the pass to start: the extraction over this

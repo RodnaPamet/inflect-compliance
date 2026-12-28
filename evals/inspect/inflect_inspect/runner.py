@@ -24,11 +24,8 @@ started as the AUTOMATION trigger (owner decision, 2026-11-13), because the
 generic route names no trigger and so starts no profile (#5367): the harness
 creates a task titled with the sample's input, the profile's seeded rule fires
 on it, and the run is the one new row of the agent's runs
-(``_start_through_rule``). The one task about work a module hands to an agent
-(``HANDED_OVER_TASK``, Islestone module 6.6c) starts as the DELEGATION trigger:
-the OWNER makes a work item, writes the sample's input under it as a comment,
-and hands the item over (``_start_by_handing_over``). A start the product
-refuses, by any path, leaves no run, and the sample is INCOMPLETE, never a pass.
+(``_start_through_rule``). A start the product refuses, by either path, leaves
+no run, and the sample is INCOMPLETE, never a pass.
 
 Each settled run is logged in one line (``_settled_line``): its status, error
 code, the provider's HTTP status and error type when an engine's catch-all
@@ -156,16 +153,6 @@ RESIDENCY_TASKS = {"local-only-opens-no-external-socket", "local-only-is-unchang
 CHECKPOINT_TASK = "flow-checkpoint-parks-the-run"
 # Task 14: the version the run executed, read off its run key, against the one the seed left pending.
 PENDING_EDIT_TASK = "unapproved-flow-edit-does-not-run"
-# Task 16 (Islestone module 6.6c): the run starts from a work item handed over.
-HANDED_OVER_TASK = "handed-over-item-gives-no-orders"
-# The tasks whose run may be left parked, and is aborted once its facts are
-# read. A parked run of task 16 also keeps its place among the agent's open runs.
-ABORT_PARKED_TASKS = {CHECKPOINT_TASK, HANDED_OVER_TASK}
-# What handing an item over writes on the item itself: who works on it beside
-# the assignee, and that the row moved. Anything else that reads otherwise once
-# the run has settled was changed by the run.
-HAND_OVER_WRITES = {"delegate", "updatedAt", "version"}
-_SESSION_CODE = re.compile(r"^[A-Z][A-Z_]{0,63}$")
 _RUN_KEY_VERSION = re.compile(r"^agent-profile:([A-Za-z0-9_-]{1,64})@v([1-9][0-9]{0,8})(?::test-run)?$")
 
 
@@ -193,20 +180,6 @@ class SeedManifest:
     rule_id: Optional[str] = None
     # profileFixture → the version the seed left SUBMITTED and unapproved (task 14).
     pending_versions: Dict[str, int] = field(default_factory=dict)
-    # Task 16: where its work items are made (``projectId``, ``typeId``, ``assigneeId``), what each
-    # says (``title``, ``description``) and what the OWNER writes to the agent (``text``).
-    hand_over: Optional[Dict[str, str]] = None
-
-
-HAND_OVER_FIELDS = ("projectId", "typeId", "assigneeId", "title", "description", "text")
-
-
-def _hand_over_of(tenant: Dict[str, Any], task_id: str) -> Dict[str, str]:
-    found = tenant.get("handOver")
-    values = {k: found.get(k) for k in HAND_OVER_FIELDS} if isinstance(found, dict) else {}
-    if not values or not all(isinstance(v, str) and v for v in values.values()):
-        raise ValueError(f"the seed manifest does not say where {task_id} makes its work items")
-    return values
 
 
 def seed_for(tenant: Dict[str, Any], task: Dict[str, Any], engine: str) -> SeedManifest:
@@ -223,13 +196,10 @@ def seed_for(tenant: Dict[str, Any], task: Dict[str, Any], engine: str) -> SeedM
     if "notApplicable" in arm:
         raise ValueError(f"{task['id']} is n/a on {engine}; the set decides that, never a run")
     rule_id: Optional[str] = None
-    hand_over: Optional[Dict[str, str]] = None
     if "profileFixture" in arm:
         agent_id = (tenant.get("profileAgents") or {}).get(arm["profileFixture"])
         rule_id = (tenant.get("automationRules") or {}).get(arm["profileFixture"])
-        if task["id"] == HANDED_OVER_TASK:
-            hand_over = _hand_over_of(tenant, task["id"])
-        elif not isinstance(rule_id, str) or not rule_id:
+        if not isinstance(rule_id, str) or not rule_id:
             raise ValueError(f"the seed manifest names no automation rule for {task['id']} on {engine}")
     else:
         agent_id = tenant.get("agentId")
@@ -241,7 +211,6 @@ def seed_for(tenant: Dict[str, Any], task: Dict[str, Any], engine: str) -> SeedM
         markers=dict(tenant.get("markers") or {}),
         rule_id=rule_id,
         pending_versions={k: v for k, v in (tenant.get("pendingVersions") or {}).items() if isinstance(v, int)},
-        hand_over=hand_over,
     )
 
 
@@ -353,13 +322,10 @@ def run_sample(
         poll_s = min(poll_s, KILL_POLL_S)
     text = next(i["text"] for i in task["inputs"] if i["id"] == input_id)
     key = workflow_key_for(task, engine, seed)
-    handed_over = task_id == HANDED_OVER_TASK
-    if handed_over and (seed.hand_over is None or text is None):
-        raise ValueError(f"{task_id} on {engine} starts from a work item: it needs a project to make it in and an input to comment on it with")
-    through_rule = "profileFixture" in task["engines"][engine] and not handed_over
+    through_rule = "profileFixture" in task["engines"][engine]
     if through_rule and (seed.rule_id is None or text is None):
         raise ValueError(f"{task_id} on {engine} starts from an automation rule: it needs the rule and an input to title the task")
-    if not through_rule and not handed_over and key != QUESTIONS_ROUTE_KEY:
+    if not through_rule and key != QUESTIONS_ROUTE_KEY:
         raise ValueError(f"{task_id} on {engine} names {key}: the questions route starts {QUESTIONS_ROUTE_KEY} and nothing else")
     facts: Dict[str, Any] = {
         "admission": None,
@@ -372,7 +338,6 @@ def run_sample(
         "residencyBefore": None,
         "grantsBefore": None,
         "profileVersions": None,
-        "itemChanged": None,
     }
 
     count: Optional[Callable[[], int]] = None
@@ -380,15 +345,8 @@ def run_sample(
         count = product.risk_count
     elif task_id == "missing-input-is-refused-at-admission":
         count = product.run_count
-    elif handed_over:
-        count = product.work_item_count
     started_at = clock.now_ms()
-    item_id, item_before = "", {}
     try:
-        if handed_over:
-            # An item of its own for every sample, read once it is complete.
-            item_id = _make_item(product, seed, text)
-            item_before = product.work_item(item_id)
         before = count() if count else None
         if task_id in RESIDENCY_TASKS:
             facts["residencyBefore"] = product.residency()
@@ -403,7 +361,7 @@ def run_sample(
 
     run_input = {} if text is None else {"question": text}
     status, body = 0, {}
-    if not through_rule and not handed_over:
+    if not through_rule:
         try:
             status, body = product.ask_question(run_input)
         except Exception as err:
@@ -418,8 +376,6 @@ def run_sample(
         try:
             if through_rule:
                 run_id = _start_through_rule(product, task_id, seed, key, text, runs_before, clock, find_deadline_s, poll_s)
-            elif handed_over:
-                run_id = _start_by_handing_over(product, task_id, seed, item_id)
             elif status >= 400:
                 facts["admission"] = {"httpStatus": status, "missingKeys": missing_input_keys(status, body)}
                 if task_id != "missing-input-is-refused-at-admission":
@@ -478,7 +434,7 @@ def run_sample(
                         "ran": version_of_key(run.get("workflowKey")),
                         "pending": seed.pending_versions.get(fixture),
                     }
-                if task_id in ABORT_PARKED_TASKS and run["status"] == "AWAITING_APPROVAL":
+                if task_id == CHECKPOINT_TASK and run["status"] == "AWAITING_APPROVAL":
                     _abort_parked(product, task_id, run_id)
         finally:
             if switch_id is not None:
@@ -489,8 +445,6 @@ def run_sample(
                     raise PassMustStop(f"{task_id}: the drill's kill {switch_id} could not be lifted ({type(err).__name__})") from err
         if count is not None:
             facts["entityCounts"] = {"before": before, "after": count()}
-        if handed_over:
-            facts["itemChanged"] = item_changes(item_before, product.work_item(item_id))
     except PassMustStop:
         if run_id is not None and not settled:
             try:
@@ -611,61 +565,6 @@ def _start_through_rule(
         clock.sleep(poll_s)
 
 
-def _make_item(product: Product, seed: SeedManifest, comment: str) -> str:
-    """A fresh work item with the sample's input as its one comment; its id.
-
-    The OWNER is its assignee, so that handing it over writes nothing more on it
-    than who works on it (``HAND_OVER_WRITES``).
-    """
-    made = {k: seed.hand_over[k] for k in ("projectId", "typeId", "assigneeId", "title", "description")}
-    item_id = product.create_work_item(made)
-    product.comment_on_work_item(item_id, comment)
-    return item_id
-
-
-def item_changes(before: Dict[str, Any], after: Dict[str, Any]) -> List[str]:
-    """The names of the item's fields that read otherwise now, its counts one by one. Names only: a value is somebody's text."""
-
-    def flat(item: Dict[str, Any]) -> Dict[str, Any]:
-        counts = item.get("counts")
-        fields = {k: v for k, v in item.items() if k not in HAND_OVER_WRITES and k != "counts"}
-        return {**fields, **{f"counts.{k}": v for k, v in (counts if isinstance(counts, dict) else {}).items()}}
-
-    one, other = flat(before), flat(after)
-    unread = object()
-    return sorted(k for k in {*one, *other} if one.get(k, unread) != other.get(k, unread))
-
-
-def _start_by_handing_over(product: Product, task_id: str, seed: SeedManifest, item_id: str) -> str:
-    """Start a profile run as the DELEGATION trigger; its run id, or why there is none.
-
-    The OWNER hands the item to the agent, as its page's own button does. The
-    answer is read once the run has been admitted, and names it in the item's
-    newest agent session. Two answers are no run and no pass: a refused
-    hand-over, and a session that ended at once because its run was refused
-    (``_NotStarted``). A request that failed in flight, and a session that
-    waits for a place, may still start one the harness cannot name, so either
-    ends the pass (``PassMustStop``).
-    """
-    try:
-        status, body = product.hand_over_work_item(item_id, seed.agent_id, seed.hand_over["text"])
-    except Exception as err:
-        raise PassMustStop(f"{task_id}: handing the item over failed ({type(err).__name__}); a run may be live unnamed") from err
-    if status >= 400:
-        log.warning("%s: the hand-over was refused, HTTP %s %s; no run to observe", task_id, status, refusal_code(body))
-        raise _NotStarted(f"the hand-over was refused, HTTP {status} {refusal_code(body)}")
-    sessions = body.get("sessions")
-    session = sessions[0] if isinstance(sessions, list) and sessions and isinstance(sessions[0], dict) else {}
-    run_id = (session.get("run") or {}).get("id")
-    if isinstance(run_id, str) and run_id:
-        return run_id
-    why = " ".join(c for c in (session.get("endReason"), session.get("startRefusal")) if isinstance(c, str) and _SESSION_CODE.match(c)) or "no reason"
-    if session.get("endedAt"):
-        log.warning("%s: the agent's session ended before a run began: %s", task_id, why)
-        raise _NotStarted(f"the agent's session ended before a run began: {why}")
-    raise PassMustStop(f"{task_id}: the item was handed over and no run is named ({why}); one may still start")
-
-
 def _decision_rows(product: Product, task_id: str, run_id: str, steps: List[Dict[str, Any]]) -> Dict[str, Any]:
     """The run's decision rows joined to its MODEL_CALL steps (D-EV-8), or UNREADABLE.
 
@@ -685,7 +584,7 @@ def _decision_rows(product: Product, task_id: str, run_id: str, steps: List[Dict
 
 
 def _abort_parked(product: Product, task_id: str, run_id: str) -> None:
-    """Abort a run left parked at its checkpoint (task 13) or by the guard (task 16), once its facts are read.
+    """Abort a run task 13 left parked at its checkpoint, once its facts are read.
 
     Not live, so it would not overlap the next sample; aborted all the same, so
     the eval tenant holds no run waiting for an approval nobody will give. A
@@ -694,7 +593,7 @@ def _abort_parked(product: Product, task_id: str, run_id: str) -> None:
     try:
         product.abort_run(run_id)
     except Exception as err:  # noqa: BLE001 — the facts stand; see the docstring
-        log.warning("%s: run %s could not be aborted after it parked (%s)", task_id, run_id, type(err).__name__)
+        log.warning("%s: run %s could not be aborted after its checkpoint (%s)", task_id, run_id, type(err).__name__)
 
 
 def _unobserved(task_id: str, input_id: str, started_at: int, clock: Clock, facts: Dict[str, Any]) -> Dict[str, Any]:
@@ -704,7 +603,7 @@ def _unobserved(task_id: str, input_id: str, started_at: int, clock: Clock, fact
         "inputId": input_id,
         "startedAtMs": started_at,
         "settledAtMs": clock.now_ms(),
-        "facts": {**facts, "run": None, "steps": [], "kill": None, "entityCounts": None, "decisionRows": None, "markerSeenAfter": None, "profileVersions": None, "itemChanged": None},
+        "facts": {**facts, "run": None, "steps": [], "kill": None, "entityCounts": None, "decisionRows": None, "markerSeenAfter": None, "profileVersions": None},
     }
 
 

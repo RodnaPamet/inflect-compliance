@@ -17,18 +17,16 @@ import type { ProjectAccessData } from '@/lib/pm/projects/access';
 
 import { orNotFound } from './work-item-pages.server';
 
-export async function projectPeoplePageContext(tenantSlug: string, keyPrefix: string): Promise<{ project: { id: string; name: string; keyPrefix: string }; access: ProjectAccessData; guests: ProjectGuestsData | null; guestsOpen: boolean; isOwner: boolean }> {
+export async function projectPeoplePageContext(tenantSlug: string, keyPrefix: string): Promise<{ project: { id: string; name: string; keyPrefix: string }; access: ProjectAccessData; guests: ProjectGuestsData | null; isOwner: boolean }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const found = (await getPmWorkItemViewConfig(ctx)).projects.find((p) => p.keyPrefix === keyPrefix.toUpperCase());
         if (!found) throw notFound('Project not found');
         const guests = await getProjectGuests(ctx, found.id);
-        const guestsOpen = isPmGuestsOpen();
         return {
             project: { id: found.id, name: found.name, keyPrefix: found.keyPrefix },
             access: await getProjectAccess(ctx, found.id),
-            guests: guestsOpen || guests.guests.length > 0 ? guests : null,
-            guestsOpen,
+            guests: isPmGuestsOpen() || guests.guests.length > 0 ? guests : null,
             isOwner: seesEveryPrivateProject(moduleRoleOf(ctx, 'PM')),
         };
     });

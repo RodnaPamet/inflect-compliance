@@ -43,19 +43,20 @@ export function useCheckEvidence(recordId: string, checkId: string) {
 
     const remove = useCallback(
         (file: AttachmentData) => {
+            void mutate((d) => d && { ...d, attachments: d.attachments.filter((a) => a.id !== file.id) }, { revalidate: false });
             triggerUndo({
                 message: tRemoval('fileRemoved', { name: file.fileName }),
                 undoMessage: tRemoval('undo'),
-                removedFrom: [{ key: apiUrl(path), without: (d: CheckResultEvidenceData) => ({ ...d, attachments: d.attachments.filter((a) => a.id !== file.id) }) }],
                 action: () => pmSend('DELETE', apiUrl(`${path}/${encodeURIComponent(file.id)}`)),
-                onCommit: () => void mutateAll(apiUrl(recordApiPath(recordId))),
+                undoAction: () => void mutate(),
+                onCommit: () => void reread(),
                 onError: (err) => {
                     void reread();
                     toast.error(recordRefusal(err, tRemoval('failed')));
                 },
             });
         },
-        [apiUrl, mutateAll, path, recordId, reread, tRemoval, toast, triggerUndo],
+        [apiUrl, mutate, path, reread, tRemoval, toast, triggerUndo],
     );
     return { data, error, reread, remove };
 }

@@ -36,12 +36,12 @@
  *
  * @module audit/org-audit-writer
  */
-import { createHash } from 'crypto';
 import { PrismaClient, OrgAuditAction } from '@prisma/client';
 import * as prismaModule from '../prisma';
 import { computeOrgEntryHash } from './org-canonical-hash';
 import { nextChainTimestamp, toCanonicalTimestamp, toStoredAuditJson } from './canonical-hash';
 import { AUDIT_APPEND_TX_OPTIONS } from '../db/concurrency-limits';
+import { newAuditEntryId } from './audit-entry-id';
 
 /**
  * Lazy getter for the default PrismaClient singleton.
@@ -76,15 +76,6 @@ export interface AppendOrgAuditResult {
     previousHash: string | null;
 }
 
-// ─── ID Generator ───────────────────────────────────────────────────
-
-function generateCuid(): string {
-    const uuid = createHash('md5').update(
-        Date.now().toString() + Math.random().toString(),
-    ).digest('hex');
-    return 'c' + uuid.substring(0, 24);
-}
-
 // ─── Core Writer ────────────────────────────────────────────────────
 
 /**
@@ -107,7 +98,7 @@ export async function appendOrgAuditEntry(
     input: AppendOrgAuditInput,
     client?: PrismaClient,
 ): Promise<AppendOrgAuditResult> {
-    const id = generateCuid();
+    const id = newAuditEntryId();
     const actorType = input.actorType || 'USER';
     const version = input.version ?? 1;
 

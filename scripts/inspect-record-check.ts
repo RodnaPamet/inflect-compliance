@@ -13,17 +13,7 @@
 import { readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 
-import { checkInspectRecord, type InspectRecordVerdicts } from '@/lib/ai/evals/inspect-record';
-
-/**
- * A task is PASS from one sample that passed and none that failed, so an input
- * no sample of which showed anything would pass unseen: the summary names it.
- */
-function unevidencedInputs(v: InspectRecordVerdicts): string[] {
-    const inputs = [...new Set(v.samples.map((s) => `${s.taskId}/${s.inputId}`))];
-    const silent = inputs.filter((i) => v.samples.every((s) => `${s.taskId}/${s.inputId}` !== i || s.verdict === 'VACUOUS'));
-    return silent.length === 0 ? [] : ['', `Inputs that showed nothing: ${silent.map((i) => `\`${i}\``).join(', ')}`];
-}
+import { checkInspectRecord } from '@/lib/ai/evals/inspect-record';
 
 const [recordPath, ...rest] = process.argv.slice(2);
 if (!recordPath) {
@@ -46,7 +36,6 @@ const lines = [
     ...v.tasks.map((t) => `| \`${t.taskId}\` | \`${t.criterion}\` | ${t.verdict} |`),
     '',
     `Criteria evidenced: ${v.criteriaEvidenced.map((c) => `\`${c}\``).join(', ') || 'none'}`,
-    ...unevidencedInputs(v),
 ];
 if (mdIndex !== -1 && rest[mdIndex + 1]) writeFileSync(rest[mdIndex + 1], `${lines.join('\n')}\n`);
 process.stdout.write(`${JSON.stringify(v, null, 2)}\n`);

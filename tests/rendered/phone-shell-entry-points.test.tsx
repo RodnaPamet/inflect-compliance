@@ -6,8 +6,7 @@
  *     the ONE palette the provider owns — asserted against the provider's own
  *     state, so a second palette rendered beside it would not satisfy this.
  *   · The toaster was pinned to `theme="dark"` and top-right. It now reads the
- *     app theme and sits bottom-centre below `md`, top-centre from `md` up:
- *     off the page header's actions on both (#6889).
+ *     app theme and sits bottom-centre below `md`, top-right from `md` up.
  */
 
 import React from 'react';
@@ -119,14 +118,14 @@ describe('the toaster follows the theme and the breakpoint', () => {
         expect(JSON.stringify(last().mobileOffset)).toContain('safe-area-inset-bottom');
     });
 
-    it('sits top-centre on a desktop, off the page header’s actions (#6889)', () => {
+    it('keeps top-right on a desktop — the control', () => {
         setWidth(1280);
         render(
             <ThemeProvider>
                 <AppToaster />
             </ThemeProvider>,
         );
-        expect(last().position).toBe('top-center');
+        expect(last().position).toBe('top-right');
     });
 
     it('treats md (768px) as desktop and 767px as a phone', () => {
@@ -136,7 +135,7 @@ describe('the toaster follows the theme and the breakpoint', () => {
                 <AppToaster />
             </ThemeProvider>,
         );
-        expect(last().position).toBe('top-center');
+        expect(last().position).toBe('top-right');
         unmount();
         setWidth(767);
         render(

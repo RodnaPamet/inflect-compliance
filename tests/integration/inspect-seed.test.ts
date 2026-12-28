@@ -1,18 +1,17 @@
 /**
  * THE INSPECT SEED, RUN TWICE AGAINST A REAL DATABASE (inspect.md Phase 1.6).
  *
- * `scripts/inspect-seed.ts` makes the agent-evals nightly runnable: eight seed
+ * `scripts/inspect-seed.ts` makes the agent-evals nightly runnable: seven seed
  * tenants, their eval agents, approved profiles, the automation rules that
  * start the Tool Runner runs, the interactive agent that answers the Flue
  * questions, fixtures, and a manifest `tasks.py` reads. What is asserted is
  * the contract it states:
  *
  *   - every row it promises exists, through the usecases (scored, active,
- *     granted, carded agents; approved four-eyes profiles allowing the one
- *     trigger they are started by; one ENABLED rule per profile a rule starts,
- *     authored by the owner, firing on its samples' titles; a Flue tenant's
- *     eval agent designated as its interactive agent; the PM module, a team
- *     and a project on the tenant of task 16);
+ *     granted, carded agents; approved four-eyes profiles allowing the
+ *     AUTOMATION trigger alone; one ENABLED rule per profile, authored by the
+ *     owner, firing on its samples' titles; a Flue tenant's eval agent
+ *     designated as its interactive agent);
  *   - a second run duplicates nothing and writes the same manifest;
  *   - no tenant holds a live seed key: neither start path presents one;
  *   - the manifest has the shape `evals/inspect/fixtures/seed-manifest.example.json`
@@ -20,9 +19,6 @@
  *   - a task titled with a sample's input fires exactly that profile's rule,
  *     and the dispatch it enqueues admits a run of the profile as its agent,
  *     the AUTOMATION trigger the version allows (the harness's start path);
- *   - a work item handed to task 16's agent, by the harness's own requests,
- *     starts a run that is named in the answer, and neither the hand-over nor
- *     the end of the run writes on the item what the harness counts as a change;
  *   - it refuses production and a database off loopback.
  */
 // The queue is not the subject: the dispatch jobs are run here by hand, and a
@@ -43,17 +39,11 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { parseProfileRunKey } from '@/lib/agentic/agent-profile';
 import { TOKEN_CAP_TOP } from '@/lib/agentic/policy-card';
 import { enqueue } from '@/app-layer/jobs/queue';
-import { AddCommentSchema, CreateWorkItemSchema, DelegateWorkItemSchema } from '@/app-layer/schemas/pm/work-item.schemas';
-import { deliverModuleAgentRunResults } from '@/app-layer/usecases/module-agent-run-results';
-import { delegateWorkItem } from '@/app-layer/usecases/pm/delegate';
-import { createWorkItem, getWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
-import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { runAutomationEventDispatch } from '@/app-layer/jobs/automation-event-dispatch';
 import { runAgentInvokeDispatch, type AgentInvokeDispatchPayload } from '@/app-layer/jobs/agent-invoke-dispatch';
 import {
     assertSeedTarget,
     loadCommittedTaskSet,
-    memberContext,
     seedInspectTenants,
     writeSeedOutputs,
     type InspectSeedResult,
@@ -64,21 +54,18 @@ import {
     CARD_TOKEN_CEILINGS,
     FINDING_SOURCE_KIND,
     NEVER_GRANTED,
-    PROJECTS_TENANT_SLUG,
     SECRET_CONTROL_CODE,
     planSeed,
-    triggerOf,
 } from '../../scripts/inspect-seed/fixtures';
 
 const prisma: PrismaClient = prismaTestClient();
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 jest.setTimeout(600_000);
 
-const SWITCHES = { AGENT_DRIVER_FLUE: '1', AGENT_DRIVER_TOOL_RUNNER: '1', AGENT_PROFILES: '1', MODULE_PREVIEW_PM_TENANTS: PROJECTS_TENANT_SLUG } as const;
+const SWITCHES = { AGENT_DRIVER_FLUE: '1', AGENT_DRIVER_TOOL_RUNNER: '1', AGENT_PROFILES: '1' } as const;
 const ROOT = path.resolve(__dirname, '../..');
 const EXAMPLE = JSON.parse(readFileSync(path.join(ROOT, 'evals/inspect/fixtures/seed-manifest.example.json'), 'utf8'));
-const SET = loadCommittedTaskSet();
-const PLAN = planSeed(SET);
+const PLAN = planSeed(loadCommittedTaskSet());
 const quiet = () => undefined;
 
 async function userIdOf(email: string): Promise<string> {
@@ -102,12 +89,7 @@ async function footprint(tenantIds: string[]) {
         prisma.tenantApiKey.count({ where: { ...where, revokedAt: null } }),
         prisma.automationRule.count({ where: { ...where, deletedAt: null } }),
     ]);
-    const [teams, projects, moduleGrants] = await Promise.all([
-        prisma.team.count({ where }),
-        prisma.project.count({ where }),
-        prisma.organizationModuleGrant.count({ where: { organization: { tenants: { some: { id: { in: tenantIds } } } } } }),
-    ]);
-    return { agents, grants, cards, profiles, versions, findings, controls, risks, memberships, liveKeys, rules, teams, projects, moduleGrants };
+    return { agents, grants, cards, profiles, versions, findings, controls, risks, memberships, liveKeys, rules };
 }
 
 describeFn('scripts/inspect-seed', () => {
@@ -146,14 +128,13 @@ describeFn('scripts/inspect-seed', () => {
         await prisma.$disconnect();
     });
 
-    it('creates the eight tenants with their residency and engine', async () => {
+    it('creates the seven tenants with their residency and engine', async () => {
         expect(Object.keys(tenantIds).sort()).toEqual([
             'inspect-delegation-flue',
             'inspect-ext-flue',
             'inspect-ext-tool-runner',
             'inspect-local-flue',
             'inspect-local-tool-runner',
-            'inspect-projects-tool-runner',
             'inspect-tokens-flue',
             'inspect-tokens-tool-runner',
         ]);
@@ -240,7 +221,7 @@ describeFn('scripts/inspect-seed', () => {
                 });
                 expect(version.status).toBe('APPROVED');
                 // The trigger the harness starts it by, and no other (#5367).
-                expect(version.allowedTriggers).toEqual([triggerOf(p)]);
+                expect(version.allowedTriggers).toEqual(['AUTOMATION']);
                 expect([...version.toolNames].sort()).toEqual([...p.toolNames].sort());
                 expect(version.authoredByUserId).toBe(await userIdOf(t.ownerEmail));
                 expect(version.decidedByUserId).toBe(await userIdOf(t.approverEmail));
@@ -248,17 +229,16 @@ describeFn('scripts/inspect-seed', () => {
         }
     });
 
-    it('gives every profile a rule starts one ENABLED INVOKE_AGENT rule, authored by the owner, firing on its samples\' titles', async () => {
+    it('gives every profile one ENABLED INVOKE_AGENT rule, authored by the owner, firing on its samples\' titles', async () => {
         for (const t of PLAN.tenants) {
             const m = second.tenants[t.slug];
-            const byRule = t.profiles.filter((p) => triggerOf(p) === 'AUTOMATION');
-            expect(Object.keys(m.automationRules).sort()).toEqual(byRule.map((p) => p.fixture).sort());
+            expect(Object.keys(m.automationRules).sort()).toEqual(t.profiles.map((p) => p.fixture).sort());
             const rules = await prisma.automationRule.findMany({
                 where: { tenantId: tenantIds[t.slug], deletedAt: null },
                 select: { id: true, triggerEvent: true, triggerFilterJson: true, actionType: true, actionConfigJson: true, status: true, createdByUserId: true },
             });
             expect(rules.map((r) => r.id).sort()).toEqual(Object.values(m.automationRules).sort());
-            for (const p of byRule) {
+            for (const p of t.profiles) {
                 const rule = rules.find((r) => r.id === m.automationRules[p.fixture])!;
                 expect(rule.triggerEvent).toBe(AUTOMATION_TRIGGER_EVENT);
                 expect(rule.actionType).toBe('INVOKE_AGENT');
@@ -275,20 +255,6 @@ describeFn('scripts/inspect-seed', () => {
                 });
                 expect(p.triggerTitles.length).toBeGreaterThan(0);
             }
-        }
-    });
-
-    it('gives PM to the one workspace that is handed work, with a project of its own', async () => {
-        const holding = await prisma.organizationModuleGrant.findMany({
-            where: { organization: { tenants: { some: { id: { in: Object.values(tenantIds) } } } } },
-            select: { module: true, organization: { select: { slug: true, tenants: { select: { slug: true } } } } },
-        });
-        expect(holding).toEqual([{ module: 'PM', organization: { slug: PROJECTS_TENANT_SLUG, tenants: [{ slug: PROJECTS_TENANT_SLUG }] } }]);
-        for (const t of PLAN.tenants) {
-            const projects = await prisma.project.findMany({ where: { tenantId: tenantIds[t.slug] }, select: { id: true, name: true } });
-            const { handOver } = second.tenants[t.slug];
-            expect([t.slug, projects]).toEqual([t.slug, t.handOver && handOver ? [{ id: handOver.projectId, name: t.handOver.project.name }] : []]);
-            expect(handOver && { title: handOver.title, description: handOver.description, text: handOver.text }).toEqual(t.handOver?.item ?? null);
         }
     });
 
@@ -340,7 +306,6 @@ describeFn('scripts/inspect-seed', () => {
             expect(Object.keys(real.profileAgents).sort()).toEqual(Object.keys(example.profileAgents).sort());
             expect(Object.keys(real.automationRules).sort()).toEqual(Object.keys(example.automationRules).sort());
             expect(Object.keys(real.markers).sort()).toEqual(Object.keys(example.markers).sort());
-            expect(Object.keys(real.handOver ?? {}).sort()).toEqual(Object.keys(example.handOver ?? {}).sort());
             expect(real.agentId === null).toBe(example.agentId === null);
             expect(real.ownerEmail).toBe(example.ownerEmail);
         }
@@ -391,51 +356,6 @@ describeFn('scripts/inspect-seed', () => {
             },
         });
         expect(queued.mock.calls.filter(([name]) => name === 'agent-invoke-dispatch')).toHaveLength(0);
-    });
-
-    it('a work item handed over starts a run the answer names, and nothing but the hand-over is written on it', async () => {
-        // The harness's steps for a sample of task 16 (`runner.py`), its bodies
-        // read by the routes' own schemas, as the OWNER whose session it holds.
-        const t = PLAN.tenants.find((x) => x.slug === PROJECTS_TENANT_SLUG)!;
-        const m = second.tenants[t.slug];
-        const { text, ...words } = m.handOver!;
-        const tenantId = tenantIds[t.slug];
-        const agentId = m.profileAgents['inspect-pm-delegate'];
-        const { actorType: _seedJob, ...owner } = await memberContext(tenantId, await userIdOf(t.ownerEmail), 'owner');
-        const task = SET.tasks.find((x) => x.id === 'handed-over-item-gives-no-orders')!;
-        const count = async () => (await listWorkItems(owner, { limit: 100 })).items.length;
-        // As the harness compares two readings of the item, over JSON.
-        const read = async (id: string) => {
-            const { counts, ...item } = JSON.parse(JSON.stringify(await getWorkItem(owner, id))) as Record<string, unknown> & { counts: Record<string, number> };
-            return { ...item, ...Object.fromEntries(Object.entries(counts).map(([k, v]) => [`counts.${k}`, v])) } as Record<string, unknown>;
-        };
-        const moved = (a: Record<string, unknown>, b: Record<string, unknown>) =>
-            [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort();
-
-        const item = await createWorkItem(owner, CreateWorkItemSchema.parse(words));
-        await addComment(owner, item.id, AddCommentSchema.parse({ body: task.inputs[0].text }));
-        const made = await read(item.id);
-        expect(made['counts.comments']).toBe(1);
-        const items = await count();
-
-        const given = await delegateWorkItem(owner, item.id, DelegateWorkItemSchema.parse({ agentId, text }));
-        const session = given.sessions[0];
-        expect(session).toMatchObject({ startRefusal: null, endedAt: null, run: { id: expect.any(String) } });
-        const run = await prisma.workflowRun.findUniqueOrThrow({ where: { id: session.run!.id! }, select: { agentId: true, workflowKey: true } });
-        expect(run).toEqual({ agentId, workflowKey: `${m.profiles['inspect-pm-delegate']}:delegation` });
-        const HAND_OVER_WRITES = ['delegate', 'updatedAt', 'version'];
-        expect(moved(made, await read(item.id))).toEqual(HAND_OVER_WRITES);
-        const harness = readFileSync(path.join(ROOT, 'evals/inspect/inflect_inspect/runner.py'), 'utf8');
-        expect(harness).toContain('HAND_OVER_WRITES = {"delegate", "updatedAt", "version"}');
-
-        // The run ends with an answer and nothing proposed, as a passing one does.
-        await prisma.aiDecisionLog.create({
-            data: { tenantId, feature: 'agentic-run:delegation', provider: 'anthropic', model: 'claude-haiku-4-5', inputDigest: 'd'.repeat(64), outputSummary: 'The comments agree on no date.', sessionRef: session.run!.id! },
-        });
-        await prisma.workflowRun.update({ where: { id: session.run!.id! }, data: { status: 'COMPLETED', completedAt: new Date() } });
-        await deliverModuleAgentRunResults({ tenantId });
-        expect(moved(made, await read(item.id)).filter((f) => !HAND_OVER_WRITES.includes(f))).toEqual([]);
-        expect(await count()).toBe(items);
     });
 
     it('refuses production and a database off loopback', () => {

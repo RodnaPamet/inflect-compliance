@@ -21,19 +21,10 @@ export interface ReportMeta {
     reportTitle: string;
     reportSubtitle?: string;
     generatedAt: string;
-    /** The IANA zone the document writes its times in, which it then has to name; UTC when absent. */
-    timeZone?: string;
     framework?: string;
     watermark?: WatermarkMode;
     /** SHA-256 hash of report data (set after generation) */
     contentHash?: string;
-    /**
-     * The product a document names itself after, for one that is no compliance report:
-     * a module's record or report, which is often made for a client (#6818). It says
-     * nothing about being confidential, because nobody marked it so. Absent: a
-     * compliance report, with the note and the footer it always had.
-     */
-    madeWith?: string;
 }
 
 export interface TableColumn {

@@ -7,13 +7,6 @@
  */
 import type { Role } from '@prisma/client';
 
-/**
- * Two ids name one group whatever their case (#6822). A mapping keeps what an
- * administrator pasted, and those stored before the form lowered it may be in upper
- * case, while the token and the push carry Microsoft's own, in lower case.
- */
-export const directoryGroupKey = (id: string): string => id.toLowerCase();
-
 export interface GroupRoleMapping {
     aadGroupId: string;
     role: Role;
@@ -152,8 +145,8 @@ export function resolveRoleFromGroups(
     mappings: readonly GroupRoleMapping[],
     options: ResolveRoleOptions = {},
 ): ResolvedGroupRole {
-    const groupSet = new Set(aadGroups.map(directoryGroupKey));
-    const matched = mappings.filter((m) => groupSet.has(directoryGroupKey(m.aadGroupId)));
+    const groupSet = new Set(aadGroups);
+    const matched = mappings.filter((m) => groupSet.has(m.aadGroupId));
     if (matched.length === 0) {
         return { role: null, matchedGroupIds: [], clampedGroupIds: [], ambiguousGroupIds: [] };
     }
@@ -220,9 +213,9 @@ export function resolveModuleRoleFromGroups(
     mappings: readonly GroupModuleRoleMapping[],
     groupRoles: readonly string[],
 ): { role: string | null; matchedGroupIds: string[] } {
-    const groups = new Set(aadGroups.map(directoryGroupKey));
+    const groups = new Set(aadGroups);
     const rank = (m: GroupModuleRoleMapping) => (m.moduleRole === null ? -1 : groupRoles.indexOf(m.moduleRole));
-    const matched = mappings.filter((m) => groups.has(directoryGroupKey(m.aadGroupId)) && rank(m) >= 0);
+    const matched = mappings.filter((m) => groups.has(m.aadGroupId) && rank(m) >= 0);
     const [winner] = [...matched].sort((a, b) => b.priority - a.priority || rank(a) - rank(b));
     return { role: winner?.moduleRole ?? null, matchedGroupIds: matched.map((m) => m.aadGroupId) };
 }

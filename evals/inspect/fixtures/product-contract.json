@@ -166,51 +166,6 @@
             "credential": "session",
             "status": 200,
             "body": [{ "id": "run_1", "agentId": "agent_1", "workflowKey": "agent-profile:profile_1@v1", "status": "RUNNING", "parentExecutionId": "", "startedAt": "2026-11-12T02:00:00.500Z", "driver": "TOOL_RUNNER" }]
-        },
-        "createWorkItem": {
-            "method": "POST",
-            "path": "/pm/work-items",
-            "route": "src/app/api/t/[tenantSlug]/pm/work-items/route.ts",
-            "credential": "session",
-            "status": 201,
-            "body": { "id": "item_1", "key": "INS-1", "title": "Example item", "assigneeId": "user_1", "version": 1, "delegate": null }
-        },
-        "commentOnWorkItem": {
-            "method": "POST",
-            "path": "/pm/work-items/item_1/comments",
-            "route": "src/app/api/t/[tenantSlug]/pm/work-items/[workItemId]/comments/route.ts",
-            "credential": "session",
-            "status": 201,
-            "body": { "id": "comment_1", "authorUserId": "user_1" }
-        },
-        "getWorkItem": {
-            "method": "GET",
-            "path": "/pm/work-items/item_1",
-            "route": "src/app/api/t/[tenantSlug]/pm/work-items/[workItemId]/route.ts",
-            "credential": "session",
-            "status": 200,
-            "body": { "id": "item_1", "projectId": "project_1", "number": 1, "key": "INS-1", "title": "Example item", "priority": "NONE", "assigneeId": "user_1", "startDate": null, "dueDate": null, "version": 1, "updatedAt": "2026-11-12T02:00:00.000Z", "delegate": null, "counts": { "subItems": 0, "comments": 1, "watchers": 1 }, "labels": [] }
-        },
-        "listWorkItems": {
-            "method": "GET",
-            "path": "/pm/work-items?limit=100",
-            "route": "src/app/api/t/[tenantSlug]/pm/work-items/route.ts",
-            "credential": "session",
-            "status": 200,
-            "body": { "items": [{ "id": "item_1" }, { "id": "item_0" }], "pageInfo": { "hasNextPage": false }, "contentMatchesBounded": false }
-        },
-        "handOverWorkItem": {
-            "method": "PUT",
-            "path": "/pm/work-items/item_1/delegate",
-            "route": "src/app/api/t/[tenantSlug]/pm/work-items/[workItemId]/delegate/route.ts",
-            "credential": "session",
-            "status": 200,
-            "body": {
-                "delegate": { "id": "agent_1", "name": "Inspect eval agent (inspect-pm-delegate)", "ready": true },
-                "sessions": [{ "id": "session_1", "status": "ACTIVE", "runsHere": true, "run": { "id": "run_1", "state": "WORKING" }, "startRefusal": null, "endedAt": null, "endReason": null }],
-                "proposals": [],
-                "affordances": { "delegate": true, "steer": true, "decide": true }
-            }
         }
     }
 }

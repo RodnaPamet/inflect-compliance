@@ -171,7 +171,7 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
             'checklist-records/[recordId]/pdf GET',
             'exports/[exportId]/parts/[part] GET',
             'exports GET POST',
-            'pages/[pageId]/canvas/export GET',
+            'pages/[pageId]/canvas/export POST',
             'pages/[pageId]/electrical-pdf GET POST',
             'pages/[pageId]/export GET',
             'pages/[pageId]/public-link DELETE POST',
@@ -209,7 +209,6 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
     {
         why: 'settings of the workspace, its teams, types, labels, fields and templates',
         routes: [
-            'ai-use GET',
             'electrical-design-settings GET PUT',
             'electrical-equipment/[equipmentId] DELETE GET PATCH',
             'electrical-equipment/import POST',
@@ -567,11 +566,6 @@ describe('the module’s pages', () => {
             expect({ page, open: page in PM_GUEST_PAGES }).toEqual({ page, open: true });
             if (unread !== undefined) expect({ unread, open: PM_GUEST_API[unread]?.GET !== undefined }).toEqual({ unread, open: true });
         }
-    });
-
-    it('stand each under one tab of that menu, so that a page never leaves a guest without a place', () => {
-        const tabsOf = (folder: string) => PM_GUEST_MENU.filter(({ page, holds = [] }) => [page, ...holds].some((held) => folder === held || folder.startsWith(`${held}/`))).map(({ page }) => page);
-        for (const folder of Object.keys(PM_GUEST_PAGES)) expect({ folder, tabs: tabsOf(folder).length }).toEqual({ folder, tabs: 1 });
     });
 
     it('hold the page a guest is sent to: a refusal never leads to another', () => {

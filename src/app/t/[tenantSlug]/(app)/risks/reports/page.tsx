@@ -544,23 +544,24 @@ function SchedulesCard({
             toast.error(messageOf(e, t('reports.scheduleUpdateFailed')));
         } finally { setSavingId(null); }
     };
-    // Item 3 — delayed-commit delete (Epic 67): the row is left out of the
-    // list at once, the real DELETE fires after the undo window. See
-    // docs/destructive-actions.md.
+    // Item 3 — delayed-commit delete (Epic 67). Optimistically drop the row
+    // from the SWR cache, fire the real DELETE after the undo window, and
+    // restore the cached list on Undo / failure. See docs/destructive-actions.md.
     const removeSchedule = (id: string) => {
+        const previous = schedules;
+        void mutate({ schedules: schedules.filter((s) => s.id !== id) }, { revalidate: false });
         triggerUndoToast({
             message: t('reports.scheduleDeletedToast'),
             undoMessage: t('reports.undo'),
-            removedFrom: [{
-                key: apiUrl('/risks/reports/schedules'),
-                without: (a: { schedules: Schedule[] }) => ({ ...a, schedules: a.schedules.filter((s) => s.id !== id) }),
-            }],
             action: async () => {
                 const res = await fetch(apiUrl(`/risks/reports/schedules/${id}`), { method: 'DELETE' }).catch(() => null);
                 if (!res || !res.ok) throw new Error(await refusalOf(res, t('reports.scheduleDeleteFailed')));
+                await mutate();
             },
+            undoAction: () => { void mutate({ schedules: previous }, { revalidate: false }); },
             onError: (e?: unknown) => {
                 toast.error(messageOf(e, t('reports.scheduleDeleteFailed')));
+                void mutate({ schedules: previous }, { revalidate: false });
             },
         });
     };

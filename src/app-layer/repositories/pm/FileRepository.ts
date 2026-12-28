@@ -252,13 +252,6 @@ export class FileRepository {
         await db.tenantFileUsage.update({ where: { tenantId: ctx.tenantId }, data: { byteCount: usage.byteCount, reservedByteCount: usage.reservedByteCount } });
     }
 
-    /** What one person's files take: the stored ones, removed ones until their purge among them, and the uploads that hold a reservation. Read under `lockUsage`. */
-    static async bytesOf(db: PrismaTx, ctx: Ctx, userId: string): Promise<bigint> {
-        const stored = await db.storedFile.aggregate({ where: { tenantId: ctx.tenantId, uploadedByUserId: userId }, _sum: { byteCount: true } });
-        const coming = await db.fileUpload.aggregate({ where: { tenantId: ctx.tenantId, uploadedByUserId: userId, storedFileId: null, failure: null }, _sum: { byteCount: true } });
-        return (stored._sum.byteCount ?? BigInt(0)) + (coming._sum.byteCount ?? BigInt(0));
-    }
-
     // ─── Uploads ─────────────────────────────────────────────────────
 
     static async createUpload(db: PrismaTx, ctx: Ctx, data: FileParent & { uploadedByUserId: string; fileName: string; byteCount: bigint; expiresAt: Date; completedAt?: Date }): Promise<FileUploadRow> {
@@ -561,12 +554,6 @@ export class FileRepository {
     /** One live attachment with its file; the caller asks what it is attached to. */
     static async attachment(db: PrismaTx, ctx: Ctx, id: string): Promise<AttachmentReadRow | null> {
         return db.attachment.findFirst({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: attachmentReadSelect });
-    }
-
-    /** The stored file of the attachment `where` finds, for the workspace's owner to take away (8.1b); null when it finds none. */
-    static async exportedFile(db: PrismaTx, ctx: Ctx, where: Prisma.AttachmentWhereInput): Promise<AttachmentReadRow['storedFile'] | null> {
-        const row = await db.attachment.findFirst({ where: { AND: [{ tenantId: ctx.tenantId }, where] }, select: { storedFile: attachmentReadSelect.storedFile } });
-        return row?.storedFile ?? null;
     }
 
     /** Lock one live attachment and read it; null when it is gone. */

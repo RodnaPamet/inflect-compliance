@@ -6,13 +6,11 @@
  * rename, archive, restore and delete (through the undo toast) for a viewer
  * offered `manageProjectTemplates`, asked on the server. A template is made
  * from a project ("Save as template" in settings → Projects); its content is
- * not edited here. The list is read by whoever may create a project; anybody else is
- * told so, and nothing is asked for them.
+ * not edited here.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -26,12 +24,11 @@ import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { refusalText, SETTINGS_PATHS, useAllProjectTemplates, useSettingsApi } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
 import { useUndoDelete, withoutRow } from './use-undo-delete';
-import { WhoMayChange } from './WhoMayChange';
 
 export function ProjectTemplatesSettings({ templates, back }: { templates: TemplateAffordances; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.settings');
     const toast = useToast();
-    const { data, error, isLoading } = useAllProjectTemplates(templates.useProjectTemplates);
+    const { data, error, isLoading } = useAllProjectTemplates();
     const { send, revalidate } = useSettingsApi();
     const undoDelete = useUndoDelete();
     const [renaming, setRenaming] = useState<ProjectTemplateSummary | null>(null);
@@ -127,17 +124,9 @@ export function ProjectTemplatesSettings({ templates, back }: { templates: Templ
         }
     };
 
-    const header = { title: t('projectTemplates.title'), description: t('projectTemplates.description'), back };
-    if (!templates.useProjectTemplates)
-        return (
-            <DashboardLayout header={header} data-testid="pm-settings-project-templates-closed">
-                <WhoMayChange unseen>{t('projectTemplates.creatorsOnly')}</WhoMayChange>
-            </DashboardLayout>
-        );
-
     return (
         <EntityListPage<ProjectTemplateSummary>
-            header={header}
+            header={{ title: t('projectTemplates.title'), description: t('projectTemplates.description'), back }}
             table={{
                 data: data ?? [],
                 columns,

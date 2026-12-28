@@ -10,12 +10,7 @@
  * Every element of the module that carries both an `aria-label` and a text
  * taken from the message catalogue is read from the source, and the two
  * messages are compared in English and in Bulgarian. An element whose label or
- * name is no message (a title, an icon) is not judged here. An entry of a row's
- * menu says the two as `label` and `named`.
- *
- * Whole words are compared: a Bulgarian noun with its article holds the noun
- * without it, and „Време“ passed as a part of „Настройки за времето на …“,
- * which a person who says "време" does not reach.
+ * name is no message (a title, an icon) is not judged here.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,9 +40,6 @@ const spoken = (message: string): string =>
         .replace(/[.…:,“”„"]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
-
-/** Whether a name holds a label, word for word. */
-const holds = (name: string, label: string): boolean => ` ${spoken(name)} `.includes(` ${spoken(label)} `);
 
 /** Each `const t = useTranslations('a.b')` of a file: the name to its namespace. */
 function namespacesOf(source: ts.SourceFile): Map<string, string> {
@@ -97,9 +89,8 @@ function labelledIn(where: string, text: string): Labelled[] {
             };
             const children = ts.isJsxOpeningElement(node) ? (node.parent as ts.JsxElement).children.filter((c) => !(ts.isJsxText(c) && c.text.trim() === '')) : [];
             const only = children.length === 1 && ts.isJsxExpression(children[0]!) ? children[0].expression : undefined;
-            const entry = attribute('named');
-            const labels = keysOf(entry ? attribute('label') : (attribute('text') ?? only), namespaces);
-            const names = keysOf(entry ?? attribute('aria-label'), namespaces);
+            const labels = keysOf(attribute('text') ?? only, namespaces);
+            const names = keysOf(attribute('aria-label'), namespaces);
             if (labels && names) {
                 const pairs = labels.length === names.length ? labels.map((label, i) => ({ label, name: names[i]! })) : labels.flatMap((label) => names.map((name) => ({ label, name })));
                 out.push({ where: `${where}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`, pairs });
@@ -117,7 +108,7 @@ function mismatches(found: Labelled[]): string[] {
             CATALOGUES.flatMap(([locale, catalogue]) => {
                 const [shown, named] = [messageAt(catalogue, label), messageAt(catalogue, name)];
                 if (shown === null || named === null) return [`${where} ${locale}: no message ${shown === null ? label : name}`];
-                return holds(named, shown) ? [] : [`${where} ${locale}: "${shown}" is not in the name "${named}" (${name})`];
+                return spoken(named).includes(spoken(shown)) ? [] : [`${where} ${locale}: "${shown}" is not in the name "${named}" (${name})`];
             }),
         ),
     );
@@ -144,17 +135,5 @@ describe('a control of the PM module is named by the label it shows', () => {
             }`;
         expect(mismatches(labelledIn('row.tsx', source)).filter((m) => m.includes(' en: '))).toHaveLength(3);
         expect(mismatches(labelledIn('row.tsx', source.replaceAll('moveDownNamed', 'moveUpNamed').replace("tStates('moveDown')", "tStates('moveUp')").replace(": t('moveDown')}", ": t('moveUp')}")))).toEqual([]);
-    });
-
-    it('compares whole words, and reads the entry of a menu', () => {
-        expect(holds('Настройки за времето на {name}', 'Време')).toBe(false);
-        expect(holds('Време: настройки на {name}', 'Време')).toBe(true);
-        const source = `
-            function Row() {
-                const t = useTranslations('modules.pm.time.projectTime');
-                return <MoreRowAction label={t('open')} named={t('openNamed', { name })} />;
-            }`;
-        expect(mismatches(labelledIn('row.tsx', source))).toEqual([]);
-        expect(mismatches(labelledIn('row.tsx', source.replace("t('open')", "t('rates')")))).toHaveLength(2);
     });
 });

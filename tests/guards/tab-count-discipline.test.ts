@@ -16,16 +16,14 @@
  *   1. The canonical helper `<TabCount>` lives inside
  *      `EntityDetailLayout.tsx` and carries the locked class string:
  *
- *          ml-1 text-xs tabular-nums opacity-90
+ *          ml-1 text-xs tabular-nums opacity-60
  *
  *      The `tabular-nums` is load-bearing — it keeps digit widths
  *      stable so a count that ticks 9 → 10 doesn't shift the tab
- *      bar sideways. The opacity-90 over inherited tone is the
+ *      bar sideways. The opacity-60 over inherited tone is the
  *      "weaker than the label, regardless of selection state"
  *      trick that lets the count dim relative to both the
- *      emphasis (selected) and muted (unselected) tones. How far
- *      it may dim is held by `status-text-contrast.test.ts`:
- *      it stood at 60, which left the unselected count unreadable.
+ *      emphasis (selected) and muted (unselected) tones.
  *
  *   2. The shell mounts `<TabCount>` (not the inline `({...})`
  *      pattern) — verified by source pattern.
@@ -74,7 +72,7 @@ describe('Tab-count visual lockdown (Roadmap-4 PR-7)', () => {
         // future PR can't quietly drop tabular-nums or swap to
         // text-content-subtle.
         expect(src).toMatch(
-            /className="ml-1 text-xs tabular-nums opacity-90"/,
+            /className="ml-1 text-xs tabular-nums opacity-60"/,
         );
         // data-tab-count anchor for E2E and future ratchets.
         expect(src).toMatch(/data-tab-count/);
@@ -88,7 +86,7 @@ describe('Tab-count visual lockdown (Roadmap-4 PR-7)', () => {
         // class string ONLY where the helper itself defines it (one
         // occurrence in the whole file).
         const occurrences = src.match(
-            /className="ml-1 text-xs tabular-nums opacity-90"/g,
+            /className="ml-1 text-xs tabular-nums opacity-60"/g,
         );
         expect(occurrences?.length ?? 0).toBe(1);
         // Old (pre-PR-7) shape removed.

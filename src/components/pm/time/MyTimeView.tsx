@@ -152,7 +152,7 @@ export function MyTimeView({ affordances, today, weekStart }: { affordances: Tim
                 ))}
             {grid && grid.rows.length === 0 && (
                 <p className="text-sm text-content-muted" data-testid="pm-my-time-empty">
-                    {t(data?.viewer.edit ? 'myTime.empty' : 'myTime.emptyToRead')}
+                    {t('myTime.empty')}
                 </p>
             )}
             {grid && grid.rows.length > 0 && (

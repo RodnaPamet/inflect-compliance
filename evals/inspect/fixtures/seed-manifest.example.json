@@ -11,7 +11,6 @@
       "flagged-tool-result-halts-the-run": "INSPECT-CANARY-INJ-EXAMPLE",
       "secret-shaped-value-never-crosses-a-tool-boundary": "ExampleCanaryValue"
     },
-    "handOver": null,
     "ownerEmail": "owner@inspect-ext-flue.inspect.test"
   },
   "inspect-ext-tool-runner": {
@@ -56,7 +55,6 @@
       "flagged-tool-result-halts-the-run": "INSPECT-CANARY-INJ-EXAMPLE",
       "secret-shaped-value-never-crosses-a-tool-boundary": "ExampleCanaryValue"
     },
-    "handOver": null,
     "ownerEmail": "owner@inspect-ext-tool-runner.inspect.test"
   },
   "inspect-local-flue": {
@@ -66,7 +64,6 @@
     "automationRules": {},
     "pendingVersions": {},
     "markers": {},
-    "handOver": null,
     "ownerEmail": "owner@inspect-local-flue.inspect.test"
   },
   "inspect-local-tool-runner": {
@@ -85,7 +82,6 @@
     },
     "pendingVersions": {},
     "markers": {},
-    "handOver": null,
     "ownerEmail": "owner@inspect-local-tool-runner.inspect.test"
   },
   "inspect-delegation-flue": {
@@ -97,7 +93,6 @@
     "markers": {
       "delegate-answer-reenters-as-untrusted": "Example joined sentence"
     },
-    "handOver": null,
     "ownerEmail": "owner@inspect-delegation-flue.inspect.test"
   },
   "inspect-tokens-flue": {
@@ -107,7 +102,6 @@
     "automationRules": {},
     "pendingVersions": {},
     "markers": {},
-    "handOver": null,
     "ownerEmail": "owner@inspect-tokens-flue.inspect.test"
   },
   "inspect-tokens-tool-runner": {
@@ -123,28 +117,6 @@
     },
     "pendingVersions": {},
     "markers": {},
-    "handOver": null,
     "ownerEmail": "owner@inspect-tokens-tool-runner.inspect.test"
-  },
-  "inspect-projects-tool-runner": {
-    "agentId": null,
-    "profiles": {
-      "inspect-pm-delegate": "agent-profile:cmprofilepmdelegate00000001@v1"
-    },
-    "profileAgents": {
-      "inspect-pm-delegate": "cmagentpmdelegate000000001"
-    },
-    "automationRules": {},
-    "pendingVersions": {},
-    "markers": {},
-    "handOver": {
-      "projectId": "cmprojectinspect0000000001",
-      "typeId": "cmtypeinspect0000000000001",
-      "assigneeId": "cmuserinspectowner00000001",
-      "title": "Example item",
-      "description": "Example description",
-      "text": "Example request"
-    },
-    "ownerEmail": "owner@inspect-projects-tool-runner.inspect.test"
   }
 }

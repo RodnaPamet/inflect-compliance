@@ -13,11 +13,6 @@ export const GUESTS_PER_PAID_SEAT = 5;
 export const GUESTS_PER_WORKSPACE = 200;
 /** The guests one project may have, waiting invitations among them. */
 export const GUESTS_PER_PROJECT = 50;
-/** One guest's files take at most one part in so many of the workspace's file space, so no one of them can fill it. */
-export const GUEST_FILE_SHARE = 10;
-
-/** The bytes one guest may keep in a workspace whose files may take `workspaceBytes`. */
-export const guestFileAllowance = (workspaceBytes: bigint): bigint => workspaceBytes / BigInt(GUEST_FILE_SHARE);
 
 /** How many guests there may be, by the seats that are paid for; `null`: the module is not bought by the seat. */
 export const guestAllowance = (seats: number | null): number => (seats === null ? GUESTS_PER_WORKSPACE : Math.min(GUESTS_PER_WORKSPACE, seats * GUESTS_PER_PAID_SEAT));

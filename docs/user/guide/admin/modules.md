@@ -29,7 +29,7 @@ The {{ui:admin.nav.modules}} button on the {{ui:admin.title}} page is shown to O
 
 **{{ui:admin.modules.processCanvas.name}}.** A card with an **{{ui:admin.modules.on}}** or **{{ui:admin.modules.off}}** badge and a **{{ui:admin.modules.turnOn}}** or **{{ui:admin.modules.turnOff}}** button. {{ui:admin.modules.processCanvas.description}} It is off until an Owner turns it on.
 
-**{{ui:admin.modules.records.title}}.** {{ui:admin.modules.records.description}} The section is there only while a module of this workspace has records to take away, or had them until its exit window closed. After a module's plan has ended, a line says until which day you can take the records away.
+**{{ui:admin.modules.records.title}}.** {{ui:admin.modules.records.description}} The section is there only while a module of this workspace has records to take away, or had them until its exit window closed.
 
 ## What you can do
 
@@ -42,8 +42,6 @@ If the change fails, **{{ui:admin.modules.saveFailedHeading}}** appears with the
 
 **Take a module's records away.** Under **{{ui:admin.modules.records.title}}**, click the kind of record you want. A module with many kinds, such as {{ui:modules.names.PM}}, has a list instead: choose a kind, or **{{ui:admin.modules.records.everything}}**, and click **{{ui:admin.modules.records.download}}**.
 
-**Take a module's files away.** The records name the files attached to them and do not hold them. For {{ui:modules.names.PM}}, click **{{ui:admin.modules.records.filesShow}}** and then **{{ui:admin.modules.records.download}}** beside each file you want to keep. **{{ui:admin.modules.records.filesMore}}** adds the next files to the list. This works for as long as the records can be taken away, also when the module's own pages are closed. A file that is still being checked for malware, or was held after the check, has no download.
-
 ## Empty and error states
 
 | What you see | What it means | What to do |
@@ -51,7 +49,6 @@ If the change fails, **{{ui:admin.modules.saveFailedHeading}}** appears with the
 | **{{ui:admin.modules.forbidden}}** | You are not an Owner | Ask an Owner |
 | **{{ui:admin.modules.loadFailed}}** | The module settings did not load | Click **{{ui:common.error.tryAgain}}** |
 | **{{ui:admin.modules.saveFailedHeading}}** | The change did not save | Try again; do not assume it applied |
-| **{{ui:admin.modules.records.filesFailedHeading}}** | The list of a module's files did not load, or its records can no longer be taken away | Read the reason shown, and click **{{ui:admin.modules.records.retry}}** |
 
 ## Related
 

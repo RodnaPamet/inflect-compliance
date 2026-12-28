@@ -170,12 +170,6 @@ describe("the person's Calendar sync section", () => {
         expect(screen.queryByText(/are in your calendar: the nearest ones/)).toBeNull();
     });
 
-    it('who came back from the provider while the module may only be read is told so', async () => {
-        installFetch({ [READ]: mine() });
-        show(<CalendarSyncSection outcome="read_only" />);
-        expect(await screen.findByRole('status')).toHaveTextContent('The calendar was not connected: this module can be read but not changed for now.');
-    });
-
     it('an outcome that is not one of the list is not shown', async () => {
         installFetch({ [READ]: mine() });
         show(<CalendarSyncSection outcome="<b>hello</b>" />);

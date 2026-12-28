@@ -33,7 +33,7 @@ import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import type { RequestContext } from '@/app-layer/types';
-import { recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { askModuleQuestion, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { REQUEST_TRIAGE } from '@/lib/modules/pm/questions/request-triage';
@@ -42,7 +42,6 @@ import { logger } from '@/lib/observability/logger';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import type { IntakeSuggestion, SuggestionShown } from '@/lib/pm/intake/types';
 
-import { askOfModel } from './ask-of-model';
 import { readStoredAnswers } from './intake-request';
 
 /** An open request this person sees: only such a one can be accepted. */
@@ -85,7 +84,7 @@ export async function suggestAcceptance(ctx: RequestContext, id: string, { langu
     await assertCanAcceptIntake(ctx, id);
     // Before the door, whose refusals are about the person and the workspace: a request they do not see is a 404 whatever the switches say.
     await runInPmReadContext(ctx, async (db) => openRequest(db, ctx, await visibleProjects(ctx, db), id));
-    const answer = await askOfModel(ctx, REQUEST_TRIAGE, { requestId: id }, { language });
+    const answer = await askModuleQuestion(ctx, REQUEST_TRIAGE, { requestId: id }, { language });
     // Read again, for what went, was decided or was hidden from this person while the model wrote.
     const suggestion = await runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);

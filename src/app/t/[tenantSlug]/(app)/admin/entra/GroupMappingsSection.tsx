@@ -18,8 +18,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Heading } from '@/components/ui/typography';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
-import { useWithoutHeld } from '@/lib/hooks/pending-removals';
 import { ENTRA_MAPPABLE_ROLES } from '@/app-layer/schemas/entra-group-mapping.schemas';
 import { PM_ROLE_LAYER } from '@/lib/modules/role-layers';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
@@ -39,9 +37,6 @@ interface GroupMapping {
 
 /** The option that stands for "this group gives no role in the module". */
 const NO_MODULE_ROLE = 'NONE';
-
-/** What an open undo toast is about: a group has one mapping, and its id is stored in lower case. */
-const removalOf = (listUrl: string, group: string) => `${listUrl}#${group.toLowerCase()}`;
 
 /**
  * EI-2 — manage the tenant's Entra security-group → role mappings. At
@@ -83,9 +78,7 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
             })),
         [canManageOwnerRoles, roleLabel],
     );
-    const listUrl = apiUrl('/sso/entra/group-mappings');
-    const [read, setRead] = useState<GroupMapping[]>([]);
-    const rows = useWithoutHeld(listUrl, read);
+    const [rows, setRows] = useState<GroupMapping[]>([]);
     const [groupId, setGroupId] = useState('');
     const [groupName, setGroupName] = useState('');
     const [role, setRole] = useState<string>('READER');
@@ -101,16 +94,16 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
     const load = useCallback(async () => {
         setLoadError(false);
         try {
-            const res = await fetch(listUrl);
+            const res = await fetch(apiUrl('/sso/entra/group-mappings'));
             if (!res.ok) {
                 setLoadError(true);
                 return;
             }
-            setRead(await res.json());
+            setRows(await res.json());
         } catch {
             setLoadError(true);
         }
-    }, [listUrl]);
+    }, [apiUrl]);
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { void load(); }, [load]);
@@ -118,35 +111,12 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
     const add = useCallback(async () => {
         setSaving(true);
         setError(null);
-        const clear = () => {
-            setGroupId('');
-            setGroupName('');
-            setRole('READER');
-            setPmRole(null);
-            setPriority(0);
-        };
-        const group = groupId.trim();
-        const stored = read.find((r) => r.aadGroupId.toLowerCase() === group.toLowerCase());
-        // Added again while the undo toast is open: the server still has it, so its removal is called off. Where
-        // something else is now said of the group, the server answers that it is mapped already, and it is shown.
-        if (takeBackRemoval(removalOf(listUrl, group)) && stored) {
-            const same =
-                stored.role === role &&
-                (stored.pmRole ?? null) === pmRole &&
-                stored.priority === priority &&
-                [stored.aadGroupName ?? '', ''].includes(groupName.trim());
-            if (same) {
-                clear();
-                setSaving(false);
-                return;
-            }
-        }
         try {
-            const res = await fetch(listUrl, {
+            const res = await fetch(apiUrl('/sso/entra/group-mappings'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    aadGroupId: group,
+                    aadGroupId: groupId.trim(),
                     aadGroupName: groupName.trim() || undefined,
                     role,
                     ...(pmRole ? { pmRole } : {}),
@@ -170,14 +140,18 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                 );
                 return;
             }
-            clear();
+            setGroupId('');
+            setGroupName('');
+            setRole('READER');
+            setPmRole(null);
+            setPriority(0);
             await load();
         } catch {
             setError(t('entra.mappings.errNetwork'));
         } finally {
             setSaving(false);
         }
-    }, [listUrl, read, groupId, groupName, role, pmRole, priority, load, t]);
+    }, [apiUrl, groupId, groupName, role, pmRole, priority, load, t]);
 
     const changePmRole = useCallback(
         async (m: GroupMapping, next: string | null) => {
@@ -194,7 +168,7 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                     setError(apiErrorMessage(await res.json().catch(() => null), failed));
                     return;
                 }
-                setRead((rs) => rs.map((r) => (r.id === m.id ? { ...r, pmRole: next } : r)));
+                setRows((rs) => rs.map((r) => (r.id === m.id ? { ...r, pmRole: next } : r)));
             } catch {
                 setError(failed);
             } finally {
@@ -206,10 +180,8 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
 
     const remove = useCallback(
         (m: GroupMapping) => {
-            const without = (rs: GroupMapping[]) => rs.filter((r) => r.id !== m.id);
+            setRows((rs) => rs.filter((r) => r.id !== m.id)); // optimistic
             triggerUndoToast({
-                subject: removalOf(listUrl, m.aadGroupId),
-                removedFrom: [{ key: listUrl, without }],
                 message: t('entra.mappings.removed', { name: m.aadGroupName ?? m.aadGroupId }),
                 undoMessage: t('entra.mappings.undo'),
                 action: async () => {
@@ -217,13 +189,13 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                         method: 'DELETE',
                     });
                     // fetch only rejects on network error — surface HTTP failures
-                    // so onError fires and the row is shown again.
+                    // so onError fires and the optimistic removal is rolled back.
                     if (!res.ok && res.status !== 404) {
                         const refusal: unknown = await res.json().catch(() => null);
                         throw new Error(apiErrorMessage(refusal, t('entra.mappings.errRemove')));
                     }
-                    setRead(without);
                 },
+                undoAction: () => load(),
                 onError: (err) => {
                     // The server's reason when it gave one (#4987).
                     setError(extractMutationError(err, t('entra.mappings.errRemove')));
@@ -231,7 +203,7 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                 },
             });
         },
-        [apiUrl, listUrl, triggerUndoToast, load, t],
+        [apiUrl, triggerUndoToast, load, t],
     );
 
     return (
@@ -369,7 +341,6 @@ export function GroupMappingsSection({ apiUrl }: { apiUrl: (path: string) => str
                 </FormField>
                 <Button
                     variant="primary"
-                    id="entra-mapping-add"
                     onClick={add}
                     disabled={saving || !groupId.trim()}
                 >

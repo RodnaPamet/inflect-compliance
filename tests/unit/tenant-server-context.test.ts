@@ -36,11 +36,9 @@ jest.mock('@/lib/prisma', () => ({
 
 // The held modules' own reads are `module-grants`' tests; here, what the context carries of the answer.
 const mockHeldFlags = jest.fn(async (): Promise<Record<string, boolean>> => ({ crm: false, erp: false, pm: false }));
-const mockAccess = jest.fn((...args: unknown[]) => jest.requireActual('@/lib/server/module-grants.server').readModuleAccess(...args));
 jest.mock('@/lib/server/module-grants.server', () => ({
     ...jest.requireActual('@/lib/server/module-grants.server'),
     readHeldModuleFlags: () => mockHeldFlags(),
-    readModuleAccess: (...args: unknown[]) => mockAccess(...args),
 }));
 
 import {
@@ -177,15 +175,6 @@ describe('getTenantServerContext', () => {
         });
         expect(heldGrantedModules(ctx.modules)).toEqual(Object.values(GRANTED_MODULE_ROOTS));
         expect(ctx.modules.processCanvas).toBe(false);
-    });
-
-    it('names the modules the workspace may only read, so that their pages can say so', async () => {
-        mockPrisma.tenant.findUnique.mockResolvedValue(TENANT);
-        mockPrisma.tenantMembership.findUnique.mockResolvedValue({ ...MEMBERSHIP_ADMIN, moduleRoles: [] });
-        const ask = () => getTenantServerContext({ tenantSlug: 'acme-corp', userId: 'user-1', ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null });
-        expect((await ask()).readOnlyModules).toEqual([]);
-        mockAccess.mockResolvedValueOnce({ full: ['CRM'], readOnly: ['PM'] });
-        expect((await ask()).readOnlyModules).toEqual(['PM']);
     });
 
     it('returns correct editor permissions', async () => {

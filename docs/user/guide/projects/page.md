@@ -49,7 +49,7 @@ Use a page for text that a team keeps up to date. Use a canvas to think with sha
 - **Turn ideas into work.** Select stickies or shapes and click **{{ui:modules.pm.pages.canvas.items.create}}**. Each becomes a work item in its place.
 - **Say what comes first.** Select a connector between two work items and click **{{ui:modules.pm.pages.canvas.items.dependency}}**. The first then blocks the second.
 - **Tidy it.** Click **{{ui:modules.pm.pages.canvas.tools.tidyUp}}**, from left to right or from top to bottom.
-- **Take a picture.** Click **{{ui:modules.pm.pages.canvas.tools.export}}** for a PNG or SVG file of the selection or the whole canvas. While your workspace can only read projects, the button stands over the current version, under **{{ui:modules.pm.pages.versions.heading}}**.
+- **Take a picture.** Click **{{ui:modules.pm.pages.canvas.tools.export}}** for a PNG or SVG file of the selection or the whole canvas.
 
 A canvas holds up to 2,000 shapes and 500 work items.
 
@@ -81,8 +81,6 @@ Colleagues see your change within a second or two. The page is stored a few seco
 | --- | --- | --- |
 | {{ui:modules.pm.pages.noContent}} | Nobody has written anything | Write, if your role allows it |
 | {{ui:modules.pm.pages.editor.status.unavailable}} | The editor's server does not answer | Wait. Tell whoever runs your installation if it lasts |
-| {{ui:modules.pm.pages.editor.status.moduleReadOnly}} | Your organization's plan or trial for the module has run out or is on hold | Tell an owner of your organization |
-| {{ui:modules.pm.pages.canvas.status.moduleReadOnly}} | The same, for a canvas | Open **{{ui:modules.pm.pages.versions.heading}}** to look at the drawing |
 | {{ui:modules.pm.pages.editor.status.newerVersion}} | Inflect was updated while the page was open | Reload the page |
 | {{ui:modules.pm.pages.editor.refs.noAccess}} in place of a name | The item or page was deleted, or you may not see it | Ask whoever wrote it |
 | {{ui:modules.pm.pages.editor.status.tooLarge}} | The page has reached its limit | Move a part of it to a subpage |

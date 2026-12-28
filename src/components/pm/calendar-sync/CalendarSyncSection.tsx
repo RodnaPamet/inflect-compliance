@@ -21,7 +21,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { useMyCalendarSync } from './use-calendar-sync';
 
-const OUTCOMES = ['connected', 'declined', 'failed', 'sync_off', 'not_authorised', 'no_refresh_token', 'refused', 'read_only'] as const;
+const OUTCOMES = ['connected', 'declined', 'failed', 'sync_off', 'not_authorised', 'no_refresh_token', 'refused'] as const;
 
 type Acts = Pick<ReturnType<typeof useMyCalendarSync>, 'connect' | 'disconnect' | 'act'>;
 

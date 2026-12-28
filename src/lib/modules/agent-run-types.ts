@@ -29,12 +29,10 @@ export const MODULE_AGENT_RUN_RETENTION_DAYS = 90;
  *   - BUDGET: the workspace's agent budget for the month is used up.
  *   - AGENT_BUDGET: the agent's own monthly budget has no room for another run.
  *   - GROUP_BUDGET: the budget the module handed over with the request has none.
- *   - MODULE_ALLOWANCE: what the module's plan includes for the month is used up, over all the organization's
- *     workspaces (8.1c). Nobody has such an amount yet, so nothing answers this yet.
  *   - BUSY: as many runs as the workspace allows are at work. The one refusal that passes by itself.
  *   - OTHER: anything else, named in the log.
  */
-export const MODULE_RUN_REFUSALS = ['NOT_ALLOWED', 'NOT_RUNNABLE', 'TEXT_REFUSED', 'BUDGET', 'AGENT_BUDGET', 'GROUP_BUDGET', 'MODULE_ALLOWANCE', 'BUSY', 'OTHER'] as const;
+export const MODULE_RUN_REFUSALS = ['NOT_ALLOWED', 'NOT_RUNNABLE', 'TEXT_REFUSED', 'BUDGET', 'AGENT_BUDGET', 'GROUP_BUDGET', 'BUSY', 'OTHER'] as const;
 export type ModuleRunRefusal = (typeof MODULE_RUN_REFUSALS)[number];
 
 /** What a module asks for. */
@@ -76,29 +74,18 @@ export interface ModuleRunUse {
 export type ModuleRunStart = { started: true; runId: string } | { started: false; refusal: ModuleRunRefusal };
 
 /** Where a request's run stands. */
-export type ModuleRunState =
-    | 'STARTING'
-    | 'WORKING'
-    | 'WAITING_FOR_APPROVAL'
-    /** The content guard stopped it and somebody has to look at it: no step waits for a yes. */
-    | 'HELD_BY_GUARD'
-    | 'PAUSED'
-    | 'ENDED';
+export type ModuleRunState = 'STARTING' | 'WORKING' | 'WAITING_FOR_APPROVAL' | 'PAUSED' | 'ENDED';
 
 export interface ModuleRunStanding {
     runId: string | null;
     state: ModuleRunState;
-    /** An ENDED run whose result the Platform still means to bring: it tries, or it waits while the module may only be read. */
-    untold?: true;
-    /** Of a HELD_BY_GUARD run: when it last changed, which is when the guard stopped it. */
-    heldAt?: Date;
 }
 
 /**
  * How a run ended.
  *
  *   - ANSWERED: with a text.
- *   - WITHHELD: the content guard stopped it, or held back the text it ended with; `text` is null.
+ *   - WITHHELD: with a text the egress guard held back; `text` is null.
  *   - NO_ANSWER: it completed and said nothing.
  *   - STOPPED: a person stopped it on the runs page, or the engine's switch did.
  *   - FAILED: anything else, a run that never came to start included.
