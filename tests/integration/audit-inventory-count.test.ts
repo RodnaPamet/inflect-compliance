@@ -92,10 +92,11 @@ const LINE_KEYS = ['askedAgain', 'canWithdraw', 'code', 'id', 'mine', 'name', 'o
 const MINE_KEYS = ['cameIn', 'countedAt', 'countedOn', 'damaged', 'fromPaper', 'id', 'kind', 'note', 'notClients', 'quantity', 'recordedAt', 'remarkCode', 'round', 'spot', 'typedAs', 'wentOut'];
 const OTHERS_KEYS = ['at', 'by', 'by.id', 'by.name'];
 const lineKeys = (path: string) => [...LINE_KEYS.map((key) => `${path}.${key}`), ...MINE_KEYS.map((key) => `${path}.mine[].${key}`), ...OTHERS_KEYS.map((key) => `${path}.others[].${key}`)];
-/** Nothing of the book, and none of these numbers. */
+/** Nothing of the book, and none of these numbers: each looked for on its own, for an id or a time may hold a short one by chance. */
 function expectBlind(value: unknown, ...numbers: string[]) {
-    const said = JSON.stringify(value);
-    for (const secret of [...Object.values(BOOK), 'Kitchen', 'CERTAIN', 'DRAWN', 'inList', ...numbers]) expect([secret, said.includes(secret)]).toEqual([secret, false]);
+    const said = JSON.stringify(value).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '');
+    for (const secret of [...Object.values(BOOK), 'Kitchen', 'CERTAIN', 'DRAWN', 'inList']) expect([secret, said.includes(secret)]).toEqual([secret, false]);
+    for (const number of numbers) expect([number, new RegExp(`(?<!\\w)${number}(?!\\w)`).test(said)]).toEqual([number, false]);
 }
 
 describe('a line', () => {
