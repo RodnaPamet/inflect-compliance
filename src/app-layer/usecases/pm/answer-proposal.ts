@@ -189,4 +189,4 @@ export async function assertAnswerStillStands(ctx: RequestContext, p: AnswerProp
 
 /** Post the answer as the approver's comment, once. Its sources stand beside the comment, to each reader as far as they may see (`draftedAnswersOf`), and are no part of its text. */
 export const makeProposedAnswer = (ctx: RequestContext, p: AnswerProposal, proposalId: string): Promise<string> =>
-    makeProposedComment(ctx, { workItem: p.workItem, comment: p.draft }, proposalId);
+    makeProposedComment(ctx, { workItem: p.workItem, comment: p.draft }, { proposalId });

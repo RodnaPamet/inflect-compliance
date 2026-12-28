@@ -22,7 +22,7 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 const READS = /\.(?:workflowRun|workflowStep|agentProposal|agentProposalSampleAudit|aiDecisionLog|agentRunCodeArtefact)\s*\.(?:find\w+|count|groupBy|aggregate)\(|FROM\s+"(?:WorkflowRun|WorkflowStep|AgentProposal|AgentProposalSampleAudit|AiDecisionLog|AgentRunCodeArtefact)"/;
 const ASKS = /from '(?:@\/app-layer\/usecases|\.)\/module-record-visibility'/;
 
-const ENGINE = 'the engine, on the run it drives, or on how many there are';
+const ENGINE = 'the engine, on the run or the proposal it drives, or on how many there are';
 const SWEEP = 'a job, which shows nobody what it reads';
 const FIGURES = 'counts, codes and ids: no text of a run or a proposal';
 const CALLER = 'only the run an outside system or a person started themselves, and never one a module asked for';
@@ -57,6 +57,7 @@ const SHOW_NOTHING: Readonly<Record<string, string>> = {
     'app-layer/usecases/agent-harness-attribution.ts': OWN_KIND,
     'app-layer/usecases/agent-harness-register-operation.ts': FIGURES,
     'app-layer/usecases/agent-harness-register-read.ts': FIGURES,
+    'app-layer/usecases/agent-proposal-automatic.ts': ENGINE,
     'app-layer/usecases/agent-recertification-evidence.ts': FIGURES,
     'app-layer/usecases/agent-retirement-cascade.ts': SWEEP,
     'app-layer/usecases/agent-review-quality.ts': FIGURES,

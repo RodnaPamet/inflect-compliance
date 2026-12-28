@@ -252,11 +252,11 @@ function refusalOf(err: unknown): [FormField, string] {
     return err.status === 400 ? ['title', 'invalid'] : ['project', 'failed'];
 }
 
-/** The item, and the message's link where the member may add one, in one transaction. */
-const createInTurn = (actor: Member, input: { projectId: string; typeId: string; title: string; description: string }, permalink: string | null): Promise<CreatedWorkItemDto | 'busy'> =>
+/** The item, and the message's link where the member may add one, in one transaction. A message is somebody else's words, who may be of another company or a program (6.3e2). */
+const createInTurn = (actor: Member, input: { projectId: string; typeId: string; title: string; description: string }, permalink: string | null, fromMessage: boolean): Promise<CreatedWorkItemDto | 'busy'> =>
     createWithin(actor.tenantId, input.projectId, CHAT_CREATE_WAIT_MS, () =>
         runInPmContext(actor.ctx, async (db) => {
-            const item = await createWorkItemInTx(db, actor.ctx, { ...input, description: input.description.trim() ? input.description : undefined });
+            const item = await createWorkItemInTx(db, actor.ctx, { ...input, description: input.description.trim() ? input.description : undefined }, { fromOutside: fromMessage });
             if (permalink) await linkNewItemInTx(db, actor.ctx, item, permalink);
             return item;
         }),
@@ -295,7 +295,7 @@ export async function submitCreateForm(payload: ViewSubmission): Promise<SubmitA
 
     let created: CreatedWorkItemDto | 'busy';
     try {
-        created = await createInTurn(actor, { projectId, typeId, title, description: given('description')?.value ?? '' }, await permalinkOf(actor, origin.message));
+        created = await createInTurn(actor, { projectId, typeId, title, description: given('description')?.value ?? '' }, await permalinkOf(actor, origin.message), origin.message !== undefined);
     } catch (err) {
         const [field, words] = refusalOf(err);
         logger.warn('a slack create was refused', { component: 'pm-chat', tenantId: actor.tenantId, connectionId: actor.connectionId, reason: words });

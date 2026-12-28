@@ -161,7 +161,7 @@ describeFn('Slack: creating from a message, and previews', () => {
     const askedOf = (method: string) => asked.filter((x) => x.method === method);
     const openedForm = () => (askedOf('views.open')[0]?.body as unknown as { trigger_id: string; view: { private_metadata: string; blocks: Block[] } }) ?? null;
     const block = (id: string) => openedForm().view.blocks.find((b) => b.block_id === id)?.element;
-    const items = () => prisma.workItem.findMany({ where: { tenantId: a.tenantId }, select: { id: true, title: true, links: { select: { type: true, location: true, createdByUserId: true } } } });
+    const items = () => prisma.workItem.findMany({ where: { tenantId: a.tenantId }, select: { id: true, title: true, fromOutside: true, links: { select: { type: true, location: true, createdByUserId: true } } } });
     const said = () => (askedOf('hooks.slack.com')[0]?.body as unknown as { text: string; response_type: string } | undefined) ?? null;
     const errorsOf = (r: { body: Record<string, never> | null }) => (r.body as unknown as { errors?: Record<string, string> }).errors ?? {};
 
@@ -191,7 +191,8 @@ describeFn('Slack: creating from a message, and previews', () => {
         const answer = await send(interactionsRoute, submit('MIA'));
         const [item] = await items();
         expect((answer.body as unknown as { response_action: string; view: { blocks: Block[] } }).view.blocks[0]).toMatchObject({ text: { type: 'plain_text' }, accessory: { url: expect.stringMatching(/\/pm\/work-items\/APA-\d+$/) } });
-        expect(item).toMatchObject({ title: 'Fix the login page', links: [{ type: 'URL', location: PERMALINK, createdByUserId: world.users.mia }] });
+        // The words are the message's, whoever wrote it (6.3e2).
+        expect(item).toMatchObject({ title: 'Fix the login page', fromOutside: true, links: [{ type: 'URL', location: PERMALINK, createdByUserId: world.users.mia }] });
         const entries = await prisma.auditLog.findMany({ where: { tenantId: a.tenantId, entityId: item!.id, action: { startsWith: 'WORK_ITEM_' } }, select: { action: true, userId: true, metadataJson: true } });
         const identity = await prisma.chatIdentity.findFirstOrThrow({ where: { providerUserId: slackUser('MIA') } });
         expect(entries.map((e) => e.action).sort()).toEqual(['WORK_ITEM_CREATED', 'WORK_ITEM_LINKED']);
@@ -203,7 +204,7 @@ describeFn('Slack: creating from a message, and previews', () => {
         expect(await send(commandsRoute, command('MIA', 'new  Order the   parts'))).toEqual({ status: 200, body: null });
         expect([block('title')?.initial_value, block('description')?.initial_value, JSON.parse(openedForm().view.private_metadata)]).toEqual(['Order the   parts', undefined, { c: connectionId }]);
         await send(interactionsRoute, submit('MIA', { meta: JSON.stringify({ c: connectionId }) }));
-        expect([(await items())[0]?.links, askedOf('chat.getPermalink')]).toEqual([[], []]);
+        expect([(await items())[0], askedOf('chat.getPermalink')]).toEqual([expect.objectContaining({ links: [], fromOutside: false }), []]);
         const link = await send(commandsRoute, command('MIA', 'link'));
         expect(link.body).toMatchObject({ response_type: 'ephemeral', text: expect.stringContaining(`<${linkedAccountsUrl(a.tenantId)}|`) });
         expect((await send(commandsRoute, command('MIA', 'what is this'))).body).toMatchObject({ response_type: 'ephemeral', text: expect.stringContaining('/islestone new') });

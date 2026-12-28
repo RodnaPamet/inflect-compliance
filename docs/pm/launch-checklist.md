@@ -16,7 +16,7 @@ into "Today", in the same pull request as the work or in one of its own.
 
 What still stands between today and the launch:
 
-1. What the owner has still to decide in part 2: the price and the monthly limit first.
+1. What the owner has still to decide in part 2: the monthly limit first.
 2. Selling, which is not built (part 3).
 3. Five checks that need a person: a restore, a screen reader, a walk in a browser,
    an outside penetration test, and one real run of each connection (parts 1 and 5).
@@ -40,27 +40,27 @@ What still stands between today and the launch:
 
 ### 2. What the owner decides
 
-Five answers of 26 December 2026 stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, each as
-recommended. What each of them leaves open:
+Eight answers, of 26 and 29 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855 and 858 to 860,
+each as recommended. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
 |---|---|---|
-| Sold by the seat, the use of AI in it up to a monthly limit (853) | The price of a seat, the size of the limit | Selling (part 3), the price page |
+| Sold by the seat, the use of AI in it up to a monthly limit (853); a seat costs EUR 12 a month before VAT (859, 29 December 2026) | The size of the limit | Selling (part 3), the price page |
+| A guest from another company needs no seat, up to five for each paid seat (860, 29 December 2026) | Nothing | Nothing |
+| An agent may write without somebody's approval, off until an Owner allows it for one agent and one tool, and never on an item from outside (858, 29 December 2026) | Nothing | Nothing |
 | One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
 | One support address for the whole product, a status page hosted outside our own server (855) | The address, the provider | Part 7 |
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
 | A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
 
-Not decided yet. Selling cannot be finished without the first.
+Not decided yet:
 
 | Decision | Recommended | What waits for it |
 |---|---|---|
-| Does a guest from another company cost a seat? | No, up to five for each paid seat | Selling. Guests are built on this answer, which stands in one file |
 | May somebody outside start a workspace with it alone? | By invitation until after the first customers | The sign-up page |
 | May a workspace have it beside CRM or ERP? | Not before the launch | Nothing. It is refused today |
 | May a roadmap or a page be shown to anyone with a link? | Yes, off until a workspace's Owner allows it, always with an end date | The switch of that part |
-| May an agent ever write without somebody's approval? | Yes, off until an Owner allows it for one agent and one tool | One pull request. Without it every write waits for a person |
 | Two pages read more of the database than their limit. Raise the limit, or change the reads? | Keep the limit. Change them when a workspace grows past 10,000 items | Nothing. Both are held where they are |
 
 ### 3. What must be built
@@ -163,11 +163,12 @@ runs the one before it.
 Decided for the time our own workspaces use the module here (decision 833), so it may
 come before the launch. The [module map](../inflect-business/islestone-module.md),
 "Retirement of Islestone", has the list. Everything in it is the operator's, and
-none of it is recorded as done.
+little of it is recorded as done.
 
-1. One last backup, then the server's containers, its site file and its volumes go.
+1. One last backup, then the server's containers, its site file and its volumes go. On
+   29 December 2026 the server held nothing of Islestone, so nothing was left to do.
 2. Its Slack app, and its Google and Microsoft redirect addresses, are revoked.
 3. Its route at Resend goes, but **the domain that receives email stays**: this product uses it.
 4. Its container images go once nothing pulls them.
-5. `islestone.cloud` leads to this product's sign-in (decision 834).
+5. `islestone.cloud` stays registered and leads nowhere for now (decision 834, changed on 29 December 2026).
 6. The old repository is archived.

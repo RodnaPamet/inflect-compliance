@@ -693,6 +693,24 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             "grant carry the authority to raise an agent's autonomy ceiling.",
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['POST'],
+        permission: 'admin.owner_management',
+        note:
+            'Let an agent use a proposing tool it was granted without an ' +
+            'approval (Islestone module 6.3e). The OWNER only: it is the one ' +
+            'act that lets an agent write with nobody deciding, so whoever ' +
+            'may grant a tool may not also say this of it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['DELETE'],
+        permission: 'admin.agent_tool_exposure',
+        note:
+            'Have a person decide again: the key that grants and revokes the ' +
+            'tool. Narrowing what an agent may do never waits for the Owner.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools$`),
         permission: 'admin.agent_tool_exposure',
         note:

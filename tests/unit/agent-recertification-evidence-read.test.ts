@@ -168,7 +168,7 @@ describe('a page of two agents', () => {
     const longTool = 'x'.repeat(TOOL_NAME_IN_PACK + 16);
     const longConnection = 'c'.repeat(CONNECTION_NAME_IN_PACK + 16);
     const grant = (id: string, agentId: string, toolName: string, createdAt: Date) =>
-        ({ id, agentId, toolName, grantedByUserId: 'granter', createdAt });
+        ({ id, agentId, toolName, grantedByUserId: 'granter', automaticByUserId: null, automaticAt: null, createdAt });
     const journal = (id: string, over: Record<string, unknown>) => ({
         id,
         advertisedToolName: 'grant_time_bounded_access',
@@ -211,7 +211,7 @@ describe('a page of two agents', () => {
                 ? [
                     grant('g1', 'a1', 'propose_risks', inWindow(120)),
                     grant('g2', 'a1', longTool, inWindow(10)),
-                    grant('g3', 'a1', 'list_controls', inWindow(5)),
+                    { ...grant('g3', 'a1', 'list_controls', inWindow(5)), automaticByUserId: 'owner', automaticAt: inWindow(4) },
                 ]
                 : Array.from({ length: GRANTS_PER_AGENT + 1 }, (_, i) => grant(`h${i}`, 'a2', `tool_${i}`, inWindow(100))),
         );
@@ -328,8 +328,12 @@ describe('a page of two agents', () => {
                     grantId: 'g2', toolName: 'x'.repeat(TOOL_NAME_IN_PACK), toolNameTruncated: true,
                     lastCalledAt: null, heldForWholeWindow: false, proposals: null,
                 }),
-                expect.objectContaining({ grantId: 'g3', toolName: 'list_controls', proposals: null }),
+                expect.objectContaining({
+                    grantId: 'g3', toolName: 'list_controls', proposals: null,
+                    withoutApproval: { allowedByUserId: 'owner', since: inWindow(4).toISOString() },
+                }),
             ]);
+            expect(a1.grants[1]).not.toHaveProperty('withoutApproval');
             expect(a1.grants[2]).not.toHaveProperty('toolNameTruncated');
             expect(a1.grantsTruncated).toBe(false);
             expect(a2.grants).toHaveLength(GRANTS_PER_AGENT);
