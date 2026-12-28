@@ -1114,6 +1114,8 @@ export interface JobPayloadMap {
     'pm-status-report-draft': { tenantId: string };
     /** Islestone module 7.4c: send a filed status report to its recipient list, once; with no report named, every one whose sending is owed. */
     'pm-status-report-send': { tenantId: string; reportId?: string };
+    /** Islestone module 8.3a: make an export of all of a workspace's project data; with no export named, ask again for those whose job was lost. */
+    'pm-workspace-export': { tenantId: string; exportId?: string };
     /** Islestone module A34j: draw an electrical design's documentation pack and file it on its canvas, as the person who asked. */
     'pm-electrical-pack-pdf': { tenantId: string; pageId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
@@ -1186,6 +1188,8 @@ export interface JobPayloadMap {
     'agent-365-telemetry-export': Agent365TelemetryExportPayload;
     'agent-365-message-reply': Agent365MessageReplyPayload;
     'module-agent-run-results': ModuleAgentRunResultsPayload;
+    /** Islestone module 9.1: the PM module's last whole week over the deployment, as numbers. */
+    'module-weekly-numbers': Record<string, never>;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -2122,6 +2126,14 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    // Tried again: a count writes nothing but the metrics, and a second one of
+    // the same week sets the same numbers. The next would be a week away.
+    'module-weekly-numbers': {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 10,
+        removeOnFail: 50,
+    },
     // One attempt, as the replies above: each request keeps its own attempt
     // count and back-off in its row, and the next sweep is the retry.
     'module-agent-run-results': {
@@ -2672,6 +2684,15 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-status-report-send': {
         // Retried: one transaction a report, whose row says it was sent, so a retry
         // tells nobody twice. The quarter hour asks again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-workspace-export': {
+        // Retried: a store or a database that did not answer. A retry goes on from the
+        // last part stored; after that the quarter hour asks again, and an export whose
+        // runs store nothing ends as failed.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

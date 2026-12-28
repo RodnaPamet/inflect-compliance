@@ -1,24 +1,23 @@
 /**
- * What a client user is told about an upload's limits and refusals (Infleqt
- * Audit 3H, #6241; owner decisions 77 and 78).
+ * What a client user is told about the files an upload takes and refuses
+ * (Infleqt Audit 3H, #6241; owner decisions 77 and 78). There is no size: a
+ * file may be of any (owner decision, 2026-12-26).
  *
- * The limits come from the server's own read (`uploadLimits` on the request
- * view), the same constants the upload refuses on, so the page never states a
+ * The types come from the server's own read (`uploadLimits` on the request
+ * view), the same list the upload refuses on, so the page never states a
  * limit the server does not hold. A refusal is read by its code, which the
  * server sends untranslated; the page words it in the reader's language.
  */
 import { normaliseUploadType } from '@/lib/upload/upload-type';
 
 export interface UploadLimits {
-    maxBytes: number;
     acceptedTypes: string[];
 }
 
 /** A refusal the page words for the client; anything else keeps the server's sentence. */
-export type UploadRefusal = 'TOO_LARGE' | 'WRONG_TYPE' | 'INFECTED';
+export type UploadRefusal = 'WRONG_TYPE' | 'INFECTED';
 
 const REFUSAL_CODES: Readonly<Record<string, UploadRefusal>> = {
-    FILE_TOO_LARGE: 'TOO_LARGE',
     FILE_TYPE_NOT_ALLOWED: 'WRONG_TYPE',
     FILE_INFECTED: 'INFECTED',
 };
@@ -36,19 +35,9 @@ export function uploadRefusalOf(body: unknown): UploadRefusal | null {
 }
 
 /** The refusal a chosen file would meet, known before it is sent. */
-export function refusalBeforeSending(file: { size: number; type: string }, limits: UploadLimits): UploadRefusal | null {
-    if (file.size > limits.maxBytes) return 'TOO_LARGE';
+export function refusalBeforeSending(file: { type: string }, limits: UploadLimits): UploadRefusal | null {
     if (file.type && !limits.acceptedTypes.includes(normaliseUploadType(file.type))) return 'WRONG_TYPE';
     return null;
-}
-
-/** A size in the largest whole unit that reads naturally: "50 MB", "1.5 GB", "500 KB". */
-export function sizeText(bytes: number, locale: string): string {
-    const say = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false }).format(n);
-    if (bytes >= 1024 ** 4) return `${say(bytes / 1024 ** 4)} TB`;
-    if (bytes >= 1024 ** 3) return `${say(bytes / 1024 ** 3)} GB`;
-    if (bytes >= 1024 ** 2) return `${say(bytes / 1024 ** 2)} MB`;
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 export type FileKind = 'pdf' | 'word' | 'excel' | 'csv' | 'text' | 'json' | 'zip' | 'image';

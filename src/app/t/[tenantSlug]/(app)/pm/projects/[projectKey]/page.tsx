@@ -4,20 +4,23 @@ import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { ProjectChecklistsLink } from '@/components/pm/checklists/ProjectChecklistsLink';
+import { ProjectIntakeLink } from '@/components/pm/intake/ProjectIntakeLink';
 import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
 import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
 import { ProjectTokenBudget } from '@/components/pm/projects/ProjectTokenBudget';
+import { SampleProjectNotice } from '@/components/pm/projects/SampleProjectNotice';
 import { ProjectStatusLink } from '@/components/pm/status/ProjectStatusLink';
 import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
 import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
+import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
 import { mayManageRates } from '@/app-layer/policies/pm/time';
-import { mayEditProject } from '@/app-layer/policies/pm/work-config';
+import { mayArchiveProject, mayEditProject } from '@/app-layer/policies/pm/work-config';
 import { ItemTemplatesButton } from '@/components/pm/work-items/templates/ItemTemplatesButton';
 import { pmWorkItemPageContext, serverFiltersOf } from '@/lib/pm/server/work-item-pages.server';
 
@@ -40,6 +43,7 @@ export default async function PmProjectPage({
     if (!project) notFound();
     // The forecast of the project's open items, and the toolbar's action for its filters (A23c).
     const forecast = mayViewAnalytics(ctx);
+    const numbers = forecast && !project.archived ? <ForecastSection filters={{ projectId: project.id }} compact /> : undefined;
     return (
         <WorkConfigProvider config={config} affordances={affordances} live>
             <WorkItemsView
@@ -50,13 +54,25 @@ export default async function PmProjectPage({
                 back={{ smart: true }}
                 savedViews={savedViews}
                 forecast={forecast}
-                summary={forecast && !project.archived ? <ForecastSection filters={{ projectId: project.id }} compact /> : undefined}
+                summary={
+                    // The sample project says what it is (8.2), above the numbers of its items.
+                    project.sample ? (
+                        <div className="space-y-default">
+                            <SampleProjectNotice projectId={project.id} canDelete={mayArchiveProject(ctx)} />
+                            {numbers}
+                        </div>
+                    ) : (
+                        numbers
+                    )
+                }
                 links={
                     <>
                         {/* Its deadline (A14c): an archived project's is read-only. */}
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
                         {/* What happened in a period and what puts it at risk (7.4a). */}
                         {forecast && <ProjectStatusLink keyPrefix={project.keyPrefix} />}
+                        {/* The requests sent to it, and how many are new (f5). */}
+                        {mayReadIntake(ctx) && <ProjectIntakeLink projectId={project.id} keyPrefix={project.keyPrefix} />}
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
                         {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
                         {mayReadChecklists(ctx) && <ProjectChecklistsLink keyPrefix={project.keyPrefix} />}

@@ -14,8 +14,9 @@ the agent-proposal queue, which a person approves. The orchestration is
 |---|---|
 | `POST /api/t/:slug/assistant/ask` | One answer as JSON |
 | `POST /api/t/:slug/assistant/stream` | The same turn as a server-sent event stream |
+| `GET /api/t/:slug/assistant/agents` | The agents a question may go to instead, by name (below) |
 
-Both routes take `controls.view` or `pm.view`, and a turn then passes, in order:
+Both answering routes take `controls.view` or `pm.view`, and a turn then passes, in order:
 
 1. **The feature gate** (`enforceFeatureGate(ctx, 'assistant')`): the global
    `AI_RISK_ENABLED` switch, `AI_ASSISTANT_ENABLED`, a role that has the
@@ -28,6 +29,23 @@ Both routes take `controls.view` or `pm.view`, and a turn then passes, in order:
    (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. `spend-ceiling.ts` derives the worst-case token cost this admits
    from the live constants; it is a statement of the bound, not a limiter.
 4. **The input guard** over the question and every earlier turn (below).
+
+### A question to an agent instead
+
+Where the deployment lets people ask agents (`AGENT_INTERACTIVE_RUNS`), the window has
+a list of who answers: the assistant, or an agent of the register. The list
+(`src/app-layer/usecases/askable-agents.ts`) holds the ACTIVE agents whose approved
+version allows the `ASK` trigger, and the workspace's Ask agent. A second person
+approved that version, so a person chooses only among agents somebody decided may be
+asked.
+
+Such a question is not a turn of the assistant. It is a run, started by
+`POST /agents/questions` with the agent's id under the key `agent-profile:…:question`:
+the asker's own context with the agent bound, read-only whatever the version may
+propose, with its own limit of 20 an hour. The window asks for the run until it
+settles, also while it is closed. It gets no page context and no earlier turns, and its
+answer is never sent to the assistant: it carries no seal, and would be scanned as the
+person's own words.
 
 ### Who has it
 

@@ -59,6 +59,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { LEGACY_RECORD_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
 import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { cn } from '@inflect/ui/lib/cn';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { apiErrorMessage } from '@/lib/api-error';
 // Shared with the list's Severity column and the Severity filter — this
 // page rendered the raw enum (`CRITICAL`) next to a filter chip reading
@@ -900,6 +902,9 @@ export default function TaskDetailPage() {
         setShowEvidenceForm(false);
     };
 
+    // A large file is sent in pieces and arrives later (the uploads panel).
+    useUploadSaved(() => void evidenceQuery.mutate());
+
     // Unified "+ Evidence" submit — mirrors the control evidence form. A
     // chosen file uploads via /evidence/uploads (FileRecord + Evidence
     // tagged with this taskId); otherwise a non-empty URL links a LINK
@@ -917,6 +922,14 @@ export default function TaskDetailPage() {
         }
         setSavingEvidence(true);
         try {
+            if (fileToUpload && goesInPieces(fileToUpload)) {
+                await sendInPieces(apiUrl('/uploads'), fileToUpload, {
+                    purpose: 'EVIDENCE_FILE',
+                    details: { taskId, title: fileUploadTitle.trim() || undefined },
+                });
+                resetEvidenceForm();
+                return;
+            }
             await addEvidenceMutation.trigger(input);
             resetEvidenceForm();
         } catch (err: unknown) {

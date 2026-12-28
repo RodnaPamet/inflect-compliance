@@ -50,6 +50,7 @@ class FakeXhr {
 
     status = 0;
     responseText = '';
+    responseHeaders: Record<string, string> = {};
     upload: { onprogress: ((e: ProgressEventLike) => void) | null } = {
         onprogress: null,
     };
@@ -63,6 +64,10 @@ class FakeXhr {
 
     open(method: string, url: string): void {
         this.openCalls.push({ method, url });
+    }
+
+    getResponseHeader(name: string): string | null {
+        return this.responseHeaders[name.toLowerCase()] ?? null;
     }
 
     setRequestHeader(name: string, value: string): void {
@@ -217,6 +222,17 @@ describe('uploadWithProgress — progress reporting', () => {
 });
 
 describe('uploadWithProgress — response handling', () => {
+    it('says how long a refusal asks to wait', async () => {
+        const refused = async (headers: Record<string, string>) => {
+            const p = uploadWithProgress('/api/upload', 'payload');
+            FakeXhr.last().responseHeaders = headers;
+            FakeXhr.last().respond(429, '{}');
+            return p.catch((err: unknown) => err);
+        };
+        expect(await refused({ 'retry-after': '7' })).toMatchObject({ status: 429, retryAfter: '7' });
+        expect(await refused({})).toMatchObject({ status: 429, retryAfter: null });
+    });
+
     it('resolves the parsed JSON body on 200', async () => {
         const p = uploadWithProgress<{ id: string }>('/api/upload', 'payload');
         FakeXhr.last().respond(200, '{"id":"ev_1"}');

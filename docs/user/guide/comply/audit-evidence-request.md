@@ -71,7 +71,7 @@ In an audit firm, to send it later by itself, choose **{{ui:audits.evidenceReque
 
 ### Attach templates
 
-In an audit firm, while the request is a draft, open or returned, a requester can attach up to ten files for the company to download and fill in, such as a blank workbook. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:requestTemplates.heading}}**, choose a file and click **{{ui:requestTemplates.attach}}**; click **{{ui:requestTemplates.remove}}** to take one away, and you have a few seconds to click **{{ui:requestTemplates.undo}}**. The company's users see the templates on their own page of the request. Once the request is submitted or accepted its templates no longer change. When requests are copied to next year's audit, **{{ui:requestTemplates.copyLabel}}** brings their templates along.
+In an audit firm, while the request is a draft, open or returned, a requester can attach up to ten files for the company to download and fill in, such as a blank workbook. A file may be of any size; one larger than 25 MB is sent [in the background](evidence.md#send-a-large-file) and joins the list once it is saved. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:requestTemplates.heading}}**, choose a file and click **{{ui:requestTemplates.attach}}**; click **{{ui:requestTemplates.remove}}** to take one away, and you have a few seconds to click **{{ui:requestTemplates.undo}}**. The company's users see the templates on their own page of the request. Once the request is submitted or accepted its templates no longer change. When requests are copied to next year's audit, **{{ui:requestTemplates.copyLabel}}** brings their templates along.
 
 ### Choose what this request tells you
 

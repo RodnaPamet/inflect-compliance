@@ -42,7 +42,8 @@ async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, com
     const document = comment ? itemTextFromStored(comment.body, comment.bodyJson) : null;
     if (!document) return null;
     const ids = mentionIdsOf(document);
-    const active = await PmMemberRepository.activeUserIds(db, ctx, ids);
+    // Whose names stand in the text already: nobody is chosen, so no project is asked.
+    const active = await PmMemberRepository.activeUserIds(db, ctx, null, ids);
     const contacts = await PmMemberRepository.contactsOf(db, ctx, [...active]);
     const agents = await readModuleAgentNames(db, ctx, agentIdsOf(document));
     const t = await workspaceTranslator(await readWorkspaceLocale(db, ctx.tenantId), 'modules.pm.emails.notice');
@@ -59,12 +60,13 @@ async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, com
  * cascading key. An expired address is replaced, so it gets a new token; a live
  * one is kept and its expiry moved on.
  */
-async function replyAddressesInTx(db: PrismaTx, ctx: RequestContext, workItemId: string, userIds: readonly string[], now: Date): Promise<Map<string, string>> {
+async function replyAddressesInTx(db: PrismaTx, ctx: RequestContext, item: { id: string; projectId: string }, userIds: readonly string[], now: Date): Promise<Map<string, string>> {
     const out = new Map<string, string>();
-    const commenters = await PmMemberRepository.activeUserIdsWho(db, ctx, userIds, (p) => p.pm_work_items.comment);
+    const { id: workItemId, projectId } = item;
+    const commenters = await PmMemberRepository.activeUserIdsWho(db, ctx, projectId, userIds, (p) => p.pm_work_items.comment);
     if (commenters.size === 0) return out;
     await WorkItemRepository.lockParentForKeyShare(db, ctx, workItemId);
-    const present = [...(await PmMemberRepository.lockActiveUserIds(db, ctx, [...commenters]))];
+    const present = [...(await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [...commenters]))];
     if (present.length === 0) return out;
     const expiresAt = new Date(now.getTime() + COMMENT_ADDRESS_LIFETIME_DAYS * DAY);
     await CommentEmailRepository.removeExpiredAddresses(db, ctx, workItemId, present, now);
@@ -84,9 +86,9 @@ async function replyAddressesInTx(db: PrismaTx, ctx: RequestContext, workItemId:
 }
 
 /** What the emails of one comment carry to `userIds`, those who take it at once; nothing while closed, or once the comment is deleted. */
-export async function commentMailInTx(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string, userIds: readonly string[], now: Date = new Date()): Promise<CommentMail> {
+export async function commentMailInTx(db: PrismaTx, ctx: RequestContext, item: { id: string; projectId: string }, commentId: string, userIds: readonly string[], now: Date = new Date()): Promise<CommentMail> {
     if (!isPmEmailCommentsOpen() || userIds.length === 0) return NOTHING;
-    const text = await textOf(db, ctx, workItemId, commentId);
+    const text = await textOf(db, ctx, item.id, commentId);
     if (!text) return NOTHING;
-    return { text, replyTo: await replyAddressesInTx(db, ctx, workItemId, userIds, now) };
+    return { text, replyTo: await replyAddressesInTx(db, ctx, item, userIds, now) };
 }

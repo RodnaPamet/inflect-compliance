@@ -574,9 +574,9 @@ passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources")
 The search page then shows what is related in meaning below what it found by words,
 and a work item shows the same at the end of its Links tab. An intake request that somebody
 opens to triage is searched for in the same way; its text is stored in no index. How
-similar a text must be is a guess (`MIN_SIMILARITY` in `src/lib/pm/search/related.ts`)
-that nobody measured on real texts, so leave the switch unset until the release notes give
-the measured number.
+similar a text must be was read with the real model (`MIN_SIMILARITY` in
+`src/lib/pm/search/related.ts`), so the switch may be opened from the release that brings
+this sentence.
 
 Opening it does not give the search to agents or to the assistant. Their tool,
 `pm_find_related`, also needs a committed evaluation record
@@ -638,6 +638,55 @@ UPDATE "TenantNotificationSettings"
    SET "mutedInAppTypes" = array_remove(array_remove("mutedInAppTypes", 'PM_STATUS_REPORT_DRAFTED'), 'PM_STATUS_REPORT_FILED')
  WHERE "mutedInAppTypes" && ARRAY['PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED']::"NotificationType"[];
 ```
+
+### Taking a workspace's project data away (`PM_WORKSPACE_EXPORT`)
+
+Open, two doors give a workspace's project data in one piece. "Export everything" in the
+module's settings (`admin/pm/export`) is for the module's Owners: once a day, a job makes
+zip files of JSON lines, which are fetched through the app and deleted after seven days.
+And the workspace owner's records page (`admin/modules`) reads the same pages in the
+browser, also after the workspace switched the module off. Both hold what is in every
+project; neither holds what was deleted, a person's own drafts and views, or a secret.
+Every request, every file fetched and every deletion is in the audit trail.
+
+1. **Every container first.** Wait until the release that brings this section, or a later
+   one, runs as `app` and `worker`. Open, the app queues a job (`pm-workspace-export`)
+   that an earlier worker does not know and fails.
+2. The files go to the store the deployment already uses (`STORAGE_PROVIDER`), under the
+   workspace's own prefix. `PM_FILES` does not have to be open.
+3. Set `PM_WORKSPACE_EXPORT=1` and recreate `app` and `worker`.
+
+A worker makes one export at a time and holds one part of it in memory: 32 MB of text
+and its zip. The module may be sold only once this is open: a workspace whose plan ended
+takes its records away through it.
+
+Closed again, nothing is asked for, made or fetched, and the pages say so. The nightly
+job (`pm-attachment-purge`) still deletes the files made before, seven days after each.
+
+**To go back to a release before this one** after it was open: close it, recreate `app`
+and `worker`, and wait until this gives no row, so that no copy of a workspace's data is
+left that nothing deletes. To wait less, set `finishedAt` of the `READY` rows eight days
+back and let the nightly job run once.
+
+```sql
+SELECT "tenantId", "status" FROM pm."WorkspaceExport" WHERE "removedAt" IS NULL;
+```
+
+### Send feedback (`PM_FEEDBACK_FORM_URL`)
+
+Named, "Send feedback" stands on the module's home for every workspace that has the
+module, and opens this address in a new tab. It is a link: the app sends nothing itself
+and adds nothing to the address. With none named there is no button.
+
+1. In the workspace that is to receive the feedback, make a public form ("Public intake
+   forms" above) with one text field. Do not make a name or an email required: the button
+   promises that only what the person writes is sent.
+2. Set `PM_FEEDBACK_FORM_URL` to the form's address and recreate `app`. It must be https
+   and hold no account, `?` or `#`; the app does not start with one that does.
+3. Open it once from the button and look for the request in Intake.
+
+A form somewhere else works too. Whoever keeps it then receives what people write, from
+their browsers and not through this deployment.
 
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 
@@ -711,6 +760,19 @@ address is "not found", Slack is never called, and a rule that posts only to a c
 fails.
 
 ---
+
+### Asking an agent (`AGENT_INTERACTIVE_RUNS`)
+
+On (`1` or `true`), a person may put a question to an agent of their workspace, on
+the Ask page and in the assistant's window. Any other value is off. The production
+Compose file sets it for `app`, the one service that reads it. The question runs with
+the person's own rights and can change nothing (`docs/adr/0004-interactive-agent-runs.md`).
+
+A workspace still decides who answers. The window offers its active agents whose
+approved behavior allows the Ask page to start them, and the one agent marked for the
+Ask page. Each person may ask 20 questions an hour, and each run counts towards the
+agent's monthly budget. Switched off, the window offers the assistant alone and the Ask
+page refuses by name; runs already started finish.
 
 ### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
 

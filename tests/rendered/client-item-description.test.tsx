@@ -104,7 +104,7 @@ function detail(): Detail {
         submittedAt: null,
         responseNote: null,
         returnReason: null,
-        uploadLimits: { maxBytes: 50 * 1024 * 1024, acceptedTypes: ['text/csv'] },
+        uploadLimits: { acceptedTypes: ['text/csv'] },
         items: [
             {
                 ...item({ id: 'i-mine', description: 'December run', canRemove: true, canEditDescription: true }),

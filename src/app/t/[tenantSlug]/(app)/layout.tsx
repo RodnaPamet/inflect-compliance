@@ -4,7 +4,10 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { AppShell } from '@/components/layout/AppShell';
 import { ClientProviders } from '@/components/layout/ClientProviders';
 import { NavigationTracker } from '@/components/nav/NavigationTracker';
+import { UploadsHost } from '@/components/upload-panel/UploadsHost';
 import { isAiFeatureEnabled, isAIRiskEnabled } from '@/app-layer/ai/risk-assessment/feature-gate';
+import { env } from '@/env';
+import { flueEnvEnabled } from '@/lib/agentic/agent-driver';
 import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarButton';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
@@ -188,10 +191,16 @@ export default async function AppLayout({
             }
         >
             <NavigationTracker />
+            <UploadsHost
+                uploadsPaths={[
+                    `/api/t/${tenantSlug}/uploads`,
+                    ...(edition === 'AUDIT' ? [`/api/t/${tenantSlug}/audits/evidence-requests/template-uploads`] : []),
+                ]}
+            />
             {children}
         </AppShell>
         </ClientProviders>
-        {assistantEnabled ? <AssistantLauncher /> : null}
+        {assistantEnabled ? <AssistantLauncher agents={flueEnvEnabled(env.AGENT_INTERACTIVE_RUNS)} /> : null}
         </AssistantPageContextProvider>
     );
 }

@@ -923,8 +923,6 @@ import {
     buildTenantObjectKey,
     assertTenantKey,
     isAllowedMime,
-    isAllowedSize,
-    FILE_MAX_SIZE_BYTES,
 } from '@/lib/storage';
 import type { StorageDomain } from '@/lib/storage';
 import { normaliseUploadType } from '@/lib/upload/upload-type';
@@ -1032,19 +1030,23 @@ export interface EvidenceUploadMetadata {
     ownerUserId?: string | null;   // Real user FK (preferred)
     reviewCycle?: string | null;
     nextReviewDate?: string | null;
+    /** The date the record is kept until, as the retention route sets it. Takes `evidence.edit`. */
+    retentionUntil?: string | null;
     domain?: StorageDomain;
 }
 
 /**
  * Who may upload evidence, asked before the bytes are taken. An upload with a
- * control adds a link, which takes the control side's rule as well (#4326).
+ * control adds a link, which takes the control side's rule as well (#4326), and
+ * one with a retention date sets it, which takes what the retention route takes.
  */
 export async function assertMayUploadEvidence(
     ctx: RequestContext,
-    metadata: Pick<EvidenceUploadMetadata, 'controlId' | 'controlIds'>,
+    metadata: Pick<EvidenceUploadMetadata, 'controlId' | 'controlIds' | 'retentionUntil'>,
     surface: { method: string; path: string } = UPLOAD_SURFACE,
 ): Promise<void> {
     assertCanUploadEvidence(ctx);
+    if (metadata.retentionUntil) assertCanEditEvidence(ctx);
     if (normalizeControlIds(metadata.controlIds, metadata.controlId).length > 0) {
         await assertMayChangeEvidenceControlLinks(ctx, surface);
     }
@@ -1099,9 +1101,7 @@ export async function uploadEvidenceFile(ctx: RequestContext, file: File, metada
     if (!isAllowedMime(mimeType)) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
     }
-    if (!isAllowedSize(file.size)) {
-        throw badRequest('FILE_TOO_LARGE', `File exceeds maximum size of ${FILE_MAX_SIZE_BYTES} bytes`);
-    }
+    if (file.size === 0) throw badRequest('The file is empty.', { reason: 'EMPTY_FILE' });
 
     const storage = getStorageProvider();
     const originalName = file.name || 'unnamed';
@@ -1217,6 +1217,7 @@ export async function recordEvidenceFileInTx(db: PrismaTx, ctx: RequestContext, 
         ownerUserId: metadata.ownerUserId || null,
         reviewCycle: (metadata.reviewCycle || null) as ReviewCadence | null,
         nextReviewDate: metadata.nextReviewDate ? new Date(metadata.nextReviewDate) : null,
+        ...(metadata.retentionUntil ? { retentionUntil: new Date(metadata.retentionUntil), retentionPolicy: 'FIXED_DATE' as const } : {}),
         status: 'DRAFT',
     });
 
@@ -1257,6 +1258,7 @@ export async function recordEvidenceFileInTx(db: PrismaTx, ctx: RequestContext, 
                 sha256: stored.sha256,
                 deduplicated,
                 storageProvider: stored.storageProvider,
+                ...(metadata.retentionUntil ? { retentionUntil: metadata.retentionUntil } : {}),
             },
             summary: `File uploaded: ${originalName}`,
         },
@@ -1393,9 +1395,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
     if (!isAllowedMime(mimeType)) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
     }
-    if (!isAllowedSize(file.size)) {
-        throw badRequest('FILE_TOO_LARGE', `File exceeds maximum size of ${FILE_MAX_SIZE_BYTES} bytes`);
-    }
+    if (file.size === 0) throw badRequest('The file is empty.', { reason: 'EMPTY_FILE' });
 
     // Validate the evidence exists + is FILE-type BEFORE touching storage.
     await runInTenantContext(ctx, (db) => readReplaceableEvidence(db, ctx, evidenceId));

@@ -72,6 +72,53 @@ for (const index of INDEXES) {
     }
 }
 
+/**
+ * The PM module's documents (docs/pm/README.md) and PROVENANCE.md: every
+ * relative link leads to a file, a link's `#part` to a heading of it, and
+ * every path of this repository that a guide names exists. A decision record
+ * is a text of Islestone's, whose paths were that repository's, so only its
+ * links are asked.
+ */
+const PM_DOCS = 'docs/pm';
+const headingIds = (text) =>
+    new Set(
+        [...text.matchAll(/^#{1,6} +(.+)$/gm)].map((m) =>
+            m[1]
+                .toLowerCase()
+                .replace(/[^\p{L}\p{N} _-]/gu, '')
+                .replace(/ /g, '-'),
+        ),
+    );
+const pmDocs = ['PROVENANCE.md'];
+for (const dir of [PM_DOCS, `${PM_DOCS}/adr`]) {
+    if (!existsSync(path.join(ROOT, dir))) continue;
+    for (const f of readdirSync(path.join(ROOT, dir))) if (f.endsWith('.md')) pmDocs.push(`${dir}/${f}`);
+}
+const broken = [];
+for (const rel of pmDocs.filter((f) => existsSync(path.join(ROOT, f)))) {
+    const text = readFileSync(path.join(ROOT, rel), 'utf8');
+    for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+        const [file, part] = target.split('#');
+        const at = file === '' ? path.join(ROOT, rel) : path.resolve(ROOT, path.dirname(rel), file);
+        if (!existsSync(at)) broken.push(`${rel}: link to ${target}`);
+        else if (part && !headingIds(readFileSync(at, 'utf8')).has(part)) broken.push(`${rel}: no heading for ${target}`);
+    }
+    if (rel.startsWith(`${PM_DOCS}/adr/`)) continue;
+    for (const [, named] of text.matchAll(/`((?:src|prisma|tests|scripts|public|deploy|docs|patches|packages)\/[^`\s]+)`/g)) {
+        if (/[*…<>{}]/.test(named)) continue;
+        const file = named.replace(/:\d+(-\d+)?$/, '');
+        if (!existsSync(path.join(ROOT, file))) broken.push(`${rel}: names ${named}`);
+    }
+}
+findings += broken.length;
+console.log(
+    broken.length === 0
+        ? `✓ PM module: every link and path in ${pmDocs.length} documents resolves`
+        : `• PM module: ${broken.length} link(s) or path(s) that lead nowhere`,
+);
+for (const b of broken) console.log(`    ${b}`);
+
 console.log(
     findings === 0
         ? '\ndocs:lint — no gaps.'

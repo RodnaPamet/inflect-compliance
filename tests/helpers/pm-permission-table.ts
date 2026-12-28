@@ -42,6 +42,7 @@ const OWNERS = ['OWNER'];
 
 /** The module roles that hold each key, as Islestone's decisions 92, 213, 265, 298, 329, 339, 467 and 616 state them. */
 export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
+    'pm.export': OWNERS,
     'pm.view (asked by the usecase)': EVERYONE,
     'pm.view': EVERYONE,
     'pm_admin.allow_files': OWNERS,
@@ -101,7 +102,12 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST inbox/mark-all-read',
         'GET inbox/unread-count',
         'GET PUT notification-preferences',
+        'POST first-steps/close',
         'GET v1/workspace',
+    ],
+    'pm.export': [
+        'GET POST exports',
+        'GET exports/[exportId]/parts/[part]',
     ],
     'pm_admin.allow_files': [
         'POST checklist-records/[recordId]/files/[attachmentId]/allow',
@@ -139,6 +145,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST recipient-lists/[listId]/archive',
         'PUT PATCH recipient-lists/[listId]/members',
         'POST search-index/rebuild',
+        'POST sample-project',
         'POST teams',
         'PATCH DELETE teams/[teamId]',
         'POST teams/[teamId]/workflow-states',
@@ -355,6 +362,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'DELETE projects/[projectId]',
         'POST projects/[projectId]/archive',
         'POST projects/[projectId]/restore',
+        'GET projects/deleted',
     ],
     'pm_projects.create': [
         'GET project-templates',

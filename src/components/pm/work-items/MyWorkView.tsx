@@ -28,13 +28,17 @@
  * load-on-scroll. Closed categories are hidden unless the category filter
  * names some. Sections are lists only; the board is the work-item pages'.
  * Above the sections, the person's load in one line (`MyWorkloadLine`, A21c).
+ * Above everything, for a person who is not past them, the workspace's first
+ * steps (`FirstStepsCard`, 8.2), loaded only for them.
  */
 import { Plus, Settings } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 
+import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { OPEN_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { DUE_SOON_DAYS } from '@/app-layer/domain/pm/work-item-due';
@@ -44,9 +48,12 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { FilterProvider } from '@/components/ui/filter';
 import { DataTable } from '@/components/ui/table';
+import type { FirstStepsData } from '@/lib/pm/first-steps/types';
 import { QUESTION_ORDER } from '@/lib/pm/work-items/list-sorts';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { SendFeedback } from '../feedback/SendFeedback';
 import type { WorkItemListFilters } from './data/list-filters';
 import { useWorkConfig } from './data/use-work-config';
 import { RecentMatchesNote } from './RecentMatchesNote';
@@ -57,6 +64,7 @@ import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-
 import { WorkItemSheet } from './WorkItemSheet';
 
 const MyWorkloadLine = dynamic(() => import('../workload/MyWorkloadLine').then((m) => m.MyWorkloadLine), { ssr: false });
+const FirstStepsCard = dynamic(() => import('../first-steps/FirstStepsCard').then((m) => m.FirstStepsCard));
 
 /** Rows per page in each section. */
 export const MY_WORK_PAGE_SIZE = 25;
@@ -97,6 +105,14 @@ export interface MyWorkViewProps {
      * refuses, so the module's home links its section (decision 822).
      */
     settingsHref?: string;
+    /** The form "Send feedback" opens (9.1); absent, no button. */
+    feedbackHref?: string;
+    /** The workspace's first steps for this person (8.2); absent once they are past them. */
+    firstSteps?: FirstStepsData | null;
+    /** For the first steps' project dialog: the module's Teams settings, for a holder of `pm_admin.view`. */
+    teamsHref?: string;
+    /** For the same dialog: this person may read goals. */
+    offerInitiative?: boolean;
 }
 
 export function MyWorkView(props: MyWorkViewProps) {
@@ -108,11 +124,15 @@ export function MyWorkView(props: MyWorkViewProps) {
     );
 }
 
-function MyWorkBody({ userId, title, description, showWorkload, settingsHref, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
+function MyWorkBody({ userId, title, description, showWorkload, settingsHref, feedbackHref, firstSteps, teamsHref, offerInitiative, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
     const tMyWork = useTranslations('modules.pm.workItems');
-    const can = useWorkConfig().affordances;
+    const { affordances: can, projects } = useWorkConfig();
+    const router = useRouter();
+    const tenantHref = useTenantHref();
     const [sheetId, setSheetId] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
+    // The app's "New work item" shortcut (8.5) opens this page with the dialog up, where there is something to create in.
+    useCreateQueryParam(() => setCreating(can.create && projects.some((p) => !p.archived)), tenantHref('/pm'));
     const fromContext = useListFiltersFromContext();
 
     // The person's filters, the closed categories hidden unless chosen, and the
@@ -134,8 +154,9 @@ function MyWorkBody({ userId, title, description, showWorkload, settingsHref, fi
                 title,
                 description,
                 actions:
-                    can.create || settingsHref ? (
+                    can.create || settingsHref || feedbackHref ? (
                         <div className="flex flex-wrap items-center gap-tight">
+                            {feedbackHref && <SendFeedback href={feedbackHref} />}
                             {settingsHref && (
                                 <Link id="pm-settings-link" href={settingsHref} className={buttonVariants({ variant: 'secondary' })}>
                                     <Settings className="size-4" aria-hidden />
@@ -150,6 +171,7 @@ function MyWorkBody({ userId, title, description, showWorkload, settingsHref, fi
             }}
             data-testid="pm-my-work"
         >
+            {firstSteps && <FirstStepsCard data={firstSteps} hasProject={projects.some((p) => !p.archived && !p.sample)} onNewItem={() => setCreating(true)} teamsHref={teamsHref} offerInitiative={offerInitiative} />}
             <div className="space-y-tight">
                 {showWorkload && <MyWorkloadLine userId={userId} />}
                 <FilterToolbar filters={filterDefs} searchId="pm-my-work-search" searchPlaceholder={tMyWork('list.searchPlaceholder')} />
@@ -159,7 +181,15 @@ function MyWorkBody({ userId, title, description, showWorkload, settingsHref, fi
                 <MyWorkSection key={id} id={id} filters={{ ...shared, ...sectionFilters[id] }} onOpen={(row) => setSheetId(row.id)} />
             ))}
             <WorkItemSheet workItemId={sheetId} onClose={() => setSheetId(null)} onOpenItem={(r) => setSheetId(r.id)} />
-            <NewWorkItemModal open={creating} onOpenChange={setCreating} onCreated={(item) => setSheetId(item.id)} />
+            <NewWorkItemModal
+                open={creating}
+                onOpenChange={setCreating}
+                onCreated={(item) => {
+                    setSheetId(item.id);
+                    // The steps are the server page's; the lists place the item by themselves.
+                    if (firstSteps) router.refresh();
+                }}
+            />
         </DashboardLayout>
     );
 }
