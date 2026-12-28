@@ -144,7 +144,10 @@ describe('each field the harness reads is in the product type and in the fixture
         expect(keysOf(R.askQuestion.body)).toEqual(expect.arrayContaining([...READS.askQuestion]));
         expect(R.askQuestion.status).toBe(202);
         expect(R.askQuestion.route).toBe('src/app/api/t/[tenantSlug]/agents/questions/route.ts');
-        expect(readCode('src/app/api/t/[tenantSlug]/agents/questions/route.ts')).toContain('return jsonResponse({ runId: started.runId }, { status: 202 });');
+        expect(readCode('src/app/api/t/[tenantSlug]/agents/questions/route.ts')).toContain(
+            // The harness names no chat, so nothing is saved and `runId` is all it gets.
+            'return jsonResponse({ runId: started.runId, ...(saved === null ? {} : { saved }) }, { status: 202 });',
+        );
     });
 
     it('the run, its step feed and the proposals on a step', () => {

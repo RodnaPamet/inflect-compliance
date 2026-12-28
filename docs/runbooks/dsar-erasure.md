@@ -95,6 +95,17 @@ with a named reason. Steps 5, 8, 9 and 10 are yours to check.
     by hand on the employment's page before you run the erasure. Afterwards there
     is no account left to find it by.
 
+11. **Other people's saved chats with the assistant.** The person's own chats are
+    gone with their membership. Somebody else may have asked the assistant about
+    them, and such a chat is private: neither the erasure nor an Owner can read
+    it.
+    - Ask an Owner of each workspace the plan lists whether **Saved chats** is on
+      (**Admin › AI features**), or was within the period shown there.
+    - If so, ask the people who use the assistant there to search their own chats
+      for the person, on **My assistant**, and to delete what they find.
+    - What nobody deletes goes by itself when the period since the chat's last
+      question is over.
+
 ## Run it in production
 
 1. Dispatch **VM apply** from `main` with the action `dsar-erase-preflight`.

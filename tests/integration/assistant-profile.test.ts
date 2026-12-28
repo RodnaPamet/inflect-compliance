@@ -23,7 +23,7 @@ let owner: string;
 let editor: string;
 
 const ctxOf = (role: Role, userId: string, tenantId = A) => makeRequestContext(role, { tenantId, userId, tenantSlug: tenantId });
-const kept = () => prisma.assistantProfile.count({ where: { tenantId: { in: [A, B] } } });
+const kept = () => prisma.assistantProfile.count({ where: { tenantId: { in: [A, B] }, personalInstructions: { not: null } } });
 
 beforeAll(async () => {
     [owner, editor] = await Promise.all(
@@ -62,7 +62,9 @@ afterAll(async () => {
 
 it('a person writes, reads, changes and removes their own, and it is sealed where it is stored', async () => {
     const ctx = ctxOf('EDITOR', editor);
-    expect(await getMyAssistant(ctx)).toEqual({ available: true, instructionsAllowed: true, instructions: '' });
+    expect(await getMyAssistant(ctx)).toEqual({
+        available: true, instructionsAllowed: true, instructions: '', chatsAllowed: false, chatKeepDays: 90, savesChats: true, hasChats: false,
+    });
     await setMyInstructions(ctx, '  Answer in Bulgarian. ');
     expect((await getMyAssistant(ctx)).instructions).toBe('Answer in Bulgarian.');
     const [raw] = await prisma.$queryRaw<{ personalInstructions: string }[]>`SELECT "personalInstructions" FROM "AssistantProfile" WHERE "tenantId" = ${A}`;
@@ -105,7 +107,7 @@ it('off, nothing more is written or sent, what is there waits, and it can still 
     await setMyInstructions(ctx, 'Keep it short.');
     await setAssistantSettings(ctxOf('OWNER', owner), { instructions: false });
 
-    expect(await readAssistantStanding(ctx)).toEqual({ settings: { attachments: true, instructions: false }, instructions: null });
+    expect(await readAssistantStanding(ctx)).toMatchObject({ settings: { attachments: true, instructions: false }, instructions: null });
     await expect(setMyInstructions(ctx, 'More.')).rejects.toMatchObject({ details: { reason: 'ASSISTANT_INSTRUCTIONS_OFF' } });
     expect((await getMyAssistant(ctx)).instructions).toBe('Keep it short.');
     await setMyInstructions(ctx, '');
@@ -153,7 +155,7 @@ describe('the switches', () => {
 
     it('are recorded as moved, and only what moved; no one\'s text is', async () => {
         const boss = ctxOf('OWNER', owner);
-        expect(await setAssistantSettings(boss, { attachments: false, instructions: true })).toEqual({ attachments: false, instructions: true });
+        expect(await setAssistantSettings(boss, { attachments: false, instructions: true })).toMatchObject({ attachments: false, instructions: true });
         await setMyInstructions(boss, 'A private wish.');
         const rows = await prisma.auditLog.findMany({ where: { tenantId: A }, orderBy: { createdAt: 'asc' } });
         const last = rows.filter((r) => r.action === 'ASSISTANT_SETTINGS_CHANGED').at(-1);

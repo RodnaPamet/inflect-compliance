@@ -31,6 +31,13 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // A person deleting one of their saved chats with the assistant. The
+        // DELETE is sent when the window closes; Undo shows the chat again.
+        file: 'src/app/t/[tenantSlug]/(app)/my-assistant/ChatsSection.tsx',
+        name: 'Saved chat deletion (My assistant page)',
+        handlers: ['deleteChat'],
+    },
+    {
         // Agent Pay 2.4 — clearing where an agent publishes its signing keys.
         // The DELETE is sent when the window closes, and nothing else is
         // offered until then; Undo shows the directory again.

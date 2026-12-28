@@ -22,6 +22,8 @@ model AssistantProfile {
   /// ENCRYPTED (Epic B), sanitised as plain text, at most
   /// `ASSISTANT_INSTRUCTIONS_MAX_CHARS`.
   personalInstructions String?
+  /// Off: nothing this person asks is saved, where the owner allows saved chats.
+  savesChats           Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -30,5 +32,62 @@ model AssistantProfile {
 
   @@unique([tenantId, userId])
   @@index([userId])
+  @@schema("public")
+}
+
+/// One saved conversation with the assistant. Written only by
+/// `AssistantChatRepository`. Deleted `assistantChatKeepDays` after its last
+/// turn by `jobs/data-lifecycle.ts`.
+model AssistantChat {
+  id               String   @id @default(cuid())
+  tenantId         String
+  userId           String
+  /// The start of its first question. ENCRYPTED (Epic B).
+  chatTitle        String
+  /// Whether the assistant covered the compliance product, and every permission its person had in the
+  /// product the chat read from (`ai/assistant/tool-keys.ts`). Without one of them now, its person no longer opens
+  /// the chat (`mayOpenChat`), and still lists and deletes it.
+  coversCompliance Boolean
+  coversKeys       String[]
+  turnCount        Int      @default(0)
+  createdAt        DateTime @default(now())
+  lastTurnAt       DateTime @default(now())
+
+  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turns  AssistantChatTurn[]
+
+  @@unique([id, tenantId, userId])
+  @@index([tenantId, userId, lastTurnAt])
+  @@index([tenantId, lastTurnAt])
+  @@index([userId])
+  @@schema("public")
+}
+
+/// One question and what came back. Never changed once written.
+model AssistantChatTurn {
+  id           String   @id @default(cuid())
+  tenantId     String
+  userId       String
+  chatId       String
+  /// 1, 2, 3: taken from the chat's `turnCount` as the turn is written.
+  position     Int
+  /// ENCRYPTED (Epic B).
+  chatQuestion String
+  /// The words of the answer, apart from the rest so that a search opens no more than it reads. ENCRYPTED (Epic B).
+  chatAnswer   String?
+  /// The stream events the window drew the answer from, as JSON (`ai/assistant/saved-turn.ts`). ENCRYPTED (Epic B).
+  chatReplay   String?
+  /// Set for a question put to an agent: its run holds the answer, under the run's own rules. Plain ids.
+  agentId      String?
+  agentRunId   String?
+  createdAt    DateTime @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  chat   AssistantChat @relation(fields: [chatId, tenantId, userId], references: [id, tenantId, userId], onDelete: Cascade)
+
+  @@unique([chatId, position])
+  @@index([chatId, tenantId, userId])
+  @@index([tenantId, userId, createdAt])
   @@schema("public")
 }
