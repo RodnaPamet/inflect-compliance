@@ -48573,7 +48573,8 @@
           "result": {
             "wouldAct": "The rule would act.",
             "item": "On {key}: {title}",
-            "filterUntested": "No execution to test the filter on yet.",
+            "filterUntested": "No execution to test the trigger's filter on yet.",
+            "filterNotForItem": "The trigger's filter is not tested on an item you name. Leave the key empty to test it on the newest execution.",
             "filterMatched": "The trigger's filter matches its newest execution.",
             "filterNotMatched": "The trigger's filter does not match its newest execution.",
             "conditionsMet": "The item meets the conditions.",
@@ -50064,6 +50065,7 @@
           "open": "Print view",
           "notice": "The tables are read from the drawing's values. They are not a design verification; a qualified designer must check the design before it is built.",
           "drawing": "Single-line diagram",
+          "multiLineDrawing": "Multi-line diagram",
           "withoutTitleBlock": "This drawing has no title block.",
           "marginApplied": "Conductor lengths include a {margin} % margin, rounded up to whole metres."
         },
@@ -50278,6 +50280,11 @@
         "mappingSaved": "Mapping saved. Check the file again to see what the import will do.",
         "mappingFailed": "The mapping could not be saved.",
         "mappingInvalid": "The mapping is not complete.",
+        "needs": {
+          "fillIn": "The mapping still needs: {fields}.",
+          "title": "a column that becomes the title",
+          "keyPrefixFormat": "a key prefix of 2 to 10 capital letters and digits, a letter first"
+        },
         "peopleHeading": "People",
         "peopleHint": "Each person the file names becomes a member, or nobody. An exact address match is suggested; you confirm it.",
         "nobody": "Nobody",

@@ -73,14 +73,15 @@ jest.mock('tldraw', () => {
     };
 });
 
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
-import { Box, type Editor, type TldrawProps } from 'tldraw';
+import { Box, type Editor, getDefaultColorTheme, type TldrawProps } from 'tldraw';
 
 import CanvasEditor from '@/components/pm/canvas/CanvasEditor';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
+import { CORE_PITCH } from '@/lib/pm/electrical/multi-line';
 
-import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, IMAGE, IMAGE_ASSET, INVERTER, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START } from '../fixtures/pm-canvas/records';
+import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, IMAGE, IMAGE_ASSET, INVERTER, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START, TITLE_BLOCK } from '../fixtures/pm-canvas/records';
 import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 import { BASIS, INVERTER as INVERTER_VALUES, MODULE } from '../helpers/pm-electrical-drawing';
 import { CONFIG, installFetch, PROJECT, renderTimeline, row, type Reply } from '../helpers/pm-timeline-harness';
@@ -235,6 +236,27 @@ describe("an electrical design's panel", () => {
         unmount();
         await mount([PV_STRING, INVERTER, CONDUCTOR, TERMINAL_START, TERMINAL_END]);
         expect(await screen.findByText("Remove the drawing's conductors to change its line style.")).toBeInTheDocument();
+    });
+
+    it('takes the core under a click, and not the one beside it that was drawn later', async () => {
+        const cores = ['left', 'right'].map((id, i) => ({ ...CONDUCTOR, id: `shape:${id}`, index: `a${i + 5}`, x: 400 + i * CORE_PITCH, y: 100, props: { ...CONDUCTOR.props, start: { x: 0, y: 0 }, end: { x: 0, y: 200 } } }));
+        const { editor } = await mount(cores);
+        const click = (x: number) => editor.getShapeAtPoint({ x, y: 200 }, { hitInside: true, margin: editor.options.hitTestMargin / editor.getZoomLevel() })?.id;
+        expect(editor.getZoomLevel()).toBe(1);
+        expect([click(400), click(400 + CORE_PITCH), click(400 - CORE_PITCH / 2)]).toEqual(['shape:left', 'shape:right', 'shape:left']);
+    });
+
+    it.each([true, false])('writes its colours and letters out in an exported picture (dark: %s), which has no page around it', async (isDarkMode) => {
+        const { editor } = await mount([PV_STRING, INVERTER, CONDUCTOR, TERMINAL_START, TERMINAL_END, ARRAY_LAYOUT, TITLE_BLOCK]);
+        const theme = getDefaultColorTheme({ isDarkMode });
+        const drawn = editor.getCurrentPageShapes().map((shape) => {
+            const { container } = render(<svg>{editor.getShapeUtil(shape).toSvg!(shape, { isDarkMode } as never) as React.ReactElement}</svg>);
+            return { html: container.innerHTML, ink: getComputedStyle(container.querySelector('g')!).color, letters: container.querySelector('g')!.style.fontFamily };
+        });
+        const ink = Object.assign(document.createElement('i').style, { color: theme.text }).color;
+        expect(drawn.map(({ ink: i, letters }) => [i, letters])).toEqual(Array(5).fill([ink, 'sans-serif']));
+        expect(drawn.map(({ html }) => html).join('')).not.toContain('var(');
+        expect(drawn.map(({ html }) => html).join('')).toContain(`fill="${theme.background}"`);
     });
 
     it('sets the scale from a measured line and draws the array layouts again at it', async () => {
