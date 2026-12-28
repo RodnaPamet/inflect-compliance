@@ -26,22 +26,37 @@ import { COUNT_MOMENTS, MEMO_ANSWERS, MEMO_NOTE_MAX, PLACE_NAMES_MAX, PLACE_NOTE
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
 import { extractMutationError } from '@/lib/mutations';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantContext } from '@/lib/tenant-context-provider';
 
-import { countPath, sheetPath, useCountWords } from '../_components/count-ui';
+import { refusedBecause } from '../../../datasets/_components/dataset-ui';
+
+import { ANSWER_MS, countPath, sheetPath, useCountWords } from '../_components/count-ui';
 import { PrintSheet } from '../_components/PrintSheet';
 
 const TEXTS = ['lastReceiptNo', 'lastIssueNo', 'countedByNames', 'attendedByNames', 'notBookedYet'] as const;
+type Texts = Record<(typeof TEXTS)[number], string>;
 const MAX = { lastReceiptNo: PLACE_TEXT_MAX, lastIssueNo: PLACE_TEXT_MAX, countedByNames: PLACE_NAMES_MAX, attendedByNames: PLACE_NAMES_MAX, notBookedYet: PLACE_NOTE_MAX } as const;
 
-function PlaceForm({ count, place, record, onSaved, onClose }: { count: CountView; place: string; record: PlaceView | undefined; onSaved: () => void; onClose: () => void }) {
+/** What was typed on top of a newer record: whatever this person left as it was is the newer one's. */
+function onTopOf(newest: PlaceView, texts: Texts, memo: readonly MemoLine[], began: PlaceView | undefined): { texts: Texts; memo: MemoLine[] } {
+    const saysTheSame = (one: MemoLine | undefined, other: MemoLine) => (one?.answer ?? null) === other.answer && (one?.note ?? '') === (other.note ?? '');
+    return {
+        texts: Object.fromEntries(TEXTS.map((field) => [field, texts[field] === (began?.[field] ?? '') ? (newest[field] ?? '') : texts[field]])) as Texts,
+        memo: memo.map((line, i) => (saysTheSame(began?.memo[i], line) ? newest.memo[i]! : line)),
+    };
+}
+
+function PlaceForm({ count, place, record, readAgain, onSaved, onClose }: { count: CountView; place: string; record: PlaceView | undefined; /** The newest record of the place now. */ readAgain: () => Promise<PlaceView | undefined>; onSaved: () => void; onClose: () => void }) {
     const words = useCountWords();
     const { t } = words;
     const apiUrl = useTenantApiUrl();
-    const [texts, setTexts] = useState(() => Object.fromEntries(TEXTS.map((field) => [field, record?.[field] ?? ''])) as Record<(typeof TEXTS)[number], string>);
+    const { userId } = useTenantContext();
+    const [texts, setTexts] = useState(() => Object.fromEntries(TEXTS.map((field) => [field, record?.[field] ?? ''])) as Texts);
     const [memo, setMemo] = useState<MemoLine[]>(() => record?.memo ?? readMemo(null));
-    /** Of the record this form began with: one that somebody else wrote meanwhile is not replaced unseen. */
-    const [after] = useState(record?.number ?? 0);
+    /** The record this form stands on: one that somebody else wrote meanwhile is not replaced unseen. */
+    const [base, setBase] = useState(record);
+    /** That one, until this person has said what to do. */
+    const [newer, setNewer] = useState<PlaceView | null>(null);
     const [otherDay, setOtherDay] = useState(false);
     const [countedOn, setCountedOn] = useState(record?.dayCorrected?.countedOn ?? count.countedOn);
     const [countMoment, setCountMoment] = useState<CountMoment>(record?.dayCorrected?.countMoment ?? count.countMoment);
@@ -57,23 +72,37 @@ function PlaceForm({ count, place, record, onSaved, onClose }: { count: CountVie
         setMemo((lines) => lines.map((line) => (line.question === question ? { ...line, ...part } : line)));
     };
 
-    async function save() {
+    async function save(from: { base: PlaceView | undefined; texts: Texts; memo: readonly MemoLine[] } = { base, texts, memo }): Promise<void> {
         const asked = {
             place,
-            after,
+            after: from.base?.number ?? 0,
             correctDay: otherDay ? { countedOn, countMoment } : null,
-            ...Object.fromEntries(TEXTS.map((field) => [field, texts[field].trim() || null])),
-            memo: memo.map(({ question, answer: given, note }) => ({ question, answer: given, note: note?.trim() || null })),
+            ...Object.fromEntries(TEXTS.map((field) => [field, from.texts[field].trim() || null])),
+            memo: from.memo.map(({ question, answer: given, note }) => ({ question, answer: given, note: note?.trim() || null })),
         };
         const body = JSON.stringify(asked);
         if (sent.current?.body !== body) sent.current = { body, key: crypto.randomUUID() };
         setSaving(true);
         setError(null);
         try {
-            await apiPost<PlaceView>(apiUrl(`${countPath(count.id)}/places`), { ...asked, commandKey: sent.current.key });
+            await apiPost<PlaceView>(apiUrl(`${countPath(count.id)}/places`), { ...asked, commandKey: sent.current.key }, undefined, { signal: AbortSignal.timeout(ANSWER_MS) });
             onSaved();
         } catch (err) {
-            setError(words.refusal(err));
+            if (refusedBecause(err)?.reason === 'COUNT_CHANGED') {
+                const newest = await readAgain().catch(() => undefined);
+                if (newest && newest.number > asked.after) {
+                    const next = { base: newest, ...onTopOf(newest, from.texts, from.memo, from.base) };
+                    setTexts(next.texts);
+                    setMemo(next.memo);
+                    setBase(newest);
+                    // Their own, of which the answer was lost: there is nobody to ask about.
+                    if (newest.recordedBy.id === userId) return save(next);
+                    setNewer(newest);
+                    setSaving(false);
+                    return;
+                }
+            }
+            setError(refusedBecause(err) ? words.refusal(err) : t('place.notSaved'));
             setSaving(false);
         }
     }
@@ -127,7 +156,7 @@ function PlaceForm({ count, place, record, onSaved, onClose }: { count: CountVie
                 {otherDay && (
                     <div className="grid grid-cols-1 gap-default md:grid-cols-2">
                         <FormField label={t('form.day')} description={t('place.otherDayHint')} required>
-                            <DatePicker id={id('day')} value={parseYMD(countedOn)} onChange={(next) => next && setCountedOn(toYMD(next)!)} />
+                            <DatePicker id={id('day')} value={parseYMD(countedOn)} disabledDays={{ after: new Date() }} onChange={(next) => next && setCountedOn(toYMD(next)!)} />
                         </FormField>
                         <FormField label={t('form.moment')}>
                             <ToggleGroup size="sm" ariaLabel={t('form.moment')} options={COUNT_MOMENTS.map((one) => ({ value: one, label: t(`momentShort.${one}`) }))} selected={countMoment} selectAction={(next) => setCountMoment(next === 'START_OF_DAY' ? 'START_OF_DAY' : 'END_OF_DAY')} />
@@ -140,11 +169,19 @@ function PlaceForm({ count, place, record, onSaved, onClose }: { count: CountVie
                     {error}
                 </InlineNotice>
             )}
+            {newer && (
+                <InlineNotice variant="warning" id="count-place-newer">
+                    <div className="space-y-tight">
+                        <p>{t('place.newer', { name: newer.recordedBy.name ?? words.tData('someone'), at: words.moment(newer.recordedAt) })}</p>
+                        <Recorded record={newer} />
+                    </div>
+                </InlineNotice>
+            )}
             <div className="flex flex-wrap gap-tight">
                 <Button type="submit" variant="secondary" loading={saving} disabled={saving} id="count-place-save">
-                    {t('place.save')}
+                    {t(newer ? 'place.saveMine' : 'place.save')}
                 </Button>
-                <Button variant="ghost" onClick={onClose} disabled={saving}>
+                <Button variant="ghost" onClick={onClose}>
                     {t('enter.cancel')}
                 </Button>
             </div>
@@ -241,6 +278,7 @@ export function PlacesPanel({ count }: { count: CountView }) {
                                     count={count}
                                     place={place}
                                     record={record}
+                                    readAgain={async () => (await mutate())?.placeRecords.find((one) => one.place === place)}
                                     onSaved={() => {
                                         setOpen(null);
                                         void mutate();

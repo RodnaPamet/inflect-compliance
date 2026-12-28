@@ -5,7 +5,7 @@
  * whatever else there is to say of it. The number may be a small sum; what was
  * understood is shown, and nothing is rounded or guessed.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup } from '@/components/ui/toggle-group';
-import { COUNT_NOTE_MAX, SPOT_MAX, TYPED_MAX, hasQuantity, readQuantity, remarksOf, type RemarkCode } from '@/lib/audit-inventory/count';
+import { COUNT_NOTE_MAX, SPOT_MAX, TYPED_MAX, hasQuantity, readQuantity, remarksOf, type CountMoment, type RemarkCode } from '@/lib/audit-inventory/count';
 import { TYPED_KINDS, type DraftProblem, type EntryDraft, type FigureField } from '@/lib/audit-inventory/entry-draft';
 
 import { useCountWords } from '../../_components/count-ui';
@@ -51,7 +51,7 @@ export function QuantityField({ id, value, onChange, label, error, inputRef, lar
                     maxLength={TYPED_MAX}
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
-                    className={large ? 'h-14 text-2xl tabular-nums' : 'tabular-nums'}
+                    className={large ? 'h-14 scroll-mb-24 text-2xl tabular-nums' : 'scroll-mb-24 tabular-nums'}
                 />
             </FormField>
             {large && (
@@ -68,9 +68,11 @@ export function QuantityField({ id, value, onChange, label, error, inputRef, lar
     );
 }
 
-const DETAILS: readonly FigureField[] = ['notClients', 'damaged', 'cameIn', 'wentOut'];
+const DETAILS = ['notClients', 'damaged', 'cameIn', 'wentOut'] as const satisfies readonly FigureField[];
+/** The books of the end of a day hold what came in after the count, and those of its start do not hold what came in before it. */
+export const detailKey = (field: (typeof DETAILS)[number], moment: CountMoment) => (field === 'cameIn' || field === 'wentOut' ? (`enter.detail.${field}.${moment}` as const) : (`enter.detail.${field}` as const));
 
-export function EntryForm({ lineId, unit, draft, onChange, onSave, onCancel, problem, inputRef }: { lineId: string; unit: string | null; draft: EntryDraft; onChange: (draft: EntryDraft) => void; onSave: () => void; onCancel?: () => void; problem: DraftProblem | null; inputRef?: (field: HTMLInputElement | null) => void }) {
+export function EntryForm({ lineId, unit, moment, draft, onChange, onSave, onCancel, problem, inputRef, children }: { lineId: string; unit: string | null; moment: CountMoment; draft: EntryDraft; /** What else can be done with the line, under "More". */ children?: ReactNode; onChange: (draft: EntryDraft) => void; onSave: () => void; onCancel?: () => void; problem: DraftProblem | null; inputRef?: (field: HTMLInputElement | null) => void }) {
     const { t } = useCountWords();
     const correcting = draft.corrects !== null;
     const quantity = hasQuantity(draft.kind);
@@ -124,7 +126,7 @@ export function EntryForm({ lineId, unit, draft, onChange, onSave, onCancel, pro
                         <>
                             <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                                 {DETAILS.map((field) => (
-                                    <QuantityField key={field} id={id(field)} label={t(`enter.detail.${field}`)} value={draft[field]} onChange={(text) => set({ [field]: text })} error={wrong(field)} />
+                                    <QuantityField key={field} id={id(field)} label={t(detailKey(field, moment))} value={draft[field]} onChange={(text) => set({ [field]: text })} error={wrong(field)} />
                                 ))}
                             </div>
                             <FormField label={t('enter.spot')} description={t('enter.spotHint')}>
@@ -135,6 +137,7 @@ export function EntryForm({ lineId, unit, draft, onChange, onSave, onCancel, pro
                     <FormField label={t('enter.note')} error={wrong('note')} required={draft.remarkCode === 'OTHER'}>
                         <Textarea id={id('note')} rows={2} value={draft.note} maxLength={COUNT_NOTE_MAX} onChange={(e) => set({ note: e.target.value })} />
                     </FormField>
+                    {children}
                 </div>
             )}
             {!isOpen && draft.remarkCode === 'OTHER' && (

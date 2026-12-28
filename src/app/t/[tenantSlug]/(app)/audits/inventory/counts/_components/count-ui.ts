@@ -24,6 +24,9 @@ export const enterHref = (tenantSlug: string, countId: string, paper = false) =>
 export const newCountHref = (tenantSlug: string, auditId?: string, listId?: string) =>
     `/t/${tenantSlug}/audits/inventory/counts/new?${new URLSearchParams({ ...(auditId ? { audit: auditId } : {}), ...(listId ? { list: listId } : {}) }).toString()}`;
 
+/** A store room with one bar of signal leaves a request hanging for minutes. After this it is asked again, with the same key. */
+export const ANSWER_MS = 20_000;
+
 /** Today where the person is. */
 export function todayHere(): string {
     const now = new Date();

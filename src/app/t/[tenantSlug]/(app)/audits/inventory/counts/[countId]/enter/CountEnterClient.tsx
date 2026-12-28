@@ -3,7 +3,7 @@
 /**
  * COUNTING IN THE STORE (Infleqt Audit 7b): a card for each line, by place and then by
  * code, with one large number. It works while the signal comes and goes: what is typed
- * is on the phone before it is sent. The same page types numbers from a signed sheet,
+ * is on the phone as it is typed, and until it is saved. The same page types numbers from a signed sheet,
  * with one day for all of them.
  *
  * It is blind. It reads the sheet of the count, which has nothing of the book in it and
@@ -28,8 +28,9 @@ import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { Heading } from '@/components/ui/typography';
 import type { CountSheetView, SheetLine } from '@/app-layer/usecases/audit-inventory-counting';
-import { EMPTY_DRAFT, draftOf, enter, mark, problemOf, stateWith, type DraftProblem, type EntryDraft } from '@/lib/audit-inventory/entry-draft';
-import { discardWaiting, knownWith, type KnownLine, type WaitingNumber, type WaitingWords } from '@/lib/audit-inventory/waiting-numbers';
+import { EMPTY_DRAFT, dayOfDraft, draftOf, enter, isEmptyDraft, mark, problemOf, stateWith, type DraftProblem, type EntryDraft } from '@/lib/audit-inventory/entry-draft';
+import { dropTyping, keepTyping, typingIn } from '@/lib/audit-inventory/typing-numbers';
+import { discardWaiting, keepWaiting, knownWith, type KnownLine, type WaitingNumber, type WaitingWords } from '@/lib/audit-inventory/waiting-numbers';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
 import { extractMutationError } from '@/lib/mutations';
@@ -40,6 +41,7 @@ import { countHref, sheetPath, todayHere, useCountCrumbs, useCountWords } from '
 import { useWaiting, type Kept } from '../../_components/use-waiting';
 import { WaitingNotice } from '../../_components/WaitingNotice';
 import { FoundHere } from './FoundHere';
+import type { RightDay } from './KeptNumber';
 import { LineCard } from './LineCard';
 
 /** As many cards as a phone draws at once without a pause. */
@@ -74,7 +76,7 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
         [mutate],
     );
     const waiting = useWaiting(countId, onLine);
-    const { kept, keep, scope } = waiting;
+    const { kept, keep, send, scope } = waiting;
     const crumbs = useCountCrumbs(tenantSlug, data?.audit);
 
     const [show, setShow] = useState<Show>('TO_COUNT');
@@ -83,6 +85,8 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
     const [shown, setShown] = useState(SHOWN_AT_ONCE);
     const showMore = () => setShown((now) => now + SHOWN_AT_ONCE);
     const [drafts, setDrafts] = useState<Readonly<Record<string, EntryDraft>>>({});
+    /** The lines whose note or spot went with an earlier page. */
+    const [wordsLost, setWordsLost] = useState<ReadonlySet<string>>(new Set());
     const [problems, setProblems] = useState<Readonly<Record<string, DraftProblem>>>({});
     /** Counted in this visit: they stay where they were until another view is chosen, so nothing jumps away under the thumb. */
     const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -96,17 +100,32 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
     const searchField = useRef<HTMLInputElement>(null);
     const acts = useRef<Acts | null>(null);
     const [today, setToday] = useState<string | null>(null);
+    /** What day it was when the day of the count was last chosen or asked about. */
+    const askedOn = useRef<string | null>(null);
+    /** Where the last number was typed: the next thing found is likely there too. */
+    const [lastPlace, setLastPlace] = useState<string | null>(null);
     useEffect(() => {
-        // Both are this browser's own, so they are read after the server's page is there.
+        // All are this browser's own, so they are read after the server's page is there.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setChosenDay(dayInAddress());
-        setToday(todayHere());
-    }, []);
+        askedOn.current = todayHere();
+        const typing = typingIn(scope);
+        for (const one of typing) knew.current.set(one.lineId, one.knew);
+        setDrafts(Object.fromEntries(typing.map(({ lineId, draft }) => [lineId, draft])));
+        setWordsLost(new Set(typing.filter((one) => one.wordsLost).map(({ lineId }) => lineId)));
+        // A page that stays open over midnight, or is taken out of a pocket the next day.
+        const readDay = () => setToday(todayHere());
+        readDay();
+        document.addEventListener('visibilitychange', readDay);
+        return () => document.removeEventListener('visibilitychange', readDay);
+    }, [scope]);
 
     const countedOn = chosenDay ?? data?.count.countedOn ?? '';
     const chooseDay = (next: string) => {
         setChosenDay(next);
         setChoosingDay(false);
+        setProblems({});
+        askedOn.current = todayHere();
         keepInAddress({ day: next });
     };
 
@@ -143,20 +162,39 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
         setShown(SHOWN_AT_ONCE);
         setTouched(new Set());
     };
-    const setDraft = useCallback((lineId: string, draft: EntryDraft | null) => {
-        if (draft === null) knew.current.delete(lineId);
-        else if (!knew.current.has(lineId)) knew.current.set(lineId, acts.current!.knownNow(lineId));
-        setDrafts(({ [lineId]: _, ...others }) => (draft === null ? others : { ...others, [lineId]: draft }));
-        setProblems(({ [lineId]: _, ...others }) => others);
-    }, []);
+    const setDraft = useCallback(
+        (lineId: string, next: EntryDraft | null) => {
+            const draft = next === null || isEmptyDraft(next) ? null : next;
+            if (draft === null) {
+                knew.current.delete(lineId);
+                dropTyping(scope, lineId);
+            } else {
+                if (!knew.current.has(lineId)) knew.current.set(lineId, acts.current!.knownNow(lineId));
+                keepTyping(scope, lineId, draft, knew.current.get(lineId)!);
+            }
+            setDrafts(({ [lineId]: _, ...others }) => (draft === null ? others : { ...others, [lineId]: draft }));
+            setProblems(({ [lineId]: _, ...others }) => others);
+            if (draft === null || draft.note !== '' || draft.spot !== '') setWordsLost((now) => (now.has(lineId) ? new Set([...now].filter((id) => id !== lineId)) : now));
+        },
+        [scope],
+    );
 
     const where = () => ({ countedOn, countedAt: fromPaper ? null : new Date().toISOString(), fromPaper, commandKey: crypto.randomUUID(), typedAt: Date.now() });
     const ahead = (lineId: string) => (keptOf.get(lineId) ?? NONE).map((one) => one.number);
     const knownNow = (lineId: string) => knownWith(data?.lines.find(({ id }) => id === lineId) ?? { round: 1, parts: 0 }, ahead(lineId));
 
+    /** A day that has not come, or that was today when it was chosen and is not any more: that is asked once. */
+    function dayProblem(forDay: string): DraftProblem | null {
+        const now = todayHere();
+        setToday(now);
+        if (forDay > now) return { field: 'day', why: 'COUNT_DAY_IN_FUTURE' };
+        const wasToday = forDay === countedOn && forDay === askedOn.current && forDay !== now;
+        askedOn.current = now;
+        return wasToday && !fromPaper ? { field: 'day', why: 'DAY_CHANGED' } : null;
+    }
     function save(line: SheetLine): boolean {
         const draft = drafts[line.id] ?? EMPTY_DRAFT;
-        const problem = problemOf(draft);
+        const problem = problemOf(draft) ?? dayProblem(dayOfDraft(draft, countedOn));
         if (problem) {
             setProblems((now) => ({ ...now, [line.id]: problem }));
             if (problem.field === 'typed') fields.current.get(line.id)?.focus();
@@ -166,6 +204,7 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
         keep(entered.number, entered.words);
         setDraft(line.id, null);
         setTouched((now) => new Set(now).add(line.id));
+        setLastPlace(line.place);
         setSaid(t('enter.said', { name: line.name ?? line.code ?? '' }));
         // On to the next: back to the reader's box, or to the next number on the page.
         if (typed !== '') {
@@ -201,6 +240,19 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
         else fields.current.delete(lineId);
     }, []);
 
+    const wrongDays = kept.filter(({ number: one }) => one.refused?.reason === 'COUNT_DAY_IN_FUTURE').map(({ number: one }) => one);
+    const rightDay: RightDay | null =
+        wrongDays.length === 0 || today === null || countedOn > today
+            ? null
+            : {
+                  day: countedOn,
+                  count: wrongDays.length,
+                  use: () => {
+                      for (const one of wrongDays) keepWaiting(scope, { ...one, countedOn, refused: null });
+                      void send();
+                  },
+              };
+
     const unsaved = Object.keys(drafts).length > 0;
     useUnsavedChangesWarning(unsaved);
     useUnsavedNavigationGuard(unsaved, t('enter.leaveConfirm'));
@@ -230,7 +282,6 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
             <p className="sr-only" role="status" id="count-said">
                 {said}
             </p>
-            <WaitingNotice waiting={waiting} />
             {failed && (
                 <InlineNotice variant="error" id="count-enter-failed">
                     {extractMutationError(error, tData('loadFailed'))}
@@ -248,11 +299,11 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
                         <div className="space-y-tight" id="count-day-line">
                             {fromPaper || choosingDay ? (
                                 <FormField label={t(fromPaper ? 'enter.paperDay' : 'enter.day')} description={fromPaper ? t('enter.paperDayHint') : undefined} className="max-w-xs">
-                                    <DatePicker id="count-enter-day" value={parseYMD(countedOn)} onChange={(next) => next && chooseDay(toYMD(next)!)} />
+                                    <DatePicker id="count-enter-day" value={parseYMD(countedOn)} disabledDays={{ after: new Date() }} onChange={(next) => next && chooseDay(toYMD(next)!)} />
                                 </FormField>
                             ) : (
                                 <div className="flex flex-wrap items-center gap-tight text-sm text-content-default">
-                                    <span>{t('enter.dayLine', { day: day(countedOn) })}</span>
+                                    <span>{t('enter.dayLine', { day: words.dayAnd({ countedOn, countMoment: data.count.countMoment }) })}</span>
                                     <Button variant="ghost" size="sm" onClick={() => setChoosingDay(true)} id="count-change-day">
                                         {t('enter.changeDay')}
                                     </Button>
@@ -331,7 +382,7 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
                             countId={countId}
                             byPlace={data.count.byPlace}
                             places={data.places}
-                            place={place ?? ''}
+                            place={place ?? lastPlace}
                             code={visible.length === 0 ? search.trim() : ''}
                             countedOn={countedOn}
                             fromPaper={fromPaper}
@@ -367,6 +418,10 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
                                         line={line}
                                         kept={its}
                                         draft={drafts[line.id]}
+                                        wordsLost={wordsLost.has(line.id)}
+                                        countedOn={countedOn}
+                                        countMoment={data.count.countMoment}
+                                        rightDay={rightDay}
                                         problem={problems[line.id] ?? null}
                                         mayCount={mayCount}
                                         waiting={waiting}
@@ -400,6 +455,16 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
                     </p>
                 </>
             )}
+            <WaitingNotice
+                waiting={waiting}
+                onStopped={() => {
+                    look(() => {
+                        setSearch('');
+                        setPlace(null);
+                    });
+                    document.getElementById('count-lines')?.scrollIntoView();
+                }}
+            />
         </div>
     );
 }

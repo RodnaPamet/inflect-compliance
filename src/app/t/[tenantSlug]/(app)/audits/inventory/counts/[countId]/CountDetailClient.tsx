@@ -104,7 +104,7 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
         >
             {count && (
                 <div className="space-y-default">
-                    <WaitingNotice waiting={waiting} toCards={count.can.count ? enterHref(tenantSlug, count.id) : undefined} />
+                    <WaitingNotice waiting={waiting} toCards={enterHref(tenantSlug, count.id)} />
                     {aside && (
                         <InlineNotice variant="info" id="count-aside" title={t('aside.isAside')}>
                             <p>{t('aside.by', { name: aside.by.name ?? tData('someone'), at: moment(aside.at), why: t(`aside.code.${aside.code}`) })}</p>

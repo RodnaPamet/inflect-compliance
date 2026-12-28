@@ -1,5 +1,5 @@
 /** What is typed into a line of a test count, before it goes (Infleqt Audit 7b). */
-import { EMPTY_DRAFT, draftOf, enter, mark, problemOf, stateWith, type EntryDraft } from '@/lib/audit-inventory/entry-draft';
+import { EMPTY_DRAFT, draftOf, draftOfEntry, enter, mark, problemOf, stateWith, type EntryDraft } from '@/lib/audit-inventory/entry-draft';
 
 const draft = (over: Partial<EntryDraft> = {}): EntryDraft => ({ ...EMPTY_DRAFT, typed: '12*48+6', ...over });
 const where = { countedOn: '2025-12-31', countedAt: '2025-12-31T16:05:00.000Z', fromPaper: false, commandKey: 'k', typedAt: 1 };
@@ -48,10 +48,22 @@ it('a line that could not be counted sends no figures that were typed before', (
 });
 
 it('comes back into the field as it was typed', () => {
-    const typed = draft({ damaged: '2', note: 'Wet', spot: 'Yard', remarkCode: 'COUNTED_AGAIN', corrects: 'e-1' });
+    const typed = draft({ damaged: '2', note: 'Wet', spot: 'Yard', remarkCode: 'TYPING_MISTAKE', corrects: 'e-1', asOf: { countedOn: '2025-12-30', countedAt: null, fromPaper: true } });
     const { number, words } = enter(typed, line, [], where);
     expect(draftOf(number, words)).toEqual(typed);
     expect(draftOf(number, null)).toEqual({ ...typed, note: '', spot: '' });
+});
+
+it('a saved number is corrected with all that was said of it, and for its own day', () => {
+    const entry = { id: 'e-1', kind: 'COUNTED' as const, quantity: '40', typedAs: '3*12+4', notClients: '2', damaged: '0', cameIn: '3', wentOut: '0', spot: 'Shelf 2', note: 'Wet', remarkCode: null, countedOn: '2025-12-30', countedAt: '2025-12-30T10:00:00.000Z', fromPaper: true };
+    const { number, words } = enter({ ...draftOfEntry(entry), typed: '41', remarkCode: 'TYPING_MISTAKE' }, line, [], where);
+    expect(number).toMatchObject({ typed: '41', notClients: '2', damaged: '', cameIn: '3', wentOut: '', replacesEntryId: 'e-1', countedOn: '2025-12-30', countedAt: '2025-12-30T10:00:00.000Z', fromPaper: true, commandKey: 'k' });
+    expect(words).toEqual({ note: 'Wet', spot: 'Shelf 2' });
+    // Counted again is counted now.
+    expect(enter({ ...draftOfEntry(entry), remarkCode: 'COUNTED_AGAIN' }, line, [], where).number).toMatchObject({ typed: '3*12+4', ...where });
+    // How it was checked stays; why a count is corrected is asked.
+    expect(draftOfEntry({ ...entry, kind: 'CHECKED_OTHERWISE', remarkCode: 'LATER_SALE' })).toMatchObject({ kind: 'CHECKED_OTHERWISE', remarkCode: 'LATER_SALE' });
+    expect(draftOfEntry({ ...entry, kind: 'NOT_COUNTED', quantity: null, typedAs: null, remarkCode: 'NO_ACCESS' })).toMatchObject({ kind: 'NOT_COUNTED', typed: '', remarkCode: 'NO_ACCESS' });
 });
 
 it('a line is what it will be once what waits is saved', () => {
@@ -63,5 +75,5 @@ it('a line is what it will be once what waits is saved', () => {
     expect(stateWith('COUNTED', [again])).toBe('TO_COUNT');
     expect(stateWith('COUNTED', [again, part])).toBe('COUNTED');
     expect(stateWith('TO_COUNT', [gone])).toBe('WITHDRAWN');
-    expect(stateWith('TO_COUNT', [{ ...part, refused: { reason: 'COUNT_SET_ASIDE', round: null, parts: null } }])).toBe('TO_COUNT');
+    expect(stateWith('TO_COUNT', [{ ...part, refused: { reason: 'COUNT_SET_ASIDE', round: null, parts: null, areMine: false } }])).toBe('TO_COUNT');
 });

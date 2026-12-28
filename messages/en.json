@@ -26928,14 +26928,16 @@
     },
     "waiting": {
       "title": "{count, plural, one {# number waits on this device} other {# numbers wait on this device}}",
-      "byThemselves": "They are being sent. Nothing is lost if this page closes.",
-      "offlineText": "There is no connection now. They go by themselves when it comes back, and stay on this device until then.",
-      "signedOut": "Your sign-in ran out. Sign in again and they go by themselves.",
-      "anotherPerson": "Somebody else is signed in on this device now. These numbers are yours and go when you sign in again.",
-      "keepOpen": "This browser keeps nothing on the device. Keep this page open until they are saved.",
-      "refused": "{count, plural, one {# was not accepted and needs your answer.} other {# were not accepted and need your answer.}}",
+      "signedOut": "{count, plural, one {Your sign-in ran out. Sign in again and # number goes by itself.} other {Your sign-in ran out. Sign in again and # numbers go by themselves.}}",
+      "anotherPerson": "{count, plural, one {Somebody else is signed in here now. # number is yours and goes when you sign in again.} other {Somebody else is signed in here now. # numbers are yours and go when you sign in again.}}",
+      "keepOpen": "{count, plural, one {This browser keeps nothing on the device. Keep this page open until # number is saved.} other {This browser keeps nothing on the device. Keep this page open until # numbers are saved.}}",
+      "refused": "{count, plural, one {# number was not accepted and needs your answer.} other {# numbers were not accepted and need your answer.}}",
       "toCards": "Open them",
-      "send": "Send now"
+      "send": "Send now",
+      "offline": "{count, plural, one {No connection. # number waits on this device and goes by itself.} other {No connection. # numbers wait on this device and go by themselves.}}",
+      "busy": "{count, plural, one {The server is busy. # number waits on this device and goes by itself.} other {The server is busy. # numbers wait on this device and go by themselves.}}",
+      "typing": "{count, plural, one {# number is typed and not saved yet.} other {# numbers are typed and not saved yet.}}",
+      "show": "Show"
     },
     "enter": {
       "action": "Count",
@@ -26985,15 +26987,21 @@
       "detail": {
         "notClients": "Of these, not the client’s",
         "damaged": "Of these, damaged or expired",
-        "cameIn": "Came in that day, on the wrong side of the count",
-        "wentOut": "Went out that day, on the wrong side of the count"
+        "cameIn": {
+          "START_OF_DAY": "Came in that day, before you counted",
+          "END_OF_DAY": "Came in that day, after you counted"
+        },
+        "wentOut": {
+          "START_OF_DAY": "Went out that day, before you counted",
+          "END_OF_DAY": "Went out that day, after you counted"
+        }
       },
       "spot": "Where exactly",
       "spotHint": "For example: back shelf",
       "note": "Note",
       "why": "How do you know",
       "whyCorrected": "Why it is corrected",
-      "correcting": "Write the right number. The first one stays readable.",
+      "correcting": "Change what is wrong. The first number stays readable under “Earlier numbers”.",
       "fromPaper": "from paper",
       "savedAt": "saved {at}",
       "correct": "Correct",
@@ -27027,7 +27035,24 @@
       "nothingYetTitle": "Nothing counted here yet",
       "nothingYet": "What you count appears here.",
       "blind": "The quantities of the book are on the page of the count, for afterwards.",
-      "toCountPage": "Open that page"
+      "toCountPage": "Open that page",
+      "dayChanged": "Another day has begun. Do you still count for {day}? Press Save again, or change the day at the top of the page.",
+      "dayFirst": "Choose the right day at the top of the page first.",
+      "rightDay": "{count, plural, one {Use {day}} other {Use {day} for all # of them}}",
+      "correctingDay": "It stays for {day}, unless you counted again.",
+      "earlier": "Earlier numbers ({count})",
+      "notSaved": "Not saved yet",
+      "wordsNotKept": "A note or a place on the shelf was typed here and was not kept on the phone when the page closed. Write it again.",
+      "takeBack": "Take it back",
+      "correctIt": "Correct it with this one",
+      "recordToo": "Record it all the same",
+      "withdrawAnyway": "Withdraw it all the same",
+      "askAgainTitle": "Ask for another count of {name}?",
+      "askAgainText": "The line goes back to those to count, for everybody.",
+      "withdrawTitle": "Withdraw {name}?",
+      "withdrawText": "The line no longer belongs to the count. It stays readable.",
+      "stopsMine": "Your {what} no longer counts.",
+      "stopsOthers": "What was counted by {names} no longer counts."
     },
     "remark": {
       "TYPING_MISTAKE": "A mistake in typing",
@@ -27053,7 +27078,9 @@
       "unitHint": "For example: pcs, kg",
       "notSaved": "This is not saved. Check the connection and press Save again.",
       "show": "Show that line",
-      "said": "{name} is saved."
+      "said": "{name} is saved.",
+      "placeNeeded": "Write the place, or say that there is none.",
+      "noPlace": "No place given"
     },
     "place": {
       "description": "What you saw in each place, for the audit file. Each save is a new record, and the earlier ones stay.",
@@ -27079,7 +27106,10 @@
       "otherDayHint": "It corrects the day of everything recorded for this place until now.",
       "dayCorrected": "Day of the count, corrected",
       "before": "for what was recorded before {at}",
-      "recordedBy": "Recorded by {name} on {at}"
+      "recordedBy": "Recorded by {name} on {at}",
+      "newer": "{name} saved a newer record of this place on {at}. What you changed is kept above; everything else is from that record:",
+      "saveMine": "Save mine as a new record",
+      "notSaved": "This is not saved. Check the connection and press Save again."
     },
     "memo": {
       "title": "Memo of the count",
@@ -27263,7 +27293,7 @@
       "COUNT_LINE_HAS_ANOTHER_PART": "Somebody counted this line meanwhile. Is yours another place, or the same goods?",
       "COUNT_ROUND_OVER": "Another count of this line was asked for after you typed this.",
       "COUNT_ROUND_UNKNOWN": "This line has changed. Discard the number and write it again.",
-      "COUNT_PART_CHANGED": "This number was already corrected.",
+      "COUNT_PART_CHANGED": "The number this corrects was corrected already. Discard this one and correct the number that counts now.",
       "NOT_CORRECTABLE": "Only a number can be corrected.",
       "COUNT_NOTHING_TO_REPEAT": "This line is still to be counted.",
       "COUNT_LINE_WITHDRAWN": "This line was withdrawn.",
@@ -27285,7 +27315,7 @@
       "NO_PLACE_COLUMN": "This stock list does not say where its goods are.",
       "PLACE_NOT_IN_LIST": "The stock list does not have one of these places.",
       "PLACE_RECORDS_MAX": "This count already holds the most records of its places it can.",
-      "COUNT_CHANGED": "Somebody changed this meanwhile. Copy what you typed, reload the page and write it again.",
+      "COUNT_CHANGED": "Somebody changed this meanwhile. Try again. If it happens again, reload the page.",
       "COUNTS_MAX": "An audit holds up to {max} test counts, those set aside included.",
       "LABEL_NEEDED": "Give it a name.",
       "SAMPLE_SIZE_INVALID": "Ask for 1 to {max} lines.",
@@ -27301,7 +27331,11 @@
       "DATASET_NOT_COMPLETE": "This stock list was not imported completely.",
       "DATASET_NOT_SUMMARISED": "This stock list is still being added up. Try again in a few minutes.",
       "DATASET_SUMMARY_FAILED": "This stock list could not be added up. A partner or a manager can have it added up again.",
-      "DATASET_LINES_REMOVED": "The rows of this stock list were removed. Import the client’s file again first."
+      "DATASET_LINES_REMOVED": "The rows of this stock list were removed. Import the client’s file again first.",
+      "MINE_WAS_SAVED": "{known, select, yes {Your earlier number, {what}, had already been saved.} other {Your earlier number had already been saved.}} Does this one correct it?",
+      "COUNTED_MEANWHILE_NOT_COUNTED": "Somebody counted this line meanwhile, so it may not need a reason any more.",
+      "COUNTED_MEANWHILE_WITHDRAWN": "Somebody counted this line meanwhile. Withdraw it all the same?",
+      "CORRECTED_ROUND_OVER": "The number this corrects no longer counts, because another count of the line was asked for. Discard this one and write what the new count gives."
     }
   },
   "externalAudit": {

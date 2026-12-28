@@ -2,8 +2,9 @@
  * THE NUMBERS OF A TEST COUNT THAT WAIT ON THE PHONE (Infleqt Audit 7b).
  *
  * A phone may throw a page away when a call comes or the screen locks, and a store
- * room may have no signal. So each number is kept on the phone from the moment it
- * is typed until the server has saved it, and goes out again with the same key.
+ * room may have no signal. So each number is kept on the phone from its Save until
+ * the server has it, and goes out again with the same key. What is typed and has no
+ * Save yet is kept beside these (`typing-numbers.ts`).
  *
  *   - Only these are kept: ids, codes, the figures as typed, the day and the time.
  *     Never an item's code or name, a place, a figure of the book, or words that
@@ -46,7 +47,13 @@ export interface WaitingNumber {
     /** What orders those of one line. */
     typedAt: number;
     /** Why the server did not take it. Null: it was not answered yet. */
-    refused: { reason: string; round: number | null; parts: number | null } | null;
+    refused: {
+        reason: string;
+        round: number | null;
+        parts: number | null;
+        /** The parts it did not know of are this person's own: an earlier number of theirs was saved and its answer lost. */
+        areMine: boolean;
+    } | null;
 }
 
 /** What is only in the page: gone with it. */
@@ -117,26 +124,30 @@ export function knownWith(line: KnownLine, waiting: readonly WaitingNumber[]): K
         if (again) return { round: round + 1, parts: 1 };
         const isPart = (kind === 'COUNTED' || kind === 'CHECKED_OTHERWISE') && replacesEntryId === null;
         return { round, parts: parts + (isPart ? 1 : 0) };
-    }, line);
+        // These two and nothing else of the line: it is kept on the phone.
+    }, { round: line.round, parts: line.parts });
 }
 
 // ─── Sending ───
 
 export type SendResult =
-    /** Saved. The line as it is now. */
-    | { saved: KnownLine }
-    /** No signal, a sign-in that ran out, a server that is busy: it goes on waiting. */
-    | { later: 'NO_ANSWER' | 'SIGNED_OUT' | 'ANOTHER_PERSON' }
+    | { saved: true }
+    /** No signal, a server that is busy, a sign-in that ran out: it goes on waiting. */
+    | { later: 'NO_ANSWER' | 'BUSY' | 'SIGNED_OUT' | 'ANOTHER_PERSON' }
     | { refused: NonNullable<WaitingNumber['refused']> };
 
 /** What a failed request means for the number it carried. */
-export function resultOfFailure(err: unknown): Exclude<SendResult, { saved: KnownLine }> {
+export function resultOfFailure(err: unknown, { userId, knownParts }: { userId: string; knownParts: number }): Exclude<SendResult, { saved: true }> {
     const { status, details } = (err ?? {}) as { status?: number; details?: { reason?: unknown; round?: unknown; parts?: unknown } };
-    if (status === undefined || status === 0 || status === 408 || status === 425 || status === 429 || status >= 500) return { later: 'NO_ANSWER' };
+    if (status === undefined || status === 0 || status === 408) return { later: 'NO_ANSWER' };
+    if (status === 425 || status === 429 || status >= 500) return { later: 'BUSY' };
     if (status === 401) return { later: 'SIGNED_OUT' };
     const reason = typeof details?.reason === 'string' ? details.reason : status === 404 ? 'NOT_FOUND' : 'OTHER';
     if (reason === 'TYPED_BY_ANOTHER_PERSON') return { later: 'ANOTHER_PERSON' };
-    return { refused: { reason, round: typeof details?.round === 'number' ? details.round : null, parts: Array.isArray(details?.parts) ? details.parts.length : null } };
+    const parts = Array.isArray(details?.parts) ? (details.parts as { by?: { id?: unknown } }[]) : null;
+    // They come in the order they were saved, so those it did not know of are the last.
+    const areMine = parts !== null && parts.length > knownParts && parts.slice(knownParts).every(({ by }) => by?.id === userId);
+    return { refused: { reason, round: typeof details?.round === 'number' ? details.round : null, parts: parts && parts.length, areMine } };
 }
 
 /** What the later numbers of a line are measured against, once the one before them is saved or gone. */
@@ -181,7 +192,8 @@ export function sendWaiting(scope: WaitingScope, send: (number: WaitingNumber, s
             if ('later' in result) return result.later;
             if ('saved' in result) {
                 dropWaiting(scope, next.commandKey);
-                rebase(scope, next.lineId, result.saved);
+                // Itself and what it knew, not the total of the answer: a part that somebody saved just after it is asked about.
+                rebase(scope, next.lineId, knownWith({ round: next.round, parts: next.knownParts }, [next]));
             } else if (waitingIn(scope).some(({ commandKey }) => commandKey === next.commandKey)) {
                 // Not one that was discarded, or cleared on signing out, while it was on its way.
                 keepWaiting(scope, { ...next, refused: result.refused });

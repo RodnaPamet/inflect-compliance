@@ -107,6 +107,8 @@ export interface SheetLine {
     canWithdraw: boolean;
     /** The caller's own entries of this round that no correction replaced. */
     mine: OwnEntry[];
+    /** The caller's own numbers that no longer count: corrected, or of an earlier round. */
+    earlier: OwnEntry[];
     others: OthersPart[];
 }
 
@@ -198,6 +200,7 @@ function toSheetLine(ctx: RequestContext, line: BlindLine, entries: readonly Ent
         askedAgain: standing.askedAgain,
         canWithdraw: isAdded(line),
         mine: standing.live.filter(isMine).map(toOwnEntry),
+        earlier: entries.filter((entry) => isMine(entry) && !standing.live.includes(entry) && (hasQuantity(entry.kind) || entry.kind === 'NOT_COUNTED')).map(toOwnEntry),
         others: standing.live.filter((entry) => !isMine(entry)).map(toOthersPart(named)),
     };
 }

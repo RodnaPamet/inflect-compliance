@@ -13,6 +13,9 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { countPath, useCountWords } from './count-ui';
 
+/** A sheet of a thousand lines takes a while to make. */
+const PRINT_MS = 60_000;
+
 /** `place`: of one place only. `empty`: without lines, to write on. */
 export function PrintSheet({ countId, place, empty = false, id }: { countId: string; place?: string; empty?: boolean; id: string }) {
     const words = useCountWords();
@@ -26,7 +29,7 @@ export function PrintSheet({ countId, place, empty = false, id }: { countId: str
         setBusy(true);
         try {
             const query = new URLSearchParams({ ...(place === undefined ? {} : { place }), ...(empty ? { empty: '1' } : {}) }).toString();
-            const res = await fetch(apiUrl(`${countPath(countId)}/print${query ? `?${query}` : ''}`));
+            const res = await fetch(apiUrl(`${countPath(countId)}/print${query ? `?${query}` : ''}`), { signal: AbortSignal.timeout(PRINT_MS) });
             if (!res.ok) {
                 const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
                 toast.error(words.refusal(body?.error));

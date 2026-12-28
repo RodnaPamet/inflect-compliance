@@ -35,7 +35,7 @@ export const ownEntry = (over: Partial<OwnEntry> = {}): OwnEntry => ({
 });
 
 export const sheetLine = (over: Partial<SheetLine> = {}): SheetLine => ({
-    id: 'l-1', code: 'K-100', name: 'Copper kettle', unit: 'pcs', place: 'Main hall', state: 'TO_COUNT', round: 1, parts: 0, askedAgain: false, canWithdraw: false, mine: [], others: [], ...over,
+    id: 'l-1', code: 'K-100', name: 'Copper kettle', unit: 'pcs', place: 'Main hall', state: 'TO_COUNT', round: 1, parts: 0, askedAgain: false, canWithdraw: false, mine: [], earlier: [], others: [], ...over,
 });
 
 export const sheetView = (over: Partial<CountSheetView> = {}): CountSheetView => ({

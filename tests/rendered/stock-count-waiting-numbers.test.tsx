@@ -42,7 +42,8 @@ const number = (over: Partial<Waiting.WaitingNumber> = {}): Waiting.WaitingNumbe
         fromPaper: false, remarkCode: null, round: 1, again: false, knownParts: 0, replacesEntryId: null, hadWords: false, typedAt: clock, refused: null, ...over,
     };
 };
-const saved = (round = 1, parts = 1) => ({ saved: { round, parts } });
+const saved = () => ({ saved: true as const });
+const ASKED = { userId: ANN.userId, knownParts: 0 };
 const refusal = (status: number | undefined, details?: object) => Object.assign(new Error('no'), { status, details });
 
 beforeEach(() => {
@@ -105,7 +106,7 @@ describe('sending', () => {
     it('stops at the first without an answer, and keeps that and the rest', async () => {
         const page = openPage();
         [1, 2, 3].forEach(() => page.keepWaiting(ANN, number()));
-        const send = jest.fn(async () => page.resultOfFailure(refusal(undefined)));
+        const send = jest.fn(async () => page.resultOfFailure(refusal(undefined), ASKED));
         send.mockImplementationOnce(async () => saved() as never);
         expect(await page.sendWaiting(ANN, send)).toBe('NO_ANSWER');
         expect(send).toHaveBeenCalledTimes(2);
@@ -114,17 +115,19 @@ describe('sending', () => {
 
     it.each([
         [undefined, undefined, { later: 'NO_ANSWER' }],
-        [503, undefined, { later: 'NO_ANSWER' }],
-        [429, undefined, { later: 'NO_ANSWER' }],
+        [503, undefined, { later: 'BUSY' }],
+        [429, undefined, { later: 'BUSY' }],
         [401, undefined, { later: 'SIGNED_OUT' }],
         [409, { reason: 'TYPED_BY_ANOTHER_PERSON' }, { later: 'ANOTHER_PERSON' }],
-        [409, { reason: 'COUNT_SET_ASIDE' }, { refused: { reason: 'COUNT_SET_ASIDE', round: null, parts: null } }],
-        [409, { reason: 'COUNT_ROUND_OVER', round: 2 }, { refused: { reason: 'COUNT_ROUND_OVER', round: 2, parts: null } }],
-        [409, { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: [{}, {}] }, { refused: { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: 2 } }],
-        [404, undefined, { refused: { reason: 'NOT_FOUND', round: null, parts: null } }],
-        [403, undefined, { refused: { reason: 'OTHER', round: null, parts: null } }],
+        [409, { reason: 'COUNT_SET_ASIDE' }, { refused: { reason: 'COUNT_SET_ASIDE', round: null, parts: null, areMine: false } }],
+        [409, { reason: 'COUNT_ROUND_OVER', round: 2 }, { refused: { reason: 'COUNT_ROUND_OVER', round: 2, parts: null, areMine: false } }],
+        [409, { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: [{}, {}] }, { refused: { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: 2, areMine: false } }],
+        [409, { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: [{ by: { id: 'user-ann' } }] }, { refused: { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: 1, areMine: true } }],
+        [409, { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: [{ by: { id: 'user-ann' } }, { by: { id: 'user-boris' } }] }, { refused: { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: 2, areMine: false } }],
+        [404, undefined, { refused: { reason: 'NOT_FOUND', round: null, parts: null, areMine: false } }],
+        [403, undefined, { refused: { reason: 'OTHER', round: null, parts: null, areMine: false } }],
     ])('%s %j is %j', (status, details, result) => {
-        expect(openPage().resultOfFailure(refusal(status, details))).toEqual(result);
+        expect(openPage().resultOfFailure(refusal(status, details), ASKED)).toEqual(result);
     });
 
     it('keeps a refused one with its reason, holds back its line and no other', async () => {
@@ -132,7 +135,7 @@ describe('sending', () => {
         page.keepWaiting(ANN, number({ lineId: 'pan' }));
         page.keepWaiting(ANN, number({ lineId: 'pan', knownParts: 1 }));
         page.keepWaiting(ANN, number({ lineId: 'kettle' }));
-        const send = jest.fn(async ({ lineId }: Waiting.WaitingNumber) => (lineId === 'pan' ? page.resultOfFailure(refusal(409, { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: [{}] })) : saved()));
+        const send = jest.fn(async ({ lineId }: Waiting.WaitingNumber) => (lineId === 'pan' ? page.resultOfFailure(refusal(409, { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: [{}] }), ASKED) : saved()));
         expect(await page.sendWaiting(ANN, send)).toBe('DONE');
         expect(send.mock.calls.map(([{ commandKey }]) => commandKey)).toEqual(['key-1', 'key-3']);
         const reopened = openPage();
@@ -142,7 +145,7 @@ describe('sending', () => {
         const parts: number[] = [];
         await reopened.sendWaiting(ANN, async ({ knownParts }) => {
             parts.push(knownParts);
-            return saved(1, knownParts + 1);
+            return saved();
         });
         expect(parts).toEqual([1, 2]);
         expect(reopened.waitingIn(ANN)).toEqual([]);
@@ -155,7 +158,7 @@ describe('sending', () => {
         const sent: number[][] = [];
         await page.sendWaiting(ANN, async ({ round, knownParts }) => {
             sent.push([round, knownParts]);
-            return saved(2, sent.length);
+            return saved();
         });
         expect(sent).toEqual([[1, 1], [2, 1]]);
 
@@ -165,12 +168,26 @@ describe('sending', () => {
         expect(page.waitingIn(ANN).map(({ knownParts }) => knownParts)).toEqual([0]);
     });
 
+    it('does not learn of a colleague’s part from its own answer: the next number is asked about it', async () => {
+        const page = openPage();
+        page.keepWaiting(ANN, number({ lineId: 'pan', typed: '40' }));
+        page.keepWaiting(ANN, number({ lineId: 'pan', typed: '60', knownParts: 1 }));
+        const sent: (string | number | null)[][] = [];
+        await page.sendWaiting(ANN, async ({ typed, knownParts }) => {
+            sent.push([typed, knownParts]);
+            // Boris saved one of the same line just after the first.
+            return sent.length === 1 ? saved() : { refused: { reason: 'COUNT_LINE_HAS_ANOTHER_PART', round: 1, parts: 2, areMine: false } };
+        });
+        expect(sent).toEqual([['40', 0], ['60', 1]]);
+        expect(page.waitingIn(ANN)).toHaveLength(1);
+    });
+
     it('does not bring back one that was discarded while it was on its way', async () => {
         const page = openPage();
         page.keepWaiting(ANN, number());
         await page.sendWaiting(ANN, async (one) => {
             page.discardWaiting(ANN, one);
-            return { refused: { reason: 'COUNT_SET_ASIDE', round: null, parts: null } };
+            return { refused: { reason: 'COUNT_SET_ASIDE', round: null, parts: null, areMine: false } };
         });
         expect(page.waitingIn(ANN)).toEqual([]);
     });
