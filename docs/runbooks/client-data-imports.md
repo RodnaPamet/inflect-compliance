@@ -65,9 +65,17 @@ These are not faults:
 - **One import or summary runs at a time for all firms.** A full-size one takes
   7 to 12 minutes, and the others wait.
 - **Continuous backup falls behind during a full-size import.** It writes about 2 GB
-  of the database's change log. Measured on a test machine, the oldest change waited
-  about three minutes to be sent, and neither of the backup's two caps came near, also
-  when nothing was sent for the whole import.
+  of the database's change log, in about 120 segments. How long a change waits is how
+  long the bucket takes for each of them, which is not known: it was assumed in the
+  measurements. With 3 seconds for each, the oldest change waited 3
+  minutes; with 6 seconds, 8 minutes. With nothing sent, or the receiver
+  stopped, for the whole import, the backup's two caps were not reached: 517 of 2,048 MB
+  in the spool, 2,178 of 4,096 MB held by the database.
+- **The backup's alert may come during such an import.** It comes when nothing has
+  reached the bucket for ten minutes, or when the database holds more than 1,024 MB for
+  the receiver. It ends by itself once sending works again. If it goes on for half an
+  hour after the import, look at the backup itself: the `continuous-backup` check of
+  `VM check`.
 - **After a killed worker** the import usually goes on in about two minutes. The
   queue drops a job that was cut off a second time, and then the sweep asks for it
   again: within about a quarter of an hour. If another import has the turn by then,

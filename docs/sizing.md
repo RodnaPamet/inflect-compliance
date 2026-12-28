@@ -157,17 +157,23 @@ with the containers' own limits on a test machine, not on the VM
 
 | What it takes | For 3,000,000 rows |
 |---|---|
-| Time, from the start to its summaries | About 7 minutes |
-| `worker` memory | At most 618 MB of its 1,024 alone, 904 beside other large jobs |
+| Time, from the start to its summaries | 7 to 9 minutes |
+| `worker` memory | At most 627 MB of its 1,024 alone, 904 beside other large jobs |
 | `app` memory, to show a workbook before it is imported | At most 68 MB more, one workbook at a time |
 | Disk for good | About 1 GB: 287 bytes a row and 59 for its summaries. The import asks for 1,500 a row, which leaves room for the nightly copy and the restore drill's |
 | The database's change log | About 2 GB |
 
-The rest of the product stayed inside its limits meanwhile: with 40 reads and 5 writes
-a second beside it, p95 was at most 49 ms for
-reads and 139 ms for writes, against 500 and 1,000. A workspace holds at
+The rest of the product stayed inside its limits meanwhile, with 40 reads and 5 writes
+a second beside it. How long they waited depends on what else the machine does:
+
+| p95 while an import runs, on 4 CPUs | Reads (limit 500 ms) | Writes (limit 1,000 ms) |
+|---|---|---|
+| Nothing else running | At most 49 ms | At most 139 ms |
+| Other work too, a load of 2.5 to 9 | At most 201 ms | At most 835 ms, in the 20 seconds of the summaries |
+
+The VM has other containers on its 4 vCPUs, so expect the second line. A workspace holds at
 most 10,000,000 rows, so about 3.5 GB. The limits are in
-`src/lib/audit-datasets/limits.ts`; measure again with `scripts/dataset-memory/`
+`src/lib/audit-datasets/limits.ts`; measure again with `scripts/dataset-memory/machine.sh`
 before raising one.
 
 ### Redis memory
