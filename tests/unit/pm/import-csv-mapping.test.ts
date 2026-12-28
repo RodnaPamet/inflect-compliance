@@ -152,6 +152,7 @@ describe('the value readers', () => {
 
     it('reads labels, a source person and a source key', () => {
         expect(readLabels(' a , b,,  c d ,' + 'x'.repeat(51))).toEqual(['a', 'b', 'c d']);
+        expect(readLabels('roof; survey;')).toEqual(['roof', 'survey']);
         expect(sourcePersonId('  Ana   Ivanova ')).toBe('ana ivanova');
         expect(sourcePersonId('   ')).toBeNull();
         expect(readSourceKey(' abc-12 ')).toEqual({ prefix: 'ABC', number: 12 });

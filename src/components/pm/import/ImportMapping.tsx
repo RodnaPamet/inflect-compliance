@@ -34,6 +34,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { ImportDefaults } from './ImportDefaults';
 import { ImportTarget } from './ImportTarget';
+import { mappingNeeds, sayMappingNeeds } from './mapping-needs';
 import { useImportWrites } from './use-imports';
 
 const FIELD_PREFIX = 'customField:';
@@ -108,7 +109,7 @@ export function ImportMapping({ imp }: { imp: WorkImportDto }) {
     const save = async () => {
         const parsed = CsvMappingSchema.safeParse({ ...draft, statuses: withoutEmptied(statuses), types: withoutEmptied(chosenTypes), priorities: withoutEmptied(draft.priorities) });
         if (!parsed.success) {
-            toast.error(t('mappingInvalid'));
+            toast.error(sayMappingNeeds(t, mappingNeeds(draft)));
             return;
         }
         setBusy(true);
