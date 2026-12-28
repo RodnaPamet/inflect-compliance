@@ -63,7 +63,11 @@ These are not faults:
 - **From 00:00 to 05:30 UTC nothing is imported or added up.** The nightly copy
   and the checks after it run then. The page says when the import goes on.
 - **One import or summary runs at a time for all firms.** A full-size one takes
-  6 to 10 minutes, and the others wait.
+  7 to 12 minutes, and the others wait.
+- **Continuous backup falls behind during a full-size import.** It writes about 2 GB
+  of the database's change log. Measured on a test machine, the oldest change waited
+  about three minutes to be sent, and neither of the backup's two caps came near, also
+  when nothing was sent for the whole import.
 - **After a killed worker** the import usually goes on in about two minutes. The
   queue drops a job that was cut off a second time, and then the sweep asks for it
   again: within about a quarter of an hour. If another import has the turn by then,

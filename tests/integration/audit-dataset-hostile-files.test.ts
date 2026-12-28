@@ -120,7 +120,7 @@ describe('a file made to break the reader', () => {
         const long = 'я'.repeat(20_000_000);
         const before = process.memoryUsage.rss();
         expect(await refusedAs(`${SALES.join(';')}\r\n${WORD};14.03.2025;1;1;${long}\r\n`)).toEqual({ by: 'job', code: 'HAS_REFUSED_ROWS' });
-        const [{ id }] = await prisma.auditDataset.findMany({ where: { tenantId: A } }) as [{ id: string }];
+        const { id } = await prisma.auditDataset.findFirstOrThrow({ where: { tenantId: A } });
         expect((await listDatasetRefusals(world.ctxOf(A), id, { after: 0 })).refusals.map(({ lineNo, code }) => [lineNo, code])).toEqual([[2, expect.stringMatching(/^(CELL|ROW)_TOO_L/)]]);
         expect((process.memoryUsage.rss() - before) / 1024 ** 2).toBeLessThan(400);
     });
