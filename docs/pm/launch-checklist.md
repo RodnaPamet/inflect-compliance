@@ -85,7 +85,7 @@ and "(H8, …)".
 | Gate | Asks | Today |
 |---|---|---|
 | H0 | Licences, and where copied code came from | Held on every pull request. Before the launch somebody other than its writer reads [PROVENANCE.md](../../PROVENANCE.md) and `NOTICE` once: not done |
-| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026. Its first nights on `main`: to be read. The restore: part 1 |
+| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026. So did its first night on `main`, 28 December. The restore: part 1 |
 | H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. The night of 28 December 2026 passed; the two before it ran out of time while they made their data. At 100,000 three more reads are over their limit |
 | H3 | The scheduler, forecasts, calendar sync | Proved by tests |
 | H4 | Live editing, uploads | Proved by tests |
