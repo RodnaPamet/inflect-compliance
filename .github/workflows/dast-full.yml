@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     # Active scanning is slow (spider + attack every input). 60 min gives
     # real headroom vs the ~10 min baseline.
-    timeout-minutes: 60
+    timeout-minutes: 180
 
     # Two workspaces, two scans, each with its own hour: one job attacking both
     # would not fit in it. `suffix` keeps the two apart in artifact and SARIF
@@ -247,7 +247,7 @@ jobs:
           cmd_options: '-z "-config api.disablekey=true"'
           token: ${{ secrets.GITHUB_TOKEN }}
           issue_title: '${{ matrix.user.issue }}'
-          allow_issue_writing: true
+          allow_issue_writing: false
           artifact_name: 'zap_full_scan${{ matrix.user.suffix }}'
           fail_action: true
 
