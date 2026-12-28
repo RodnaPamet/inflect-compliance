@@ -679,7 +679,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | 5a | The code, the web server entry and the apply that waits for the DNS record | 1 to 3 below |
 | 5b | The guides, in both languages | Nothing |
 | 5c | The runbook | Nothing |
-| 5H | The security review and its fixes, the Client in the nightly scan, the check of the backups | 4 to 7 below |
+| 5H | The security review and its fixes, the Client in the nightly scan, the check of the backups | 4 to 7 below, and the decision after them |
 
 #### Before the first firm
 
@@ -702,6 +702,11 @@ Only the owner can do these. The how is in
    client users upload and auditors review.
 7. **Two walkthroughs on the live product**, an auditor's and a client's, recorded
    on #6249.
+
+One decision waits too, for both products: whether the API keys, SCIM tokens and
+audit pack links a person made stop working when they leave. They do not today, so a
+firm revokes them by hand
+([the security review](security/infleqt-audit-security-review.md#what-is-open)).
 
 ### Phase 6: client data intake
 

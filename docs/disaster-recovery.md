@@ -130,7 +130,7 @@ a dump of the full schema. It holds for every upload of both products.
 |---|---|---|---|
 | **The rows**: audits, evidence requests and everything on them, the list of client files and templates, uploads in progress, imported data sets | Yes. A dump of the whole database holds all of its tables; none is named one by one, so a new table is in the next dump | Yes | Both drill modes compare the list of tables with the live database. `drill` also fails when a table's data is missing from the dump |
 | **The files**, on the VM's disk | **No** | Yes, every 5 minutes, whatever the size: one above 25 MB is copied whole once its last piece has come | The `continuous` drill: every file the database lists is there **at its full size** |
-| **The pieces of a file still being sent** | No | No, on purpose: they are not a file yet. After a restore its sender sends it again | Nobody; nothing is lost that anybody was told was saved |
+| **The pieces of a file still being sent**, and a file still being written | No | No, on purpose: they are not a file yet. After a restore its sender sends it again | Nobody; nothing is lost that anybody was told was saved |
 | **The files, once they are in the files bucket** | **No** | **No**: it copies the disk | **Nobody.** Neither drill mode looks into that bucket. See [Files in the bucket](#files-in-the-bucket) |
 
 Four things to know:
@@ -144,7 +144,9 @@ Four things to know:
 - A copy that takes more than 30 minutes (many gigabytes uploaded at once, or the
   fresh copy every 14 days) makes the watch report a fault until it ends. That
   e-mail is then about a slow copy, not a stopped one.
-- Leaving the pieces out was added on 2026-12-28, after the switch-on. **The VM
+- Leaving the pieces out was added on 2026-12-28, after the switch-on, and so was
+  copying a file whose own name holds `.tmp.` (`report.tmp.xlsx`), which was skipped
+  as if it were still being written. The next copy brings those along. **The VM
   runs the script it was switched on with until `continuous-backup-on` is run
   again**, which is safe while it is on. Until then a large upload in progress
   costs its size twice in the bucket and can fail one copy; the next one succeeds.
