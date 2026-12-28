@@ -155,10 +155,11 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence', 'AuditEvidenceRequestClientItem',
         'AuditEvidenceRequestNote', 'AuditEvidenceRequestTemplate', 'AuditEvidenceRequestTag',
         'AuditEvidenceRequestBell', 'AuditEvidenceRequestRelation',
-        // Client data imported for an audit (Infleqt Audit 6a). Its lines and
-        // saved mappings are never audited; a dataset's rows carry counts.
+        // Client data imported for an audit (Infleqt Audit 6a). Its lines, its
+        // summaries and saved mappings are never audited; a dataset's rows carry counts.
         'AuditDataset', 'AuditDatasetStockRow', 'AuditDatasetMovementRow', 'AuditDatasetSalesRow',
         'AuditDatasetCostRow', 'AuditDatasetPriceRow', 'AuditDatasetRefusal', 'AuditDatasetMapping',
+        'AuditDatasetItem', 'AuditDatasetItemMonth', 'AuditDatasetGroupMonth',
         // The firm's own request fields and their values (4Ug). They are the
         // organization's rows and are audited in the org trail, so a tenant
         // row naming one is not expected; were one written, it is the audit

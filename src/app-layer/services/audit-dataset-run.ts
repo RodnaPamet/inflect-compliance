@@ -25,6 +25,7 @@ import { StoredMappingSchema, StoredReadingSchema, type SavedReading } from '../
 import type { RequestContext } from '../types';
 import { DatasetFileSource, importableFile, readClientItem, type StoredClientFile } from './audit-dataset-file';
 import { failDataset, loadDataset, type LoadOutcome } from './audit-dataset-loader';
+import { askToSummarise } from './audit-dataset-summary';
 import { takeDatasetTurn, type DatasetTurn } from './audit-dataset-turn';
 
 const JOB = 'audit-dataset-import';
@@ -43,7 +44,9 @@ interface Asked {
 
 export async function runDatasetImport(asked: Asked): Promise<DatasetRunOutcome> {
     try {
-        return await runInTurn(asked);
+        const outcome = await runInTurn(asked);
+        if (outcome.status === 'COMPLETE') await askToSummarise(asked);
+        return outcome;
     } catch (err) {
         // A code and nothing else: a database's own words quote the client's line.
         throw err instanceof AppError ? err : internal(`A dataset import stopped (${failureCode(err)}).`);

@@ -24,22 +24,26 @@
  */
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { Inbox } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
     ArrowUpRight,
     BadgeCheck,
+    Bolt,
     Book2,
     BoxArchive,
     BulletList,
     Calendar6,
     CalendarIcon,
     CalendarRefresh,
+    CircleCheck,
     CirclePercentage,
     ChartLine,
     CircleUser,
     Cube,
     FileContent,
     Folder,
+    Gauge6,
     GridIcon,
     InvoiceDollar,
     Lock,
@@ -53,6 +57,7 @@ import {
     Receipt2,
     ShieldCheck,
     Shop,
+    SquareChart,
     SquareCheck,
     SquareLayoutGrid5,
     Timer2,
@@ -83,7 +88,7 @@ const MODULE_GLYPH: Record<SwitcherEntry['id'], NavGlyph> = {
     PM: SquareCheck,
 };
 
-/** Rail glyphs by page path; a page with none gets the grid. */
+/** Rail glyphs by page path; a page with none gets the grid. No two entries of the PM module share one (`tests/rendered/pm-inbox.test.tsx`). */
 const RAIL_GLYPH: Record<string, NavGlyph> = {
     crm: SquareLayoutGrid5,
     'crm/leads': MarketingTarget,
@@ -119,9 +124,15 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'pm/time': Timer2,
     'pm/work-items': BulletList,
     'pm/projects': Folder,
+    'pm/roadmap': MarketingTarget,
+    'pm/analytics': SquareChart,
+    'pm/workload': Gauge6,
+    'pm/pages': Note,
+    'pm/checklists': CircleCheck,
+    'pm/automations': Bolt,
     'pm/cycles': CalendarRefresh,
     'pm/views': Versions2,
-    'pm/intake': Msgs,
+    'pm/intake': Inbox,
     'pm/forms': FileContent,
     'pm/inbox': Msgs,
     'pm/search': Magnifier,

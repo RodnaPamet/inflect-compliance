@@ -260,6 +260,35 @@ describe('what the turn shows honestly', () => {
     });
 });
 
+describe('an answer is plain text, whatever its model wrote', () => {
+    const WROTE = '## Evidence\n\n**Three** controls have none, see [Controls](/controls) and [this](https://example.com/?q=1):\n\n* `A.5.15` <b>access</b>';
+
+    it('shows its words without the marks, with no markup and no link of the model\'s own', async () => {
+        stubStream(ANSWER(WROTE));
+        mount();
+        await ask();
+
+        const answer = await screen.findByTestId('assistant-answer');
+        const shown = answer.querySelector('p')!;
+        expect(shown.textContent).toBe('Evidence\n\nThree controls have none, see Controls and this:\n\n- A.5.15 <b>access</b>');
+        expect(shown.querySelector('a, b, strong, h2, li, code')).toBeNull();
+        // The page the product vouches for is still found in what the model wrote.
+        expect(within(answer).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme/controls']);
+    });
+
+    it('sends the answer back as it came, which is what its seal is for', async () => {
+        const seal = 'b'.repeat(64);
+        stubStreams([{ type: 'answer', text: WROTE, seal }, { type: 'done', truncatedAny: false }], ANSWER('ok'));
+        mount();
+        fireEvent.click(screen.getByTestId('assistant-launcher'));
+        send('first');
+        await settled();
+        send('second');
+        await settled();
+        expect(sentBodies()[1].history).toEqual([{ question: 'first', answer: WROTE, answerSeal: seal }]);
+    });
+});
+
 describe('a quarantined proposal is never described as queued', () => {
     it('renders the QUEUED state with a link to the review queue', async () => {
         stubStream([
