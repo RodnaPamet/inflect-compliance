@@ -59,6 +59,8 @@ import { setWorkItemState, updateWorkItem } from '@/app-layer/usecases/pm/work-i
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { verifyAuditChain } from '@/lib/audit';
 import { runInPmReadContext } from '@/lib/pm/db-context';
+import { runPmImportWatchdog } from '@/lib/modules/pm/jobs';
+import { temporaryStagedPath } from '@/lib/pm/files/config';
 import type { CsvMapping } from '@/lib/pm/import/csv-mapping';
 import type { WorkImportDto } from '@/lib/pm/import/types';
 
@@ -253,6 +255,17 @@ describeFn('CSV imports into the PM module', () => {
             const at = (await cursorOf(big.id)).cursorJson!.ordinal!;
             expect(await restartStuckImports(system)).toEqual({ restarted: 1 });
             expect(mockQueued).toEqual([{ name: 'pm-import-write', data: { tenantId: w.tenantId, importId: big.id, ordinal: at }, jobId: `pm-import-${big.id}-${at}` }]);
+        });
+
+        it('the watchdog deletes what a stopped upload left a day ago, where files are closed too (#6906)', async () => {
+            const [old, fresh] = [temporaryStagedPath('import'), temporaryStagedPath('import')];
+            fs.mkdirSync(path.dirname(old), { recursive: true });
+            for (const file of [old, fresh]) fs.writeFileSync(file, 'half');
+            const dayAgo = new Date(Date.now() - 25 * 3_600_000);
+            fs.utimesSync(old, dayAgo, dayAgo);
+            expect(await runPmImportWatchdog({ tenantId: w.tenantId })).toMatchObject({ leftovers: 1 });
+            expect([old, fresh].map((file) => fs.existsSync(file))).toEqual([false, true]);
+            fs.rmSync(fresh);
         });
 
         it('completes with the counts of its dry run, the numbers, the order and the parents of the file', async () => {
