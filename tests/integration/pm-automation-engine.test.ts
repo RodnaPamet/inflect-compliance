@@ -372,6 +372,22 @@ describeFn('the automation engine', () => {
             expect(await prisma.workItem.count({ where: { tenantId: A, parentId: made.id } })).toBe(2);
         });
 
+        it('what takes the title of an item from outside is from outside too (6.3e2)', async () => {
+            const follow = (title: string) => rule('WORK_ITEM_UPDATED', { actionType: 'CREATE_WORK_ITEM', config: { projectId, typeId, title, dueInDays: 1, asSubItem: true } });
+            await follow('Read {title}');
+            await follow('Look at {key}');
+            const beneath = async (over: Prisma.WorkItemUncheckedUpdateInput) => {
+                const made = await item({ title: 'the letter' });
+                await prisma.workItem.update({ where: { id: made.id }, data: over });
+                await updateWorkItem(as('owner'), made.id, { priority: 'LOW' });
+                await drain();
+                const found = await prisma.workItem.findMany({ where: { tenantId: A, parentId: made.id }, select: { title: true, fromOutside: true } });
+                return new Map(found.map((f) => [f.title.startsWith('Read') ? f.title : 'by key', f.fromOutside]));
+            };
+            expect(await beneath({ fromOutside: true })).toEqual(new Map([['Read the letter', true], ['by key', false]]));
+            expect(await beneath({})).toEqual(new Map([['Read the letter', false], ['by key', false]]));
+        });
+
         it('a change that raced it is tried once more on the version it lost to', async () => {
             await rule('WORK_ITEM_CREATED', urgent);
             const made = await item();

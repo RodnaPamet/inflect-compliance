@@ -147,6 +147,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
     const sourceRow = (await WorkItemRepository.getById(db, owner, v, found.id))!;
     const source = toWorkItemDto(sourceRow);
     const subRows = await WorkItemRepository.listSubItems(db, owner, v, found.id, { limit: TEMPLATE_LIMITS.subItems });
+    const outside = await WorkItemRepository.outsideAmong(db, owner, subRows.map((s) => s.id));
     const itemSource: TemplateItemSource = {
         templateId: null,
         title: source.title,
@@ -163,7 +164,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
         milestoneId: source.milestoneId,
         goalId: source.goalId,
         customFields: source.customFields ?? {},
-        subItems: subRows.slice(0, TEMPLATE_LIMITS.subItems).map((s) => ({ title: s.title })),
+        subItems: subRows.slice(0, TEMPLATE_LIMITS.subItems).map((s) => ({ title: s.title, fromOutside: outside.has(s.id) })),
     };
     const occurrenceOn = dayKey(plan.make.on);
     const useContext = await templateUseContextInTx(db, owner, { id: found.projectId, teamId: found.teamId }, peopleNamedBy(itemSource));
@@ -208,6 +209,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             projected: 'all',
             recurrence: { recurrenceId: rule.id, occurrenceOn },
             subItems: projected.subItems,
+            fromOutside: found.fromOutside,
             metadata: {
                 recurrenceId: rule.id,
                 occurrenceOn,

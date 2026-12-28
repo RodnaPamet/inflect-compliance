@@ -36,6 +36,7 @@ const sessionSelect = {
     workItemId: true,
     agentId: true,
     status: true,
+    invocation: true,
     startedByUserId: true,
     startedByRuleId: true,
     createdAt: true,
@@ -89,6 +90,12 @@ export class DelegateRepository {
     /** The item's live session, or null. */
     static async liveOfItem(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<DelegateSessionRow | null> {
         return db.delegateSession.findFirst({ where: { tenantId: ctx.tenantId, workItemId, status: LIVE }, select: sessionSelect });
+    }
+
+    /** Whether anybody but this person has written to the agent in the session (6.3e2). */
+    static async othersWrote(db: PrismaTx, ctx: RequestContext, sessionId: string, userId: string): Promise<boolean> {
+        const others = [{ authorUserId: null }, { authorUserId: { not: userId } }];
+        return (await db.delegateEntry.findFirst({ where: { tenantId: ctx.tenantId, sessionId, kind: 'PROMPT', OR: others }, select: { id: true } })) !== null;
     }
 
     /** Where the live session of each of these items stands (a page of a list, 6.3b); an item without one is absent. */

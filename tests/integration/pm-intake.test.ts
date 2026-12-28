@@ -427,6 +427,8 @@ describeFn('the PM intake', () => {
             expect(text).toContain('It broke');
             expect(text).toContain('Urgency: High');
             expect((await listWatchers(owner(), item.id)).map((w: { userId: string }) => w.userId)).toContain(users.member);
+            // For good, though the request is deleted after 90 days (6.3e2).
+            expect(await prisma.workItem.findUnique({ where: { id: item.id }, select: { fromOutside: true } })).toEqual({ fromOutside: true });
             expect(await reason(acceptIntakeRequest(owner(), r.id, { typeId }, accepted.version))).toBe('ALREADY_DECIDED');
             expect(await reason(reopenIntakeRequest(owner(), r.id, accepted.version))).toBe('NOT_REOPENABLE');
         });
