@@ -10,7 +10,6 @@
  * with every comment. The path a search took is read off the statements the
  * store sent, not guessed from the results: at this size the index finds the
  * same rows, and a test of the results alone would pass without the filter.
- * `EXACT_SCAN_MAX_ROWS` is 2,000 here, so that a few thousand rows are past it.
  *
  * A module's own rows are read exactly, however many (6.5e): an index over them
  * lost the texts that resemble no others.
@@ -43,11 +42,6 @@ jest.mock('@/lib/db/rls-middleware', () => {
             actual.runInTenantContext(ctx, (tx: Tx) => fn(recording(tx)), ...rest),
     };
 });
-
-jest.mock('@/app-layer/repositories/vector-search-params', () => ({
-    ...jest.requireActual('@/app-layer/repositories/vector-search-params'),
-    EXACT_SCAN_MAX_ROWS: 2_000,
-}));
 
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import {

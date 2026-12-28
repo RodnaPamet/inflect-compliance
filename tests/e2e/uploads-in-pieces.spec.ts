@@ -35,7 +35,7 @@ test('a 40 MB file survives a dropped connection and a reload, and downloads as 
     const panel = page.getByTestId('uploads-panel');
     const row = panel.getByTestId('upload-row');
     const arrived: number[] = [];
-    let line: 'up' | 'drops once' | 'down' | 'stays up' = 'drops once';
+    let line: 'up' | 'drops once' | 'down' = 'drops once';
     try {
         await page.route(/\/uploads\/[^/]+\/parts\/\d+$/, async (route) => {
             const part = Number(/(\d+)$/.exec(route.request().url())![1]);
@@ -46,7 +46,7 @@ test('a 40 MB file survives a dropped connection and a reload, and downloads as 
             const answer = await route.fetch();
             if (answer.ok()) arrived.push(part);
             // The rest of the file waits for a page that is not there yet.
-            if (line !== 'stays up' && arrived.length === 2) line = 'down';
+            if (arrived.length === 2) line = 'down';
             await route.fulfill({ response: answer });
         });
 
@@ -83,7 +83,7 @@ test('a 40 MB file survives a dropped connection and a reload, and downloads as 
             page.on('dialog', (dialog) => dialog.accept());
             await page.reload({ waitUntil: 'domcontentloaded' });
             await expect(row).toContainText(WORDS.phase['needs-file'], { timeout: 60_000 });
-            line = 'stays up';
+            line = 'up';
             arrived.length = 0;
             await panel.getByTestId('upload-file-again').setInputFiles(other);
             await expect(row).toContainText(WORDS.problem.OTHER_FILE);

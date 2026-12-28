@@ -452,7 +452,7 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
     on 2026-12-24 (2.5), with notes the same day. Each is searched since the
     record of 2026-12-27 measured it (Ragas 0.5). The query path is built (Phase
     3.1–3.5, 2026-11-16): a filtered search that keeps a small tenant's
-    recall (exact up to 50,000 vectors, `relaxed_order` iterative scans
+    recall (exact below 2,000 vectors, `relaxed_order` iterative scans
     above), the read usecase `searchKnowledge`, the MCP read tool `search_knowledge` that every engine
     and the assistant reach through the funnel and the guards, and its mount
     gate, which offers the tool only with a passing RAG evaluation record for
