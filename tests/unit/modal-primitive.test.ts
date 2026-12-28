@@ -225,14 +225,12 @@ describe('Modal — focus + dismissal', () => {
         // removing our handler fixes the open half and leaves the close half
         // exactly as broken. The behaviour is proved by rendering, in
         // `tests/rendered/modal-focus-return.test.tsx`; what is asserted here
-        // is that what the dialog was opened from is CAPTURED as it opens and
-        // USED as it closes, because a render test cannot tell a deleted
-        // handler from an unreachable one.
+        // is that the restore target is CAPTURED and USED, because a render
+        // test cannot tell a deleted ref from an unreachable one.
         const body = functionBodyOf(MODAL_SRC, 'ModalRoot');
-        expect(body).toMatch(/if \(open\) setFrom\(openers\(\)\)/);
-        expect(body).toMatch(/event\.preventDefault\(\);\s*if \(!preventAutoFocus\) returnFocus\(from\)/);
-        expect(body).toMatch(/onCloseAutoFocus=\{restoreOpener\}/);
-        expect(functionBodyOf(MODAL_SRC, 'returnFocus')).toMatch(/opener\.focus\(\);\s*if \(holdsFocus\(opener\)\)/);
+        expect(body).toMatch(/restoreFocusRef\s*=\s*useRef<HTMLElement \| null>/);
+        expect(body).toMatch(/restoreFocusRef\.current\s*=/);
+        expect(body).toMatch(/target\?\.isConnected\) target\.focus\(\)/);
     });
 
     it('preventDefaultClose suppresses backdrop + Escape (unsaved-state pattern)', () => {

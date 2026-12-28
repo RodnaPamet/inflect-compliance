@@ -191,7 +191,7 @@ describeFn("the PM module's calendar sync, end to end against a fake provider", 
         await mk('meg', 'MEMBER', 'EDITOR', A);
         await mk('vic', 'VIEWER', 'READER', A);
         await mk('otto', 'MEMBER', 'EDITOR', A);
-        await mk('gus', 'GUEST', 'PROJECT_GUEST', A);
+        await mk('gus', 'GUEST', 'READER', A);
         await mk('ownerB', 'OWNER', 'OWNER', B);
         await mk('megB', 'MEMBER', 'EDITOR', B);
         await mk('ownerC', 'OWNER', 'OWNER', C);

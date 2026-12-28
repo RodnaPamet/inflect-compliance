@@ -147,7 +147,7 @@ describeFn('the review-step API', () => {
     let typeId = '';
 
     /** Each module role on an inflect role that carries it. */
-    const INFLECT: Record<PmRole, Role> = { OWNER: 'OWNER', ADMIN: 'EDITOR', MEMBER: 'EDITOR', VIEWER: 'READER', GUEST: 'PROJECT_GUEST' };
+    const INFLECT: Record<PmRole, Role> = { OWNER: 'OWNER', ADMIN: 'EDITOR', MEMBER: 'EDITOR', VIEWER: 'READER', GUEST: 'READER' };
     const ctxFor = (who: string, role: PmRole): RequestContext => {
         const moduleRoles = { PM: role };
         return makeRequestContext(INFLECT[role], {

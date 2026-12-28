@@ -99,7 +99,6 @@ describe('the default from the inflect role (decision 817)', () => {
         ['AI_ADMIN', null],
         ['EXTERNAL_AUDITOR', null],
         ['CLIENT', null],
-        ['PROJECT_GUEST', 'GUEST'],
     ] as const)('%s → %s', (inflect, module) => {
         expect(defaultPmRole(inflect)).toBe(module);
         expect(resolvePmRole(null, inflect)).toBe(module);
@@ -124,18 +123,13 @@ describe('a row overrides the default, within the rules', () => {
         );
     });
 
-    it('a project’s guest is GUEST, whatever the row says, and nobody else is (8.4f)', () => {
-        fc.assert(fc.property(anyStored, (stored) => resolvePmRole(stored, 'PROJECT_GUEST') === 'GUEST'));
-        for (const role of TENANT_ROLES.filter((r) => r !== 'PROJECT_GUEST' && r !== 'OWNER')) expect({ role, got: resolvePmRole('GUEST', role) }).toEqual({ role, got: null });
-    });
-
     it("otherwise a known row wins, an unknown one is none, and no row is the default", () => {
         fc.assert(
             fc.property(anyStored, anyRole, (stored, role) => {
-                fc.pre(!['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'].includes(role));
+                fc.pre(!['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT'].includes(role));
                 const got = resolvePmRole(stored, role);
                 if (stored === null) return got === defaultPmRole(role);
-                return got === ((PM_MODULE_ROLES as readonly string[]).includes(stored) && stored !== 'GUEST' ? stored : null);
+                return got === ((PM_MODULE_ROLES as readonly string[]).includes(stored) ? stored : null);
             }),
         );
     });
@@ -161,8 +155,6 @@ describe("the module's role sets", () => {
         expect(pmPermissionsForRole('ADMIN').pm_admin.allow_files).toBe(false);
         expect(pmPermissionsForRole('OWNER').pm_admin.public_links).toBe(true);
         expect(pmPermissionsForRole('ADMIN').pm_admin.public_links).toBe(false);
-        expect(pmPermissionsForRole('OWNER').pm_admin.guests).toBe(true);
-        expect(pmPermissionsForRole('ADMIN').pm_admin.guests).toBe(false);
         for (const r of ['GUEST', null] as const) {
             expect(Object.values(pmPermissionsForRole(r)).flatMap((a) => Object.values(a)).some(Boolean)).toBe(false);
         }

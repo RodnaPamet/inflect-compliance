@@ -50,7 +50,6 @@ interface ItemRow {
     cycleId: string | null;
     milestoneId: string | null;
     waitingOnUserId: string | null;
-    waitingOnFirmId: string | null;
     estimatePoints: number | null;
     estimateMinutes: number | null;
     dueDate: Date | null;
@@ -65,7 +64,6 @@ interface Picture {
     cycleId: string | null;
     milestoneId: string | null;
     waitingOnUserId: string | null;
-    waitingOnFirmId: string | null;
     estimatePoints: number | null;
     estimateMinutes: number | null;
     deleted: boolean;
@@ -165,7 +163,6 @@ export function itemHistory(
         cycleId: item.cycleId,
         milestoneId: item.milestoneId,
         waitingOnUserId: item.waitingOnUserId,
-        waitingOnFirmId: item.waitingOnFirmId,
         estimatePoints: item.estimatePoints,
         estimateMinutes: item.estimateMinutes,
         deleted: item.deletedAt !== null,
@@ -198,7 +195,6 @@ export function itemHistory(
         // A milestone is its project's: an item moved in joins it on the move.
         milestoneId: moved ? null : final.milestoneId,
         waitingOnUserId: null,
-        waitingOnFirmId: null,
         deleted: false,
     };
     start.stateId = (moved ? ctx.statesOf(moved.teamId) : states)[start.stateCategory as 'BACKLOG' | 'UNSTARTED'] ?? final.stateId;
@@ -269,7 +265,7 @@ export function itemHistory(
 /** Replace a workspace's record with its back-dated history, ending at `anchor`; returns the rows written. */
 export async function seedHistory(tenantId: string, slug: string, anchor: Date): Promise<number> {
     const items = await prisma.$queryRaw<ItemRow[]>`
-        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."waitingOnUserId", w."waitingOnFirmId", w."estimatePoints", w."estimateMinutes", w."dueDate", w."deletedAt"
+        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."waitingOnUserId", w."estimatePoints", w."estimateMinutes", w."dueDate", w."deletedAt"
           FROM "pm"."WorkItem" w JOIN "pm"."Project" p ON p."id" = w."projectId"
          WHERE w."tenantId" = ${tenantId}
          ORDER BY p."keyPrefix", w."number"`;
@@ -328,7 +324,6 @@ export async function verifyHistory(tenantId: string, slug: string, count: numbe
            AND (l."id" IS NULL OR l."projectId" <> w."projectId" OR l."teamId" <> w."teamId" OR l."stateId" <> w."stateId"
                 OR l."stateCategory" <> w."stateCategory" OR l."cycleId" IS DISTINCT FROM w."cycleId"
                 OR l."milestoneId" IS DISTINCT FROM w."milestoneId" OR l."waitingOnUserId" IS DISTINCT FROM w."waitingOnUserId"
-                OR l."waitingOnFirmId" IS DISTINCT FROM w."waitingOnFirmId"
                 OR l."estimatePoints" IS DISTINCT FROM w."estimatePoints" OR l."estimateMinutes" IS DISTINCT FROM w."estimateMinutes"
                 OR l."dueDate" IS DISTINCT FROM w."dueDate" OR l."deleted" <> (w."deletedAt" IS NOT NULL))`;
     if (lastRowMismatches > 0) problems.push(`${slug} has ${lastRowMismatches} items whose last transition is not their picture`);

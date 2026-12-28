@@ -23,7 +23,7 @@ export async function pmWorkItemPageContext(
         const config = await getPmWorkItemViewConfig(ctx, opts);
         // A5c4: the views menu only for a reader of views; what it offers is the server's.
         const savedViews = holdsPmKey(ctx, 'pm_views', 'view') ? savedViewAffordances(ctx) : null;
-        return { ctx, config, affordances: workItemAffordances(ctx, { config, ...opts }), savedViews };
+        return { ctx, config, affordances: workItemAffordances(ctx), savedViews };
     } catch (err) {
         // `next/navigation` is reached dynamically: nothing under `src/lib` may
         // import a Next-only module statically (the worker bundles this tree).

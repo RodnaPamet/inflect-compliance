@@ -21,7 +21,7 @@
  */
 import { Prisma, type CanvasKind, type PageKind } from '@prisma/client';
 
-import { ofTheWorkspace, projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
@@ -192,7 +192,7 @@ export class PageContentRepository {
             where: {
                 tenantId: ctx.tenantId,
                 pageId: { in: [...pageIds] },
-                page: { deletedAt: null, OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v) }] },
+                page: { deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }] },
             },
             take: SEARCH_ROW_CAP,
             select: { pageId: true, plainText: true },

@@ -82,7 +82,6 @@ import { logEvent } from '@/app-layer/events/audit';
 import {
     BUILT_IN_SCOPE_REFUSAL,
     BUILT_IN_SCOPE_ROLES,
-    CONFINED_ROLES,
     OWNER_TIER_CLEAR_REFUSAL,
     TENANT_ROLES,
     clearingCustomRoleIsOwnerTier,
@@ -165,9 +164,9 @@ beforeEach(() => {
 // ─── THE RULE ──────────────────────────────────────────────────────
 
 describe('the rule — which roles carry no custom role, and whose clear is OWNER-tier', () => {
-    it('OWNER, AI_ADMIN, EXTERNAL_AUDITOR (#6041), CLIENT (#6231) and PROJECT_GUEST (module map, 8.4f) carry none; every other role may', () => {
-        expect([...BUILT_IN_SCOPE_ROLES].sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER', 'PROJECT_GUEST']);
-        expect(TENANT_ROLES.filter((r) => !mayCarryCustomRole(r)).sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER', 'PROJECT_GUEST']);
+    it('OWNER, AI_ADMIN, EXTERNAL_AUDITOR (#6041) and CLIENT (#6231) carry none; every other role may', () => {
+        expect([...BUILT_IN_SCOPE_ROLES].sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER']);
+        expect(TENANT_ROLES.filter((r) => !mayCarryCustomRole(r)).sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER']);
         for (const r of ['ADMIN', 'EDITOR', 'AUDITOR', 'READER']) expect(mayCarryCustomRole(r)).toBe(true);
     });
 
@@ -311,7 +310,7 @@ describe('promoting a member who carries a custom role to OWNER — refused unti
             );
             await transferTenantOwnership(input);
             expect(updateMany.mock.calls.map((c: any[]) => c[0])).toEqual([
-                { where: { id: 'm-new', tenantId: 'tenant-1', status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, data: { role: 'OWNER' } },
+                { where: { id: 'm-new', tenantId: 'tenant-1', status: 'ACTIVE' }, data: { role: 'OWNER' } },
                 { where: { id: 'm-old', tenantId: 'tenant-1', role: 'OWNER', status: 'ACTIVE' }, data: { role: 'ADMIN' } },
             ]);
         });

@@ -1073,7 +1073,7 @@ export function recordDeviceReport(): void {
  * visibility). `feature` is a low-cardinality label; token counts feed a
  * histogram when the provider reports usage.
  */
-export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant' | 'module-answer'; tokens?: number }): void {
+export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant'; tokens?: number }): void {
     if (!_aiGeneration) _aiGeneration = getMeter().createCounter('ai.generation.count', { description: 'AI generations by feature', unit: '1' });
     _aiGeneration.add(1, { feature: attrs.feature });
     if (typeof attrs.tokens === 'number' && attrs.tokens > 0) {

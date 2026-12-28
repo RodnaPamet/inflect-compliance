@@ -17,7 +17,6 @@ import type { ModuleExporter } from '../export-types';
 /** The kinds of `inflect-pm-export/1`, in the order a full export reads them. */
 export const PM_EXPORT_KINDS = [
     'people',
-    'firms',
     'settings',
     'teams',
     'calendars',

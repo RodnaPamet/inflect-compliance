@@ -219,13 +219,12 @@ export class StatusReportRepository {
         return new Set(rows.map((r) => r.definitionId));
     }
 
-    /** One page of a project's reports, or of its filed ones, the last drafted first. */
-    static async page(db: PrismaTx, ctx: Ctx, projectId: string, after: StatusReportCursor | undefined, take: number, { filedOnly = false }: { filedOnly?: boolean } = {}): Promise<StatusReportHeaderRow[]> {
+    /** One page of a project's reports, the last drafted first. */
+    static async page(db: PrismaTx, ctx: Ctx, projectId: string, after: StatusReportCursor | undefined, take: number): Promise<StatusReportHeaderRow[]> {
         return db.statusReport.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 projectId,
-                ...(filedOnly ? { filedAt: { not: null } } : {}),
                 ...(after ? { OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] } : {}),
             },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

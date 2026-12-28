@@ -29,9 +29,6 @@
  * - **The schedule** (7.4c) starts a draft with the code a person's draft starts with
  *   ({@link startDraft}), through a door of its own (`./status-report-schedule.ts`).
  *   Nothing is ever filed but by a person.
- * - **A text a model drafted** (7.4d, `./status-report-text.ts`) is saved like any other,
- *   with a mark that says so. Filing, saving over it and discarding tell the Platform's
- *   decision log what became of it (`./status-report-answers.ts`).
  *
  * Reading asks what the Status page asks, writing also `pm_projects.edit`, and only
  * a signed-in person does either (`policies/pm/status-report.ts`). The project's
@@ -39,11 +36,10 @@
  * archived project's reports are read-only.
  *
  * Every write is audited by ids, dates and counts, never by what a report says. No
- * search index, knowledge source, agent or assistant reads a report; the figures of one
- * draft reach a model when its writer asks for a text (7.4d), and nothing else of it does.
+ * search index, knowledge source, agent or assistant reads a report.
  */
 import { logEvent } from '@/app-layer/events/audit';
-import { answersIn, draftedSections, emptyContent, itemsNamedIn, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withItemsUnnamed, withTexts } from '@/app-layer/domain/pm/status/report-content';
+import { emptyContent, itemsNamedIn, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withItemsUnnamed, withTexts } from '@/app-layer/domain/pm/status/report-content';
 import { openProjects, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadStatusReports, assertCanWriteStatusReports, mayWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -62,7 +58,6 @@ import {
     type StatusReportListRow,
     type StatusReportPage,
     type StatusReportRevisionRef,
-    type StatusReportSectionKey,
     type StatusReportState,
     type StatusReportWillSend,
 } from '@/lib/pm/status/report-types';
@@ -71,7 +66,6 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { tenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { getProjectStatusFacts } from './project-status';
-import { marksGiven, tellOutcomes } from './status-report-answers';
 import { listRefOf, loadDefinition, loadReportProject, projectToday, versionConflict } from './status-report-definition';
 import { queueStatusReportSend, sentOf, statusReportPeople } from './status-report-send';
 import { assertProjectWritable, dateOnly, itemsOutOfSight, parseDateOnly, preconditionRequired } from './work-item-shared';
@@ -104,14 +98,10 @@ async function factsToStore(db: PrismaTx, ctx: RequestContext, projectId: string
 
 // ─── Reads ────────────────────────────────────────────────────────────────
 
-/**
- * One report of a project the caller sees, in the caller's transaction and behind its
- * gate; else a 404. A guest (8.4f) is shown what was filed: a draft is the
- * workspace's own work, and to them it is not there.
- */
+/** One report of a project the caller sees, in the caller's transaction and behind its gate; else a 404. */
 async function loadReport(db: PrismaTx, ctx: RequestContext, id: string): Promise<{ row: StatusReportRow; project: Project }> {
     const row = await StatusReportRepository.report(db, ctx, id);
-    if (!row || (ctx.projectGuest && row.filedAt === null)) throw notFound('Status report not found');
+    if (!row) throw notFound('Status report not found');
     return { row, project: await loadReportProject(db, ctx, row.projectId) };
 }
 
@@ -151,7 +141,7 @@ export async function readStatusReportInTx(db: PrismaTx, ctx: RequestContext, id
         period: periodOf(row),
         revision: row.revision,
         state: stateOf(row, next),
-        sections: sectionsOf(row.contentJson, row.factsReadAt.toISOString()),
+        sections: sectionsOf(row.contentJson),
         facts,
         factsReadAt: row.factsReadAt.toISOString(),
         figuresOutOfDate: row.filedAt === null && facts.period.asOf !== today && !carriesFiguresOf(row, corrected),
@@ -163,26 +153,15 @@ export async function readStatusReportInTx(db: PrismaTx, ctx: RequestContext, id
         filedAt: row.filedAt?.toISOString() ?? null,
         contentHash: row.contentHash,
         corrects: refOf(corrected),
-        correction: ctx.projectGuest && next?.filedAt === null ? null : refOf(next),
+        correction: refOf(next),
         willSend: await willSendOf(db, ctx, row, project),
-        // To whom it went is not a guest's to know.
-        sent: row.filedAt && !ctx.projectGuest ? sentOf(await StatusReportRepository.sendOf(db, ctx, row.id), now) : null,
+        sent: row.filedAt ? sentOf(await StatusReportRepository.sendOf(db, ctx, row.id), now) : null,
     };
 }
 
 export async function getStatusReport(ctx: RequestContext, id: string, now: Date = new Date()): Promise<StatusReportData> {
     await assertCanReadStatusReports(ctx, id);
     return runInPmReadContext(ctx, (db) => readStatusReportInTx(db, ctx, id, now));
-}
-
-/** One draft as its writer read it: in a project that is not archived, not filed, of that version. */
-export async function getStatusReportDraft(ctx: RequestContext, id: string, expectedVersion: number | undefined, now: Date = new Date()): Promise<StatusReportData> {
-    await assertCanWriteStatusReports(ctx, id);
-    if (expectedVersion === undefined) throw preconditionRequired();
-    return runInPmReadContext(ctx, async (db) => {
-        await loadDraft(db, ctx, id, expectedVersion);
-        return readStatusReportInTx(db, ctx, id, now);
-    });
 }
 
 function decodeCursor(raw: string | undefined): StatusReportCursor | undefined {
@@ -193,13 +172,13 @@ function decodeCursor(raw: string | undefined): StatusReportCursor | undefined {
     return { createdAt, id };
 }
 
-/** A project's reports, drafts among them but for a guest, the last drafted first. */
+/** A project's reports, drafts among them, the last drafted first. */
 export async function listStatusReports(ctx: RequestContext, projectId: string, query: { cursor?: string; limit?: number } = {}): Promise<StatusReportPage> {
     await assertCanReadStatusReports(ctx);
     const take = query.limit ?? STATUS_REPORTS_PAGE;
     return runInPmReadContext(ctx, async (db) => {
         const project = await loadReportProject(db, ctx, projectId);
-        const rows = await StatusReportRepository.page(db, ctx, project.id, decodeCursor(query.cursor), take + 1, { filedOnly: ctx.projectGuest !== undefined });
+        const rows = await StatusReportRepository.page(db, ctx, project.id, decodeCursor(query.cursor), take + 1);
         const page = rows.slice(0, take);
         const after = new Map((await StatusReportRepository.at(db, ctx, page.map(following))).map((r) => [placeKey(r), r]));
         const people = await PmMemberRepository.partiesOf(db, ctx, page.map((r) => r.filedByUserId ?? r.createdByUserId));
@@ -219,7 +198,6 @@ export async function listStatusReports(ctx: RequestContext, projectId: string, 
                     startedByItself: r.filedAt === null && startedByItself(ctx, r),
                 }),
             ),
-            timeZone: (await projectToday(db, ctx, project, new Date())).timeZone,
             nextCursor: rows.length > take && last ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`, 'utf8').toString('base64url') : null,
         };
     });
@@ -347,29 +325,17 @@ function cleanText(raw: string | null): string | null {
     return text || null;
 }
 
-/** Which of a report's sections hold a text that a model drafted, for the audit; nothing where none does. */
-function draftedMetadata(contentJson: string): { draftedByModel?: StatusReportSectionKey[] } {
-    const keys = draftedSections(sectionsOf(contentJson));
-    return keys.length > 0 ? { draftedByModel: keys } : {};
-}
-
-/** Save what a person wrote in the sections they send, and which of it a model drafted; the rest keep theirs. */
+/** Save what a person wrote in the sections they send; the rest keep theirs. */
 export async function saveStatusReportTexts(ctx: RequestContext, id: string, input: StatusReportTextsInput, expectedVersion: number | undefined, now: Date = new Date()): Promise<StatusReportData> {
     await assertCanWriteStatusReports(ctx, id);
     const texts = new Map(input.sections.map(({ key, text }) => [key, cleanText(text)]));
-    const marks = await marksGiven(ctx, id, input.sections);
-    let gone: string[] = [];
-    const saved = await changeDraft(ctx, id, expectedVersion, now, async (db, row) => {
-        const contentJson = withTexts(row.contentJson, texts, { marks, figuresReadAt: row.factsReadAt.toISOString() });
+    return changeDraft(ctx, id, expectedVersion, now, async (db, row) => {
+        const contentJson = withTexts(row.contentJson, texts);
         if (contentJson === null) throw badRequest('This report does not have that section.', { reason: 'REPORT_SECTION_UNKNOWN' });
         if (contentJson === row.contentJson) return null;
         await StatusReportRepository.updateDraft(db, ctx, id, { contentJson });
-        const left = answersIn(contentJson);
-        gone = [...answersIn(row.contentJson).keys()].filter((answer) => !left.has(answer));
-        return { action: 'STATUS_REPORT_DRAFT_UPDATED', details: 'Changed the text of a status report draft', changedFields: ['sections'], metadata: { sections: [...texts.keys()], ...draftedMetadata(contentJson) } };
+        return { action: 'STATUS_REPORT_DRAFT_UPDATED', details: 'Changed the text of a status report draft', changedFields: ['sections'], metadata: { sections: [...texts.keys()] } };
     });
-    await tellOutcomes(ctx, gone.map((answer) => [answer, 'REJECTED']));
-    return saved;
 }
 
 /** Read a draft's figures again, as the project stands now. What people wrote stays. */
@@ -409,30 +375,26 @@ async function oweSending(db: PrismaTx, ctx: RequestContext, row: StatusReportRo
 /** File a draft: who, when and the hash of what it says, together and once. */
 export async function fileStatusReport(ctx: RequestContext, id: string, expectedVersion: number | undefined, now: Date = new Date()): Promise<StatusReportData> {
     await assertCanWriteStatusReports(ctx, id);
-    let answers: ReturnType<typeof answersIn> = new Map();
-    const filed = await changeDraft(ctx, id, expectedVersion, now, async (db, row, project) => {
+    return changeDraft(ctx, id, expectedVersion, now, async (db, row, project) => {
         const { corrected } = await neighboursOf(db, ctx, row);
         assertFiguresCurrent(parseReportFacts(row.factsJson), (await projectToday(db, ctx, project, now)).today, carriesFiguresOf(row, corrected));
         const contentHash = reportHash({ ...row, ...periodOf(row), factsReadAt: row.factsReadAt.toISOString(), filedByUserId: ctx.userId, filedAt: now.toISOString() });
         await StatusReportRepository.updateDraft(db, ctx, id, { filedAt: now, filedByUserId: ctx.userId, contentHash });
         const recipientListId = await oweSending(db, ctx, row, now);
-        answers = answersIn(row.contentJson);
         return {
             action: 'STATUS_REPORT_FILED',
             details: corrected ? 'Filed a corrected status report' : 'Filed a status report',
             changedFields: ['filedAt'],
-            metadata: { contentHash, ...(corrected ? { replacesReportId: corrected.id } : {}), ...(recipientListId ? { recipientListId } : {}), ...draftedMetadata(row.contentJson) },
+            metadata: { contentHash, ...(corrected ? { replacesReportId: corrected.id } : {}), ...(recipientListId ? { recipientListId } : {}) },
         };
     });
-    await tellOutcomes(ctx, answers);
-    return filed;
 }
 
 /** Throw a draft away. A filed report is never deleted. */
 export async function discardStatusReportDraft(ctx: RequestContext, id: string, expectedVersion: number | undefined): Promise<void> {
     await assertCanWriteStatusReports(ctx, id);
     if (expectedVersion === undefined) throw preconditionRequired();
-    const answers = await runInPmContext(ctx, async (db) => {
+    await runInPmContext(ctx, async (db) => {
         await StatusReportRepository.lockReport(db, ctx, id);
         const { row, project } = await loadDraft(db, ctx, id, expectedVersion);
         await StatusReportRepository.deleteDraft(db, ctx, id);
@@ -444,9 +406,7 @@ export async function discardStatusReportDraft(ctx: RequestContext, id: string, 
             detailsJson: { category: 'entity_lifecycle', entityName: 'StatusReport', operation: 'deleted', summary: 'STATUS_REPORT_DRAFT_DISCARDED' },
             metadata: { projectId: project.id, definitionId: row.definitionId, ...periodOf(row), revision: row.revision },
         });
-        return [...answersIn(row.contentJson).keys()];
     });
-    await tellOutcomes(ctx, answers.map((answer) => [answer, 'REJECTED']));
 }
 
 /** Start the correction of a filed report: its next revision, with its texts and its figures as they were filed. */

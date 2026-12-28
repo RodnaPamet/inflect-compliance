@@ -35,7 +35,7 @@ import { createDashboard, setDashboardWidgets } from '@/app-layer/usecases/pm/da
 import { createPage } from '@/app-layer/usecases/pm/page';
 import { createProject, deleteProject, listDeletedProjects, restoreProject } from '@/app-layer/usecases/pm/project';
 import { addProjectPeople, getProjectAccess, makeProjectPrivate, openPrivateProject, previewProjectAccess, takeOutOfProject } from '@/app-layer/usecases/pm/project-access';
-import { cleanUpAfterLostSight, SETTLED_AFTER_MS } from '@/app-layer/usecases/pm/project-outsiders';
+import { cleanUpAfterLostSight } from '@/app-layer/usecases/pm/project-outsiders';
 import { saveProjectAsTemplate } from '@/app-layer/usecases/pm/project-template';
 import { createSavedView } from '@/app-layer/usecases/pm/saved-view';
 import { createWorkItem, getWorkItem } from '@/app-layer/usecases/pm/work-item';
@@ -54,7 +54,7 @@ import { DB_AVAILABLE } from './db-helper';
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 jest.setTimeout(240_000);
 /** Past the minute in which a run leaves the mark for the next one. */
-const LATER = () => new Date(Date.now() + SETTLED_AFTER_MS);
+const LATER = () => new Date(Date.now() + 61_000);
 const sealed = (value: unknown) => encryptField(typeof value === 'string' ? value : JSON.stringify(value));
 
 /** Why a call was refused: its status and reason, or its message. */
@@ -72,6 +72,8 @@ describeFn('who can see a project', () => {
     beforeAll(async () => {
         await w.open();
         for (const key of ['lena', 'mia', 'gone']) await w.addMember(key, 'EDITOR', key);
+        // Written past the usecase, which gives nobody GUEST before Islestone's 8.4 (decision 820).
+        await prisma.tenantModuleRole.create({ data: { tenantId: w.tenantId, userId: w.users.guest!, module: 'PM', role: 'GUEST' } });
         await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: w.users.gone! }, data: { status: 'DEACTIVATED' } });
         owner = w.as('owner');
         system = await buildTenantSystemJobContext({ tenantId: w.tenantId, tenantSlug: w.tenantId, job: 'pm-project-access-test', discriminator: 'x' });

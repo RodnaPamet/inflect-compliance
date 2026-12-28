@@ -19,7 +19,7 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { ReviewOutcomeValue, ReviewRoundData, ReviewStepData, WorkItemReviewData } from '@/lib/pm/work-items/types';
 
-import { memberChoice, useMembersOf } from '../data/use-work-config';
+import { memberLabel, useMembersOf } from '../data/use-work-config';
 
 export type NameOf = (userId: string | null) => string;
 
@@ -71,7 +71,7 @@ export function ReviewStepItem({
     const canRespond = actions && viewer.respondStepId === step.id;
     const canSkip = actions && viewer.skip && round.status === 'OPEN' && (step.status === 'OPEN' || step.status === 'PENDING');
     const onStep = new Set(step.reviewers.map((r) => r.userId));
-    const addOptions = members.filter((m) => !onStep.has(m.id)).map((m) => ({ value: m.id, label: memberChoice(m) ?? tItem('detail.unknownMember') }));
+    const addOptions = members.filter((m) => !onStep.has(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? tItem('detail.unknownMember') }));
 
     return (
         <ShadedRow as="li" className="space-y-tight" aria-labelledby={headingId} data-testid={`pm-review-step-${step.id}`}>

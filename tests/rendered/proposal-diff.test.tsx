@@ -278,8 +278,6 @@ describe('an UPDATE proposal renders field-level before/after', () => {
         expect(
             within(title).getByTestId(`proposal-diff-before-${UPDATE_ROW.id}-title`),
         ).toHaveTextContent('Backup failure risk');
-        // And it can be read: faded, its small print fell under 4.5:1.
-        expect(title.className).not.toMatch(/\bopacity-/);
     });
 });
 

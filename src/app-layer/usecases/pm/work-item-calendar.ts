@@ -172,8 +172,7 @@ export async function getWorkItemCalendar(ctx: RequestContext, query: CalendarQu
                 stateCategory: r.stateCategory,
                 assigneeId: r.assigneeId,
                 parentId: r.parentId,
-                // A cycle is closed to a guest (8.4f), its id too.
-                cycleId: ctx.projectGuest ? null : r.cycleId,
+                cycleId: r.cycleId,
                 milestoneId: r.milestoneId,
                 startDate: dateOnly(r.startDate),
                 dueDate: dateOnly(r.dueDate),

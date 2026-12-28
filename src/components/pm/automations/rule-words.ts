@@ -14,7 +14,7 @@ import type { AutomationRuleData } from '@/lib/pm/automation/types';
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /** What a rule may name by id. */
-export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'firm' | 'list' | 'rule' | 'webhook' | 'chatChannel' | 'agent';
+export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule' | 'webhook' | 'chatChannel' | 'agent';
 /** Names by id, for whatever the rule names; an unknown id has none. */
 export type RuleNames = Readonly<Record<NamedRecord, (id: string) => string | undefined>>;
 
@@ -28,7 +28,6 @@ const KIND_OF_FIELD: Readonly<Record<string, FieldKind>> = {
     ...Object.fromEntries(['stateCategory', 'fromCategory', 'toCategory'].map((f) => [f, 'category' as const])),
     priority: 'priority',
     ...Object.fromEntries(['assigneeId', 'fromAssigneeId', 'toAssigneeId', 'fromUserId', 'toUserId', 'authorUserId', 'signerUserId', 'editorUserId'].map((f) => [f, 'person' as const])),
-    ...Object.fromEntries(['fromFirmId', 'toFirmId'].map((f) => [f, 'firm' as const])),
     added: 'label',
     removed: 'label',
     ...Object.fromEntries(['fromCycleId', 'toCycleId'].map((f) => [f, 'cycle' as const])),

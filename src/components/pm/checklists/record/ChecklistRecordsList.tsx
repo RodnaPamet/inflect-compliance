@@ -17,7 +17,6 @@ import { Plus } from 'lucide-react';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { useToast } from '@/components/ui/hooks';
-import { useIsGuest } from '@/components/guest/guest-view';
 import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { ToggleGroup } from '@/components/ui/toggle-group';
@@ -48,7 +47,6 @@ export interface ChecklistRecordsListProps {
 export function ChecklistRecordsList({ title, description, tabsBase, projectId, projects, canStart, back }: ChecklistRecordsListProps) {
     const t = useTranslations('modules.pm.checklists.records');
     const tStatus = useTranslations('modules.pm.checklists.record');
-    const guest = useIsGuest();
     const tenantHref = useTenantHref();
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -118,8 +116,7 @@ export function ChecklistRecordsList({ title, description, tabsBase, projectId, 
             }}
             kpis={
             <div className="flex flex-wrap items-center justify-between gap-tight">
-                {/* The other tab is the checklists themselves, which are no guest's (8.4g). */}
-                {!guest && <ChecklistsTabs base={tabsBase} />}
+                <ChecklistsTabs base={tabsBase} />
                 <ToggleGroup
                     ariaLabel={t('statusFilter')}
                     size="sm"

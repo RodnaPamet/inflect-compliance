@@ -12,7 +12,7 @@ import type { Prisma, SavedViewVisibility, ViewLayout } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
 import type { RequestContext } from '@/app-layer/types';
-import { ofTheWorkspace, projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 
 /** Views one list returns (one past it marks truncation). */
 export const SAVED_VIEW_LIST_CAP = 200;
@@ -40,7 +40,7 @@ function readableWhere(ctx: RequestContext, v: ProjectVisibility): Prisma.SavedV
         tenantId: ctx.tenantId,
         AND: [
             { OR: [{ createdByUserId: ctx.userId }, { visibility: 'SHARED' }] },
-            { OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v, { includeArchived: true }) }] },
+            { OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v, { includeArchived: true }) }] },
         ],
     };
 }

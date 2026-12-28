@@ -26,9 +26,7 @@ import {
     assertOrganizationMfaSatisfied,
     workspaceStillAsksThisSession,
 } from '@/lib/auth/workspace-mfa';
-import { clientHome, externalAuditHome, isMfaAllowedPath, projectGuestHome } from '@/lib/auth/guard';
-import { permissionsOfProjectGuest, projectGuestAccessOf } from '@/lib/auth/project-guest';
-import type { PmGuestAccess } from '@/lib/modules/pm/contract/guest-routes';
+import { clientHome, externalAuditHome, isMfaAllowedPath } from '@/lib/auth/guard';
 import { assertApiKeyMayReachPath } from '@/lib/auth/api-key-path-scope';
 import { resolveExternalAuditAuthority } from '@/lib/external-audit/authority';
 
@@ -156,34 +154,6 @@ function refuseClientOutright(membershipRole: string): void {
     }
 }
 
-/** The refusal a project's guest gets for whatever is not on the list of what a guest may open (module map, 8.4f). */
-export const PROJECT_GUEST_SCOPE = 'PROJECT_GUEST_SCOPE' as const;
-
-/**
- * A project's guest gets the product's context for a LISTED request alone (module
- * map, 8.4f; `src/lib/modules/pm/contract/guest-routes.ts`), and then with what that
- * entry holds; null for everybody else, and for the MFA APIs, where a guest holds
- * nothing. Any other API request gets a 403, and any other page is sent to their
- * home. A helper taking the role as a value, for the reason
- * `refuseExternalAuditorOutright` gives.
- */
-async function projectGuestAdmission(membershipRole: string, tenantSlug: string, req: NextRequest | undefined): Promise<PmGuestAccess | null> {
-    if (membershipRole !== 'PROJECT_GUEST') return null;
-    if (req && isMfaAllowedPath(new URL(req.url).pathname)) return null;
-    const access = await projectGuestAccessOf(req);
-    if (access) return access;
-    if (req) throw forbidden(PROJECT_GUEST_SCOPE, { reason: PROJECT_GUEST_SCOPE });
-    const { redirect } = await import('next/navigation');
-    return redirect(projectGuestHome(tenantSlug));
-}
-
-/** `getLegacyCtx`'s half: no exception at all. */
-function refuseProjectGuestOutright(membershipRole: string): void {
-    if (membershipRole === 'PROJECT_GUEST') {
-        throw forbidden(PROJECT_GUEST_SCOPE, { reason: PROJECT_GUEST_SCOPE });
-    }
-}
-
 export async function getTenantCtx(
     params: { tenantSlug: string },
     req?: NextRequest
@@ -243,8 +213,6 @@ export async function getTenantCtx(
     await assertNotExternalAuditor(ctx.membership.role, ctx.tenant.slug, req);
     // A Client reaches only its own namespace (Infleqt Audit 2a).
     await assertNotClient(ctx.membership.role, ctx.tenant.slug, req);
-    // A project's guest reaches only what the module lists for guests (8.4f).
-    const guest = await projectGuestAdmission(ctx.membership.role, ctx.tenant.slug, req);
     // A CRM or ERP path the workspace does not hold (Inflect Business P01.1,
     // P02.1: flag, organization grant, no opt-out), asked BEFORE the edition:
     // the Compliance edition admits every path. A module bought by the seat
@@ -266,14 +234,13 @@ export async function getTenantCtx(
         role: ctx.role,
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
-        appPermissions: guest ? permissionsOfProjectGuest(ctx, guest) : ctx.appPermissions,
+        appPermissions: ctx.appPermissions,
         // The modules this request holds (P02.2a), bound as `app.held_modules`
         // for the task engine's row policy, read once by `resolveTenantContext`
         // (which also switched off every key of a module not held, P02.2b).
         heldModules: ctx.heldModules ?? [],
         ...(ctx.readOnlyModules?.length ? { readOnlyModules: ctx.readOnlyModules } : {}),
         moduleRoles: ctx.moduleRoles,
-        ...(guest ? { projectGuest: { needs: guest.needs } } : {}),
     };
 }
 
@@ -465,7 +432,6 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // those APIs are tenant-scoped.
     refuseExternalAuditorOutright(ctx.membership.role);
     refuseClientOutright(ctx.membership.role);
-    refuseProjectGuestOutright(ctx.membership.role);
     await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId });
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
 

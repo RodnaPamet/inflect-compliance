@@ -79,9 +79,6 @@ const ROLE_ORDER: Record<Role, number> = {
     // Infleqt Audit 2a — rung 0, as the External auditor: a Client's reach is
     // its own scope, never this ladder or a permission key.
     CLIENT: 0,
-    // Module map, 8.4f — rung 0, as the two above: a guest's reach is a list of
-    // the Islestone module's requests, never this ladder.
-    PROJECT_GUEST: 0,
 };
 
 /**

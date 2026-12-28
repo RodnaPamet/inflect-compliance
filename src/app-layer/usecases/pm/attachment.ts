@@ -41,7 +41,6 @@ import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 
 import { attachFileInTx, placeIds } from './file-upload';
-import { offeredIn } from './guest-offers';
 import { refusePm } from './policy';
 import { loadVisibleItem, loadWritableItem } from './work-item-shared';
 
@@ -93,11 +92,9 @@ export async function listWorkItemAttachments(ctx: RequestContext, workItemId: s
         const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const rows = await FileRepository.listItemAttachments(db, ctx, workItemId);
         const names = await uploadersOf(db, ctx, rows);
-        const mayChange = mayChangeItemFiles(await offeredIn(db, ctx, item.projectId), item);
+        const mayChange = mayChangeItemFiles(ctx, item);
         const open = await attachingIsOpen(db, ctx);
-        // A guest sends files where they may change the item, to a comment too (`PM_GUEST_API`, 8.4g).
-        const mayAttach = ctx.projectGuest ? mayChange : mayAttachToComment(ctx, item);
-        return { attachments: rows.map((r) => attachmentDataOf(ctx, r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttach } };
+        return { attachments: rows.map((r) => attachmentDataOf(ctx, r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToComment(ctx, item) } };
     });
 }
 

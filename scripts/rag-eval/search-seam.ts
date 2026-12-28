@@ -20,7 +20,8 @@
  *                      the product takes above the exact-scan threshold. The
  *                      store's default (`auto`) takes
  *                      an EXACT scan for a tenant of at most
- *                      `EXACT_SCAN_MAX_ROWS` vectors, which would make
+ *                      `EXACT_SCAN_MAX_ROWS` vectors and falls back to one when
+ *                      the index comes up short, either of which would make
  *                      recall 1 by construction. Pinned to the index, the arm
  *                      measures the index and nothing else. A module's search has
  *                      no index (6.5e): there the arm is the product's call as it

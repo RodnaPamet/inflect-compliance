@@ -434,9 +434,6 @@
         "docs/modal-sheet-strategy.md": {
             "class": "authoritative"
         },
-        "docs/module-questions.md": {
-            "class": "authoritative"
-        },
         "docs/multi-region.md": {
             "class": "living"
         },
@@ -588,9 +585,6 @@
             "class": "authoritative"
         },
         "docs/pm/goals.md": {
-            "class": "authoritative"
-        },
-        "docs/pm/guests.md": {
             "class": "authoritative"
         },
         "docs/pm/imports.md": {

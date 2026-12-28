@@ -339,7 +339,7 @@ export default function ScimAdminPage() {
                     </summary>
                     <div className="divide-y divide-border-default/50 border-t border-border-default/50">
                         {revokedTokens.map(token => (
-                            <div key={token.id} className="flex items-center justify-between p-4">
+                            <div key={token.id} className="flex items-center justify-between p-4 opacity-50">
                                 <div>
                                     <span className="text-sm text-content-muted">{token.label}</span>
                                     <StatusBadge variant="error" size="sm" className="ml-2">{t('scim.revoked')}</StatusBadge>

@@ -21,8 +21,6 @@ export interface ReportMeta {
     reportTitle: string;
     reportSubtitle?: string;
     generatedAt: string;
-    /** The IANA zone the document writes its times in, which it then has to name; UTC when absent. */
-    timeZone?: string;
     framework?: string;
     watermark?: WatermarkMode;
     /** SHA-256 hash of report data (set after generation) */

@@ -107,8 +107,6 @@ model WorkItemTransition {
   milestoneId       String?
   /// A10a: the person the item waits on after the change.
   waitingOnUserId   String?
-  /// 8.4h: the firm it waits on after the change; NULL in rows from before.
-  waitingOnFirmId   String?
   /// A19: the item's estimate columns after the change; NULL in rows from before.
   estimatePoints    Int?
   estimateMinutes   Int?

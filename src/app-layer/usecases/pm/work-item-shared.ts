@@ -94,7 +94,7 @@ export function reviewSummaryOfRows(rounds: WorkItemListRow['reviewRounds']): Re
 
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
-    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, waitingOnFirm, ...all } = row;
+    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, ...all } = row;
     // A row read with its description never carries the stored text out here:
     // the detail read answers the description as a document. Nor does the bare
     // id of its agent: `withDelegates` answers the agent, where a read shows it.
@@ -104,8 +104,6 @@ export function toWorkItemDto(row: WorkItemListRow) {
     void _agent;
     return {
         ...rest,
-        /** The firm it waits on (8.4h), by name: whoever sees the item sees whom it waits on, a guest too. */
-        waitingOnFirm: waitingOnFirm ? { id: waitingOnFirm.id, name: waitingOnFirm.firmName } : null,
         key: formatKey(project.keyPrefix, row.number),
         labelIds: labels.map((l) => l.labelId),
         /** The row's custom-field values by field id, when the list read them (a one-project list, A5b). */
@@ -131,18 +129,12 @@ export async function toWorkItemListDtos(db: PrismaTx, ctx: RequestContext, rows
     return withAttachmentCounts(db, ctx, await withDelegates(db, ctx, rows));
 }
 
-/** One row as its reader is answered it: a guest (8.4f) is told no cycle and no goal, since those stand in lists that are closed to them. */
-export function answeredDto(ctx: Pick<RequestContext, 'projectGuest'>, row: WorkItemListRow): WorkItemDto {
-    return { ...toWorkItemDto(row), ...(ctx.projectGuest ? { cycleId: null, goalId: null } : {}) };
-}
-
 /**
  * The rows with the agent each is handed to: its name in the register and where
  * its live session stands (6.3b). Two reads for the page, and none when no row
- * of it has an agent. A guest (8.4f) is told no agent either.
+ * of it has an agent.
  */
 export async function withDelegates(db: PrismaTx, ctx: RequestContext, rows: readonly WorkItemListRow[]): Promise<Array<WorkItemDto & { delegate: DelegateGlance | null }>> {
-    if (ctx.projectGuest) return rows.map((r) => ({ ...answeredDto(ctx, r), delegate: null }));
     const delegated = rows.filter((r) => r.delegateAgentId !== null);
     if (delegated.length === 0) return rows.map((r) => ({ ...toWorkItemDto(r), delegate: null }));
     const names = await readModuleAgentNames(db, ctx, delegated.map((r) => r.delegateAgentId!));
@@ -218,7 +210,7 @@ export function preconditionRequired(): AppError {
 export async function throwWriteConflict(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<never> {
     const current = await WorkItemRepository.getById(db, ctx, v, id);
     if (!current) throw notFound('Work item not found');
-    throw new ConflictError('The work item changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, item: answeredDto(ctx, current) });
+    throw new ConflictError('The work item changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, item: toWorkItemDto(current) });
 }
 
 /** The item's key from a gate row. */

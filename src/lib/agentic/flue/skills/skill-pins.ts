@@ -33,15 +33,6 @@ export function isTenantSkillPin(p: MountedSkillPin): p is TenantSkillPin {
     return (p as Partial<TenantSkillPin>).origin === 'tenant';
 }
 
-/** What the Tool Runner answers when a skill is activated: its instructions, fenced and labelled with its pin. Here so that an evaluation can write it without the engine. */
-export function activatedSkillText(document: { readonly instructions: string }, pin: MountedSkillPin): string {
-    return [
-        `<skill name="${pin.name}" version="${pin.version}" content_hash="${pin.contentHash}">`,
-        document.instructions,
-        '</skill>',
-    ].join('\n');
-}
-
 /**
  * A pin as the row stores it. A type alias rather than an interface, so Prisma
  * accepts it as a JSON value without a cast.

@@ -25,8 +25,8 @@ export function layeredModuleAdminSectionOf(pathname: string): GrantedModuleId |
     return MODULE_ROLE_LAYERS[path.module] ? path.module : null;
 }
 
-/** The roles a layered module's admin section never admits: the confined roles. */
-export const LAYERED_ADMIN_SECTION_REFUSED_ROLES: ReadonlySet<string> = new Set(['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
+/** The roles a layered module's admin section never admits: the two confined roles. */
+export const LAYERED_ADMIN_SECTION_REFUSED_ROLES: ReadonlySet<string> = new Set(['EXTERNAL_AUDITOR', 'CLIENT']);
 
 /**
  * The membership roles a layered module's admin section admits: every product

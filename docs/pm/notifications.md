@@ -14,7 +14,7 @@ Who hears of what in the module, how, and what each person may switch off. The r
 
 | What happened | Who hears |
 |---|---|
-| Assigned; named as "waiting on" | the person named. A [firm](guests.md#firms) named there rings nobody |
+| Assigned; named as "waiting on" | the person named |
 | Mentioned in a comment, a description or a page | the person mentioned |
 | A watched item: a state, assignee, date, parent, project, cycle, milestone, estimate or answer changed; a comment | the item's other watchers. A change of the title or the description rings nobody |
 | A comment on a watched item, as a choice of its own (decision 714) | whoever turned it on; it replaces the bell above |

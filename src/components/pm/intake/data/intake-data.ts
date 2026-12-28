@@ -22,8 +22,6 @@ export const INTAKE_PATHS = {
         `/pm/intake/requests?view=${view}${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}&limit=100`,
     request: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}`,
     similar: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}/similar`,
-    suggestion: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}/suggestion`,
-    dismissSuggestion: (id: string) => `/pm/intake/requests/${encodeURIComponent(id)}/suggestion/dismiss`,
     count: (projectId: string) => `/pm/intake/requests/count?projectId=${encodeURIComponent(projectId)}`,
     forms: '/pm/intake/forms?includeArchived=1',
     form: (id: string) => `/pm/intake/forms/${encodeURIComponent(id)}`,

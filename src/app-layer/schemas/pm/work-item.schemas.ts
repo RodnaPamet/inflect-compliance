@@ -65,9 +65,8 @@ export const CreateWorkItemSchema = z
         milestoneId: Id.nullish(),
         /** A live, unarchived goal (A16b); naming one also asks `pm_goals.view`. */
         goalId: Id.nullish(),
-        /** The active member the item waits on (A10a), or a firm in their place (8.4h); refused into a closed state. */
+        /** The active member the item waits on (A10a); refused into a closed state. */
         waitingOnUserId: Id.nullish(),
-        waitingOnFirmId: Id.nullish(),
         /**
          * The estimate (A19a) in the column of the project's team's unit: the
          * other column is 400 `ESTIMATE_UNIT`, any value on a team that does
@@ -104,7 +103,7 @@ export const DelegateWorkItemSchema = z.object({ agentId: Id, text: z.string().m
 /** A person's word to the agent at work on the item. */
 export const PromptDelegateSchema = z.object({ text: z.string().min(1).max(DELEGATE_LIMITS.entryText) }).strict();
 /** The person an open item waits on, or nobody (A10a). */
-export const SetWorkItemWaitingOnSchema = z.union([z.object({ userId: Id.nullable() }).strict(), z.object({ firmId: Id }).strict()]);
+export const SetWorkItemWaitingOnSchema = z.object({ userId: Id.nullable() }).strict();
 /** Mark a comment of the item as its answer (A10c). `stateId` chooses the Done state an open item moves to. */
 export const MarkWorkItemAnswerSchema = z.object({ commentId: Id, stateId: Id.nullish() }).strict();
 
@@ -128,7 +127,7 @@ export const WorkItemQuerySchema = z
         goalId: z.string().max(2000).optional(),
         /** Initiative ids, comma-joined (A16b): items of their projects. Asks `pm_goals.view`. */
         initiativeId: z.string().max(2000).optional(),
-        /** Whom the item waits on, comma-joined (A10a): user ids, `firm:<id>` (8.4h), `none` (nobody) and `me` (the caller, A12a). */
+        /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
         waitingOnId: z.string().max(2000).optional(),
         /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
         reviewerId: z.string().max(2000).optional(),

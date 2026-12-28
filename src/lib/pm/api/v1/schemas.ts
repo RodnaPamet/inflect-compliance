@@ -180,8 +180,6 @@ const workItemFields = {
     priority: Priority,
     assigneeId: Id.nullable(),
     waitingOnId: Id.nullable(),
-    /** The firm the item waits on (8.4h): then `waitingOnId` is null, and naming a person or nobody ends it. Set in Islestone. */
-    waitingOnFirm: z.object({ id: Id, name: z.string() }).nullable(),
     parentId: Id.nullable(),
     cycleId: Id.nullable(),
     milestoneId: Id.nullable(),

@@ -21,8 +21,8 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from './audit-cleanup';
 import { makeRequestContext } from './make-context';
 
-/** The module roles, each with the inflect role that maps to it (owner decision 817); a guest of a project has one of their own (8.4f). */
-const INFLECT_ROLE: Record<string, Role> = { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'EDITOR', VIEWER: 'READER', GUEST: 'PROJECT_GUEST' };
+/** The module roles, each with the inflect role that maps to it (owner decision 817); a guest is a reader whose module role says so. */
+const INFLECT_ROLE: Record<string, Role> = { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'EDITOR', VIEWER: 'READER', GUEST: 'READER' };
 export type PmRoleName = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER' | 'GUEST';
 export const PM_ROLES: readonly PmRoleName[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'];
 
@@ -36,8 +36,6 @@ export interface PlantedRow {
     cycleId?: string | null;
     points?: number | null;
     waitingOn?: string | null;
-    /** A firm in a person's place (8.4h). */
-    waitingOnFirm?: string;
     /** The due date after the change (7.0). A row that gives none is from before the dates were kept. */
     due?: string | null;
     /** The row of a change of dates alone. */
@@ -133,7 +131,6 @@ export class PmAnalyticsWorld {
                     fromStateCategory: previous,
                     cycleId: r.cycleId ?? null,
                     waitingOnUserId: r.waitingOn ?? null,
-                    waitingOnFirmId: r.waitingOnFirm ?? null,
                     deleted: r.deleted ?? false,
                     estimatePoints: r.points ?? null,
                     ...(r.due === undefined ? {} : { datesRecorded: true, dueDate: dateOf(r.due), fromDueDate: dateOf(previousDue), datesOnly: r.datesOnly ?? false }),

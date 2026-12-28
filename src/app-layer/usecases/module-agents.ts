@@ -73,13 +73,8 @@ export async function readModuleAgents(db: PrismaTx, ctx: RequestContext, agentI
     return new Map((await withStanding(db, ctx, rows)).map((a) => [a.id, a]));
 }
 
-/**
- * The names alone of the agents of these ids, for a list's rows: one read, where
- * `readModuleAgents` also asks whether each may work. A guest of a project is told no
- * agent's name (module map, 8.4f): a comment one wrote says that an agent did.
- */
+/** The names alone of the agents of these ids, for a list's rows: one read, where `readModuleAgents` also asks whether each may work. */
 export async function readModuleAgentNames(db: PrismaTx, ctx: RequestContext, agentIds: readonly string[]): Promise<Map<string, string>> {
-    if (ctx.projectGuest) return new Map();
     const ids = [...new Set(agentIds)].slice(0, MODULE_AGENTS_MAX);
     if (ids.length === 0) return new Map();
     const rows = await db.registeredAgent.findMany({

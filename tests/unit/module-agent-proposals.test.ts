@@ -109,7 +109,7 @@ describe('the module propose tools', () => {
             expect(tool.kind).toBe('MODULE');
             expect(tool.authorize).toEqual({ keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors });
             expect(tool.resourceScope).toEqual(a.resourceScope);
-            expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun, ...(a.whileItWaits !== undefined && { whileItWaits: a.whileItWaits }) });
+            expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun });
         }
     });
 
@@ -137,7 +137,7 @@ describe('the module propose tools', () => {
  * A proposal is written by whichever container answers and read by any, so a new
  * action's readers ship a release before its writer (Islestone module 7.1a). In
  * between, no list that a model, a grant or a template is made from may hold it.
- * None is there now; one is made up beside the real ones, so that this holds then too.
+ * No action of the modules is there now, so one is made up beside the real ones.
  */
 describe('an action this release only reads', () => {
     const TOOL = 'pm_propose_made_up';
@@ -184,11 +184,10 @@ describe('an action this release only reads', () => {
 /**
  * An agent high enough on the ladder writes some of the module's records with
  * nobody deciding (6.3e). An action says so of itself, under `automatic`, and
- * one that says nothing waits for a person at every rung. A plan, an answer and a
- * schedule change never say it: whoever gives the mark to other actions finds this
- * here.
+ * one that says nothing waits for a person at every rung. A plan and an answer
+ * never say it: whoever gives the mark to other actions finds this here.
  */
-it.each(['plan', 'answer', 'schedule_change'])('a proposed %s waits for a person at every rung: it carries no mark that would write it without one', (action) => {
+it.each(['plan', 'answer'])('a proposed %s waits for a person at every rung: it carries no mark that would write it without one', (action) => {
     expect(moduleProposalAction('PM', action)).toMatchObject({ action });
     expect(moduleProposalAction('PM', action)).not.toHaveProperty('automatic');
 });

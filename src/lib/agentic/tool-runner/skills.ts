@@ -33,14 +33,12 @@ import type { BetaRunnableTool, BetaToolRunContext } from '@anthropic-ai/sdk/lib
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
 import { asToolArgs } from '@/lib/agentic/engine-tools';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
-import { activatedSkillText, type MountedSkillPin } from '@/lib/agentic/flue/skills/skill-pins';
+import type { MountedSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
 import type { ResolvedSkillDocument } from '@/lib/agentic/flue/skills/resolve';
 import { inSpan, startToolCallSpan } from '@/lib/agentic/gen-ai-spans';
 
 import { ACTIVATE_SKILL_TOOL_NAME } from './supplied-tools';
 import { refuseOverTurnCap, stoppedMessage, subagentOf, type SerialQueue, type ToolRunBinding } from './tools';
-
-export { activatedSkillText };
 
 /** What a run mounted, as the resolver returned it, with the pins its row recorded. */
 export interface RunSkills {
@@ -117,6 +115,15 @@ export function skillCatalogueText(documents: readonly ResolvedSkillDocument[]):
         SKILL_CATALOGUE_OPEN,
         ...documents.map((d) => `${d.name}: ${d.description}`),
         SKILL_CATALOGUE_CLOSE,
+    ].join('\n');
+}
+
+/** What an activation returns: the skill's instructions, fenced and labelled with its pin. */
+export function activatedSkillText(document: ResolvedSkillDocument, pin: MountedSkillPin): string {
+    return [
+        `<skill name="${pin.name}" version="${pin.version}" content_hash="${pin.contentHash}">`,
+        document.instructions,
+        '</skill>',
     ].join('\n');
 }
 

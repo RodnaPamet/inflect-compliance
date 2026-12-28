@@ -27,7 +27,6 @@ jest.mock('@/env', () => {
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
-import { withoutModuleRole } from '../helpers/pm-no-module-role';
 import { DB_AVAILABLE } from './db-helper';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
@@ -213,12 +212,15 @@ describeFn('the PM review reminders', () => {
     it('never a deactivated member, nor one who no longer sees the projects', async () => {
         const item = await inReview('People', march(10), { reviewers: [owner.userId, max.userId, rae.userId] });
         const membership = { tenantId_userId: { tenantId: A, userId: max.userId } };
+        const role = { tenantId_userId_module: { tenantId: A, userId: rae.userId, module: 'PM' as const } };
         await prisma.tenantMembership.update({ where: membership, data: { status: 'DEACTIVATED' } });
+        await prisma.tenantModuleRole.update({ where: role, data: { role: 'GUEST' } });
         try {
-            expect(await withoutModuleRole(prisma, A, rae.userId, () => run(MONDAY))).toEqual({ reviewers: 3, reminders: 1 });
+            expect(await run(MONDAY)).toEqual({ reviewers: 3, reminders: 1 });
             expect(await reminded()).toEqual([`Olive: Your review of ${item.key} "People", step "Peer", is due today.`]);
         } finally {
             await prisma.tenantMembership.update({ where: membership, data: { status: 'ACTIVE' } });
+            await prisma.tenantModuleRole.update({ where: role, data: { role: 'MEMBER' } });
         }
     });
 

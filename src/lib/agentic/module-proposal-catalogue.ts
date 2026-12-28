@@ -60,7 +60,6 @@ export const MODULE_PROPOSAL_ACTION_ENTRIES = [
         behindSkill: 'pm-project-planning',
     },
     { module: 'PM', action: 'answer', toolName: 'pm_propose_answer', permissionKey: 'pm_work_items.comment', behindSkill: 'pm-question-answering' },
-    { module: 'PM', action: 'schedule_change', toolName: 'pm_propose_schedule_change', permissionKey: 'pm_work_items.edit', behindSkill: 'pm-schedule-change' },
 ] as const satisfies readonly ModuleProposalActionEntry[];
 
 /** `CRM_task`: the action's label and refusal key suffix. */

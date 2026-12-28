@@ -160,12 +160,12 @@ describeFn('sending a filed status report, and its schedule', () => {
         [owner, member, viewer] = [w.as('owner'), w.as('member'), w.as('viewer')];
         p = w.projectId;
         await prisma.tenantNotificationSettings.create({ data: { tenantId: w.tenantId, defaultFromEmail: 'no-reply@example.com', complianceMailbox: MAILBOX } });
-        // vic and mia read; lee has left since; gus is a guest of no project and cleo a client, who is kept to their own pages.
+        // vic and mia read; lee has left since; gus was made a guest of the module and cleo a client, who is kept to their own pages.
         for (const [key, name] of [['vic', 'Viktor Unmistakable'], ['mia', 'Mia'], ['lee', 'Lee'], ['gus', 'Gus'], ['cleo', 'Cleo'], ['boris', 'Boris']] as const) await w.addMember(key, 'EDITOR', name);
         steering = (await createRecipientList(owner, null, { name: 'Steering', userIds: ['vic', 'mia', 'lee', 'gus', 'cleo'].map((k) => w.users[k]!) })).id;
         await setStatus('lee', 'DEACTIVATED');
         await setRole('cleo', 'CLIENT');
-        await setRole('gus', 'PROJECT_GUEST');
+        await prisma.tenantModuleRole.create({ data: { tenantId: w.tenantId, userId: w.users.gus!, module: 'PM', role: 'GUEST' } });
     });
     beforeEach(() => {
         open();

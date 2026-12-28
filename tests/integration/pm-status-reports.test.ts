@@ -55,7 +55,6 @@ import {
 } from '@/app-layer/usecases/pm/status-report';
 import { createStatusReportDefinition, listStatusReportDefinitions, setStatusReportDefinitionArchived, updateStatusReportDefinition } from '@/app-layer/usecases/pm/status-report-definition';
 import { exportStatusReportPdf } from '@/app-layer/usecases/pm/status-report-pdf';
-import { setTeamWorkingCalendar } from '@/app-layer/usecases/pm/working-calendar';
 import { setWorkItemState, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
 import { WORK_ITEM_PURGE_DAYS, purgeWorkspaceWorkItems } from '@/app-layer/usecases/pm/work-item-purge';
@@ -565,23 +564,6 @@ describeFn("a project's status reports", () => {
             await fileStatusReport(member, c.id, 1, NOW);
             expect((await readPdf((await exportStatusReportPdf(viewer, r.id, 'en', NOW)).body)).text).toMatch(/replaced/i);
             expect((await readPdf((await exportStatusReportPdf(viewer, c.id, 'en', NOW)).body)).text).toMatch(/replaces/i);
-        });
-
-        it('writes its times by the clock its days are of, and names the zone', async () => {
-            // Half past four in the afternoon of the 17th in UTC is half past one of the 18th in Tokyo.
-            const LATE = new Date('2031-03-17T16:30:00.000Z');
-            await setTeamWorkingCalendar(owner, w.otherTeamId, { timeZone: 'Asia/Tokyo', workingWeekdays: [1, 2, 3, 4, 5] } as never);
-            const definitionId = await define('Edge weekly', w.otherProjectId);
-            const d = await draftStatusReport(member, w.otherProjectId, { definitionId, ...WEEK }, LATE);
-            const r = await fileStatusReport(member, d.id, d.version, LATE);
-            expect(r.facts.period).toMatchObject({ asOf: '2031-03-18', timeZone: 'Asia/Tokyo' });
-            const pdf = async (locale: 'en' | 'bg') => (await readPdf((await exportStatusReportPdf(viewer, r.id, locale, LATE)).body)).text.replace(/\s+/g, ' ');
-            const text = await pdf('en');
-            expect(text).toContain('18 Mar 2031, 01:30');
-            expect(text).toContain('All times are in the Asia/Tokyo time zone.');
-            expect(text).not.toMatch(/16:30|UTC/);
-            expect(await pdf('bg')).toContain('Всички часове са в часовата зона Asia/Tokyo.');
-            expect((await listStatusReports(viewer, w.otherProjectId)).timeZone).toBe('Asia/Tokyo');
         });
     });
 

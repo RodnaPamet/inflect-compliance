@@ -126,9 +126,9 @@ export async function removePageCommentAttachment(ctx: RequestContext, pageId: s
     });
 }
 
-/** The PDF of a drawing names work items of any project that was open that day: a guest, who sees their own alone, is given none. */
+/** The PDF of a drawing names work items of any project that was open that day, so it is asked who may read them. */
 async function mayReadPdf(db: PrismaTx, ctx: RequestContext, page: { id: string; projectId: string | null }, attachmentId: string): Promise<boolean> {
-    const pdf = ctx.projectGuest ? null : await FileRepository.pagePdf(db, ctx, page.id);
+    const pdf = await FileRepository.pagePdf(db, ctx, page.id);
     return pdf?.id === attachmentId && (await pdfMayBeRead(db, ctx, page, pdf.packSourceJson));
 }
 

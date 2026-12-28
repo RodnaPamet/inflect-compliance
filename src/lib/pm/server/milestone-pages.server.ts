@@ -62,7 +62,7 @@ export async function milestonePageContext(
             project,
             milestone,
             config,
-            workItemAffordances: workItemAffordances(ctx, { config, projectKeyPrefix: keyPrefix }),
+            workItemAffordances: workItemAffordances(ctx),
             affordances: milestoneAffordances(ctx),
             savedViews: holdsPmKey(ctx, 'pm_views', 'view') ? savedViewAffordances(ctx) : null,
             forecast: mayViewAnalytics(ctx),

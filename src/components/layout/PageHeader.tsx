@@ -240,7 +240,7 @@ export function PageHeader({
                     </div>
                 )}
                 {back && 'smart' in back ? (
-                    <BackAffordance trail={breadcrumbs} />
+                    <BackAffordance />
                 ) : back ? (
                     <Link
                         href={back.href}

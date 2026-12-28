@@ -36,7 +36,7 @@ const EXAMPLES: AutomationEventDataMap = {
     WORK_ITEM_UPDATED: { ...item, changed: ['title'] },
     WORK_ITEM_STATE_CHANGED: { ...item, fromStateId: 'a', toStateId: 'b', fromCategory: 'BACKLOG', toCategory: 'DONE' },
     WORK_ITEM_ASSIGNED: { ...item, fromAssigneeId: null, toAssigneeId: 'u' },
-    WORK_ITEM_WAITING_ON_CHANGED: { ...item, fromUserId: null, toUserId: null, fromFirmId: null, toFirmId: 'f' },
+    WORK_ITEM_WAITING_ON_CHANGED: { ...item, fromUserId: null, toUserId: 'u' },
     WORK_ITEM_LABELS_CHANGED: { ...item, added: [], removed: [] },
     WORK_ITEM_FIELD_CHANGED: { ...item, fieldId: 'f' },
     WORK_ITEM_CYCLE_CHANGED: { ...item, fromCycleId: null, toCycleId: 'c' },

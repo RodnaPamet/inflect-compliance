@@ -267,7 +267,7 @@ describeFn('an agent session whose agent runs here', () => {
         expect(platform.asked).toHaveLength(2);
         expect(asked()).toMatchObject({ subjectId: sessionId, asUserId: users.max });
         expect(asked().id).not.toBe(request.id);
-        for (const said of ['from a person:\nThe first one', 'You asked:\n> Which supplier?', 'A person wrote:\n> Order the boards']) expect(asked().text).toContain(said);
+        for (const said of ['from a person:\nThe first one', 'You asked:\nWhich supplier?', 'A person wrote:\nOrder the boards']) expect(asked().text).toContain(said);
 
         await clear();
         await settle(asked(), { text: 'Ordered, due on Friday.' });
@@ -394,7 +394,7 @@ describeFn('an agent session whose agent runs here', () => {
         expect(await rung()).toEqual([]);
         expect(platform.asked).toHaveLength(2);
         expect(asked().text).toContain('from a person:\nLeave the screws out');
-        expect(asked().text).toContain('You answered:\n> Ordered with the screws.');
+        expect(asked().text).toContain('You answered:\nOrdered with the screws.');
 
         // A question a person has written past waits for nobody.
         await promptDelegate(max(), item.id, { text: 'And the nails' });

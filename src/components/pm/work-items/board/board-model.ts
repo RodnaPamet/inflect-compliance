@@ -28,7 +28,6 @@
  *     in another project is not sent.
  */
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
-import { waitingOnKeyOf } from '@/lib/pm/firms/firm';
 import { WORKFLOW_STATE_CATEGORIES, type ViewCustomField, type ViewState, type WorkflowStateCategory, type WorkItemRow } from '@/lib/pm/work-items/types';
 import { customFieldLaneKey } from '../fields/custom-field-format';
 
@@ -158,7 +157,7 @@ export function laneKeyOf(row: WorkItemRow, laneBy: LaneBy, ctx: LaneContext): s
         case 'milestone':
             return row.milestoneId ?? '';
         case 'waitingOn':
-            return waitingOnKeyOf(row) ?? '';
+            return row.waitingOnUserId ?? '';
     }
 }
 

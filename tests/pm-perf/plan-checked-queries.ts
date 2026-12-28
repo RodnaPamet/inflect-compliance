@@ -131,8 +131,6 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // A10a: the "Waiting on" filter naming a person, Islestone's budgets for the same read
     // (its "my work: waiting on me", whose `me` section arrives with its area).
     { name: 'list: workspace, waiting on a person', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
-    // 8.4h: the same filter naming a firm, held to the person's budgets.
-    { name: 'list: workspace, waiting on a firm', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnFirmId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
     // 6.3b: the "Delegate" filter naming an agent, and its options, which read an entry for each item handed over.
     // Measured at 10k: 216, 94 and, below, 341. The 100k budgets are estimates.
     { name: "list: workspace, an agent's items", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_delegated'], maxBuffers: 450, maxBuffers100k: 550 },
@@ -154,9 +152,6 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // The item's probe by id may take `WorkItem_search_live_ids` (A11a), the partial index of live items: the same probe
     // by key on a smaller index (Islestone's owner decision 548). Measured at 10k: 16 buffers.
     { name: 'timeline: what an item pushes', methods: ['WorkItemRelationRepository.liveBlocksReach'], indexes: ['WorkItemRelation_tenantId_fromId_type_toId_key', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_search_live_ids'], maxBuffers: 1000, maxBuffers100k: 1000 },
-    // 7.5b: whether the items a proposed schedule change rests on still have the versions they had, probed by id on a key or on
-    // the partial index of live items. Measured at 10k (2026-12-26): 284 buffers. By key it costs the same at 100k, not measured.
-    { name: 'schedule change: the versions it rests on (100 ids)', methods: ['WorkItemRepository.versionsOf'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 450, maxBuffers100k: 450 },
     // ── The calendar (A17): a month grid's 42 days, its count and the undated items; Islestone's entries of its
     // 3.3a and their budgets ──
     { name: 'calendar: workspace, a month grid', methods: ['WorkItemRepository.listForCalendar', 'WorkItemRepository.countForCalendar', 'WorkItemRepository.countWithoutDueDate'], indexes: ['WorkItem_tenantId_dueDate_id_idx|WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 5200, maxBuffers100k: 40000 },
@@ -667,16 +662,6 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key', 'WorkItem_pkey|WorkItem_id_projectId_tenantId_key'],
         maxBuffers: 26_000,
         maxBuffers100k: 470_000,
-    },
-    // The people's list of a guest (8.4f): whom anything of the largest project names. It goes through the project's items
-    // and their comments once. Measured at 10k (2026-12-26): 4,717 for a project of 1,000 items. The 100k figure is worked
-    // out for that seed's project of 20,000, not measured.
-    {
-        name: 'a guest: whom their project names',
-        methods: ['PmMemberRepository.namedIn'],
-        indexes: ['WorkItem_progress_project_path|WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key'],
-        maxBuffers: 6000,
-        maxBuffers100k: 120_000,
     },
     { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 6000 },
     { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey'], maxBuffers: 9600, maxBuffers100k: 10000, deletes: true },

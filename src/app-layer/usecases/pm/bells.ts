@@ -75,7 +75,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import type { DelegateEndReason } from '@/lib/pm/delegate/types';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
-import { statusReportPath, type StatusReportPeriod, type StatusReportSectionKey } from '@/lib/pm/status/report-types';
+import { statusReportPath, type StatusReportPeriod } from '@/lib/pm/status/report-types';
 import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
 
 import { commentMailInTx, type CommentMail } from './comment-mail';
@@ -1019,8 +1019,6 @@ export interface StatusReportNotice {
     period: StatusReportPeriod;
     /** `DRAFTED`: it waits for its writer. `CORRECTED`: it replaces the one filed on this day. */
     what: 'DRAFTED' | 'FILED' | { correctedOf: string };
-    /** The sections whose text a model drafted (7.4d); the email names them. */
-    draftedByModel?: readonly StatusReportSectionKey[];
 }
 
 /**
@@ -1040,7 +1038,7 @@ export async function tellStatusReport(db: PrismaTx, ctx: RequestContext, report
     const mailed = people.filter((id) => deliveryOf(id, type).email === 'IMMEDIATE');
     if (path === null || mailed.length === 0) return 0;
     const contacts = await PmMemberRepository.contactsOf(db, ctx, mailed);
-    const said = { label: `${report.name} (${report.project.name})`, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, params), path, draftedByModel: report.draftedByModel ?? [] };
+    const said = { label: `${report.name} (${report.project.name})`, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, params), path };
     let emails = 0;
     for (const userId of mailed) {
         const to = contacts.get(userId);

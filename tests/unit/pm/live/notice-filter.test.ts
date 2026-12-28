@@ -86,17 +86,3 @@ describe('the keys read from a permission set', () => {
         expect(pmNoticeKeysOf(permissions)).toEqual(NO_KEYS);
     });
 });
-
-describe('a guest of a project (8.4f)', () => {
-    // With every key, so that what is said here is the project's part alone; a guest holds neither cycles nor views.
-    const guest: NoticeViewer = { userId: 'u1', keys: ALL_KEYS, visibility: { kind: 'GRANTED', projectIds: ['p1'], projectsOnly: true } };
-
-    it.each(IN_A_PROJECT)('hears of their project (%s): %j', (_key, notice) => {
-        expect(noticeReaches(notice, guest)).toBe(true);
-    });
-
-    it.each(OF_THE_WORKSPACE.filter(([key]) => key !== 'cycles'))('hears nothing that belongs to no project (%s): %j', (_key, notice) => {
-        expect(noticeReaches(notice, guest)).toBe(false);
-        expect(noticeReaches(notice, viewer(ALL_KEYS, ['p1']))).toBe(true);
-    });
-});

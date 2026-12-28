@@ -31,17 +31,6 @@ export const PERSON = {
     moduleRoles: { where: { module: 'PM' }, select: { role: true } },
 } satisfies Prisma.TenantMembershipSelect;
 
-/** A firm and who is from it, its guests by name too: they are in no other row of the export (8.4h). */
-export const FIRM = {
-    id: true,
-    firmName: true,
-    retiredAt: true,
-    createdByUserId: true,
-    createdAt: true,
-    updatedAt: true,
-    people: { select: { userId: true, member: { select: { user: NAME } } }, orderBy: { userId: 'asc' } },
-} satisfies Prisma.FirmSelect;
-
 export const TIME_SETTINGS = { approvalRequired: true, approvalRecipientListId: true, currency: true } satisfies Prisma.TenantTimeSettingsSelect;
 export const WORKLOAD_SETTINGS = { defaultWeeklyMinutes: true } satisfies Prisma.TenantWorkloadSettingsSelect;
 export const FILE_SETTINGS = { maxFileBytes: true, maxWorkspaceBytes: true, attachmentsOn: true } satisfies Prisma.TenantFileSettingsSelect;
@@ -164,8 +153,7 @@ export const PROJECT = {
     archivedAt: true,
     createdAt: true,
     updatedAt: true,
-    // A guest of the project (8.4f) is not one of its people.
-    people: { where: { guestLevel: null }, select: { userId: true }, orderBy: { userId: 'asc' } },
+    people: { select: { userId: true }, orderBy: { userId: 'asc' } },
     intake: { select: { enabled: true, emailEnabled: true, recipientListId: true } },
     intakeNotifyMembers: { select: { userId: true }, orderBy: { userId: 'asc' } },
 } satisfies Prisma.ProjectSelect;
@@ -200,7 +188,6 @@ export const ITEM = {
     priority: true,
     assigneeId: true,
     waitingOnUserId: true,
-    waitingOnFirmId: true,
     answerCommentId: true,
     delegateAgentId: true,
     createdByUserId: true,
@@ -246,7 +233,6 @@ export const ITEM_CHANGE = {
     cycleId: true,
     milestoneId: true,
     waitingOnUserId: true,
-    waitingOnFirmId: true,
     estimatePoints: true,
     estimateMinutes: true,
     startDate: true,

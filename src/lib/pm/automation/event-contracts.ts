@@ -59,9 +59,6 @@ export interface WorkItemAssignedData extends WorkItemEventBase {
 export interface WorkItemWaitingOnChangedData extends WorkItemEventBase {
     fromUserId: string | null;
     toUserId: string | null;
-    /** The firm in a person's place (8.4h). */
-    fromFirmId: string | null;
-    toFirmId: string | null;
 }
 
 export interface WorkItemLabelsChangedData extends WorkItemEventBase {

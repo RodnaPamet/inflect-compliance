@@ -82,8 +82,8 @@ import {
     streamAssistant,
     HISTORY_REFUSAL_SENTENCE,
     GUARD_REFUSAL_PREFIXES,
+    EARLIER_TURNS_RULE,
 } from '@/app-layer/usecases/assistant';
-import { EARLIER_TURNS_RULE } from '@/app-layer/ai/assistant/system-prompt';
 import {
     AssistantHistorySchema,
     ASSISTANT_HISTORY_REFUSED,

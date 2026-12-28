@@ -91,7 +91,7 @@ const DEFINITION: StatusReportDefinitionData = {
     updatedAt: '2031-03-01T09:00:00.000Z',
 };
 const row = (r: StatusReportData): StatusReportListRow => ({ id: r.id, definitionId: r.definitionId, name: r.name, period: r.period, revision: r.revision, state: r.state, createdAt: r.createdAt, filedAt: r.filedAt, by: r.filedBy ?? r.createdBy, startedByItself: r.startedByItself });
-const LIST: StatusReportPage = { reports: [row(DRAFT), row({ ...FILED, revision: 2 }), row(REPLACED)], timeZone: 'Europe/Sofia', nextCursor: null };
+const LIST: StatusReportPage = { reports: [row(DRAFT), row({ ...FILED, revision: 2 }), row(REPLACED)], nextCursor: null };
 
 let calls: Array<{ method: string; url: string; body: unknown; ifMatch: string | null }> = [];
 type Answer = [number, unknown];
@@ -463,31 +463,6 @@ describe.each([
         expect(await sent(null)).toBeNull();
     });
 
-    it('its times and the days of the list are of the zone the report’s days are of, which is named', async () => {
-        // Eleven in the evening of the 17th in UTC is one o'clock of the 18th in Sofia.
-        const at = '2031-03-17T23:05:00.000Z';
-        const late = { ...FILED, factsReadAt: at, createdAt: at, filedAt: at, sent: { listName: STEERING.name, state: 'SENT' as const, at, people: 3 } };
-        const page = await openReport(late);
-        const about = screen.getByTestId('pm-status-report-about').textContent!;
-        // Read, filed and sent.
-        expect(about.match(/01:05/g)).toHaveLength(3);
-        expect(about).not.toMatch(/23:05/);
-        expect(about).toContain(locale === 'en' ? 'All times are in the Europe/Sofia time zone.' : 'Всички часове са в часовата зона Europe/Sofia.');
-        page.unmount();
-        await openList({ table: { [`GET ${API}/projects/p1/status-reports`]: [200, { ...LIST, reports: [row(late)] }] } });
-        expect(screen.getByTestId('pm-status-report-row').textContent).toMatch(/\b18\b/);
-        expect(screen.getByTestId('pm-status-report-row').textContent).not.toMatch(/\b17\b/);
-    });
-
-    it('a browser that does not know the zone writes UTC and says so', async () => {
-        const facts = { ...FILED.facts, period: { ...FILED.facts.period, timeZone: 'Mars/Olympus' } };
-        await openReport({ ...FILED, facts });
-        const about = screen.getByTestId('pm-status-report-about').textContent!;
-        expect(about).toContain('09:00');
-        expect(about).toMatch(/UTC/);
-        expect(about).not.toMatch(/Mars/);
-    });
-
     it('a draft the schedule started names nobody, on its page and in the list', async () => {
         const page = await openReport({ ...DRAFT, startedByItself: true, createdBy: null });
         const about = screen.getByTestId('pm-status-report-about').textContent!;
@@ -495,7 +470,7 @@ describe.each([
         expect(about).not.toContain(locale === 'en' ? 'former member' : 'бивш');
         page.unmount();
         const reports = [row({ ...DRAFT, startedByItself: true, createdBy: null })];
-        await openList({ table: { [`GET ${API}/projects/p1/status-reports`]: [200, { reports, timeZone: 'Europe/Sofia', nextCursor: null }] } });
+        await openList({ table: { [`GET ${API}/projects/p1/status-reports`]: [200, { reports, nextCursor: null }] } });
         expect(screen.getByTestId('pm-status-report-row').textContent).toContain(copy.started);
     });
 

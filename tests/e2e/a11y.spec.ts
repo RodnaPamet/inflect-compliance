@@ -20,11 +20,9 @@
  *   • /t/{slug}/dashboard    — landing page, dense KPI grid
  *   • /t/{slug}/controls     — list page (DataTable + filter shell)
  *   • /t/{slug}/risks        — list page (filter + heatmap)
+ *   • /t/{slug}/evidence     — list page + uploads
  *   • /t/{slug}/tasks        — list page (work items)
  *   • /t/{slug}/coverage     — dashboard-style page
- *
- * Authenticated, in a workspace the test makes:
- *   • /t/{slug}/evidence     — list page + uploads, with a row in the list
  *
  * Modal / interactive surfaces:
  *   • Create-control modal opened from /controls
@@ -67,7 +65,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signIn } from './audit-firm-session';
-import { createIsolatedTenant, loginAndGetTenant, reloadUntilVisible, safeGoto, signInAs } from './e2e-utils';
+import { safeGoto, loginAndGetTenant } from './e2e-utils';
 import { ACCOUNT_BUTTON, PM_OWNER, PM_SEED_WORKSPACE, pmApi } from './pm-workspace';
 
 // ─── Helpers ─────────────────────────────────────────────────────
@@ -255,6 +253,12 @@ test.describe('a11y — authenticated tenant pages', () => {
         await runA11yScan(page, 'risks list');
     });
 
+    test('evidence list has no critical/serious WCAG violations', async ({ page }) => {
+        await safeGoto(page, `/t/${tenantSlug}/evidence`);
+        await page.waitForSelector('table, h1', { timeout: 30_000 });
+        await runA11yScan(page, 'evidence list');
+    });
+
     test('tasks list has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `/t/${tenantSlug}/tasks`);
         await page.waitForSelector('table, [data-testid="tasks-table"], h1', { timeout: 30_000 });
@@ -265,31 +269,6 @@ test.describe('a11y — authenticated tenant pages', () => {
         await safeGoto(page, `/t/${tenantSlug}/coverage`);
         await page.waitForSelector('h1', { timeout: 30_000 });
         await runA11yScan(page, 'coverage');
-    });
-});
-
-// ─── A list that the seed leaves empty ───────────────────────────
-
-test.describe('a11y — the evidence list', () => {
-    /**
-     * The seed makes no evidence, and an empty list draws no table: for as long
-     * as this scan ran on the seeded workspace it met a heading and a drawing,
-     * while every list with one row had sort buttons without a name. The row is
-     * made in a workspace of its own, because this file only reads the shared one.
-     */
-    test('evidence list has no critical/serious WCAG violations', async ({ page }) => {
-        const workspace = await createIsolatedTenant({ namePrefix: 'a11y-evidence' });
-        const tenantSlug = await signInAs(page, workspace);
-        const title = 'A note that the list shows';
-        const made = await page.request.post(`/api/t/${tenantSlug}/evidence`, {
-            data: { title, type: 'TEXT', content: 'What the note says.' },
-        });
-        expect(made.status(), await made.text()).toBe(201);
-
-        await safeGoto(page, `/t/${tenantSlug}/evidence`);
-        await reloadUntilVisible(page, page.locator('#evidence-table tbody').getByText(title));
-        // The account button shows the initials of whoever signed in: see its note.
-        await runA11yScan(page, 'evidence list', ACCOUNT_BUTTON);
     });
 });
 

@@ -55,15 +55,6 @@ const WROTE: Readonly<Record<DelegateEntryKindName, string>> = {
     ERROR: 'You could not go on:',
 };
 
-const REST = 'The rest of this session, the newest first. A line that begins with > is quoted from what was written; one without it says who wrote it.';
-
-/**
- * An entry's text with every line marked, so that none of them can pass for a
- * label: an agent quotes what it read, and "A person wrote:" in its own reply
- * would else read as a person's words in the next run (issue 6850).
- */
-const quoted = (text: string): string => text.split(/\r\n|[\n\v\f\r\u0085\u2028\u2029]/).map((line) => `> ${line}`).join('\n');
-
 /** The least of an entry worth a place when it does not fit whole. */
 const PIECE_MIN = 120;
 
@@ -81,14 +72,13 @@ export function composeRunText(of: { itemKey: string; message: string | null; ea
     let text = `${task(of.itemKey)}\n\n${of.message === null ? NO_MESSAGE : `The newest message, from a person:\n${of.message}`}`;
     let leftOut = of.more === true;
     for (const [i, entry] of of.earlier.entries()) {
-        const label = `${i === 0 ? `\n\n${REST}` : ''}\n\n${WROTE[entry.kind]}\n`;
+        const label = `${i === 0 ? '\n\nThe rest of this session, the newest first.' : ''}\n\n${WROTE[entry.kind]}\n`;
         const room = MODULE_RUN_TEXT_MAX - LEFT_OUT.length - text.length - label.length;
-        const said = quoted(entry.text);
-        if (said.length <= room) {
-            text += label + said;
+        if (entry.text.length <= room) {
+            text += label + entry.text;
             continue;
         }
-        if (room >= PIECE_MIN) text += label + cutText(said, room);
+        if (room >= PIECE_MIN) text += label + cutText(entry.text, room);
         leftOut = true;
         break;
     }

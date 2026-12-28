@@ -20,11 +20,10 @@
  * no by the row (another person's comment, an archived project, somebody else's
  * dashboard), is its own area's suite.
  *
- * A guest of a project (8.4f) is refused before the door: what is not on their
- * list is a 403 of the context, `PROJECT_GUEST_SCOPE`, with no such row, and what is
- * on it is let past, whatever level their one project gives them. What they then
- * see of that project, what of another, and what each level may do there is
- * `pm-guest-in-one-project.test.ts`.
+ * A Guest is denied everywhere until Islestone's 8.4 gives guests their
+ * projects (decisions 204 and 820). The day `PM_ASSIGNABLE_MODULE_ROLES` offers
+ * the role, the last test here fails, and the Guest's cells are to be rewritten
+ * for "limited to their projects" with a project inside and one outside.
  */
 const mockSession = jest.fn();
 jest.mock('@/lib/auth', () => ({ __esModule: true, ...jest.requireActual('@/lib/auth'), getSessionOrThrow: (...a: unknown[]) => mockSession(...a) }));
@@ -49,7 +48,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
-import { isGuestCall, isPublicApiRow, isUsecaseKeyed, MATRIX, MATRIX_PEOPLE, mayPass, type MatrixPerson, type MatrixRow } from '../helpers/pm-permission-table';
+import { isPublicApiRow, isUsecaseKeyed, MATRIX, MATRIX_PEOPLE, mayPass, type MatrixPerson, type MatrixRow } from '../helpers/pm-permission-table';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -128,6 +127,7 @@ describeFn("every route of the PM module, as everyone who can reach it", () => {
         const email = `pm-mx-${who}-${SUITE}@example.com`;
         users[who] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: who } })).id;
         await prisma.tenantMembership.create({ data: { tenantId, userId: users[who]!, role } });
+        // Written past the usecase, which refuses GUEST before 8.4 (decision 820).
         if (moduleRole) await prisma.tenantModuleRole.create({ data: { tenantId, userId: users[who]!, module: 'PM', role: moduleRole } });
     }
     async function signIn(who: string): Promise<void> {
@@ -161,9 +161,6 @@ describeFn("every route of the PM module, as everyone who can reach it", () => {
         await person('elsewhere', WITHOUT, 'OWNER', null);
         const teamId = (await createTeam(ownerCtx(), { name: 'Team' })).id;
         projectId = (await createProject(ownerCtx(), { teamId, name: 'Launch', keyPrefix: 'MX' })).id;
-        // The guest's place, as an accepted invitation leaves it, in a workspace that has guests (8.4g).
-        await prisma.tenantGuestSettings.create({ data: { tenantId: A, guestsOn: true, levels: ['READ'] } });
-        await prisma.projectMember.create({ data: { tenantId: A, projectId, userId: users.guest!, addedById: users.owner!, guestLevel: 'READ' } });
     });
 
     afterAll(async () => {
@@ -204,8 +201,6 @@ describeFn("every route of the PM module, as everyone who can reach it", () => {
                 return status === 401 || status === 403 ? [said] : [];
             }
             if (status !== 403) return [`${said} (expected 403 for want of ${row.key})`];
-            // Refused by the context, which every route builds before its door.
-            if (who === 'guest') return keys.length === 0 && reason === 'PROJECT_GUEST_SCOPE' ? [] : [`${said} (expected PROJECT_GUEST_SCOPE and no denial of a key)`];
             if (isUsecaseKeyed(row)) return keys.length === 0 ? [] : [`${said} (denied at the door)`];
             return keys.length === 1 && keys[0] === row.key ? [] : [`${said} (audited as ${keys.join() || 'nothing'}, expected ${row.key})`];
         });
@@ -248,12 +243,7 @@ describeFn("every route of the PM module, as everyone who can reach it", () => {
         expect(answers.filter((a) => a.status !== 401 && a.status !== 403).map((a) => `${a.cell} -> ${a.status} ${a.reason}`)).toEqual([]);
     });
 
-    it('a guest is let past seventy-odd doors of more than four hundred, and no key opens one more', () => {
-        const calls = session.filter(isGuestCall);
-        expect(calls.length).toBeGreaterThan(65);
-        // With their own Inbox and their choice of notices (8.4g). Another door is a decision: `contract/guest-routes.ts`.
-        expect(calls.length).toBeLessThan(75);
-        // Nobody is given the module's GUEST by the module: the workspace role brings it, which an accepted invitation alone writes.
+    it('nobody can be made a Guest yet; when somebody can, rewrite the Guest’s cells for the projects they are given', () => {
         expect(PM_ASSIGNABLE_MODULE_ROLES).not.toContain('GUEST');
     });
 });

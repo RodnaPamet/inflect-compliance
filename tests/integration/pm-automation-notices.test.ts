@@ -110,7 +110,7 @@ describeFn("what automation rules tell people", () => {
         for (const [key, role] of Object.entries(PM_ROLES)) {
             const email = `pm-an-${key}-${SUITE}@example.com`;
             users[key] = (await prisma.user.create({ data: { email, name: key, emailHash: hashForLookup(email) } })).id;
-            memberships[key] = (await prisma.tenantMembership.create({ data: { tenantId: T, userId: users[key]!, role: key === 'owner' ? 'OWNER' : key === 'guest' ? 'PROJECT_GUEST' : 'EDITOR' } })).id;
+            memberships[key] = (await prisma.tenantMembership.create({ data: { tenantId: T, userId: users[key]!, role: key === 'owner' ? 'OWNER' : 'EDITOR' } })).id;
             await prisma.tenantModuleRole.create({ data: { tenantId: T, userId: users[key]!, module: 'PM', role } });
         }
         const teamId = (await createTeam(as('owner'), { name: 'Core' })).id;

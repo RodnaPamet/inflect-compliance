@@ -90,7 +90,6 @@ describeFn('the PM module export', () => {
         expect(item.customFieldValues).toEqual([expect.objectContaining({ fieldType: 'NUMBER', numberValue: '12.5', textValue: null })]);
         expect(item.labels).toEqual([{ labelId: all.labels[0]!.id }]);
         expect(item.descriptionJson).toMatchObject({ type: 'doc' });
-        expect(all.firms).toEqual([expect.objectContaining({ name: 'KEPT firm', retiredAt: null, people: [{ userId: w.users.member, name: 'member' }] })]);
         expect(all.pages.find((r) => r.id === w.planted.pageId)!.content).toMatchObject({ plainText: 'KEPT body', contentJson: { type: 'doc' } });
         expect(all.comments.map((r) => r.body).sort()).toEqual(['KEPT comment', 'KEPT page comment']);
         expect(all['imported-changes'][0]).toMatchObject({ changeJson: { field: 'KEPT field' } });

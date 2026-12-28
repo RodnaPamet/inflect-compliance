@@ -13,7 +13,6 @@ jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/
 
 import type { PrismaClient } from '@prisma/client';
 
-import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
 import { getIntakeRequest, moveIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
@@ -60,6 +59,8 @@ describeFn('what moves into a private project and out of one', () => {
     beforeAll(async () => {
         await w.open();
         for (const key of ['lena', 'mia']) await w.addMember(key, 'EDITOR', key);
+        // Written past the usecase, which gives nobody GUEST before Islestone's 8.4 (decision 820).
+        await prisma.tenantModuleRole.create({ data: { tenantId: w.tenantId, userId: w.users.guest!, module: 'PM', role: 'GUEST' } });
         owner = w.as('owner');
         const make = async (keyPrefix: string, ...people: string[]) => (await createProject(owner, { teamId: w.teamId, name: `The ${keyPrefix}`, keyPrefix, ...(people.length > 0 ? { isPrivate: true, userIds: people.map((p) => w.users[p]!) } : {}) })).id;
         open = await make('OPEN');
@@ -192,18 +193,12 @@ describeFn('what moves into a private project and out of one', () => {
         expect(await refused(getIntakeRequest(as('mia'), request.id))).toMatchObject({ status: 404 });
     });
 
-    it('a move between two open projects is asked nothing, and in a workspace with no guest who is named on it is not even read', async () => {
+    it('a move between two open projects is asked nothing, and who is named on it is not even read', async () => {
         const held = jest.fn(async () => []);
         const ask = (from: string | null, to: string | null) => refused(runInPmReadContext(owner, (db) => askWhoSees(db, owner, { from, to }, undefined, held)));
         const other = (await createProject(owner, { teamId: w.teamId, name: 'Other', keyPrefix: 'OTHER' })).id;
-        const guests = jest.spyOn(PmMemberRepository, 'guests').mockResolvedValue([]);
         for (const [from, to] of [[open, other], [open, null], [null, open], [both, both]] as const) expect(await ask(from, to)).toBeNull();
         expect(held).not.toHaveBeenCalled();
-        guests.mockRestore();
-        // The world's guest is in neither project, so nobody gains or loses it; who is named on it may still be one of them (8.4g).
-        expect(await ask(open, other)).toBeNull();
-        expect(held).toHaveBeenCalledTimes(1);
-        held.mockClear();
         expect(await ask(open, both)).toMatchObject({ status: 409 });
         expect(held).toHaveBeenCalledTimes(1);
     });

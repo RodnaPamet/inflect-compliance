@@ -6,15 +6,13 @@
  * items (Islestone module A3; Islestone's `ProjectsList.tsx`, same licensor).
  * A4b: anyone the server says may create a project (`pm_projects.create`)
  * gets the create, through the settings page's own dialog; the page's server
- * read is refreshed after. A guest who is in none, or whose workspace lets no guests in at
- * the moment, is told so and whom to ask (8.4g).
+ * read is refreshed after.
  */
 import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
-import { useIsGuest } from '@/components/guest/guest-view';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { EntityListPage } from '@/components/layout/EntityListPage';
@@ -47,7 +45,6 @@ export function ProjectsList({
     const t = useTranslations('modules.pm.workItems');
     const tSettings = useTranslations('modules.pm.settings');
     const router = useRouter();
-    const guest = useIsGuest();
     const [creating, setCreating] = useState(false);
     const tenantHref = useTenantHref();
     const push = useGuardedPush();
@@ -85,7 +82,7 @@ export function ProjectsList({
                 getRowId: (r) => r.id,
                 onRowClick: (row) => push(tenantHref(`/pm/projects/${row.original.keyPrefix}`)),
                 selectionEnabled: false,
-                emptyState: t(guest ? 'projects.emptyForGuest' : 'projects.empty'),
+                emptyState: t('projects.empty'),
                 'data-testid': 'pm-projects-table',
             }}
         >

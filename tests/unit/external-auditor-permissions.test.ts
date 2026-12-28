@@ -53,26 +53,26 @@ describe('EXTERNAL_AUDITOR — no permission at all', () => {
     });
 
     it('is below every other role on the agent-authority label ladder', () => {
-        // CLIENT and PROJECT_GUEST share rung 0; the tie keeps the first argument.
+        // CLIENT shares rung 0; the tie keeps the first argument.
         for (const r of TENANT_ROLES) expect(lowerRole('EXTERNAL_AUDITOR', r)).toBe('EXTERNAL_AUDITOR');
     });
 
-    it('every role but the confined ones still reads (rung 1 or above)', () => {
-        for (const r of TENANT_ROLES.filter((x) => x !== 'EXTERNAL_AUDITOR' && x !== 'CLIENT' && x !== 'PROJECT_GUEST')) {
+    it('every role but the two confined ones still reads (rung 1 or above)', () => {
+        for (const r of TENANT_ROLES.filter((x) => x !== 'EXTERNAL_AUDITOR' && x !== 'CLIENT')) {
             expect({ r, canRead: computePermissions(r).canRead }).toEqual({ r, canRead: true });
         }
     });
 });
 
 describe('EXTERNAL_AUDITOR sorts after every role with tenant authority', () => {
-    it('is followed only by the other confined roles, in prisma/schema AND in a freshly-migrated database', () => {
+    it('is followed only by CLIENT, in prisma/schema AND in a freshly-migrated database', () => {
         const r = enumOrderReport();
         const declared = r.declared.find((e) => e.prismaName === 'Role');
-        expect(declared?.members.slice(-3)).toEqual(['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
+        expect(declared?.members.slice(-2)).toEqual(['EXTERNAL_AUDITOR', 'CLIENT']);
         expect(r.reconstructed.get(declared?.physicalName ?? 'Role')).toEqual(declared?.members);
     });
 
-    it('TENANT_ROLES ends with the confined roles, in declaration order', () => {
-        expect(TENANT_ROLES.slice(-3)).toEqual(['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
+    it('TENANT_ROLES ends with it and CLIENT, in declaration order', () => {
+        expect(TENANT_ROLES.slice(-2)).toEqual(['EXTERNAL_AUDITOR', 'CLIENT']);
     });
 });

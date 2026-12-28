@@ -45,15 +45,12 @@ const membership = (id: string, over: Record<string, unknown>) => ({
     customRole: null,
     ...over,
 });
-/** Members beyond the four below, for one test. */
-let mockAlso: ReturnType<typeof membership>[] = [];
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
         tenant: { findUnique: async () => ({ name: 'Acme' }) },
         tenantMembership: {
             findMany: async () => [
-                ...mockAlso,
                 membership('a', { role: 'OWNER' }),
                 membership('b', { status: 'DEACTIVATED' }),
                 membership('c', { role: 'READER', customRole: { name: 'Auditor lite' } }),
@@ -67,10 +64,7 @@ jest.mock('@/components/layout/PageBreadcrumbs', () => ({ PageBreadcrumbs: () =>
 
 import RbacPage from '@/app/t/[tenantSlug]/(app)/admin/rbac/page';
 
-afterEach(() => {
-    cleanup();
-    mockAlso = [];
-});
+afterEach(cleanup);
 
 async function renderPage() {
     const el = await RbacPage({ params: Promise.resolve({ tenantSlug: 'acme' }) });
@@ -116,18 +110,4 @@ it('shows a phone one role at a time, and the six-column table from md up, from 
     );
     // It opens on the viewer's own role (ADMIN here).
     expect(within(phone).getByRole('tab', { name: EN.roles.ADMIN })).toHaveAttribute('aria-selected', 'true');
-});
-
-it('gives a guest of a project a column where somebody is one, and it holds nothing (module map, 8.4g)', async () => {
-    const heads = () => within(document.querySelector('table.data-table') as HTMLElement).getAllByRole('columnheader').map((h) => h.textContent);
-    await renderPage();
-    expect(heads()).not.toContain(EN.roles.PROJECT_GUEST);
-    cleanup();
-    mockAlso = [membership('g', { role: 'PROJECT_GUEST' })];
-    await renderPage();
-    const at = heads().indexOf(EN.roles.PROJECT_GUEST!);
-    expect(at).toBeGreaterThan(0);
-    const cells = [...document.querySelectorAll('table.data-table tbody tr')].map((row) => row.children[at]!);
-    expect(cells.length).toBeGreaterThan(20);
-    expect(cells.filter((cell) => cell.querySelector('svg') !== null)).toEqual([]);
 });

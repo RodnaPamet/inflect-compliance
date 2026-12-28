@@ -12,18 +12,15 @@
 import { useEffect } from 'react';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { heldGrantedModulesOfKey, heldModulesKey } from '@/lib/modules/gate';
-import { isConfinedRole } from '@/lib/roles';
 import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey } from '@/lib/palette/recents';
 
 export function PaletteScopeBridge() {
-    const { tenantSlug, userId, modules, membershipRole } = useTenantContext();
-    // A person kept to pages of their own has no page of the workspace to go to (issue 6845).
-    const closed = membershipRole !== undefined && isConfinedRole(membershipRole);
+    const { tenantSlug, userId, modules } = useTenantContext();
     const held = heldModulesKey(modules);
 
     useEffect(() => {
-        const scope = { tenantSlug, userId, heldModules: heldGrantedModulesOfKey(held), ...(closed ? { closed } : {}) };
+        const scope = { tenantSlug, userId, heldModules: heldGrantedModulesOfKey(held) };
         setPaletteScope(scope);
         try {
             window.localStorage.removeItem(legacyRecentsStorageKey(tenantSlug));
@@ -34,7 +31,7 @@ export function PaletteScopeBridge() {
             const now = getPaletteScope();
             if (now && now.tenantSlug === tenantSlug && now.userId === userId) setPaletteScope(null);
         };
-    }, [tenantSlug, userId, held, closed]);
+    }, [tenantSlug, userId, held]);
 
     return null;
 }

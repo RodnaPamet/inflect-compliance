@@ -81,8 +81,7 @@ jest.mock('@/app-layer/ai/assistant/tools', () => {
     return { ...actual, assistantTools: jest.fn() };
 });
 
-import { askAssistant } from '@/app-layer/usecases/assistant';
-import { OFF_SCOPE_RULE, proposeCapabilityRule } from '@/app-layer/ai/assistant/system-prompt';
+import { askAssistant, OFF_SCOPE_RULE, proposeCapabilityRule } from '@/app-layer/usecases/assistant';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import {
     assistantTools,

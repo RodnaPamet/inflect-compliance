@@ -2,8 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { unstable_noStore as noStore } from 'next/cache';
 import { auth } from '@/auth';
-import { PATHNAME_HEADER, PROJECT_GUEST_WITHOUT_MODULE } from '@/lib/auth/guard';
-import { workspacesEndedAsGuest } from '@/lib/auth/ended-guest';
+import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { getTenantServerContext } from '@/lib/server/tenant-context.server';
@@ -71,9 +70,6 @@ export default async function TenantLayout({
             const owed = session.user.mfaPending === true ? mfaChallengeSlug(session.user) : null;
             redirect(`/t/${owed ?? tenantSlug}/auth/mfa`);
         }
-        // A guest whose access to their last project ended is told so, not that a page is
-        // missing (module map, 8.4g).
-        if ((await workspacesEndedAsGuest(session.user.id, session.user.email)).has(tenantSlug)) redirect(PROJECT_GUEST_WITHOUT_MODULE);
         notFound();
     }
 

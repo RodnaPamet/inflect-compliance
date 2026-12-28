@@ -77,7 +77,7 @@ import { readWorkspaceLocale, workspaceTranslator } from '@/lib/i18n/workspace-t
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { compactAnswers, compileIntakeRequestSchema, readDefinition, type IntakeAnswer, type IntakeFormDefinition } from '@/lib/pm/intake/form-definition';
 import { intakeReference } from '@/lib/pm/intake/reference';
-import type { IntakeRequestDetail, IntakeRequestPage, IntakeRequestRow, IntakeView, SuggestionShown } from '@/lib/pm/intake/types';
+import type { IntakeRequestDetail, IntakeRequestPage, IntakeRequestRow, IntakeView } from '@/lib/pm/intake/types';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload } from '@/lib/pm/pagination';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
@@ -455,8 +455,6 @@ export interface AcceptIntakeInput {
     /** Overrides the request's title or text for the item. */
     title?: string;
     description?: string | null;
-    /** What an AI model had filled the dialog with (7.2b), as it was shown. It changes nothing here: it is compared with what was accepted. */
-    suggestion?: SuggestionShown & { answerId: string };
 }
 
 /**
@@ -486,7 +484,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
     // The item is numbered under the target project's key-sequence row, so an
     // accept waits its turn in that project's queue before it opens its
     // transaction, as a create does: a waiting accept holds no pooled connection.
-    const accepted = await inAcceptQueue(ctx, id, input.projectId, () =>
+    return inAcceptQueue(ctx, id, input.projectId, () =>
         runInPmContext(ctx, async (db) => {
             const v = await visibleProjects(ctx, db);
             const r = await lockForTriage(db, ctx, v, id, 'accept', expectedVersion);
@@ -550,16 +548,9 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
             }
             await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length }, { workItemId: created.id });
             const after = (await IntakeRepository.getRequest(db, ctx, v, id))!;
-            return { detail: await detailOf(db, ctx, v, after), projectId: targetProjectId };
+            return detailOf(db, ctx, v, after);
         }),
     );
-    if (input.suggestion) {
-        const { answerId, ...shown } = input.suggestion;
-        // Loaded only here: it brings the door to the model with it, which no other accept needs.
-        const { recordSuggestionAccepted } = await import('./intake-suggestion');
-        await recordSuggestionAccepted(ctx, answerId, shown, { projectId: accepted.projectId, typeId: input.typeId, labelIds: input.labelIds, priority: input.priority });
-    }
-    return accepted.detail;
 }
 
 export interface DeclineIntakeInput {

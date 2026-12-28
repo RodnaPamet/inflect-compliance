@@ -78,18 +78,6 @@ describe('GAP-2 — Redis-backed AI rate limiter', () => {
         await expect(checkRateLimit('tenant-1', 'user-x')).rejects.toThrow(/daily limit/i);
     });
 
-    it('a budget of its own counts under its own name, by its own numbers', async () => {
-        const own = { name: 'made-up', daily: 2, perMinute: 9 };
-        await recordGeneration('tenant-1', 'user-1', own);
-        await recordGeneration('tenant-1', 'user-2', own);
-        expect([...redis.store.keys()].sort()).toEqual([
-            'airl:made-up:tenant-daily:tenant-1', 'airl:made-up:user-rpm:tenant-1:user-1', 'airl:made-up:user-rpm:tenant-1:user-2',
-        ]);
-        await expect(checkRateLimit('tenant-1', 'user-3', own)).rejects.toMatchObject({ details: { reason: 'AI_DAILY_LIMIT_REACHED', limit: 2 } });
-        await expect(checkRateLimit('tenant-1', 'user-1')).resolves.toBeUndefined();
-        expect((await getUsageInfo('tenant-1')).used).toBe(0);
-    });
-
     it('enforces the per-user burst off the Redis counter', async () => {
         redis.store.set('airl:user-rpm:tenant-1:user-1', LIMITS.USER_PER_MINUTE_LIMIT);
         await expect(checkRateLimit('tenant-1', 'user-1')).rejects.toThrow(/too many/i);

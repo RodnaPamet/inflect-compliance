@@ -36,14 +36,6 @@ Use it to keep other people's wishes apart from work your team has agreed to do.
 
 **{{ui:modules.pm.intake.actions.accept}}.** Choose the project, the type, the status and, if you like, the priority and the assignee. Fields the type requires are asked for too. The request becomes a work item, and a member who sent it watches the item.
 
-**{{ui:modules.pm.intake.suggest.button}}.** This button is under the others only where AI drafts have been switched on in your Inflect installation and for your workspace.
-
-1. Click **{{ui:modules.pm.intake.suggest.button}}**. An AI model reads the request. This can take up to two minutes, and you can go on reading meanwhile.
-2. The dialog of **{{ui:modules.pm.intake.actions.accept}}** opens with a project, a type, labels and a priority filled in from your workspace's own lists. Under each is a line that says why. A field the model had no reason for looks as it always does.
-3. Check it and change what you like. Then accept as usual. Nothing is saved before that, and closing the dialog leaves the request as it was.
-
-The model never suggests an assignee. It gets the words of the request without the sender's name and email address, and no attachments.
-
 **{{ui:modules.pm.intake.actions.decline}}.** Choose a reason: {{ui:modules.pm.intake.reason.NOT_PLANNED}}, {{ui:modules.pm.intake.reason.OUT_OF_SCOPE}}, {{ui:modules.pm.intake.reason.SPAM}} or {{ui:modules.pm.intake.reason.OTHER}}. **{{ui:modules.pm.intake.decline.explanation}}** is what the sender may read. **{{ui:modules.pm.intake.decline.remark}}** is for the people who decide requests. For spam with a sender's address, an Owner or Admin can also tick **{{ui:modules.pm.intake.decline.blockSender}}**.
 
 **{{ui:modules.pm.intake.actions.merge}}.** Use this for a duplicate. Give the key of the work item it repeats, or choose another open request. **{{ui:modules.pm.intake.similar.merge}}** beside a similar one fills it in for you.
@@ -67,8 +59,6 @@ A decided request is deleted 90 days after the decision, and spam after 7 days. 
 | {{ui:modules.pm.intake.empty.new}} | Nothing waits for a decision | Nothing. New requests appear here |
 | {{ui:modules.pm.intake.merge.notFound}} | The key is wrong, or you may not see that item | Check the key |
 | {{ui:modules.pm.intake.toast.failed}} | The change was not made, for example because a colleague decided the request first | Reload the page and look at it again |
-| {{ui:modules.pm.intake.suggest.readsAsOrder}} | Requests come from outside, and some texts read like an order to a model. Such a text is never sent | Read the request and accept it by hand |
-| {{ui:modules.pm.modelQuestion.usedUp}} | A workspace gets a set number of AI answers a day | Accept by hand, or try tomorrow |
 | No **{{ui:modules.pm.intake.actions.accept}}** button | The request is already decided | Look under {{ui:modules.pm.intake.views.decided}} |
 
 ## Related

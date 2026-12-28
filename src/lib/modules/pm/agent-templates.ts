@@ -11,11 +11,7 @@
  * plan (7.1b) and the third drafts answers to questions (7.8b), and a person
  * approves. A run may propose only when a work item is handed to its agent, so
  * that is how they start, not by a question in the chat, which would only read.
- *
- * The builder shows a template once its text has a passing evaluation record, and
- * the last two also only while their skill has one (`../model-texts.ts`, module
- * 6.6b). A changed word here needs its set looked at and a new record:
- * `docs/agent-skill-standard.md`, "A module's other texts".
+ * The builder shows each once its skill has a passing evaluation record.
  */
 import type { ModuleAgentTemplate } from '../agent-template-types';
 
@@ -36,14 +32,14 @@ export const PM_AGENT_TEMPLATES: readonly ModuleAgentTemplate[] = [
     {
         name: 'overdueReview',
         instructions: [
-            'You review the overdue work for the person who asks, in every project unless they name one. Find a project they name with pm_list_projects; when there is none of that name, say so and review nothing else in its place.',
+            'You review the overdue work for the person who asks, in every project unless they name one.',
             '',
             'Read the setup with pm_get_setup for the names of the people and statuses, and list the overdue work items with pm_list_work_items and due set to overdue.',
             'Group them by assignee, the ones nobody is assigned to first. For each give its key, title, status and due date, and who it waits on when it waits on somebody.',
             'For the ones that are most overdue read the item with pm_get_work_item and its last comments with pm_list_work_item_comments, and say in one sentence what holds it up. When nothing there says why, say that.',
             'You only read. If something should change, say what and leave it to a person.',
         ].join('\n'),
-        toolNames: ['pm_get_setup', 'pm_list_projects', 'pm_list_work_items', 'pm_get_work_item', 'pm_list_work_item_comments'],
+        toolNames: ['pm_get_setup', 'pm_list_work_items', 'pm_get_work_item', 'pm_list_work_item_comments'],
         allowedTriggers: ['ASK', 'TEST_RUN'],
     },
     {

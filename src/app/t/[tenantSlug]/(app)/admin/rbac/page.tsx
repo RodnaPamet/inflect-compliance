@@ -88,8 +88,7 @@ export default async function RbacPage({
     // (#3699) included: the matrix documents what a role grants. EXTERNAL_AUDITOR
     // (#6041) is an all-false column: its reach is its own grant, not a key.
     // CLIENT (Infleqt Audit 2a) is one too, shown only in an audit firm's
-    // workspace, the one place it can be held. PROJECT_GUEST (module map, 8.4f)
-    // is the third, shown where somebody holds it.
+    // workspace, the one place it can be held.
     const roles: Role[] = editionTenantRoleOptions(edition, [
         'OWNER',
         'ADMIN',
@@ -99,7 +98,6 @@ export default async function RbacPage({
         'AI_ADMIN',
         'EXTERNAL_AUDITOR',
         ...(edition === 'AUDIT' ? ['CLIENT'] : []),
-        ...(memberRecords.some((m) => m.role === 'PROJECT_GUEST') ? ['PROJECT_GUEST'] : []),
     ] as Role[]);
     const permissionMatrix: Record<Role, PermissionSet> = {
         OWNER: getPermissionsForRole('OWNER'),
@@ -110,7 +108,6 @@ export default async function RbacPage({
         AI_ADMIN: getPermissionsForRole('AI_ADMIN'),
         EXTERNAL_AUDITOR: getPermissionsForRole('EXTERNAL_AUDITOR'),
         CLIENT: getPermissionsForRole('CLIENT'),
-        PROJECT_GUEST: getPermissionsForRole('PROJECT_GUEST'),
     };
 
     // Flatten permission keys for the matrix table

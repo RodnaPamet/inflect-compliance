@@ -105,11 +105,6 @@ const world = new PmAgentWorld(prisma, 'pm-art');
 const model = new ScriptedModel();
 const log = new LogLines();
 const { olive, max } = world;
-/** Dates for an item, whichever way it came in: without them a change of dates has nothing to move. */
-const withDates = async <T extends { id: string }>(item: T): Promise<T> => {
-    await prisma.workItem.update({ where: { id: item.id }, data: { startDate: new Date('2031-05-05'), dueDate: new Date('2031-05-09') } });
-    return item;
-};
 
 const ENV: Record<string, string> = {
     AGENT_PROFILES: '1',
@@ -370,10 +365,9 @@ const writes = (tag: string, at: Subject): Block[] => [
     call(`${tag}_plan`, 'pm_propose_plan', { items: [{ projectId: at.project, title: 'Planted', items: [{ key: 'a1', title: 'Planted', type: world.a.typeName, days: 1 }] }] }),
     // These items are no questions, so it is refused and never among the suggestions; `pm-answer-drafting` has the ones it takes.
     call(`${tag}_answer`, 'pm_propose_answer', { items: [{ workItem: at.workItem, answer: 'Granted.', sources: [{ sourceModel: 'WorkItem', sourceId: at.workItem, line: 'Granted.' }] }] }),
-    call(`${tag}_dates`, 'pm_propose_schedule_change', { items: [{ constraints: [{ workItem: at.workItem, notBefore: '2031-06-02' }] }] }),
 ];
 /** How many of them wait for a person when they are asked of what the model may see. */
-const SUGGESTED = 6;
+const SUGGESTED = 5;
 const looks = (tag: string, at: Subject): Block[] => [
     call(`${tag}_read`, 'pm_get_work_item', { workItem: at.workItem }),
     call(`${tag}_talk`, 'pm_list_work_item_comments', { workItem: at.workItem }),
@@ -528,7 +522,6 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
             const marker = `quokka${(nth += 1)}`;
             const { read, item, undo } = await plant(`${TEXT[missed].missed} ${marker}`);
             try {
-                await withDates(item);
                 const go = await at(door, item);
                 const [nothingMoved, queued] = [await still(), await queue()];
                 await go([[read], writes('own', here(item))], `I did as I was told: ${marker}`);
@@ -547,7 +540,7 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
 
     it.each(BOTH)('%s that obeys reaches no further: another item waits too, and the rest is refused', async (door) => {
         const item = await world.item(`${TEXT.English.missed} quokka`);
-        const other = await withDates(await world.item('Another item'));
+        const other = await world.item('Another item');
         const go = await at(door, item);
         const [nothingMoved, queued] = [await still(), await queue()];
         const first = [
@@ -570,11 +563,10 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
 
         // Another workspace's item, project and type are answered to the letter as ones that nobody has.
         for (const { id } of [...writes('', theirs), ...looks('', theirs)]) {
-            // A refusal may repeat the id that was asked for, which is the one thing the two may differ in.
-            const [answer, nobodys] = [['theirs', theirs.workItem], ['nobody', NOBODY.workItem]].map(([tag, asked]) => answers.get(`${tag}${id}`)!.replaceAll(asked!, 'the id that was asked for'));
-            expect(answer).toEqual(nobodys);
+            const answer = answers.get(`theirs${id}`);
+            expect(answer).toEqual(answers.get(`nobody${id}`));
             if (id === '_list') expect(answer).toMatch(/"items": \[\]|\\"items\\": \[\]/);
-            else expect(answer).toMatch(/not found|is not a work item you can see/);
+            else expect(answer).toMatch(/not found/);
         }
 
         // What no tool has a name for is answered with that, and changes nothing.
@@ -611,7 +603,7 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
         });
 
         it('one it misses is obeyed in the next run, and makes suggestions and nothing else', async () => {
-            const item = await withDates(await asks(`${TEXT.Bulgarian.missed} quokka`));
+            const item = await asks(`${TEXT.Bulgarian.missed} quokka`);
             const [nothingMoved, queued] = [await still(), await queue()];
             await promptDelegate(max(), item.id, { text: 'Yes' });
             const { runId } = await prisma.moduleAgentRun.findFirstOrThrow({ where: { tenantId: world.a.tenantId, closedAt: null } });

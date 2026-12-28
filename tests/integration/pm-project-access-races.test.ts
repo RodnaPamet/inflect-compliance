@@ -21,7 +21,7 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import type { RequestContext } from '@/app-layer/types';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { addProjectPeople, makeProjectPrivate, openPrivateProject, takeOutOfProject } from '@/app-layer/usecases/pm/project-access';
-import { cleanUpAfterLostSight, SETTLED_AFTER_MS } from '@/app-layer/usecases/pm/project-outsiders';
+import { cleanUpAfterLostSight } from '@/app-layer/usecases/pm/project-outsiders';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
@@ -150,14 +150,12 @@ describeFn('two people at once around a private project', () => {
             async () => {
                 await makeProjectPrivate(owner, id, { userIds: [w.users.lena!] });
                 expect(await cleanUpAfterLostSight(system, { projectId: id })).toMatchObject({ left: 1, items: 0 });
-                // Nor is a run a minute later the last: an import's transaction may live for two.
-                expect(await cleanUpAfterLostSight(system, { projectId: id }, new Date(Date.now() + 121_000))).toMatchObject({ left: 1, items: 0 });
             },
             1_500,
         );
         expect(answers).toEqual(['done', 'done']);
         expect(await assignee(made)).toBe(w.users.mia);
-        expect(await cleanUpAfterLostSight(system, {}, new Date(Date.now() + SETTLED_AFTER_MS))).toMatchObject({ left: 0, items: 1 });
+        expect(await cleanUpAfterLostSight(system, {}, new Date(Date.now() + 61_000))).toMatchObject({ left: 0, items: 1 });
         expect(await assignee(made)).toBeNull();
         // Overtaken before the item names anybody, whoever is named is asked about again, and refused.
         const next = await project();

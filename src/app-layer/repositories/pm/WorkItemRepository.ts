@@ -29,7 +29,6 @@ import {
     type SortCursor,
     type SortSpec,
 } from '@/lib/pm/pagination';
-import { firmOfKey } from '@/lib/pm/firms/firm';
 import { SEARCH_ROW_CAP, containsPattern, escapeLike, prefixPattern } from '@/lib/pm/search/query';
 import { CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
 import { DEFAULT_SORT_DIRECTION, type ListSort, type SortDirection } from '@/lib/pm/work-items/list-sorts';
@@ -90,7 +89,7 @@ export interface WorkItemFilters {
     goalScope?: { projectIds: readonly string[]; goalIds: readonly string[] };
     /** INTERNAL, never from a request: the `initiativeId` filter resolved to the initiatives' projects. */
     initiativeProjectIds?: readonly string[];
-    /** Whom the item waits on, comma-joined (A10a): user ids, `firm:<id>` (8.4h), `none` (nobody) and `me` (the caller, A12a). */
+    /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
     waitingOnId?: string;
     /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
     reviewerId?: string;
@@ -175,27 +174,17 @@ function idListOf(raw: string | undefined): string[] | null {
     return typeof parsed === 'string' ? [parsed] : parsed.in;
 }
 
-/** The members of a comma-joined filter, each once; `me` is whoever asks (My Work's "Waiting on me", A12a), as `watching=me` is. */
-const membersOf = (raw: string, me?: string): string[] => [
-    ...new Set(
-        raw
-            .split(',')
-            .map((m) => m.trim())
-            .filter(Boolean)
-            .map((m) => (me !== undefined && m === 'me' ? me : m)),
-    ),
-];
-
-/** What the filter "Waiting on" asks for: items that wait on nobody, on one of these people, or (8.4h) on one of these firms. */
-function waitingOnAsked(raw: string, me: string): { none: boolean; users: string[]; firms: string[] } {
-    const members = membersOf(raw, me);
-    const firms = members.flatMap((m) => firmOfKey(m) ?? []);
-    return { none: members.includes('none'), users: members.filter((m) => m !== 'none' && firmOfKey(m) === null), firms };
-}
-
-/** A nullable column's ids-or-`none` filter (`cycleId`, `milestoneId`), as `_buildWhere` builds it. */
-function idsOrNoneSql(column: Prisma.Sql, raw: string): Prisma.Sql {
-    const members = membersOf(raw);
+/** A nullable column's ids-or-`none` filter (`cycleId`, `milestoneId`, `waitingOnId`), as `_buildWhere` builds it. */
+function idsOrNoneSql(column: Prisma.Sql, raw: string, me?: string): Prisma.Sql {
+    const members = [
+        ...new Set(
+            raw
+                .split(',')
+                .map((m) => m.trim())
+                .filter(Boolean)
+                .map((m) => (me !== undefined && m === 'me' ? me : m)),
+        ),
+    ];
     const ids = members.filter((m) => m !== 'none');
     const none = members.length !== ids.length;
     if (none && ids.length > 0) return Prisma.sql` AND (${column} IS NULL OR ${column} = ANY(${ids}::text[]))`;
@@ -238,15 +227,7 @@ function openCountProbe(ctx: RequestContext, filters: WorkItemFilters): { items:
     if (filters.assigneeId) items.push(idsOrNullSql(Prisma.sql`w."assigneeId"`, filters.assigneeId));
     const creators = idListOf(filters.createdById);
     if (creators) items.push(Prisma.sql` AND w."createdByUserId" = ANY(${creators}::text[])`);
-    if (filters.waitingOnId !== undefined) {
-        const { none, users, firms } = waitingOnAsked(filters.waitingOnId, ctx.userId);
-        const any = [
-            ...(none ? [Prisma.sql`(w."waitingOnUserId" IS NULL AND w."waitingOnFirmId" IS NULL)`] : []),
-            ...(users.length > 0 || (!none && firms.length === 0) ? [Prisma.sql`w."waitingOnUserId" = ANY(${users}::text[])`] : []),
-            ...(firms.length > 0 ? [Prisma.sql`w."waitingOnFirmId" = ANY(${firms}::text[])`] : []),
-        ];
-        items.push(Prisma.sql` AND (${Prisma.join(any, ' OR ')})`);
-    }
+    if (filters.waitingOnId !== undefined) items.push(idsOrNoneSql(Prisma.sql`w."waitingOnUserId"`, filters.waitingOnId, ctx.userId));
     if (filters.cycleId !== undefined) items.push(idsOrNoneSql(Prisma.sql`w."cycleId"`, filters.cycleId));
     if (filters.milestoneId !== undefined) items.push(idsOrNoneSql(Prisma.sql`w."milestoneId"`, filters.milestoneId));
     if (filters.goalScope) {
@@ -373,9 +354,8 @@ export const workItemListSelect = {
     milestoneId: true,
     /** A16b: the goal the item names itself. */
     goalId: true,
-    /** A10a: the person a waiting item waits on, or (8.4h) the firm, with its name. */
+    /** A10a: the person a waiting item waits on. */
     waitingOnUserId: true,
-    waitingOnFirm: { select: { id: true, firmName: true } },
     /** 6.3b: the agent it is handed to. `withDelegates` reads it; `toWorkItemDto` answers no bare id. */
     delegateAgentId: true,
     /** A10c: the comment marked as the item's answer. */
@@ -506,7 +486,6 @@ export const workItemGateSelect = {
     milestoneId: true,
     goalId: true,
     waitingOnUserId: true,
-    waitingOnFirmId: true,
     answerCommentId: true,
     estimatePoints: true,
     estimateMinutes: true,
@@ -562,8 +541,6 @@ export type WorkItemPatch = Partial<{
     goalId: string | null;
     /** A10a: the person it waits on (`setWorkItemWaitingOn`, and null on a close). */
     waitingOnUserId: string | null;
-    /** 8.4h: the firm it waits on. On a close, and where a person is named, the database clears it. */
-    waitingOnFirmId: string | null;
     /** A10c: its marked answer (`work-item-answer.ts`). */
     answerCommentId: string | null;
     /** A19a: its estimate, the column of its team's unit (`setWorkItemEstimate`). */
@@ -699,14 +676,21 @@ export class WorkItemRepository {
             and.push({ OR: [{ projectId: { in: [...filters.goalScope.projectIds] } }, { goalId: { in: [...filters.goalScope.goalIds] } }] });
         }
         if (filters.waitingOnId !== undefined) {
-            const { none, users, firms } = waitingOnAsked(filters.waitingOnId, ctx.userId);
-            const ways: Prisma.WorkItemWhereInput[] = [
-                ...(none ? [{ waitingOnUserId: null, waitingOnFirmId: null }] : []),
-                ...(users.length > 0 ? [{ waitingOnUserId: { in: users } }] : []),
-                ...(firms.length > 0 ? [{ waitingOnFirmId: { in: firms } }] : []),
+            // `me` is the caller, read from the request context (My Work's "Waiting on me", A12a), as `watching=me` is.
+            const members = [
+                ...new Set(
+                    filters.waitingOnId
+                        .split(',')
+                        .map((m) => m.trim())
+                        .filter(Boolean)
+                        .map((m) => (m === 'me' ? ctx.userId : m)),
+                ),
             ];
-            // One condition stands by itself, so that it reads its own index.
-            and.push(ways.length === 1 ? ways[0]! : ways.length === 0 ? { waitingOnUserId: { in: [] } } : { OR: ways });
+            const none = members.includes('none');
+            const ids = members.filter((m) => m !== 'none');
+            if (none && ids.length > 0) and.push({ OR: [{ waitingOnUserId: null }, { waitingOnUserId: { in: ids } }] });
+            else if (none) and.push({ waitingOnUserId: null });
+            else and.push({ waitingOnUserId: { in: ids } });
         }
         if (filters.reviewItemIds) {
             and.push({ id: { in: [...filters.reviewItemIds] } });
@@ -1305,18 +1289,6 @@ export class WorkItemRepository {
              WHERE w."tenantId" = ${ctx.tenantId}
                AND w."id" = ANY(ARRAY(SELECT u."id" FROM unnest(${[...ids]}::text[]) AS u("id")))`);
         return new Map(rows.map((r) => [r.id, r.projectId]));
-    }
-
-    /** The version of each of the named items that is not deleted: whether something read earlier still stands (7.5b). Asked as {@link projectIdsOf} is; whoever asks names an item only to somebody who sees it. */
-    static async versionsOf(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, ids: readonly string[]): Promise<Map<string, number>> {
-        if (ids.length === 0) return new Map();
-        const rows = await db.$queryRaw<Array<{ id: string; version: number }>>(Prisma.sql`
-            SELECT w."id", w."version"
-              FROM pm."WorkItem" w
-             WHERE w."tenantId" = ${ctx.tenantId}
-               AND w."deletedAt" IS NULL
-               AND w."id" = ANY(ARRAY(SELECT u."id" FROM unnest(${[...ids]}::text[]) AS u("id")))`);
-        return new Map(rows.map((r) => [r.id, r.version]));
     }
 
     /**
@@ -2334,9 +2306,8 @@ export class WorkItemRepository {
             milestoneId?: string | null;
             /** A16b: the goal the new item names. */
             goalId?: string | null;
-            /** A10a: the person the new item waits on, or (8.4h) the firm. */
+            /** A10a: the person the new item waits on. */
             waitingOnUserId?: string | null;
-            waitingOnFirmId?: string | null;
             /** A19a: the new item's estimate, in the column of its team's unit. */
             estimatePoints?: number | null;
             estimateMinutes?: number | null;

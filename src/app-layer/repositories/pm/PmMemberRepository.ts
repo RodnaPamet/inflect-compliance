@@ -9,7 +9,7 @@
  * removal past its membership lock is waited for and the person refused, a
  * 400, never the key's P2003. The module role is resolved as every request
  * context resolves it (`resolvePmRole`: the stored row, else the default from
- * the inflect role, a confined role none, but a project's guest is GUEST).
+ * the inflect role, a confined role none).
  *
  * Whoever may be named, asked or told is asked for with THE PROJECT it is about
  * (8.4a), because a private project's records may name nobody who cannot open
@@ -24,7 +24,7 @@ import { Prisma, type Role } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import type { RequestContext } from '@/app-layer/types';
-import { peopleWhoSee, seesProject, sightOf, type OfProjects, type ProjectViewer, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { peopleWhoSee, sightOf, type OfProjects, type ProjectViewer, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { readsStatusReports, writesStatusReports } from '@/app-layer/policies/pm/status-report';
 
 /** At most this many members a picker reads (Islestone's `MEMBERSHIP_SCAN_CAP`). */
@@ -68,17 +68,6 @@ export class PmMemberRepository {
     static async activeSight(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], may: (p: PmPermissionSet) => boolean = () => true): Promise<ReadonlyMap<string, ProjectVisibility>> {
         const members = await activeAmong(db, ctx, userIds, false);
         return sightOf(db, ctx.tenantId, members.filter((m) => may(pmPermissionsForRole(m.role))));
-    }
-
-    /** Every ACTIVE guest of the workspace, in whatever project (8.4g): whom a move or a clean-up asks about beside the workspace's own people. */
-    static async guests(db: PrismaTx, ctx: RequestContext): Promise<Array<ProjectViewer & { name: string | null; email: string }>> {
-        const rows = await db.tenantMembership.findMany({
-            where: { tenantId: ctx.tenantId, status: 'ACTIVE', role: { equals: 'PROJECT_GUEST' } },
-            orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
-            take: NAMEABLE_TAKE,
-            select: { userId: true, user: { select: { name: true, email: true } } },
-        });
-        return rows.map((r) => ({ userId: r.userId, role: resolvePmRole(null, 'PROJECT_GUEST'), name: r.user.name?.trim() || null, email: r.user.email }));
     }
 
     /**
@@ -173,9 +162,7 @@ export class PmMemberRepository {
      * One page of the ACTIVE members holding a role in the module, by user id,
      * with the projects they see, their role's keys and where to write to them (the
      * daily digest, A12e). `scanned` counts the memberships read, so a page of
-     * people with no role is not taken for the last. A guest gets no digest
-     * (8.4g): it speaks of all of somebody's work here, and what names a guest is
-     * written to them at once.
+     * people with no role is not taken for the last.
      */
     static async rolePage(db: PrismaTx, ctx: RequestContext, afterUserId: string | null, take: number) {
         const members = await db.tenantMembership.findMany({
@@ -191,7 +178,7 @@ export class PmMemberRepository {
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
         const people = members.flatMap((m) => {
             const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-            return role === null || role === 'GUEST' ? [] : [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
+            return role === null ? [] : [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
         });
         const sight = await sightOf(db, ctx.tenantId, people);
         return {
@@ -242,53 +229,6 @@ export class PmMemberRepository {
      */
     static async listNameable(db: PrismaTx, ctx: RequestContext, projectId: OfProjects) {
         return (await PmMemberRepository.roster(db, ctx, projectId)).map((m) => m.user);
-    }
-
-    /**
-     * The people of these projects as a guest knows them (8.4f): the ACTIVE members who
-     * see one and whom something in it names. Never the workspace's other members, and
-     * a name with no address and no picture beside it: a guest is of another company.
-     */
-    static async namedIn(db: PrismaTx, ctx: RequestContext, projectIds: readonly string[]): Promise<Array<{ id: string; name: string | null }>> {
-        if (projectIds.length === 0) return [];
-        const of = Prisma.sql`"tenantId" = ${ctx.tenantId} AND "projectId" = ANY(${[...projectIds]}::text[])`;
-        const rows = await db.$queryRaw<Array<{ userId: string }>>`
-            WITH item AS (SELECT "id", "assigneeId", "waitingOnUserId", "createdByUserId" FROM "pm"."WorkItem" WHERE ${of} AND "deletedAt" IS NULL),
-                 page AS (SELECT "id", "createdByUserId" FROM "pm"."Page" WHERE ${of} AND "deletedAt" IS NULL),
-                 record AS (SELECT "id", "startedByUserId", "completedByUserId", "cancelledByUserId" FROM "pm"."ChecklistRecord" WHERE ${of}),
-                 said AS (
-                     SELECT c."id", c."authorUserId" FROM "pm"."PmComment" c JOIN item i ON i."id" = c."workItemId" WHERE c."tenantId" = ${ctx.tenantId} AND c."deletedAt" IS NULL
-                     UNION ALL
-                     SELECT c."id", c."authorUserId" FROM "pm"."PmComment" c JOIN page p ON p."id" = c."pageId" WHERE c."tenantId" = ${ctx.tenantId} AND c."deletedAt" IS NULL)
-            SELECT DISTINCT n."userId" FROM (
-                SELECT "userId" FROM "pm"."ProjectMember" WHERE ${of}
-                UNION ALL SELECT "assigneeId" FROM item
-                UNION ALL SELECT "waitingOnUserId" FROM item
-                UNION ALL SELECT "createdByUserId" FROM item
-                UNION ALL SELECT "createdByUserId" FROM page
-                UNION ALL SELECT "authorUserId" FROM said
-                UNION ALL SELECT m."mentionedUserId" FROM "pm"."Mention" m JOIN item i ON i."id" = m."workItemId" WHERE m."tenantId" = ${ctx.tenantId}
-                UNION ALL SELECT m."mentionedUserId" FROM "pm"."Mention" m JOIN page p ON p."id" = m."pageId" WHERE m."tenantId" = ${ctx.tenantId}
-                UNION ALL SELECT "userId" FROM "pm"."CustomFieldValue" WHERE ${of}
-                UNION ALL SELECT "startedByUserId" FROM record
-                UNION ALL SELECT "completedByUserId" FROM record
-                UNION ALL SELECT "cancelledByUserId" FROM record
-                UNION ALL SELECT s."signerUserId" FROM "pm"."ChecklistSignOff" s JOIN record r ON r."id" = s."recordId" WHERE s."tenantId" = ${ctx.tenantId}
-                UNION ALL SELECT s."signedByUserId" FROM "pm"."ChecklistSignOff" s JOIN record r ON r."id" = s."recordId" WHERE s."tenantId" = ${ctx.tenantId}
-                UNION ALL SELECT c."recordedByUserId" FROM "pm"."CheckResult" c JOIN record r ON r."id" = c."recordId" WHERE c."tenantId" = ${ctx.tenantId}
-                UNION ALL SELECT "filedByUserId" FROM "pm"."StatusReport" WHERE ${of} AND "filedAt" IS NOT NULL
-            ) n WHERE n."userId" IS NOT NULL`;
-        const members = await activeAmong(db, ctx, rows.map((r) => r.userId), false);
-        const sight = await sightOf(db, ctx.tenantId, members, projectIds);
-        const theirs = members.filter((m) => projectIds.some((id) => seesProject(sight.get(m.userId), id))).map((m) => m.userId);
-        if (theirs.length === 0) return [];
-        const named = await db.tenantMembership.findMany({
-            where: { tenantId: ctx.tenantId, userId: { in: theirs } },
-            orderBy: { createdAt: 'asc' },
-            take: theirs.length,
-            select: { userId: true, user: { select: { name: true } } },
-        });
-        return named.map((m) => ({ id: m.userId, name: m.user.name?.trim() || null }));
     }
 
     /**

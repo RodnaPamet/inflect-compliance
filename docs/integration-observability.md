@@ -20,7 +20,7 @@ audit-stream metrics, escalation is alert-based, not readiness-based).
 | `integration.sync.truncated` | counter | `provider` | identity-sync / hris-sync when an enumeration hits the cap |
 | `integration.identity.deprovisioned` | counter | `provider` | identity-sync reconcile (adds the batch size) |
 | `integration.device.report` | counter | — | `reportDevice` on every ingest |
-| `ai.generation.count` | counter | `feature` | questionnaire (per question) + assistant (per ask) + a module's question (per call, `module-answer`) |
+| `ai.generation.count` | counter | `feature` | questionnaire (per question) + assistant (per ask) |
 | `ai.generation.tokens` | histogram | `feature` | when the provider reports token usage |
 | `agentic.policy_card.evaluation` | counter | `outcome`, `surface` | `assertWithinPolicyCard`, once per call through the MCP gate |
 | `agentic.policy_card.refusal` | counter | `agent`, `rule`, `escalate`, `risk.tier`, `surface` | the same function, on every policy-card refusal |
