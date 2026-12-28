@@ -1955,14 +1955,18 @@ user or entity identifier is printed.
 `audit-web-writes` answers the same question for the web application (#6923).
 Every write through the database client leaves an audit row of its own, beside
 the entries the use cases write themselves; in the production build the web
-application wrote only the second kind. The check puts the two beside each other
-for the last ten days and for each week of the 45 before: a period with entries
-of people and no automatic row that names a person is a period of the fault. Rows
-that name nobody are mostly the background jobs', whose process never had it; a
-few jobs act for a member and name them, so a handful of the first kind proves
-nothing by itself. It prints sizes (`none`, `under 10`, `under 100`, `100 or
-more`) instead of counts, because the log is public and how much people do in a
-week is the customers' own.
+application wrote only the second kind. The check matches the two by the
+request that wrote them, for the last ten days and for each week of the 45
+before: of the requests in which a person did something, how many also left an
+automatic row that names a person. A period with requests of people and none of
+these is a period of the fault. A request that changes nothing, such as a
+refusal, leaves no automatic row, so the second size may be the smaller one. Rows
+that name nobody are mostly the background jobs', whose process never had the
+fault; a day without any is a day on which the worker did not run. It prints
+sizes (`none`, `under 10`, `under 100`, `100 or more`) instead of counts, because
+the log is public and how much people do in a week is the customers' own. Its
+first run, on 28 December 2026, put the start of the fault in the week of 27
+April 2026.
 
 `migrate-role` says which database role `prisma migrate deploy` runs as, and
 whether that role is a superuser, which a migration running `CREATE EXTENSION`

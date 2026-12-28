@@ -976,14 +976,17 @@ SQL
 audit-web-writes)
     # #6923: every write through the database client leaves an audit row of its
     # own, beside the entries the use cases write. In the production build the web
-    # application lost the first kind for months, and only the first kind, so the
-    # two stand beside each other here: a period where people's entries were
-    # written and no automatic row names a person is a period of the fault.
+    # application lost the first kind for months, and only the first kind.
     #
-    # An automatic row says where the write came from and which operation it was.
-    # A few background jobs act for a member and name them too; their process never
-    # had the fault, so a small number in the second column proves nothing by
-    # itself. SIZES, NOT NUMBERS: how much people do in a week is the customers'.
+    # So the two are matched by the request that wrote them: of the requests in
+    # which a person did something, how many left an automatic row that names a
+    # person as well. The first run of this check only counted both kinds, and a
+    # nightly job that acts for a member writes such rows every day: its requests
+    # hold no entry of a person, and are not looked at now. An entry without a
+    # request stands for itself. A request that changed nothing (a refusal, a
+    # sign-in) leaves no automatic row, so the second number may be the smaller.
+    # The jobs' own rows show that the worker ran at all.
+    # SIZES, NOT NUMBERS: how much people do in a week is the customers'.
     echo "## Automatic audit rows of changes made in the application (#6923)"
     echo
     echo "The last ten days one by one, the weeks before them by their Monday."
@@ -991,23 +994,30 @@ audit-web-writes)
     docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
         sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
 SELECT period,
-  CASE WHEN entries = 0 THEN 'none' WHEN entries < 10 THEN 'under 10' WHEN entries < 100 THEN 'under 100' ELSE '100 or more' END AS entries_of_people,
-  CASE WHEN automatic = 0 THEN 'none' WHEN automatic < 10 THEN 'under 10' WHEN automatic < 100 THEN 'under 100' ELSE '100 or more' END AS automatic_rows_naming_a_person,
+  CASE WHEN requests = 0 THEN 'none' WHEN requests < 10 THEN 'under 10' WHEN requests < 100 THEN 'under 100' ELSE '100 or more' END AS requests_of_people,
+  CASE WHEN kept = 0 THEN 'none' WHEN kept < 10 THEN 'under 10' WHEN kept < 100 THEN 'under 100' ELSE '100 or more' END AS of_them_with_an_automatic_row,
   CASE WHEN unnamed = 0 THEN 'none' WHEN unnamed < 10 THEN 'under 10' WHEN unnamed < 100 THEN 'under 100' ELSE '100 or more' END AS automatic_rows_naming_nobody
 FROM (
-  SELECT CASE WHEN now() - interval '10 days' < "createdAt" THEN "createdAt"::date::text ELSE 'week of ' || date_trunc('week', "createdAt")::date::text END AS period,
-    min("createdAt") AS began,
-    count(*) FILTER (WHERE "actorType" = 'USER' AND "userId" IS NOT NULL) AS entries,
-    count(*) FILTER (WHERE own AND "userId" IS NOT NULL) AS automatic,
-    count(*) FILTER (WHERE own AND "userId" IS NULL) AS unnamed
+  SELECT CASE WHEN now() - interval '10 days' < began THEN began::date::text ELSE 'week of ' || date_trunc('week', began)::date::text END AS period,
+    min(began) AS first,
+    count(*) FILTER (WHERE person) AS requests,
+    count(*) FILTER (WHERE person AND named) AS kept,
+    sum(nameless) AS unnamed
   FROM (
-    SELECT "createdAt", "actorType", "userId",
-      "actorType" = 'SYSTEM' AND "metadataJson" ? 'source' AND "detailsJson"['operation'] = to_jsonb(lower("action")) AS own
-    FROM "AuditLog" WHERE now() - interval '45 weeks' < "createdAt"
-  ) written
+    SELECT min("createdAt") AS began,
+      bool_or("actorType" = 'USER' AND "userId" IS NOT NULL) AS person,
+      bool_or(automatic AND "userId" IS NOT NULL) AS named,
+      count(*) FILTER (WHERE automatic AND "userId" IS NULL) AS nameless
+    FROM (
+      SELECT "id", "tenantId", "requestId", "createdAt", "actorType", "userId",
+        "actorType" = 'SYSTEM' AND "metadataJson" ? 'source' AND "detailsJson"['operation'] = to_jsonb(lower("action")) AS automatic
+      FROM "AuditLog" WHERE now() - interval '45 weeks' < "createdAt"
+    ) written
+    GROUP BY "tenantId", coalesce("requestId", "id"), "createdAt"::date
+  ) requests
   GROUP BY 1
 ) periods
-ORDER BY began;
+ORDER BY first;
 SQL
     ;;
 
