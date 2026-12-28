@@ -10,6 +10,7 @@ import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
+import { isFeedbackAddress } from '@/lib/security/feedback-form-address';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
 import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
@@ -1007,6 +1008,12 @@ export const env = createEnv({
         // form answers, and no form can be made public.
         PM_INTAKE_PUBLIC_FORMS: z.enum(['0', '1']).optional(),
 
+        // The PM module's public links (Islestone module 8.4e): '1' opens
+        // them, '0' closes them, unset closes them in production and opens
+        // them elsewhere. Closed, every address answers the one 404 a wrong
+        // one answers, no link can be made, and no page speaks of them.
+        PM_PUBLIC_LINKS: z.enum(['0', '1']).optional(),
+
         // The PM module's inbound email (Islestone module A9c; its decisions
         // 120 to 123): '1' opens it, '0' closes it, unset closes it in
         // production and opens it elsewhere. Closed, the webhook answers 200
@@ -1132,6 +1139,18 @@ export const env = createEnv({
         // read, so it is opened only once this release runs in every container
         // (`docs/deployment.md`).
         PM_STATUS_REPORT_SENDING: z.enum(['0', '1']).optional(),
+        // Taking a workspace's project data away in one piece (Islestone module
+        // 8.3a): '1' opens "Export everything" in the PM module's settings and the
+        // module's records in the owner's export (admin/modules); anything else, and
+        // neither is there. The job it queues is new, so it is opened only once
+        // this release runs in every container (`docs/deployment.md`).
+        PM_WORKSPACE_EXPORT: z.enum(['0', '1']).optional(),
+        // The address "Send feedback" opens in the PM module (Islestone module
+        // 9.1): a public form, the operator's own or another's. Unset, there is no
+        // button. A link in the person's browser: this deployment calls it never
+        // and adds nothing to it, so an address that carries a query, a fragment
+        // or an account is refused (`src/lib/security/feedback-form-address.ts`).
+        PM_FEEDBACK_FORM_URL: emptyToUndefined(z.string().refine(isFeedbackAddress, 'PM_FEEDBACK_FORM_URL must be an https address with no account, query or fragment').optional()),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1347,6 +1366,7 @@ export const env = createEnv({
         VENDOR_MONITOR_TLS_PROVIDER: process.env.VENDOR_MONITOR_TLS_PROVIDER,
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
+        PM_PUBLIC_LINKS: process.env.PM_PUBLIC_LINKS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
         PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,
@@ -1366,6 +1386,8 @@ export const env = createEnv({
         PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
         PM_KNOWLEDGE: process.env.PM_KNOWLEDGE,
         PM_STATUS_REPORT_SENDING: process.env.PM_STATUS_REPORT_SENDING,
+        PM_WORKSPACE_EXPORT: process.env.PM_WORKSPACE_EXPORT,
+        PM_FEEDBACK_FORM_URL: process.env.PM_FEEDBACK_FORM_URL,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,

@@ -178,13 +178,16 @@ export function readableModulesOf(access: WorkspaceModuleAccess): GrantedModuleI
 
 /**
  * The organization's subscriptions, the columns a commercial term reads: the
- * ONE read of the table in this file (one row per offer at most).
+ * ONE read of the table in this file (one row per offer at most). It asks for
+ * one row more than this build has offers: an organization with that many has
+ * an offer this build does not know, and the read must meet it and fail, not
+ * leave out the one row that says a module is suspended.
  */
 function readOrganizationSubscriptions(organizationId: string) {
     return prisma.organizationModuleSubscription.findMany({
         where: { organizationId },
         select: { offer: true, status: true, seats: true, trialEndsAt: true, graceEndsAt: true, endedAt: true, exportUntil: true },
-        take: MODULE_OFFERS.length,
+        take: MODULE_OFFERS.length + 1,
     });
 }
 
@@ -381,9 +384,25 @@ export async function readOrganizationGrantedModules(organizationId: string): Pr
     return (await readOrganizationLiveGrants(organizationId)).filter(isCommerciallyGoverned);
 }
 
+/**
+ * Since when a workspace has had a module, for the time to its first use (Islestone
+ * 8.2): the day its organization was granted it, or the day the workspace was made
+ * where that is later. Null where the organization holds no live grant. It decides
+ * no access.
+ */
+export async function readModuleHeldSince(tenantId: string, moduleId: GrantedModuleId): Promise<Date | null> {
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { createdAt: true, organizationId: true } });
+    if (!tenant?.organizationId) return null;
+    const grant = await prisma.organizationModuleGrant.findFirst({
+        where: { organizationId: tenant.organizationId, revokedAt: null, module: moduleId },
+        select: { grantedAt: true },
+    });
+    if (!grant) return null;
+    return grant.grantedAt > tenant.createdAt ? grant.grantedAt : tenant.createdAt;
+}
+
 /** Why a workspace's owner may not export a module's records now (P12.2a). */
 export type ModuleExportRefusal =
-    | 'MODULE_EXPORT_NOT_OFFERED'
     | 'MODULE_EXPORT_NOT_RELEASED'
     | 'MODULE_EXPORT_NOT_GRANTED'
     | 'MODULE_EXPORT_WINDOW_CLOSED';
@@ -400,14 +419,13 @@ export type ModuleExportStanding =
  * the exit window (`exportOpen`). A revoked grant closes it at once: the
  * export follows a commercial end, never a withdrawal. A workspace's own
  * opt-out does not close it: the records are the workspace's, and switching a
- * module off is not giving them up. A module not sold by the module (PM) has
- * no export here.
+ * module off is not giving them up. A module not sold by the module (PM) has no
+ * term, so its grant alone decides, and once it is sold its term does.
  */
 export async function readModuleExportStanding(
     tenantId: string,
     moduleId: GrantedModuleId,
 ): Promise<ModuleExportStanding> {
-    if (!isCommerciallyGoverned(moduleId)) return { open: false, reason: 'MODULE_EXPORT_NOT_OFFERED' };
     const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { slug: true, organizationId: true, deletedAt: true },

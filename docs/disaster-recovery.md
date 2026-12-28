@@ -50,6 +50,9 @@ checks the copy:
 - `app_user` sees nothing with no workspace set, and one workspace's rows alone
   when one is set;
 - every audit-log row from before the backup is there;
+- each table of the project module (schema `pm`) that held rows before the backup
+  holds rows in the copy, and the drill says how many of the copy's tables are the
+  module's;
 - production's own key opens every workspace's data key in the copy;
 - the app's container is running afterwards (it has no healthcheck of its own),
   and the worker and database report healthy.

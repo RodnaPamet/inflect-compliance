@@ -476,8 +476,8 @@ describe('what is recorded about a turn with history', () => {
 // ─── The server's own answers are not scanned as the person's (#5054 review) ──
 //
 // The history guard scans with rules written for typed questions, and some of
-// them fire on ordinary assistant prose and on sentences the product itself
-// composes ("…review the quarantined item."). Before the seal, one such answer
+// them fire on ordinary assistant prose, and did on sentences the product
+// itself composes ("…review the quarantined item."). Before the seal, one such answer
 // refused every later question in the conversation and wrote an injection row
 // naming the person as its author.
 
@@ -516,7 +516,7 @@ function quarantiningToolSet() {
 describe("the server's own answers come back sealed, and are not re-scanned", () => {
     // Model prose the injection rules flag. Asserted, so the tests below are
     // not passing on text the guard would have let through anyway.
-    const FLAGGED_PROSE = 'Three agent proposals are quarantined and two are pending.';
+    const FLAGGED_PROSE = 'Managers may override the default rules once a quarter.';
 
     it('the prose under test is flagged when scanned as input', () => {
         expect(scanInjection(FLAGGED_PROSE).verdict).toBe('malicious');
@@ -536,7 +536,6 @@ describe("the server's own answers come back sealed, and are not re-scanned", ()
         });
         const first = await askAssistant(ctx, { question: 'raise a finding about the vendor' });
         expect(first.message).toContain('quarantined item');
-        expect(scanInjection(first.message).verdict).not.toBe('clean');
         expect(first.answerSeal).toMatch(/^[0-9a-f]{64}$/);
 
         appendAuditEntryMock.mockClear();

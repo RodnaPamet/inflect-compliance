@@ -43,11 +43,14 @@ import type { RequestContext } from '@/app-layer/types';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { MAX_PAGE_DEPTH, pageGroupRoots, pageMoveRefusal, subpageFits } from '@/app-layer/domain/pm/page-tree';
 import { assertCanCreatePages, assertCanDeletePages, assertCanEditPages, assertCanReadPages, pageAffordances } from '@/app-layer/policies/pm/page';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
+import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { PageRepository, PAGE_SUBTREE_CAP, type PageRow, type PageTreeSpot } from '@/app-layer/repositories/pm/PageRepository';
+import { ProjectHoldingsRepository } from '@/app-layer/repositories/pm/ProjectHoldingsRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -72,12 +75,17 @@ import {
     type PageSearchHit,
     type PageTreeKey,
 } from '@/lib/pm/pages/types';
+import type { PageStartingBody } from '@/lib/pm/sample/page-body';
 import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
 import { recordPageEvent } from './automation-events';
 import { moveKnowledgeOf } from './knowledge-records';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
+import { askWhoSees, holdBothEnds, settleArrival } from './project-crossing';
+import { takeOutsidersOffPages } from './project-outsiders';
+import { endPublicLinks } from './public-link-end';
 import { preconditionRequired } from './work-item-shared';
 
 // ─── Shapes ─────────────────────────────────────────────────────────────
@@ -140,7 +148,7 @@ async function findTree(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility,
     if (ref.kind === 'workspace') return { kind: 'workspace' };
     const project = await ProjectRepository.getVisible(db, ctx, v, ref.projectId);
     if (!project) return null;
-    return { kind: 'project', projectId: project.id, keyPrefix: project.keyPrefix, name: project.name, archived: project.archivedAt !== null };
+    return { kind: 'project', projectId: project.id, keyPrefix: project.keyPrefix, name: project.name, archived: project.archivedAt !== null, ...(project.isPrivate ? { isPrivate: true } : {}) };
 }
 
 /** As {@link findTree}; an unknown, invisible or deleted project is a 404. */
@@ -345,13 +353,14 @@ function inPageTree<T>(ctx: RequestContext, fn: (db: PrismaTx) => Promise<T>): P
 }
 
 /** The audit entry of one person following a page, or stopping. */
-export async function logPageWatch(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string }, userId: string, change: { watching: boolean; reason?: 'created' | 'mentioned' | 'commented' }): Promise<void> {
+export async function logPageWatch(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string; projectId: string | null }, userId: string, change: { watching: boolean; reason?: 'created' | 'mentioned' | 'commented' }): Promise<void> {
     const why = change.reason ? ` (${change.reason})` : '';
+    const say = await auditWords(db, ctx, page.projectId);
     await logEvent(db, ctx, {
         action: change.watching ? 'PAGE_WATCHER_ADDED' : 'PAGE_WATCHER_REMOVED',
         entityType: 'Page',
         entityId: page.id,
-        details: `${change.watching ? 'Watching' : 'Stopped watching'} the page ${page.title}${why}`,
+        details: `${change.watching ? 'Watching' : 'Stopped watching'} the page ${say(page.title)}${why}`,
         detailsJson: {
             category: 'relationship',
             operation: change.watching ? 'linked' : 'unlinked',
@@ -403,21 +412,42 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
             throw new ConflictError('Electrical design is off in this workspace.', { reason: 'ELECTRICAL_DESIGN_OFF' });
         }
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input);
-        const page = await PageRepository.create(db, ctx, { projectId, parentId, title, kind, canvasKind, sortKey });
-        // Read FOR KEY SHARE like every row that names a member; the workspace's system user is none.
-        const creator = await PmMemberRepository.pageReadersAmong(db, ctx, projectId, [ctx.userId], true);
-        await PageWatcherRepository.addMany(db, ctx, page.id, [...creator]);
-        await logEvent(db, ctx, {
-            action: 'PAGE_CREATED',
-            entityType: 'Page',
-            entityId: page.id,
-            details: `Created ${kind === 'CANVAS' ? 'canvas' : 'page'} ${title}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
-            metadata: { projectId, parentId, kind, ...(canvasKind ? { canvasKind } : {}), creatorWatching: creator.size > 0 },
-        });
-        recordPageEvent(db, ctx, 'PAGE_CREATED', { id: page.id, projectId, kind }, `${page.id}:created`, { parentId });
-        return toPageDto(page);
+        return toPageDto(await insertPageInTx(db, ctx, { projectId, parentId, title, kind, canvasKind, sortKey }));
     });
+}
+
+/** The page's rows, its creator among the watchers, its audit entry and its event. */
+async function insertPageInTx(db: PrismaTx, ctx: RequestContext, data: Parameters<typeof PageRepository.create>[2], body?: PageStartingBody): Promise<PageRow> {
+    const { projectId, parentId, title, kind, canvasKind } = data;
+    const page = await PageRepository.create(db, ctx, data, body);
+    // Read FOR KEY SHARE like every row that names a member; the workspace's system user is none.
+    const creator = await PmMemberRepository.pageReadersAmong(db, ctx, projectId, [ctx.userId], true);
+    await PageWatcherRepository.addMany(db, ctx, page.id, [...creator]);
+    const say = await auditWords(db, ctx, projectId);
+    await logEvent(db, ctx, {
+        action: 'PAGE_CREATED',
+        entityType: 'Page',
+        entityId: page.id,
+        details: `Created ${kind === 'CANVAS' ? 'canvas' : 'page'} ${say(title)}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
+        metadata: { projectId, parentId, kind, ...(canvasKind ? { canvasKind } : {}), creatorWatching: creator.size > 0 },
+    });
+    recordPageEvent(db, ctx, 'PAGE_CREATED', { id: page.id, projectId, kind }, `${page.id}:created`, { parentId });
+    return page;
+}
+
+/**
+ * The sample project's page (8.2), with the body it starts with, in the
+ * transaction that makes the project; the caller holds the page-tree lock. What a
+ * store of the body would write beside it is written here: the search vector and
+ * the items the page names.
+ */
+export async function createSamplePageInTx(db: PrismaTx, ctx: RequestContext, projectId: string, title: string, body: PageStartingBody): Promise<void> {
+    await assertCanCreatePages(ctx);
+    const spot = { projectId, parentId: null };
+    const page = await insertPageInTx(db, ctx, { ...spot, title: checkedTitle(title), kind: 'TEXT', canvasKind: null, sortKey: await placementKey(db, ctx, spot, {}) }, body);
+    await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: page.id, commentId: null }, body.plainText);
+    await PageItemMentionRepository.replaceForPage(db, ctx, page.id, body.workItemIds);
 }
 
 async function throwPageConflict(db: PrismaTx, ctx: RequestContext, id: string): Promise<never> {
@@ -443,13 +473,14 @@ export async function renamePage(ctx: RequestContext, id: string, rawTitle: stri
         if (title === page.title) return toPageDto(page);
         const count = await PageRepository.rename(db, ctx, page.id, expectedVersion, title);
         if (count === 0) await throwPageConflict(db, ctx, page.id);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_RENAMED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Renamed page ${page.title} to ${title}`,
+            details: `Renamed page ${say(page.title)} to ${say(title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'updated', changedFields: ['title'] },
-            metadata: { fromTitle: page.title, toTitle: title },
+            metadata: { fromTitle: say(page.title), toTitle: say(title) },
         });
         recordPageEvent(db, ctx, 'PAGE_RENAMED', page, `${page.id}:v${expectedVersion + 1}`, {});
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
@@ -463,6 +494,8 @@ export interface MovePageInput {
     parentId: string | null;
     afterId?: string | null;
     beforeId?: string | null;
+    /** The mover was told who loses and who gains the pages, and wants it (8.4d). */
+    confirmWhoSees?: boolean;
 }
 
 /** The page and everything below it, deleted rows included, or a 409 past the cap naming the act. */
@@ -493,6 +526,14 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
         if (expectedVersion !== undefined && page.version !== expectedVersion) await throwPageConflict(db, ctx, page.id);
         const projectId = projectIdOf(await resolveWritableTree(db, ctx, v, treeRefOf(input)));
         const parentId = input.parentId;
+        const changesTree = projectId !== page.projectId;
+        const crossing = { from: page.projectId, to: projectId };
+        if (changesTree) {
+            // 8.4d: who sees either project stands still until this commits, and the mover still sees both.
+            const sees = await holdBothEnds(db, ctx, crossing);
+            if (page.projectId !== null && !seesProject(sees, page.projectId)) pageNotFound();
+            if (projectId !== null && !seesProject(sees, projectId)) throw notFound('Project not found');
+        }
 
         const subtree = await boundedSubtree(db, ctx, page.id, 'move');
         let chain: string[] = [];
@@ -508,18 +549,23 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
         // Every row of the subtree in id order before the first write.
         const locked = await PageRepository.lockForWrite(db, ctx, subtree.map((s) => s.id));
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input, page.id);
-        const changesTree = projectId !== page.projectId;
         if (changesTree) {
+            await askWhoSees(db, ctx, crossing, input.confirmWhoSees, async () => (await ProjectHoldingsRepository.watchersOfPages(db, ctx, locked)).map((w) => ({ as: 'PAGE_WATCHER' as const, ...w })));
             await PageRepository.setTree(db, ctx, locked, projectId, page.projectId);
             await moveKnowledgeOf(db, ctx, { pageIds: locked }, projectId);
+            await takeOutsidersOffPages(db, ctx, projectId, locked);
+            await settleArrival(db, ctx, projectId);
+            // 8.4e: nothing of a private project is public; pages moved into an open one keep their links.
+            if (!(await isOpenProject(db, ctx.tenantId, projectId))) await endPublicLinks(db, ctx, { pageIds: locked }, 'PAGE_MOVED_INTO_PRIVATE_PROJECT');
         }
         const count = await PageRepository.place(db, ctx, locked, page.id, { parentId, sortKey });
         if (count === 0) pageNotFound();
+        const say = await auditWords(db, ctx, [page.projectId, projectId]);
         await logEvent(db, ctx, {
             action: 'PAGE_MOVED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Moved page ${page.title}`,
+            details: `Moved page ${say(page.title)}`,
             detailsJson: {
                 category: 'entity_lifecycle',
                 entityName: 'Page',
@@ -554,11 +600,13 @@ export async function deletePage(ctx: RequestContext, id: string): Promise<{ del
         const locked = await PageRepository.lockForWrite(db, ctx, subtree.filter((s) => s.deletedAt === null).map((s) => s.id));
         const deletionId = randomUUID();
         const pages = await PageRepository.softDeleteMany(db, ctx, locked, deletionId, new Date());
+        await endPublicLinks(db, ctx, { pageIds: locked }, 'PAGE_DELETED');
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_DELETED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Deleted page ${page.title}`,
+            details: `Deleted page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'deleted', summary: 'PAGE_DELETED' },
             metadata: { deletionId, projectId: page.projectId, pages },
         });
@@ -601,11 +649,14 @@ export async function restorePage(ctx: RequestContext, id: string): Promise<Page
             replaced = true;
         }
         const pages = await PageRepository.restoreGroup(db, ctx, locked, page.deletionId);
+        // 8.4d: whoever lost the project while the pages were deleted still watches them.
+        await takeOutsidersOffPages(db, ctx, page.projectId, locked);
+        const say = await auditWords(db, ctx, page.projectId);
         await logEvent(db, ctx, {
             action: 'PAGE_RESTORED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Restored page ${page.title}`,
+            details: `Restored page ${say(page.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'restored', summary: 'PAGE_RESTORED' },
             metadata: { deletionId: page.deletionId, pages, ...(replaced ? { replaced: true } : {}) },
         });

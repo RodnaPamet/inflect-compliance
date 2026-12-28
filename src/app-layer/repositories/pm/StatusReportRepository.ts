@@ -194,10 +194,10 @@ export class StatusReportRepository {
         if (count !== 1) throw new Error('status report definition update matched no row');
     }
 
-    /** Take a person's name off the definitions they write (their removal), each version increased; the definitions it was on. */
-    static async clearOwner(db: PrismaTx, ctx: Ctx, userId: string): Promise<Array<{ id: string; projectId: string }>> {
+    /** Take a person's name off the definitions they write (their removal), or several people's off a project's (8.4d), each version increased; the definitions it was on. */
+    static async clearOwner(db: PrismaTx, ctx: Ctx, who: string | readonly string[], projectId?: string): Promise<Array<{ id: string; projectId: string }>> {
         return db.statusReportDefinition.updateManyAndReturn({
-            where: { tenantId: ctx.tenantId, ownerUserId: userId },
+            where: { tenantId: ctx.tenantId, ownerUserId: typeof who === 'string' ? who : { in: [...who] }, ...(projectId === undefined ? {} : { projectId }) },
             data: { ownerUserId: null, version: { increment: 1 } },
             select: { id: true, projectId: true },
         });

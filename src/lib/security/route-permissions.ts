@@ -3099,6 +3099,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             + 'additional read.',
     },
     {
+        path: new RegExp(`^${T}\\/assistant\\/agents$`),
+        methods: ['GET'],
+        permission: 'controls.view',
+        note:
+            'The agents a person may put a question to: names and ids. The key '
+            + 'that asking takes, since the asker need not read the register.',
+    },
+    {
         // Asking the workspace a question (#3869). SAME KEY as the assistant
         // above, and the argument for reader level is strictly stronger here:
         // `ad-hoc-question` declares `readOnly: true`, so the run is offered no

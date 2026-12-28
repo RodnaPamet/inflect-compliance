@@ -142,7 +142,8 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
 
     it('the fixture is what it claims: the extension is loaded and both tenants hold rows', async () => {
         const [ext] = await prisma.$queryRaw<Array<{ v: string }>>`SELECT extversion AS v FROM pg_extension WHERE extname = 'vector'`;
-        expect(ext?.v).toMatch(/^0\.(8|9|\d{2,})\./);
+        const [major, minor] = (ext?.v ?? '0.0').split('.').map(Number);
+        expect(major > 0 || minor >= 8).toBe(true); // 0.8 or later: that release brought the iterative scan
         expect(await rowCounts(A)).toEqual({ chunks: 2, embeddings: 2 });
         expect(await rowCounts(B)).toEqual({ chunks: 1, embeddings: 1 });
     });
@@ -269,7 +270,6 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
         it.each([
             // Whose rows each graph holds.
             ['KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx', `WHERE (("embeddingModel" = '${MODEL}'::text) AND ("sourceModule" IS NULL))`],
-            ['KnowledgeChunkEmbedding_hnsw_e5_small_module_idx', `WHERE (("embeddingModel" = '${MODEL}'::text) AND ("sourceModule" IS NOT NULL))`],
         ])('%s is the expression and predicate the backend queries by, built as the revision states', async (name, where) => {
             const [ix] = await prisma.$queryRaw<Array<{ indexdef: string }>>`SELECT indexdef FROM pg_indexes WHERE indexname = ${name}`;
             expect(ix?.indexdef).toContain('USING hnsw (((embedding)::vector(384)) vector_cosine_ops)');
@@ -277,20 +277,17 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
             expect(ix?.indexdef).toContain(where);
         });
 
-        it('the first graph, which held both kinds, is gone, and no other index of the model holds them', async () => {
+        it('it is the only graph: the first, which held both kinds, and the one over a module’s rows are gone', async () => {
             const graphs = await prisma.$queryRaw<Array<{ indexname: string }>>`
                 SELECT indexname FROM pg_indexes WHERE tablename = 'KnowledgeChunkEmbedding' AND indexdef LIKE '%USING hnsw%' ORDER BY indexname`;
-            expect(graphs.map((g) => g.indexname)).toEqual(['KnowledgeChunkEmbedding_hnsw_e5_small_module_idx', 'KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx']);
+            expect(graphs.map((g) => g.indexname)).toEqual(['KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx']);
         });
 
         const NO_MODULE = 'KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx';
-        const OF_MODULE = 'KnowledgeChunkEmbedding_hnsw_e5_small_module_idx';
-        it.each<[string, Pick<VectorSearchQuery, 'sourceModels' | 'moduleRows'>, string]>([
-            ['every source model', {}, NO_MODULE],
-            ['a sourceModels filter', { sourceModels: ['PolicyVersion'] }, NO_MODULE],
-            ['a module’s rows', { moduleRows: { module: 'PM', scopes: ['project-1'], unscoped: true } }, OF_MODULE],
-            ['a module’s rows and a sourceModels filter', { sourceModels: ['WorkItem'], moduleRows: { module: 'PM', scopes: ['project-1'], unscoped: false } }, OF_MODULE],
-        ])('the backend’s own search query, with %s, is planned through it', async (_label, rows, graph) => {
+        it.each<[string, Pick<VectorSearchQuery, 'sourceModels'>]>([
+            ['every source model', {}],
+            ['a sourceModels filter', { sourceModels: ['PolicyVersion'] }],
+        ])('the backend’s own search query, with %s, is planned through it', async (_label, rows) => {
             // EXPLAIN of exactly the bytes the backend sends, model as a bind
             // parameter. Sequential scans are switched off for this transaction
             // only, because on a handful of rows the planner rightly prefers
@@ -311,7 +308,7 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
                     Prisma.sql`EXPLAIN ${buildSearchQuery(ctxA, query, DIMS)}`,
                 );
             });
-            expect(plan.map((r) => r['QUERY PLAN']).join('\n')).toContain(`Index Scan using "${graph}"`);
+            expect(plan.map((r) => r['QUERY PLAN']).join('\n')).toContain(`Index Scan using "${NO_MODULE}"`);
         });
 
         it('the search through it with a sourceModels filter still returns A’s rows', async () => {

@@ -42,10 +42,12 @@ const OWNERS = ['OWNER'];
 
 /** The module roles that hold each key, as Islestone's decisions 92, 213, 265, 298, 329, 339, 467 and 616 state them. */
 export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
+    'pm.export': OWNERS,
     'pm.view (asked by the usecase)': EVERYONE,
     'pm.view': EVERYONE,
     'pm_admin.allow_files': OWNERS,
     'pm_admin.manage': ADMINS,
+    'pm_admin.public_links': OWNERS,
     'pm_admin.view': ADMINS,
     'pm_analytics.view': EVERYONE,
     'pm_automations.manage': ADMINS,
@@ -69,6 +71,7 @@ export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm_projects.archive': ADMINS,
     'pm_projects.create': DOERS,
     'pm_projects.edit': DOERS,
+    'pm_projects.manage_members': ADMINS,
     'pm_projects.view': EVERYONE,
     'pm_time.approve': ADMINS,
     'pm_time.rates': ADMINS,
@@ -101,12 +104,24 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST inbox/mark-all-read',
         'GET inbox/unread-count',
         'GET PUT notification-preferences',
+        'POST first-steps/close',
         'GET v1/workspace',
+    ],
+    'pm.export': [
+        'GET POST exports',
+        'GET exports/[exportId]/parts/[part]',
     ],
     'pm_admin.allow_files': [
         'POST checklist-records/[recordId]/files/[attachmentId]/allow',
         'POST files/[attachmentId]/allow',
         'POST pages/[pageId]/files/[attachmentId]/allow',
+    ],
+    'pm_admin.public_links': [
+        'PUT public-links',
+    ],
+    'pm_projects.manage_members': [
+        'POST DELETE pages/[pageId]/public-link',
+        'POST DELETE projects/[projectId]/public-link',
     ],
     'pm_admin.manage': [
         'PUT electrical-design-settings',
@@ -139,6 +154,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST recipient-lists/[listId]/archive',
         'PUT PATCH recipient-lists/[listId]/members',
         'POST search-index/rebuild',
+        'POST sample-project',
         'POST teams',
         'PATCH DELETE teams/[teamId]',
         'POST teams/[teamId]/workflow-states',
@@ -159,6 +175,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
     'pm_admin.view': [
         'GET electrical-design-settings',
         'GET file-settings',
+        'GET public-links',
         'GET file-usage',
     ],
     'pm_analytics.view': [
@@ -355,6 +372,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'DELETE projects/[projectId]',
         'POST projects/[projectId]/archive',
         'POST projects/[projectId]/restore',
+        'GET projects/deleted',
     ],
     'pm_projects.create': [
         'GET project-templates',
@@ -362,11 +380,13 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
     ],
     'pm_projects.edit': [
         'PATCH projects/[projectId]',
+        'PUT projects/[projectId]/access',
         'POST projects/[projectId]/custom-fields',
         'PATCH projects/[projectId]/custom-fields/[fieldId]',
         'POST projects/[projectId]/custom-fields/[fieldId]/options',
         'PATCH DELETE projects/[projectId]/custom-fields/[fieldId]/options/[optionId]',
         'PUT projects/[projectId]/initiative',
+        'POST projects/[projectId]/people',
         'POST projects/[projectId]/item-templates',
         'PATCH DELETE projects/[projectId]/item-templates/[templateId]',
         'POST projects/[projectId]/milestones',
@@ -392,10 +412,13 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET labels',
         'GET projects',
         'GET projects/[projectId]',
+        'GET projects/[projectId]/access',
+        'POST projects/[projectId]/access/preview',
         'GET projects/[projectId]/custom-fields',
         'GET projects/[projectId]/item-templates',
         'GET projects/[projectId]/milestones',
         'GET projects/[projectId]/milestones/[milestoneId]',
+        'DELETE projects/[projectId]/people/[userId]',
         'GET projects/[projectId]/recipient-lists',
         'GET projects/[projectId]/recipient-lists/[listId]',
         'GET projects/[projectId]/type-fields',

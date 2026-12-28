@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
@@ -30,6 +31,8 @@ export interface StatusReportsProject {
     id: string;
     key: string;
     name: string;
+    /** Only its people and the Owners see it (8.4d). */
+    isPrivate?: boolean;
     archived: boolean;
 }
 
@@ -151,7 +154,7 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
 
     return (
         <DashboardLayout
-            header={{ title: t('title'), description: t('description', { project: project.name }), ...(back ? { back } : {}), ...(canWrite ? { actions: create } : {}) }}
+            header={{ title: t('title'), description: <ProjectName isPrivate={project.isPrivate}>{t('description', { project: project.name })}</ProjectName>, ...(back ? { back } : {}), ...(canWrite ? { actions: create } : {}) }}
             data-testid="pm-status-reports-page"
         >
             {!canWrite && <p className="text-sm text-content-muted">{project.archived ? t('archivedProject') : t('readOnly')}</p>}

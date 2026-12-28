@@ -37,6 +37,26 @@ say what you read. Anything smaller does not stop you: plan it, and put what you
 took for granted in `assumptions` and what a person should decide in
 `openQuestions`.
 
+## The item you send
+
+The whole plan is one item of `pm_propose_plan`, with these fields and no other:
+
+- `projectId`: the `id` that `pm_list_projects` gave, never the project's name.
+- `title`: what the plan is called.
+- `milestones`: for each its `key`, a short name of your own such as m1, and its
+  `name`. One that the project has already stands here too, by the name it has.
+- `items`: for each its `key`, such as a1, `title`, `description`, `type`, `days`
+  and, where it has them, `labels`, `estimate`, `parent`, `milestone` and
+  `waitsFor`.
+- `assumptions`, `openQuestions` and `reliedOn`, three lists.
+- `startOn` or `finishBy`, a day of the whole plan, written as 2027-03-09.
+
+`parent`, `milestone` and `waitsFor` name a `key` of this plan, never a title or a
+name. What you want to say beside it, a summary for one, goes into your report. A
+small plan as it is sent:
+
+`{"projectId":"prj_a1","title":"New door signs","milestones":[{"key":"m1","name":"Every door has its sign"}],"items":[{"key":"a1","title":"Agree the wording","description":"Done when the office has signed the list.","type":"Job","days":2,"milestone":"m1"},{"key":"a2","title":"Hang the signs","description":"Done when nobody asks for a room any more.","type":"Job","days":3,"milestone":"m1","waitsFor":["a1"]}],"assumptions":["The old holders can stay."],"openQuestions":["Who orders the signs?"]}`
+
 ## Milestones
 
 A milestone is a state somebody outside the team would notice: "The pilot

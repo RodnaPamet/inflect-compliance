@@ -300,6 +300,14 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             'repositories/pm/StatusReportRepository.ts::sendsOwed reads, every quarter of an hour, what is still owed (equality on tenantId, '
             + 'sentAt null, createdAt within a week, ORDER BY createdAt, take 100); one report\'s is read by the unique [reportId, tenantId].',
     },
+    // ── The exports of a whole workspace (Islestone module 8.3a) ────
+    {
+        model: 'WorkspaceExport',
+        fields: ['tenantId', 'requestedAt'],
+        justification:
+            "repositories/pm/WorkspaceExportRepository.ts::latest reads a workspace's last exports (equality on tenantId, ORDER BY requestedAt desc, "
+            + 'id, take 10). One is made a day, so the job\'s reads of the forgotten, the overdue and the expired walk a workspace\'s few rows.',
+    },
     // ── The PM module's intake requests (Islestone module A8a) ──────
     {
         model: 'IntakeRequest',
@@ -981,6 +989,10 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // ── Who is in a private PM project (Islestone module 8.4d) ──
+    ProjectMember:
+        'repositories/pm/ProjectAccessRepository.ts::peopleOf reads one project\'s people: equality on tenantId and ' +
+        'projectId, served by [tenantId, projectId], at most the 500 a project may hold, sorted in memory.',
     // ── ERP's master records (Inflect Business P14.1) ──
     ErpCustomer:
         'usecases/erp/master-records.ts::listErpCustomers pages a workspace\'s customers: equality on tenantId, ' +
@@ -1338,6 +1350,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     IntakeForm:
         "repositories/pm/IntakeRepository.ts lists a set of projects' forms (equality on tenantId, projectId IN, archivedAt, take 200), "
         + 'served by [tenantId, projectId, archivedAt]; a project holds a handful (A8).',
+    PublicLink:
+        "repositories/pm/PublicLinkRepository.ts lists a workspace's public links (equality on tenantId, lastDay from today, ORDER BY "
+        + 'lastDay, id, take 200) and those a project, a page or a person ends, served by the unique [tenantId, projectId] and '
+        + '[tenantId, pageId]; a workspace holds at most 200 (PUBLIC_LINKS_PER_WORKSPACE, 8.4e).',
     IntakeFollowUp:
         "repositories/pm/IntakeEmailRepository.ts lists one request's later emails (equality on tenantId and requestId, ORDER BY "
         + 'createdAt, id, take 200), served by [tenantId, requestId, createdAt]; a handful a request (A9c).',
@@ -1360,6 +1376,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
     PmPlanResult:
         'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
+    ProjectKeyPrefix:
+        "usecases/pm/owner-export.ts pages the workspace's prefixes by prefix (equality on tenantId, prefix above the last, take the page), served by the primary key [tenantId, prefix] (8.3a).",
+    WorkItemKeyAlias:
+        "usecases/pm/owner-export.ts pages the workspace's old keys in the order of the key (tenantId, projectId and number above the last, take the page), served by the primary key [tenantId, projectId, number]; there is one row for each move of an item to another project (8.3a).",
     StatusReportDefinition:
         "repositories/pm/StatusReportRepository.ts reads one project's definitions by name (equality on tenantId and projectId, at most 50), served by [tenantId, projectId], and those naming a person (equality on tenantId and ownerUserId), served by [tenantId, ownerUserId] (7.4b); "
         + 'scheduledPage reads those whose drafts start by themselves (equality on tenantId and autoDraft, id above the last, ORDER BY id, take 100), served by [tenantId, autoDraft, id] (7.4c).',

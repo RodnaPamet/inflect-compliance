@@ -7,7 +7,8 @@
  * happened, so each kind reaches only a viewer who could read the record it
  * names: the module key of its domain (`pm_work_items.view`, …), which come
  * from the person's role within the module (owner decision 802), and the
- * project's visibility. A person's `access` and bell notices reach that person
+ * project's visibility. A cycle is its team's, over all its projects, so its
+ * notice names none. A person's `access` and bell notices reach that person
  * alone. A kind this server does not know is never written.
  *
  * Client-safe and pure. Adapted from Islestone (`src/lib/live/notice-filter.ts`):
@@ -30,7 +31,7 @@ export interface PmNoticeKeys {
 export interface NoticeViewer {
     userId: string;
     keys: PmNoticeKeys;
-    /** `ALL`: every live project; `GRANTED`: these ids alone (a guest's, empty before 8.4). */
+    /** `ALL`: every live project; `GRANTED`: these ids alone (a private project the person is not in is missing; a guest's is empty before 8.4f). */
     visibility: { kind: 'ALL' } | { kind: 'GRANTED'; projectIds: readonly string[] };
 }
 
@@ -74,9 +75,8 @@ export function noticeReaches(notice: ChangeNotice, viewer: NoticeViewer): boole
         case 'cycle':
             return k.cycles;
         case 'savedView':
-            return k.views && (notice.userId === undefined || notice.userId === viewer.userId);
+            return k.views && (notice.userId === undefined || notice.userId === viewer.userId) && (notice.projectId === undefined || sees(viewer, notice.projectId));
         case 'page':
-            return k.pages;
         case 'pageTree':
             return k.pages && (notice.projectId === undefined || sees(viewer, notice.projectId));
         case 'checklist':

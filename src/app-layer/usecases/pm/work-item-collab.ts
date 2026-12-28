@@ -238,7 +238,7 @@ export async function addComment(
             metadata: { workItemId, ...(files > 0 ? { files } : {}), ...(ask ? { askedAgentId: ask.askedAgent.id, delegateSessionId: ask.askedAgent.sessionId } : {}) },
         });
         recordAutomationEvent(db, ctx, { event: 'COMMENT_ADDED', entityId: row.id, stableKey: row.id, data: { projectId: item.projectId, workItemId, authorUserId: ctx.userId } });
-        const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
+        const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, projectId: item.projectId, key: keyOf(item), commentId: row.id }, text.mentionIds);
         ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
         const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, onItem(item.id), [{ id: row.id, authorUserId: ctx.userId }], (c) => mayRemoveCommentFile(ctx, c, item)) : new Map();
         await inTx?.(db, { id: row.id });
@@ -277,7 +277,7 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'updated', changedFields: ['body'] },
             metadata: { workItemId },
         });
-        const { recorded } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId }, text.mentionIds);
+        const { recorded } = await recordMentionsInTx(db, ctx, { workItemId, projectId: item.projectId, key: keyOf(item), commentId }, text.mentionIds);
         return { text, mentions: recorded, askedAgent };
     });
     return { id: commentId, edited: true, body: text.document, mentions, askedAgent };
@@ -333,8 +333,8 @@ async function changeWatcher(ctx: RequestContext, workItemId: string, userId: st
         if (add) await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
         const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         if (add) {
-            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
-            if (!active.has(userId)) throw badRequest('A watcher must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [userId]);
+            if (!active.has(userId)) throw badRequest('A watcher must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
             await WorkItemWatcherRepository.add(db, ctx, workItemId, userId);
         } else {
             await WorkItemWatcherRepository.remove(db, ctx, workItemId, userId);
@@ -501,11 +501,13 @@ function ruleOfStamp(metadata: unknown): string | null {
 /**
  * The rule behind each entry a rule wrote (Islestone's 5.1b), by the entry's id:
  * a change's own stamp, a comment's from the trail. Two reads, and only for a
- * page that holds such an entry.
+ * page that holds such an entry. A rule of a project the reader does not see, where
+ * the item was once, has no name here (8.4b).
  */
 async function automationsBehind(
     db: PrismaTx,
     ctx: RequestContext,
+    v: ProjectVisibility,
     entries: ReadonlyArray<{ kind: 'change' | 'comment'; id: string; actorUserId: string | null; metadataJson?: unknown }>,
 ): Promise<Map<string, ActivityAutomation>> {
     const ruleOf = new Map<string, string>();
@@ -517,9 +519,9 @@ async function automationsBehind(
     const bySystem = entries.filter((e) => e.kind === 'comment' && isTenantSystemUserId(e.actorUserId)).map((e) => e.id);
     for (const row of await WorkItemActivityRepository.commentAdditions(db, ctx, bySystem)) note(row.entityId, row.metadataJson);
     if (ruleOf.size === 0) return new Map();
-    const names = await AutomationRuleRepository.namesByIds(db, ctx, [...new Set(ruleOf.values())]);
+    const names = await AutomationRuleRepository.namesByIds(db, ctx, v, [...new Set(ruleOf.values())]);
     const linkable = mayReadAutomations(ctx);
-    return new Map([...ruleOf].map(([id, ruleId]) => [id, { ruleId, name: names.get(ruleId) ?? null, linkable }]));
+    return new Map([...ruleOf].map(([id, ruleId]) => [id, { ruleId, name: names.get(ruleId) ?? null, linkable: linkable && names.has(ruleId) }]));
 }
 
 /** The agent an audit entry says made the change by itself (6.3e), or null. */
@@ -559,7 +561,8 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
         throw err;
     }
     return runInPmReadContext(ctx, async (db) => {
-        await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+        const v = await visibleProjects(ctx, db);
+        await loadVisibleItem(db, ctx, v, workItemId);
         const [changes, comments] = await Promise.all([
             WorkItemActivityRepository.listForWorkItem(db, ctx, workItemId, { limit, cursor }),
             CommentRepository.list(db, ctx, workItemId, { limit, cursor }),
@@ -575,7 +578,7 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
             })),
         ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
         const page = computeKeysetPage(merged, limit, ACTIVITY_ORDER);
-        const automations = await automationsBehind(db, ctx, page.items);
+        const automations = await automationsBehind(db, ctx, v, page.items);
         const agents = await agentsBehind(db, ctx, page.items);
         // An agent has no name but the server's; read only where a comment on the page names one.
         const asked = await askedAgentsOf(db, ctx, page.items.flatMap((e) => (e.kind === 'comment' && agentIdsOf(e.comment.body).length > 0 ? [e.id] : [])));

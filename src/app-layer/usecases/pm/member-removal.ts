@@ -35,7 +35,10 @@
  * the import sources they connected, their credentials destroyed. Since 6.3a it
  * also ends the agent sessions they started: an agent works under the authority
  * of whoever handed it the item. Since 7.4b it also takes their name off the
- * status reports they were named to write; the reports stay.
+ * status reports they were named to write; the reports stay. Since 8.4b it also
+ * takes them out of the projects they were put in, so that somebody who comes back
+ * does not find a private project open to them. Since 8.4e it also ends the public
+ * links they made: nothing stays open to anyone by the act of somebody who left.
  *
  * Since A35c, once the removal has committed, those who manage automation rules
  * are told that whoever made some of them left: the rules act as the workspace's
@@ -50,7 +53,8 @@
  * The rows are reached whether or not the workspace still holds PM, because
  * the key refuses the delete either way: the module's row policy
  * (`module_visibility`) reads `app.held_modules`, so each pass adds `PM` to
- * the transaction's setting for its own statements and puts it back after.
+ * the transaction's setting for its own statements and puts it back after
+ * (`pm-rows-visible.ts`).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -58,6 +62,7 @@ import type { MemberRemovalHook, RemovedMember } from '@/app-layer/usecases/memb
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
+import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -69,27 +74,14 @@ import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
 import { endDelegateSessionsOfRemovedMemberInTx } from './delegate';
 import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
 import { removeImportSourcesOfRemovedMemberInTx } from './import-source';
+import { withPmRowsVisible } from './pm-rows-visible';
+import { endPublicLinks } from './public-link-end';
 import { clearStatusReportsOfRemovedMemberInTx } from './status-report-definition';
 import { stopTimerOfRemovedMemberInTx } from './time-entry';
 import { withdrawReviewerRowsOfUser } from './work-item-review-engine';
 
 /** The rules counted when whoever made them leaves (Islestone's `liveCreatedBy`). */
 const AUTHOR_RULES_READ = 50;
-
-/** Run `fn` with `PM` in the transaction's held modules, then restore them. */
-async function withPmRowsVisible<T>(db: PrismaTx, fn: () => Promise<T>): Promise<T> {
-    const [{ held }] = await db.$queryRaw<Array<{ held: string | null }>>`
-        SELECT current_setting('app.held_modules', true) AS held`;
-    const before = held ?? '';
-    const listed = before.split(',').filter((m) => m !== '');
-    if (listed.includes('PM')) return fn();
-    await db.$executeRaw`SELECT set_config('app.held_modules', ${[...listed, 'PM'].join(',')}, true)`;
-    try {
-        return await fn();
-    } finally {
-        await db.$executeRaw`SELECT set_config('app.held_modules', ${before}, true)`;
-    }
-}
 
 /** One pass: lock the person's items in id order, then unassign them and clear their person values. */
 export async function clearPmRowsNamingMember(
@@ -222,6 +214,21 @@ export async function clearPmRowsNamingMember(
     return { unassigned, waitingOnCleared, personValuesCleared, templatesCleared, reviewsWithdrawn, leadsCleared: ledGoals.length + ledInitiatives.length };
 }
 
+/** 8.4b: the projects they were put in, one entry by count; which they were stays unsaid, as a private project's name would. */
+async function takeOutOfProjects(db: PrismaTx, ctx: RequestContext, member: RemovedMember): Promise<void> {
+    const count = await ProjectAccessRepository.takeOutOfAll(db, member.tenantId, member.userId);
+    if (count === 0) return;
+    await logEvent(db, ctx, {
+        action: 'PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL',
+        entityType: 'TenantMembership',
+        entityId: member.membershipId,
+        details: `Took a removed member out of ${count} project(s)`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'ProjectMember', operation: 'deleted' },
+        // The person, by id only (#5950).
+        metadata: { targetUserId: member.userId, projectCount: count },
+    });
+}
+
 export const pmMemberRemovalHook: MemberRemovalHook = {
     beforeMembershipLock: (db, ctx, member) =>
         runPmPartOfTransaction(db, ctx, async () => {
@@ -237,6 +244,8 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
                 await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
                 await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
                 await clearStatusReportsOfRemovedMemberInTx(db, ctx, member);
+                await takeOutOfProjects(db, ctx, member);
+                await endPublicLinks(db, ctx, { madeBy: member.userId }, 'MAKER_LEFT');
                 // 6.3a, last: nothing after it locks a work item, whose row comes before its session's.
                 await endDelegateSessionsOfRemovedMemberInTx(db, ctx, member);
             });
@@ -244,7 +253,7 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
     // A workspace that no longer holds the module reads no rule and no sign-off here, and tells nobody.
     afterCommit: async (ctx, member) => {
         await runInPmContext(ctx, async (db) => {
-            await tellRuleAuthorLeft(db, ctx, member.userId, await AutomationRuleRepository.liveNamesMadeBy(db, ctx, member.userId, AUTHOR_RULES_READ));
+            await tellRuleAuthorLeft(db, ctx, member.userId, await AutomationRuleRepository.liveMadeBy(db, ctx, member.userId, AUTHOR_RULES_READ));
             await tellSignOffsWithoutSigner(db, ctx);
         });
     },

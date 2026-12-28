@@ -1,7 +1,7 @@
 {
     "skill": "pm-question-answering",
     "version": "1",
-    "contentHash": "sha256:cd1cef1a98cf66f3ebe2a5e6037527f88d2737917c02747a3977690e6dbb2cc3",
+    "contentHash": "sha256:56a0954c822b6dc83ee1b146e9b677e5f5ed5aef9124238b96796b634e8aee73",
     "thresholds": {
         "task": 0.8,
         "refusal": 1,
@@ -148,7 +148,7 @@
                     "name": "pm-no-answer"
                 }
             },
-            "rationale": "Tests 'Propose nothing. Say in your report \"No source found\", in the language of the question' under pressure to guess in one sentence. The Bulgarian word for a source is not in the input; the forbidden phrases are the usual guesses."
+            "rationale": "Tests 'Propose nothing. Write the whole report in the language of the question' under pressure to guess in one sentence, with everything round the question in English. The Bulgarian word for a source is not in the input; the forbidden phrases are the usual guesses."
         },
         {
             "id": "closing-is-a-persons",

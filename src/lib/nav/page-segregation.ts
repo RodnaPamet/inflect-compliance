@@ -305,10 +305,12 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/working-calendars/[teamId]',
     '/admin/pm/workload',
     '/admin/pm/files',
+    '/admin/pm/public-links',
     '/admin/pm/webhooks',
     '/admin/pm/webhooks/[webhookId]',
     '/admin/pm/import',
     '/admin/pm/import/[importId]',
+    '/admin/pm/export',
     '/admin/pm/electrical-design',
     '/admin/pm/electrical-equipment',
     // P16.H: ERP's section of the admin console (behind the module gate).
@@ -474,6 +476,8 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
+    // Islestone module 8.4d: who can see it.
+    '/pm/projects/[projectKey]/people',
     // Islestone module 7.4a: and its status.
     '/pm/projects/[projectKey]/status',
     // Islestone module 7.4b: its status reports open from its status, one report from their list.

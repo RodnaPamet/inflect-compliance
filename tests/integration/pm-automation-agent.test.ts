@@ -269,6 +269,12 @@ describeFn('a rule that hands its item to an agent', () => {
         expect(shown.entries.map((e) => [e.kind, e.text])).toEqual([['PROMPT', TEXT]]);
         // A viewer reads no rules, and is told which one it was, as in the item's Activity.
         expect((await getWorkItemDelegate(as('vera'), made.id)).sessions[0]).toMatchObject({ startedByRule: { id: r.id, name: 'Late items to Helper' } });
+        // Unless it is the rule of a project that is closed to them, where the item stood then (8.4b).
+        const { teamId } = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+        const closed = await prisma.project.create({ data: { tenantId: A, teamId, name: 'Tender', keyPrefix: 'AAGT', isPrivate: true } });
+        await prisma.pmAutomationRule.update({ where: { id: r.id }, data: { projectId: closed.id } });
+        const named = async (who: Person) => (await getWorkItemDelegate(as(who), made.id)).sessions[0]!.startedByRule;
+        expect([await named('vera'), await named('olive')]).toEqual([{ id: r.id, name: null }, { id: r.id, name: 'Late items to Helper' }]);
     });
 
     it('tells the assignee also when the agent works with their own rights, and names no rule where a person hands over', async () => {

@@ -13,12 +13,12 @@ import { notFound } from '@/lib/errors/types';
 
 import { orNotFound } from './work-item-pages.server';
 
-export async function projectRecipientListsPageContext(tenantSlug: string, keyPrefix: string): Promise<{ project: { id: string; name: string; archived: boolean }; canManage: boolean }> {
+export async function projectRecipientListsPageContext(tenantSlug: string, keyPrefix: string): Promise<{ project: { id: string; name: string; isPrivate: boolean; archived: boolean }; canManage: boolean }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const found = (await getPmWorkItemViewConfig(ctx)).projects.find((p) => p.keyPrefix === keyPrefix.toUpperCase());
         if (!found) throw notFound('Project not found');
-        const project = { id: found.id, name: found.name, archived: Boolean(found.archived) };
+        const project = { id: found.id, name: found.name, isPrivate: found.isPrivate === true, archived: Boolean(found.archived) };
         return { project, canManage: recipientListAffordances(ctx).manageProjectLists && !project.archived };
     });
 }

@@ -15,10 +15,16 @@ import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
 import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
-import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { deletedProjectVisibilityWhere, projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { projectNotices } from './work-item-notices';
 
 export const PROJECT_LIST_TAKE = 200;
+/** How many projects of one team are read to say what keeps it from being deleted; past it the count is a floor. */
+const PROJECT_OF_TEAM_TAKE = 2_000;
+/** The rows of one read of Settings' deleted projects. */
+export const DELETED_PROJECTS_TAKE = 200;
+/** How many prefixes alike are read to find a free one: far above the samples one workspace makes. */
+const PREFIXES_TAKE = 5_000;
 
 export const projectSelect = {
     id: true,
@@ -28,6 +34,9 @@ export const projectSelect = {
     initiativeId: true,
     dueDate: true,
     timeBillableByDefault: true,
+    isSample: true,
+    /** Shown beside the name (8.4d); who sees the project is `policies/pm/project-visibility.ts`'s to say. */
+    isPrivate: true,
     version: true,
     archivedAt: true,
     deletedAt: true,
@@ -176,6 +185,26 @@ export class ProjectRepository {
         return row ? withTeam(row) : null;
     }
 
+    /** The visible projects deleted since `since`, the last deleted first, one more than a page to tell whether there are more (f5). */
+    static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, since: Date) {
+        return db.project.findMany({
+            where: { tenantId: ctx.tenantId, AND: [deletedProjectVisibilityWhere(v, since)] },
+            orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
+            take: DELETED_PROJECTS_TAKE + 1,
+            select: { id: true, name: true, keyPrefix: true, isPrivate: true, deletedAt: true, deletedByUserId: true },
+        });
+    }
+
+    /** Every project that names a team, whoever sees it: what `deleteTeam` refuses with. A tombstone names none. */
+    static async listOfTeam(db: PrismaTx, ctx: RequestContext, teamId: string) {
+        return db.project.findMany({
+            where: { tenantId: ctx.tenantId, teamId },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: PROJECT_OF_TEAM_TAKE,
+            select: { id: true, name: true, keyPrefix: true, archivedAt: true, deletedAt: true },
+        });
+    }
+
     /** Lock the project row for the rest of the transaction. */
     static async lock(db: PrismaTx, ctx: RequestContext, id: string): Promise<boolean> {
         const rows = await db.$queryRaw<{ id: string }[]>`
@@ -192,6 +221,44 @@ export class ProjectRepository {
         return row !== null;
     }
 
+    /** Whether the workspace has a sample project that is not deleted, archived or not, whoever asks (8.2). */
+    static async hasSample(db: PrismaTx, ctx: RequestContext): Promise<boolean> {
+        return (await db.project.findFirst({ where: { tenantId: ctx.tenantId, isSample: true, deletedAt: null }, select: { id: true } })) !== null;
+    }
+
+    /** The team a sample project was made with; null for any other project (8.2). */
+    static async sampleTeamOf(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<string | null> {
+        const row = await db.project.findFirst({ where: { id: projectId, tenantId: ctx.tenantId, isSample: true }, select: { teamId: true } });
+        return row?.teamId ?? null;
+    }
+
+    /**
+     * A purged sample leaves no count of its items (8.2). A sequence outlives its
+     * project so that no number is written twice, and with the project's row goes
+     * the word that it was a sample; `hasNumberedItems` would then take the
+     * examples for the workspace's work. The prefix stays spent, so the numbers
+     * cannot come again.
+     */
+    static async forgetSampleNumbers(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<void> {
+        await db.projectKeySequence.updateMany({ where: { projectId, tenantId: ctx.tenantId }, data: { lastValue: 0 } });
+    }
+
+    /** Whether a work item was ever numbered in a project other than `exceptProjectId`, purged ones included; a sample's do not count (8.2). */
+    static async hasNumberedItems(db: PrismaTx, ctx: RequestContext, exceptProjectId: string): Promise<boolean> {
+        const [row] = await db.$queryRaw<Array<{ found: boolean }>>`
+            SELECT EXISTS (SELECT 1 FROM pm."ProjectKeySequence" s
+                             LEFT JOIN pm."Project" p ON p."id" = s."projectId" AND p."tenantId" = s."tenantId"
+                            WHERE s."tenantId" = ${ctx.tenantId} AND s."projectId" <> ${exceptProjectId} AND s."lastValue" > 0
+                              AND p."isSample" IS NOT TRUE) AS "found"`;
+        return row!.found;
+    }
+
+    /** Every prefix the workspace has held that begins with `start`, at most `PREFIXES_TAKE`. */
+    static async prefixesFrom(db: PrismaTx, ctx: RequestContext, start: string): Promise<string[]> {
+        const rows = await db.projectKeyPrefix.findMany({ where: { tenantId: ctx.tenantId, prefix: { startsWith: start } }, take: PREFIXES_TAKE, select: { prefix: true } });
+        return rows.map((r) => r.prefix);
+    }
+
     /** The project a prefix (current or retired) belongs to. */
     static async projectIdForPrefix(db: PrismaTx, ctx: RequestContext, prefix: string) {
         return db.projectKeyPrefix.findUnique({
@@ -200,16 +267,47 @@ export class ProjectRepository {
         });
     }
 
-    /** A project with its first prefix and an empty key sequence, in the caller's transaction. */
-    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null }) {
+    /**
+     * A project with its first prefix and an empty key sequence, in the caller's
+     * transaction. `prefixFrom` is the project the prefix is taken back from
+     * (`releasePrefix` came first): its row then names this one, and so do the
+     * numbers items moved out of there left behind.
+     */
+    static async create(
+        db: PrismaTx,
+        ctx: RequestContext,
+        data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null; isSample?: boolean; prefixFrom?: string | null; isPrivate?: boolean },
+    ) {
         const project = await db.project.create({
-            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null },
+            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null, isSample: data.isSample ?? false, isPrivate: data.isPrivate ?? false },
             select: projectSelect,
         });
-        await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });
+        if (data.prefixFrom) {
+            await db.projectKeyPrefix.updateMany({ where: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: data.prefixFrom }, data: { projectId: project.id, retiredAt: null } });
+            await db.workItemKeyAlias.updateMany({ where: { tenantId: ctx.tenantId, projectId: data.prefixFrom }, data: { projectId: project.id } });
+        } else {
+            await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });
+        }
         await db.projectKeySequence.create({ data: { tenantId: ctx.tenantId, projectId: project.id, lastValue: 0 } });
         recordNotice(db, ctx.tenantId, { kind: 'project', op: 'upsert', id: project.id, version: project.version });
         return withTeam(project);
+    }
+
+    /**
+     * A deleted or purged project gives up its prefix (f4: a new import of the
+     * source whose undone import made it takes it back): what is left of it, in
+     * Recently deleted or on timesheets, reads `spare` from now on. Returns
+     * whether it still read `prefix`; a project deleted outright has no row.
+     */
+    static async releasePrefix(db: PrismaTx, ctx: RequestContext, projectId: string, prefix: string, spare: string): Promise<boolean> {
+        const result = await db.project.updateMany({
+            where: { id: projectId, tenantId: ctx.tenantId, keyPrefix: prefix, deletedAt: { not: null } },
+            data: { keyPrefix: spare, version: { increment: 1 } },
+        });
+        if (result.count === 0) return false;
+        await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: spare, projectId } });
+        recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
+        return true;
     }
 
     /** Rename, re-prefix and/or re-date. A prefix change retires the old prefix row. */
@@ -452,6 +550,12 @@ export class ProjectRepository {
     static async lastNumber(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<number> {
         const row = await db.projectKeySequence.findFirst({ where: { projectId, tenantId: ctx.tenantId }, select: { lastValue: true } });
         return row?.lastValue ?? 0;
+    }
+
+    /** Raise a project's sequence to another's last number: what was numbered there under the prefix it took back is not numbered again (f4). */
+    static async raiseNumbersTo(db: PrismaTx, ctx: RequestContext, projectId: string, fromProjectId: string): Promise<void> {
+        const last = await ProjectRepository.lastNumber(db, ctx, fromProjectId);
+        await db.projectKeySequence.updateMany({ where: { projectId, tenantId: ctx.tenantId, lastValue: { lt: last } }, data: { lastValue: last } });
     }
 
     /** Claim `n` consecutive numbers; returns the first of them (Kaneo's batch claim; pattern only). */

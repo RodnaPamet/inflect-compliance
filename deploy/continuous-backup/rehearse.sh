@@ -76,6 +76,10 @@ case "$verb" in
                [ "$2" = pg_receivewal ] || exit 96
                shift 3
                echo $$ >"$R/receiver.pid"
+               # Stopped while it was starting: `stop` took the mark away and
+               # then found no process to end. Without this the receiver ran on
+               # and held the slot. systemd ends whatever the unit has started.
+               [ "$(cat "$R/active/inflect-continuous-backup-receive.service" 2>/dev/null)" = "${STARTED_AS:-}" ] || exit 0
                export PGPORT="$LIVE_PORT"
                exec "$PGBIN/pg_receivewal" "${@/#\/spool/$R/state/spool}" ;;
         esac ;;
@@ -150,6 +154,7 @@ start() {
             [ ! -e "$R/active/$1" ] || return 0
             # Its own number, so a loop that was stopped never outlives a new one.
             me="$$-$RANDOM"; echo "$me" >"$R/active/$1"
+            export STARTED_AS="$me"
             ( while [ "$(cat "$R/active/$1" 2>/dev/null)" = "$me" ]; do $(command_of "$1") || true; sleep 0.3; done ) >>"$R/journal" 2>&1 </dev/null & ;;
         *) $(command_of "$1") >>"$R/journal" 2>&1 ;;
     esac
@@ -295,12 +300,14 @@ step "the bucket is out of reach: segments wait, the watch says so, nothing is l
 touch "$R/bucket-down"
 write while-unreachable; settle
 fire send && bad "a send with no bucket reported success"
-[ "$(find "$R/state/spool" -name '*.gz' | wc -l)" -ge 1 ] || bad "a segment was removed unsent"
+waiting="$(find "$R/state/spool" -name '*.gz')"
+[ -n "$waiting" ] || bad "a segment was removed unsent"
 fire watch && bad "the watch called it well"
 [ "$(tail -n 1 "$R/reported")" = 0 ] || bad "the watch did not report a fault"
 rm -f "${R:?}/bucket-down"
 fire send; fire watch
-[ "$(find "$R/state/spool" -name '*.gz' | wc -l)" = 0 ] || bad "segments still wait"
+# The ones that waited: a later one can finish at any moment, by the timeout.
+while read -r f; do [ ! -e "$f" ] || bad "segments still wait"; done <<<"$waiting"
 [ "$(tail -n 1 "$R/reported")" = 1 ] || bad "the watch did not report well again"
 ok "waited, reported, and sent once it was back"
 T3="$(moment)"; AT3="$(q "$digest")"; settle; fire send

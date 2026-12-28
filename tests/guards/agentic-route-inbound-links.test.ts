@@ -661,6 +661,9 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // API-only for now: M3 (#3870) is the asking surface.
     't/[tenantSlug]/agents/questions/route.ts',
     't/[tenantSlug]/agents/questions/[runId]/route.ts',
+    // The agents a person may put a question to, by name: the list in the
+    // assistant's window. Reader-level, as asking is.
+    't/[tenantSlug]/assistant/agents/route.ts',
 ] as const;
 
 /** Every `.ts`/`.tsx` file under `src/`, comment-stripped, by repo-relative path. */

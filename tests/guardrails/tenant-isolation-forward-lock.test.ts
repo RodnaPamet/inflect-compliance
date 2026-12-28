@@ -521,6 +521,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Team: 'tests/integration/pm-work-core.test.ts',
     WorkflowState: 'tests/integration/pm-work-core.test.ts',
     Project: 'tests/integration/pm-work-core.test.ts',
+    ProjectMember: 'tests/integration/pm-private-projects.test.ts',
     ProjectKeyPrefix: 'tests/integration/pm-work-core.test.ts',
     ProjectKeySequence: 'tests/integration/pm-work-core.test.ts',
     WorkItemType: 'tests/integration/pm-work-core.test.ts',
@@ -629,6 +630,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     StatusReport: 'tests/integration/pm-status-reports.test.ts',
     // PM 7.4c — what became of a filed one's sending.
     StatusReportSend: 'tests/integration/pm-status-report-sending.test.ts',
+    // PM 8.3a — an export of everything a workspace has in the module.
+    WorkspaceExport: 'tests/integration/pm-workspace-export.test.ts',
+    PublicLink: 'tests/integration/pm-public-link-tables.test.ts',
+    TenantPublicLinkSettings: 'tests/integration/pm-public-link-tables.test.ts',
     // PM 6.5b1 — what the knowledge index has of each text.
     KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.
@@ -674,6 +679,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.
     PmNotificationPreference: 'tests/integration/pm-notification-preferences.test.ts',
+    // PM 8.2 — who is past My Work's first steps.
+    FirstStepsEnd: 'tests/integration/pm-first-steps.test.ts',
     // PM A12g — recipient lists and their people.
     RecipientList: 'tests/integration/pm-recipient-lists.test.ts',
     RecipientListMember: 'tests/integration/pm-recipient-lists.test.ts',

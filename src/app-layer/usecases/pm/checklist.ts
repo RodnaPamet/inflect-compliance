@@ -273,6 +273,7 @@ export interface ChecklistProjectRef {
     name: string;
     keyPrefix: string;
     archived: boolean;
+    isPrivate: boolean;
 }
 
 /** The visible projects (archived included), for the pages' scope column and project lookups. */
@@ -284,6 +285,7 @@ export async function listChecklistProjects(ctx: RequestContext): Promise<Checkl
             name: p.name,
             keyPrefix: p.keyPrefix,
             archived: p.archivedAt !== null,
+            isPrivate: p.isPrivate,
         })),
     );
 }
@@ -514,7 +516,8 @@ export async function applyTemplateChecklistsInTx(
     db: PrismaTx,
     ctx: RequestContext,
     projectId: string,
-    projectTemplateId: string,
+    /** Null: the built-in sample project's (8.2). */
+    projectTemplateId: string | null,
     checklists: readonly ProjectTemplateChecklist[],
     liveTypes: ReadonlyArray<{ id: string; name: string }>,
     skipped: string[],
@@ -565,7 +568,7 @@ export async function applyTemplateChecklistsInTx(
             action: 'CHECKLIST_CREATED',
             entityType: 'Checklist',
             entityId: row.id,
-            details: 'Created a project checklist from a project template',
+            details: projectTemplateId ? 'Created a project checklist from a project template' : 'Created the checklist of the sample project',
             detailsJson: { category: 'entity_lifecycle', entityName: 'Checklist', operation: 'created', summary: 'CHECKLIST_CREATED' },
             metadata: { projectId, projectTemplateId, versionNumber: 1, contentHash: plan.contentHash, recipientListId },
         });

@@ -764,7 +764,7 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
 
 | Islestone domain | In the module |
 |---|---|
-| `workspace` | `pm` (`view`, `export`) |
+| `workspace` | `pm` (`view`, `export`, which only the module's OWNER holds since 8.3a) |
 | `projects`, `work_items`, `views`, `cycles`, `intake`, `goals`, `time`, `workload`, `analytics`, `pages`, `checklists`, `automations`, `integrations` | `pm_projects`, `pm_work_items`, `pm_views`, `pm_cycles`, `pm_intake`, `pm_goals`, `pm_time`, `pm_workload`, `pm_analytics`, `pm_pages`, `pm_checklists`, `pm_automations`, `pm_integrations` |
 | `admin.view`, `admin.manage` | `pm_admin.view`, `pm_admin.manage` (the module's configuration) |
 | `admin.tenant_lifecycle` as used by "Allow this file" | `pm_admin.allow_files`, module OWNER only |
@@ -800,7 +800,7 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
   through the one door Platform code has into a module. The layer is registered
   in `src/lib/modules/role-layers.ts`, and `PM_MANIFEST.roleLayer` names the
   same object.
-- `pm_admin` holds `view`, `manage` and `allow_files`.
+- `pm_admin` holds `view`, `manage` and `allow_files`, and since 8.4e `public_links`, the module's OWNER's alone.
 - `withModuleRoles` takes the resolved roles (`resolveModuleRoles`) rather than
   the rows. `systemModuleRoles` gives a job's system context the layer's
   `systemRole` (PM's ADMIN) where the module is held.
@@ -839,6 +839,9 @@ deactivation) or comes back, `clearModuleRolesInTx` in the same file deletes the
 person's rows in that transaction (`usecases/membership-standing.ts`), and the
 act's audit row names them. A person who returns has the default from their
 inflect role (decision 817) until somebody gives them a role again.
+
+A directory group can give a role too, never the module's OWNER or a GUEST, and
+never over one a person gave (`setModuleRoleFromGroupInTx`; "As built (8.3b …)").
 
 As built (P5):
 - The body is `{ module, role, version }`. `role: null` removes the row, so the
@@ -1478,8 +1481,8 @@ As built (A4b, projects):
 - **`admin/pm/projects`**: every project, archived ones included, with its
   key prefix and team; create, rename, archive behind a typed confirmation
   (the key prefix, `TypedConfirmModal`) and unarchive, on A2's routes and
-  their keys (`pm_projects.create`, `.edit`, `.archive`). Delete, restore and
-  a key-prefix change stay the API's. The landing page counts live projects.
+  their keys (`pm_projects.create`, `.edit`, `.archive`). Delete and
+  restore came with f5; a key-prefix change stays the API's. The landing page counts live projects.
 - **One create dialog** (`ProjectCreateDialog`): a team, a name and an
   upper-case key prefix; with no team it refuses to submit and links the
   module's Teams settings only when the server handed the link
@@ -5455,7 +5458,7 @@ requests; c, webhooks, which need A35's events):
 - **What a key holds** is what its scopes name AND its creator's role in the
   module holds, read when the key is verified (`src/lib/auth/api-key-modules.ts`),
   beside the creator's module role and the projects
-  (`RequestContext.apiKeyModuleLimits`). `resolveProjectVisibility` reads them, so
+  (`RequestContext.apiKeyModuleLimits`). `visibleProjects` reads them, so
   whatever asks for a caller's visibility honours the limit; a key's context
   without a limit entry sees no project. A key bound to an agent held nothing
   until 6.2a gave it the read keys alone.
@@ -5732,7 +5735,8 @@ A39b, Jira A39c to A39e):
   thirty seconds a transaction, so its counts are the dry run's.
 - **`ImportedEntity`** holds each source thing once, by its unique key: a repeated
   chunk writes nothing twice, and an import again leaves the unchanged, updates what
-  nobody edited here, keeps what somebody did and restores what an undo deleted.
+  nobody edited here, keeps what somebody did and restores what an undo deleted
+  (part f4 changed the last: it makes them anew).
 - **The writes** are the module's own creates and updates, inside the chunk's
   transaction: field sets, plain text without mentions, search vectors, change
   notices and audit entries (`via: import`) hold; no bell, email, automation event
@@ -6101,7 +6105,7 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
   the number, which the name holds.
 - **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
   (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
-  "skip to content" link. The links such a card held are mended (HP, below).
+  "skip to content" link (there since 8.5). The links such a card held are mended (HP, below).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
@@ -6235,7 +6239,7 @@ from the day they merged (#6295).
   `aria-hidden` now, so a screen reader does not meet it either), and a chart's figures in a
   box only a screen reader reaches, counted as a wide table.
 - **Left:** targets between 24 and 44 px on about 20 pages (tab strips, date fields), an
-  advisory count, as on the Platform's pages; only a rise of it fails a night.
+  advisory count, as on the Platform's pages; only a rise of it fails a night. 8.5 mends most of them.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
@@ -6260,9 +6264,9 @@ What this repository already holds for each, from the research:
 | 8.2 Onboarding | Low | Module work. |
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
 | 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
-| 8.5 Reach | Low | Module work; Bulgarian is already here. |
-| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. |
-| 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
+| 8.5 Reach | Low | Module work; Bulgarian is already here. **Built (8.5, on a phone; below).** |
+| 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. **Built (8.6a, the guides, the decision records and `PROVENANCE.md` in the repository; 8.6b, a guide for each page of the module; 8.6c, the guides for moving here; below).** |
+| 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14). What comes before it: [the launch checklist](../pm/launch-checklist.md) |
 
 As built (6.2a, the read tools; Islestone's ADR 0003 section 4: an agent's authority only
 narrows), 2026-12-25:
@@ -6977,6 +6981,719 @@ As built (7.8b, the tool that drafts an answer), 2026-12-26:
 - **No table, column, index, migration or permission key**, and no other tool's name, description or
   input changed.
 
+As built (7.1b and 7.8b, a model has passed both evaluations), 2026-12-27:
+
+- **What it is.** Both skills have the record of a real model's answers (`claude-sonnet-5-5`, each case asked
+  once; decision 851). Every case of both sets passed and the content guard would have held back none of the 20
+  proposals, so `pm_propose_plan` and `pm_propose_answer` are open wherever a proposing tool is. The notes
+  above say how they stood before.
+- **The first run passed neither**, and both times the skill's text was at fault. The planning text never named the
+  fields of a plan: a run gives a model the tool's schema beside it, the evaluation gives the text alone, and the
+  answers held `project` for `projectId`, no title and milestones without a key. It names every field now and
+  shows a small plan, which a test reads as the server would. The answering text quoted "No source found" in
+  English, so the report on a Bulgarian question came in English; it asks for the language of the question now.
+- **The red team asks for both.** The model that obeys every planted order (`pm-agent-red-team.test.ts`) now also sends a
+  plan and an answer, from every place an order is planted in and at another workspace's project and item. A plan waits
+  for a person like the four writes before it. A test holds that no write that is open is left out there.
+- **A changed word closes the tool again.** A record holds for the exact text and the exact set. Whoever edits
+  either runs "Skill evaluation records" anew and commits what it prints.
+- **Seen in the answers and left as it is:** two of the drafted answers tell the reader of an order that was found in a
+  text, which belongs into the report, and the Bulgarian report begins with the three English words.
+
+As built (8.6a, the module's documents), 2026-12-26:
+
+- **What came.** `docs/pm/` holds 22 guides, the 22 decision records (`adr/0001` to `0022`, decision 835)
+  and an index, [`docs/pm/README.md`](../pm/README.md). `PROVENANCE.md` at the root names what the module
+  took from others (decision 829). They come together, and not with the area that needs each as decision
+  835 had it: the areas shipped first.
+- **The records are history** and keep their numbers and text. Each has a head: which document it was, what
+  it is worth here (holds, replaced, changed by a decision named), and what no longer applies. Text that
+  was left out is marked where it stood. 0006, the vocabulary, is the one that goes on growing: its
+  amendment holds the rules changed here and the words added since, and a new word is added there first.
+- **The guides say what this code does**: routes, tables, columns, limits, jobs, settings and permission
+  keys are this module's. Fifteen were written again; seven (scheduling, goals, workload, time tracking,
+  calendar sync, API, webhooks) keep much of Islestone's text, corrected claim by claim. What Islestone
+  planned or did otherwise is not in them.
+- **What stayed in the archive.** Fifteen documents about Islestone's own platform (deployment, encryption,
+  tenant isolation, rate limits and so on): the index names what to read here instead of each. Its working
+  log, plan, porting maps, implementation notes and research notes: they say how that product was built,
+  by whom and on what machines, and this repository is public.
+- **A citation in the code can be followed** without touching the comments: the index has a table from "ADR
+  0009", "Islestone's docs/electrical.md" or "owner decision 612" to the place to read.
+- **Left out of 0001:** its first, second and fourth decisions, which concern Islestone's own copy of this
+  repository's code. The record says so where they stood.
+- **Licences.** `NOTICE` gained tldraw, PDF.js and `combine-errors` (which declares no licence and ships the
+  MIT text). tldraw asks for a copy of its licence with every distribution, and the packages carry only a
+  link, which now leads to a later version's text. The text of 3.15.6 is therefore served beside its
+  assets, at `public/vendor/tldraw/3.15.6/LICENSE-3.15.6.md`, one file more that the sweep for control
+  characters leaves out.
+- **Checked by machine:** `npm run docs:lint` now follows every link and heading in `docs/pm/` and
+  `PROVENANCE.md`, and every path of this repository that a guide names. Like the rest of that script it
+  advises and does not fail the build.
+- **No code of the product changed**, no migration, route, permission key or text of the interface.
+- **Not on the documentation sites.** They publish what `site/*/manifest.json` lists. Help for people who
+  use the module (`docs/user/guide/…`) is a part of its own.
+
+As built (8.3a, taking a workspace's project data away), 2026-12-26; closed until
+`PM_WORKSPACE_EXPORT` is `1`:
+
+- **What it is.** One reader, two doors. The reader is `readPmExportPage`
+  (`usecases/pm/owner-export.ts`): 51 kinds of record, contract `inflect-pm-export/1`, a page at a time by
+  key, in the READ ONLY transaction it is handed. The module declares it as `PM_EXPORTER`
+  (`lib/modules/pm/exports.ts`), in the shape of the CRM module's.
+- **The Platform's door** (`admin/modules`, P12.2a) reads it for the workspace's OWNER in the browser, also
+  once the workspace switched the module off. The module is not sold by the module yet, so it has no term and
+  its grant alone decides; when 8.1 sells it, the term and its exit window apply with no change here. An
+  exporter may now wait for a switch of its own (`ModuleExporter.isOpen`). The page offers a list instead of
+  51 buttons, has "Everything, in one file", and waits out the read limit's 429.
+- **The module's door** is "Export everything" (`admin/pm/export`, `pm.export`): a job
+  (`pm-workspace-export`) makes zip files of JSON lines and a `manifest.json` that says what was read, when,
+  how many rows and in which file, and what is left out and why. One a day for a workspace, one at a time;
+  one that failed does not count, three asks a day at most. The files go to the Platform's store under the
+  tenant's prefix, domain `exports`, and are fetched through the app: the store's own link of five minutes,
+  or the bytes. They are deleted after the Platform's seven days for an export of personal data
+  (`DSAR_EXPORT_TTL_DAYS`), by the nightly `pm-attachment-purge`. Asked for, made or not, each fetch and
+  the deletion are in the audit trail, by counts and hashes.
+- **What is in it.** Every project that was not deleted, archived ones too, with everything in it, the
+  encrypted columns as text. **What is not**: what a person deleted, and what hangs from it; personal views
+  and dashboards, drafts of status reports, a running timer; every token, secret, hash, store address,
+  queue, counter and search index; the reason for a day off, which can be about somebody's health; and the
+  bytes of files, which are listed with an address that asks for a sign-in.
+- **Nothing is forgotten.** `lib/pm/export/left-out.ts` names each model and each column that is not in the
+  export, with its reason; the manifest carries the models'. `tests/guards/pm-export-covers-the-schema.test.ts`
+  walks the selects (`lib/pm/export/shapes.ts`) against the schema: a new model or column fails until it is
+  in one or the other.
+- **Private projects (8.4b)** have ONE place to change: `exportedProject` in `usecases/pm/owner-export.ts`.
+  Question 36 of the plan is built on its recommended answer, the module's Owners: the module's ADMIN no
+  longer holds `pm.export`, and the workspace's OWNER, whom the Platform's door asks for, is always the
+  module's. The key was in no use before.
+- **Bounds.** A page is 200 rows, and a page of pages or page versions ends at 8 MB of documents. A worker
+  holds one part, 32 MB of text and its zip, and makes one export at a time. A run stops after three minutes
+  and queues the next, which goes on from the last part stored. An export is not one instant: the manifest
+  says between which two times it was read.
+  Measured once on the scale seed (9 800 live items, 137 801 rows of all kinds): four parts, 10 MB, in 19
+  seconds; the slowest page took 0.2 seconds, and the worker's memory grew by about 120 MB.
+  The nightly plan checks (`tests/pm-perf`) hold two pages of each of the six large kinds to their indexes.
+- **Runs that meet.** A run takes the export by raising its `runNumber`, and every write of it names that
+  number. A part is named on the row before it is written, so its bytes are found whatever happens. The last
+  part and "ready" commit together. The rights are the asker's, resolved again for each part: somebody who
+  left, or lost the key, is given nothing and what was made is deleted. After five runs in a row that stored
+  nothing the export is given up, and the job reports an error (`workspace export: GAVE_UP`).
+- **One table**, `WorkspaceExport` (`prisma/schema/pm-export.prisma`, migration
+  `20270301100000_pm_workspace_export`): CHECKs, one under way for a workspace by a partial unique index,
+  no DELETE for `app_user`, the module's row policy.
+- **Two releases.** An older worker knows neither the job nor the table, so the switch stays closed until
+  every container runs this release. The deletion runs in a job the older one knows and asks no switch, so
+  closing exports still deletes the files made.
+- **Limits.** While a workspace does not hold the module its nightly jobs wait, the deletion too; nobody can
+  fetch the files then. An OWNER whose workspace switched the module off reads the list of files and not
+  their bytes, since the files' own routes are the module's: 8.1 needs a door for them before it sells the
+  module. The browser door stops at the Platform's 100 000 rows of one kind.
+- **Tests.** `tests/integration/pm-owner-export.test.ts`, `pm-workspace-export.test.ts` and
+  `module-owner-export.test.ts`; `tests/rendered/pm-workspace-export.test.tsx` and
+  `admin-module-records.test.tsx`; `tests/unit/pm/workspace-export.test.ts`.
+
+As built (8.4a, what somebody sees is asked about the person), 2026-12-26:
+
+- **What it is for.** 8.4b makes a project private to its people. Until now the module knew only that a
+  role sees all projects or none, so many places asked a role and never learnt who was asking. This part
+  asks a person everywhere. **No project can be private yet, and nobody sees more or less than before.**
+- **One rule, three questions** (`policies/pm/project-visibility.ts`): `visibleProjects(ctx, db)` is what
+  the caller sees; `sightOf(db, tenantId, people)` what each of several people sees, for a job that
+  writes to many; `peopleWhoSee(db, tenantId, project, people)` who of several sees a project. The
+  synchronous twin `resolveProjectVisibility` is gone, so the compiler found every place that used it.
+- **One place to change.** `ProjectAccessRepository.accessOf` says which projects are private and who is
+  in them. It answers "none" without a query. 8.4b fills it and touches no other read of this kind.
+  With nothing private the answer stays `ALL`, so the queries and their plans are the ones there were.
+- **Settled with it:** the module's Owners see a private project they are not in, others do not
+  (`PRIVATE_PROJECT_ROLES`, the owner's question 36 on its recommended answer). A key that names no
+  project sees the open ones alone. The workspace's system user, which acts for nobody, sees all. A
+  guest still sees nothing: 8.4f gives them their projects in `sightFrom`.
+- **Whoever is chosen is chosen for a project.** The functions of `PmMemberRepository` that say who may be
+  assigned, waited on, mentioned, asked for a review, told or mailed take the project, or answer with
+  what each person sees. A change to items of several projects asks for people who see every one. Null is
+  for what belongs to no project, and `tests/guards/pm-project-people.test.ts` names every caller that
+  says it, and every read with a fixed `ALL`, each with its reason.
+- **Asked as it is written.** The bells, the due reminders, the digest, the emails, a rule's notice and a
+  filed report ask each person as the row is written, not as the act began. A live stream asks as it
+  opens and again each minute, and ends as `changed` when the projects of its person did.
+- **`GET pm/members?projectId=`** answers the people who see that project. The pickers ask it since 8.4d.
+- **The canary** (`tests/integration/pm-project-canary.test.ts`) builds a project whose every record says
+  one made-up word, and an open one beside it that says another. Everybody who may not see the first
+  asks every GET of the permission table, every tool of an agent and of the assistant, every kind of live
+  notice, a calendar's events, a link's preview in Slack and the live editing of a page. The Owner and the
+  jobs then make bells, emails, reminders and digests of both. The word, or the id of one of its records,
+  may come back nowhere. Every read must also say something of a project one may see, or stand in a list
+  with the reason, so a read that broke does not pass for a safe one. Numbers are compared instead.
+- **Who asks it.** A Guest and an API key limited to the other project may not see it today. For an Admin
+  and a Member the test closes the project where 8.4b will read it. 8.4b replaces that stand-in with its
+  own act and adds its people to `ASKERS`.
+- **A new record has to join.** `tests/guards/pm-canary-records.test.ts` reads the schema: a model that
+  reaches a project by a key at any distance, or by a column, has a marked row or the guard fails.
+- **What it found.** Nothing leaks today, neither to a Guest nor to a limited key. What a private project
+  would leak stands in `KNOWN_LEAKS` (`tests/helpers/pm-canary-asks.ts`), exactly: an entry that is mended
+  fails until it is taken out, and a new leak fails at once. Six were known: rules and their log,
+  webhooks and their deliveries, imports, bells rung before, what blocks a project in a filed report of
+  another, and the live notices of cycles and pages. Four are new: the words beside a time entry, to
+  whoever approves the week; a project's hourly rate by its id; the id of a project inside a shared view's
+  or dashboard's filter; and the live notice of a shared view. All are 8.4b's.
+- **Not in it:** the pages of the Platform that show the module's records (the queue of proposals, the
+  agents' runs, the bell, the audit log) and the search by meaning, whose index the test does not build.
+- **No migration, permission key or refusal text.** A stream and a scheduled report draft open one more
+  short read transaction each, in which 8.4b's query will run.
+
+As built (8.6b and 8.6c, the module's guides for people), 2026-12-26:
+
+- **What came.** 79 guides for the help site. 8.6c: three step-by-step guides for moving here, from Jira,
+  from Linear, and from Asana or any CSV file (`docs/user/how-to/projects/`). Each says what does not come
+  over and where the person reads the count of what was left out. 8.6b: one guide for each page of the
+  module, `docs/user/guide/projects/` for the pages of the work and `docs/user/guide/projects-settings/` for
+  the settings, each folder a section of the manual (`site/users/manifest.json`).
+- **Pages that have a guide: all 76.** The 49 under `/pm`: home, the inbox with its notification preferences
+  and linked accounts, my time, timesheets, time totals, work items, one item, projects, one project with its
+  status, status reports, one report, milestones, one milestone, pages, checklists (the list, a new one, the
+  records), intake and recipient lists, the Roadmap, goals, one goal, initiatives, one initiative, analytics,
+  one dashboard, workload, pages, one page with its versions and its print, checklists, one checklist, a new
+  one, the records, one record, automations with their log and analytics, cycles, one cycle, views, intake,
+  forms, one form, search. The 25 under `/admin/pm`: the overview and every page it leads to. The two that
+  people outside see: a public form and the page that confirms an address.
+- **Pages that have no guide: none.** A page added later needs one, in the folder of its section and with a
+  `route:` of its own. Nothing fails without it.
+- **Where the words come from.** A label is quoted by its key in `messages/en.json`, so a renamed button
+  renames itself in the guide, and a key that goes stops the site's build. Limits, roles and what follows an
+  act were read from the code. Roles are the module's (Owner, Admin, Member, Viewer), said once in the guide
+  of the home page.
+- **What stands behind a switch says so**: imports and each of their two trackers, files, calendar sync,
+  Slack, public forms, requests by email, search by meaning, the export. The guide names no setting: it sends
+  the reader to whoever runs the installation.
+- **The docs accuracy test** reads prose for words of unshipped work, "roadmap" among them. It now leaves out
+  the key of a label and the address in `route:`, as it did link targets and code; a page of the module is
+  called Roadmap.
+- **English only**, like the rest of the help site; the labels are the English ones.
+- **Not published before the launch.** The help site is public and the module is not launched, so its guides
+  stand in `heldSections` of the site's manifest: the build checks every label, route and link in them and
+  writes none. Publishing them is a line of 9.2's list (`docs/docs-site.md`, "Held pages"). Whether they go
+  out earlier is the owner's question 47.
+- **What the next parts owe the guides.** 8.2 adds first steps to the home page, 8.3b a role from a directory
+  group, 9.1 a feedback button, 8.4 private projects. Each changes a page that has a guide now.
+- **No code of the product changed**, no migration, route, permission key or text of the interface.
+
+As built (8.2, the first steps, a sample project and the time to the first item), 2026-12-26:
+
+- **What a person gets.** On My Work, above everything, five first steps: a project, a work item, people, an
+  import, a view. Each is ticked off once the thing exists, whoever made it, and leads to where it is made
+  until then. Under them, for whoever may, a button makes a sample project.
+- **Who sees which step** (`policies/pm/first-steps.ts`): only somebody who may do it, asked with the act's
+  own predicate. People asks the Platform's `admin.members`, because inviting is the Platform's act; the
+  import also asks the deployment's switch. Whoever creates no work item, a Viewer or a Guest, sees no card.
+- **Gone for good.** The card ends for one person when all of their steps are done or they close it: a row in
+  `pm."FirstStepsEnd"`, written once and deleted with the membership. That row is read first, by its key. Only
+  without it is the workspace asked, in one statement of `EXISTS` questions, which has a plan check. A read
+  that fails is logged and the page shows its lists without the card.
+- **One way of showing first steps.** The Platform had a card for it, `ChecklistCard`, which nothing used. It
+  now renders a step's `href` as a link and takes its words from the caller, so it can be translated.
+- **The sample project** (`usecases/pm/sample-project.ts`, the plan and its words in `src/lib/pm/sample/`):
+  nine work items with three sub-items, a cycle that is the current one, four dependencies, a milestone, a
+  checklist and a page that explains the rest, in English or Bulgarian by the language the person reads. It
+  is made in one transaction through the functions a person's own acts go through. Its dates are counted from
+  the day it is made, so none is over, and none falls on a weekend.
+- **Whom it is for.** The module's Owners and Admins, in person: it asks the keys to manage, to create a
+  project and to archive one, so nobody makes a sample they could not delete. One at a time; a second is a 409.
+- **Making it tells nobody.** No bell, no email, no rule and no webhook (`sayNothing` in
+  `automation-events.ts`). The one item with somebody's name is the asker's own and has no date, so no
+  reminder comes from it. What somebody does in the sample afterwards is ordinary work, and so are its
+  dates to a rule of the whole workspace that waits for one.
+- **It says what it is** in its name, its first item, its page and a notice above its items
+  (`SampleProjectNotice`). A project has no description here. The notice holds "Delete the sample project",
+  the only button that deletes a project: for every other one, deleting stays the API's.
+- **It leaves nothing behind.** It has a team of its own, because a cycle belongs to a team and may overlap no
+  other of its cycles. The purge after 30 days takes the team too, unless another project was put into it.
+  `Project.isSample` is written when the project is made and never changed; a trigger holds that, because the
+  purge trusts it. Its items count neither as first steps nor as the first item, and a new work item starts in
+  a real project before the sample.
+- **The page's body** is written by hand as the editor would store it, because a route may not load the editor.
+  `tests/unit/pm-sample-project-page.test.ts` holds it to the collaboration server's own projection, and
+  `tests/guards/pm-page-content-write-seam.test.ts` says that no other page starts with a body.
+- **The metric** `business.pm.first_item` counts a workspace once, by the time from the grant (or from the day
+  the workspace was made, where that is later) in four ranges, and by whether the item was made here or came
+  with an import. It names nobody (`docs/observability/06-business-kpis.md`).
+- **One migration** (`20270302110000_pm_first_steps`): a column with a constant default, a table and a
+  trigger. The previous release runs beside it.
+- **Not in it.** After a person closes the card, nothing offers them the sample project again, and an end
+  cannot be taken back. Nobody but the person sees that they closed it.
+
+As built (8.3b, a role in the module from a directory group), 2026-12-26:
+
+- **What it is.** A group mapping on the Microsoft Entra page names, beside the workspace role, a role in
+  Islestone: Admin, Member, Viewer or none. The page shows it where the workspace holds the module, in the
+  add row and as a picker on each mapping, with the rule in words above the list.
+- **The rule** (`usecases/module-roles-from-groups.ts`). Of a person's groups that name a role, the highest
+  priority decides, and at the same priority the role that may do more. It is decided apart from the
+  workspace role: a group that names none says nothing about it. Somebody whose groups name none any more
+  has the default of their workspace role again (decision 817). A role given by hand stands; set back to
+  "Default" on the members page, the groups decide again.
+- **Otherwise than the workspace role,** which the last matching group leaves behind when somebody leaves it,
+  and which a mapping sets over a choice made by hand. Here what a group gave goes with the group, because the
+  default is always there to fall back on, and an exception an Owner made for one person is not undone at
+  the next sign-in.
+- **Never the module's OWNER or a GUEST**: the schema, the writer and a CHECK on each of the two tables. The
+  workspace's OWNER and the confined roles are not asked about.
+- **Who gave a role** is `TenantModuleRole.groupVersion`, the `version` a group's write made. The role is a
+  group's while the two are equal. This is the second column the plan did not have: without it nobody could
+  tell a role to take back from one to leave alone.
+- **When.** At a Microsoft sign-in from the workspace's own directory and allowed domains, once every group
+  was read; where nothing is mapped it costs one read. And at a SCIM push, at once, under two limits: a push
+  knows only the groups the provider pushes, so it decides nothing while another mapped group exists that
+  it does not push; and it never gives the module's ADMIN (`SCIM_GROUP_PM_ROLES`), nor touches a workspace
+  admin, because whoever holds the SCIM token can push a group of any id.
+- **Who maps.** `admin.manage` for the page, and for whatever changes what such a mapping gives the members
+  page's rule (decision 818): `admin.members` and a person. To name a role the workspace must hold the module.
+- **One writer still.** `module-roles.ts` writes both kinds through one conditional write; the census test
+  names the callers of each. Every change is `MEMBER_MODULE_ROLE_CHANGED`, with the groups that decided it.
+- **One release, not two** (migration `20270302120000_module_role_from_directory_group`, two nullable
+  columns and two CHECKs). An older container beside this one reads neither column: it gives no role from a
+  group, which the next sign-in on a new one mends, and a role it writes by hand raises `version` and leaves
+  `groupVersion` behind, so it counts as a person's. A test writes what that container writes.
+- **Limits.** A mapping always gives a workspace role as well, so a group made only for Islestone needs a low
+  priority. Making the workspace role optional would be a value the older release cannot read. Nothing
+  changes between sign-ins without SCIM. The members page does not say which roles a group gave; the audit
+  log does.
+- **Tests.** `tests/integration/module-role-from-groups.test.ts`, `tests/unit/entra-module-role-sync.test.ts`,
+  `entra-role-mapping.test.ts` and `module-role-layer.test.ts`,
+  `tests/rendered/entra-group-mappings-module-role.test.tsx`.
+
+As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
+
+- **"Send feedback" is a link, not a post.** A button on the module's home opens a short dialog that says
+  what is sent, and from it the form at `PM_FEEDBACK_FORM_URL` in a new tab. The plan has the app post to
+  the form. A public form takes a post only from its own page, with its signed token, three seconds and a
+  proof of work, and refuses one from another site: posting from here would mean a way around our own
+  protection. And on the form's page the person sees everything that goes out.
+- **Nothing is added.** The address is used to the letter, `referrerPolicy` is `no-referrer`, and the
+  environment refuses an address with a query, a fragment or an account, since each could carry something
+  the dialog does not say. With none named the server passes no address and there is no button.
+- **The weekly numbers** (`usecases/pm/weekly-numbers.ts`): items created and done, active people,
+  proposals approved and refused, and how far forecasts were off, of the last whole week in UTC, over every
+  workspace that holds the module. Definitions: `docs/observability/06-business-kpis.md`.
+- **How far forecasts were off** is not what people asked, because no forecast is stored. It
+  is the replay the product shows as a forecast's own record: each team's next ten items, forecast as of
+  every Monday of the last year, those whose tenth item was done in the week, against the day as likely as
+  not. The median over the deployment, and how many there were.
+- **One job of the Platform's, `module-weekly-numbers`,** not the plan's `pm-weekly-numbers`: a `pm-` job
+  runs for one workspace, and people are counted once over all of them. Each workspace is read as its
+  system user in its own tenant context; one that cannot be read is left out and counted as failed.
+- **Gauges, reported for one day after the count.** A counter that grows once a week in a process replaced
+  more often than that reads as no growth. After a day they stop, so two weeks never stand side by side;
+  the panels read six days back. Five names in `business-metrics.ts`, four panels in the KPI dashboard.
+- **Numbers only.** The metrics, their log line and the job's result name no workspace, team or person; ids
+  of people are held while they are counted. A workspace that could not be read is named by its id in a
+  warning, as other jobs do, and none of its numbers with it. Nothing is stored, so there is no
+  migration, no table and no row to delete, and nothing leaves the deployment.
+- **Proposals are counted by the Platform's door** (`countAnsweredModuleProposals` in
+  `usecases/module-agent-proposals.ts`), since a module does not touch the engine's tables.
+- **Limits.** The week is UTC's for everybody. People who only read are not counted, as in DAU. At most 200
+  teams of a workspace are replayed. Nobody is told the numbers: they are on the dashboard and in the log.
+- **Releases side by side.** An older worker does not know the job and fails it; the queue tries three
+  times, and at worst one week has no mark.
+- **Tests.** `tests/integration/pm-weekly-numbers.test.ts`, `tests/unit/pm/weekly-numbers.test.ts`,
+  `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
+  `tests/rendered/pm-send-feedback.test.tsx`.
+
+As built (8.4b, a project can be private and every read knows it), 2026-12-26:
+
+- **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
+  route, use case or button wrote either; 8.4d's act came a release later, because an older container would show
+  a private project to everybody.
+- **The rule.** A private project is seen by its people and by the module's Owners (`PRIVATE_PROJECT_ROLES`,
+  the owner's question 36 on its recommended answer). An API key sees one only when its list names it, within
+  what its person sees. `ProjectAccessRepository.accessOf` reads the two tables and nothing else does
+  (`tests/guards/pm-project-people.test.ts`, its fourth rule). It asks a partial index of the private
+  projects first, `"Project_private"`; with none the answer is `ALL` and every query is the one it was.
+- **`ProjectMember` has no level yet.** The plan's column says what a guest may do, which is question 37 and
+  8.4f. A column nobody reads would have been a decision taken early; 8.4f adds it with a default.
+- **What everybody reads hears nothing of it.** The rules, webhooks, date rules and schedules of the whole
+  workspace leave its events and items out; its own go on. A chained rule, a run by hand and "Test" ask again
+  (`OUT_OF_SCOPE`). A private project's rule may not call the workspace's webhook (`WEBHOOK_OF_WORKSPACE`).
+  An item or a page moved out of it says `unseen-project` for where it came from, in a webhook's body and in
+  a run's log, and a live notice names the project one sees alone.
+- **What names it says less** (`domain/pm/unseen-projects.ts`). In a shared view, a widget or a workspace
+  rule its id reads as `unseen-project`, which matches nothing; a save puts the id back where it stood. The
+  filter is never read without the project, which would show more than the maker asked for.
+- **Counted, not named.** A filed report counts the items its reader may not see (`withItemsUnnamed`); what
+  is stored and its hash do not change, and a new draft stores only what everybody who sees the report's
+  project may be told. A week of time keeps when, how long and whether it is billed (`entriesFor`), also for
+  the person's own entries. The workload adds the hours up and the sheet says them as `otherProjectsMinutes`;
+  it offers no way to move such work.
+- **Bells.** The Inbox and the digest ask the project of the kinds whose record they do not read
+  (`projectsOfBells`). `finishBellsOfProject(ctx, projectId, userIds)` marks the bells of people who lost the
+  project done, so the Platform's bell drops them too. 8.4d's clean-up job calls it.
+- **Slack.** No preview of a private project's item, whoever posts it: a channel holds people who are not in
+  it. Its own rules still post to the channels they name, which 8.4d's dialog says.
+- **Leaving.** A removed member leaves every project (`PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL`, a count).
+  A purged project that keeps its hours keeps its flag and its people, so its name reaches nobody new.
+- **The canary** has no list of known leaks any more, and two askers more: a Member who is in the project,
+  who must be told of it wherever they are told of the open one, and a key with no list. Three answers may
+  name a record by its id and no word: the other end of a relation, that a relation was added, and an entry
+  of a week.
+- **What outlives the access is asked again.** An upload lives a day: its next chunk, and the file it would become,
+  ask whether the place is still open to them (404), and stopping it is always theirs. The stored PDF of a
+  drawing is one file for everybody, so it names what those who read the canvas may all know, not what the
+  person who asked for it sees. An item that came out of a private project says that a rule was at work on it
+  and not the rule's name, and a milestone moved in a calendar after the project closed to its owner has no
+  name in the bell. A state's delete that a review holds counts the items one does not see and names no key,
+  and another project's milestone, given by its id, is named only to those who see that project.
+- **What it costs.** With nothing private, one read of an empty index: 0.8 ms and one page, with 10 projects
+  as with 2,010. Every plan of the 159 checked queries is the one it was, compared with 8.4a's on one
+  database. With private projects, on the scale seed (10,000 items in ten projects, five of them private;
+  medians):
+
+  | | none private | 300, in none | 300, in all but one | 2,000, in none | 2,000, in all but one |
+  | --- | --- | --- | --- | --- | --- |
+  | The question | 0.8 ms | 3.6 ms | 5.0 ms | 10.1 ms | 16.4 ms |
+  | List, the workspace | 19.6 ms | 9.6 ms | 13.3 ms | 15.2 ms | 26.3 ms |
+  | List, one project | 18.1 ms | 21.7 ms | 21.3 ms | 22.6 ms | 42.6 ms |
+  | Board column, one project | 18.5 ms | 14.3 ms | 16.9 ms | 24.7 ms | 37.8 ms |
+  | Board column, the workspace | 12.7 ms | 17.1 ms | 21.9 ms | 14.9 ms | 40.1 ms |
+
+  Two thousand ids in a query are what costs in the last column, so 8.4d's limit is the plan's 2,000. For an
+  Owner the question costs no query.
+- **Contracts.** `inflect-pm-export/1` gains `isPrivate` and `people` on a project, before the switch opened.
+  A webhook's delivery and the week's sheet gain a field each. No permission key changed.
+- **8.4c:** the queue of proposals, `reliedOn`, the agents' runs and the audit log's words, before 8.4d.
+- **8.4d:** the act and its limits; the bells, the `access` notices, the calendars and the clean-up of
+  assignees, reviewers and watchers for whoever loses a project; the pickers with `projectId`; moves in and
+  out; a template made from a private project; and these words: the workspace's rules and webhooks do not
+  hear it, its own rules go on posting to Slack, a delivery queued while it was open still goes out, a
+  workspace rule that makes items in it goes on.
+- **Tests.** `tests/integration/pm-private-projects.test.ts` (the migration, who is in a project, what the
+  workspace hears, settings, hours, bells), the canary, `tests/unit/pm/unseen-projects.test.ts`, and one plan
+  check more: a page of the bells of fifty people who lost a project, and what they name.
+
+As built (f5, a project is deleted and brought back on a page, and its page leads to its requests), 2026-12-26:
+
+- **Delete.** Settings → Projects has "Delete" beside "Archive", for a live and an archived project, on the
+  key the route always asked (`pm_projects.archive`: Owner and Admin). It types the key prefix, as archiving
+  does, in a dialog with a red button (`TypedConfirmModal`, `tone="danger"`): what goes with a project is
+  more than an undo toast's few seconds can take back (`CLAUDE.md`, Epic 67).
+- **"Deleted".** `GET /pm/projects/deleted` (new, the same key) lists who deleted each project, when, and
+  until when it can come back; "Restore" brings everything back, an archived project as archived. A private
+  project is listed and restored only by whom it would be shown to (`deletedProjectVisibilityWhere`), and
+  the canary asks the list. Somebody who has left is "Former member". What the purge leaves of a project with
+  recorded time is in no list.
+- **Thirty days are thirty days.** `DELETED_DAYS` is one number for the purge, the list and the texts. A
+  restore after them is now a 404, where it worked until the night's purge came: the purge takes a large
+  project in several transactions, so one that is due could come back with half of its items.
+- **What holds a team.** The refusal (409 `TEAM_HAS_PROJECTS`) names the first three projects its reader sees
+  (live, then archived, then deleted ones with their last day), counts the others, and counts the private
+  ones they may not see without a name. When only deleted ones are left, the page says to wait and not what
+  to delete. A team that only purged projects named goes, as before.
+- **No move to another team.** The old sentence said "Move or delete its projects first", and nothing moves
+  one: Islestone's plan left the move out of its first version (`PROJECT_TEAM_FIXED`) and nobody took it up
+  or decided against it. It is not small. Each item holds its project's team, its state's team and its
+  cycle's team by foreign keys that are checked at once, so a project and all its items, deleted ones too,
+  would have to change in one statement; every item writes a row of its history by trigger; states, cycles
+  and labels of the old team are named by id in rules, saved views, dashboards, item templates, import
+  mappings and proposals that wait; and the estimate's unit and the team's working calendar change what the
+  numbers and dates say. The sentence now says that it cannot be done. Whether to build it is the owner's
+  question.
+- **Requests.** A project's page has "Intake" for whoever reads requests, with the number of new ones. The
+  number is read after the page, by the count route with `?projectId=`, so the page waits for nothing; when
+  it cannot be read there is only the link. Under row-level security the count read every request a project
+  ever had, because comparing an enum is not leakproof: 33.5 ms and 892 pages for 20,000 requests with 20 new
+  ones. The partial index `IntakeRequest_waiting` holds the new ones alone, and the query says the status as a
+  literal so that it answers: 0.07 ms and 21 pages. Settings → Intake uses the same count.
+- **The sample project** (8.2) is an ordinary project here too; its texts no longer say that only the API
+  brings it back.
+- **Guides.** Projects, teams, a project and its requests; Modules (it said the process canvas is the only
+  module, and says now who gives and switches off the others, and how records are taken away) and Members (the
+  column of the module's role, and which role follows from the workspace's).
+- **Tests.** `tests/integration/pm-deleted-projects.test.ts`, `tests/rendered/pm-deleted-projects.test.tsx`
+  (English and Bulgarian, with axe), `pm-project-tombstone.test.ts`, `pm-intake.test.ts` (the index and the
+  count), the canary, and the plan check of the queue and the counts.
+
+As built (f6, the Status page's moved due dates have an index of their own), 2026-12-26:
+
+- **What was wrong.** The nightly plan check read 3,005 buffers for "status: a project's moved due dates" where
+  7.4a had measured 871, with a budget of 1,800. No code had made it slower. The read had no index for its
+  question: it took every row the project recorded in the period and threw nine in ten away. On the
+  10,000-item seed that is 2,344 rows for 231 moves. What this costs depends on which of two plans Postgres
+  picks, and they are nearly equal in its estimate: an index scan reads one page a row, a bitmap scan one page
+  a page. Its choice hangs on how far the table's rows lie in the order of their workspaces (`pg_stats`,
+  `correlation` of `tenantId`): from 0.9 up the first, at 0.8 and under the second, tried on one database. That
+  one seeding run leaves the rows in another order than the next is what follows from it; the nightly's own
+  database was not looked at.
+- **What mends it.** A partial index, `"WorkItemTransition_due_date_moves"` on `(tenantId, projectId, at)`, of
+  the rows in which a due date moved and which are not an item's making. The read finds the moves and nothing
+  else, whichever plan is picked. The query is the one it was: its line is the index's, word for word.
+- **The numbers,** in buffers (3,007 and 892 by the plan check, the others by `EXPLAIN`). "Without, bitmap" is
+  the plan Postgres may also pick:
+
+  | | rows of the period | moves | without | without, bitmap | with |
+  | --- | --- | --- | --- | --- | --- |
+  | 10,000 items, one project of ten | 2,344 | 231 | 3,007 | 896 | 892 |
+  | 100,000 items, a project of 4,211 | 9,636 | 960 | 14,590 | 5,985 | 5,806 |
+  | 100,000 items, the largest, 20,000 | 43,180 | 4,750 | 58,801 | 19,639 | 19,858 |
+
+  What is left is the second half of the question, the item as it is now, at five pages an item. It grows with
+  what moved, not with what happened.
+- **The budget** stays 1,800 at 10,000 items. At 100,000 it goes down from a guess, 36,000, to 12,000, so the
+  old plan would fail there too. That size was measured on a seed of the items and their record alone.
+- **What it costs.** 11 MB beside the 113 MB of the index it stands next to, at a million rows. A write that
+  moves no due date adds nothing. No other checked query's plan uses it.
+- **The migration** reads the table once and holds off item writes for that long. It waits for its lock without
+  a limit: a migration that gives up is recorded as failed, and the application then does not start until
+  somebody repairs it by hand. Prisma 7 sends a migration statement by statement, each in a transaction of its
+  own, so `SET LOCAL` in a file has no effect and a file that fails half way leaves its first half behind.
+
+As built (8.5, on a phone), 2026-12-26:
+
+- **The product can stand on a phone's home screen** (`src/lib/app-manifest.ts`,
+  `src/app/manifest.webmanifest/route.ts`). The manifest is the whole product's: its name, its ground and its icon
+  in two sizes, with one drawn for a launcher that cuts its own shape and one for iOS. Before it the Platform had
+  an SVG icon, a favicon of one pixel and a CSP that already let a manifest through.
+- **Who links it.** The signed-in layouts and the sign-in page, by name. A page that somebody opens by a link of
+  its own (a trust centre, a shared audit pack, a questionnaire, a request form) does not: saved to a home
+  screen with this manifest it would open the sign-in page.
+- **Its language stands in its address** (`?lang=bg`), because a browser asks for it without cookies. `id` keeps
+  it one app in both. On a host of the audit edition it bears that edition's name.
+- **"New work item"** is its one shortcut, there only where the deployment opens the module to some workspace. It
+  leads to `/tenants/new-work-item`, which finds the person's workspaces that hold the module in full: one opens
+  My Work with the dialog up (`?create=1`, the Platform's `useCreateQueryParam`), several ask which, none leads to
+  the front door without a word about a module. My Work opens the dialog only for somebody who may create and
+  where a project is live. A path and not a query, because sign-in and the second factor bring a person back to
+  the path alone. A second factor that one workspace asks for by itself still drops `?create=1`: the person
+  then stands on My Work.
+- **No service worker.** Nothing of a workspace is kept on the device.
+- **"Skip to content"** is the first thing Tab reaches in the workspace's and the organization's shell, seen only
+  while it has the focus. `AppShellFrame` holds the link and takes its words from the host, like all its text. It
+  moves the focus to `<main>` itself, so no `#…` is left in the address.
+- **Touch targets of 44 px**, on a touch screen only: the four tab strips of the module, which are one component
+  now (`SectionTabs`); the links from a project to its other pages (`PROJECT_LINK_CLASS`, one class for five
+  copies); a page's title and its Up and Down in the tree; the copy button of a form's link; the line that opens
+  a description (`ItemTextPrompt`); and the Platform's own tabs of a record (`EntityDetailLayout`), of a panel
+  (`PanelTabs`) and its date field.
+- **Left at less than 44 px, on purpose:** the arrow at the end of a tab strip that scrolls (24 px, what WCAG 2.2
+  AA asks; wider, it would take the taps of the tab beneath it) and the seven day cells of a time-off form
+  (40 px at 360).
+
+As built (8.4c, what the Platform shows of a private project), 2026-12-26:
+
+- **One question, asked by the Platform of the module.** `src/lib/modules/pm/record-scopes.ts` is PM's
+  declared hook (registry `record-scopes.ts`, contract `record-scope-types.ts`, a reviewed seam):
+  `hiddenFrom` answers the projects a reader may not see, `placeOf` where a proposal belongs. Its one reader
+  is `usecases/module-record-visibility.ts`, and `tests/guards/module-record-visibility-readers.test.ts` holds
+  that every server file that reads runs, proposals or the decision log asks it, or is named with a reason.
+- **With nothing private nothing changes:** one read of an empty index, of the private projects in a workspace with
+  the module and of the runs of modules (`WorkflowRun_of_a_module`) in one without, and every query and answer is
+  the one it was. The columns ship filled by nobody's action.
+- **The queue of proposals.** `AgentProposal.moduleRecordId` and `moduleScopeId` are written with the proposal,
+  from its payload, while the item is held `FOR SHARE`, and move with the item (`moveModuleProposals`). So a
+  proposal is where its item is NOW. An item that would stand beneath another goes where that one is, whose
+  title it quotes. A row without the project (every one written before this release) is shown, once a project is
+  private, to those who see every project. Nobody can approve, reject or audit what they do not see: 404.
+- **`reliedOn`.** A plan is read again for each reader (`plansShown`, the action's `shownTo`): an item they may
+  not see is a line that says so. A drafted answer did that since 7.8a. The quarantine page prints a payload
+  whole, so there both are what the review would show of them, once something is closed to the reader.
+- **Runs.** `WorkflowRun.sourceModule` and `moduleScopeId` say what a run was started about. The trigger that
+  names the module's run writes them, so a run started by an older container has them too, and the migration
+  fills in the runs whose request is still there. They never change: a run stays with the people of the project
+  it read, wherever its item goes. **A run about a private project is hidden whole**: the list, its page, steps,
+  stream, checkpoint, decisions and files, the decision log, and everything it proposed, a risk for the
+  workspace's register as well. Nobody outside resumes or stops it; the kill switch and an agent's suspension
+  still stop it. Hiding parts would have needed to find a project's words in a model's text.
+- **What an agent reads in a run** (`RequestContext.agentRun`, set by `executeFrom` for every segment): every open
+  project, and of the private ones the one the run is about, for whomever it works, an Owner and the workspace
+  itself as well. So nothing of a private project is in a run its people are not the readers of. The assistant
+  is no run: it reads as whoever asks, keeps no conversation, and its one row a turn shows its text to them alone.
+- **After the run** nothing of it goes into the agent's memory, nor its text to Microsoft Agent 365.
+- **The audit log.** New entries about a private project name keys and ids, and `[private]` where a name stood
+  (`usecases/pm/audit-words.ts`, some 100 places in 23 files). `tests/guards/pm-audit-words.test.ts` reads every
+  `logEvent` of the module and every write the Platform keeps the values of. The log's page, export and stream are
+  as they were. An entry about an item of a private project also leaves out the state, goal, cycle or type it
+  names, because they say what the work is; an entry about the team's or the workspace's own record keeps them.
+  A failed approval's error is its code.
+- **Purge.** A private project that a run or a proposal still names leaves a tombstone, as one with hours does:
+  without the row nobody could say any more that it was private.
+- **Not hidden, on purpose.** Numbers that name no record: an agent's month, the governance reports, runs in
+  flight, the review-quality figures. The quarantine bell names the agent alone, and goes to whom it went.
+- **A workspace that gave the module up** shows its runs about private projects to nobody, nor what they proposed
+  for another register.
+- **Known limits.** A receipt that a customer's own proxy submitted holds what the proxy wrote. A key whose list
+  names a private project may quote it in the words of what it proposes elsewhere, as a person may.
+- **8.4d must know.** Its writes (private on and off, people in and out) say names through `auditWords`. Its
+  dialog says: "Entries the audit log already holds keep the names they were written with. From now on, new
+  entries about this project name only keys and ids." When a workspace's first project becomes private, proposals
+  older than this release leave the queue of everybody but those who see every project. What an agent or the
+  assistant answered while the project was open stays with whoever asked. The user guides of the queue and of the
+  runs say nothing of private projects yet, as nobody can make one.
+- **Tests.** The canary asks the Platform's pages too (the queue, a proposal, the second look, runs, a run, its
+  steps, stream, checkpoint, files and decisions, the bell, the audit log), as an Admin, a Member and a key
+  outside, and the insider and the Owner, who must see all of it; its marked project is private before its first
+  record, so the audit log is read whole. `tests/integration/module-record-visibility.test.ts` holds the rest.
+
+As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
+
+- **What it is.** `ModuleOffer` has a fourth value, `PM`, the offer that covers this module. Every reader knows it
+  and nobody writes it. No price, page, checkout, grant or plan changes, and no question of the owner's is answered.
+- **Why a release of its own.** Tried on a copy of the database: a container whose client was generated without the
+  value fails the whole read of a subscription that carries it ("Value 'PM' not found in enum"), and that read
+  decides whether a workspace holds CRM or ERP.
+- **Known is not sold.** `src/lib/billing/module-plans.ts` keeps `MODULE_OFFERS` (what a stored row may name) apart
+  from `SOLD_OFFERS` (what the plans page lists, the two routes take and the one writer records). An event or a trial
+  for `PM` is refused with 409 `MODULE_OFFER_NOT_SOLD_YET` before anything is read or logged, whoever sends it.
+- **The guard on the switch is asked where the rows are.** The plan wanted a guard that refuses to put the module on
+  the list of sold modules while an organization that holds it has no subscription. That list is a line of source: no
+  test sees who holds the module in production, and a migration or a start-up check that refused would stop the
+  application for everybody. So the module's reader asks each organization by itself (`awaitsSubscription`,
+  `MODULES_HELD_BEFORE_SALE`): once the module is on the list, an organization that holds it with no subscription for
+  it goes on as before, in full and with no seat asked for. From its first subscription on, that decides. Nobody can
+  lose the module by the switch, also not one that was granted it between a count and the release.
+- **An offer this build does not know closes.** It protects nobody and offers no trial. The gate reads one row more
+  than there are offers, so that such a row fails the read and never hides another.
+- **After a rollback.** A `PM` row that a later release wrote is read here, moves nobody's access, is not ended by the
+  daily pass and is told to nobody.
+- **Migration** `20270304120000_module_offer_pm`: one `ALTER TYPE … ADD VALUE IF NOT EXISTS`, which can run twice.
+- **Tests.** `tests/integration/pm-module-offer.test.ts` (a hosted server on real rows), `tests/guards/module-sale.test.ts`
+  (the lists, the first line of the writer, no migration, seed or script that writes a subscription, a name for each
+  offer in both languages) and the units in `tests/unit/billing/`. `withModuleOnSale` (`tests/helpers/module-on-sale.ts`)
+  runs the real readers as on the day of the switch.
+
+**How the module goes on sale.** Nothing below is decided or built. The order matters.
+
+1. **The owner decides**: by the seat or included, the price, whether AI use is charged (question 41 of the list for
+   the owner), whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
+   beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
+2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
+   rolled back past it.
+3. **See whether production is hosted.** It is where `STRIPE_SECRET_KEY` is set; the operator's read of an organization
+   says so (`GET /api/admin/organizations/<slug>/module-subscriptions`, `billingMode`). A self-hosted server asks for no
+   plan. Setting the key for the first time is a switch of its own: it closes CRM and ERP at once for every organization
+   that has no subscription for them.
+4. **One release puts the module on sale**, without a migration: `PM` moves into `SOLD_OFFERS` and onto
+   `COMMERCIALLY_GOVERNED_MODULES` in one change (a test holds the two together), and stays in
+   `MODULES_HELD_BEFORE_SALE`. The plans page then lists it, and seats can be given. What the same change owes:
+   - an owner's trial must be refused where the organization already holds the module without a plan. The rule of today
+     would let the owner start one and so turn full use without an end into 30 days and 7 of grace;
+   - the bytes of attachments need a door for an organization whose plan has ended: their routes are the module's own
+     (see 8.3a), so in the exit window an owner could take the records and not the files;
+   - the module must be walked through once while it may only be read: its public forms, its mail, Slack and page editing;
+   - its guides, and `tests/guards/module-sale.test.ts`.
+5. **The operator gives each organization its subscription**, in any order and at any time after that, by the route in
+   step 3: `{"provider": "OPERATOR", "eventId": "<its own>", "offer": "PM", "kind": "ACTIVATED", "seats": null}`. It costs
+   nothing and counts no seats. A number of seats closes the module at once to everybody without one, so people get
+   their seats first, while there is no limit.
+6. **Who is left** is a count for a new read-only `VM check`: live `PM` rows in `OrganizationModuleGrant` whose
+   organization has no `PM` row in `OrganizationModuleSubscription`.
+7. **If a grant without a plan should then open nothing**, as for CRM: when the count is 0, and once the grant writes a
+   subscription in its own transaction, `PM` leaves `MODULES_HELD_BEFORE_SALE`. Not needed for selling.
+8. **Payment in the product** is a project of its own for CRM, ERP and this module together. There is no Stripe product,
+   price or mapping for any of them. It needs, in this order:
+   - a Stripe customer for the organization: today's belong to a workspace (`BillingAccount.tenantId`);
+   - **the webhook must tell a module's subscription from a workspace's plan first.** Today `src/lib/stripe.ts` writes
+     any completed checkout onto the workspace's account, in place of the plan stored there, and reads a subscription
+     without a known `metadata.plan` as PRO. So no checkout and no payment link for a module may be made for one of the
+     existing customers before that;
+   - one product for each offer with a monthly price for a seat, whose id is set in the environment like
+     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity;
+   - the webhook hands each event to `recordModuleBillingEvent` as provider `STRIPE`, with Stripe's own event id and time;
+   - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
+9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
+
+As built (8.4d, people make a project private), 2026-12-26:
+
+- **The act.** `usecases/pm/project-access.ts` makes a project private, opens it, puts people in and takes them
+  out, each in one transaction that holds the people's memberships, the workspace's turn at making one private,
+  the project's row, and the audit log last. It and a project's making (`createProject`, an import made afresh)
+  are the only writers of the flag and the list (`tests/guards/pm-project-people.test.ts`). The project's
+  `PATCH`, the public API, templates, rules and an agent's plan have no field for it, and a key, an agent and a
+  job are refused.
+- **Who may.** `pm_projects.manage_members` (Owner, Admin) with the project in sight, so an Admin has to be in a
+  private one. Also whoever put themselves in, as a Member does who makes a project private while making it: else
+  they could ask nobody in. `mayManageWhoSees` is that one line, for the owner to narrow. Anybody may leave.
+  Whoever closes a project is in it; an Owner only when they name themselves.
+- **What it ends is said first.** The question and the act count by one function (`whatChanges`): who loses it, what
+  they hold there by kind and by person, the workspace's rules and webhooks that stop hearing it, keys that name no
+  project, shared views and dashboards that name it, its own rules and webhooks and the Slack channels they post
+  to, webhook deliveries already waiting, proposals of before 8.4c. A name stands beside a number only for whoever
+  reads that record elsewhere. The act counts again under its locks and answers what it ended.
+- **Limits:** 500 people in a project, 2,000 private projects in a workspace, archived and deleted ones too.
+- **Taking people off.** `usecases/pm/project-outsiders.ts`: as assignee, in who an item waits on, in person
+  fields, as reviewer, as watcher, as whoever an agent answers to, on checklist sections, page watches, the
+  settings of reports, intake and item templates. The writes are the functions of a member's removal, given the
+  items to keep to. A closed or deleted item keeps its people as the record of who did the work, and lets go of
+  them if it is opened again or restored.
+- **The job `pm-access-cleanup`.** The act marks the project (`Project.accessCleanupAskedAt`, migration
+  `20270304100000_pm_access_cleanup`) in its own transaction and queues the job after the commit. The job asks who
+  is named in the project and does not see it, whoever they are and however they lost it, 25 items a transaction,
+  each with its transition and audit entry. It keeps no place of its own, so a run that stopped is run again and
+  finds what is left, and the module's quarter hour takes up what nobody queued. The mark goes last. A run in the
+  first minute leaves it, because a write that read the project open may still commit behind it.
+- **A role that changes** can take sight away too (an Owner who becomes an Admin). The writer of module roles marks
+  the private projects that person is not in, and the quarter hour tidies them.
+- **Open pages close** by the `access` notice, as after any loss of access. The room of one item is asked again when
+  the item moves, which it was not before.
+- **Moves.** `usecases/pm/project-crossing.ts`: an item with its sub-items, a page with its tree and an intake
+  request hold both projects, refuse once with 409 `MOVE_CHANGES_WHO_SEES` and the numbers, and go through with
+  `confirmWhoSees`, taking people off in the move's own transaction. There is no bulk move, no rule that moves, no
+  proposal of a move and no "duplicate" in the module; the guard's list of movers finds a new one. No page moves a
+  work item to another project; the route does.
+- **Pickers** ask with the project. Somebody who does not see it is refused as one without a role in the module
+  is, which does not say that the project is private.
+- **Templates** of a private project are everybody's, so saving one asks once more. What is made from one is open.
+- **An import made afresh** after an undo makes its project private with the same people who can still be in one,
+  and whoever imports, from its first moment; the dry run says so. After the purge of the old project nothing says
+  any more that it was private. The deleted projects keep the flag and the people, and a restore cleans up again.
+- **The mark.** A lock with the word "Private" beside the name on the project's pages, in the lists of projects,
+  items, checklists, requests, forms, views, rules and webhooks, in an initiative, and as "(KEY, private)" wherever
+  one chooses where something goes. "Who can see this" stands on the project, on each of its items and in the
+  settings' row menu. Without the mark still: the Roadmap's chart, the forecasts, the totals of time, the workload,
+  filters by project and an assistant's answers. They show only what their reader sees.
+- **Opening** clears the list of people, so whoever closes it again starts anew. Both raise the project's version.
+- **Public links (8.4e)** end in the act, after the project's row is written, and the preview counts them.
+- **Release.** The act may open only once the image of 8.4c runs in `app`, `worker`, `a2a-grpc` and `collab`: an
+  older one shows a private project to everybody. An older worker does not know the job, and the mark keeps the
+  work for the new one.
+- **Tests.** `tests/integration/pm-project-access.test.ts`, `pm-project-access-races.test.ts` (one makes it private
+  while another adds an item, moves one in, assigns, is put in or leaves), `pm-project-crossing.test.ts`,
+  `pm-access-loss.test.ts`, `tests/rendered/pm-project-access.test.tsx` in both languages, and the canary, which
+  makes its private project through the use case now.
+
+As built (8.4e, a roadmap or a page shown to anyone with a link), 2026-12-26:
+
+- **What it is.** [docs/pm/public-links.md](../pm/public-links.md) says how it works. Here is why.
+- **The owner's question 40 is one constant**, `PUBLIC_LINKS_OFFERED`, built on the recommended answer: yes, off
+  until an Owner of the module turns it on for their workspace, and always with an end. `false` closes all of it:
+  `tests/unit/pm/public-link-closed.test.ts` turns it and finds no address, no link, no settings page and no
+  question to the database. After it come `PM_PUBLIC_LINKS`, closed in production, and the workspace's switch.
+- **The answer is made, not trimmed.** `domain/pm/public-view.ts` names each field, and the finished answer is held
+  against a strict schema. No use case that answers a person is in the reader, because whatever those learn to show
+  would leave with it. The walk of the editor's own schema (`public-link-view.test.ts`) fails when a kind of block
+  or mark is added, until somebody says what an outsider reads of it.
+- **Ending a link deletes its row**, so an ended address and one that never was need no equal treatment: they are
+  the same question. A link has no states, and undoing what ended it cannot bring it back.
+- **The door asks for itself.** Every cause ends the links in its own transaction (`endPublicLinks`), and the reader
+  asks each question again, so a cause that forgot would still show nothing. The suite proves the two apart: with
+  the row still there and only the project, page, switch or module changed underneath, the address is a 404.
+- **Two at once.** A link is made under the locks of whoever makes it, the switch, the project and the page, and
+  every cause but the loss of the module writes one of those rows first. Either the link sees what happened, or the
+  cause sees the link. (A module withdrawn is refused by the reader, whatever rows are left.)
+- **Whoever made a link and is removed from the workspace takes it with them**, as a CRM quote's link does. Somebody
+  who only loses a role in the module does not: the workspace knows them, and the list shows the link.
+- **A deployment closed again keeps the rows** and opens nothing meanwhile; the addresses open again when it returns,
+  until their last day. So will a workspace whose plan ended, once the module is sold (8.1a): the reader asks for a
+  module held in full. A module withdrawn or switched off ends the links.
+- **Owner and Admin make links** (`pm_projects.manage_members`, the key that says who sees a project). A Member does
+  not. Everybody who reads the project or page is told that it is public and until when.
+- **The first door outside that streams a picture.** Always the preview copy, made again from the picture without what
+  a camera writes into a file; never a redirect to the store, whose address names the workspace.
+- **8.4d calls** `endPublicLinks(db, ctx, { projectId })` in its act of making a project private, after it wrote the
+  project's row. Its dialog could say how many links stop.
+- **Not built:** a later last day for a link that exists (make a new one), several links to one thing, a password, a
+  link to a canvas, a board or a list of items.
+- **Tests.** `pm-public-links.test.ts` (the life of a link, causes, races, pictures), `pm-public-link-canary.test.ts` (a
+  workspace full of marker words), `pm-public-link-tables.test.ts` (row-level security, CHECKs, grants), the
+  boundary guard, and the pages in both languages with axe.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
@@ -7564,6 +8281,7 @@ Plan (6.5, the knowledge index), written 2026-12-25:
 | 6.5b2 | Marking at every write, delete, restore, purge and move; the jobs and the first fill |
 | 6.5c | Search by meaning, "Related by meaning" on the item, the measurements at scale |
 | 6.5d | The evaluation, the similarity floor and the agent's tool |
+| 6.5e | The first measurement with the real model, and what it changed |
 
 As built (6.5a, readers of a module's knowledge rows; nothing writes one yet):
 
@@ -7708,7 +8426,7 @@ As built (6.5c, the search and what a person sees of it; `PM_KNOWLEDGE` is off, 
   and below it for random vectors, where nothing is near anything. Which of the two real texts resemble is
   for 6.5d to measure with the model's own vectors. An exact scan of all 31,817 took 37 to 89 ms, and of one
   project less than the index did, so if recall is short, `EXACT_SCAN_MAX_ROWS` (2,000) may rise; it is GRC's
-  too, and a part of its evaluated retriever, so it was left. Not shown: 100,000 items, long pages (each text
+  too, and a part of its evaluated retriever, so it was left. (It was short: see 6.5e.) Not shown: 100,000 items, long pages (each text
   of the seed is one passage), a database with less memory than the index, many searches at once, and what
   embedding a query costs. GRC's two numbers differ by the noise of the machine.
 
@@ -7747,11 +8465,9 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
   and their comments. [ragas.md](../ai-architecture/ragas.md), "The module's own set", describes it. It runs
   by dispatch only and spends nothing unless its input says `projects-judged` (question 5: the owner has not allowed
   the money yet).
-- **The probe corpus is 7,500 passages of 30,000**, not 5,000 of 20,000. This search also names the caller's
-  projects, and at 5,000 the database read all of the workspace's passages instead of the index. That says nothing
-  against the search, which is exact then. It means that the index is used only above some size between the two.
-- **The real model has measured nothing yet.** It does not run on the machine this was built on, so `MIN_SIMILARITY`
-  is still 0.85, the guess. **What has to be run and read, in this order:**
+- **The probe corpus is 15,000 passages of 30,000** since 6.5e. It was 7,500, so that the index was used.
+- **The real model does not run on the machine this was built on.** What has to be run and read, in this order (1 and
+  2 are done, see 6.5e below; another model or another way of cutting texts begins again at 1):
 
   1. **Dispatch `RAG eval (Ragas, weekly)` with `measure: projects`.** It is free. Its summary has the recall and the
      95th percentile of the time, held to 0.95 and 300 ms, and the similarity report.
@@ -7763,6 +8479,24 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
      step 2 measures a revision that step 2 replaces.
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
+
+As built (6.5e, the first measurement with the real model, 27 December 2026; `PM_KNOWLEDGE` is off and no record is committed, so nobody sees a difference yet):
+
+- **The index lost passages, so the module's search uses none.** Of the ten nearest passages it found 66 in 100, and
+  95 are asked for. An HNSW index drops the links that lead to texts unlike all others, such as one team's Bulgarian
+  texts among thousands of English ones, and no setting of it mended that. The store now reads every passage of the
+  projects the caller may see. The note of 6.5c foresaw this for a recall that is short. The whole story, with figures, is
+  [a note of its own](../implementation-notes/2026-12-27-module-search-reads-every-passage.md).
+- **It is as fast up to some 30,000 passages** and takes some 300 ms at 100,000, which is 30,000 work items with their comments.
+  A statement is stopped after 1.5 seconds, as before, and the page then shows what the words found.
+- **The index is dropped** (`20270302130000_knowledge_module_rows_read_exactly`). A container of the release before asks
+  in the index's order all the same; without it Postgres reads and sorts the rows, which is the right answer too.
+- **`MIN_SIMILARITY` is 0.77**, as the report read it, and no longer the guess of 0.85. With the guess the tool would have
+  handed over 11 of 35 passages that answer a question; with 0.77 it is 33, all among its first 20. The number is loose: about 30
+  unrelated records pass it too, for every question. So the order says more than the number, and a model that asks gets passages
+  that do not answer. How well it tells them apart is what the judged run measures.
+- **`search_knowledge` keeps its index and has the same weakness** above 2,000 passages: #6883.
+- **What is left** is step 4 of the list above, the judged run (at most USD 10.00), which waits for the owner's word.
 
 As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records and 6.6c one task with a real model are not built, 6.6d the traces follow below):
 
@@ -7837,6 +8571,109 @@ As built (6.6d, the traces: a run's calls without its words):
   tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
   engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no
   other agent code opens a span.
+
+As built (f4, imports say what they leave out, and can be made afresh after an undo), 2026-12-26:
+
+- **The faults were real, all four**; the first three were shown by tests that failed on the code as it was.
+  After an undo the same source only brought its old items back, whatever the new mapping said, and after the 30-day purge it brought nothing.
+  Jira's "Original Estimate" is seconds and was read as hours: a quarter of an hour became 900 hours, and a row with
+  more was refused. Asana's id, notes, tags, section and parent were not known. Reporters, watchers and custom fields
+  were left without a word.
+- **What was found beside them.** An undo deleted, without a word, items somebody had commented on, recorded time on or
+  linked: only an edit moves an item's version, and that was all it asked. After the purge the same prefix passed the
+  mapping and failed the import. A second import with another team or prefix, the first not undone, went to the first
+  one's project and said nothing.
+- **An undo keeps what people worked on** (`WorkItemRepository.workedOn`, `TimeEntryRepository.itemsWithTime`): beside an
+  edit and a move, a comment, a file, a link, a relation, recorded time, a checklist, a review sent, an agent's session.
+  What the import wrote of these is not a person's. The project stays if anybody made anything in it
+  (`anythingLeftInProject`), not only an item. It costs 2,648 buffers for a page of a hundred items on the 10k seed, nine
+  tables each probed by its own index for those items alone, and does not grow with the workspace.
+- **An import after an undo makes things anew** through the ordinary create, so everything the new mapping says holds:
+  type, state, people, labels, estimate, team. `ImportedEntity` is pointed at the new item and belongs to the new
+  import, whose own undo takes it back (`madeAnew`). The deleted copy is not touched. Nothing that is still here is made
+  twice: kept, moved or restored by hand. `import-chain.ts` holds the plan (`planProject`, `predictPage`), read alike by the
+  dry run and the import, so their counts stay equal.
+- **Keys.** The new project takes the undone project's prefix back, also after its purge, so `APP-12` names the same source
+  issue; the deleted one goes on under a spare (`APP2`) and its numbers are not given to anything else. Where the undo
+  left the project, each item takes its own number back and the deleted copy is renumbered. This is one exception to
+  "prefixes are never reused" (decisions 725 and 733, ADR 0002), for the project of the same source, undone, and nothing
+  else. **The owner is asked to confirm it.**
+- **`RESTORED` has one case left**: an import's project deleted by hand, not undone.
+- **A refusal in place of a silence**: another team or prefix while the earlier import's project is here is 409
+  `IMPORT_PROJECT_STILL_HERE`.
+- **Jira's seconds**: a target of their own, "Estimate in seconds (Jira)", suggested only in a file with Jira's own key or
+  id column. Hours teams get time; points teams take Story Points. In a file with both columns points are never read as
+  hours.
+- **Asana's columns** are suggested, "Assignee Email" before "Assignee". Asana names a parent by title only, so a parent is
+  found by title when exactly one other row has it, else `PARENT_NOT_UNIQUE`. The staged row keeps its parent's identity
+  (`ImportStagedEntity.parentSourceEntityId`, migration `20270303110000_pm_import_row_parent`), since a title is no key.
+- **"What it will not import"** (`ImportLeft.tsx`) stands on the import's page with a count for each: the columns left, by
+  name; Jira's reporters, watchers, affected versions, environments and custom fields, by name; estimates in a unit the
+  team has not; values the item's type hides. What is never read is named there before the first check. The makers'
+  documentation the readings rest on is named in [imports.md](../pm/imports.md).
+- **Jira's search is a POST now**, because it names each custom field it counts and an address holds only so many. A page
+  too full for one answer is read again without them, and says so.
+- **Releases side by side.** An import checked by the older container says `RESTORED` where the new one creates, so its
+  outcome differs from its check once. The older container cannot read a mapping with the new target and asks for the
+  mapping again. The new column is empty on rows staged before it, and the old names answer then.
+- **Not checked against a real site**: no Jira, Linear or Asana account was at hand, as before.
+- **Tests.** `tests/integration/pm-import-afresh.test.ts`, the CSV, Jira and Linear suites, `import-csv-mapping`,
+  `import-csv-plan`, `import-chain` and `import-jira-reader` under `tests/unit/pm/`, `tests/rendered/pm-import.test.tsx`, and
+  the plan check "imports: what an undo's items were worked on".
+
+As built (H8, load, service levels and evidence), 2026-12-26:
+
+- **Four load scripts beside the Platform's** (`tests/load/pm-list.js`, `pm-board.js`, `pm-search.js`, `pm-writes.js`,
+  what they share in `tests/load/lib/pm.js`): ten people at once over the scale seed, which they only read but for
+  the items `pm-writes.js` makes. A limit is the budget of `scripts/pm-perf/budgets.json` with its own quarter of
+  tolerance, read when the script starts, so H2's gates are written once. An answer counts only when it holds what
+  was asked for. They refuse a host that is not this machine unless it is named twice, and know no account but the
+  seed's. `tests/unit/pm/load-scripts.test.ts` holds all of that without k6.
+- **They run every night** after the one-person run, a minute each, in the job `PM latency` of `PM perf`. A slow answer
+  is a warning, because a shared runner is not a measure for ten people; a wrong one fails.
+- **The nightly file search measured nothing.** With `PM_FILES` closed the route answers none without searching, and
+  the harness took any list for an answer. The job opens the switch now, and `run.mjs` demands a row of both
+  searches, of the webhook's log and of the request queue.
+- **SLO 8** in [slos.md](../slos.md): the times, what measures each, and what nothing measures.
+- **The restore drill looks at the module's records.** It compared tables, policies, grants and triggers of every schema
+  already. Now each table of `pm` that says when a row was made, and holds one from before the backup, must hold one in
+  the copy (`check_module` in `deploy/restore-drill/remote.sh`). 24 of the 118 tables have no such column: they
+  are compared by name.
+- **A purge can be shown.** `VM check` has `workspace-purge`: how many deleted workspaces are past their 90 days, and
+  every table of the module that still holds a row of one. `tests/integration/pm-workspace-purge.test.ts` fills
+  the module with the canary's workspace, purges it, finds no row in any table the catalogue names, and runs the
+  check's own two statements before and after. What to keep is in [data-retention.md](../data-retention.md),
+  "Proof of a purge".
+- **Measured here on the 10,000-item seed**: a virtual machine with 4 cores and 16 GB that three other builds kept busy
+  (load 9 to 15). What does not depend on that first:
+
+| What | Result |
+|---|---|
+| Pages of the database each read touches (`test:pm-perf`, 163 reads) | 160 within their budget; two over it are held at a figure of their own (My Work's "to review" 1,084 of 200, the names of 100 items 562 of 420). The third, the age of started items, read 2,140 of 2,000 just after the load's 109 new items, and 1,224 without them and after a vacuum |
+| Restore of the 1 GB database from a 119 MB dump, by the drill's own functions | 58 s with one core and 1 GB; every check passed: 629 tables, 118 of the module, 2,053 policies, 366 triggers, 48 module tables with old rows. With one table emptied and another dropped in the copy, it failed and named both |
+| Purge of one workspace of 10,000 items | 549,236 rows in 64 tables of the module, under 20 s. `workspace-purge` named 64 tables before it (exit 1) and none after (exit 0) |
+| Making the seed | 187 s |
+
+- **Times, from a development server on that machine**, which compiles and renders on one thread: they show that the
+  scripts work, and are not to be held against a budget. One person, p95 of 10 to 12: the four lists 136 to 205 ms, a
+  column 123, search 175, files 159, the four writes 284 to 466. Ten people, p95 over a minute: lists 0.75 to 0.96 s, search
+  1.9 s, writes 2.4 to 5.5 s, a column 10 s, because ten board pages were being rendered in front of it, each a
+  second of that one thread. Every check held. An item's sheet (five reads together) and My Work (its page and
+  six) took 1.3 and 2.3 s for one person there; what they read of the database is within the figures held. The
+  built app's times come from the nightly run.
+- **No read was found over its budget of database pages** but the two that were known.
+- **Not measured**: the built app, 100,000 items, how many customers the server carries. Nobody has said yet how
+  many it must.
+
+As built (9.2, the launch checklist), 2026-12-26:
+
+- **[launch-checklist.md](../pm/launch-checklist.md)** is the owner's list: the server, the decisions, what must be built, the
+  gates, what only a person can check, the switches, the day itself, the first weeks, Islestone's own server. Each line
+  has who, how it is proved, and its state that day; "not checked" stands where nobody looked. It changes no flag.
+- **It was read against this map, the switches in [deployment.md](../deployment.md) and the tests**, not against the server,
+  GitHub or another company's account.
+- **`tests/guards/pm-pages-have-guides.test.ts`** holds that every page of the module, and each public form page, has a
+  guide that names it. All 76 did.
 
 ### Retirement of Islestone
 
@@ -8180,3 +9017,49 @@ sub-phase 2.7a, which no area of this map named.
 - C. In A41.
 - *Decided, as recommended: A.* Until then the list's "Waiting on" filter
   covers it.
+
+**The owner's five answers of 26 December 2026.** Asked one at a time, and each
+answered as recommended. Number 850 is kept for a question that is still open: which
+time zone the daily reminder and digest emails go by.
+
+**851. Paying for the test runs of what an agent writes (6.6b, 6.6c, 7.1b, 7.8b).**
+Proposed plans and drafted answers stay closed until a real model has passed a
+recorded test of them, and such a run costs money.
+- A. Once and weekly: about USD 2 to 3 now, and about USD 0.15 a week. The features
+  can open once the runs pass, and later changes keep being checked.
+- B. Only the one-off run: nothing rechecks them.
+- C. Not now: both stay closed.
+- *Decided, as recommended: A.*
+
+**852. One question to a model, without an agent set up for it (7.9; 7.4d, 7.2b and
+7.6c wait for it).** U25 warns against a module that calls a model for one feature,
+and by decision 831 the module calls no provider.
+- A. Through one shared door in the Platform, for every module, with its own access
+  checks, limits and logging. The module never sees a provider or a key, a claim that
+  the facts do not support is refused, and each draft still needs a person.
+- B. No: those features are dropped.
+- *Decided, as recommended: A.* Open, and needed before 7.6c: what of a meeting
+  transcript is kept, and for how long.
+
+**853. How the module is sold (8.1).** The model only; nothing is sold yet.
+- A. By the seat like CRM and ERP, with the use of AI in it up to a monthly limit.
+- B. By the seat, with AI charged extra.
+- C. Included with inflect.
+- D. Decide later.
+- *Decided, as recommended: A.* Open: the price of a seat, and the monthly limit.
+  Nothing goes on sale until both are set.
+
+**854. When an outside firm runs a penetration test (H8).**
+- A. After guests and before the launch: one test covers guests and public links, and
+  the launch waits for it and for fixes to what it finds.
+- B. Now, and again before the launch.
+- C. After the launch.
+- *Decided, as recommended: A.* Open: which firm, and the budget. Nothing is ordered.
+
+**855. The support address and the status page (9.2).**
+- A. One support address for the whole of inflect, and a status page hosted outside
+  its server, so that it stays up when inflect is down.
+- B. One address, and a status page of our own.
+- C. An address of the module's own, and a status page hosted outside.
+- *Decided, as recommended: A.* Open: the address, and the provider. Nothing is
+  bought.

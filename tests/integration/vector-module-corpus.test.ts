@@ -11,6 +11,9 @@
  * store sent, not guessed from the results: at this size the index finds the
  * same rows, and a test of the results alone would pass without the filter.
  *
+ * A module's own rows are read exactly, however many (6.5e): an index over them
+ * lost the texts that resemble no others.
+ *
  * Vectors are random and written by SQL: no text and no model is needed to ask
  * which rows a search reads.
  */
@@ -66,7 +69,6 @@ const T = `vmc-${randomUUID().slice(0, 8)}`;
 const MODEL = 'intfloat/multilingual-e5-small';
 const DIMS = 384;
 const NO_MODULE_INDEX = 'KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx';
-const MODULE_INDEX = 'KnowledgeChunkEmbedding_hnsw_e5_small_module_idx';
 const GRC = 400;
 const BIG = 2_976;
 const SMALL = 24;
@@ -179,23 +181,21 @@ describeFn('a module’s large corpus beside GRC’s passages (pgvector, RLS liv
         expect(new Set(hits.map((h) => h.sourceModel))).toEqual(new Set(['PolicyVersion']));
     });
 
-    it('each kind is searched in its own graph', async () => {
-        const grc = await forcedPlan(grcQuery(QUERIES[0]));
-        expect(grc).toContain(`Index Scan using "${NO_MODULE_INDEX}"`);
-        const pm = await forcedPlan(pmQuery(QUERIES[0], { scopes: ['project-big'], unscoped: true }));
-        expect(pm).toContain(`Index Scan using "${MODULE_INDEX}"`);
+    it('the graph holds the rows of no module alone', async () => {
+        expect(await forcedPlan(grcQuery(QUERIES[0]))).toContain(`Index Scan using "${NO_MODULE_INDEX}"`);
+        expect(await forcedPlan(pmQuery(QUERIES[0], { scopes: ['project-big'], unscoped: true }))).not.toContain('hnsw');
     });
 
-    it('who sees the large project searches it through the index and gets its rows', async () => {
+    it('who sees the large project gets its nearest rows by an exact scan, past the size at which GRC’s search takes the index', async () => {
         for (const q of QUERIES) {
             const { hits, paths } = await searched(pmQuery(q, { scopes: ['project-big', 'project-small'], unscoped: true }));
-            expect(paths).toEqual(['index']);
+            expect(paths).toEqual(['exact']);
             expect(hits).toHaveLength(K);
             expect(hits.every((h) => h.sourceModel === 'WorkItem')).toBe(true);
         }
     });
 
-    it('who sees only the small project keeps the exact scan, and gets all of its nearest rows', async () => {
+    it('who sees only the small project gets all of its nearest rows', async () => {
         for (const q of QUERIES) {
             const { hits, paths } = await searched(pmQuery(q, { scopes: ['project-small'], unscoped: false }));
             expect(paths).toEqual(['exact']);
