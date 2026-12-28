@@ -10,6 +10,6 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PmProjectPeoplePage({ params }: { params: Promise<{ tenantSlug: string; projectKey: string }> }) {
     const { tenantSlug, projectKey } = await params;
-    const { project, access, guests, isOwner } = await projectPeoplePageContext(tenantSlug, decodeURIComponent(projectKey));
-    return <ProjectPeopleView project={project} access={access} guests={guests} isOwner={isOwner} back={{ smart: true }} />;
+    const { project, access, guests, guestsOpen, isOwner } = await projectPeoplePageContext(tenantSlug, decodeURIComponent(projectKey));
+    return <ProjectPeopleView project={project} access={access} guests={guests} guestsOpen={guestsOpen} isOwner={isOwner} back={{ smart: true }} />;
 }
