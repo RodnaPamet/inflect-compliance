@@ -15,6 +15,7 @@ import {
     BadgeCheck,
     BulletList,
     CalendarIcon,
+    Cube,
     FileContent,
     Flask,
     FolderBookmark,
@@ -36,6 +37,7 @@ import { cn } from '@inflect/ui/lib/cn';
 // every tenant page, and a value import from there ships that whole module.
 import { mayReadAgentInventory } from '@/lib/agent-inventory-read';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
+import { activeHref } from '@/lib/nav/active-href';
 import { useCalendarBadge } from './use-calendar-badge';
 import { NavItem } from './nav-item';
 // A SEPARATE type-only import on purpose. `nav-item-import-discipline` pins the
@@ -142,6 +144,10 @@ export function useNavSections(): NavSectionDef[] {
                 // workflow (Plan / Schedule / Review / Docs), not
                 // ongoing governance configuration.
                 { href: tenantHref('/audits'), label: t('audits'), icon: BadgeCheck },
+                // Infleqt Audit 7a. An area of its own in an audit firm's
+                // workspace only (owner decision 5), though its page is
+                // under `/audits`: hence the longest match below.
+                ...(tenant.edition === 'AUDIT' && perms.audits.view === true ? [{ href: tenantHref('/audits/inventory'), label: t('inventory'), icon: Cube }] : []),
                 { href: tenantHref('/tasks'), label: t('tasks'), icon: BulletList },
                 {
                     href: tenantHref('/calendar'),
@@ -265,6 +271,7 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
     const tenantHref = useTenantHref();
     const perms = usePermissions();
     const sections = useNavSections();
+    const active = activeHref(pathname, sections.flatMap(({ items }) => items.map(({ href }) => href)));
     // Inside a held module (Inflect Business P01.2) the module's own rail
     // replaces the product's sections; the switcher above lists the modules.
     const held = useHeldModules();
@@ -356,7 +363,7 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
                                 label={item.label}
                                 badge={item.badge}
                                 badgeLabel={item.badgeLabel}
-                                active={pathname.startsWith(item.href)}
+                                active={item.href === active}
                                 onClick={onNavClick}
                             />
                         ))}

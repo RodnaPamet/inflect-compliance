@@ -14,8 +14,13 @@ export const InventoryItemsQuerySchema = z
     .object({
         datasetId: id,
         q: plainText(REGISTER_SEARCH_MAX).optional(),
-        /** `=Tyres`, or `none`. */
-        group: plainText(101).refine((choice) => readGroupChoice(choice) !== undefined).optional(),
+        /** `=Tyres`, encoded, or `none`. */
+        group: plainText(1_000)
+            .refine((choice) => {
+                const group = readGroupChoice(choice);
+                return group === null || (group !== undefined && !group.includes('\u0000'));
+            })
+            .optional(),
         look: z.enum(REGISTER_LOOKS).optional(),
         order: z.enum(REGISTER_ORDERS).default('code'),
         /** By code, the last code shown; by value, how many were shown. */

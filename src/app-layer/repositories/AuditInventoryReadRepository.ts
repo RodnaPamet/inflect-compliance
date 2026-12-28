@@ -100,16 +100,9 @@ export interface ItemElsewhere {
 }
 
 export class AuditInventoryReadRepository {
-    /**
-     * Before a read of the register: how long a statement may take, and no
-     * compiling. Where the order is an index's own, no sorting either: until the
-     * statistics know a new list the planner expects one row of it and would read
-     * and sort them all for each page. Holds until the transaction ends.
-     */
-    static async prepare(db: PrismaTx, timeoutMs: number, inIndexOrder: boolean): Promise<void> {
-        await db.$queryRaw`
-            SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('jit', 'off', true),
-                   set_config('enable_sort', ${inIndexOrder ? 'off' : 'on'}, true)`;
+    /** Before a read of the register: how long a statement may take, and no compiling, which takes longer than the read. Until the transaction ends. */
+    static async prepare(db: PrismaTx, timeoutMs: number): Promise<void> {
+        await db.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('jit', 'off', true)`;
     }
 
     /** What an audit holds, newest first, without what was deleted. An audit takes no more of them than this reads. */
@@ -148,19 +141,24 @@ export class AuditInventoryReadRepository {
         const { datasetId, search, group, look, skip, take } = query;
         const byCode = query.order === 'code';
         const order = byCode ? BY_CODE : BY_VALUE;
+        // Where an index holds what is asked in the order asked, no sorting: until the
+        // statistics know a new list the planner expects one row of it, and would read
+        // them all for each page. For anything else it chooses well enough by itself.
+        const inIndexOrder = group === undefined && !look && (search === null || (search.name === null && byCode));
+        await db.$queryRaw`SELECT set_config('enable_sort', ${inIndexOrder ? 'off' : 'on'}, true)`;
         const asked = sql`${itemsOf(ctx, datasetId)}
             ${group === undefined ? empty : group === null ? sql`AND i."productGroup" IS NULL` : sql`AND i."productGroup" = ${group}`}
             ${look ? sql`AND ${raw(LOOK[look])}` : empty}
             ${query.afterCode === null ? empty : sql`AND i."itemCode" COLLATE "C" > ${query.afterCode}`}`;
-        const page = sql`ORDER BY ${order} OFFSET ${skip} LIMIT ${take}`;
-        if (search === null) return db.$queryRaw<StoredItem[]>`SELECT ${ITEM} FROM "AuditDatasetItem" i WHERE ${asked} ${page}`;
+        if (search === null) return db.$queryRaw<StoredItem[]>`SELECT ${ITEM} FROM "AuditDatasetItem" i WHERE ${asked} ORDER BY ${order} OFFSET ${skip} LIMIT ${take}`;
         // Each reads as far as the page reaches, so that the page is right whatever the others find.
-        const found = (what: Prisma.Sql) => sql`(SELECT i."itemCode" FROM "AuditDatasetItem" i WHERE ${asked} AND ${what} ORDER BY ${order} LIMIT ${skip + take})`;
+        const found = (what: Prisma.Sql) => sql`(SELECT ${ITEM}, i."value" AS "worth" FROM "AuditDatasetItem" i WHERE ${asked} AND ${what} ORDER BY ${order} LIMIT ${skip + take})`;
         const codes = search.codes.map(({ from, below }) => found(sql`i."itemCode" COLLATE "C" >= ${from} AND i."itemCode" COLLATE "C" < ${below}`));
         const names = search.name === null ? [] : [found(sql`i."itemName" ILIKE ${likeText(search.name)}`)];
+        // An item two of them found is one: `UNION` keeps it once.
         return db.$queryRaw<StoredItem[]>`
-            SELECT ${ITEM} FROM "AuditDatasetItem" i
-             WHERE i."tenantId" = ${ctx.tenantId} AND i."datasetId" = ${datasetId} AND i."itemCode" = ANY(ARRAY(${join([...codes, ...names], ' UNION ')})) ${page}`;
+            SELECT * FROM (${join([...codes, ...names], ' UNION ')}) f
+             ORDER BY ${byCode ? empty : sql`f."worth" DESC NULLS LAST,`} f."itemCode" COLLATE "C" OFFSET ${skip} LIMIT ${take}`;
     }
 
     /** How many items there are, how many each look finds, and the product groups, the largest first. One pass over the list. */
@@ -184,7 +182,9 @@ export class AuditInventoryReadRepository {
     static async item(db: PrismaTx, ctx: Ctx, datasetId: string, code: string): Promise<StoredItemDetail | null> {
         const [found] = await db.$queryRaw<StoredItemDetail[]>`
             SELECT ${ITEM}, ${raw(day('lastMovementOn'))}, i."lastMovementRows", i."nameVariants", i."groupVariants"
-              FROM "AuditDatasetItem" i WHERE ${itemsOf(ctx, datasetId)} AND i."itemCode" = ${code}`;
+              FROM "AuditDatasetItem" i JOIN "AuditDataset" d ON d."tenantId" = i."tenantId" AND d."id" = i."datasetId"
+             WHERE i."tenantId" = ${ctx.tenantId} AND i."datasetId" = ${datasetId} AND i."itemCode" = ${code}
+               AND d."datasetKind" = 'STOCK_LIST' AND d."status" = 'COMPLETE' AND d."summaryStatus" = 'READY'`;
         return found ?? null;
     }
 

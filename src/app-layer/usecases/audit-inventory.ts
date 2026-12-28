@@ -45,6 +45,12 @@ async function assertInEdition(ctx: RequestContext): Promise<void> {
     }
 }
 
+/** Refuses whoever may not open the inventory pages, and every workspace outside the audit edition. */
+export async function assertInventoryAccess(ctx: RequestContext): Promise<void> {
+    assertCanReadInventory(ctx);
+    await assertInEdition(ctx);
+}
+
 const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
 
 /** Null: not a kind this release knows, so nothing is judged by it. */
@@ -165,12 +171,12 @@ async function readableList(db: PrismaTx, ctx: RequestContext, datasetId: string
 const STOPPED = '57014';
 
 /** Read the register, within a time that a page can wait for. */
-async function readRegister<T>(ctx: RequestContext, inIndexOrder: boolean, read: (db: PrismaTx) => Promise<T>): Promise<T> {
+async function readRegister<T>(ctx: RequestContext, read: (db: PrismaTx) => Promise<T>): Promise<T> {
     try {
         return await runInTenantContext(
             ctx,
             async (db) => {
-                await AuditInventoryReadRepository.prepare(db, REGISTER_READ_TIMEOUT_MS, inIndexOrder);
+                await AuditInventoryReadRepository.prepare(db, REGISTER_READ_TIMEOUT_MS);
                 return read(db);
             },
             { timeout: REGISTER_READ_TIMEOUT_MS * 2 },
@@ -195,8 +201,7 @@ export async function listInventoryItems(ctx: RequestContext, query: InventoryIt
     assertCanReadInventory(ctx);
     await assertInEdition(ctx);
     const typed = readSearch(query.q);
-    // With nothing to look for but what the indexes hold in order, a page is read without sorting.
-    return readRegister(ctx, typed === null && query.group === undefined && query.look === undefined, async (db) => {
+    return readRegister(ctx, async (db) => {
         const list = await readableList(db, ctx, query.datasetId);
         const namesLeftOut = typed !== null && typed.name !== null && query.names === undefined && list.rowsTotal > REGISTER_NAMES_WHILE_TYPING_MAX;
         const byCode = query.order === 'code';
@@ -237,7 +242,7 @@ export interface InventoryFacetsView {
 export async function getInventoryFacets(ctx: RequestContext, query: { datasetId: string }): Promise<InventoryFacetsView> {
     assertCanReadInventory(ctx);
     await assertInEdition(ctx);
-    return readRegister(ctx, false, async (db) => {
+    return readRegister(ctx, async (db) => {
         const list = await readableList(db, ctx, query.datasetId);
         return AuditInventoryReadRepository.facets(db, ctx, list.id, REGISTER_GROUPS_SHOWN);
     });

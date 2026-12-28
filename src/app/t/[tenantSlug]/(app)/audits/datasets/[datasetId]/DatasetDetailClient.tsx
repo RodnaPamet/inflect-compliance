@@ -47,8 +47,8 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
 
     const complete = dataset?.status === 'COMPLETE';
     const retry = dataset?.can.import && ['REFUSED', 'FAILED', 'CANCELLED'].includes(dataset.status);
-    // The same data again would be refused again, while the other is there.
-    const mayHelp = retry && (dataset.failureCode !== 'SAME_AS_EXISTING' || dataset.sameAs === 'DELETED');
+    // The same data again would be refused again, while the other is there with its rows.
+    const mayHelp = retry && (dataset.failureCode !== 'SAME_AS_EXISTING' || dataset.sameAs !== 'WHOLE');
     // Every line of the file counts, left out or not, so no choice helps; only the client's next file does. Of a workbook another sheet may.
     const tooLong = retry && dataset.failureCode === 'TABULAR_TOO_MANY_ROWS' && (dataset.failureLimit ?? 0) >= DATASET_MAX_ROWS[dataset.file.kind === 'xlsx' ? 'xlsx' : 'csv'];
     const offerRetry = mayHelp && (!tooLong || dataset.file.kind === 'xlsx');

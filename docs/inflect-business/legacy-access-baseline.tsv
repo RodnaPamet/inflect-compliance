@@ -128,6 +128,7 @@ page	audits/cycles/[cycleId]/readiness	-	ADMIT	ADMIT	ADMIT
 page	audits/datasets	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/[datasetId]	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/new	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory	-	REFUSE	REFUSE	ADMIT
 page	audits/new	-	ADMIT	ADMIT	ADMIT
 page	audits/nis2-gap	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/external	-	ADMIT	ADMIT	REFUSE
@@ -853,6 +854,12 @@ api	audits/evidence-requests/template-uploads/[uploadId]	DELETE	REFUSE	REFUSE	AD
 api	audits/evidence-requests/template-uploads/[uploadId]/complete	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/template-uploads/[uploadId]/parts	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/template-uploads/[uploadId]/parts/[partNumber]	PUT	REFUSE	REFUSE	ADMIT
+api	audits/inventory/facets	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/item	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/items	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/ledger	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/ledger	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/readiness	GET	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	POST	ADMIT	ADMIT	REFUSE

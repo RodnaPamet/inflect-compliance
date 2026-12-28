@@ -555,6 +555,7 @@
     "evidence": "Docs",
     "policies": "Policy",
     "audits": "Audit",
+    "inventory": "Inventory",
     "findings": "Findings",
     "issues": "Issues",
     "tasks": "Plan",
@@ -23188,6 +23189,7 @@
       "AUDIT_DATASET_IMPORT_STARTED": "Import of client data started",
       "AUDIT_DATASET_REFUSALS_EXPORTED": "Refused rows of client data exported",
       "AUDIT_DATASET_SEALED": "Client data imported",
+      "INVENTORY_LEDGER_BALANCE_RECORDED": "Balance of the inventory accounts recorded",
       "AUDIT_DATASET_REFUSED": "Import of client data refused",
       "AUDIT_DATASET_FAILED": "Import of client data failed",
       "AUDIT_DATASET_CANCELLED": "Import of client data stopped",
@@ -26183,7 +26185,7 @@
       "refusedRows": "{count, plural, one {# row could not be read as chosen.} other {# rows could not be read as chosen.}} Correct the choices or ask the client for a corrected file.",
       "failureRow": "On row {line} of the file.",
       "existing": "Open the data that is already here",
-      "sameWithoutRows": "This audit already has this data, but its rows were removed. To have the rows again, a partner or a manager first deletes that data; then import the file once more.",
+      "sameWithoutRows": "This audit already had this data. Its rows have been removed since, so the file can be imported again.",
       "sameDeleted": "This audit had exactly the same data at the time. It has since been deleted, so the file can be imported again.",
       "failedTitle": "The import did not finish",
       "cancelledTitle": "The import was stopped",
@@ -26281,12 +26283,12 @@
       "removeRowsWhy": "This makes room for new data. Nothing requires it.",
       "removeRowsGone": "Gone for good: all {count, number} rows of “{name}”. The audit is completed, so the file cannot be imported into it again.",
       "removeRowsMonths": "Each item’s months were not kept for this data. Once the rows are gone, the figures of one item in one month can never be worked out again.",
-      "removeRowsStays": "Stays: the totals, the summaries, the fingerprint and the request. The summaries are kept for later work on stock and margins and cannot be opened on this page.",
+      "removeRowsStays": "Stays: the totals, the summaries, the fingerprint and the request. The items of a stock list stay on the Inventory page.",
       "removeRowsConfirm": "Remove rows",
       "rowsRemoved": "Rows removed",
       "rowsRemovedTitle": "The rows were removed",
       "rowsRemovedBy": "{name} removed them on {date}, after the audit was completed. The totals and the summaries stay.",
-      "rowsAgain": "To have the rows again, a partner or a manager deletes this data, and then the client’s file is imported once more.",
+      "rowsAgain": "To have the rows again, import the client’s file once more. This data and its figures stay as they are.",
       "checkingWhy": "Nothing is stored until every row has been read and is right.",
       "minutesLeft": "About {count, plural, one {# minute} other {# minutes}} left.",
       "waitsForMorning": "Nothing is imported at night, while the system makes its copies. This import goes on by itself at {time}.",
@@ -26350,6 +26352,217 @@
         "TEXT_AFTER_QUOTE": "There is text after a closing quotation mark. Two rows may have run together.",
         "LOOKS_LIKE_A_TOTAL": "This looks like a total and not an item. Put the row above the totals in “Last row with data”, or say that such rows are items."
       }
+    }
+  },
+  "auditInventory": {
+    "title": "Inventory",
+    "description": "The items of the client’s stock list, and whether the list agrees with the accounts.",
+    "accessTitle": "You cannot open the inventory pages",
+    "accessMessage": "They are for people who may see the audits of this workspace. Ask a partner or a manager.",
+    "list": "Stock list",
+    "aboutList": "Stock as at {day}. {rows, plural, one {# row} other {# rows}} in the client’s file.",
+    "aboutListItems": "Stock as at {day}. {items, plural, one {# item} other {# items}} in {rows, plural, one {# row} other {# rows}} of the client’s file.",
+    "searchPlaceholder": "Search item codes and names…",
+    "resourceSingular": "item",
+    "resourcePlural": "items",
+    "order": {
+      "label": "Order",
+      "code": "By code",
+      "value": "Largest value first"
+    },
+    "filters": {
+      "look": "Look at",
+      "lookDesc": "Items that deserve a second look",
+      "group": "Product group",
+      "groupDesc": "Items of one product group",
+      "groupCut": "The {count, plural, one {# largest group} other {# largest groups}}. Find the rest by searching.",
+      "noGroup": "No group"
+    },
+    "look": {
+      "COST_MISSING": "No cost, or not on every row",
+      "ZERO_QUANTITY": "Zero quantity",
+      "BELOW_ZERO": "Below zero",
+      "SEVERAL_UNITS": "Several units of measure"
+    },
+    "search": {
+      "namesLeftOut": "This list is long, so only item codes were searched.",
+      "names": "Search names too (a few seconds)",
+      "narrow": "These are the {count} items with the largest value. To see others, search or choose a product group."
+    },
+    "empty": {
+      "noAudits": "The inventory work belongs to an audit. Create one first.",
+      "noListTitle": "This audit has no stock list yet",
+      "noList": "Import the client’s stock list, and its items appear here.",
+      "noListRead": "Its items appear here once someone imports the client’s stock list.",
+      "importingTitle": "A stock list is being imported",
+      "importing": "Its items appear here by themselves when that is done.",
+      "toData": "Open client data",
+      "addingUpTitle": "The stock list is being added up",
+      "addingUp": "Its items appear here by themselves, usually in a few minutes.",
+      "toList": "Open the stock list",
+      "nothingFoundTitle": "Nothing found",
+      "nothingFound": "No item matches these filters.",
+      "nothingFoundSearch": "A code is found by how it begins, and a name by three letters or more of it."
+    },
+    "item": {
+      "value": "Value",
+      "unitCost": "Cost per unit",
+      "noValue": "No value",
+      "valueNotWhole": "Some rows have no value",
+      "severalUnits": "Several units",
+      "severalUnitsHint": "Its rows are in different units of measure, so they cannot be added.",
+      "severalGroups": "The file has it in more than one group",
+      "severalNames": "The file has more than one name for it",
+      "lines": "Rows in the file",
+      "lastMovementNotWhole": "Some rows have no date",
+      "rows": "Rows in the client’s file",
+      "row": "Row {row}",
+      "rowsRemoved": "The rows of this list were removed after the audit was completed. The figures above stay.",
+      "moreRows": "The first {shown} of {all} rows.",
+      "elsewhere": "In the audit’s other data",
+      "elsewhereNone": "This code is in no other data of this audit. A code written differently, such as 00123 and 123, counts as another item.",
+      "elsewhereNothing": "It is there, without a date or a price.",
+      "lastIn": "Last receipt",
+      "lastOut": "Last issue",
+      "lastSale": "Last sale",
+      "lastCost": "Last cost",
+      "lastPrice": "Last price",
+      "withVat": "with VAT",
+      "notFound": "This item is not in the stock list."
+    },
+    "ledger": {
+      "title": "The list and the accounts",
+      "listTotal": "List total",
+      "listsTotal": "Total of {count, plural, one {# list} other {# lists}}",
+      "balance": "Balance in the accounts",
+      "difference": "Difference",
+      "notAgreed": "Not agreed to the accounts",
+      "agrees": "The list agrees with the accounts.",
+      "listLower": "The list is {amount} lower than the accounts.",
+      "listHigher": "The list is {amount} higher than the accounts.",
+      "noTotal": "This list has no costs, so it has no total to agree with the accounts.",
+      "notWhole": "The list total is not whole: {count, plural, one {# row has} other {# rows have}} no value.",
+      "from": "Accounts {accounts}, from {source}.",
+      "covers": "Covers:",
+      "listDeleted": "deleted since",
+      "recordedBy": "Recorded by {name} on {date}.",
+      "earlier": "Earlier records ({count})",
+      "record": "Record the balance",
+      "correct": "Correct the balance",
+      "recordTitle": "Record the balance in the accounts",
+      "correctTitle": "Correct the balance in the accounts",
+      "recordDesc": "From the client’s trial balance, for the same day as the stock list.",
+      "correctHint": "This is a new record. The earlier one stays, and both can be seen.",
+      "whichLists": "Stock lists as at {day} that this balance covers",
+      "oneList": "Covers {name}, as at {day}: {total}.",
+      "accounts": "Inventory accounts",
+      "accountsHint": "For example: 302, 303, 304",
+      "balanceLabel": "Balance, {currency}",
+      "balanceHint": "Below zero is written with a minus.",
+      "understood": "Read as {amount}. {difference}",
+      "readFrom": "Which trial balance",
+      "readFromHint": "For example: trial balance at 31 December, final version",
+      "note": "Why they differ",
+      "noteHint": "For example goods on the way, or a warehouse that is not in the list.",
+      "save": "Save",
+      "need": {
+        "lists": "Choose from 1 to 20 lists.",
+        "accounts": "Write the accounts.",
+        "balance": "Write the balance.",
+        "amount": "This is not an amount. Write it like 2 512 000,00 or 2512000.00.",
+        "readFrom": "Write which trial balance."
+      }
+    },
+    "refused": {
+      "SEARCH_TOO_SLOW": "This took too long. Search for the beginning of a code, or choose a product group.",
+      "AUDIT_CLOSED": "This audit is completed or cancelled, so nothing can be recorded in it.",
+      "LISTS_DIFFER": "One balance covers stock lists of the same day and the same currency only.",
+      "STOCK_VALUE_MISSING": "This stock list has no values, so it has no total to agree with the accounts.",
+      "DATASET_NOT_COMPLETE": "One of these stock lists is no longer there. Close this window and open it again.",
+      "COMMAND_KEY_REUSED": "This was already recorded with other figures. Close this window and open it again.",
+      "TOO_MANY_BALANCES": "This audit already holds the most balances it can.",
+      "TEXT_TOO_LONG": "One of the texts is too long.",
+      "SOURCE_NEEDED": "Write the accounts and which trial balance.",
+      "OTHER": "The balance could not be saved. Try again."
+    },
+    "procedure": {
+      "COUNT": "Test count",
+      "VALUATION": "Valuation",
+      "SLOW_MOVING": "Slow-moving stock",
+      "CUT_OFF": "Cut-off"
+    },
+    "procedureDesc": {
+      "COUNT": "Count a sample of the list in the warehouse.",
+      "VALUATION": "Compare cost with what the goods can be sold for.",
+      "SLOW_MOVING": "Find goods that have not moved for a long time.",
+      "CUT_OFF": "Check that goods near the end of the period are booked in the right one."
+    },
+    "readiness": {
+      "title": "What this data is enough for: {enough} of {all}",
+      "enough": "Data is enough",
+      "notEnough": "Data is missing"
+    },
+    "why": {
+      "NO_STOCK_LIST": "There is no stock list in this audit.",
+      "NOT_A_STOCK_LIST": "This is not a stock list.",
+      "DATASET_NOT_COMPLETE": "The data it needs is still being imported.",
+      "DATASET_NOT_SUMMARISED": "The stock list is still being added up.",
+      "DATASET_LINES_REMOVED": "The rows it needs were removed after the audit was completed. Import the client’s file again.",
+      "STOCK_VALUE_MISSING": "No item in the stock list has a value.",
+      "NO_PLACE_COLUMN": "The stock list does not say where the goods are.",
+      "NO_PRICE_TO_COMPARE": "There is no price list, no sales and no purchase costs to compare with.",
+      "NO_MOVEMENT_DATES": "There are no stock movements, and the stock list has no date of last movement.",
+      "PERIOD_NOT_COVERED": "The stock movements do not reach the day of the stock list.",
+      "NO_MOVEMENTS": "There are no stock movements.",
+      "DOCUMENT_NUMBER_MISSING": "The stock movements have no document numbers."
+    },
+    "without": {
+      "STOCK_VALUE_MISSING": "Without values, items can be drawn at random only.",
+      "NO_PLACE_COLUMN": "The list names no warehouse, so the count cannot be planned by place."
+    },
+    "askAction": {
+      "STOCK_LIST": "Ask the client for it",
+      "STOCK_LIST_AGAIN": "Ask the client for the file",
+      "STOCK_VALUES": "Ask for a list with costs",
+      "PRICES": "Ask the client for prices",
+      "MOVEMENTS": "Ask the client for movements",
+      "DOCUMENT_NUMBERS": "Ask for document numbers"
+    },
+    "asked": {
+      "STOCK_LIST": {
+        "title": "Stock list at the end of the period",
+        "description": "Please send the list of all goods in stock at the end of the period, as an Excel or CSV file, one row for each item and warehouse. Columns: item code, item name, product group, unit of measure, warehouse, quantity, cost per unit, total cost."
+      },
+      "STOCK_LIST_AGAIN": {
+        "title": "The stock list again",
+        "description": "Please send once more the same stock list file you sent before, without any changes. We no longer keep it."
+      },
+      "STOCK_VALUES": {
+        "title": "Stock list with costs",
+        "description": "The stock list we have does not show costs. Please send it again with two more columns: cost per unit and total cost."
+      },
+      "PRICES": {
+        "title": "Selling prices or purchase costs",
+        "description": "Please send one of these as an Excel or CSV file, with the same item codes as in the stock list: the price list with the day it is valid from, the sales by day with quantity and amount, or the purchases by day with quantity and cost."
+      },
+      "MOVEMENTS": {
+        "title": "Stock movements for the period",
+        "description": "Please send all goods received and issued, as an Excel or CSV file, from the first day of the period until some days after its end. Columns: item code, date, in or out, quantity, cost, document number, type of movement."
+      },
+      "DOCUMENT_NUMBERS": {
+        "title": "Stock movements with document numbers",
+        "description": "The stock movements we have do not show document numbers. Please send them again with the number of the document for each row."
+      }
+    },
+    "removed": {
+      "title": "The rows of this list were removed",
+      "what": "They were removed on {date}, after the audit was completed. The items and the totals below stay.",
+      "stored": "The client’s file is still stored. Import it again to work with its rows.",
+      "import": "Import it again",
+      "gone": "The client’s file is no longer stored. Ask the client for it, and then import it.",
+      "ask": "Ask the client for the file",
+      "again": "The same list was imported again, with its rows.",
+      "openAgain": "Open that one"
     }
   },
   "externalAudit": {

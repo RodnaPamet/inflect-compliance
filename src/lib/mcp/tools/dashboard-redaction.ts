@@ -160,6 +160,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditDataset', 'AuditDatasetStockRow', 'AuditDatasetMovementRow', 'AuditDatasetSalesRow',
         'AuditDatasetCostRow', 'AuditDatasetPriceRow', 'AuditDatasetRefusal', 'AuditDatasetMapping',
         'AuditDatasetItem', 'AuditDatasetItemMonth', 'AuditDatasetGroupMonth',
+        // The inventory work on them (7a): a row carries ids, counts and whether the list agrees.
+        'AuditInventoryLedgerBalance', 'AuditInventoryLedgerBalanceList',
         // The firm's own request fields and their values (4Ug). They are the
         // organization's rows and are audited in the org trail, so a tenant
         // row naming one is not expected; were one written, it is the audit

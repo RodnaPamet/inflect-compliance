@@ -2403,6 +2403,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditDatasetMapping:
         'AuditDatasetRepository.listMappings reads a workspace\'s saved mappings, of which saveMapping keeps 50: equality on ' +
         'tenantId, served by the unique [tenantId, datasetKind, headerKey]; the sort is of at most 51 rows.',
+    AuditInventoryLedgerBalance:
+        'listed by one audit, newest first: equality on tenantId and auditId, ORDER BY ordinal, which is the unique ' +
+        '[tenantId, auditId, ordinal]; at most 200 an audit (Infleqt Audit 7a).',
     AuditDataset:
         'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
         'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',

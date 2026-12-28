@@ -81,6 +81,10 @@ const EXCLUDED_MODELS = new Set([
     // How a client's file was mapped (Infleqt Audit 6a): an update would record the client's own headers and movement
     // types, and the trail goes on to the customer's SIEM. `AUDIT_DATASET_SEALED` says what was imported.
     'AuditDatasetMapping',
+    // The balance of a client's accounts and the lists it covers (Infleqt Audit 7a): added and never changed. The
+    // amounts are the client's; `INVENTORY_LEDGER_BALANCE_RECORDED` says who recorded one, for which audit, and
+    // whether it agrees.
+    'AuditInventoryLedgerBalance', 'AuditInventoryLedgerBalanceList',
 ]);
 
 /**

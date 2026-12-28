@@ -125,7 +125,7 @@ async function listsToAgree(db: PrismaTx, ctx: RequestContext, input: RecordLedg
     }
     switch (whyNotOneBalance(lists.map((list) => ({ day: list.periodEnd.toISOString().slice(0, 10), currency: list.currency, total: list.valueTotal && list.valueTotal.toFixed() })))) {
         case 'STOCK_VALUE_MISSING':
-            throw badRequest('This stock list has no values, so it has no total to agree with the accounts.', { reason: 'STOCK_VALUE_MISSING' });
+            throw badRequest('This stock list has no costs, so it has no total to agree with the accounts.', { reason: 'STOCK_VALUE_MISSING' });
         case 'LISTS_DIFFER':
             throw badRequest('One balance covers stock lists of the same day and the same currency only.', { reason: 'LISTS_DIFFER' });
         case null:

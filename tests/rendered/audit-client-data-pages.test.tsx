@@ -472,13 +472,13 @@ describe('one import', () => {
         expect(byId('client-data-again')).not.toBeNull();
     });
 
-    it('of data here without its rows says what to do first; once that data is deleted, offers another try', () => {
+    it('of data here without its rows, or since deleted, says so and offers another try', () => {
         const same = { status: 'REFUSED', failureCode: 'SAME_AS_EXISTING', sameAsId: 'd-0' };
         draw({ ...same, sameAs: 'WITHOUT_ROWS' });
         expect(byId('client-data-why')?.textContent).toContain(words.detail.sameWithoutRows);
         expect(byId('client-data-why')?.textContent).not.toContain(words.problem.SAME_AS_EXISTING);
         expect(byId('client-data-same')).not.toBeNull();
-        expect(byId('client-data-again')).toBeNull();
+        expect(byId('client-data-again')).not.toBeNull();
         cleanup();
         draw({ ...same, sameAs: 'DELETED' });
         expect(byId('client-data-why')?.textContent).toContain(words.detail.sameDeleted);

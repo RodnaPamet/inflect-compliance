@@ -111,6 +111,11 @@ export const CLIENT_DATA_ROUTES: readonly FixedRoute[] = [
     { route: `${T}/audits/datasets/[datasetId]`, covers: 'totals, the rows as cards, the fingerprint' },
 ];
 
+/** The inventory register (Infleqt Audit 7a), over the workspace `mobile-inventory.spec.ts` opens. */
+export const INVENTORY_ROUTES: readonly FixedRoute[] = [
+    { route: `${T}/audits/inventory`, covers: 'the balance in the accounts, what the data is enough for, the items as cards: a long item name' },
+];
+
 /** The key a route or open state is reported under: `pattern` or `pattern#state`. */
 export const fixedRouteKey = (r: FixedRoute): string => (r.state ? `${r.route}#${r.state}` : r.route);
 

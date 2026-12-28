@@ -30,13 +30,22 @@ export type RegisterLook = (typeof REGISTER_LOOKS)[number];
 export const REGISTER_ORDERS = ['code', 'value'] as const;
 export type RegisterOrder = (typeof REGISTER_ORDERS)[number];
 
-/** The group filter's choice, in the address and to the server: `=Tyres`, or `none` for items without one. A group may be called anything, `none` too. */
+/**
+ * The group filter's choice, in the address and to the server: `=Tyres`, or `none`
+ * for items without one. A group may be called anything, `none` too. Encoded,
+ * because the address keeps its choices apart with a comma.
+ */
 export const WITHOUT_GROUP = 'none';
-export const groupChoice = (group: string | null) => (group === null ? WITHOUT_GROUP : `=${group}`);
+export const groupChoice = (group: string | null) => (group === null ? WITHOUT_GROUP : `=${encodeURIComponent(group)}`);
 /** Undefined: no such choice. */
 export function readGroupChoice(choice: string): string | null | undefined {
     if (choice === WITHOUT_GROUP) return null;
-    return choice.startsWith('=') && choice.length > 1 ? choice.slice(1) : undefined;
+    if (!choice.startsWith('=') || choice.length === 1) return undefined;
+    try {
+        return decodeURIComponent(choice.slice(1));
+    } catch {
+        return undefined;
+    }
 }
 
 /** Above every character, so `[text, text + this)` is every code that begins with `text`. */

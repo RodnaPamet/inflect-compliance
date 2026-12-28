@@ -1042,6 +1042,8 @@ const MIGRATED_PAGES = [
     // Infleqt Audit 6b — client data: the list, the import and one of them.
     // PROMOTED ON LANDING: shared shells, pickers and DataTable, semantic
     // tokens only.
+    'audits/inventory/page.tsx',
+    'audits/inventory/InventoryClient.tsx',
     'audits/datasets/page.tsx',
     'audits/datasets/DatasetsClient.tsx',
     'audits/datasets/new/page.tsx',
