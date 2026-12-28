@@ -20,7 +20,6 @@ import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
-import { plainAnswer } from './plain-answer';
 import type { AssistantTurnState } from './use-assistant-stream';
 
 const PRODUCT_TOOLS: readonly string[] = [...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES];
@@ -55,7 +54,7 @@ export interface AssistantWords {
     calling(name: string): string;
     /** The link to a page an answer's figures are on, or `null` for a page this build has no words for. */
     view(module: GrantedModuleId, key: string): string | null;
-    /** The answer as plain text, without the notice of a turn that stopped early, which `halt` says. */
+    /** The answer, without the notice of a turn that stopped early, which `halt` says. */
     answer(state: AssistantTurnState): string;
     halt(state: AssistantTurnState): string;
     /** A refusal, or an error the server gave a reason for. */
@@ -106,11 +105,10 @@ export function useAssistantWords(): AssistantWords {
             // The text of a halted turn ends with the notice in English, which the
             // line below it says in the reader's language.
             const { halt } = state;
-            return plainAnswer(halt !== null && text.endsWith(halt) ? text.slice(0, -halt.length) : text);
+            return halt !== null && text.endsWith(halt) ? text.slice(0, -halt.length).trimEnd() : text;
         },
         halt: (state) => {
-            const { outcome = '', limit = null, flagged = [] } = state.haltedBy ?? {};
-            if (outcome === 'halted-guard-review' && flagged.length > 0) return t('halted.guardReviewIn', { records: flagged.join(', ') });
+            const { outcome = '', limit = null } = state.haltedBy ?? {};
             const how = Object.hasOwn(HALTED, outcome) ? HALTED[outcome as keyof typeof HALTED] : undefined;
             // An older server names the bound and not its number.
             if (how === undefined || (how.numbered && limit === null)) return state.halt ?? '';

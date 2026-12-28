@@ -142,13 +142,6 @@ it('goes on to a new page, and still ends with the signatures and that it is no 
     expect(text).toContain('This document is not an invoice.');
 });
 
-it('names its seller and nothing of ours, in the file as on the page (#6859)', async () => {
-    const { info, text } = await readPdf(await renderDeliveryNoteDocument(document(content())));
-    expect(info).toMatchObject({ Author: content().seller.name });
-    expect(info).not.toHaveProperty('Creator');
-    expect(`${JSON.stringify(info)} ${text}`).not.toMatch(/inflect|islestone/i);
-});
-
 it('moves what no longer fits under the lines to the next page, whole', async () => {
     // Every length of table up to two pages: whatever is pushed over, nothing is lost.
     const closingLineEn = 'Goods received in the quantities shown.';

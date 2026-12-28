@@ -4,7 +4,7 @@
  */
 import type { ModuleRunState } from '@/lib/modules/agent-run-types';
 
-import { DELEGATE_LIMITS, type DelegateOption, type DelegateSessionDto } from './types';
+import { DELEGATE_LIMITS, type DelegateSessionDto } from './types';
 
 /** Its run's state while it has one, or BUSY: it waits for a free place, and the job tries again. */
 export type DelegateDoing = Exclude<ModuleRunState, 'ENDED'> | 'BUSY';
@@ -14,14 +14,6 @@ export function delegateDoing(s: Pick<DelegateSessionDto, 'runsHere' | 'status' 
     if (!s.runsHere || s.endedAt !== null || s.status === 'AWAITING_INPUT') return null;
     if (s.run) return s.run.state;
     return s.startRefusal === 'BUSY' ? 'BUSY' : null;
-}
-
-/** When an agent that is handed an item starts on it: at once, not before the month's AI is whole again, or when it next looks elsewhere. */
-export type AgentStart = 'NOW' | 'NEXT_MONTH' | 'ELSEWHERE';
-
-export function agentStart({ runsHere, monthUsedUp }: Pick<DelegateOption, 'runsHere' | 'monthUsedUp'>): AgentStart {
-    if (!runsHere) return 'ELSEWHERE';
-    return monthUsedUp ? 'NEXT_MONTH' : 'NOW';
 }
 
 /**

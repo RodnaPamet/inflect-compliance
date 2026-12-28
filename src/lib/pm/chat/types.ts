@@ -79,5 +79,5 @@ export interface ChatChannelsView {
 }
 
 /** How a round trip to Slack ended: the closed list its callbacks answer as `?slack=`. */
-export const CHAT_CALLBACK_OUTCOMES = ['connected', 'linked', 'declined', 'failed', 'refused', 'in_use', 'org_install', 'limit', 'disconnecting', 'wrong_app', 'already_linked', 'not_connected', 'read_only'] as const;
+export const CHAT_CALLBACK_OUTCOMES = ['connected', 'linked', 'declined', 'failed', 'refused', 'in_use', 'org_install', 'limit', 'disconnecting', 'wrong_app', 'already_linked', 'not_connected'] as const;
 export type ChatCallbackOutcome = (typeof CHAT_CALLBACK_OUTCOMES)[number];

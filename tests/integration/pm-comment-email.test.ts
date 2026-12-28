@@ -37,7 +37,7 @@ import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { processOutbox } from '@/app-layer/notifications/processOutbox';
 import { CommentEmailRepository } from '@/app-layer/repositories/pm/CommentEmailRepository';
 import type { RequestContext } from '@/app-layer/types';
-import { COMMENT_EMAIL_MAX_ATTEMPTS, COMMENT_EMAIL_STALE_MS, COMMENT_EMAIL_THROTTLE, processCommentEmail, purgeCommentEmails, sweepCommentEmails } from '@/app-layer/usecases/pm/comment-email';
+import { COMMENT_EMAIL_MAX_ATTEMPTS, COMMENT_EMAIL_THROTTLE, processCommentEmail, purgeCommentEmails, sweepCommentEmails } from '@/app-layer/usecases/pm/comment-email';
 import { COMMENT_ADDRESS_LIFETIME_DAYS } from '@/app-layer/usecases/pm/comment-mail';
 import { listPmInbox } from '@/app-layer/usecases/pm/inbox';
 import { updateMyPmNotificationPreferences } from '@/app-layer/usecases/pm/notification-preferences';
@@ -56,7 +56,6 @@ import { clearAllRateLimits } from '@/lib/security/rate-limit';
 import { prismaTestClient } from '../helpers/db';
 import { PmApiWorld } from '../helpers/pm-api-world';
 import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
-import { withPmPlanLapsed } from '../helpers/pm-plan-lapsed';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -414,28 +413,6 @@ describeFn('comment by email', () => {
             expect(codes.map((c) => c.outcomeCode)).toEqual(['CLOSED', 'FETCH_NOT_FOUND', 'FETCH_FAILED']);
             expect(await bells()).toEqual([]);
         });
-    });
-
-    it('one that comes while the module may only be read waits, and becomes the comment once the plan is paid (8.1b)', async () => {
-        const { item, address } = await itemWithAddress('Paid late');
-        const emailId = `em_${SUITE}_late`;
-        messages.set(emailId, { from: emailOf('mia'), body: 'Said while it was closed.', messageId: `${emailId}@example.com`, verified: true });
-        const later = new Date(Date.now() + COMMENT_EMAIL_STALE_MS + 1000);
-        const sweep = async () => sweepCommentEmails(await buildTenantSystemJobContext({ tenantId, job: 'pm-comment-email-sweep' }), later);
-        enqueueMock.mockClear();
-        const before = (await commentsOn(item.id)).length;
-        await withPmPlanLapsed(prisma, tenantId, async (paid) => {
-            expect((await deliver(emailId, address)).status).toBe(200);
-            expect((await deliver(emailId, address)).status).toBe(200);
-            expect(await inboundOf(emailId)).toMatchObject({ status: 'PENDING', attempts: 0, workItemId: item.id });
-            expect(await sweep()).toEqual({ requeued: 0 });
-            expect([enqueueMock.mock.calls, fetchSpy.mock.calls, await bells()]).toEqual([[], [], []]);
-            await paid();
-            expect(await sweep()).toEqual({ requeued: 1 });
-            expect(await processCommentEmail({ tenantId, inboundId: (await inboundOf(emailId))!.id })).toBe('POSTED');
-        });
-        const comments = await commentsOn(item.id);
-        expect([comments.length, comments.at(-1)!.authorUserId]).toEqual([before + 1, world.users.mia]);
     });
 
     it('drops past 30 an hour on one address, exactly, whoever arrives together', async () => {

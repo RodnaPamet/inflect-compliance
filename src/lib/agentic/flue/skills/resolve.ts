@@ -22,13 +22,6 @@
  * reason (`mount-gate.ts`). The gate runs once per skill per process: the files
  * it reads are part of the deployed build, like the corpus.
  *
- * FAIL-CLOSED ON ANOTHER MODEL, for a module's documents. A record says that ONE
- * model does what the text asks. A module's question is asked of the model the
- * deployment names (`agentFlueModel`), its tools are called by the assistant on
- * that model, and both stand open on nothing but the record, so a deployment
- * that names another model closes them until it has one of its own. The product's
- * own skills mount as before: `mount-gate.ts` says why.
- *
  * TENANT-AUTHORED SKILLS (#3680) are resolved by `resolveRunSkills`, which takes
  * the tenant's approved versions as an argument — the read is `tenant-mount.ts`,
  * scoped to the run's own tenant, so this module still touches no database. A
@@ -64,7 +57,6 @@ import {
     type LoadedSkill,
     type SkillCorpus,
 } from './index';
-import { agentFlueModel } from '@/lib/agentic/flue/model-selection';
 import { canonicalJson } from '@/lib/canonical-json';
 import { MODULE_SKILL_DIRECTORIES, moduleOfSkill } from '@/lib/modules/agent-skills';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
@@ -134,11 +126,11 @@ function lookup(held: HeldModules, name: string, unknownReason: string): LoadedS
     throw new SkillLoadError(name, unknownReason);
 }
 
-/** The gate's verdict on one loaded skill, cached: a module's for the model this deployment names. */
+/** The gate's verdict on one loaded skill, cached. */
 function verdictFor(skill: LoadedSkill): MountVerdict {
     let v = verdicts.get(skill.name);
     if (!v) {
-        v = checkSkillMountable(skill, undefined, moduleOfSkill(skill.name) === null ? undefined : agentFlueModel());
+        v = checkSkillMountable(skill);
         verdicts.set(skill.name, v);
     }
     return v;
@@ -157,21 +149,6 @@ export function shippedSkillPasses(name: string): boolean {
     } catch {
         return false;
     }
-}
-
-/**
- * The shipped documents a model has passed, but not the one this deployment names
- * (`AGENT_FLUE_MODEL`): a module's are closed by that, the product's own go on
- * working on a model nobody tested them with. For the notice at the start
- * (`records-of-another-model.ts`).
- */
-export function documentsOfAnotherModel(): { readonly model: string; readonly closed: readonly string[]; readonly stillUsed: readonly string[] } {
-    const model = agentFlueModel();
-    const others = shippedDocuments(GRANTED_MODULES).skills.flatMap((skill) => {
-        const v = checkSkillMountable(skill, undefined, model);
-        return !v.ok && v.reason === 'OTHER_MODEL' ? [skill.name] : [];
-    });
-    return { model, closed: others.filter((name) => moduleOfSkill(name) !== null), stillUsed: others.filter((name) => moduleOfSkill(name) === null) };
 }
 
 /**

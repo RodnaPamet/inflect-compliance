@@ -13,8 +13,7 @@
  *
  * Pure + deterministic.
  */
-import { readForScan } from './normalize';
-import type { Edges } from './own-texts';
+import { normalizeForScan } from './normalize';
 import { INJECTION_RULES, type GuardSeverity } from './patterns';
 
 export type GuardVerdict = 'clean' | 'suspicious' | 'malicious';
@@ -29,17 +28,17 @@ export interface ScanResult {
 
 const SEVERITY_RANK: Record<GuardSeverity, number> = { low: 0, medium: 1, high: 2 };
 
-/** `at`: where one person's text ends and the next begins, from the code that put them together (`own-texts.ts`). */
-export function scanInjection(text: string | null | undefined, at?: Edges): ScanResult {
+export function scanInjection(text: string | null | undefined): ScanResult {
     if (!text) return { verdict: 'clean', ruleIds: [] };
-    const readings = readForScan(text, at);
+    const normalized = normalizeForScan(text);
+    if (!normalized) return { verdict: 'clean', ruleIds: [] };
 
     const ruleIds: string[] = [];
     let maxRank = -1;
     let maxSeverity: GuardSeverity | undefined;
 
     for (const rule of INJECTION_RULES) {
-        if (readings.some((reading) => rule.test(reading.text, reading.edges))) {
+        if (rule.test(normalized)) {
             ruleIds.push(rule.id);
             if (SEVERITY_RANK[rule.severity] > maxRank) {
                 maxRank = SEVERITY_RANK[rule.severity];

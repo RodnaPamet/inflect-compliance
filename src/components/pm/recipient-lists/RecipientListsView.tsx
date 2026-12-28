@@ -19,7 +19,6 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { memberLabel, useMembers, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
-import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -135,7 +134,7 @@ export function RecipientListsView({ project, canManage, back }: RecipientListsV
             }}
             data-testid="pm-recipient-lists"
         >
-            {!canManage && (project?.archived ? <p className="text-sm text-content-muted">{t('projectArchived')}</p> : <WhoMayChange>{t('readOnly')}</WhoMayChange>)}
+            {!canManage && <p className="text-sm text-content-muted">{project?.archived ? t('projectArchived') : t('readOnly')}</p>}
             {error && <p role="alert">{t('loadFailed')}</p>}
             {!isLoading && !error && live.length === 0 && <p className="text-sm text-content-muted">{t('empty')}</p>}
             {cards(live)}

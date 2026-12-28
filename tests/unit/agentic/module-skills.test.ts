@@ -59,12 +59,10 @@ import {
     assertWorkflowSkillsMountable,
     repositorySkillCatalogue,
     repositorySkillNames,
-    resetSkillCache,
     resolveRunSkills,
     resolveSkillsFor,
     shippedCorpus,
 } from '@/lib/agentic/flue/skills/resolve';
-import { sayRecordsOfAnotherModel } from '@/lib/agentic/flue/skills/records-of-another-model';
 import type { TenantSkillVersionForMount } from '@/lib/agentic/flue/skills/tenant-skill';
 import { listWorkflowDefinitions } from '@/lib/agentic/workflow-registry';
 import type { McpInvocation } from '@/lib/mcp/authorize';
@@ -75,7 +73,6 @@ import { isProposeTool, listProposeToolDescriptors, moduleProposeToolsFor } from
 import { MODULE_SKILL_DIRECTORIES, moduleOfSkill } from '@/lib/modules/agent-skills';
 import { moduleProposalActions } from '@/lib/modules/agent-proposals';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
-import { logger } from '@/lib/observability/logger';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { makeRequestContext } from '../../helpers/make-context';
 import { MODULE_SKILL_TEXT, moduleSkillDirectory } from '../../helpers/module-skill-fixture';
@@ -136,62 +133,6 @@ describe('1. one loader and one gate', () => {
         expect(product.length).toBeGreaterThan(0);
         expect(resolveRunSkills([product[0]!], [], ['PM']).pins).toHaveLength(1);
         expect(() => assertWorkflowSkillsMountable(listWorkflowDefinitions())).not.toThrow();
-    });
-});
-
-describe('1b. a record counts for the model it names', () => {
-    const PRODUCTS = 'soa-authoring';
-    const named = process.env.AGENT_FLUE_MODEL;
-    /** The deployment as it starts with this model. */
-    const startWith = (model: string | undefined) => {
-        if (model === undefined) delete process.env.AGENT_FLUE_MODEL;
-        else process.env.AGENT_FLUE_MODEL = model;
-        resetSkillCache();
-    };
-    afterEach(() => startWith(named));
-
-    it('a deployment that names another model closes the module’s skill and its tool, and a record of that model opens them', () => {
-        pm.write(SKILL);
-        expect([mount(['PM']).pins, toolMounted(TOOL)]).toEqual([[pin], true]);
-
-        startWith('claude-other-1');
-        expect(() => mount(['PM'])).toThrow(/OTHER_MODEL.*claude-sonnet-5-5.*claude-other-1/);
-        expect(repositorySkillCatalogue(['PM']).has(SKILL)).toBe(false);
-        expect(toolMounted(TOOL)).toBe(false);
-
-        pm.write(SKILL, { model: 'claude-other-1-20270101' });
-        expect([mount(['PM']).pins, toolMounted(TOOL)]).toEqual([[pin], true]);
-    });
-
-    it('and closes nothing of the product’s own, whose runs choose their model for each workspace', () => {
-        startWith('claude-other-1');
-        const product = [...repositorySkillCatalogue()].map(([name]) => name);
-        expect(product).toEqual(shippedCorpus().skills.map((s) => s.name));
-        expect(resolveRunSkills([PRODUCTS], [], ['PM']).pins).toHaveLength(1);
-        expect(() => assertWorkflowSkillsMountable(listWorkflowDefinitions())).not.toThrow();
-    });
-
-    it('the start says which are closed and which are used untested, and says nothing where every record is of the model in use', () => {
-        const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
-        try {
-            pm.write(SKILL);
-            sayRecordsOfAnotherModel();
-            expect(warn).not.toHaveBeenCalled();
-
-            startWith('claude-other-1');
-            sayRecordsOfAnotherModel();
-            expect(warn).toHaveBeenCalledTimes(2);
-            expect(warn).toHaveBeenCalledWith('evaluation-records.closed_for_this_model', expect.objectContaining({ model: 'claude-other-1', closed: [SKILL] }));
-            expect(warn).toHaveBeenCalledWith('evaluation-records.used_on_an_untested_model', expect.objectContaining({ model: 'claude-other-1', stillUsed: expect.arrayContaining([PRODUCTS]) }));
-
-            // What cannot be read is the gate's to refuse, and never stops a start.
-            warn.mockClear();
-            pm.write(SKILL, { document: 'no frontmatter' });
-            expect(sayRecordsOfAnotherModel).not.toThrow();
-            expect(warn).toHaveBeenCalledWith('evaluation-records.not_read', expect.anything());
-        } finally {
-            warn.mockRestore();
-        }
     });
 });
 

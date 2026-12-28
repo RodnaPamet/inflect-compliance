@@ -348,9 +348,7 @@ function BeforeAfterList({ proposalId, diff }: { proposalId: string; diff: Propo
                         'rounded border p-2',
                         f.changed
                             ? 'border-border-emphasis bg-bg-subtle'
-                            : // Quieter by its edge and ground alone: faded, its text fell
-                              // under 4.5:1, and what stays is part of what is approved.
-                              'border-border-subtle',
+                            : 'border-border-subtle opacity-70',
                     )}
                 >
                     <span className="block text-xs font-medium text-content-subtle">

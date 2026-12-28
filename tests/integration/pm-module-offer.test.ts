@@ -9,9 +9,7 @@
  *     every reader and moves nobody's access: it is not ended by the calendar, tells
  *     nobody, and takes nothing from the organization's other subscriptions;
  *   - on the day the module is put on the list of sold modules, an organization with no
- *     subscription for it loses nothing, and one that has a subscription is judged by it;
- *   - on that day no owner can turn what the organization holds without an end into a trial
- *     (8.1b).
+ *     subscription for it loses nothing, and one that has a subscription is judged by it.
  */
 import { randomUUID } from 'crypto';
 
@@ -243,25 +241,6 @@ describe('the day the module is put on the list of sold modules', () => {
             expect(plans.terms).toEqual([expect.objectContaining({ module: 'PM', access: 'FULL', phase: 'NOT_GOVERNED' })]);
         });
         expect(await stored(HOLDS)).toEqual(NOTHING_STORED);
-    });
-
-    it('lets no owner start a trial of it where it is held without a plan, and says so on the page', async () => {
-        await withModuleOnSale('PM', async () => {
-            for (const org of [HOLDS, MOVED]) {
-                const before = await stored(org);
-                await expect(startModuleTrialAsOwner(ownerOf(org), { offer: 'PM', commandId: `cmd-sale-${SUITE}` })).rejects.toMatchObject({
-                    status: 409,
-                    message: 'This organization already has full use of a module of this plan, with no plan and no end date. A trial would end that.',
-                    details: { reason: 'MODULE_TRIAL_HELD_WITHOUT_PLAN' },
-                });
-                const plans = await readModulePlansForOrganization(ownerOf(org));
-                expect(plans.offers.find((o) => o.offer === 'PM')).toMatchObject({ subscription: null, trialRefusal: 'HELD_WITHOUT_PLAN' });
-                expect(await stored(org)).toEqual(before);
-                expect(await accessOf(org)).toEqual(IN_FULL);
-            }
-            const none = await readModulePlansForOrganization(ownerOf(NOTHING));
-            expect(none.offers.find((o) => o.offer === 'PM')?.trialRefusal).toBe('NOT_GRANTED');
-        });
     });
 
     it('gives it to nobody without a grant', async () => {

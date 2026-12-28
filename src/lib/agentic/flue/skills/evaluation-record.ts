@@ -143,14 +143,6 @@ export function skillContentHash(instructions: string): string {
     return `sha256:${createHash('sha256').update(instructions, 'utf8').digest('hex')}`;
 }
 
-/** A dated snapshot of a model, as a provider reports it for the model's id. */
-const SNAPSHOT_SUFFIX = /^-\d{8}$/;
-
-/** Is this the revision a provider reports when it is asked for `model`: the id itself, or the id with the day of its snapshot? */
-export function isRevisionOf(revision: string, model: string): boolean {
-    return revision === model || (revision.startsWith(model) && SNAPSHOT_SUFFIX.test(revision.slice(model.length)));
-}
-
 export type EvaluationRefusal =
     | 'MALFORMED'
     | 'NAME_MISMATCH'

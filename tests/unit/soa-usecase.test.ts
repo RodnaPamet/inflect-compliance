@@ -164,14 +164,7 @@ describe('getSoA — guards', () => {
         // Branch: !fw → throw notFound. Also exercises the resolve path
         // (options.framework absent → resolveInstalledFrameworkKey).
         mockDbHolder.db = buildDb({ installedFrameworks: [], framework: undefined });
-        await expect(getSoA(ctx)).rejects.toThrow(/^Framework not found$/);
-    });
-
-    it('refuses an unknown framework in the same words, whatever was asked for', async () => {
-        // The address comes from the caller. An answer that repeated it read to the
-        // weekly security scan as a file of the server's (rule 43, a High).
-        mockDbHolder.db = buildDb({ installedFrameworks: [], framework: undefined });
-        for (const framework of ['export.csv', 'x'.repeat(38)]) await expect(getSoA(ctx, { framework })).rejects.toThrow(/^Framework not found$/);
+        await expect(getSoA(ctx)).rejects.toThrow(/Framework "ISO27001" not found/);
     });
 
     it('throws notFound when the framework has no requirements', async () => {

@@ -41,7 +41,7 @@ import { channelAnswer, CREATE_FORM_ID, CREATE_SHORTCUT_ID, createForm, createdV
 import { slashIntent, type MessageShortcut, type OptionsLoad, type SlashCommand, type ViewSubmission } from '@/lib/pm/chat/slack/interactions';
 import { firstLineOf, mentionedSlackUserIds, slackTextToPlain } from '@/lib/pm/chat/slack/text';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { readableModulesOf, readModuleAccess } from '@/lib/server/module-grants.server';
+import { readHeldModules } from '@/lib/server/module-grants.server';
 
 import { chatWords, linkPrompt, markActed, stopWhereTokenGone, type ActorPlace } from './chat-actor';
 import { addChannelFromSlack, removeChannelFromSlack } from './chat-channel';
@@ -65,22 +65,18 @@ const NAMES_DEADLINE_MS = 800;
  * and the keys they hold now, and everything it writes says `via: 'slack'` with
  * the connection and the link. A Slack user nobody linked is nobody: they are
  * asked to link, and nothing else happens. A team nobody connected, one being
- * disconnected and a workspace without the module are one answer. Where the module
- * may only be read for now (8.1b) that is said, whoever asks, and nothing is done.
+ * disconnected and a workspace without the module are one answer.
  */
 type SlackActor =
     | { kind: 'unknown'; t: WorkspaceTranslator }
-    | ({ kind: 'read_only' } & ActorPlace)
     | ({ kind: 'not_linked' } & ActorPlace)
     | ({ kind: 'not_active' } & ActorPlace)
     | ({ kind: 'member'; ctx: RequestContext; identityId: string } & ActorPlace);
 
 async function resolveSlackActor(teamId: string, slackUserId: string, job: string): Promise<SlackActor> {
     const row = await runWithoutRls({ reason: 'webhook-ingest' }, (db) => ChatRepository.slackActorOf(db, teamId, slackUserId));
-    const access = row && row.state === 'CONNECTED' && !row.tenant.deletedAt ? await readModuleAccess(row.tenant) : null;
-    if (!row || !access || !readableModulesOf(access).includes('PM')) return { kind: 'unknown', t: await chatWords(null) };
+    if (!row || row.state !== 'CONNECTED' || row.tenant.deletedAt || !(await readHeldModules(row.tenant)).includes('PM')) return { kind: 'unknown', t: await chatWords(null) };
     const place: ActorPlace = { connectionId: row.id, tenantId: row.tenantId, tenantSlug: row.tenant.slug, t: await chatWords(row.tenant.defaultLocale) };
-    if (!access.full.includes('PM')) return { kind: 'read_only', ...place };
     const link = row.identities.at(0);
     if (!link) return { kind: 'not_linked', ...place };
     const member = await resolveMemberContextWithReason({ tenantId: row.tenantId, userId: link.userId, job, discriminator: link.id });
@@ -162,7 +158,6 @@ export async function openCreateFromMessage(payload: MessageShortcut): Promise<v
     const actor = await resolveSlackActor(payload.team.id, payload.user.id, 'pm-chat-create');
     if (actor.kind === 'unknown') return;
     const say = (message: { text: string }) => answerInSlack(payload.response_url, message);
-    if (actor.kind === 'read_only') return void (await say(privateAnswer(actor.t('answers.readOnly'))));
     if (actor.kind === 'not_linked') return void (await say(linkPrompt(actor)));
     if (actor.kind === 'not_active') return void (await say(privateAnswer(actor.t('answers.notActive'))));
     if (!(await mayCreate(actor.ctx))) return void (await say(privateAnswer(actor.t('answers.notAllowed'))));
@@ -196,7 +191,6 @@ async function answerChannelCommand(actor: Member, word: 'channelAdd' | 'channel
 export async function answerSlashCommand(command: SlashCommand): Promise<Record<string, unknown> | null> {
     const actor = await resolveSlackActor(command.team_id, command.user_id, 'pm-chat-command');
     if (actor.kind === 'unknown') return privateAnswer(actor.t('answers.notConnected'));
-    if (actor.kind === 'read_only') return privateAnswer(actor.t('answers.readOnly'));
     const intent = slashIntent(command.text);
     if (intent.word === 'help') return privateAnswer(actor.t('answers.help'));
     if (intent.word === 'link' || actor.kind === 'not_linked') return linkPrompt(actor);
@@ -281,8 +275,7 @@ export async function submitCreateForm(payload: ViewSubmission): Promise<SubmitA
     const refuse = (field: FormField, words: string, t: WorkspaceTranslator = actor.t): SubmitAnswer => ({ response_action: 'errors', errors: { [FORM[field]]: t(`answers.${words}`) } });
     const origin = decodeOrigin(payload.view.private_metadata);
     if (actor.kind === 'unknown' || !origin || origin.connectionId !== actor.connectionId) return refuse('project', 'failed');
-    // Slack keeps the form open with what was typed, so nothing of it is lost.
-    if (actor.kind !== 'member') return refuse('project', { read_only: 'readOnly', not_linked: 'linkPrompt', not_active: 'notActive' }[actor.kind]);
+    if (actor.kind !== 'member') return refuse('project', actor.kind === 'not_linked' ? 'linkPrompt' : 'notActive');
     if (!(await mayCreate(actor.ctx))) return refuse('project', 'notAllowed');
 
     const given = (field: FormField) => payload.view.state.values[FORM[field]]?.[FORM[field]];

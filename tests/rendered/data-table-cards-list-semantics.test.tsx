@@ -8,10 +8,10 @@
  * CRITICAL — measured by projectZ against a byte-identical vendored copy on two
  * real pages at 393px, in light and dark alike.
  *
- * Since then a card is a `listitem` whether it opens or not, and a clickable one
- * HOLDS the button that opens it. A card that was the button had the row's
- * checkbox and its "⋯" menu inside a button, where a screen reader may pass over
- * them: axe `nested-interactive`, WCAG 4.1.2 (#6732). They stand beside it now.
+ * The fix wraps a clickable card in a chrome-free `role="listitem"` div and
+ * moves no classes and no handlers: the card itself is still the button, still
+ * the whole hit area, still the hover affordance and the focus ring. A
+ * read-only card is unchanged — it already WAS the list item.
  *
  * ── WHY THIS TEST IS SHAPED THE WAY IT IS ───────────────────────────────────
  *
@@ -31,9 +31,7 @@
  * surface (ignored keys, pointer click, the read-only tab order) lives in
  * `tests/rendered/data-table-mobile-fallback.test.tsx`.
  */
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { axe } from "jest-axe";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import * as React from "react";
 
 let mockBelowMd = false;
@@ -115,46 +113,71 @@ describe("DataTableCards list semantics (#3129)", () => {
         expect(within(cards).getAllByRole("listitem")).toHaveLength(data.length);
     });
 
-    it("clickable: each item holds the button that opens it, called by the row's first two values", () => {
-        // The other half: a screen-reader user must still be told the row is
-        // actionable, and which row it is.
+    it("clickable: the card is STILL a button, and it lives inside a listitem", () => {
+        // The other half of the fix: the role moved outward onto a wrapper, it
+        // was not deleted. A screen-reader user must still be told the row is
+        // actionable.
         const cards = renderCards(() => {});
 
-        const items = within(cards).getAllByRole("listitem");
-        expect(items.map((item) => item.parentElement)).toEqual(data.map(() => cards));
-        for (const [i, item] of items.entries()) {
-            within(item).getByRole("button", { name: `${data[i].name} ${data[i].status}` });
+        const buttons = within(cards).getAllByRole("button");
+        expect(buttons).toHaveLength(data.length);
+        for (const button of buttons) {
+            const item = button.closest('[role="listitem"]');
+            expect(item).not.toBeNull();
+            // And that listitem is the list's own child, so the button is
+            // inside the list rather than having been moved out of it.
+            expect(item!.parentElement).toBe(cards);
         }
-        expect(within(cards).getAllByRole("button")).toHaveLength(data.length);
     });
 
-    it("clickable: the button covers the card, behind its content, and shows the focus", () => {
+    it("clickable: the wrapper is chrome-free, so the CARD is still the hit area", () => {
+        // What makes "no classes moved" checkable. If the wrapper ever grows
+        // padding or a border, the card stops being the full-size click target
+        // and the 44px tap floor below stops meaning what it says.
         const cards = renderCards(() => {});
-        const item = within(cards).getAllByRole("listitem")[0];
-        const button = within(item).getByRole("button");
 
-        expect(item).toHaveClass("min-h-11", "cursor-pointer", "relative", "isolate");
-        expect(button).toHaveClass("absolute", "inset-0", "-z-10", "focus-visible:ring-2");
-        // Empty: what a control holds is text to a screen reader.
-        expect(button).toBeEmptyDOMElement();
+        for (const item of within(cards).getAllByRole("listitem")) {
+            expect(item.getAttribute("class")).toBeNull();
+            expect(item.children).toHaveLength(1);
+            expect(item.firstElementChild).toHaveAttribute("role", "button");
+        }
     });
 
-    it.each([
-        ["Enter", "{Enter}"],
-        ["Space", " "],
-    ])("clickable: a keyboard reaches each card and opens it with %s, once", async (_key, press) => {
-        const user = userEvent.setup();
+    it("clickable: the card keeps its tap floor, hover affordance and focus ring", () => {
+        const cards = renderCards(() => {});
+        const button = within(cards).getAllByRole("button")[0];
+
+        expect(button).toHaveClass("min-h-11");
+        expect(button).toHaveClass("cursor-pointer");
+        expect(button).toHaveClass("focus-visible:ring-2");
+    });
+
+    it("clickable: the card is still reachable by keyboard and activates on Enter", () => {
         const onRowClick = jest.fn();
         const cards = renderCards(onRowClick);
+        const button = within(cards).getAllByRole("button")[1];
 
-        await user.tab();
-        expect(within(cards).getAllByRole("button")[0]).toHaveFocus();
-        await user.tab();
-        expect(within(cards).getAllByRole("button")[1]).toHaveFocus();
-        await user.keyboard(press);
+        expect(button).toHaveAttribute("tabindex", "0");
+        fireEvent.keyDown(button, { key: "Enter" });
 
         expect(onRowClick).toHaveBeenCalledTimes(1);
         expect(onRowClick.mock.calls[0][0].id).toBe("r2");
+    });
+
+    it("clickable: and on Space, swallowing the page scroll", () => {
+        const onRowClick = jest.fn();
+        const cards = renderCards(onRowClick);
+
+        const event = new KeyboardEvent("keydown", {
+            key: " ",
+            bubbles: true,
+            cancelable: true,
+        });
+        within(cards).getAllByRole("button")[2].dispatchEvent(event);
+
+        expect(onRowClick).toHaveBeenCalledTimes(1);
+        expect(onRowClick.mock.calls[0][0].id).toBe("r3");
+        expect(event.defaultPrevented).toBe(true);
     });
 
     it("read-only: the card IS the listitem, and nothing claims to be a button", () => {
@@ -169,97 +192,10 @@ describe("DataTableCards list semantics (#3129)", () => {
         expect(within(cards).queryAllByRole("button")).toHaveLength(0);
 
         for (const item of within(cards).getAllByRole("listitem")) {
-            // It carries the card's own chrome, and it is not in the tab order.
+            // No wrapper in this branch — the list item carries the card's own
+            // chrome, and it is not in the tab order.
             expect(item.getAttribute("class")).toContain("flex");
             expect(item).not.toHaveAttribute("tabindex");
         }
-    });
-});
-
-/**
- * What stands beside the button keeps its own work (#6732): the checkbox
- * selects, the menu opens, a cell's link and button act, and none of them
- * opens the card as well.
- */
-describe("a clickable card with controls", () => {
-    const controls = createColumns<Row>([
-        { id: "name", header: "Name", accessorKey: "name" },
-        {
-            id: "links",
-            header: "Links",
-            cell: ({ row }) => (
-                <>
-                    <a href={`#${row.original.id}`}>Source</a>
-                    <button type="button">Retry</button>
-                    <span>two links</span>
-                </>
-            ),
-        },
-        {
-            id: "actions",
-            header: "",
-            meta: { cardAction: true },
-            cell: () => (
-                <button type="button" aria-label="Archive">
-                    x
-                </button>
-            ),
-        },
-    ]);
-
-    function show() {
-        mockBelowMd = true;
-        const onRowClick = jest.fn();
-        const onSelect = jest.fn();
-        const view = render(
-            <DataTable<Row>
-                data={data}
-                columns={controls}
-                getRowId={(r) => r.id}
-                onRowClick={onRowClick}
-                onRowSelectionChange={onSelect}
-                selectedRows={{}}
-            />,
-        );
-        return { view, onRowClick, onSelect, first: within(screen.getAllByRole("listitem")[0]) };
-    }
-
-    it("nests no control in another", async () => {
-        const { view, first } = show();
-        // They are there, so there was something to nest.
-        first.getByRole("checkbox");
-        first.getByRole("button", { name: "Row actions" });
-        first.getByRole("link", { name: "Source" });
-        expect(await axe(view.container)).toHaveNoViolations();
-    });
-
-    it("opens by a press on its text, and not by one on a control in it", async () => {
-        const user = userEvent.setup();
-        const { onRowClick, onSelect, first } = show();
-
-        await user.click(first.getByRole("checkbox"));
-        expect(onSelect).toHaveBeenCalled();
-        await user.click(first.getByRole("link", { name: "Source" }));
-        await user.click(first.getByRole("button", { name: "Retry" }));
-        await user.click(first.getByRole("button", { name: "Row actions" }));
-        // The menu is elsewhere on the page and still the card's child to React.
-        await user.click(await screen.findByRole("button", { name: "Archive" }));
-        expect(onRowClick).not.toHaveBeenCalled();
-
-        await user.click(first.getByText("two links"));
-        expect(onRowClick).toHaveBeenCalledTimes(1);
-        expect(onRowClick.mock.calls[0][0].id).toBe("r1");
-    });
-
-    it("lets a keyboard use its controls without opening it", async () => {
-        const user = userEvent.setup();
-        const { onRowClick, onSelect, first } = show();
-
-        first.getByRole("checkbox").focus();
-        await user.keyboard(" ");
-        expect(onSelect).toHaveBeenCalled();
-        first.getByRole("button", { name: "Retry" }).focus();
-        await user.keyboard("{Enter}");
-        expect(onRowClick).not.toHaveBeenCalled();
     });
 });

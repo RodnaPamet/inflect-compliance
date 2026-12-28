@@ -107,7 +107,7 @@ jest.mock('@/lib/auth/use-offers-admin-api-write', () => ({
 }));
 
 import IdentityAccountsPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/identity-accounts/page';
-import { __closeUndoWindowsForTest, __pendingUndoToastCountForTest, __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
+import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 
 const account = (over: Record<string, unknown> = {}) => ({
     id: 'acct-1',
@@ -295,23 +295,6 @@ describe('the never-offboard flag on the identity roster', () => {
         } finally {
             jest.useRealTimers();
         }
-    });
-
-    it('protected again while the release still waits, the account stays protected', async () => {
-        const calls = mockFetch([account({ isProtected: true, protectionReason: 'break-glass admin' })]);
-        render(<IdentityAccountsPage />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Release' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Protect' }));
-        fireEvent.change(await screen.findByLabelText(/Reason/), { target: { value: 'used by the backup job' } });
-        fireEvent.click(screen.getAllByRole('button', { name: 'Protect' }).at(-1)!);
-        await waitFor(() => expect(patchesIn(calls)).toHaveLength(1));
-
-        // The release was called off: sent after the protection, it would have undone it.
-        expect(__pendingUndoToastCountForTest()).toBe(0);
-        expect(dismissedIds).toEqual([1]);
-        await act(async () => __closeUndoWindowsForTest());
-        expect(patchesIn(calls).map((c) => JSON.parse(String(c.init?.body)))).toEqual([{ isProtected: true, reason: 'used by the backup job' }]);
-        expect(await screen.findByText('Protected')).toBeInTheDocument();
     });
 
     it('a failed release restores the row AND says so, outside any modal', async () => {

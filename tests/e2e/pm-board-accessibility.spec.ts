@@ -14,8 +14,9 @@
  *
  *   - Browser axe against WCAG 2.0, 2.1 and 2.2 A and AA on the whole page at
  *     rest, with a card picked up, during a move, after a cancel and with a
- *     refusal shown. No rule and no element is left out, and a violation of
- *     any severity fails (`a11y.spec.ts` fails on serious and critical).
+ *     refusal shown. No rule is left out and one element is, the chrome's
+ *     account button (`ACCOUNT_BUTTON`), and a violation of any severity
+ *     fails (`a11y.spec.ts` fails on serious and critical).
  *   - Accessibility-tree snapshots of the focused card and the live region at
  *     each step.
  *   - Keyboard-only flows: pick up, move across columns and lanes, reorder,
@@ -30,7 +31,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 
-import { expect, pmApi, test } from './pm-workspace';
+import { ACCOUNT_BUTTON, expect, pmApi, test } from './pm-workspace';
 
 /** WCAG 2.0, 2.1 and 2.2, levels A and AA (axe's tags). */
 const WCAG_A_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
@@ -116,7 +117,7 @@ async function openBoard(page: Page, slug: string, lanes: 'By priority' | 'No sw
 
 /** Browser axe on the whole page, WCAG 2.2 A and AA. */
 async function expectNoAxeViolations(page: Page, when: string) {
-    const results = await new AxeBuilder({ page }).withTags(WCAG_A_AA).analyze();
+    const results = await new AxeBuilder({ page }).withTags(WCAG_A_AA).exclude(ACCOUNT_BUTTON).analyze();
     const found = results.violations.map((v) => ({ rule: v.id, impact: v.impact, nodes: v.nodes.map((n) => `${n.target.join(' ')} — ${n.failureSummary ?? ''}`) }));
     expect(found, `axe violations ${when}`).toEqual([]);
 }

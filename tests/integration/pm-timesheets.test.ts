@@ -35,7 +35,6 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
-import { listPmInbox } from '@/app-layer/usecases/pm/inbox';
 import { updateMyPmNotificationPreferences } from '@/app-layer/usecases/pm/notification-preferences';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
@@ -61,7 +60,7 @@ import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { verifyAuditChain } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import { getPermissionsForRole, withHeldModules, withModuleRoles } from '@/lib/permissions';
+import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { weekStartOf } from '@/lib/pm/time/week';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -319,9 +318,6 @@ describeFn('timesheets and their approval', () => {
             expect(await reasonOf(addTimeEntry(member, { workItemId: id, workDate: dayOf(6, 3), minutes: 5 }))).toBe('TIMESHEET_FROZEN');
             // The person's bell, never an email for an approval.
             expect((await bells(member.userId, 'PM_TIMESHEET_APPROVED')).map((b) => b.message)).toEqual([`owner approved your timesheet for the week of 2002-02-18.`]);
-            // It stays in their Inbox while the module may only be read: the week it speaks of can be opened then.
-            const readOnly = { ...member, readOnlyModules: ['PM' as const], appPermissions: withHeldModules(member.appPermissions, ['PM'], ['PM']) };
-            expect((await listPmInbox(readOnly, { limit: 50 } as never)).items.map((row) => row.type)).toContain('PM_TIMESHEET_APPROVED');
         });
 
         it('returns a week with an explanation, sanitised, encrypted, never audited or notified; resubmitting clears it', async () => {

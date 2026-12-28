@@ -18,7 +18,6 @@ import { NextIntlClientProvider } from 'next-intl';
 
 jest.mock('next/navigation', () => ({
     useRouter: () => ({ refresh: jest.fn(), push: jest.fn() }),
-    useSearchParams: () => new URLSearchParams(),
 }));
 
 import { ConcurrencyPanel } from '@/app/t/[tenantSlug]/(app)/agents/AgentsClient';

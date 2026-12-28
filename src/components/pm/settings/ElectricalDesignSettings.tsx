@@ -28,7 +28,6 @@ import type { ElectricalDesignSettingsData } from '@/lib/pm/electrical/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { refusalText } from './settings-data';
-import { WhoMayChange } from './WhoMayChange';
 
 export const ELECTRICAL_DESIGN_SETTINGS_PATH = '/pm/electrical-design-settings';
 
@@ -57,7 +56,7 @@ export function ElectricalDesignSettings({ canManage, back }: { /** May this per
 
     return (
         <DashboardLayout header={{ title: t('title'), description: t('description'), back }} data-testid="pm-electrical-design-settings">
-            {!canManage && <WhoMayChange>{t('readOnly')}</WhoMayChange>}
+            {!canManage && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
             {settings.error && <p role="alert">{refusalText(settings.error, t('loadFailed'))}</p>}
             {data && (
                 <Card as="section" aria-labelledby="pm-electrical-design-heading" className="space-y-default">

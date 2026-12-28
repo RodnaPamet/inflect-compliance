@@ -87,7 +87,6 @@ const SHOW_NOTHING: Readonly<Record<string, string>> = {
     'lib/agentic/drivers/static-driver.ts': ENGINE,
     'lib/agentic/managed-agents/store.ts': ENGINE,
     'lib/agentic/memory/recall-tool.ts': ENGINE,
-    'lib/agentic/module-ai-use.ts': FIGURES,
     'lib/agentic/monthly-budget-policy.ts': FIGURES,
     'lib/agentic/run-budgets-policy.ts': FIGURES,
     'lib/agentic/run-concurrency-policy.ts': FIGURES,

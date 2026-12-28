@@ -58,13 +58,6 @@ export function ModuleSeatsSection({ seats }: { seats: OrgModuleSeats }) {
         }
     }
 
-    /** What giving up this seat does: nothing for now where the module is not in full use, or its plans count no seats. */
-    const releaseBody = (seat: OrgModuleSeatRow) => {
-        if (!seat.holder) return 'releaseConfirm.bodyReserved';
-        const summary = granted.find((m) => m.module === seat.module);
-        if (summary && summary.access !== 'FULL') return 'releaseConfirm.bodyNotInFull';
-        return summary?.seats === null ? 'releaseConfirm.bodyUncounted' : 'releaseConfirm.body';
-    };
     const holderOf = (seat: OrgModuleSeatRow) => seat.holder?.name ?? seat.holder?.email ?? t('anInvitation');
 
     return (
@@ -119,7 +112,7 @@ export function ModuleSeatsSection({ seats }: { seats: OrgModuleSeats }) {
                 }
                 description={
                     releasing
-                        ? t(releaseBody(releasing), {
+                        ? t(releasing.holder ? 'releaseConfirm.body' : 'releaseConfirm.bodyReserved', {
                               module: tm(`names.${releasing.module}`),
                               holder: holderOf(releasing),
                           })

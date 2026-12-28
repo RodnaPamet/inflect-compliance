@@ -54,8 +54,9 @@ jest.mock('@/lib/tenant-context-provider', () => {
     return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantHref: () => href, useTenantApiUrl: () => api };
 });
 const mockToast = { error: jest.fn(), success: jest.fn() };
-jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => mockToast }));
-jest.mock('sonner', () => jest.requireActual('../helpers/undo-toasts').sonnerDouble);
+interface Undoable { message: string; action: () => Promise<unknown>; onCommit?: () => void; undoAction?: () => void }
+const mockUndo = jest.fn<void, [Undoable]>();
+jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => mockToast, useToastWithUndo: () => mockUndo }));
 let mockComments: { comments: PageCommentData[]; truncated: boolean; mayComment: boolean };
 jest.mock('@/lib/api-client', () => ({
     ...jest.requireActual('@/lib/api-client'),
@@ -72,7 +73,6 @@ import type { CommentBridgeSlot } from '@/components/pm/pages/comments/comment-b
 import PageCommentsPanel from '@/components/pm/pages/comments/PageCommentsPanel';
 import PageEditor from '@/components/pm/pages/editor/PageEditor';
 import { ApiClientError } from '@/lib/pm/data/api-client';
-import { closeUndoWindows, pressUndo, undoToasts } from '../helpers/undo-toasts';
 
 beforeAll(() => {
     Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -247,14 +247,13 @@ describe("a page's comments", () => {
         await waitFor(() => expect(screen.queryByText('Indeed')).toBeNull());
         expect(screen.getByText(copy.none)).toBeInTheDocument();
         expect(mockSend).not.toHaveBeenCalled();
-        expect(undoToasts.at(-1)!.message).toBe(copy.deleted);
-        await pressUndo();
+        const asked = mockUndo.mock.calls[0]![0];
+        expect(asked.message).toBe(copy.deleted);
+        await act(async () => void (await asked.action()));
+        expect(mockSend).toHaveBeenCalledWith('DELETE', `${COMMENTS}/c-1`);
+        // Undo reads the comments again.
+        await act(async () => asked.undoAction?.());
         expect(await screen.findByText('Indeed')).toBeInTheDocument();
-        fireEvent.click(await button('Delete the comment by Ada Lovelace'));
-        answer([]);
-        await closeUndoWindows();
-        expect(mockSend.mock.calls).toEqual([['DELETE', `${COMMENTS}/c-1`]]);
-        await waitFor(() => expect(screen.queryByText('Indeed')).toBeNull());
     });
 
     it('opens the conversation a link names, a resolved one too, by its reply', async () => {

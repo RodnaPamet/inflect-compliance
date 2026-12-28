@@ -3,8 +3,7 @@
 /**
  * What stands over a status report's sections (Islestone module 7.4b): which
  * revision it is and what replaced it, its period, when its figures were read,
- * who filed it, which texts a model drafted (7.4d), whom it was sent to (7.4c), in which
- * zone those times are (`report-clock.ts`) and its hash. And whom filing it
+ * who filed it, which texts a model drafted (7.4d), whom it was sent to (7.4c) and its hash. And whom filing it
  * would tell, in the sentence a person reads before they do.
  */
 import { useTranslations } from 'next-intl';
@@ -12,17 +11,16 @@ import type { ReactNode } from 'react';
 
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { TextLink } from '@/components/ui/text-link';
-import { reportClock, type ReportClock } from '@/lib/pm/status/report-clock';
 import { draftedText } from '@/lib/pm/status/report-document';
 import { statusReportPath, type StatusReportData, type StatusReportSent, type StatusReportWillSend } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateRange, formatDateTime } from '@inflect/ui/lib/format-date';
 
 /** What became of a filed report's sending. */
-function SentText({ sent, clock }: { sent: StatusReportSent; clock: ReportClock }) {
+function SentText({ sent }: { sent: StatusReportSent }) {
     const t = useTranslations('modules.pm.statusReports');
     const list = sent.listName;
-    if (sent.state === 'SENT' && sent.at) return t(sent.people ? 'report.sentTo' : 'report.sentToNobody', { count: sent.people ?? 0, list, when: formatDateTime(clock.at(sent.at)) });
+    if (sent.state === 'SENT' && sent.at) return t(sent.people ? 'report.sentTo' : 'report.sentToNobody', { count: sent.people ?? 0, list, when: formatDateTime(sent.at) });
     return t(sent.state === 'WAITING' ? 'report.sendWaiting' : 'report.sendMissed', { list });
 }
 
@@ -41,10 +39,8 @@ export function ReportAbout({ report: r, canWrite, children }: { report: StatusR
     const tenantHref = useTenantHref();
     const drafted = draftedText(r.sections, (key, values) => t(key, values));
     const { period } = r.facts;
-    const clock = reportClock(period.timeZone);
-    const time = (at: string) => formatDateTime(clock.at(at));
     const toRevision = (id: string) => tenantHref(statusReportPath(r.projectKey, id));
-    const byOn = (name: string | null, at: string) => t('report.byOn', { name: name ?? t('formerMember'), when: time(at) });
+    const byOn = (name: string | null, at: string) => t('report.byOn', { name: name ?? t('formerMember'), when: formatDateTime(at) });
     return (
         <div className="space-y-tight">
             {r.state === 'REPLACED' && r.correction && (
@@ -66,9 +62,9 @@ export function ReportAbout({ report: r, canWrite, children }: { report: StatusR
                 <dt className="text-content-muted">{t('report.period')}</dt>
                 <dd>{formatDateRange(r.period.from, r.period.to)}</dd>
                 <dt className="text-content-muted">{t('report.figuresRead')}</dt>
-                <dd>{time(r.factsReadAt)}</dd>
+                <dd>{formatDateTime(r.factsReadAt)}</dd>
                 <dt className="text-content-muted">{t(r.filedAt ? 'report.filed' : 'report.drafted')}</dt>
-                <dd className="wrap-anywhere">{r.filedAt ? byOn(r.filedBy, r.filedAt) : r.startedByItself ? t('report.startedByItself', { when: time(r.createdAt) }) : byOn(r.createdBy, r.createdAt)}</dd>
+                <dd className="wrap-anywhere">{r.filedAt ? byOn(r.filedBy, r.filedAt) : r.startedByItself ? t('report.startedByItself', { when: formatDateTime(r.createdAt) }) : byOn(r.createdBy, r.createdAt)}</dd>
                 {drafted && (
                     <>
                         <dt className="text-content-muted">{t('report.aiText')}</dt>
@@ -81,12 +77,10 @@ export function ReportAbout({ report: r, canWrite, children }: { report: StatusR
                     <>
                         <dt className="text-content-muted">{t('report.sent')}</dt>
                         <dd className="wrap-anywhere" data-testid="pm-status-report-sent">
-                            <SentText sent={r.sent} clock={clock} />
+                            <SentText sent={r.sent} />
                         </dd>
                     </>
                 )}
-                <dt className="text-content-muted">{t('report.times')}</dt>
-                <dd>{t('report.timesIn', { zone: clock.zone })}</dd>
                 {r.contentHash && (
                     <>
                         <dt className="text-content-muted">{t('report.contentHash')}</dt>

@@ -16,7 +16,6 @@ import { tooLargeOf } from '@/components/pm/analytics/use-analytics';
 import { apiGet } from '@/lib/api-client';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
-import { reportClock } from '@/lib/pm/status/report-clock';
 import type {
     StatusReportData,
     StatusReportDefinitionData,
@@ -57,9 +56,9 @@ export function useStatusReportList(projectId: string) {
     const reports = useMemo<StatusReportListRow[]>(() => [...(data?.reports ?? []), ...(more?.reports ?? [])], [data, more]);
     const loadMore = async () => {
         const page = await apiGet<StatusReportPage>(apiUrl(`${path}?cursor=${encodeURIComponent(nextCursor ?? '')}`));
-        setMore({ ...page, reports: [...(more?.reports ?? []), ...page.reports] });
+        setMore({ reports: [...(more?.reports ?? []), ...page.reports], nextCursor: page.nextCursor });
     };
-    return { reports, clock: reportClock(data?.timeZone ?? 'UTC'), nextCursor, loadMore, error, isLoading };
+    return { reports, nextCursor, loadMore, error, isLoading };
 }
 
 export interface DefinitionInput {

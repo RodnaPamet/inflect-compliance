@@ -238,11 +238,6 @@ export async function register() {
         // process exits. Idempotent under HMR.
         installShutdownHandlers();
 
-        // Say which evaluation records are of another model than the one this
-        // deployment names, and what that closes. It refuses nothing.
-        const { sayRecordsOfAnotherModel } = await import('@/lib/agentic/flue/skills/records-of-another-model');
-        sayRecordsOfAnotherModel();
-
         // Verify Redis is not configured to EVICT keys — BullMQ job
         // state lives in Redis, so an eviction `maxmemory-policy`
         // would silently drop queued jobs. Best-effort + non-blocking:

@@ -172,9 +172,6 @@ export async function failRun(
     return 'FAILED';
 }
 
-/** Whether the content guard stopped a run, from the message `haltRunAtGuard` left on it, whichever way it settled. */
-export const stoppedAtGuard = (errorMessage: string | null): boolean => /^[a-z_]+_run_guard_(?:blocked|flagged):/.test(errorMessage ?? '');
-
 /**
  * Settle a run the CONTENT GUARD stopped, and say which way it stopped.
  *

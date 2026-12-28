@@ -239,19 +239,10 @@ export async function assertParentAllowed(
     }
 }
 
-/**
- * Whether a state or a label is one that is not there for the caller. What a team
- * calls its work is the workspace's, and every role of it reads the lists; a guest
- * reads the words of the projects they are in (8.4f), so another team's, named by its
- * id, is answered as an id nobody has.
- */
-const notThereFor = (ctx: RequestContext, ofTeamId: string | null, teamId: string): boolean => ctx.projectGuest !== undefined && ofTeamId !== null && ofTeamId !== teamId;
-
 /** The state a new item starts in: the one named, live and of `teamId`, or the team's default. */
 export async function startingState(db: PrismaTx, ctx: RequestContext, teamId: string, stateId?: string) {
     const state = stateId ? await TeamRepository.getState(db, ctx, stateId) : await TeamRepository.defaultState(db, ctx, teamId);
     if (!state) throw stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
-    if (notThereFor(ctx, state.teamId, teamId)) throw notFound('Workflow state not found');
     if (state.teamId !== teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
     return state;
@@ -260,7 +251,7 @@ export async function startingState(db: PrismaTx, ctx: RequestContext, teamId: s
 /** Labels a write may put on an item of `teamId`: live, not being deleted, the workspace's or that team's. */
 export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labelIds: readonly string[], teamId: string) {
     const labels = await LabelRepository.getMany(db, ctx, labelIds);
-    if (labels.length !== labelIds.length || labels.some((l) => notThereFor(ctx, l.teamId, teamId))) throw notFound('Label not found');
+    if (labels.length !== labelIds.length) throw notFound('Label not found');
     for (const label of labels) {
         if (label.deletionStartedAt) throw new ConflictError(`The label ${label.name} is being deleted.`, { reason: 'LABEL_BEING_DELETED' });
         if (label.teamId && label.teamId !== teamId) throw badRequest(`The label ${label.name} belongs to another team.`, { reason: 'LABEL_OF_ANOTHER_TEAM' });
@@ -1365,7 +1356,7 @@ export async function applyStateAudit(
  */
 export async function assertStateMove(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'stateId'>, stateId: string) {
     const [from, to] = await Promise.all([TeamRepository.getState(db, ctx, item.stateId), TeamRepository.getState(db, ctx, stateId)]);
-    if (!to || notThereFor(ctx, to.teamId, from!.teamId)) throw notFound('Workflow state not found');
+    if (!to) throw notFound('Workflow state not found');
     const err = checkWorkflowStateTransition(from!, to);
     if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
     return { from: from!, to };

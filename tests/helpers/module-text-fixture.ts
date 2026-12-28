@@ -12,7 +12,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { EVALUATION_RECORD_FILE } from '@/lib/agentic/flue/skills/mount-gate';
-import { toolRunnerModelFor } from '@/lib/agentic/tool-runner/client';
 import { MODEL_TEXT_DIRECTORIES, MODEL_TEXT_SET_FILE } from '@/lib/modules/model-texts';
 
 import fixture from '../fixtures/module-text-evaluation-answers.json';
@@ -36,9 +35,9 @@ export function moduleTextDirectory() {
     return {
         dir,
         /** The committed set with these answers for its record. */
-        record(name: string, answers = textAnswers(name), revision = toolRunnerModelFor('balanced')): void {
+        record(name: string, answers = textAnswers(name)): void {
             const set = JSON.parse(fs.readFileSync(path.join(dir, name, MODEL_TEXT_SET_FILE), 'utf8')) as unknown;
-            const made = { set, model: { provider: 'anthropic', revision }, ranAt: '2026-12-26T12:00:00.000Z', answers };
+            const made = { set, model: { provider: 'anthropic', revision: 'made-up-by-a-test' }, ranAt: '2026-12-26T12:00:00.000Z', answers };
             fs.writeFileSync(path.join(dir, name, EVALUATION_RECORD_FILE), JSON.stringify(made));
         },
         restore(): void {

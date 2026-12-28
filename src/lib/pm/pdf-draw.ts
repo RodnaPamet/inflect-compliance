@@ -12,9 +12,6 @@
 import { SAFE_BOTTOM_Y } from '@/lib/pdf/layout';
 import { BRAND, CONTENT_WIDTH, FONT, MARGINS } from '@/lib/pdf/pdfKitFactory';
 
-/** What these documents name themselves after (`ReportMeta.madeWith`); the module's name in every language. */
-export const PDF_MADE_WITH = 'Islestone';
-
 // C0 controls but the line feed, DEL, C1 controls, and the bidirectional
 // embedding and override characters (a remark cannot reorder what follows it).
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;

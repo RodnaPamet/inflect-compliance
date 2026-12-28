@@ -71,7 +71,7 @@ function show(ui: React.ReactElement) {
         </SWRConfig>,
     );
 }
-const page = (data: ProjectGuestsData, open = true) => show(<ProjectGuests project={ROOF} initial={data} open={open} />);
+const page = (data: ProjectGuestsData) => show(<ProjectGuests project={ROOF} initial={data} />);
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
 const names = () => screen.queryAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
 
@@ -119,21 +119,6 @@ describe("the guests on the page of a project's people", () => {
         page(off);
         expect(screen.getByText(/Those listed here see nothing until an Owner turns them on/)).toBeInTheDocument();
         expect(names()).toEqual(['End access for Gita', 'End access for none@example.com', 'Revoke the invitation to waits@example.com', 'Revoke the invitation to dead@example.com']);
-    });
-
-    it.each([
-        ['en', /switched on for this deployment\..*whoever runs it switches them on\.$/, /switched on for this deployment\. Only whoever runs it can/],
-        ['bg', /за тази инсталация\..*докато този, който я поддържа, не ги включи\.$/, /за тази инсталация\. Може да ги включи само този, който я поддържа\.$/],
-    ] as const)('where the deployment has no guests, sends nobody to settings that can open nothing (%s)', async (locale, listed, nobody) => {
-        mockLocale = locale;
-        for (const [data, says] of [[guests({ on: false, levels: [] }), listed], [guests({ on: false, levels: [], guests: [], waiting: [] }), nobody]] as const) {
-            installFetch({ [`GET ${LIST}`]: ok(data) });
-            const { container, unmount } = page(data, false);
-            expect(screen.getByText(says)).toBeInTheDocument();
-            expect(container.textContent).not.toMatch(/Settings|Настройки/);
-            expect(await axe(container)).toHaveNoViolations();
-            unmount();
-        }
     });
 });
 

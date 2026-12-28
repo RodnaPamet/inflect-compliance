@@ -17,7 +17,6 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, resolveLocale, type Locale } from '@/lib
 import { readWorkspaceLocale, workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import type { PrismaTx } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
-import { wallClockIn } from '@/lib/tasks/deadline';
 import { dateFormattersFor } from '@inflect/ui/lib/format-date';
 
 /** Where every report's wording lives. */
@@ -69,16 +68,14 @@ export function reportText(w: ReportWording, text: string | null | undefined): s
 }
 
 /**
- * Dates in the report's language, through the same formatters the pages use
- * (`dateFormattersFor`), so a PDF reads like the screen it came from. In UTC,
- * unless the report says its times are of a zone (`ReportMeta.timeZone`).
+ * Dates in the report's language, in UTC, through the same formatters the
+ * pages use (`dateFormattersFor`), so a PDF reads like the screen it came from.
  */
-export function reportDates(w: ReportWording, timeZone?: string) {
+export function reportDates(w: ReportWording) {
     const f = dateFormattersFor(w.locale);
-    const at = (iso: string | Date) => (timeZone ? wallClockIn(new Date(iso), timeZone) : iso);
     return {
-        dateTime: (iso: string | Date) => f.formatDateTime(at(iso)),
-        dateTimeLong: (iso: string | Date) => f.formatDateTimeLong(at(iso)),
-        dateShort: (iso: string | Date) => f.formatDateShort(at(iso)),
+        dateTime: (iso: string | Date) => f.formatDateTime(iso),
+        dateTimeLong: (iso: string | Date) => f.formatDateTimeLong(iso),
+        dateShort: (iso: string | Date) => f.formatDateShort(iso),
     };
 }

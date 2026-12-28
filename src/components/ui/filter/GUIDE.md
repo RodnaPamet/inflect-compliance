@@ -152,9 +152,8 @@ import {
   filterStateToActiveFilters,
 } from '@/components/ui/filter';
 
-// URL → state. A component that renders reads `useSearchParams()`: while the router
-// renders the page a link leads to, `window.location` is still the page being left.
-const state = parseUrlToFilterState(searchParams, ['status', 'category']);
+// URL → state
+const state = parseUrlToFilterState(window.location.search, ['status', 'category']);
 
 // State → URL
 const params = filterStateToUrlParams(state);
@@ -177,7 +176,7 @@ const filterCtx = useFilterContext(
       separator: ',',        // multi-value separator
       prefix: '',            // param prefix (e.g., 'f_')
     },
-    serverFilters: props.serverFilters, // for the server's render; the browser reads the address
+    serverFilters: props.serverFilters, // SSR hydration
   },
 );
 

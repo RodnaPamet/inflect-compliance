@@ -95,17 +95,6 @@ describe('resolveBackDestination', () => {
         expect(resolveBackDestination(input({ offers: () => true }))?.href).toBe(`${T}/assets`);
     });
 
-    it("where the parent is not offered, takes the nearest place of the page's own trail that is, then the nearest parent above", () => {
-        const trail = [{ href: `${T}/frameworks`, label: 'Frameworks' }, { href: `${T}/risks/r1`, label: 'Risk 1' }, { href: `${T}/vendors/v1`, label: 'Vendor 1' }];
-        const offers = (href: string) => ![`${T}/assets`, `${T}/vendors/v1`].includes(href);
-        expect(resolveBackDestination(input({ offers, trail }))).toEqual({ href: `${T}/risks/r1`, label: 'Risk 1' });
-        // An offered parent stays the way up, whatever the trail says.
-        expect(resolveBackDestination(input({ trail }))?.href).toBe(`${T}/assets`);
-        const report = { pathname: `${T}/pm/projects/BRG/status/reports`, referrer: null };
-        expect(resolveBackDestination(input({ ...report, offers: (href) => href !== `${T}/pm/projects/BRG/status` }))?.href).toBe(`${T}/pm/projects/BRG`);
-        expect(resolveBackDestination(input({ ...report, offers: () => false }))).toBeNull();
-    });
-
     it('renders no link for a page with no canonical parent and no referrer', () => {
         expect(resolveBackDestination(input({ pathname: `${T}/no-such-section/x`, referrer: null }))).toBeNull();
     });

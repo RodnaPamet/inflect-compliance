@@ -39,7 +39,6 @@
 
 import { SpanStatusCode, type Span } from '@opentelemetry/api';
 import type { RequestContext } from '@/app-layer/types';
-import { recordSpanError } from './span-error';
 import { getTracer } from './tracing';
 import {
     getRepositoryDurationHistogram,
@@ -125,7 +124,13 @@ export async function traceRepository<T>(
                 'error.type': err instanceof Error ? err.name : 'unknown',
             });
 
-            recordSpanError(span, err);
+            span.setStatus({
+                code: SpanStatusCode.ERROR,
+                message: err instanceof Error ? err.message : String(err),
+            });
+            if (err instanceof Error) {
+                span.recordException(err);
+            }
             throw err;
         } finally {
             span.end();

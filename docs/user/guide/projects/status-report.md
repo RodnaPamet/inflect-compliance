@@ -25,7 +25,7 @@ Use it to say in words what the figures do not, and to have a record of what was
 
 ## What you see
 
-**{{ui:modules.pm.statusReports.report.about}}:** the project, the period, when the figures were read, who drafted and who filed it, its revision, and whom it was sent to. The times, like the days, are those of the time zone of the project's [working calendar](../projects-settings/working-calendar.md), which stands beside them here and in the PDF. A filed report also shows a content hash, a fingerprint that changes if a single letter does.
+**{{ui:modules.pm.statusReports.report.about}}:** the project, the period, when the figures were read, who drafted and who filed it, its revision, and whom it was sent to. A filed report also shows a content hash, a fingerprint that changes if a single letter does.
 
 **The sections** chosen when the report was set up. Each has its figures or items and the text somebody wrote. In a draft, each has a box to write in, up to 5,000 characters. Under a text that an AI model drafted it says so, and whether a person changed it. **{{ui:modules.pm.statusReports.report.aiText}}** at the top names those sections and the model. The PDF says the same, and the message to the readers names the sections.
 

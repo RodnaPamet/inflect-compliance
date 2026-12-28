@@ -121,7 +121,6 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'status-report.ts writesStatusReports',
     'status-report.ts assertScheduledDraft',
     'time.ts assertCanDecideTime',
-    'time.ts hasOwnWeek',
     'workload.ts mayReadTimeOffType',
     'workload.ts assertCanWriteTimeOff',
     'work-config.ts mayManageWhoSees',
@@ -355,12 +354,6 @@ describe("the PM module's time rules", () => {
         expect(holders(time.mayRecordTime)).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
         expect(holders(time.mayDecideTime)).toEqual(['OWNER', 'ADMIN']);
         expect(holders(time.mayManageTimeSettings)).toEqual(['OWNER', 'ADMIN']);
-    });
-
-    it('a week of their own is offered to whoever records time, and to whoever sees it while the module may only be read', () => {
-        expect(holders(time.hasOwnWeek)).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
-        const canceled = (role: (typeof ROLES)[number]) => ({ ...ctxOf(role), readOnlyModules: ['PM' as const] });
-        expect(ROLES.filter((r) => time.hasOwnWeek(canceled(r)))).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
     });
 
     it.each([

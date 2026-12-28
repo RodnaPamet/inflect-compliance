@@ -124,32 +124,6 @@ export async function collectModuleExport(
     return { ok: false, kind: 'TOO_LARGE' };
 }
 
-/** A file the export names, as the owner is shown it beside its download (Islestone module 8.1b). */
-export interface NamedExportFile {
-    readonly id: string;
-    readonly fileName: string;
-    readonly byteCount: number | null;
-    /** `READY` is handed out; the others are refused by the server, so no download is offered. */
-    readonly state: 'READY' | 'CHECKING' | 'HELD';
-}
-
-export type NamedExportFilesPage = { readonly ok: true; readonly files: NamedExportFile[]; readonly nextCursor: string | null } | { readonly ok: false; readonly body: unknown };
-
-/** One page of the kind whose rows are the files; a row of another shape is left out. */
-export async function readExportFilesPage(fetchPage: () => Promise<Response>, wait: (seconds: number) => Promise<void> = pause): Promise<NamedExportFilesPage> {
-    const res = await pageWithinLimit(fetchPage, wait).catch(() => null);
-    const page: unknown = await res?.json().catch(() => null);
-    if (!res?.ok || !isPage(page)) return { ok: false, body: res && res.status < 500 ? page : null };
-    const files = page.rows.flatMap((row): NamedExportFile[] => {
-        const stored = row.storedFile as Record<string, unknown> | null | undefined;
-        if (typeof row.id !== 'string' || typeof stored?.fileName !== 'string') return [];
-        const bytes = Number(stored.byteCount);
-        const served = stored.check === 'CLEAN' || (typeof stored.allowedAt === 'string' && stored.check !== 'PENDING');
-        return [{ id: row.id, fileName: stored.fileName, byteCount: Number.isFinite(bytes) ? bytes : null, state: served ? 'READY' : stored.check === 'PENDING' ? 'CHECKING' : 'HELD' }];
-    });
-    return { ok: true, files, nextCursor: page.nextCursor };
-}
-
 /** Every kind of a module, as the lines of one file. */
 export interface WholeModuleExport {
     readonly module: GrantedModuleId;

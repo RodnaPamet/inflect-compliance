@@ -21,10 +21,10 @@
  * (`NAME`): no white space, no `@` and a bounded length, so a sentence or an
  * address that reached one of these fields by mistake is left out, not sent.
  *
- * `traceOperation` (`observability/tracing.ts`) is not used for these: it takes
- * any attribute, and a failure leaves its code on the status and an event with
- * the frames of its stack. Here no status carries a message and no span has an
- * event.
+ * `traceOperation` (`observability/tracing.ts`) is not used for these: it puts
+ * the error's message on the status and records the exception with its stack,
+ * and an error out of a tool or a provider can quote what it was given. Here
+ * no status carries a message and no span has an event.
  *
  * ── A SPAN NEVER CHANGES THE RUN IT DESCRIBES ───────────────────────────────
  *

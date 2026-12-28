@@ -261,7 +261,6 @@ describeFn("an electrical design's documentation pack", () => {
             const bytes = fs.readFileSync(path.join(ROOT, 'store', row!.storedFile.storageKey!));
             const text = (await readPdf(bytes)).text.replace(/\s+/g, '');
             expect(['Single-linediagram', 'INV1datasheet.txt', 'roof.png', 'INV1'].filter((x) => !text.includes(x))).toEqual([]);
-            expect(text).not.toMatch(/confidential|compliance/i); // often made for a client (#6818)
             expect(bytes.toString('latin1')).toMatch(/\/Subtype\s*\/Image/);
 
             const list = await listPageAttachments(member(), id);

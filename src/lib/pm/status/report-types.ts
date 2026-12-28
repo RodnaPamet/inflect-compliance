@@ -151,10 +151,8 @@ export interface StatusReportDraftedText {
 
 /** What the model wrote for a draft (7.4d): kept nowhere until the person saves the sections. */
 export interface StatusReportTextDraft {
-    /** Names the answer when the draft is taken back. */
+    /** Names the answer when a section is saved, or when the draft is taken back. */
     answerId: string;
-    /** What the server says of these texts, sent back beside each that is saved (`./draft-seal.ts`). */
-    seal: string;
     model: string;
     /** When the figures it was written from were read. */
     figuresReadAt: string;
@@ -162,9 +160,15 @@ export interface StatusReportTextDraft {
     texts: StatusReportDraftedText[];
 }
 
-/** Of a section that is saved: the draft its text comes from. Which answer that is, and whether the person changed the text, the server reads from its own seal. */
+/** Of a section that is saved: which answer its text comes from. */
 export interface StatusReportDraftedFrom {
-    seal: string;
+    answerId: string;
+    /** How many sections that answer drafted, so that a draft kept in part counts as a changed one. */
+    of: number;
+    /** Whether the person changed the text. */
+    changed: boolean;
+    /** The answer's own `figuresReadAt`: the figures may have been read again before the text is saved. */
+    figuresReadAt: string;
 }
 
 /** Whether the page offers "Draft the text" (7.4d). */
@@ -212,8 +216,6 @@ export interface StatusReportListRow {
 
 export interface StatusReportPage {
     reports: StatusReportListRow[];
-    /** The zone of the project's calendar, whose days the list writes. */
-    timeZone: string;
     nextCursor: string | null;
 }
 

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isAppError, toApiErrorResponse } from './types';
 import { runWithRequestContext, getRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
-import { recordSpanError } from '@/lib/observability/span-error';
 import { getTracer } from '@/lib/observability/tracing';
 import { recordRequestMetrics, recordRequestError } from '@/lib/observability/metrics';
 import { maskCapabilitySegments } from '@/lib/observability/vital-route';
@@ -250,7 +249,13 @@ export function withApiErrorHandling<Context = unknown>(
 
                         // ── Span error ──
                         span.setAttributes({ 'http.status_code': status });
-                        recordSpanError(span, error);
+                        span.setStatus({
+                            code: SpanStatusCode.ERROR,
+                            message: error instanceof Error ? error.message : String(error),
+                        });
+                        if (error instanceof Error) {
+                            span.recordException(error);
+                        }
 
                         // ── Metrics ──
                         recordRequestMetrics({ method, route, status, durationMs });

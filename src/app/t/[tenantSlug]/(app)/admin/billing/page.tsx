@@ -130,8 +130,7 @@ export default async function BillingPage({
                                 {t('billing.trialEndsOn', { date: formatDate(trialEnd) })}
                             </p>
                         </div>
-                        {/* A trial of a subscription has bought already: its checkout is refused. */}
-                        {billingMode === 'SAAS' && !hasSubscription && (
+                        {billingMode === 'SAAS' && (
                             <BillingActions plan="PRO" tenantSlug={tenantSlug} />
                         )}
                     </div>

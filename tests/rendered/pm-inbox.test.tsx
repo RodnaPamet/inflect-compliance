@@ -43,7 +43,6 @@ jest.mock('next/navigation', () => {
 
 import { InboxView } from '@/components/pm/inbox/InboxView';
 import { ModuleSidebar } from '@/components/modules/ModuleNavigation';
-import { PM_MANIFEST } from '@/lib/modules/pm/manifest';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { InboxPageData, InboxRowData } from '@/lib/modules/pm/inbox';
@@ -244,23 +243,6 @@ describe('the PM Inbox', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
         await waitFor(() => expect(listed()).toHaveLength(3));
         expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
-    });
-});
-
-describe("the signs in the module's rail", () => {
-    it('are one for each page, and none is the stand-in of a page without one', async () => {
-        server([]);
-        show(<ModuleSidebar />);
-        await act(async () => {});
-        const signs = PM_MANIFEST.navigation.map(({ href }) => {
-            // The switcher above leads to the module's first page too.
-            const link = [...document.querySelectorAll(`a[href="/t/acme/${href}"]`)].at(-1);
-            return [href, link?.querySelector('svg')?.innerHTML ?? 'not in the menu'] as const;
-        });
-        expect(signs.length).toBeGreaterThan(10);
-        const shared = signs.filter(([, sign]) => signs.filter(([, other]) => other === sign).length > 1).map(([href]) => href);
-        expect(shared).toEqual([]);
-        expect(signs.filter(([, sign]) => sign === 'not in the menu')).toEqual([]);
     });
 });
 

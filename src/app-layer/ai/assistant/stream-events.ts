@@ -85,8 +85,8 @@ export type AssistantStreamEvent =
      */
     | { readonly type: 'records'; readonly records: readonly AnswerRecords[] }
     | { readonly type: 'refusal'; readonly reason: string; readonly sentence?: AssistantSentence }
-    /** `limit` is the number `notice` names, where it names one, and `flagged` the keys of the records (#6809). */
-    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number; readonly flagged?: readonly string[] }
+    /** `limit` is the number `notice` names, where it names one. */
+    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number }
     | { readonly type: 'done'; readonly truncatedAny: boolean };
 
 /**

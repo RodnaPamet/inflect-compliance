@@ -60,7 +60,6 @@ export interface WeekSums {
 
 /** The time pages a person is offered, asked on the server: My time, Timesheets and Time totals. */
 export interface TimeAffordances {
-    /** Has a week of their own to read: records time, or did until the module could only be read. */
     track: boolean;
     approve: boolean;
     view: boolean;

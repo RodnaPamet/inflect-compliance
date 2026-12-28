@@ -6,22 +6,21 @@
  * workspace-wide or one project's: the requests of a view (New, Snoozed, Spam, Decided) on
  * the left and the selected request on the right, with the triage actions the
  * server offers (`IntakeAffordances`). The selection is in the URL
- * (`?request=<id>`) and moves to the next request after a decision. On a phone
- * the request stands below the whole list, so choosing one goes there. "Intake"
+ * (`?request=<id>`) and moves to the next request after a decision. "Intake"
  * is not the notification inbox.
  */
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import { useIsBelowMd, useToast } from '@/components/ui/hooks';
+import { useToast } from '@/components/ui/hooks';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextLink } from '@/components/ui/text-link';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
@@ -89,8 +88,7 @@ function RequestDetail({
     return (
         <article aria-labelledby="pm-intake-request-title" className="space-y-default" data-testid="pm-intake-request-detail">
             <div className="space-y-tight">
-                {/* Focused when it was chosen on a phone; below the top bar, which stays. */}
-                <Heading level={2} id="pm-intake-request-title" tabIndex={-1} className="scroll-mt-20 outline-none">
+                <Heading level={2} id="pm-intake-request-title">
                     {request.title}
                 </Heading>
                 <dl className="grid grid-cols-2 gap-x-default gap-y-tight text-sm sm:grid-cols-4">
@@ -288,26 +286,6 @@ export function IntakeView({
         [pathname, router, search],
     );
 
-    const belowMd = useIsBelowMd();
-    const shownId = selected.data?.id ?? null;
-    /** The request somebody chose, until it is on the page. */
-    const chosen = useRef<string | null>(null);
-    const goToChosen = useCallback(() => {
-        if (chosen.current === null || chosen.current !== shownId) return;
-        chosen.current = null;
-        if (!belowMd) return;
-        const heading = document.getElementById('pm-intake-request-title');
-        heading?.focus({ preventScroll: true });
-        heading?.scrollIntoView({ block: 'start' });
-    }, [belowMd, shownId]);
-    useEffect(goToChosen, [goToChosen]);
-    const choose = (id: string) => {
-        chosen.current = id;
-        select(id);
-        // The one that is shown already: nothing is read, so nothing comes.
-        goToChosen();
-    };
-
     const onDecided = (next: IntakeRequestDetail) => {
         // A decision leaves the New tab: select the next request there.
         if (next.status !== 'PENDING' && view === 'new') {
@@ -362,7 +340,7 @@ export function IntakeView({
                                         type="button"
                                         className={`w-full px-default py-tight text-left ${active ? 'bg-bg-muted' : ''}`}
                                         aria-current={active ? 'true' : undefined}
-                                        onClick={() => choose(r.id)}
+                                        onClick={() => select(r.id)}
                                     >
                                         <span className="block truncate text-sm font-medium text-content-emphasis">{r.title}</span>
                                         <span className="block text-xs text-content-muted">{[p?.keyPrefix, r.formName, formatDate(r.createdAt)].filter(Boolean).join(' · ')}</span>
@@ -382,7 +360,7 @@ export function IntakeView({
                             suggestionOffer={suggestion}
                             openRequests={rows.filter((r) => r.status === 'PENDING' || r.status === 'SNOOZED')}
                             onDecided={onDecided}
-                            onOpen={choose}
+                            onOpen={select}
                         />
                     ) : (
                         <p className="text-sm text-content-muted">{selectedId ? t('detail.loading') : t('detail.none')}</p>

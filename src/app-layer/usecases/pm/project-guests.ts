@@ -29,11 +29,9 @@
  * project's row. So two invitations to one address, one to the last free place, and an
  * end beside a new project each read what the other left.
  *
- * A WRITE OF THEIRS THAT IS UNDER WAY as the level is lowered or their access ends finishes
- * as if it had come a moment earlier: it read their place before, and nothing makes it
- * wait. The next request reads what is true then. That is on purpose: a lock would be one
- * on every write of everybody, and what such a write leaves is what they could have sent a
- * second earlier (`docs/pm/guests.md`, "Another level, and the end").
+ * A WRITE OF THEIRS THAT IS UNDER WAY as the level is lowered finishes as if it had come a
+ * moment earlier: it read the level before, and nothing makes it wait. The next request
+ * reads the new one.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageGuests, mayManageGuests } from '@/app-layer/policies/pm/guests';

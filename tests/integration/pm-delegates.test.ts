@@ -421,9 +421,7 @@ describeFn('an agent as a work item’s delegate', () => {
         await tool(token, GET_ONE, { sessionId });
         const made = await rpc(token, 'tools/call', { name: 'pm_propose_comment', arguments: { items: [{ workItem: item.key, comment: 'Two are in stock.' }], rationale: 'The stock list says so.' } });
         const [proposalId] = (JSON.parse(made.result!.content![0]!.text) as { proposalIds: string[] }).proposalIds;
-        // The link of a shared sheet carries an id that looks like a key, and is none (#6809).
-        const sheet = 'https://contoso.sharepoint.com/:x:/s/Stock/EdT3kQ9vRb1MnYx7LwZ0aGcBp5HsJf2UeKo8NiVq4XyTgA?e=4Rk2Lm';
-        expect(await report(sessionId, 'ACTION', `Proposed a comment, from ${sheet}`, { proposalId })).toMatchObject({ status: 'ACTIVE' });
+        expect(await report(sessionId, 'ACTION', 'Proposed a comment.', { proposalId })).toMatchObject({ status: 'ACTIVE' });
         expect((await getWorkItemDelegate(olive(), item.id)).sessions[0]!.entries.at(-1)).toMatchObject({ kind: 'ACTION', proposalId });
         expect(await refusedWith(token, REPORT, { sessionId, kind: 'THOUGHT', text: 'x', proposalId })).toContain('Only an action names a proposal.');
         expect(await refusedWith(token, REPORT, { sessionId, kind: 'ACTION', text: 'x', proposalId: 'nobody-s' })).toContain('Proposal not found');

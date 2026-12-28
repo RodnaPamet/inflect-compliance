@@ -1,8 +1,8 @@
 diff --git a/src/lib/agentic/engine-tools/review-latch.ts b/src/lib/agentic/engine-tools/review-latch.ts
-index fc9697c2c..675204fee 100644
+index bbd4108f5..a3f841971 100644
 --- a/src/lib/agentic/engine-tools/review-latch.ts
 +++ b/src/lib/agentic/engine-tools/review-latch.ts
-@@ -131,6 +131,8 @@ export class ReviewLatch {
+@@ -128,6 +128,8 @@ export class ReviewLatch {
       * because the second one is never the interesting half.
       */
      assertNotTripped(tool: string): void {
@@ -11,7 +11,7 @@ index fc9697c2c..675204fee 100644
          const first = this.recorded[0];
          if (!first) return;
          throw forbidden(
-@@ -180,7 +182,9 @@ export class ReviewLatch {
+@@ -175,7 +177,9 @@ export class ReviewLatch {
              ruleIds: [...(outcome.ruleIds ?? [])],
          });
  
@@ -19,10 +19,10 @@ index fc9697c2c..675204fee 100644
 +        // INSPECT MUTATION review-latch-disabled: a flag is neither recorded
 +        // nor enforced; only a block still refuses.
 +        if (outcome.blocked) {
-             const records = recordsAtFault();
              this.recorded.push({
                  tool,
-@@ -192,6 +196,6 @@ export class ReviewLatch {
+                 slice,
+@@ -185,6 +189,6 @@ export class ReviewLatch {
              });
          }
          assertGuardAllowed(outcome);

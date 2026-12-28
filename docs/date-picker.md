@@ -172,13 +172,6 @@ every other labelled field:
 `<FormField>` carries the label, helper text, and error slot. Pair
 `hasError` + a `<FormError>` sibling when validating at submit time.
 
-Every picker needs a name: a `<FormField>` directly around it, a
-`<label htmlFor>` with its `id`, or an `aria-label` of its own.
-The trigger is a `combobox`, whose text is its value and not its name, so
-a screen reader says "Due date, 29 October 2026, required"; in a test it is
-`getByRole('combobox', { name: 'Due date' })`.
-`tests/guards/date-picker-names.test.ts` fails for a picker without one.
-
 ---
 
 ## Filter-state integration

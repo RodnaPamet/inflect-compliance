@@ -11,7 +11,6 @@ import * as path from 'node:path';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '@/lib/agentic/flue/skills/mount-gate';
 import { resetSkillCache } from '@/lib/agentic/flue/skills/resolve';
-import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { moduleOfSkill } from '@/lib/modules/agent-skills';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { questionInstructions, renderQuestion, type WrittenClaim } from '@/lib/modules/question-message';
@@ -37,8 +36,6 @@ export interface QuestionFiles {
     readonly metadata?: string;
     readonly output?: string;
     readonly record?: 'passes' | 'invented' | 'none' | 'earlier-rules';
-    /** The revision the record names. */
-    readonly model?: string;
 }
 
 /** Declare questions for a module and write their files, until `restore`. */
@@ -48,7 +45,7 @@ export function moduleQuestionFixture(...questions: ModuleQuestion<never>[]) {
     const shipped = declared[owner];
     declared[owner] = questions;
 
-    const write = (name: string, { text = QUESTION_TEXT, metadata = '', output = 'answer', record = 'passes', model = AGENT_FLUE_MODEL_DEFAULT }: QuestionFiles = {}): void => {
+    const write = (name: string, { text = QUESTION_TEXT, metadata = '', output = 'answer', record = 'passes' }: QuestionFiles = {}): void => {
         const at = path.join(skills.dir, name);
         fs.rmSync(at, { recursive: true, force: true });
         fs.mkdirSync(at);
@@ -75,7 +72,7 @@ export function moduleQuestionFixture(...questions: ModuleQuestion<never>[]) {
             const good = claimsJson({ part: parts[0]!, text: 'ENG-1 was finished on 11 March 2027.', facts: ['f1'] });
             put(EVALUATION_RECORD_FILE, {
                 set,
-                model: { provider: 'anthropic', revision: model },
+                model: { provider: 'anthropic', revision: 'made-up-by-a-test' },
                 ranAt: '2026-12-26T12:00:00.000Z',
                 answers: [
                     { caseId: 't1', answer: good },

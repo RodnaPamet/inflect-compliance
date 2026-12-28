@@ -27,10 +27,8 @@
 import * as path from 'node:path';
 
 import { checkSkillMountable, type MountVerdict } from '@/lib/agentic/flue/skills/mount-gate';
-import { toolRunnerModelFor } from '@/lib/agentic/tool-runner/client';
 
 import { moduleOfSkill } from './agent-skills';
-import { BUILDER_VERSION_DEFAULTS } from './agent-template-types';
 import type { GrantedModuleId } from './gate';
 
 /** A text by the name its set and record have, which begins with its module's (`moduleOfSkill`), as a skill's does. */
@@ -78,15 +76,15 @@ export function modelTextDirectory(name: string): string | null {
     return dir === undefined ? null : path.join(dir, name);
 }
 
-/** The skills' own gate on a text: a passing record for its exact words, of `forModel` where one is named, or why there is none. */
-export function modelTextVerdict(text: ModelText, forModel?: string): MountVerdict {
+/** The skills' own gate on a text: a passing record for its exact words, or why there is none. */
+export function modelTextVerdict(text: ModelText): MountVerdict {
     const dir = modelTextDirectory(text.name);
-    return dir === null ? { ok: false, reason: 'NOT_EVALUATED', detail: 'its module has written no evaluation set' } : checkSkillMountable(modelTextSubject(text), dir, forModel);
+    return dir === null ? { ok: false, reason: 'NOT_EVALUATED', detail: 'its module has written no evaluation set' } : checkSkillMountable(modelTextSubject(text), dir);
 }
 
-/** May the builder offer this template's text: the model an agent made from it starts on has passed it, or it waits on the list above? */
+/** May this text be offered: a model has passed it, or it waits on the list above? */
 export function modelTextOffered(text: ModelText): boolean {
-    return Object.hasOwn(TEXTS_WAITING_FOR_A_RECORD, text.name) || modelTextVerdict(text, toolRunnerModelFor(BUILDER_VERSION_DEFAULTS.modelTier)).ok;
+    return Object.hasOwn(TEXTS_WAITING_FOR_A_RECORD, text.name) || modelTextVerdict(text).ok;
 }
 
 /** A template's text, by its name in kebab case: `PM:projectStatus` is `pm-agent-project-status`. */

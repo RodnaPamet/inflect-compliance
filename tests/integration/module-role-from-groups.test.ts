@@ -286,17 +286,6 @@ describeFn('a role in the module from a directory group', () => {
             expect(await row('pushed')).toBeNull();
         });
 
-        it('knows a group by its id whatever the case it was mapped in (#6822)', async () => {
-            await map(G.viewers.toUpperCase(), 'VIEWER');
-            await push(G.viewers);
-            expect(await row('pushed')).toMatchObject({ role: 'VIEWER' });
-            await signIn('editor', [G.viewers]);
-            expect(await row('editor')).toMatchObject({ role: 'VIEWER' });
-            // And nobody maps it a second time.
-            const again = createEntraGroupMapping(as('owner', 'OWNER'), { aadGroupId: G.viewers, role: 'READER' });
-            expect(await refusal(again)).toMatch(/already exists/);
-        });
-
         it('decides nothing while a mapped group is not among those it pushes: it cannot know who is in it', async () => {
             await map(G.members, 'MEMBER', 5);
             await map(G.viewers, 'VIEWER');
