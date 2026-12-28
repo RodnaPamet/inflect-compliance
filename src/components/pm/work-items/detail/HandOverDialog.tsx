@@ -3,8 +3,7 @@
 /**
  * Handing a work item to an agent (Islestone module 6.3b): what the person asks
  * of it, and what will follow, said before it does: when the agent starts, at
- * once here, not before next month where the plan's AI is used up (8.1c), or
- * when it next looks elsewhere (6.3c2); an agent already at work on
+ * once here or when it next looks elsewhere (6.3c2); an agent already at work on
  * the item stops, and an item nobody is assigned to becomes the person's, since
  * a person always answers for the work.
  */
@@ -15,22 +14,21 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
-import { delegateTextMax, type AgentStart } from '@/lib/pm/delegate/doing';
+import { delegateTextMax } from '@/lib/pm/delegate/doing';
 
 import type { DelegateWriteResult } from '../data/use-delegate';
 
-const SAYS_WHEN = { NOW: 'startsAtOnce', NEXT_MONTH: 'startsNextMonth', ELSEWHERE: 'picksUpLater' } as const satisfies Record<AgentStart, string>;
-
 export function HandOverDialog({
     agentName,
-    starts,
+    runsHere,
     stops,
     unassigned,
     onClose,
     onHandOver,
 }: {
     agentName: string;
-    starts: AgentStart;
+    /** Whether handing it the item starts it here; one that runs elsewhere looks for its work itself. */
+    runsHere: boolean;
     /** The agent at work on the item now, which this one replaces. */
     stops: string | null;
     unassigned: boolean;
@@ -52,7 +50,7 @@ export function HandOverDialog({
     };
 
     const title = tDialog('delegate.handOverTitle', { agent: agentName });
-    const max = delegateTextMax(starts !== 'ELSEWHERE');
+    const max = delegateTextMax(runsHere);
     return (
         <Modal
             showModal
@@ -66,7 +64,7 @@ export function HandOverDialog({
             <Modal.Form onSubmit={submit}>
                 <Modal.Body>
                     <div className="space-y-default">
-                        <p className={starts === 'NEXT_MONTH' ? 'text-sm text-content-warning' : 'text-sm'}>{tDialog(`delegate.${SAYS_WHEN[starts]}`, { agent: agentName })}</p>
+                        <p className="text-sm">{tDialog(runsHere ? 'delegate.startsAtOnce' : 'delegate.picksUpLater', { agent: agentName })}</p>
                         {stops && <p className="text-sm text-content-warning">{tDialog('delegate.replaces', { agent: stops })}</p>}
                         {unassigned && <p className="text-sm">{tDialog('delegate.becomesAssignee')}</p>}
                         <FormField label={tDialog('delegate.ask')} description={`${tDialog('delegate.askHint')} ${tDialog('delegate.textMax', { max })}`}>

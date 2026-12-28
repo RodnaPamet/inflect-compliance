@@ -38,7 +38,7 @@ import { useCallback, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl';
 
 import { Popover } from '@/components/ui/popover';
-import { getInitials, InitialsAvatar } from '@/components/ui/initials-avatar';
+import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { LocaleSwitcher, type LocaleSwitcherProps } from './LocaleSwitcher';
 import { NAV_BAR_SLOT_PRESS } from './nav-bar';
@@ -152,10 +152,10 @@ export interface UserMenuProps {
      *
      * TWO THINGS THE CALLER OWNS, neither inheritable from here:
      *
-     *   • The accessible name. The default avatar is named by
-     *     `nav.accountMenuFor`, which begins with the initials it shows (WCAG
-     *     2.5.3, #6690). A caller's trigger is named by its own label and must
-     *     stay so — this component cannot name someone else's button.
+     *   • The accessible name. The default avatar carries
+     *     `aria-label={tNav('accountMenuFor', { name })}` because an avatar is
+     *     a picture with no text. A caller's trigger is named by its own label
+     *     and must stay so — this component cannot name someone else's button.
      *   • WCAG 2.5.5. `AVATAR_BUTTON_CLASS` carries the
      *     `pointer-coarse:min-h-11` floor T08 added, and a supplied trigger
      *     does not go through it. Nothing here can check that: the element is
@@ -332,7 +332,7 @@ export function UserMenu({
                 <button
                     type="button"
                     className={AVATAR_BUTTON_CLASS}
-                    aria-label={tNav('accountMenuFor', { initials: getInitials(effectiveName), name: effectiveName })}
+                    aria-label={tNav('accountMenuFor', { name: effectiveName })}
                     aria-expanded={open}
                     aria-haspopup="menu"
                     data-testid="top-chrome-user-menu"

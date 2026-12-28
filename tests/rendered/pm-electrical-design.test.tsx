@@ -111,7 +111,7 @@ const WARNED = [
 type Stored = { id: string; type?: string; x?: number; rotation?: number; props?: Record<string, unknown>; meta?: Record<string, unknown> };
 async function mount(records: readonly Stored[] = [], over: Partial<React.ComponentProps<typeof CanvasEditor>> = {}, routes: Record<string, Reply> = {}) {
     mockMounted = null;
-    const { calls } = installFetch({ 'GET /electrical-equipment': { body: { entries: [], limit: 2000 } }, 'GET /work-items/refs': { body: { refs: [1, 2, 3].map(ref) } }, 'GET /pages/cv-1/canvas/export': { body: { filename: 'roof.csv' } }, ...routes });
+    const { calls } = installFetch({ 'GET /electrical-equipment': { body: { entries: [], limit: 2000 } }, 'GET /work-items/refs': { body: { refs: [1, 2, 3].map(ref) } }, 'POST /pages/cv-1/canvas/export': { status: 201, body: { filename: 'roof.csv' } }, ...routes });
     const doc = canvasDocumentOf([...(records.some((r) => r.id === DOCUMENT.id) ? [] : [DOCUMENT]), PAGE, ...records]);
     const view = renderTimeline(
         <div style={{ width: 1200, height: 800 }}>
@@ -222,8 +222,7 @@ describe("an electrical design's panel", () => {
         await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'Tables' })));
         await act(async () => void fireEvent.click(within(screen.getByRole('region', { name: 'Bill of materials' })).getByRole('button', { name: 'Download CSV' })));
         await waitFor(() => expect(clicked).toHaveBeenCalled());
-        expect(calls.filter((c) => c.path.endsWith('/canvas/export')).map((c) => Object.fromEntries(c.search))).toEqual([{ format: 'csv', scope: 'billOfMaterials' }]);
-        expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
+        expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ format: 'csv', scope: 'billOfMaterials' }]);
         clicked.mockRestore();
     });
 

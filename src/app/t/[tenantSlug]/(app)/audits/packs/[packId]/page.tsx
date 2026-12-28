@@ -19,7 +19,6 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { endOfUtcDay } from '@/components/ui/date-picker/date-utils';
 import { useCelebration, useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantMutation } from '@/lib/hooks/use-tenant-mutation';
 import { CACHE_KEYS } from '@/lib/swr-keys';
@@ -490,10 +489,7 @@ export default function PackDetailPage() {
     const submitAddItem = async () => {
         if (!addSelected) return;
         try {
-            // The same item may still wait to be removed; the server has it and would pass it over.
-            if (!takeBackRemoval(`/audits/packs/${packId}/${addType}/${addSelected}`)) {
-                await addItemMutation.trigger({ entityType: addType, entityId: addSelected });
-            }
+            await addItemMutation.trigger({ entityType: addType, entityId: addSelected });
             setAddModalOpen(false);
             setAddSelected('');
             toast.success(tx('packs.addPicker.added'));
@@ -506,30 +502,33 @@ export default function PackDetailPage() {
      * #4129 — take one item out of a draft pack. A routine, reversible
      * removal, so it takes the Epic 67 undo toast: the row leaves the list at
      * once, and the POST is sent only when the five-second window closes —
-     * Undo shows it again and sends nothing.
+     * Undo puts back exactly what was on screen and sends nothing.
      */
-    const removeItem = (item: PackItem) => {
+    const removeItem = (itemId: string) => {
+        const snapshot = packQuery.data;
+        if (!snapshot) return;
+        void packQuery.mutate(
+            {
+                ...snapshot,
+                items: snapshot.items.filter((i) => i.id !== itemId),
+                _count: { items: Math.max(0, (snapshot._count?.items ?? snapshot.items.length) - 1) },
+            },
+            { revalidate: false },
+        );
         triggerUndoToast({
             message: tx('packs.removeItem.removed'),
-            subject: `/audits/packs/${packId}/${item.entityType}/${item.entityId}`,
             undoMessage: tx('packs.removeItem.undo'),
-            removedFrom: [{
-                key: apiUrl(CACHE_KEYS.audits.pack(packId)),
-                without: (a: PackDetail | null) => {
-                    if (!a) return a;
-                    const items = a.items.filter((i) => i.id !== item.id);
-                    const gone = a.items.length - items.length;
-                    return { ...a, items, _count: { items: (a._count?.items ?? a.items.length) - gone } };
-                },
-            }],
             action: async () => {
                 await postJson(
                     `/audits/packs/${packId}?action=remove-item`,
-                    { itemId: item.id },
+                    { itemId },
                     tx('packs.removeItem.error'),
                 );
+                await packQuery.mutate();
             },
+            undoAction: () => { void packQuery.mutate(snapshot, { revalidate: false }); },
             onError: (e) => {
+                void packQuery.mutate(snapshot, { revalidate: false });
                 toast.error(e instanceof Error && e.message ? e.message : tx('packs.removeItem.error'));
             },
         });
@@ -576,7 +575,7 @@ export default function PackDetailPage() {
                     : undefined,
             }),
         );
-    }, [packComplete, packId, packName, celebrate, tRoot, tx]);
+    }, [packComplete, packId, packName, celebrate, tRoot]);
 
     const breadcrumbs = [
         { label: tx('crumb.dashboard'), href: `/t/${tenantSlug}/dashboard` },
@@ -881,7 +880,7 @@ export default function PackDetailPage() {
                                                         className="h-6 w-6 min-w-0 border-0 px-0 text-content-subtle hover:text-content-error"
                                                         icon={<Xmark className="h-3.5 w-3.5" />}
                                                         aria-label={tx('packs.removeItem.aria', { item: name })}
-                                                        onClick={() => removeItem(item)}
+                                                        onClick={() => removeItem(item.id)}
                                                         id={`remove-pack-item-${item.id}`}
                                                     />
                                                 </Tooltip>

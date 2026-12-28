@@ -33,7 +33,7 @@
  * animation would pin something this component does not own.
  */
 
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import * as React from 'react';
 import { MobileNavDrawer } from '@/components/layout/MobileNavDrawer';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
@@ -93,7 +93,7 @@ describe('MobileNavDrawer — focus returns to the opener', () => {
         );
     }
 
-    it('restores focus to the element that had it when the drawer opened', async () => {
+    it('restores focus to the element that had it when the drawer opened', () => {
         const view = render(<FocusHarness open={false} />);
         const hamburger = screen.getByTestId('hamburger');
         hamburger.focus();
@@ -103,9 +103,14 @@ describe('MobileNavDrawer — focus returns to the opener', () => {
         // The panel takes focus on open, so the opener is no longer holding it.
         expect(document.activeElement).not.toBe(hamburger);
 
+        // Park focus on <body>, which is where a closing portal leaves it —
+        // and the state the restore is guarded on.
+        act(() => {
+            (document.activeElement as HTMLElement)?.blur();
+        });
         view.rerender(<FocusHarness open={false} />);
 
-        await waitFor(() => expect(document.activeElement).toBe(hamburger));
+        expect(document.activeElement).toBe(hamburger);
     });
 
     it('does NOT steal focus on a mount that never opened', () => {
@@ -116,8 +121,10 @@ describe('MobileNavDrawer — focus returns to the opener', () => {
         // panel is pulled straight back — measured, not assumed (a probe that
         // focused a sibling button mid-open found focus still on the panel).
         //
-        // What CAN happen: a drawer that was never opened holds no opener, so
-        // a close-shaped render must not reach for one.
+        // The guard in the component is still load-bearing for the case that
+        // CAN happen: a drawer that was never opened holds no opener, so a
+        // close-shaped render must not reach for one. Without the guard the
+        // effect would call `.focus()` on whatever it last saw.
         const elsewhere = document.createElement('button');
         elsewhere.setAttribute('data-testid', 'outside');
         document.body.appendChild(elsewhere);

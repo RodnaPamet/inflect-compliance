@@ -32,7 +32,6 @@ import { appendAuditEntry } from '@/lib/audit';
 import { forbidden } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import type { GuardVerdict, ScanResult } from './injection-scanner';
-import type { Edges } from './own-texts';
 import {
     resolveGuardMode,
     resolveEnforcement,
@@ -100,12 +99,6 @@ export interface GuardOutcome {
 export interface GuardOptions {
     /** Where the content came from (e.g. 'risk-assessment', 'vendor-doc'). */
     source: string;
-    /**
-     * Input that holds the texts of several people: where each begins and ends,
-     * from the code that put them together (`stringEdges`, `joinTexts`).
-     * Without them a word counts as beside its neighbour's, which finds more.
-     */
-    edges?: Edges;
     /**
      * An open tenant tx to reuse for the settings read (avoids nesting).
      * Passing it also says the call is INSIDE a transaction, so remote
@@ -223,7 +216,7 @@ async function compose(
         consult,
         direction,
         content,
-        { requestId: ctx.requestId, tenantId: ctx.tenantId, ...(opts.edges ? { edges: opts.edges } : {}) },
+        { requestId: ctx.requestId, tenantId: ctx.tenantId },
     );
     const scan: ScanResult = composed.scan;
     const action = resolveEnforcement(mode, scan.verdict, direction);

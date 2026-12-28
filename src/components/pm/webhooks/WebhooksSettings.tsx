@@ -20,7 +20,6 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { PM_SETTINGS_PAGES } from '@/components/pm/settings/settings-data';
-import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { TextLink } from '@/components/ui/text-link';
@@ -147,7 +146,7 @@ export function WebhooksSettings({ canManage, back }: { canManage: boolean; back
             }}
             data-testid="pm-webhooks-settings"
         >
-            {canManage ? <p className="text-sm text-content-muted">{t('standing', { days: WEBHOOK_LIMITS.logDays })}</p> : <WhoMayChange unseen>{t('managersOnly')}</WhoMayChange>}
+            <p className="text-sm text-content-muted">{canManage ? t('standing', { days: WEBHOOK_LIMITS.logDays }) : t('managersOnly')}</p>
             {full && <p className="text-sm text-content-muted">{t('atLimit', { limit: data.limit })}</p>}
             {error && (
                 <p role="alert" className="text-sm text-content-error">

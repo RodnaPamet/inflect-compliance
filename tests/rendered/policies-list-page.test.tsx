@@ -423,7 +423,6 @@ describe('Policies list — a failed load says so', () => {
     });
 
     it('with nothing loaded before, the error shows — not "No policies match your filters"', async () => {
-        mockNav.searchParams = new URLSearchParams('status=DRAFT');
         window.history.replaceState({}, '', '/t/acme/policies?status=DRAFT');
         respond = (url) => (url.pathname === '/api/t/acme/policies' ? { status: 503, body: {} } : undefined);
         mount(accessFor('READER'), []);
@@ -438,7 +437,6 @@ describe('Policies list — the Category facet', () => {
         // The rows are the FILTERED result — only HR policies — so options
         // derived from them alone offered only "HR", and a second category
         // could never be added.
-        mockNav.searchParams = new URLSearchParams('category=HR');
         window.history.replaceState({}, '', '/t/acme/policies?category=HR');
         const categories = ['Compliance', 'HR', 'Operations'];
         respond = (url) =>

@@ -109,8 +109,7 @@ export function useAssistantWords(): AssistantWords {
             return plainAnswer(halt !== null && text.endsWith(halt) ? text.slice(0, -halt.length) : text);
         },
         halt: (state) => {
-            const { outcome = '', limit = null, flagged = [] } = state.haltedBy ?? {};
-            if (outcome === 'halted-guard-review' && flagged.length > 0) return t('halted.guardReviewIn', { records: flagged.join(', ') });
+            const { outcome = '', limit = null } = state.haltedBy ?? {};
             const how = Object.hasOwn(HALTED, outcome) ? HALTED[outcome as keyof typeof HALTED] : undefined;
             // An older server names the bound and not its number.
             if (how === undefined || (how.numbered && limit === null)) return state.halt ?? '';

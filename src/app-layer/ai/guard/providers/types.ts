@@ -15,7 +15,6 @@
  * chose (G1).
  */
 import type { GuardVerdict, ScanResult } from '../injection-scanner';
-import type { Edges } from '../own-texts';
 import type { GuardDirection } from '../policy';
 
 /** Which side of the boundary the content is crossing. Same values as `GuardDirection`. */
@@ -29,8 +28,6 @@ export type GuardScanKind = GuardDirection;
 export interface GuardProviderContext {
     readonly requestId: string;
     readonly tenantId: string;
-    /** Where the texts in `input` content begin and end (`GuardOptions.edges`). */
-    readonly edges?: Edges;
 }
 
 export interface GuardProvider {

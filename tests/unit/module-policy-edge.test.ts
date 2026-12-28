@@ -34,7 +34,6 @@ jest.mock('@/lib/prisma', () => ({
     },
 }));
 
-import { moduleClosedHome } from '@/lib/modules/closed-home';
 import middleware from '../../src/middleware';
 import { getToken } from 'next-auth/jwt';
 import { assertModuleAdmitsRequest } from '@/lib/server/module-grants.server';
@@ -97,11 +96,6 @@ describe('the real edge middleware', () => {
             });
         },
     );
-
-    it('keeps the reason of somebody whom a module page sent home, and nothing else of the address', async () => {
-        const res = await atEdge(`${moduleClosedHome('sales')}&next=/t/other`);
-        expect(res.headers.get('location')).toBe('http://localhost:3000/t/sales/tasks?notice=module-closed');
-    });
 
     it('admits the Platform pages and APIs and the granted module there', async () => {
         for (const p of ['/t/sales/tasks', '/t/sales/agents/proposals', '/t/sales/agents/runs/r1', '/t/sales/admin/members', '/api/t/sales/tasks', '/api/t/sales/admin/members', '/api/t/sales/crm/accounts', '/t/sales/crm/accounts']) {

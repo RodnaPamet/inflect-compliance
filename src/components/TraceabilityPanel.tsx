@@ -3,13 +3,11 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { AppIcon } from '@/components/icons/AppIcon';
 import useSWR, { useSWRConfig } from 'swr';
-import { useWithoutHeldRemovals } from '@/lib/hooks/pending-removals';
 import { noteUnauthorized } from '@/lib/auth/session-expiry';
 import { Combobox } from '@/components/ui/combobox';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { apiErrorMessage } from '@/lib/api-error';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
@@ -183,9 +181,8 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
     };
 
     // ─── Query: traceability data ───
-    const traceKey = entityId && tenantSlug ? traceUrl : null;
-    const traceQuery = useWithoutHeldRemovals(traceKey, useSWR<TraceabilityData | null>(
-        traceKey,
+    const traceQuery = useSWR<TraceabilityData | null>(
+        entityId && tenantSlug ? traceUrl : null,
         async (url: string) => {
             const res = await fetch(url);
             if (!res.ok) {
@@ -196,7 +193,7 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
             }
             return res.json();
         },
-    ));
+    );
 
     const data = traceQuery.data;
     const loading = traceQuery.isLoading;
@@ -281,23 +278,6 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
         const rationale = addRationale || undefined;
         const coverageType = addCoverageType;
         const section: TraceSection = type === 'risk' ? 'risks' : type === 'control' ? 'controls' : 'assets';
-        // Close only the form that was just linked; staged sibling forms stay open.
-        const closeForm = () => {
-            setAddId('');
-            setAddRationale('');
-            setAddCoverageType('UNKNOWN');
-            if (type === 'risk') setShowAddRisk(false);
-            else if (type === 'control') setShowAddControl(false);
-            else if (type === 'asset') setShowAddAsset(false);
-        };
-        // The same link may still wait to be removed. With nothing new said of it, it stays as it was. What is new
-        // the server writes over the link of an asset and a risk; a link of a control it refuses to make twice.
-        const waiting = unlinkUrl(type, linkedId);
-        if (!rationale && coverageType === 'UNKNOWN') {
-            if (takeBackRemoval(waiting)) return closeForm();
-        } else if (entityType !== 'control' && type !== 'control') {
-            takeBackRemoval(waiting);
-        }
         setLinking(true);
         try {
             await swrMutate(
@@ -321,14 +301,21 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
                             rationale: rationale || null,
                             [type]: { id: linkedId, title: 'Loading...', name: 'Loading...', status: '—', code: '' },
                         };
-                        return { ...current, [section]: [...(current[section] || []).filter((l) => l[type]?.id !== linkedId), tempEntry] };
+                        return { ...current, [section]: [...(current[section] || []), tempEntry] };
                     },
                     rollbackOnError: true,
                     populateCache: false,
                     revalidate: true,
                 },
             );
-            closeForm();
+            // Success: close only the form that was just linked (mirror the
+            // old onSuccess — staged sibling forms stay open).
+            setAddId('');
+            setAddRationale('');
+            setAddCoverageType('UNKNOWN');
+            if (type === 'risk') setShowAddRisk(false);
+            else if (type === 'control') setShowAddControl(false);
+            else if (type === 'asset') setShowAddAsset(false);
             // Cross-revalidate the linked entity's mirror view + parent list.
             void swrMutate(traceUrlFor(type, linkedId));
             revalidateList(type);
@@ -343,10 +330,12 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
 
     // ─── Unlink — Epic 67 delayed-commit via useToastWithUndo ───
     //
-    // The row is left out of the panel at once (`removedFrom`). The actual
-    // DELETE is deferred 5s by the shared hook; Undo and a refusal show the
-    // row again. Cross-entity invalidation runs on commit success, mirroring
-    // the pre-Epic-67 mutation's onSettled fan-out.
+    // Optimistic removal applies immediately on click via setQueryData
+    // so the row visually disappears. The actual DELETE is deferred 5s
+    // by the shared hook; clicking Undo restores the snapshot. If the
+    // commit fails the snapshot also restores. Cross-entity invalidation
+    // runs on commit success, mirroring the pre-Epic-67 mutation's
+    // onSettled fan-out.
     const unlinkUrl = (type: 'risk' | 'control' | 'asset', linkedId: string): string => {
         if (entityType === 'control' && type === 'risk') return `${apiBase}/controls/${entityId}/risks/${linkedId}`;
         if (entityType === 'control' && type === 'asset') return `${apiBase}/assets/${linkedId}/controls/${entityId}`;
@@ -364,24 +353,40 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
     };
 
     const handleUnlink = (type: 'risk' | 'control' | 'asset', linkedId: string) => {
+        // Snapshot the currently-rendered data so undo restores exactly what
+        // the user saw — not a stale snapshot from a concurrent mutation.
+        const previous = traceQuery.data;
         const section: TraceSection = type === 'risk' ? 'risks' : type === 'control' ? 'controls' : 'assets';
 
-        const url = unlinkUrl(type, linkedId);
+        if (previous) {
+            const updated = {
+                ...previous,
+                [section]: (previous[section] || []).filter((l) => l[type]?.id !== linkedId),
+            };
+            // Optimistic removal — no revalidate yet (the DELETE is deferred
+            // 5s by the undo hook).
+            void swrMutate(traceUrl, updated, { revalidate: false });
+        }
+
         triggerUndoToast({
             message: UNLINK_LABEL[type],
-            subject: url,
             undoMessage: t('trace.undo'),
-            removedFrom: [{
-                key: traceUrl,
-                without: (a: TraceabilityData | null) => a && { ...a, [section]: (a[section] || []).filter((l) => l[type]?.id !== linkedId) },
-            }],
             action: async () => {
+                const url = unlinkUrl(type, linkedId);
                 const res = await fetch(url, { method: 'DELETE' });
                 if (!res.ok) throw new Error('Unlink failed');
-                // Revalidate the linked entity's mirror view + the parent list
-                // so RAG counts on the index pages stay correct after a commit.
+                // Revalidate this entity + the linked entity's mirror view +
+                // the parent list so RAG counts on the index pages stay
+                // correct after a commit.
+                void swrMutate(traceUrl);
                 void swrMutate(traceUrlFor(type, linkedId));
                 revalidateList(type);
+            },
+            undoAction: () => {
+                if (previous) void swrMutate(traceUrl, previous, { revalidate: false });
+            },
+            onError: () => {
+                if (previous) void swrMutate(traceUrl, previous, { revalidate: false });
             },
         });
     };

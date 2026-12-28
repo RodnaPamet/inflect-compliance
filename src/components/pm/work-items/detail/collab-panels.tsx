@@ -318,7 +318,7 @@ export function RelationsPanel({ workItemId, canEdit }: { workItemId: string; ca
                                 size="sm"
                                 text={tRelations('detail.remove')}
                                 aria-label={tRelations('detail.removeRelation', { key: row.item.hidden ? '' : row.item.key })}
-                                onClick={() => collab.removeRelation(row, direction)}
+                                onClick={() => collab.removeRelation(row.id)}
                             />
                         )}
                     </li>
@@ -382,7 +382,7 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
                             ) : (
                                 <span className="text-content-muted">{name}</span>
                             )}
-                            {canEdit && <Button variant="ghost" size="sm" text={tLinks('detail.remove')} aria-label={tLinks('detail.removeLink', { title: name })} onClick={() => collab.removeLink(l)} />}
+                            {canEdit && <Button variant="ghost" size="sm" text={tLinks('detail.remove')} aria-label={tLinks('detail.removeLink', { title: name })} onClick={() => collab.removeLink(l.id)} />}
                         </li>
                     );
                 })}
@@ -440,10 +440,7 @@ export function WatchersPanel({ workItemId, projectId, canEdit }: { workItemId: 
                 <Combobox
                     id={`watchers-recipient-list-${workItemId}`}
                     selected={null}
-                    setSelected={(o) => {
-                        const list = lists?.find((l) => l.id === o?.value);
-                        if (list) void collab.addRecipientList(list);
-                    }}
+                    setSelected={(o) => o && void collab.addRecipientList(o.value)}
                     options={(lists ?? []).map((l) => ({ value: l.id, label: l.name }))}
                     caret
                     placeholder={tWatchers('detail.addRecipientList')}

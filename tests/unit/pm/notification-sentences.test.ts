@@ -157,8 +157,6 @@ describe('what the module stores reads back', () => {
         PM_DELEGATE_STARTED_UNNAMED: { who: 'Ada', label: LABEL },
         PM_DELEGATE_QUESTION: { agent: 'Помощник 2.0', label: LABEL },
         PM_DELEGATE_QUESTION_UNNAMED: { label: LABEL },
-        PM_DELEGATE_HELD: { agent: 'Helper on call', label: recordLabel('Turn the lights on', 'WEB-13') },
-        PM_DELEGATE_HELD_UNNAMED: { label: LABEL },
         PM_DELEGATE_ENDED_FINISHED: { agent: 'Helper on call', label: LABEL },
         PM_DELEGATE_ENDED_FINISHED_UNNAMED: { label: LABEL },
         PM_DELEGATE_ENDED_FAILED: { agent: 'Helper', label: LABEL },

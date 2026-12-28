@@ -230,7 +230,6 @@ describe('the KPI cards filter the table', () => {
 
     it('a card counts within the other filters, whichever card is active', async () => {
         // The cycle page's "View in the hub" link: `?cycleId=` seeds the facet.
-        currentSearch = new URLSearchParams('cycleId=cyc-1');
         window.history.replaceState(null, '', '/t/acme/audits?cycleId=cyc-1');
         await renderPage();
         expect(shownTitles()).toEqual(['Access review audit', 'Backup audit']);
@@ -295,7 +294,6 @@ describe('the empty state', () => {
     });
 
     it('a filter that matches nothing says so, with the way back, and no guide', async () => {
-        currentSearch = new URLSearchParams('status=CANCELLED');
         window.history.replaceState(null, '', '/t/acme/audits?status=CANCELLED');
         await renderPage();
         expect(shownTitles()).toEqual([]);

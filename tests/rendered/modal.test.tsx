@@ -3,7 +3,6 @@
  *
  * Proves:
  *   - Modal renders an accessible dialog with title + description.
- *   - A surface named in its header alone carries that name (#6855).
  *   - Focus trap keeps keyboard focus inside the dialog.
  *   - Escape closes the dialog (respecting preventDefaultClose).
  *   - axe finds zero WCAG violations on the open dialog.
@@ -142,43 +141,6 @@ function SheetHarness() {
         </Sheet>
     );
 }
-
-// ─── What a surface is called ───────────────────────────────────
-
-describe.each([
-    ['a dialog', 'Dialog', (props: { title?: string; description?: string }, children: React.ReactNode) => (
-        <Modal showModal setShowModal={() => {}} {...props}>{children}</Modal>
-    ), Modal.Header],
-    ['a sheet', 'Sheet', (props: { title?: string; description?: string }, children: React.ReactNode) => (
-        <Sheet open {...props}>{children}</Sheet>
-    ), Sheet.Header],
-] as const)('what %s is called', (_surface, unnamed, surface, Header) => {
-    it('the title and the description of its header', () => {
-        render(surface({}, <Header title="Add a supplier" description="Name and country" />));
-        const dialog = screen.getByRole('dialog');
-        expect(dialog).toHaveAccessibleName('Add a supplier');
-        expect(dialog).toHaveAccessibleDescription('Name and country');
-        // One title: a second one would carry the same id.
-        expect(screen.getAllByText('Add a supplier')).toHaveLength(1);
-        expect(screen.queryByText(unnamed)).toBeNull();
-    });
-
-    it('what it was given itself, before its header', () => {
-        render(surface({ title: 'Edit the supplier', description: 'Its country' }, <Header title="Acme" description="Bulgaria" />));
-        const dialog = screen.getByRole('dialog');
-        expect(dialog).toHaveAccessibleName('Edit the supplier');
-        expect(dialog).toHaveAccessibleDescription('Its country');
-    });
-
-    it('a header without a title leaves it the stand-in, and one that comes later takes its place', () => {
-        const { rerender } = render(surface({}, <Header>Loading</Header>));
-        expect(screen.getByRole('dialog')).toHaveAccessibleName(unnamed);
-        rerender(surface({}, <Header title="Acme">Loading</Header>));
-        expect(screen.getByRole('dialog')).toHaveAccessibleName('Acme');
-        rerender(surface({}, <Header>Loading</Header>));
-        expect(screen.getByRole('dialog')).toHaveAccessibleName(unnamed);
-    });
-});
 
 describe('<Sheet /> — accessibility', () => {
     it('renders as a dialog with accessible name', () => {

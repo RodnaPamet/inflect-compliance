@@ -130,11 +130,10 @@ describe('Modal — source contract', () => {
     });
 
     it('renders a Dialog.Title so every dialog has an accessible name', () => {
-        // `tests/rendered/modal.test.tsx` has what the name is.
-        expect(src).toMatch(/\{hiddenName\}/);
+        expect(src).toMatch(/<Dialog\.Title\b/);
         // Fallback when no title is passed. Post-i18n: resolves through
         // next-intl (`common.ui.dialog`); the English catalog keeps "Dialog".
-        expect(src).toMatch(/fallback:\s*t\(["']ui\.dialog["']\)/);
+        expect(src).toMatch(/\?\?\s*t\(["']ui\.dialog["']\)/);
         expect(EN.common.ui.dialog).toBe('Dialog');
     });
 
@@ -142,9 +141,9 @@ describe('Modal — source contract', () => {
         expect(src).toMatch(/Object\.assign\(ModalRoot,\s*\{[\s\S]*Header[\s\S]*Body[\s\S]*Footer[\s\S]*Close/);
     });
 
-    it('makes the Header title the Dialog.Title (visible heading doubles as a11y label)', () => {
+    it('wraps the Header title in Dialog.Title (visible heading doubles as a11y label)', () => {
         expect(src).toMatch(/function Header\b/);
-        expect(src).toMatch(/<OverlayTitle asChild/);
+        expect(src).toMatch(/<Dialog\.Title asChild/);
     });
 
     it('renders a focus-visible close button that uses the shared ring token', () => {
@@ -223,8 +222,8 @@ describe('Sheet — source contract', () => {
         expect(EN.common.close).toBe('Close');
     });
 
-    it('Title is the name of the sheet, so screen readers pick it up', () => {
-        expect(src).toMatch(/<OverlayTitle\b/);
+    it('Title renders a Drawer.Title so screen readers pick up the sheet name', () => {
+        expect(src).toMatch(/<Drawer\.Title\b/);
     });
 });
 

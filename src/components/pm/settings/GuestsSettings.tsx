@@ -28,7 +28,6 @@ import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { refusalText } from './settings-data';
-import { WhoMayChange } from './WhoMayChange';
 
 const PATH = '/pm/guests';
 
@@ -84,7 +83,7 @@ function GuestsForm({ data }: { data: GuestSettingsData }) {
                     <div className="min-w-0 space-y-tight">
                         <p className="text-sm font-medium text-content-emphasis">{tForm('settings.guestsOn')}</p>
                         <p className="text-xs text-content-muted">{tForm('settings.guestsOnHint')}</p>
-                        {!data.mayChange && <WhoMayChange className="text-xs text-content-muted">{tForm('settings.ownersOnly')}</WhoMayChange>}
+                        {!data.mayChange && <p className="text-xs text-content-muted">{tForm('settings.ownersOnly')}</p>}
                     </div>
                     <Switch
                         id="pm-guests-on"

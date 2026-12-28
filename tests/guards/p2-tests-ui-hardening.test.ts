@@ -17,8 +17,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { braceBlockAfter } from '../helpers/source-blocks';
-
 const ROOT = join(__dirname, '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
@@ -38,13 +36,10 @@ describe('R4-P2 (1) run-page mutations are checked + reported', () => {
         // reason, read through `refusalOf`, with this as the fallback.
         expect(src).toMatch(/refusalOf\(res, t\('run\.errors\.unlinkFailed'\)\)/);
     });
-    it('unlink throws on a refusal, so the toast puts the row back and says why', () => {
-        // the old fire-and-forget DELETE (mutate regardless) is gone: the undo
-        // toast reads the run again only when its action did not throw (#6731)
-        expect(src).not.toMatch(/await fetch\(apiUrl\(`\/tests\/runs\/\$\{runId\}\/evidence\/\$\{link\.id\}`\), \{ method: 'DELETE' \}\);\s*await mutate/);
-        const unlink = braceBlockAfter(src, 'const unlinkEvidence = \\(link: EvidenceLink\\) =>');
-        expect(unlink).toMatch(/removedFrom: \[\{/);
-        expect(unlink).toMatch(/if \(!res\.ok\) throw new Error\(await refusalOf\(res, t\('run\.errors\.unlinkFailed'\)\)\);/);
+    it('unlink checks res.ok before mutate', () => {
+        // the old fire-and-forget DELETE (mutate regardless) is gone
+        expect(src).not.toMatch(/await fetch\(apiUrl\(`\/tests\/runs\/\$\{runId\}\/evidence\/\$\{linkId\}`\), \{ method: 'DELETE' \}\);\s*await mutate/);
+        expect(src).toMatch(/if \(!res\.ok\) throw new Error\(await refusalOf\(res, t\('run\.errors\.unlinkFailed'\)\)\);\s*\n\s*await mutate\(\)/);
     });
     it('snapshot surfaces the server message, not a blanket failure', () => {
         // #4797 — the reason is read out of the error envelope, not the raw

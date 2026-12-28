@@ -92,7 +92,6 @@ function turn(over: { tools?: string[]; answer?: string; quoted?: string[]; prop
             run: async () => 'ok',
         })),
         reviewRequired: () => over.tripped ?? false,
-        flaggedRecords: () => (over.tripped ? ['ENG-12'] : []),
         omitted: [],
         externalConnections: [],
         proposals: () => over.proposals ?? [],

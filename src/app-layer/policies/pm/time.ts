@@ -4,8 +4,7 @@
  * and 278), on the module's keys (the module map, section 5):
  *
  *   - `pm_time.view`: other people's time on the items one can see;
- *   - `pm_time.track`: one's own entries and week. Either key reads the week, so
- *     it can be read while the module may only be read and this one is off;
+ *   - `pm_time.track`: one's own entries and week;
  *   - `pm_time.approve`: any member's week, and deciding it, never one's own (A20a);
  *   - `pm_time.rates`: money: every rate and amount, one's own time included
  *     (Islestone's decision 274, A20b).
@@ -20,11 +19,10 @@
  */
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
-import { assertPm, holdsPmKey, mayOnlyReadPm, refusePm } from '@/app-layer/usecases/pm/policy';
+import { assertPm, holdsPmKey, refusePm } from '@/app-layer/usecases/pm/policy';
 import type { TimeAffordances } from '@/lib/pm/time/timesheets';
 
 export type TimeViewer = Pick<RequestContext, 'appPermissions'>;
-type OwnTimeReader = Pick<RequestContext, 'appPermissions' | 'readOnlyModules'>;
 
 /** Other people's time on items the caller can see (decision 266). */
 export const mayViewTime = (ctx: TimeViewer) => holdsPmKey(ctx, 'pm_time', 'view');
@@ -35,15 +33,6 @@ export const mayApproveTime = (ctx: TimeViewer) => holdsPmKey(ctx, 'pm_time', 'a
 
 /** Whether the caller may add, change and delete their own entries: the key, as a person. */
 export const mayRecordTime = (ctx: RequestContext) => mayTrackTime(ctx) && isPersonContext(ctx);
-
-/** The module gate, and the key to record time or to see everyone's: one's own week. A refusal is audited for want of `pm_time.track`. */
-export const assertCanReadOwnTime = (ctx: RequestContext) => (mayViewTime(ctx) ? assertCanViewTime(ctx) : assertCanTrackTime(ctx));
-
-/**
- * Whether the caller is offered a week of their own: whoever records time. While
- * the module may only be read nobody can, and whoever sees time may have.
- */
-export const hasOwnWeek = (ctx: OwnTimeReader) => mayTrackTime(ctx) || (mayOnlyReadPm(ctx) && mayViewTime(ctx));
 
 /** The module gate and `pm_time.track`, a refusal audited. */
 export const assertCanTrackTime = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_time', 'track'], 'TimeEntry', id);
@@ -78,7 +67,7 @@ export const assertCanManageRates = (ctx: RequestContext) => assertPm(ctx, ['pm_
 export const assertCanViewTime = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'view'], 'TimeEntry');
 
 /** Which of the time pages a person is offered (A20c): asked on the server, passed to the tabs. */
-export const timeAffordances = (ctx: OwnTimeReader): TimeAffordances => ({ track: hasOwnWeek(ctx), approve: mayApproveTime(ctx), view: mayViewTime(ctx) });
+export const timeAffordances = (ctx: TimeViewer): TimeAffordances => ({ track: mayTrackTime(ctx), approve: mayApproveTime(ctx), view: mayViewTime(ctx) });
 
 /** Read the time tracking settings: whoever sees time. Every role that may change them holds the key. */
 export const assertCanReadTimeSettings = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'view'], 'TenantTimeSettings', ctx.tenantId);

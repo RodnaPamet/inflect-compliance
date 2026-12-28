@@ -20,7 +20,6 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { apiDelete, apiGet, apiPost } from '@/lib/api-client';
 import { extractMutationError } from '@/lib/mutations';
 import type { ClientTeam, FirmStaffMember } from '@/app-layer/usecases/firm-client-team';
@@ -39,9 +38,6 @@ function displayName(person: FirmStaffMember): string {
 function byDisplayName(a: FirmStaffMember, b: FirmStaffMember): number {
     return displayName(a).localeCompare(displayName(b));
 }
-
-/** Where a person's removal from the client is sent; an open undo toast is found by it. */
-const removalUrl = (base: string, person: FirmStaffMember) => `${base}?userId=${encodeURIComponent(person.userId)}`;
 
 /** Move a person between the two lists, whichever way. */
 function moved(team: ClientTeam, person: FirmStaffMember, to: 'assigned' | 'available'): ClientTeam {
@@ -87,8 +83,7 @@ export default function ClientTeamSheet({ orgSlug, tenantId, clientName, onClose
         setError(null);
         setAssigning(true);
         try {
-            // Put back while the undo toast is open: they never left, and the removal is not sent.
-            if (!takeBackRemoval(removalUrl(base, person))) await apiPost(base, { userId: person.userId });
+            await apiPost(base, { userId: person.userId });
             setTeam((prev) => (prev ? moved(prev, person, 'assigned') : prev));
             setPick(null);
         } catch (err) {
@@ -104,8 +99,7 @@ export default function ClientTeamSheet({ orgSlug, tenantId, clientName, onClose
         setTeam((prev) => (prev ? moved(prev, person, 'available') : prev));
         const restore = () => setTeam((prev) => (prev ? moved(prev, person, 'assigned') : prev));
         triggerUndoToast({
-            action: () => apiDelete(removalUrl(base, person)),
-            subject: removalUrl(base, person),
+            action: () => apiDelete(`${base}?userId=${encodeURIComponent(person.userId)}`),
             undoAction: restore,
             message: t('clientTeam.removed', { name: displayName(person), client: clientName }),
             undoMessage: t('clientTeam.undo'),

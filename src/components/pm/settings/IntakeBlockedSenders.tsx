@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Input } from '@/components/ui/input';
 import type { IntakeBlockedSenderView, ProjectIntakeSettings } from '@/lib/pm/intake/types';
 
@@ -45,9 +44,7 @@ export function IntakeBlockedSenders({ projects }: { projects: ProjectIntakeSett
 
     const block = async () => {
         try {
-            const row = await send<IntakeBlockedSenderView>('POST', INTAKE_PATHS.blockedSenders, { email: address, projectId: scope === WORKSPACE ? null : scope });
-            // Unblocked a moment ago: the server answered with that row, which the list names without its address.
-            takeBackRemoval(INTAKE_PATHS.blockedSender(row.id));
+            await send('POST', INTAKE_PATHS.blockedSenders, { email: address, projectId: scope === WORKSPACE ? null : scope });
             setEmail('');
             setFound(null);
             toast.success(t('blockedToast'));

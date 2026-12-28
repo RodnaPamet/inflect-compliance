@@ -33,7 +33,7 @@ import { randomUUID } from 'node:crypto';
 
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
 import { logAiDecision, recordDecisionOutcome, type AiDecisionOutcome } from '@/app-layer/ai/decision-log';
-import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanEgress, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
+import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
 import { checkRateLimit, LIMITS, recordGeneration, type AiBudget } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { structuredCall, type StructuredCallResult } from '@/app-layer/ai/structured-call';
@@ -176,23 +176,17 @@ function isFlagged(outcome: GuardOutcome): boolean {
 
 const textsOf = ({ values }: SentFact): string => Object.values(values).join('\n');
 
-/** Which of the module's records to look at, by its own ids. Empty where another guard than the patterns found it, or no text holds it alone. */
-const atFault = (sent: readonly SentFact[], scan: typeof scanInjection): string[] =>
-    sent.filter((fact) => scan(textsOf(fact)).verdict !== 'clean').slice(0, 10).map((fact) => fact.ref);
-
 async function guardWhatLeaves(ctx: RequestContext, source: string, sent: readonly SentFact[], message: string): Promise<GuardOutcome> {
     const found = await guardUntrustedInput(ctx, sent.map(textsOf).join('\n'), { source });
     if (isFlagged(found)) {
         throw forbidden('One of the texts this draft would rest on reads like an instruction to the AI, so nothing was asked.', {
             reason: 'AI_FACT_READS_AS_ORDER',
-            facts: atFault(sent, scanInjection),
+            // Which of the module's records to look at, by its own ids. Empty where another guard than the patterns found it.
+            facts: sent.filter((f) => scanInjection(textsOf(f)).verdict !== 'clean').slice(0, 10).map((f) => f.ref),
         });
     }
     if (isFlagged(await guardEgress(ctx, message, { source }))) {
-        throw forbidden('One of the texts this draft would rest on seems to hold a secret, so nothing was asked.', {
-            reason: 'AI_FACT_HOLDS_SECRET',
-            facts: atFault(sent, scanEgress),
-        });
+        throw forbidden('One of the texts this draft would rest on seems to hold a secret, so nothing was asked.', { reason: 'AI_FACT_HOLDS_SECRET' });
     }
     return found;
 }

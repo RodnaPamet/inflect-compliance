@@ -254,10 +254,10 @@ async function newestAnswerIds(db: PrismaTx, ctx: RequestContext, questions: rea
 }
 
 /**
- * A saved answer's text: the question, then the answer, with no labels. The word
- * "Answer", a colon and then "None", "True" or a single letter is what the content
- * guard reads as an order to the model (`inj.answer_steering.option_directive`), so
- * a labelled one would stop every assistant turn whose search returns it.
+ * A saved answer's text: the question, then the answer, with no labels. A line
+ * that begins with the word "Answer" and a colon is what the content guard
+ * reads as an order to the model (`inj.answer_steering.option_directive`), so a
+ * labelled one stopped every assistant turn whose search returned it.
  */
 export function libraryAnswerIndexText(question: string, answer: string): string {
     return `${question}\n\n${answer}`;

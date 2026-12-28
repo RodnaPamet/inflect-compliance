@@ -48,7 +48,6 @@ export const QUERIES: Readonly<Record<string, QueriesOf>> = {
     'intake/requests/count': everythingAndOf,
     members: everythingAndOf,
     pages: (m) => ['scope=workspace', `projectId=${m.projectId}`],
-    'pages/[pageId]/canvas/export': () => ['format=png&scope=canvas'],
     'pages/[pageId]/export': () => ['format=md'],
     'pages/[pageId]/files/[attachmentId]/content': withToken,
     'pages/deleted': (m) => ['scope=workspace', `projectId=${m.projectId}`],

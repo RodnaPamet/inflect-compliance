@@ -837,8 +837,8 @@ interface ToolLoopObservers {
     readonly signal?: AbortSignal;
     readonly onToolCall?: (name: string) => void;
     readonly onToolResult?: (name: string, ok: boolean, truncated: boolean) => void;
-    /** `limit` is the bound the halt names, in the sentence's own unit, or `null` where it names none; `flagged` the records a guard's halt names. */
-    readonly onHalt?: (outcome: LoopOutcome, notice: string, limit: number | null, flagged: readonly string[]) => void;
+    /** `limit` is the bound the halt names, in the sentence's own unit, or `null` where it names none. */
+    readonly onHalt?: (outcome: LoopOutcome, notice: string, limit: number | null) => void;
 }
 
 /**
@@ -1025,7 +1025,6 @@ async function answerFromToolLoop(
         })),
         tools: set.tools,
         guardTripped: set.reviewRequired,
-        flaggedRecords: set.flaggedRecords,
         stopped: () => assistantStopped(ctx),
         signal: observe.signal,
         // LIVE, per dispatch (#3886). These used to be replayed from
@@ -1043,9 +1042,8 @@ async function answerFromToolLoop(
     });
 
     if (result.outcome !== 'answered') {
-        const flagged = result.outcome === 'halted-guard-review' ? set.flaggedRecords() : [];
-        const notice = haltNotice(result.outcome, DEFAULT_LOOP_BOUNDS, flagged);
-        if (notice !== null) observe.onHalt?.(result.outcome, notice, haltLimit(result.outcome, DEFAULT_LOOP_BOUNDS), flagged);
+        const notice = haltNotice(result.outcome, DEFAULT_LOOP_BOUNDS);
+        if (notice !== null) observe.onHalt?.(result.outcome, notice, haltLimit(result.outcome, DEFAULT_LOOP_BOUNDS));
     }
 
     // An empty answer is not an answer. Falling back rather than returning
@@ -1178,8 +1176,8 @@ export async function streamAssistant(
                     onToolCall: (name) => opts.emit({ type: 'tool_call', name }),
                     onToolResult: (name, ok, truncated) =>
                         opts.emit({ type: 'tool_result', name, ok, truncated }),
-                    onHalt: (outcome, notice, limit, flagged) =>
-                        opts.emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }), ...(flagged.length === 0 ? {} : { flagged }) }),
+                    onHalt: (outcome, notice, limit) =>
+                        opts.emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }) }),
                 }, history);
             },
             // The STREAMING surface gets the page context too. Threading it on
