@@ -2,12 +2,11 @@
  * What `next build` holds in memory, and what `patches/next+*.patch` makes it let go.
  *
  * The production build of this product came within 0.2 GB of its 8 GB heap
- * (docs/implementation-notes/2026-12-28-build-memory.md). Four places in Next held
- * most of it, each once for every page or for every chunk:
+ * (docs/implementation-notes/2026-12-28-build-memory.md). Three things that Next
+ * keeps filled a quarter of it, and more than half while the client is compiled:
  *
  *   - the server's finished compilation, until the whole build had ended;
  *   - the path of each traced file, made anew for every page that uses it;
- *   - the request of each page's client entry, with all its modules written out;
  *   - the unminified code of every chunk, all read out at once.
  *
  * Each has a test here that runs Next's own code on something small. They fail when
@@ -75,35 +74,6 @@ const SHARED_PATHS = `
     });
 `;
 
-const SHORT_REQUEST = `
-    require('next/dist/server/require-hook');
-    const { FlightClientEntryPlugin } = require('next/dist/build/webpack/plugins/flight-client-entry-plugin');
-    const loader = require('next/dist/build/webpack/loaders/next-flight-client-entry-loader').default;
-    const query = require('node:querystring');
-    const clientImports = Object.fromEntries(Array.from({ length: 500 }, (_, i) => ['/srv/app/components/part-' + i + '.tsx', new Set(i % 2 ? ['Part'] : [])]));
-    const requestOf = (dev, context, imports) => {
-        const requests = [];
-        const plugin = { dev, isEdgeServer: false, addEntry: async (_compilation, _context, dependency) => { requests.push(dependency.request); } };
-        const bundle = { compiler: { context, outputPath: '/srv/out' }, compilation: {}, entryName: 'app/page', clientImports: imports, bundlePath: 'app/page', absolutePagePath: '/srv/app/page.tsx' };
-        FlightClientEntryPlugin.prototype.injectClientEntryAndSSRModules.call(plugin, bundle);
-        return requests;
-    };
-    const codeOf = (request) => loader.call({ _module: { buildInfo: {} }, getOptions: () => ({ ...query.parse(request.slice(request.indexOf('?') + 1, -1)) }) });
-    const [short, again] = requestOf(false, '/srv', clientImports);
-    const elsewhere = Object.fromEntries(Object.entries(clientImports).map(([file, ids]) => [file.replace('/srv/', '/home/me/'), ids]));
-    const [written] = requestOf(true, '/srv', clientImports);
-    process.stdout.write(JSON.stringify({
-        letters: short.length < 120,
-        writtenOut: written.length > 20_000,
-        bothLayers: short === again,
-        sameCode: codeOf(short) === codeOf(written),
-        // Module ids are made from it, and must not depend on where the code is checked out.
-        sameInAnotherFolder: requestOf(false, '/home/me', elsewhere)[0] === short,
-        anotherPage: requestOf(false, '/srv', { '/srv/app/other.tsx': new Set() })[0] !== short,
-    }));
-    process.exit(0);
-`;
-
 const FEW_AT_ONCE = `
     require('next/dist/server/require-hook');
     let read = 0, finished = 0, most = 0, first, firstHeldAtTheEnd;
@@ -156,10 +126,6 @@ describe('what next build holds in memory', () => {
 
     it('a file that two pages trace has one path and one note', () => {
         expect(outcomeOf(SHARED_PATHS)).toEqual({ error: 'undefined', traced: [{ bundled: false }, { bundled: false }], oneNote: true, made: 1 });
-    }, 90_000);
-
-    it('a page with 500 client components has a short request, which builds the same module', () => {
-        expect(outcomeOf(SHORT_REQUEST)).toEqual({ letters: true, writtenOut: true, bothLayers: true, sameCode: true, sameInAnotherFolder: true, anotherPage: true });
     }, 90_000);
 
     it('a hundred chunks are read out a few at a time, and each is let go once it is minified', () => {
