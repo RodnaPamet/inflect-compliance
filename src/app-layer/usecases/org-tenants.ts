@@ -39,7 +39,6 @@ import type { UpdateFinancialYearEndInput } from '../schemas/financial-year-end.
 import { Prisma } from '@prisma/client';
 
 import prisma from '@/lib/prisma';
-import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { generateAndWrapDek } from '@/lib/security/tenant-keys';
 import { provisionAllOrgAdminsToTenant } from './org-provisioning';
 import { splitByReach } from '@/lib/auth/membership-agreement';
