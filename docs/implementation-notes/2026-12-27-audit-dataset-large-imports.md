@@ -110,6 +110,12 @@ without PgBouncer or production's limits. From the second run on the files were 
 volume of their own, because the first try of that run was refused: the disk had 15.1 GB
 free where the import wants 15.2. No client's file was used.
 
+**Continuous backup**, on in production since 2026-12-28, copies the database's change
+log, and was not part of these runs. By calculation it fits: a full import writes about
+2.5 GB of log and its summaries about 1.8 GB, and the backup lets 4 GB of log and 2 GB
+of compressed segments wait (`SLOT_CAP_MB`, `SPOOL_CAP_MB`) before its chain has a gap.
+The copy can lag by some minutes meanwhile. To be measured in 6H.
+
 The 20 MB and not the 25 of the design is the index's own limit; a larger document is
 refused before it is read. The one reader that takes 25 MB runs in the web app.
 
