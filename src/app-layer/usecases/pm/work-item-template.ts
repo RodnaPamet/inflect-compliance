@@ -218,7 +218,7 @@ async function checkedColumns(
             // past its membership lock is waited for and the assignee refused;
             // one that comes later clears it again.
             const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [input.assigneeId]);
-            if (!active.has(input.assigneeId)) throw badRequest('The assignee must be an active member with a role in projects.', { reason: 'NOT_A_MEMBER' });
+            if (!active.has(input.assigneeId)) throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
         }
         data.assigneeId = input.assigneeId;
     }

@@ -75,8 +75,8 @@ const LIVE = { id: 'p-1', teamId: 'team-1', name: 'Islands', keyPrefix: 'ISL', v
 const SHELVED = { id: 'p-2', teamId: 'team-1', name: 'Old', keyPrefix: 'OLD', version: 3, archivedAt: '2026-11-01T00:00:00.000Z' };
 const GONE: DeletedProjects = {
     projects: [
-        { id: 'p-8', name: 'Harbour', keyPrefix: 'HAR', deletedAt: '2026-12-20T10:00:00.000Z', deletedBy: 'Mira Petrova', restorableUntil: '2027-01-19T10:00:00.000Z' },
-        { id: 'p-9', name: 'Quay', keyPrefix: 'QUA', deletedAt: '2026-12-10T10:00:00.000Z', deletedBy: null, restorableUntil: '2027-01-09T10:00:00.000Z' },
+        { id: 'p-8', name: 'Harbour', keyPrefix: 'HAR', isPrivate: false, deletedAt: '2026-12-20T10:00:00.000Z', deletedBy: 'Mira Petrova', restorableUntil: '2027-01-19T10:00:00.000Z' },
+        { id: 'p-9', name: 'Quay', keyPrefix: 'QUA', isPrivate: false, deletedAt: '2026-12-10T10:00:00.000Z', deletedBy: null, restorableUntil: '2027-01-09T10:00:00.000Z' },
     ],
     truncated: false,
 };

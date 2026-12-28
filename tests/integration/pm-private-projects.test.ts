@@ -9,8 +9,8 @@
  * somebody may not see is counted and put back where it stood, and the act that
  * finishes the bells of whoever loses a project.
  *
- * Nothing writes `isPrivate` or `ProjectMember` before 8.4d, so the rows are written
- * here, as that part's use case will write them.
+ * Who is in a project is written here as rows, since these reads must hold whatever
+ * wrote them; the acts that do are `pm-project-access.test.ts`'s (8.4d).
  */
 jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: async () => ({ id: 'job' }) }));
 
@@ -229,7 +229,7 @@ describeFn('a private project, and who is not in it', () => {
 
         it('a rule that runs on an earlier item skips one that has moved there since', async () => {
             const id = await item('open');
-            await moveWorkItemToProject(w.as('owner'), id, { projectId: w.marked.projectId! });
+            await moveWorkItemToProject(w.as('owner'), id, { projectId: w.marked.projectId!, confirmWhoSees: true });
             const whole = await rule();
             await handle(id);
             expect(await prisma.pmAutomationExecution.findMany({ where: { ruleId: whole.id }, select: { status: true, failureReason: true } })).toEqual([{ status: 'SKIPPED', failureReason: 'OUT_OF_SCOPE' }]);
@@ -274,7 +274,7 @@ describeFn('a private project, and who is not in it', () => {
         it('an item that came out of it is told of without saying where from', async () => {
             const [whole, onMove] = [await webhook(null, ['WORK_ITEM_MOVED']), await rule({ triggerEvent: 'WORK_ITEM_MOVED' })];
             const id = await item('marked');
-            await moveWorkItemToProject(w.as('owner'), id, { projectId: w.open.projectId! });
+            await moveWorkItemToProject(w.as('owner'), id, { projectId: w.open.projectId!, confirmWhoSees: true });
             const event = await prisma.automationEvent.findFirstOrThrow({ where: { tenantId: w.tenantId, entityId: id, event: 'WORK_ITEM_MOVED' } });
             await handleAutomationEvent(w.tenantId, event.id);
             const delivery = await prisma.webhookDelivery.findFirstOrThrow({ where: { webhookId: whole.id }, select: { id: true } });
@@ -292,7 +292,7 @@ describeFn('a private project, and who is not in it', () => {
         it('an item that came out of it says that a rule was at work on it, and not what the project calls the rule', async () => {
             const [id, its] = [await item('marked'), await rule({ projectId: w.marked.projectId, name: 'Tender deadline' })];
             await updateWorkItem({ ...w.as('owner'), pmVia: { via: 'automation', ruleId: its.id, executionId: 'execution' } } as never, id, { title: 'Girder' } as never, 1);
-            await moveWorkItemToProject(w.as('owner'), id, { projectId: w.open.projectId! });
+            await moveWorkItemToProject(w.as('owner'), id, { projectId: w.open.projectId!, confirmWhoSees: true });
             const behind = async (who: 'admin' | 'insider') => (await getWorkItemActivity(w.as(who), id)).items.flatMap((e) => ('automation' in e && e.automation ? [[e.automation.name, e.automation.linkable]] : []));
             expect((await behind('insider')).map(([name]) => name)).toEqual(['Tender deadline']);
             expect(await behind('admin')).toEqual([[null, false]]);

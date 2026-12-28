@@ -18,13 +18,13 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { requireOrgPermission } from '@/lib/security/org-permission-middleware';
 import { parseJsonBody } from '@/lib/validation/route';
 import { startModuleTrialAsOwner } from '@/app-layer/usecases/module-subscriptions';
-import { MODULE_OFFERS } from '@/lib/billing/module-plans';
+import { SOLD_OFFERS } from '@/lib/billing/module-plans';
 
 // STRICT: an unknown key is a 400. The trial's length and seats are the
 // plan's defaults, never the caller's.
 const TrialSchema = z
     .object({
-        offer: z.enum(MODULE_OFFERS),
+        offer: z.enum(SOLD_OFFERS),
         commandId: z
             .string()
             .min(8)

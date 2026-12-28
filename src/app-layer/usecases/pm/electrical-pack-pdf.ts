@@ -14,14 +14,20 @@
  * The PDF is a file of its canvas: downloaded and previewed through the page's own
  * file routes once its malware check has answered, never listed among the canvas's
  * files, and never removed by a person (`./page-attachment.ts`).
+ *
+ * It was drawn for everybody who read the canvas that day, and names work items. A
+ * canvas moves to where others read it, a project it names is made private, an item
+ * moves into one: whether it may still be given is asked each time it is read
+ * (`pdfMayBeRead`), so no such act has to know of it. Made again, it leaves them out.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
 import { assertCanEditPages, assertCanReadPages, mayEditPages } from '@/app-layer/policies/pm/page';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { openProjects, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import type { PageRow } from '@/app-layer/repositories/pm/PageRepository';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound, NotFoundError, type AppError } from '@/lib/errors/types';
@@ -98,6 +104,24 @@ async function isStale(db: PrismaTx, ctx: RequestContext, page: PackCanvas, sour
     return packUnderlaysChanged(source, new Map(rows.map((row) => [row.id, underlayFileOf(row)])));
 }
 
+/** What everybody who reads the canvas may be told of: whoever asked for the PDF may be in more. */
+export async function readersSight(db: PrismaTx, ctx: RequestContext, projectId: string | null): Promise<ProjectVisibility> {
+    const open = await openProjects(db, ctx.tenantId);
+    return open.kind === 'ALL' || projectId === null ? open : { kind: 'GRANTED', projectIds: [...open.projectIds, projectId] };
+}
+
+/**
+ * Whether everybody who reads the canvas now may be told of every work item the PDF
+ * names: always while no project of the workspace is private. Otherwise an item that is
+ * gone, and a PDF that does not say what it names, answer no: neither can be asked.
+ */
+export async function pdfMayBeRead(db: PrismaTx, ctx: RequestContext, page: Pick<PackCanvas, 'projectId'>, packSourceJson: unknown): Promise<boolean> {
+    const sight = await readersSight(db, ctx, page.projectId);
+    if (sight.kind === 'ALL') return true;
+    const items = parsePackPdfSource(packSourceJson)?.items ?? null;
+    return items !== null && (await WorkItemRepository.countOfThoseSeen(db, ctx, sight, items)) === items.length;
+}
+
 export async function getElectricalPackPdf(ctx: RequestContext, pageId: string): Promise<ElectricalPackPdfData> {
     await assertCanReadPages(ctx, pageId);
     return runInPmReadContext(ctx, async (db) => {
@@ -106,6 +130,7 @@ export async function getElectricalPackPdf(ctx: RequestContext, pageId: string):
         const request = isPerson(ctx) && mayEditPages(ctx) && !found.archived && configuredFileStore() !== null;
         const row = await FileRepository.pagePdf(db, ctx, found.page.id);
         if (!row) return { pdf: null, stale: false, viewer: { request } };
+        if (!(await pdfMayBeRead(db, ctx, found.page, row.packSourceJson))) return { pdf: null, withheld: true, stale: false, viewer: { request } };
         return {
             // Held, it is made again: neither letting it out nor another check is offered (Islestone's owner decision 596).
             pdf: { ...attachmentDataOf(ctx, row, await uploadersOf(db, ctx, [row]), false), allowable: false, recheckable: false },

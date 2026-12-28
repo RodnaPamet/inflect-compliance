@@ -147,6 +147,7 @@
                 "docs/user/guide/projects/work-item-detail.md",
                 "docs/user/guide/projects/projects.md",
                 "docs/user/guide/projects/project-detail.md",
+                "docs/user/guide/projects/project-people.md",
                 "docs/user/guide/projects/project-status.md",
                 "docs/user/guide/projects/status-reports.md",
                 "docs/user/guide/projects/status-report.md",
@@ -186,6 +187,7 @@
                 "docs/user/guide/projects/form.md",
                 "docs/user/guide/projects/public-form.md",
                 "docs/user/guide/projects/confirm-address.md",
+                "docs/user/guide/projects/public-link.md",
                 "docs/user/guide/projects/search.md",
                 "docs/user/guide/projects/"
             ]
@@ -212,6 +214,7 @@
                 "docs/user/guide/projects-settings/time-tracking.md",
                 "docs/user/guide/projects-settings/workload.md",
                 "docs/user/guide/projects-settings/files.md",
+                "docs/user/guide/projects-settings/public-links.md",
                 "docs/user/guide/projects-settings/webhooks.md",
                 "docs/user/guide/projects-settings/webhook.md",
                 "docs/user/guide/projects-settings/import.md",
@@ -228,6 +231,14 @@
             "docs": [
                 "docs/user/how-to/projects/move-from-jira.md",
                 "docs/user/how-to/projects/move-from-linear.md",
+                "docs/user/how-to/projects/move-from-asana-or-a-csv-file.md"
+            ]
+        },
+        {
+            "group": "How-to guides",
+            "label": "Work in {{ui:modules.names.PM}}",
+            "docs": [
+                "docs/user/how-to/projects/make-a-project-private.md",
                 "docs/user/how-to/projects/"
             ]
         }

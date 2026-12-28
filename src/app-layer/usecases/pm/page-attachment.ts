@@ -32,14 +32,15 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { PageAttachmentsData, PageUploadTarget } from '@/lib/pm/files/attachments';
 
 import { attachingIsOpen, attachmentDataOf, removeInTx, uploadersOf, type FileReadScope } from './attachment';
+import { pdfMayBeRead } from './electrical-pack-pdf';
 import { assertUploadable, startUploadInTx } from './file-upload';
 import { loadReadablePage } from './page';
 import { refusePm } from './policy';
 
 /** The page, readable by the caller, and whether its project is archived. */
-async function loadPage(db: PrismaTx, ctx: RequestContext, pageId: string): Promise<{ id: string; archived: boolean }> {
+async function loadPage(db: PrismaTx, ctx: RequestContext, pageId: string): Promise<{ id: string; projectId: string | null; archived: boolean }> {
     const { page, scope } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
-    return { id: page.id, archived: scope.kind === 'project' && scope.archived };
+    return { id: page.id, projectId: page.projectId, archived: scope.kind === 'project' && scope.archived };
 }
 
 /** The same for a write: an archived project's pages take none. */
@@ -125,13 +126,20 @@ export async function removePageCommentAttachment(ctx: RequestContext, pageId: s
     });
 }
 
+/** The PDF of a drawing names work items of any project that was open that day, so it is asked who may read them. */
+async function mayReadPdf(db: PrismaTx, ctx: RequestContext, page: { id: string; projectId: string | null }, attachmentId: string): Promise<boolean> {
+    const pdf = await FileRepository.pagePdf(db, ctx, page.id);
+    return pdf?.id === attachmentId && (await pdfMayBeRead(db, ctx, page, pdf.packSourceJson));
+}
+
 /** The files one page's routes read: its own and its live comments', for whoever reads the page. */
 export function filesOfPage(pageId: string): FileReadScope {
     return {
         assertRead: (ctx) => assertCanReadPages(ctx, pageId),
         shows: async (db, ctx, row) => {
             if (row.pageId !== pageId) return false;
-            await loadPage(db, ctx, pageId);
+            const page = await loadPage(db, ctx, pageId);
+            if (row.placement === 'GENERATED') return mayReadPdf(db, ctx, page, row.id);
             return row.commentId === null || (await PageCommentRepository.get(db, ctx, pageId, row.commentId)) !== null;
         },
     };

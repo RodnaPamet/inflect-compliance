@@ -35,6 +35,7 @@ import { fieldOfMember, fieldSetGaps, requirementOf, type FieldKey } from '@/lib
 import type { WorkItemDetailData, WorkItemPriority } from '@/lib/pm/work-items/types';
 
 import { ItemTextBox, ItemTextPrompt } from '../item-text/ItemTextBox';
+import { useProjectLabel } from '../projects/access/PrivateMark';
 import { useProjectCustomFields } from './data/use-custom-fields';
 import { useFieldSet, useRefusalText } from './data/use-field-sets';
 import { useItemTemplates } from './data/use-item-templates';
@@ -330,7 +331,8 @@ export function NewWorkItemModal({
         onCreated?.(result);
     };
 
-    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
+    const labelOf = useProjectLabel();
+    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: labelOf(p) }));
     const templateOptions = [{ value: '', label: t('new.noTemplate') }, ...(templates ?? []).map((x) => ({ value: x.id, label: x.name }))];
 
     return (
@@ -369,6 +371,7 @@ export function NewWorkItemModal({
                                     {writing || described ? (
                                         <ItemTextBox
                                             key={editorKey}
+                                            projectId={form.projectId}
                                             id="pm-work-item-description-input"
                                             initial={form.description}
                                             onChange={(doc) => {
@@ -408,12 +411,12 @@ export function NewWorkItemModal({
                                 )}
                                 {config.affordances.assign && offered('assignee') && (
                                     <FormField label={t('fields.assignee')} required={isRequired('assignee')}>
-                                        <AssigneePicker id="pm-work-item-assignee-input" value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
+                                        <AssigneePicker id="pm-work-item-assignee-input" projectId={form.projectId} value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
                                     </FormField>
                                 )}
                                 {!stateClosed && offered('waitingOn') && (
                                     <FormField label={t('fields.waitingOn')} required={isRequired('waitingOn')}>
-                                        <WaitingOnPicker id="pm-work-item-waiting-on-input" value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
+                                        <WaitingOnPicker id="pm-work-item-waiting-on-input" projectId={form.projectId} value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
                                     </FormField>
                                 )}
                                 {offered('labels') && (
