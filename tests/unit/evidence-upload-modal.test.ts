@@ -378,7 +378,7 @@ describe('EvidenceClient — modal entry points', () => {
         expect(CLIENT_SRC).toMatch(/setShowUpload\(true\)/);
         expect(CLIENT_SRC).toMatch(/setShowTextModal\(true\)/);
         expect(CLIENT_SRC).toMatch(/setShowLinkModal\(true\)/);
-        expect(CLIENT_SRC).toMatch(/setShowBulkImport\(true\)/);
+        expect(CLIENT_SRC).toMatch(/openImports\(\)/);
     });
 
     it('removes the legacy inline forms entirely', () => {

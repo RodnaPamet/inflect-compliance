@@ -29,6 +29,14 @@ export const EVIDENCE_UPLOAD_FIELDS = {
 
 export const EvidenceFileDetailsSchema = z.object({ ...EVIDENCE_UPLOAD_FIELDS, controlIds: z.array(id).max(200).optional() }).strict();
 export const ControlEvidenceDetailsSchema = z.object(EVIDENCE_UPLOAD_FIELDS).strict();
+/** What every file of an imported archive is given. */
+export const EvidenceArchiveDetailsSchema = z.object({
+    controlId: id.optional(),
+    category: EVIDENCE_UPLOAD_FIELDS.category,
+    folder: EVIDENCE_UPLOAD_FIELDS.folder,
+    retentionUntil: EVIDENCE_UPLOAD_FIELDS.nextReviewDate,
+}).strict();
+export type EvidenceArchiveDetails = z.infer<typeof EvidenceArchiveDetailsSchema>;
 
 /** What a Client says about a file; the usecase cleans it and holds its own lengths. */
 export const ClientRequestFileDetailsSchema = z.object({ title: z.string().max(500).optional(), description: z.string().max(2000).optional() }).strict();
@@ -45,9 +53,11 @@ const file = {
 /** What the staff routes take. Each other door has a schema and routes of its own. */
 export const StartStoredUploadSchema = z.discriminatedUnion('purpose', [
     z.object({ purpose: z.literal('EVIDENCE_FILE'), ...file, details: EvidenceFileDetailsSchema.default({}) }).strict(),
+    z.object({ purpose: z.literal('EVIDENCE_ARCHIVE'), ...file, details: EvidenceArchiveDetailsSchema.default({}) }).strict(),
     z.object({ purpose: z.literal('CONTROL_EVIDENCE'), targetId: id, ...file, details: ControlEvidenceDetailsSchema.default({}) }).strict(),
     z.object({ purpose: z.literal('EVIDENCE_REPLACEMENT'), targetId: id, ...file }).strict(),
     z.object({ purpose: z.literal('NIS2_EXTERNAL_FILE'), targetId: id, ...file }).strict(),
+    z.object({ purpose: z.literal('NIS2_EXTERNAL_ARCHIVE'), targetId: id, ...file }).strict(),
 ]);
 
 /** What a Client's routes take: a file for an evidence request, and nothing else. */

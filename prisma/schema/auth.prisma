@@ -192,6 +192,7 @@ model Tenant {
   evidence                             Evidence[]
   fileRecords                          FileRecord[]
   storedUploads                        StoredUpload[]
+  archiveImports                       ArchiveImport[]
   findings                             Finding[]
   incidents                            Incident[]
   incidentNotifications                IncidentNotification[]
@@ -737,6 +738,9 @@ model Tenant {
   pmStatusReportSends       StatusReportSend[]
   // 8.3a: exports of the whole workspace.
   pmWorkspaceExports        WorkspaceExport[]
+  // 8.4e: roadmaps and pages shown to anyone with a link.
+  pmPublicLinks             PublicLink[]
+  pmPublicLinkSettings      TenantPublicLinkSettings?
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
@@ -1770,6 +1774,7 @@ model User {
   vendorDocExtractionsCreated   VendorDocExtraction[]           @relation("VendorDocExtractionCreator")
   uploadedFiles                 FileRecord[]                    @relation("FileUploader")
   storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
+  archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]

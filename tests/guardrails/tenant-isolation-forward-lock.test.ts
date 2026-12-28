@@ -350,6 +350,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // cannot list, delete or wipe A's memories, and inside one tenant one
     // agent's memories are never another's.
     AgentMemory: "tests/integration/agent-memory-isolation.test.ts",
+    // Another workspace's editor gets a 404 for A's import and reads no row of it.
+    ArchiveImport: 'tests/integration/archive-import.test.ts',
     // A file sent in pieces, on both stores: another workspace's member gets a 404 from every act on A's upload and reads no row of it.
     StoredUpload: 'tests/integration/uploads-in-pieces.test.ts',
     // #6287 — external NIS2 assessment intake: through the real usecases and
@@ -630,6 +632,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     StatusReportSend: 'tests/integration/pm-status-report-sending.test.ts',
     // PM 8.3a — an export of everything a workspace has in the module.
     WorkspaceExport: 'tests/integration/pm-workspace-export.test.ts',
+    PublicLink: 'tests/integration/pm-public-link-tables.test.ts',
+    TenantPublicLinkSettings: 'tests/integration/pm-public-link-tables.test.ts',
     // PM 6.5b1 — what the knowledge index has of each text.
     KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.

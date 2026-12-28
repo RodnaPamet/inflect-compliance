@@ -107,13 +107,14 @@ jest.mock('@/lib/pm/data/api-client', () => ({
 import { IntakeView } from '@/components/pm/intake/IntakeView';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { toYMD } from '@/components/ui/date-picker/date-utils';
+import { ApiClientError } from '@/lib/api-client';
 import type { IntakeAffordances, IntakeRequestDetail, IntakeRequestRow } from '@/lib/pm/intake/types';
 import type { WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
 const CONFIG: WorkItemViewConfig = {
     projects: [
         { id: 'p-1', teamId: 't-core', name: 'Islands', keyPrefix: 'ISL', archived: false },
-        { id: 'p-2', teamId: 't-core', name: 'Harbour', keyPrefix: 'HAR', archived: false },
+        { id: 'p-2', teamId: 't-core', name: 'Harbour', keyPrefix: 'HAR', archived: false, isPrivate: true },
     ],
     teams: [{ id: 't-core', name: 'Core' }],
     states: [
@@ -244,6 +245,22 @@ describe('Intake', () => {
             expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/intake/requests/r-1/accept', { typeId: 'ty-task', priority: 'NONE', stateId: 's-todo' }, { ifMatch: 3 }),
         );
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Request accepted.' });
+    });
+
+    it('names a private project so in the list to move to, and asks before a move changes who sees the request (8.4d)', async () => {
+        reads();
+        const sight = { reason: 'MOVE_CHANGES_WHO_SEES', losing: { count: 1, names: ['Ana'] }, gaining: 0, held: {} };
+        mockSend.mockRejectedValueOnce(new ApiClientError('This move changes who can see it. Confirm it to go on.', 'CONFLICT', 409, sight));
+        mockSend.mockResolvedValue(detail(row('r-1', 'Crash on save')));
+        renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        await userEvent.click(within(await screen.findByRole('group', { name: 'Triage' })).getByRole('button', { name: 'Move' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Move the request' });
+        await userEvent.click(within(dialog).getByRole('combobox', { name: 'Project' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Harbour (HAR, private)' }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+        expect(await within(dialog).findByTestId('pm-move-sight')).toHaveTextContent(/will no longer see it.*: Ana$/);
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Move anyway' }));
+        await waitFor(() => expect(mockSend.mock.calls.map((c) => c[2])).toEqual([{ projectId: 'p-2' }, { projectId: 'p-2', confirmWhoSees: true }]));
     });
 
     it('declines a request with its explanation and remark', async () => {

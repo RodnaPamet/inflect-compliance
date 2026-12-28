@@ -300,6 +300,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A12g2: a PM project's recipient lists, a DashboardLayout
       // list, under [projectKey] only because the project is in the path.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/recipient-lists/page.tsx",
+      // Islestone module 8.4d: who can see a PM project, a list of people on a
+      // DashboardLayout, likewise.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/people/page.tsx",
       // Islestone module 7.4a: a PM project's status, figures and lists of its
       // items on a DashboardLayout, likewise.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/status/page.tsx",

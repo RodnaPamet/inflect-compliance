@@ -46,6 +46,8 @@ import type { WorkItemRow } from '@/lib/pm/work-items/types';
 import { ItemRichText } from '../item-text/ItemRichText';
 import { ItemTextBox } from '../item-text/ItemTextBox';
 import { LazyItemHereNow } from '../presence/lazy-here-now';
+import { ProjectName } from '../projects/access/PrivateMark';
+import { WhoCanSeeLink } from '../projects/access/WhoCanSeeLink';
 import { PriorityBadge, StateBadge } from './badges';
 import { useReviewWaitingOn } from './data/use-review';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
@@ -238,7 +240,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             </PropertyRow>
             {offers('assignee') && (
                 <PropertyRow label={t('fields.assignee')} htmlFor={`pm-assignee-${item.id}`} required={requiredMark('assignee')}>
-                    <AssigneePicker id={`pm-assignee-${item.id}`} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
+                    <AssigneePicker id={`pm-assignee-${item.id}`} projectId={item.projectId} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
                 </PropertyRow>
             )}
             <DelegateProperty item={item} />
@@ -258,7 +260,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             <p className="text-xs text-content-muted">{t('review.waitingOnHint')}</p>
                         </div>
                     ) : (
-                        <WaitingOnPicker id={`pm-waiting-on-${item.id}`} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
+                        <WaitingOnPicker id={`pm-waiting-on-${item.id}`} projectId={item.projectId} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
                     )}
                 </PropertyRow>
             )}
@@ -364,6 +366,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                                 {mayEdit && description !== null ? (
                                     <>
                                         <ItemTextBox
+                                            projectId={item.projectId}
                                             id={`pm-description-input-${item.id}`}
                                             initial={description.doc}
                                             onChange={(doc) => setDescription((d) => d && { ...d, doc, changed: true })}
@@ -441,7 +444,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 <StateBadge name={item.state?.name ?? config.stateById.get(item.stateId)?.name} category={item.stateCategory} />
                 <PriorityBadge priority={item.priority} />
                 {item.type && <span>{item.type.name}</span>}
-                {project && <span>{project.name}</span>}
+                {project && <ProjectName isPrivate={project.isPrivate}>{project.name}</ProjectName>}
+                {project && <WhoCanSeeLink keyPrefix={project.keyPrefix} />}
                 {archived && <span>{t('detail.archivedProject')}</span>}
                 {item.parent && (
                     <span>

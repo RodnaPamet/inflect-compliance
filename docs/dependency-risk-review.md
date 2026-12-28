@@ -78,12 +78,12 @@ declared in `dependencies`.
 | | |
 |---|---|
 | **Direct?** | Yes (sole copy in the tree — no transitive dupes). |
-| **Runtime use** | `src/app-layer/jobs/evidence-import.ts` — `JSZip.loadAsync()` on uploaded evidence archives. Registered as the `evidence-import` executor in `src/app-layer/jobs/executor-registry.ts`, so it is a live background-job path. |
-| **Classification** | `dependencies` — **correct**. The job runs in the shipped worker. |
+| **Runtime use** | Writes the workbooks and packs people export (`src/lib/xlsx/write-xlsx.ts`, `src/app-layer/usecases/audit-pack-sharepoint-export.ts`) and opens a policy document read from SharePoint (`src/app-layer/integrations/providers/sharepoint/docx.ts`). Uploaded ZIP archives do not reach it: `src/lib/archive/zip-reader.ts` reads those. |
+| **Classification** | `dependencies` — **correct**. The exports run in the shipped app. |
 | **Version** | `3.10.1` is `latest`. v3 is the current stable line (no v4). |
-| **Exposure** | Decompresses untrusted ZIPs — a zip-bomb / path-traversal surface. The code already mitigates: `evidence-import.ts` cross-checks the central directory's declared sizes via jszip and rejects oversized entries, and `tests/integration/evidence-import.test.ts` exercises traversal-form normalisation. The decompression bound is the application's responsibility and is already implemented. |
+| **Exposure** | One untrusted input: a `.docx` from a connected SharePoint. `src/lib/archive/inflate-entry.ts` bounds what one entry may unpack to, whatever its header claims (`tests/unit/bounded-inflation.test.ts`). |
 | **Maintenance** | Slower cadence (last publish 2025-03) but stable and not deprecated. |
-| **Decision** | **Reviewed — correctly classified, at latest, no action.** The untrusted-archive risk is real but already bounded in `evidence-import.ts`; that bound is the durable mitigation. |
+| **Decision** | **Reviewed — correctly classified, at latest, no action.** The bound on what an entry unpacks to is the durable mitigation, and it is ours. |
 
 ### pdfkit — `^0.18.0`
 
@@ -135,7 +135,7 @@ re-added: `tests/unit/mailer.test.ts` (nodemailer transport
 wiring), `tests/pdf/generators.test.ts` + `tests/pdf/table.test.ts`
 (pdfkit), `tests/unit/library-loader.test.ts` +
 `tests/unit/mapping-set-importer.test.ts` (js-yaml parsing),
-`tests/integration/evidence-import.test.ts` (jszip archive
+`tests/unit/bounded-inflation.test.ts` (jszip archive
 extraction) — 192 tests, all green.
 
 ## Review — 2026-09-20 — the agent runtime

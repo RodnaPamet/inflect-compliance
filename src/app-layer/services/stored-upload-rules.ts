@@ -30,6 +30,10 @@ export interface UploadRecorded {
 }
 
 export interface UploadPurposeRules {
+    /** The file is an archive: unpacking it takes at least its own size again, while it is still there. */
+    readonly isUnpacked?: boolean;
+    /** What else is asked before the first piece, and not again. */
+    mayStart?(ctx: RequestContext): Promise<void>;
     accepts(file: { name: string; type: string }): boolean;
     /** The permission and the target. Asked at every request and again when the file is recorded. */
     authorize(ctx: RequestContext, subject: UploadSubject, surface: { method: string; path: string }): Promise<void>;

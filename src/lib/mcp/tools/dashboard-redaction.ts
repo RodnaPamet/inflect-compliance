@@ -124,7 +124,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'TestPlan', 'TestRun',
     ],
     'evidence.view': [
-        'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview', 'StoredUpload',
+        'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview', 'StoredUpload', 'ArchiveImport',
         'EvidenceRiskLink', 'EvidenceTag', 'FileRecord',
         // The entity of a file download recorded by storage key. Nothing writes it
         // any more, and the trail keeps the rows that did.
@@ -394,7 +394,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemReviewer', 'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry',
     'Timesheet', 'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery',
     'WebhookDeliveryAttempt', 'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity',
-    'TimeOff', 'FirstStepsEnd',
+    'TimeOff', 'FirstStepsEnd', 'PublicLink', 'TenantPublicLinkSettings',
     // ERP's fixed asset register, the one part of ERP not named for it.
     'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent',
     // Platform rows that carry a module's event, or what a rule matched, whole.

@@ -91,6 +91,12 @@ const EXEMPT: Record<string, string> = {
         'the nightly purge of a project deleted more than 30 days ago, after its items: no live view shows it',
     'src/app-layer/repositories/pm/WorkItemRepository.ts#tombstoneProject':
         'the same purge leaving a tombstone of a deleted project that time entries name (Islestone decision 281): no live view shows it',
+    'src/app-layer/repositories/pm/ProjectAccessRepository.ts#askCleanup':
+        "the mark that a project's clean-up is due (8.4d), a column no view reads; what the clean-up then changes records its own notices",
+    'src/app-layer/repositories/pm/ProjectAccessRepository.ts#askCleanups':
+        'the same mark on several projects, after a change of role (8.4d): no view reads it',
+    'src/app-layer/repositories/pm/ProjectAccessRepository.ts#cleanupDone':
+        "the same mark taken away again once the clean-up is through (8.4d): no view reads it",
     'src/app-layer/repositories/pm/PageRepository.ts#purge':
         'the nightly purge of pages deleted more than 30 days ago (A24): no live view shows them, and the Deleted list reads its tree again on its next notice or focus',
     'src/app-layer/repositories/pm/PageContentRepository.ts#store':
