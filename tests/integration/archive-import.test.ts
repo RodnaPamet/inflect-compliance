@@ -9,6 +9,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
@@ -48,6 +49,7 @@ const queued = enqueue as unknown as jest.Mock;
 
 describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeName) => {
     const TAG = `zip-${storeName}-${randomUUID().slice(0, 8)}`;
+    let root: string;
     let store: TestStore;
     let A: Workspace;
     let B: Workspace;
@@ -104,7 +106,8 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
     const text = (name: string): ZipPart => ({ name, body: `${name} ${randomUUID()}` });
 
     beforeAll(async () => {
-        store = await openTestStore(storeName, `/tmp/${TAG}`);
+        root = await fs.mkdtemp(path.join(os.tmpdir(), TAG));
+        store = await openTestStore(storeName, root);
         A = await openWorkspace(prisma, `${TAG}-a`);
         B = await openWorkspace(prisma, `${TAG}-b`);
         editor = await A.member('editor');
@@ -507,7 +510,7 @@ describe.each(['local', 's3'] as const)('ZIP import, on the %s store', (storeNam
             const { entryPathKey } = await prisma.archiveImport.update({
                 where: { id }, data: { status: 'RUNNING', entryCount: 1, entryStorage: 'local', entryPathKey: `tenants/${A.id}/evidence/2026/12/${randomUUID()}_a.txt` },
             });
-            const half = `/tmp/${TAG}/${entryPathKey}.tmp.${randomUUID()}`;
+            const half = path.join(root, `${entryPathKey}.tmp.${randomUUID()}`);
             await fs.mkdir(path.dirname(half), { recursive: true });
             await fs.writeFile(half, 'half');
             expect(await nameless()).toHaveLength(1);
