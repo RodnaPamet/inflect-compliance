@@ -21,6 +21,8 @@ What the module took from other projects is in [PROVENANCE.md](../../PROVENANCE.
 | [workload.md](workload.md) | Capacity, time off, allocation |
 | [analytics.md](analytics.md) | Measures, forecasts, dashboards |
 | [intake.md](intake.md) | Requests from members, public forms and email |
+| [public-links.md](public-links.md) | A project's dates and milestones, or a page, shown to anyone with a link |
+| [guests.md](guests.md) | People of another company in a project: how they come in, what they may open, how it ends, and what holds it |
 | [checklists.md](checklists.md) | Checklists, their records, sign-offs and PDFs |
 | [pages.md](pages.md) | Pages, the editor, comments, versions |
 | [canvas.md](canvas.md) | Canvases |
@@ -37,13 +39,15 @@ What the module took from other projects is in [PROVENANCE.md](../../PROVENANCE.
 | [chat.md](chat.md) | Slack |
 | [calendar-sync.md](calendar-sync.md) | Google and Outlook calendars |
 
+What must be true before every customer may have the module, with its proof and its state, is the [launch checklist](launch-checklist.md).
+
 An agent of your own that works on items is in [Handing work items to an agent of your own](../pm-external-agents.md). How to turn a part of the module on, and what it needs, is in [deployment.md](../deployment.md), "The Islestone module's switches" and the sections after it. Agents that run here, plans, status reports and the module's passages in the knowledge store have no guide of their own: the module map's notes "6.2" to "7.8" describe them.
 
 ### Short forms in the guides
 
 - `GET /pm/projects` is a route under `/api/t/<slug>`; `/pm/projects` as a page is under `/t/<slug>`.
 - "Settings → Webhooks" is a page of the module's own section in Admin, under `/admin/pm/`.
-- Owner, Admin, Member, Viewer and Guest are roles in the module. Who holds one without being given it is decision 817: an inflect Owner is Owner, an Admin is Admin, an Editor is Member, a Reader or an Auditor is Viewer, and everybody else has none.
+- Owner, Admin, Member, Viewer and Guest are roles in the module. Who holds one without being given it is decision 817: an inflect Owner is Owner, an Admin is Admin, an Editor is Member, a Reader or an Auditor is Viewer, and everybody else has none. A Guest is somebody of another company, invited to single projects ([guests.md](guests.md)).
 - `409 ITEM_CHECKED_OUT` is the status of an answer and the code in it.
 
 ## Decision records

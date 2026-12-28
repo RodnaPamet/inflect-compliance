@@ -17,6 +17,7 @@ Click a page in the tree of [{{ui:modules.pm.pages.workspaceTitle}}](pages.md) o
 | Read, watch, print and download it | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}}, {{ui:admin.members.moduleRole.roles.MEMBER}}, {{ui:admin.members.moduleRole.roles.VIEWER}} |
 | Write, draw, comment, rename, move and delete it | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}}, {{ui:admin.members.moduleRole.roles.MEMBER}} |
 | Delete somebody else's comment | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}} |
+| Show the page to anyone with a link, and end the link | {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}} |
 
 A canvas is read-only on a small screen.
 
@@ -59,6 +60,17 @@ A canvas holds up to 2,000 shapes and 500 work items.
 - **Take it out.** Click **{{ui:modules.pm.pages.exportMarkdown}}** for a text file, or **{{ui:modules.pm.pages.print.print}}** for [paper or PDF](page-print.md).
 - **Rename, move or delete it.** The buttons are at the top.
 
+## Show a page to somebody outside
+
+A page, but not a canvas, can be read by people without an account, if an Owner of the module [allows it](../projects-settings/public-links.md).
+
+1. Click **{{ui:modules.pm.publicLinks.share.open}}** and choose the last day.
+2. Click **{{ui:modules.pm.publicLinks.share.make}}** and copy the address. It is shown only once.
+
+Anyone who has the address reads the page's title, text and pictures as they are when it is opened, so what you write later is public too. The people, work items and pages in the text are [not named](public-link.md). Subpages, attached files and comments stay here.
+
+While there is a link, everybody who can open the page sees until when beside its title. To stop it earlier, click **{{ui:modules.pm.publicLinks.share.manage}}** and then **{{ui:modules.pm.publicLinks.share.end}}**. A page of a private project cannot have a link.
+
 ## What happens next
 
 Colleagues see your change within a second or two. The page is stored a few seconds after the last change. If your connection drops, go on writing: the changes stay in the tab and are sent when it returns.
@@ -69,6 +81,8 @@ Colleagues see your change within a second or two. The page is stored a few seco
 | --- | --- | --- |
 | {{ui:modules.pm.pages.noContent}} | Nobody has written anything | Write, if your role allows it |
 | {{ui:modules.pm.pages.editor.status.unavailable}} | The editor's server does not answer | Wait. Tell whoever runs your installation if it lasts |
+| {{ui:modules.pm.pages.editor.status.moduleReadOnly}} | Your organization's plan or trial for the module has run out or is on hold | Tell an owner of your organization |
+| {{ui:modules.pm.pages.canvas.status.moduleReadOnly}} | The same, for a canvas | Open **{{ui:modules.pm.pages.versions.heading}}** to look at the drawing |
 | {{ui:modules.pm.pages.editor.status.newerVersion}} | Inflect was updated while the page was open | Reload the page |
 | {{ui:modules.pm.pages.editor.refs.noAccess}} in place of a name | The item or page was deleted, or you may not see it | Ask whoever wrote it |
 | {{ui:modules.pm.pages.editor.status.tooLarge}} | The page has reached its limit | Move a part of it to a subpage |

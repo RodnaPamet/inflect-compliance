@@ -28,6 +28,13 @@ describe('resolveRoleFromGroups', () => {
         expect(r.matchedGroupIds).toEqual(['g-1']);
     });
 
+    it('matches an id that differs in its case alone, on either side (#6822)', () => {
+        for (const [group, mapped] of [['ab-1c', 'AB-1C'], ['AB-1C', 'ab-1c']]) {
+            const r = resolveRoleFromGroups([group], [m(mapped, 'EDITOR')]);
+            expect(r).toMatchObject({ role: 'EDITOR', matchedGroupIds: [mapped] });
+        }
+    });
+
     it('highest priority wins regardless of role seniority', () => {
         const r = resolveRoleFromGroups(
             ['g-low', 'g-high'],
@@ -209,10 +216,10 @@ describe('resolveRoleFromGroups — AI_ADMIN (#3699 deploy 2)', () => {
 });
 
 describe('NEVER_GROUP_MAPPED_ROLES — the read-side half of the schema', () => {
-    it('is exactly the roles the mapping schema refuses (OWNER, EXTERNAL_AUDITOR, CLIENT), so a stored row cannot do what the API cannot', () => {
+    it('is exactly the roles the mapping schema refuses (OWNER and the confined ones), so a stored row cannot do what the API cannot', () => {
         const refusedBySchema = TENANT_ROLES.filter((r) => !(ENTRA_MAPPABLE_ROLES as readonly string[]).includes(r));
         expect([...NEVER_GROUP_MAPPED_ROLES].sort()).toEqual([...refusedBySchema].sort());
-        expect(NEVER_GROUP_MAPPED_ROLES).toEqual(['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT']);
+        expect(NEVER_GROUP_MAPPED_ROLES).toEqual(['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
     });
 
     it('a STORED OWNER mapping never wins, even at the top priority and with no ceiling', () => {
@@ -234,6 +241,11 @@ describe('resolveModuleRoleFromGroups (Islestone, part 8.3b)', () => {
 
     it('the highest priority wins over the role that may do more', () => {
         expect(of(['g-1', 'g-2'], say('g-1', 'ADMIN', 1), say('g-2', 'VIEWER', 2)).role).toBe('VIEWER');
+    });
+
+    it('matches an id that differs in its case alone, on either side (#6822)', () => {
+        expect(of(['ab-1c'], say('AB-1C', 'MEMBER'))).toEqual({ role: 'MEMBER', matchedGroupIds: ['AB-1C'] });
+        expect(of(['AB-1C'], say('ab-1c', 'MEMBER')).role).toBe('MEMBER');
     });
 
     it('at the same priority the role that may do more wins, in any order', () => {

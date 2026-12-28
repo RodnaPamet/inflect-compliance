@@ -1181,6 +1181,13 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
             // that key. The edge, `getTenantCtx` and the `(app)` layout keep it
             // out of everything but `/t/:slug/client/**` besides.
             return noPermissions();
+        case 'PROJECT_GUEST':
+            // Module map, 8.4f — a person of another company holds NO permission
+            // key, the Islestone module's among them. What they may do is a list
+            // of that module's requests, each with the keys it holds
+            // (`src/lib/modules/pm/contract/guest-routes.ts`), which
+            // `getTenantCtx` gives to a listed request and nothing else does.
+            return noPermissions();
         default: {
             // Exhaustive: a new `Role` is a type error here rather than a
             // silent READER. At runtime an unrecognised value (a stale claim,

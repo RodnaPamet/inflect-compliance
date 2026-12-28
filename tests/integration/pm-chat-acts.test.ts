@@ -9,6 +9,7 @@
  *     linked member; its submit makes the item as them, with the message's link,
  *     mentioning nobody, audited `via: 'slack'`;
  *   - whoever may not is told so in words, beside the field, and nothing is made;
+ *     so is everybody while the module may only be read (8.1b);
  *   - a posted link is previewed for its poster, as the poster sees it, in a
  *     channel of the organisation's own alone;
  *   - a token Slack no longer honours stops the connection.
@@ -43,6 +44,7 @@ import { clearAllRateLimits } from '@/lib/security/rate-limit';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmApiWorld } from '../helpers/pm-api-world';
+import { withPmPlanLapsed } from '../helpers/pm-plan-lapsed';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -224,6 +226,25 @@ describeFn('Slack: creating from a message, and previews', () => {
         expect([askedOf('views.open'), await items()]).toEqual([[], []]);
     });
 
+    it('while the module may only be read everybody is told that and nothing is made; the form stays open with what was typed', async () => {
+        await withPmPlanLapsed(prisma, a.tenantId, async (paid) => {
+            const words = 'Islestone is read-only in this workspace for now, so nothing was done.';
+            await send(interactionsRoute, onMessage('MIA'));
+            expect(said()).toMatchObject({ response_type: 'ephemeral', text: words });
+            for (const [who, text] of [['MIA', 'new x'], ['MIA', 'channel add'], ['NOBODY', 'link']] as const) {
+                expect((await send(commandsRoute, command(who, text))).body).toMatchObject({ response_type: 'ephemeral', text: words });
+            }
+            expect(await send(interactionsRoute, submit('MIA'))).toMatchObject({ status: 200, body: { response_action: 'errors', errors: { project: words } } });
+            const choices = form({ payload: JSON.stringify({ type: 'block_suggestion', ...by('MIA'), action_id: 'project', value: '' }) });
+            expect((await send(optionsRoute, choices)).body).toMatchObject({ options: [] });
+            expect([askedOf('views.open'), await items()]).toEqual([[], []]);
+            // Sent again from the same form once the plan is paid, it is made.
+            await paid();
+            expect((await send(interactionsRoute, submit('MIA'))).body).toMatchObject({ response_action: 'update' });
+            expect(await items()).toHaveLength(1);
+        });
+    });
+
     it('a refusal is said beside its field, and an answer that would come late is not begun', async () => {
         const [other] = await prisma.workItemType.findMany({ where: { tenantId: world.b.tenantId }, take: 1 });
         const answers = [
@@ -300,7 +321,8 @@ describeFn('Slack: creating from a message, and previews', () => {
         }
         slack['conversations.info'] = { ok: true, channel: { is_ext_shared: false } };
         expect(await runChatPreview({ ...job, links: [url.replace(/\d+$/, '9999')] })).toBe('nothing');
-        await prisma.tenantModuleRole.create({ data: { tenantId: a.tenantId, userId: world.users.gus!, module: 'PM', role: 'GUEST' } });
+        // An AI admin has no role in the module (decision 817).
+        await prisma.tenantMembership.updateMany({ where: { tenantId: a.tenantId, userId: world.users.gus! }, data: { role: 'AI_ADMIN' } });
         await prisma.chatIdentity.create({ data: { tenantId: a.tenantId, connectionId, userId: world.users.gus!, providerUserId: slackUser('GUS') } });
         expect(await runChatPreview((await posted('GUS', [url]))!)).toBe('nothing');
         process.env.PM_SLACK = '0';

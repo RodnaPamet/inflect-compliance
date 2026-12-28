@@ -225,12 +225,18 @@ describe('Modal — focus + dismissal', () => {
         // removing our handler fixes the open half and leaves the close half
         // exactly as broken. The behaviour is proved by rendering, in
         // `tests/rendered/modal-focus-return.test.tsx`; what is asserted here
-        // is that the restore target is CAPTURED and USED, because a render
-        // test cannot tell a deleted ref from an unreachable one.
+        // is that what the dialog was opened from is CAPTURED as it opens and
+        // USED as it closes, because a render test cannot tell a deleted
+        // handler from an unreachable one. The capture is shared with <Sheet>.
         const body = functionBodyOf(MODAL_SRC, 'ModalRoot');
-        expect(body).toMatch(/restoreFocusRef\s*=\s*useRef<HTMLElement \| null>/);
-        expect(body).toMatch(/restoreFocusRef\.current\s*=/);
-        expect(body).toMatch(/target\?\.isConnected\) target\.focus\(\)/);
+        expect(body).toMatch(/useOverlayOpener\(open\)/);
+        expect(body).toMatch(/event\.preventDefault\(\);\s*if \(!preventAutoFocus\) returnToOpener\(\)/);
+        expect(body).toMatch(/onCloseAutoFocus=\{restoreOpener\}/);
+        const FOCUS_SRC = read('src/components/ui/overlay-focus.ts');
+        const opener = functionBodyOf(FOCUS_SRC, 'useOverlayOpener');
+        expect(opener).toMatch(/if \(open\) setFrom\(openers\(\)\)/);
+        expect(opener).toMatch(/returnToOpener: \(\) => returnFocus\(from\)/);
+        expect(functionBodyOf(FOCUS_SRC, 'returnFocus')).toMatch(/opener\.focus\(\);\s*if \(holdsFocus\(opener\)\)/);
     });
 
     it('preventDefaultClose suppresses backdrop + Escape (unsaved-state pattern)', () => {

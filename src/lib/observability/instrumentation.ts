@@ -68,6 +68,7 @@ export async function initTelemetry(): Promise<void> {
     });
 
     const { remoteCannotDisableSampling } = await import('./sampler');
+    const { withoutErrorMessages } = await import('./span-error');
     const { urlRedactingSpanProcessor } = await import('./url-redacting-span-processor');
     const tracerProvider = new TracerProvider({
         resource,
@@ -75,10 +76,11 @@ export async function initTelemetry(): Promise<void> {
         sampler: remoteCannotDisableSampling(),
         // 3.0.0 takes an OPTIONS BAG, not the exporter positionally.
         // The URL redactor is first: Next's own request spans carry the raw
-        // request URL, credentials in the path included.
+        // request URL, credentials in the path included. An error's message, which
+        // Next records too, is taken out on the way to the exporter.
         spanProcessors: [
             urlRedactingSpanProcessor(),
-            new BatchSpanProcessor({ exporter: traceExporter }),
+            new BatchSpanProcessor({ exporter: withoutErrorMessages(traceExporter) }),
         ],
     });
 

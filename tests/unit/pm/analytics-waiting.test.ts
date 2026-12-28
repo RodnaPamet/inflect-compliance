@@ -73,7 +73,7 @@ describe('field waits', () => {
         ];
         const waits = fieldWaits(segs(facts, R));
         expect(waits).toHaveLength(1);
-        expect(waits[0]).toMatchObject({ userId: 'ana', review: false, running: false });
+        expect(waits[0]).toMatchObject({ party: 'ana', review: false, running: false });
         expect(days(waits[0]!)).toEqual([['2031-03-07T16:00:00.000Z', '2031-03-10T10:00:00.000Z']]);
         const fig = waitingFigures(waits, segs(facts, R), { start: ms('2031-03-01T00:00:00Z'), asOf: R }, meters(monFri), (u) => u);
         // Friday 16:00 to Monday 10:00, the weekend removed: 0.75 days.
@@ -91,7 +91,7 @@ describe('field waits', () => {
             f('i3', '2031-03-05T09:00:00Z', 'UNSTARTED', 'ana'), // restored: a new wait
             f('i3', '2031-03-06T09:00:00Z', 'UNSTARTED', 'ana', { projectId: 'hidden' }), // moved out of sight
         ];
-        const waits = fieldWaits(segs(facts, R)).map((w) => [w.workItemId, w.userId, ...days(w).flat()]);
+        const waits = fieldWaits(segs(facts, R)).map((w) => [w.workItemId, w.party, ...days(w).flat()]);
         expect(waits).toEqual([
             ['i2', 'ana', '2031-03-03T09:00:00.000Z', '2031-03-04T09:00:00.000Z'],
             ['i2', 'ben', '2031-03-04T09:00:00.000Z', '2031-03-05T09:00:00.000Z'],
@@ -126,7 +126,7 @@ describe('review waits (decision 317)', () => {
             { workItemId: 'r1', userId: 'ben', start: ms('2031-03-02T00:00:00Z'), end: null }, // still asked: the deletion ends it
         ];
         const waits = reviewWaits(spans, segs(item, R), R);
-        expect(waits.map((w) => [w.userId, w.review, w.running, ...days(w).flat()])).toEqual([
+        expect(waits.map((w) => [w.party, w.review, w.running, ...days(w).flat()])).toEqual([
             ['ana', true, false, '2031-03-02T00:00:00.000Z', '2031-03-04T00:00:00.000Z'],
             ['ben', true, false, '2031-03-02T00:00:00.000Z', '2031-03-12T00:00:00.000Z'],
         ]);
@@ -241,7 +241,7 @@ describe('properties on random histories', () => {
                 // Never overlapping per item, person and kind.
                 const groups = new Map<string, Array<[number, number]>>();
                 for (const w of fromAll) {
-                    const k = `${w.workItemId}/${w.userId}/${w.review}`;
+                    const k = `${w.workItemId}/${w.party}/${w.review}`;
                     const list = groups.get(k) ?? [];
                     list.push([w.pieces[0]!.start, w.pieces[w.pieces.length - 1]!.end]);
                     groups.set(k, list);

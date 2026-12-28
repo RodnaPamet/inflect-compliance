@@ -47,8 +47,9 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
 
-import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
+import { recordAutomationEvent } from './automation-events';
 import { ringReviewCompleted, ringReviewRequested, ringReviewReturned, ringReviewStalled } from './bells';
+import { recordWaitingOn } from './waiting-on';
 import { keyOf } from './work-item-shared';
 import { resolveWorkingCalendars } from './working-calendar';
 
@@ -237,36 +238,18 @@ async function waitOnAssigneeAfterRound(db: PrismaTx, ctx: RequestContext, v: Pr
     // `FOR KEY SHARE`, under the item's lock: a removal in flight is waited for.
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [item.assigneeId]);
     if (!active.has(item.assigneeId)) return;
-    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: item.assigneeId });
-    if (count === 0) return;
-    await logEvent(db, ctx, {
-        action: 'WORK_ITEM_WAITING_ON_CHANGED',
-        entityType: 'WorkItem',
-        entityId: item.id,
-        details: `Changed who ${keyOf(item)} waits on`,
-        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'], summary: reason },
-        metadata: { fromUserId: item.waitingOnUserId, toUserId: item.assigneeId, reason },
-    });
-    recordWorkItemEvent(db, ctx, 'WORK_ITEM_WAITING_ON_CHANGED', item, { fromUserId: item.waitingOnUserId, toUserId: item.assigneeId });
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: item.assigneeId, waitingOnFirmId: null });
+    if (count > 0) await recordWaitingOn(db, ctx, item, { userId: item.assigneeId, firmId: null }, reason);
 }
 
 /**
- * Clear waiting on as a round opens: the item now waits on
+ * Clear waiting on, a person or a firm, as a round opens: the item now waits on
  * its open step's pending reviewers, read from their rows.
  */
 export async function clearWaitingOnForRound(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, item: ReviewItem): Promise<void> {
-    if (!item.waitingOnUserId) return;
-    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: null });
-    if (count === 0) return;
-    await logEvent(db, ctx, {
-        action: 'WORK_ITEM_WAITING_ON_CHANGED',
-        entityType: 'WorkItem',
-        entityId: item.id,
-        details: `Changed who ${keyOf(item)} waits on`,
-        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'], summary: 'review_round_opened' },
-        metadata: { fromUserId: item.waitingOnUserId, toUserId: null, reason: 'review_round_opened' },
-    });
-    recordWorkItemEvent(db, ctx, 'WORK_ITEM_WAITING_ON_CHANGED', item, { fromUserId: item.waitingOnUserId, toUserId: null });
+    if (!item.waitingOnUserId && !item.waitingOnFirmId) return;
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: null, waitingOnFirmId: null });
+    if (count > 0) await recordWaitingOn(db, ctx, item, { userId: null, firmId: null }, 'review_round_opened');
 }
 
 async function auditRoundEnded(
@@ -504,6 +487,16 @@ export async function withdrawReviewerRowsOfUser(
 ): Promise<number> {
     const rows = await ReviewRepository.pendingRowsOf(db, ctx, userId);
     await withdrawRowsAndSettle(db, ctx, { kind: 'ALL' }, rows, 'MEMBER_REMOVED', now, (i) => i, [userId]);
+    return rows.length;
+}
+
+/**
+ * People who no longer see these items' project (8.4d): the same withdrawal, with
+ * `NOT_ELIGIBLE` as its reason, which is what a person who may not be asked has.
+ */
+export async function withdrawReviewersWhoLostSight(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], workItemIds: readonly string[], now: Date = new Date()): Promise<number> {
+    const rows = await ReviewRepository.pendingRowsOf(db, ctx, userIds, workItemIds);
+    await withdrawRowsAndSettle(db, ctx, { kind: 'ALL' }, rows, 'NOT_ELIGIBLE', now, (i) => i, userIds);
     return rows.length;
 }
 

@@ -502,33 +502,29 @@ export default function PackDetailPage() {
      * #4129 — take one item out of a draft pack. A routine, reversible
      * removal, so it takes the Epic 67 undo toast: the row leaves the list at
      * once, and the POST is sent only when the five-second window closes —
-     * Undo puts back exactly what was on screen and sends nothing.
+     * Undo shows it again and sends nothing.
      */
     const removeItem = (itemId: string) => {
-        const snapshot = packQuery.data;
-        if (!snapshot) return;
-        void packQuery.mutate(
-            {
-                ...snapshot,
-                items: snapshot.items.filter((i) => i.id !== itemId),
-                _count: { items: Math.max(0, (snapshot._count?.items ?? snapshot.items.length) - 1) },
-            },
-            { revalidate: false },
-        );
         triggerUndoToast({
             message: tx('packs.removeItem.removed'),
             undoMessage: tx('packs.removeItem.undo'),
+            removedFrom: [{
+                key: apiUrl(CACHE_KEYS.audits.pack(packId)),
+                without: (a: PackDetail | null) => {
+                    if (!a) return a;
+                    const items = a.items.filter((i) => i.id !== itemId);
+                    const gone = a.items.length - items.length;
+                    return { ...a, items, _count: { items: (a._count?.items ?? a.items.length) - gone } };
+                },
+            }],
             action: async () => {
                 await postJson(
                     `/audits/packs/${packId}?action=remove-item`,
                     { itemId },
                     tx('packs.removeItem.error'),
                 );
-                await packQuery.mutate();
             },
-            undoAction: () => { void packQuery.mutate(snapshot, { revalidate: false }); },
             onError: (e) => {
-                void packQuery.mutate(snapshot, { revalidate: false });
                 toast.error(e instanceof Error && e.message ? e.message : tx('packs.removeItem.error'));
             },
         });

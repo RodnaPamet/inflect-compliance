@@ -17,7 +17,9 @@
  *      for again.
  *   6. A token older than its life is never presented; a lapsed one reattaches
  *      the same document; the server's `access` message makes it read-only.
- *   7. The connection is handed up while it is open, and its awareness says when
+ *   7. While the workspace may only read the module: the page as last stored, with no
+ *      live document asked for; one that was open then stays in view, read-only.
+ *   8. The connection is handed up while it is open, and its awareness says when
  *      the tab is idle, for "Here now" (A28c).
  */
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -95,9 +97,11 @@ jest.mock('@/components/pm/pages/editor/PageEditor', () => ({
     __esModule: true,
     default: ({ editable }: { editable: boolean }) => <div data-testid="live" data-editable={String(editable)} />,
 }));
+/** The workspace may only read the module: its plan has run out. */
+let mockModuleReadOnly = false;
 jest.mock('@/lib/tenant-context-provider', () => {
     const apiUrl = (path: string) => `/api/t/acme${path}`;
-    return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantApiUrl: () => apiUrl };
+    return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantApiUrl: () => apiUrl, useModuleIsReadOnly: (module: string) => module === 'PM' && mockModuleReadOnly };
 });
 let mockStored: { content: Record<string, unknown> | null; contentUpdatedAt: string | null } = { content: null, contentUpdatedAt: null };
 const mockContentReads: string[] = [];
@@ -144,6 +148,7 @@ beforeEach(() => {
     mockSocket.release.mockClear();
     mockStored = { content: null, contentUpdatedAt: null };
     mockServerSchema = undefined;
+    mockModuleReadOnly = false;
     fetchMock.mockReset();
     fetchMock.mockImplementation(async () => token());
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -161,7 +166,7 @@ const status = () => screen.getByTestId('pm-page-body').dataset.status;
 
 /** The page mounted and its provider opened. */
 async function open(): Promise<Config> {
-    render(<PageBody pageId="pg-1" comments={{}} />);
+    render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
     await wait(0);
     return mockProviders[0]!.config;
 }
@@ -242,7 +247,7 @@ describe("a page's body", () => {
             content: { type: 'doc', content: [later, { type: 'paragraph', content: [text('Ship on '), { type: 'laterChip', attrs: { id: 'x' } }, text('Friday', [{ type: 'laterMark' }, { type: 'bold' }])] }] },
             contentUpdatedAt: '2026-12-01T10:00:00.000Z',
         };
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(CONNECT_PATIENCE_MS);
         const stored = await screen.findByRole('document', { name: copy.storedAria });
         expect(stored.textContent).toBe('Ship on Friday');
@@ -252,7 +257,7 @@ describe("a page's body", () => {
 
         // Nothing this release could draw: still said.
         mockStored = { content: { type: 'doc', content: [{ type: 'table', content: [later] }] }, contentUpdatedAt: '2026-12-01T10:00:00.000Z' };
-        render(<PageBody pageId="pg-1" comments={{}} />);
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(CONNECT_PATIENCE_MS);
         expect(await screen.findByText(copy.leftOut)).toBeInTheDocument();
     });
@@ -302,7 +307,7 @@ describe("a page's body", () => {
 
     it('a page that is gone (404) and a connection closed for good say so and show nothing', async () => {
         fetchMock.mockImplementation(async () => answer({ error: { message: 'Not found', code: 'NOT_FOUND' } }, 404));
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(0);
         expect(status()).toBe('forbidden');
         expect(mockProviders).toHaveLength(0);
@@ -319,6 +324,27 @@ describe("a page's body", () => {
         expect(screen.queryByTestId('live')).toBeNull();
         expect(mockProviders[0]!.destroy).toHaveBeenCalled();
         expect(mockSocket.release).toHaveBeenCalledTimes(1);
+    });
+
+    it('a module that may only be read: the page as it was last stored, saying so, and no live document asked for', async () => {
+        mockModuleReadOnly = true;
+        mockStored = { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ship on Friday' }] }] }, contentUpdatedAt: '2026-12-01T10:00:00.000Z' };
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
+        await wait(CONNECT_PATIENCE_MS + MINT_RETRY_MS);
+        expect(await screen.findByRole('document', { name: copy.storedAria })).toHaveTextContent('Ship on Friday');
+        expect(screen.getByRole('status')).toHaveTextContent(copy.status.moduleReadOnly);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(mockProviders).toHaveLength(0);
+    });
+
+    it('a plan that runs out while the page is open leaves the page in view, read-only, and is no lost access', async () => {
+        await connected();
+        fetchMock.mockImplementation(async () => answer({ error: { message: 'This module is read-only for this workspace.', code: 'FORBIDDEN', details: { reason: 'MODULE_READ_ONLY' } } }, 403));
+        await wait(45_000);
+        expect(status()).toBe('moduleReadOnly');
+        expect(screen.getByRole('status')).toHaveTextContent(copy.status.moduleReadOnly);
+        expect(screen.getByTestId('live')).toHaveAttribute('data-editable', 'false');
+        expect(mockProviders[0]!.destroy).toHaveBeenCalled();
     });
 
     it('a page past its size stays in view, read-only, and says later changes were not saved', async () => {
@@ -347,7 +373,7 @@ describe("a page's body", () => {
         ['a rate limit', async () => answer({ error: { message: 'x', code: 'RATE_LIMITED' } }, 429)],
     ])('%s is not a refusal: the page is read-only and the token is asked for again', async (_name, failing) => {
         fetchMock.mockImplementation(failing as never);
-        render(<PageBody pageId="pg-1" comments={{}} />);
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(0);
         expect(status()).toBe('unavailable');
         expect(mockProviders).toHaveLength(0);
@@ -449,7 +475,7 @@ describe("a page's body", () => {
     it('hands its connection up while it is open, and says in its awareness when the tab is idle', async () => {
         const handed: unknown[] = [];
         const onProvider = (p: unknown) => void handed.push(p);
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} onProvider={onProvider} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} onProvider={onProvider} />);
         await wait(0);
         // Nobody is "here" before the server has let the person in.
         expect(handed.filter(Boolean)).toEqual([]);
@@ -470,11 +496,11 @@ describe("a page's body", () => {
     });
 
     it('leaving the page gives the socket back and closes the document', async () => {
-        render(<PageBody pageId="pg-1" comments={{}} />).unmount();
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />).unmount();
         await wait(0);
         // Left before the token came: nothing was opened.
         expect(mockProviders).toHaveLength(0);
-        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
+        const { unmount } = render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
         await wait(0);
         unmount();
         expect(mockProviders[0]!.destroy).toHaveBeenCalledTimes(1);

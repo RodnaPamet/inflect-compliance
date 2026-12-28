@@ -34,7 +34,7 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // same moment showed "12:00" if the server ran in CET.
     const { t } = meta.wording;
     doc.fontSize(10).fillColor(BRAND.slateLight)
-        .text(t('layout.generated', { date: reportDates(meta.wording).dateTime(meta.generatedAt) }), MARGINS.left, 200);
+        .text(t('layout.generated', { date: reportDates(meta.wording, meta.timeZone).dateTime(meta.generatedAt) }), MARGINS.left, 200);
 
     if (meta.framework) {
         doc.text(t('layout.framework', { framework: meta.framework }), MARGINS.left, 216);
@@ -43,12 +43,14 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // Decorative purple line
     doc.rect(MARGINS.left, 250, 80, 4).fill(BRAND.purple);
 
-    // "CONFIDENTIAL" label
-    doc.fontSize(9).fillColor(BRAND.slate)
-        .text(t('layout.confidential'), MARGINS.left, 310);
+    // "CONFIDENTIAL" label, on a compliance report alone
+    if (meta.madeWith === undefined) {
+        doc.fontSize(9).fillColor(BRAND.slate)
+            .text(t('layout.confidential'), MARGINS.left, 310);
 
-    doc.fontSize(9).fillColor(BRAND.slate)
-        .text(t('layout.confidentialNote'), MARGINS.left, 326, { width: CONTENT_WIDTH });
+        doc.fontSize(9).fillColor(BRAND.slate)
+            .text(t('layout.confidentialNote'), MARGINS.left, 326, { width: CONTENT_WIDTH });
+    }
 
     // Watermark badge on cover
     if (meta.watermark && meta.watermark !== 'NONE') {
@@ -87,7 +89,7 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
     const kvPairs: [string, string][] = [
         [t('layout.organization'), meta.tenantName],
         [t('layout.reportTitle'), meta.reportTitle],
-        [t('layout.generatedAt'), reportDates(meta.wording).dateTimeLong(meta.generatedAt)],
+        [t('layout.generatedAt'), reportDates(meta.wording, meta.timeZone).dateTimeLong(meta.generatedAt)],
     ];
     if (meta.framework) kvPairs.push([t('layout.frameworkLabel'), meta.framework]);
     if (meta.watermark && meta.watermark !== 'NONE') kvPairs.push([t('layout.status'), t(`layout.watermark.${meta.watermark}`)]);
@@ -174,7 +176,7 @@ export function addHeader(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // same "DD/MM/YYYY" the inline call produced, but locked to UTC
     // so the header is stable across server regions and matches the
     // cover/metadata timestamps that Epic 58 also canonicalised.
-    const dateStr = reportDates(meta.wording).dateShort(meta.generatedAt);
+    const dateStr = reportDates(meta.wording, meta.timeZone).dateShort(meta.generatedAt);
     doc.text(dateStr, PAGE_WIDTH - MARGINS.right - 100, y, { width: 100, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Bottom line
@@ -194,12 +196,12 @@ export function addFooter(doc: PDFKit.PDFDocument, meta: ReportMeta, pageNum: nu
     doc.moveTo(MARGINS.left, y - 6).lineTo(PAGE_WIDTH - MARGINS.right, y - 6)
         .strokeColor(BRAND.medGray).lineWidth(0.5).stroke();
 
-    // Left: confidential + hash. `height` short-circuits pdfkit's
+    // Left: confidential (or the product's name) + hash. `height` short-circuits pdfkit's
     // auto-pagination (see STAMP_TEXT_HEIGHT comment above).
     const { t } = meta.wording;
     const hashSuffix = meta.contentHash ? t('layout.footerHash', { hash: meta.contentHash.slice(0, 12) }) : '';
     doc.fontSize(7).fillColor(BRAND.slate)
-        .text(`${t('layout.footer')}${hashSuffix}`, MARGINS.left, y, { lineBreak: false, height: STAMP_TEXT_HEIGHT });
+        .text(`${meta.madeWith ?? t('layout.footer')}${hashSuffix}`, MARGINS.left, y, { lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Right: page number — second write on the same line; without
     // `height` this is the call that historically triggered the
