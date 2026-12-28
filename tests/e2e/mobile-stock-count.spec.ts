@@ -13,11 +13,11 @@
  * What the phone keeps has no name, code or place in it, and the page never shows a
  * figure of the book. A client reaches none of it. Every screen is held to the phone
  * invariants, and the four pages to `COUNT_ROUTES`' ratchet at both widths. The client
- * workspace is new for each run and removed at the end.
+ * workspace is new for each run and removed after it.
  */
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { safeGoto } from './e2e-utils';
+import { safeGoto, trackTenantForTeardown } from './e2e-utils';
 import { runA11yScan } from './a11y-scan';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 import { created, expectThumbSized, holdScreen, onPhone, tenantApi } from './mobile-journey-support';
@@ -51,6 +51,9 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
         try {
             const res = await page.request.post(`/api/org/${FIRM_SLUG}/tenants`, { data: { name: `Търговия с крепежи ${uid}`, slug }, headers: SAME_ORIGIN, failOnStatusCode: false });
             tenantId = (await created<{ tenant: { id: string } }>(res, 'the client workspace')).tenant.id;
+            // Removed when the whole run has ended, never here: removing a workspace signs its
+            // people out everywhere, and the partner is signed in to other specs running now.
+            trackTenantForTeardown({ tenantId, tenantSlug: slug });
         } finally {
             await ctx.close();
         }
@@ -234,13 +237,5 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
         });
     } finally {
         for (const ctx of contexts) await ctx.close().catch(() => undefined);
-        if (tenantId) {
-            const { ctx, page } = await signedInContext(browser, testInfo, PARTNER);
-            try {
-                await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, { headers: SAME_ORIGIN, failOnStatusCode: false });
-            } finally {
-                await ctx.close();
-            }
-        }
     }
 });
