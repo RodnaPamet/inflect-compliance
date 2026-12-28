@@ -21,7 +21,7 @@ function drawnWith(lines: readonly ListLine[], hits: (cell: 'R' | 'P', amount: n
     const drawn: string[] = [];
     let before = 0;
     for (const { itemCode, quantity, unitCost } of lines) {
-        const upTo = Math.round((before + Number(fromMillionths((toMillionths(quantity) * toMillionths(unitCost!)) / 1_000_000n))) * 1e6) / 1e6;
+        const upTo = Math.round((before + Number(fromMillionths((toMillionths(quantity) * toMillionths(unitCost!)) / BigInt(1_000_000)))) * 1e6) / 1e6;
         if (hits('R', upTo) > hits('P', before)) drawn.push(itemCode);
         before = upTo;
     }
@@ -34,8 +34,8 @@ it('draws what exact arithmetic draws, also where a running total falls exactly 
     for (let run = 0; run < 300; run++) {
         const cents = [1, 10, 33, 125, 99_999][next(5)]!;
         // Everything is so many times the same few cents, the start too: about each tenth total falls on a hit.
-        const step = BigInt(cents) * 10_000n;
-        const interval = fromMillionths(step * 10n);
+        const step = BigInt(cents) * BigInt(10_000);
+        const interval = fromMillionths(step * BigInt(10));
         const lines: ListLine[] = Array.from({ length: 200 }, (_, i) => ({ itemCode: `A${i}`, quantity: '1', unitCost: fromMillionths(step * BigInt(1 + next(9))) }));
         const plain = drawByValuePlainly(lines, { byPlace: false, places: [] }, { interval }, BigInt(cents * (1 + next(10)) - 1));
         expect(plain.certain).toEqual([]);

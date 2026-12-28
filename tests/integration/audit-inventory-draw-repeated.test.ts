@@ -78,7 +78,7 @@ async function sent(): Promise<string> {
 
 /** Whole millionths, half away from zero: what the page says of quantity by price. */
 const millionths = (text: string) => BigInt(Math.round(Number(text.replace(',', '.')) * 1e6));
-const times = (a: string, b: string) => (millionths(a) * millionths(b) + 500_000n) / 1_000_000n;
+const times = (a: string, b: string) => (millionths(a) * millionths(b) + BigInt(500_000)) / BigInt(1_000_000);
 
 interface Unit { code: string; place: string; line: number; quantity: bigint; value: bigint; units: Set<string>; whole: boolean }
 
@@ -95,16 +95,16 @@ function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: 
         if (line < (reading!.firstLine ?? reading!.headerLine + 1) || line > (reading!.lastLine ?? rows.length)) return;
         const cell = (field: string) => tidy(cells[columnOf(field).column - 1]!);
         const [code, place] = [cell('itemCode'), byPlace ? cell('warehouse') : ''];
-        const unit = units.get(`${code}\n${place}`) ?? { code, place, line, quantity: 0n, value: 0n, units: new Set<string>(), whole: true };
+        const unit = units.get(`${code}\n${place}`) ?? { code, place, line, quantity: BigInt(0), value: BigInt(0), units: new Set<string>(), whole: true };
         unit.quantity += millionths(cell('quantity'));
         unit.value += cell('amount') !== '' ? millionths(cell('amount')) : times(cell('quantity'), cell('unitCost'));
         unit.units.add(cell('unit').toLowerCase().replace(/[. ]/g, ''));
         units.set(`${code}\n${place}`, unit);
     });
-    const kept = [...units.values()].filter(({ units: said, quantity, value }) => said.size === 1 && quantity > 0n && value > 0n);
+    const kept = [...units.values()].filter(({ units: said, quantity, value }) => said.size === 1 && quantity > BigInt(0) && value > BigInt(0));
     const [J, S] = [millionths(interval!), millionths(startAt!)];
     const drawn: string[] = [];
-    let [before, hit] = [0n, S];
+    let [before, hit] = [BigInt(0), S];
     for (const unit of kept.filter(({ value }) => value < J)) {
         before += unit.value;
         if (hit > before) continue;
@@ -142,7 +142,7 @@ it('the raw file and what the page says of the draw are enough to draw the same 
     });
     const same = repeated(count);
     expect(same.units.length).toBe(count.draw!.populationUnits);
-    expect(same.units.reduce((sum, { value }) => sum + value, 0n)).toBe(millionths(count.draw!.populationValue!));
+    expect(same.units.reduce((sum, { value }) => sum + value, BigInt(0))).toBe(millionths(count.draw!.populationValue!));
     const drawn = (basis: string) => count.lines.filter((line) => line.basis === basis).map(({ code, place }) => `${code}@${place}`);
     expect(same.certain).toEqual(['К 1@Север', 'К 3@Север']);
     expect([same.certain, same.drawn]).toEqual([drawn('CERTAIN'), drawn('DRAWN')]);

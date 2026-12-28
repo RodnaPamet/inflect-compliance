@@ -67,7 +67,7 @@ export function inventoryWorld(prisma: PrismaClient) {
     }
 
     /** A stock list with these lines, imported and added up. Line 1 of the file is its headers. Each is a file of its own, but for a `file` said to be the same. */
-    async function stockList(lines: readonly StockLine[], { tenantId = A, label = 'Stock', day = '2025-12-31', file = randomUUID(), sheet = null as string | null } = {}): Promise<string> {
+    async function stockList(lines: readonly StockLine[], { tenantId = A, label = 'Stock', day = '2025-12-31', file = randomUUID() as string, sheet = null as string | null } = {}): Promise<string> {
         const columns = DATASET_KIND_SPECS.STOCK_LIST.columns;
         const present = columns.filter((column) => lines.some((line) => (line as unknown as Record<string, unknown>)[column] !== undefined));
         const { id } = await prisma.auditDataset.create({

@@ -65,7 +65,7 @@ const readiness = (over: object = {}) => ({ audit: { id: 'a-1', title: 'FY2025',
 const counts = (over: object = {}) => ({ audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, counts: [], can: { start: true }, ...over });
 
 let sent: { url: string; method: string; body: Record<string, unknown> }[];
-let reply: () => { status: number; json: unknown };
+let reply: (body: Record<string, unknown>) => { status: number; json: unknown };
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -77,7 +77,7 @@ beforeEach(() => {
     reply = () => ({ status: 200, json: countView() });
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
         sent.push({ url: String(url), method: init?.method ?? 'GET', body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {} });
-        const { status, json } = reply();
+        const { status, json } = reply(sent.at(-1)!.body);
         return { ok: status < 300, status, json: async () => json, text: async () => JSON.stringify(json), headers: new Headers({ 'content-type': 'application/json' }) };
     }) as never;
     answers = {
@@ -246,6 +246,43 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         await waitFor(() => expect(sent).toHaveLength(1));
         expect(sent[0]).toMatchObject({ method: 'PATCH', url: '/api/t/acme/audits/inventory/counts/c-1', body: { setAside: { code: 'OTHER_REASON', note: 'The hall was sold' }, expectedVersion: 3 } });
         noKeys();
+    });
+});
+
+describe('a place that somebody recorded meanwhile', () => {
+    const memo = (['ORDER_AND_COMMISSION', 'INSTRUCTIONS_FOLLOWED', 'MOVEMENT_STOPPED', 'GOODS_OF_OTHERS_APART', 'GOODS_KEPT_ELSEWHERE', 'DAMAGED_GOODS_SEEN', 'LISTS_SIGNED_ON_THE_SPOT', 'EVERY_PLACE_OPEN'] as const).map((question) => ({ question, answer: null as 'NO' | null, note: null }));
+    const record = (over: object = {}) => ({ place: 'Main hall', number: 4, lastReceiptNo: 'R-77', lastIssueNo: null, notBookedYet: null, countedByNames: 'Ivan', attendedByNames: null, memo, dayCorrected: null, recordedBy: { id: 'u-1', name: 'Ana' }, recordedAt: '2025-12-30T12:00:00.000Z', ...over });
+    const SHEET = '/audits/inventory/counts/c-1/sheet';
+    const begin = (newest: object) => {
+        answers[SHEET] = sheetView({ placeRecords: [record()] });
+        mutate.mockImplementation(async () => sheetView({ placeRecords: [record(newest)] }));
+        reply = ({ after }) => (after === 5 ? { status: 200, json: record({ number: 6 }) } : { status: 409, json: { error: { message: 'an English sentence', details: { reason: 'COUNT_CHANGED' } } } });
+        render(<CountDetailClient tenantSlug="acme" countId="c-1" initialTab="places" />);
+        fireEvent.click(within(screen.getAllByTestId('count-place')[1]!).getByText(en.auditInventoryCount.place.change));
+        type('count-place-lastIssueNo', 'I-9');
+        press('count-place-save');
+    };
+    afterEach(() => void mutate.mockReset());
+
+    it('is shown with who and when, and nothing typed is lost: mine goes on top of theirs', async () => {
+        const theirs = memo.map((line) => (line.question === 'MOVEMENT_STOPPED' ? { ...line, answer: 'NO' as const } : line));
+        begin({ number: 5, lastReceiptNo: 'R-78', attendedByNames: 'Petar', memo: theirs, recordedBy: { id: 'u-2', name: 'Boris' } });
+        await waitFor(() => expect(byId('count-place-newer')!.textContent).toMatch(/^Boris saved a newer record of this place on .*R-78.*Petar/));
+        expect(sent).toHaveLength(1);
+        expect((byId('count-place-lastIssueNo') as HTMLInputElement).value).toBe('I-9');
+        expect(byId('count-place-save')!.textContent).toBe(en.auditInventoryCount.place.saveMine);
+        press('count-place-save');
+        await waitFor(() => expect(byId('count-place-form')).toBeNull());
+        // What this person did not touch is not taken back to what it was.
+        expect(sent[1]!.body).toMatchObject({ after: 5, lastIssueNo: 'I-9', lastReceiptNo: 'R-78', attendedByNames: 'Petar' });
+        expect((sent[1]!.body.memo as unknown[])[2]).toMatchObject({ answer: 'NO' });
+    });
+
+    it('is not asked about when it was this person, and the answer was lost', async () => {
+        begin({ number: 5, recordedBy: { id: 'u-1', name: 'Ana' } });
+        await waitFor(() => expect(byId('count-place-form')).toBeNull());
+        expect(sent.map(({ body }) => body.after)).toEqual([4, 5]);
+        expect(sent[1]!.body.lastIssueNo).toBe('I-9');
     });
 });
 

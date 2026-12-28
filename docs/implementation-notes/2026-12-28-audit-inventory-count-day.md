@@ -52,11 +52,20 @@ typed. A request waits 20 s for its answer. Another line goes on when one is ref
 
 | Kept | Not kept |
 | --- | --- |
-| The line's id, what was typed, the split figures, the day and time, codes, round, parts known, the key | Names, codes of items, places, units, notes, where exactly, the book, others' counts |
+| The line's id, what is typed with or without Save, the split figures, the day and time, codes, round, parts known, the key | Names, codes of items, places, units, notes, where exactly, the book, others' counts |
 
 A number whose note was lost with the page says so (`hadWords`) and waits for the person
 to write it again or send it without. If it had been saved already, the server answers
 that the key was used, and the first words stand.
+
+**One bar at the bottom says the most pressing thing,** and sticks there. A notice above
+the cards made them jump under the thumb each time a number went out.
+
+**What has no Save yet** is kept under a key of its own (`typing-numbers.ts`) and never
+sent. "Change it" writes that first and drops the waiting number after.
+
+**A saved number passes on what it knew plus itself,** not the total of the server's
+answer: that total can hold a colleague's part which nobody was asked about.
 
 ## Files
 
@@ -66,6 +75,8 @@ that the key was used, and the first words stand.
 | `src/lib/hooks/use-sign-out.ts`, `components/auth/SignOutForm.tsx` | The only ways to sign out; both ask while something waits |
 | `src/lib/audit-inventory/waiting-numbers.ts` | The fields that are kept, the order and the answers of sending |
 | `src/lib/audit-inventory/entry-draft.ts` | What stops a number before it is sent, with the server's rules |
+| `src/lib/audit-inventory/typing-numbers.ts` | What is typed and has no Save yet |
+| `counts/[countId]/draw-recipe.ts` | The steps that repeat a draw, in either language |
 | `counts/_components/use-waiting.ts` | Sends what waits, on every page of the count |
 
 ## A draw over a million items
@@ -75,7 +86,7 @@ that the key was used, and the first words stand.
 | By value, from a misstatement (18,679 lines, refused as too many) | 5.8 to 7.8 s |
 | By value, 500 lines typed | 7.6 to 8.3 s |
 | At random, 60 lines | 5.5 to 6.7 s |
-| The places of the list, with their values | 0.4 to 1.8 s |
+| What can be drawn, whole and for each place (12 places) | about 3.8 s |
 
 As `app_user` with row security; PostgreSQL 16, 4 CPUs shared with other work (load 5
 to 7), 256 MB of shared buffers, 4 MB of working memory. The larger numbers are with
@@ -92,7 +103,25 @@ the statistics as they are just after an import. A draw stops after 30 s with
   than that would be refused anyway.
 - **Every division is of whole numbers** (`div`), so an interval is never rounded up.
 - **The second draw needs a reason, also after the first was set aside,** and also from
-  the same file imported again: the hash is what is matched.
+  the same file
+  imported again, or read again as another day or currency: a list is one while the hash
+  of its content or its file and sheet are the same, through any chain of the two.
+- **"May not be enough", where the design (4.3) had "are not enough".** Before the draw
+  the rounds that take the largest items are not known, and each can only lower the
+  interval. So a number that looks too small can turn out to be enough. After the draw the
+  page compares the interval that was used, and then says it as a fact.
+- **The estimate is of what can be drawn,** not of the list's total: goods below zero
+  lower the total and are never drawn, so it asked for too few lines.
+- **What a sample by value says is one-sided.** With no error found, the interval times
+  the factor bounds how much too high the books are. The page says that, and that goods
+  written too low are found by counting what stands in the store.
+- **The formula compares whole numbers.** Divided as it stands, a spreadsheet's binary
+  fractions drew another line where a running total falls on a hit, in more than 10 of 300
+  made-up lists; `draw-recipe.test.ts` holds it to exact arithmetic.
+- **A correction keeps the day of the number it corrects,** unless it was counted again.
+  Correcting a typing mistake the next morning moved the count to the next day.
+- **An own number that was saved without an answer** is told from a colleague's part by
+  who saved the parts this phone did not know of. It is corrected, not added.
 - **A number is sent with what the phone knew:** the round, and how many parts. More
   parts are a question to the person, not a silent sum. "Another place" sends the same
   request with the new number of parts; "the same goods again" opens a round.

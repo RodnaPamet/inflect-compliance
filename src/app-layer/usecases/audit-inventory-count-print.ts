@@ -10,6 +10,8 @@ import { forbidden, badRequest } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { canonicalText } from '@/lib/audit-datasets/kinds';
+import { MEMO_ANSWERS, readMemo } from '@/lib/audit-inventory/count';
+import { workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { renderCountSheets } from '@/lib/pdf/inventory-count-sheet';
 import type { ReportWording } from '@/lib/pdf/wording';
 import { assertCanRecordInventory } from '../policies/audit-inventory.policies';
@@ -36,19 +38,22 @@ export async function printInventoryCount(ctx: RequestContext, countId: string, 
     const chosen = asked !== null ? [asked] : withLines.length > 0 ? withLines : places.length > 0 ? places : [''];
     const recordOf = new Map(placeRecords.map((record) => [record.place, record]));
 
-    const client = await runInTenantContext(ctx, async (db) => {
-        const tenant = await db.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true } });
+    const memo = await workspaceTranslator(wording.locale, 'auditInventoryCount.memo');
+    const { client, firm } = await runInTenantContext(ctx, async (db) => {
+        const tenant = await db.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true, organization: { select: { name: true } } } });
         await logEvent(db, ctx, {
             action: 'INVENTORY_EXPORTED',
             entityType: 'AuditInventoryCount',
             entityId: count.id,
             detailsJson: { category: 'custom', event: 'inventory_exported', auditId: audit.id, what: 'COUNT_SHEET', number: count.number, sheets: chosen.length, empty: query.empty !== undefined },
         });
-        return tenant.name;
+        return { client: tenant.name, firm: tenant.organization?.name ?? null };
     });
     const pdf = await renderCountSheets(
         {
             client,
+            firm,
+            memoTitle: memo('title'),
             audit: audit.title,
             number: count.number,
             label: count.label,
@@ -63,6 +68,8 @@ export async function printInventoryCount(ctx: RequestContext, countId: string, 
                     lastReceiptNo: record?.lastReceiptNo ?? null,
                     lastIssueNo: record?.lastIssueNo ?? null,
                     countedByNames: record?.countedByNames ?? null,
+                    attendedByNames: record?.attendedByNames ?? null,
+                    memo: ((query.empty ? undefined : record?.memo) ?? readMemo(null)).map(({ question, answer, note }) => ({ question: memo(`question.${question}`), answers: MEMO_ANSWERS.map((one) => ({ text: memo(`answer.${one}`), chosen: answer === one })), note })),
                     day: record?.dayCorrected ?? null,
                 };
             }),

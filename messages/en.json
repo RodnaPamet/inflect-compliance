@@ -24890,7 +24890,10 @@
         "countedBy": "Counted by: {names}",
         "auditor": "Auditor",
         "holder": "The client’s materially responsible person",
-        "signature": "Name, signature, date"
+        "signature": "Name, signature, date",
+        "firm": "Audit firm: {firm}",
+        "attendedBy": "There for the client: {names}",
+        "memoNote": "Note: {note}"
       },
       "layout": {
         "tenantFallback": "Tenant",

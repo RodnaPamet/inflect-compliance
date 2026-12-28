@@ -26,6 +26,7 @@ import { prismaTestClient } from '../helpers/db';
 import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal, refusalDetails, type StockLine } from '../helpers/inventory-world';
 import { reportWording } from '@/lib/pdf/wording';
+import PDFDocument from 'pdfkit';
 import { countSheetPages, renderCountSheets } from '@/lib/pdf/inventory-count-sheet';
 import { runInTenantContext } from '@/lib/db-context';
 import { MEMO_QUESTIONS, standingOf, type EntryKind } from '@/lib/audit-inventory/count';
@@ -88,10 +89,10 @@ function keysIn(value: unknown, path = ''): string[] {
     return Object.entries(value).flatMap(([key, inner]) => [`${path}.${key}`, ...keysIn(inner, `${path}.${key}`)]);
 }
 const keys = (value: unknown) => [...new Set(keysIn(value))].sort();
-const LINE_KEYS = ['askedAgain', 'canWithdraw', 'code', 'id', 'mine', 'name', 'others', 'parts', 'place', 'round', 'state', 'unit'];
+const LINE_KEYS = ['askedAgain', 'canWithdraw', 'code', 'earlier', 'id', 'mine', 'name', 'others', 'parts', 'place', 'round', 'state', 'unit'];
 const MINE_KEYS = ['cameIn', 'countedAt', 'countedOn', 'damaged', 'fromPaper', 'id', 'kind', 'note', 'notClients', 'quantity', 'recordedAt', 'remarkCode', 'round', 'spot', 'typedAs', 'wentOut'];
 const OTHERS_KEYS = ['at', 'by', 'by.id', 'by.name'];
-const lineKeys = (path: string) => [...LINE_KEYS.map((key) => `${path}.${key}`), ...MINE_KEYS.map((key) => `${path}.mine[].${key}`), ...OTHERS_KEYS.map((key) => `${path}.others[].${key}`)];
+const lineKeys = (path: string) => [...LINE_KEYS.map((key) => `${path}.${key}`), ...MINE_KEYS.flatMap((key) => [`${path}.mine[].${key}`, `${path}.earlier[].${key}`]), ...OTHERS_KEYS.map((key) => `${path}.others[].${key}`)];
 /** Nothing of the book, and none of these numbers: each looked for on its own, for an id or a time may hold a short one by chance. */
 function expectBlind(value: unknown, ...numbers: string[]) {
     const said = JSON.stringify(value).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '');
@@ -270,8 +271,10 @@ describe('a number sent again', () => {
 describe('it is blind', () => {
     it('the sheet has these keys and no others, and says nothing of the book or of another’s number', async () => {
         const view = await drawn();
-        await count(boris(), view.id, lineOf(view, 'K-3'), '8642', { note: 'Seen by Boris' });
-        await count(ann(), view.id, lineOf(view, 'K-3'), '40', { knownParts: 1 });
+        const his = await count(boris(), view.id, lineOf(view, 'K-3'), '8641', { note: 'Seen by Boris' });
+        await count(boris(), view.id, lineOf(view, 'K-3'), '8642', { knownParts: 1, replacesEntryId: his.entryId, remarkCode: 'TYPING_MISTAKE' });
+        const hers = await count(ann(), view.id, lineOf(view, 'K-3'), '39', { knownParts: 1 });
+        await count(ann(), view.id, lineOf(view, 'K-3'), '40', { knownParts: 2, replacesEntryId: hers.entryId, remarkCode: 'TYPING_MISTAKE' });
         await add(boris(), view.id, { code: 'K-99', place: 'Main', counted: { typed: '8642', countedOn: DAY } });
         await place(boris(), view.id, { place: 'Main', correctDay: { countedOn: '2026-01-02', countMoment: 'START_OF_DAY' } });
         const sheet = await getInventoryCountSheet(ann(), view.id);
@@ -282,11 +285,12 @@ describe('it is blind', () => {
                 ...['attendedByNames', 'countedByNames', 'dayCorrected', 'dayCorrected.at', 'dayCorrected.countMoment', 'dayCorrected.countedOn', 'lastIssueNo', 'lastReceiptNo', 'memo', 'memo[].answer', 'memo[].note', 'memo[].question', 'notBookedYet', 'number', 'place', 'recordedAt', 'recordedBy', 'recordedBy.id', 'recordedBy.name'].map((key) => `placeRecords[].${key}`),
             ].map((key) => `.${key}`).concat(lineKeys('.lines[]')).sort(),
         );
-        expectBlind(sheet, '8642', 'Seen by');
+        expectBlind(sheet, '8641', '8642', 'Seen by');
         expect(sheet).toMatchObject({ count: { id: view.id, number: 1, method: 'VALUE', byPlace: true, countedOn: DAY, countMoment: 'END_OF_DAY', setAside: null }, places: ['Main', 'Shop'] });
         // By place, then by code, in byte order.
         expect(sheet.lines.map((line) => [line.place, line.code])).toEqual([['Main', 'K-20'], ['Main', 'K-3'], ['Main', 'K-99'], ['Shop', 'K-3']]);
-        expect(sheet.lines[1]).toMatchObject({ parts: 2, mine: [{ quantity: '40' }], others: [{ by: { name: 'Борис Преброител' } }] });
+        expect(sheet.lines[1]!.earlier).toHaveLength(1);
+        expect(sheet.lines[1]).toMatchObject({ parts: 2, mine: [{ quantity: '40' }], earlier: [{ quantity: '39' }], others: [{ by: { name: 'Борис Преброител' } }] });
 
         // The desk reads the book, and whether what was found is in the list.
         const desk = await getInventoryCount(ann(), view.id);
@@ -502,13 +506,17 @@ describe('the printed sheet', () => {
             const { pdf, fileName } = await printInventoryCount(ann(), view.id, {}, wording);
             expect([pdf.subarray(0, 5).toString(), fileName]).toEqual(['%PDF-', 'count-sheet-1.pdf']);
             const pages = countSheetPages(
-                { client: 'Client Ltd', audit: 'FY2025', number: 1, label: 'Year end', day: { countedOn: DAY, countMoment: 'END_OF_DAY' }, drawsFromList: 1, printedAt: new Date(), sheets: ['Main', ''].map((where) => ({ place: where, lines: lines.filter((line) => line.place === where), lastReceiptNo: where && 'PR-0441', lastIssueNo: null, countedByNames: null, day: null })) },
+                { client: 'Client Ltd', firm: 'Firm Ltd', memoTitle: 'Memo', audit: 'FY2025', number: 1, label: 'Year end', day: { countedOn: DAY, countMoment: 'END_OF_DAY' }, drawsFromList: 1, printedAt: new Date(), sheets: ['Main', ''].map((where) => ({ place: where, lines: lines.filter((line) => line.place === where), lastReceiptNo: where && 'PR-0441', lastIssueNo: null, countedByNames: null, attendedByNames: where ? 'Петър Савов' : null, memo: [], day: null })) },
                 wording,
             );
             expect(pages.map(({ rows }) => rows.filter(({ code }) => code).map(({ code, quantity }) => [code, quantity]))).toEqual([[['K-20', ''], ['K-3', '']], []]);
             // Rows to write on, after the lines and on a sheet without any.
             expect(pages.map(({ rows }) => rows.length)).toEqual([5, 18]);
-            expect(pages[0]!.head).toEqual(locale === 'en' ? ['FY2025', 'Test count 1: Year end', 'Place: Main', expect.stringMatching(/^Counted on: .*, at the end of the day$/)] : ['FY2025', 'Контролно преброяване 1: Year end', 'Място: Main', expect.stringMatching(/^Преброено на: .*, в края на деня$/)]);
+            expect(pages[0]!.head).toEqual(locale === 'en' ? ['Audit firm: Firm Ltd', 'FY2025', 'Test count 1: Year end', 'Place: Main', expect.stringMatching(/^Counted on: .*, at the end of the day$/)] : ['Одиторско предприятие: Firm Ltd', 'FY2025', 'Контролно преброяване 1: Year end', 'Място: Main', expect.stringMatching(/^Преброено на: .*, в края на деня$/)]);
+            // A page that comes loose says whose it is and where it was counted.
+            expect(pages[0]!.again).toEqual([expect.stringMatching(locale === 'en' ? /^Sheet 1 of 2 · Client Ltd · Test count 1/ : /^Лист 1 от 2 · Client Ltd · /), expect.stringMatching(/Main · /)]);
+            expect(pages.map(({ people }) => people.length)).toEqual([2, 1]);
+            expect(pages[0]!.people[1]).toContain('Петър Савов');
             expectBlind(pages, '8642');
         }
         expect(await refusal(printInventoryCount(ann(), view.id, { place: 'Nowhere' }, await reportWording('en')))).toEqual([400, 'PLACE_NOT_IN_LIST']);
@@ -522,13 +530,39 @@ describe('the printed sheet', () => {
         const wording = await reportWording('bg');
         for (const { can } of [await getInventoryCount(ann(), view.id), await getInventoryCountSheet(ann(), view.id)]) expect(can).toMatchObject({ count: false, print: true });
         for (const query of [{}, { empty: '1' as const }, { place: 'Yard' }]) expect((await printInventoryCount(ann(), view.id, query, wording)).pdf.length).toBeGreaterThan(5_000);
+        const said = jest.spyOn(PDFDocument.prototype, 'text');
+        const memo = MEMO_QUESTIONS.map((question) => ({ question, answers: ['Да', 'Не', 'Неприложимо'].map((text) => ({ text, chosen: false })), note: 'Дълга бележка, която минава на още един ред. '.repeat(10) }));
         const pdf = await renderCountSheets(
-            { client: 'Клиент ООД', audit: 'Одит', number: 1, label: 'Край на годината', day: null, drawsFromList: 5, printedAt: new Date(), sheets: [{ place: 'Склад', lines: Array.from({ length: 120 }, (_, i) => ({ code: `К-${i}`, name: `Артикул с дълго наименование, което минава на втори ред ${i}`, unit: 'бр.' })), lastReceiptNo: null, lastIssueNo: null, countedByNames: null, day: null }] },
+            { client: 'Клиент ООД', firm: null, memoTitle: 'Записка', audit: 'Одит', number: 1, label: 'Край на годината', day: null, drawsFromList: 5, printedAt: new Date(), sheets: [{ place: 'Склад', lines: Array.from({ length: 120 }, (_, i) => ({ code: `К-${i}`, name: `Артикул с дълго наименование, което минава на втори ред ${i}`, unit: 'бр.' })), lastReceiptNo: null, lastIssueNo: null, countedByNames: null, attendedByNames: null, memo, day: null }] },
             wording,
         );
         const pages = (pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length;
         expect(pages).toBeGreaterThan(4);
-        expect(pages).toBeLessThan(12);
+        expect(pages).toBeLessThan(14);
+        // Every page after the first begins with whose sheet it is, those of the table and of the memo too.
+        expect(said.mock.calls.filter(([text]) => String(text).startsWith('Лист 1 от 1 · Клиент ООД')).length).toBe(pages - 1 + pages);
+        for (const question of MEMO_QUESTIONS) expect(said.mock.calls.filter(([text]) => String(text).endsWith(question))).toHaveLength(1);
+        said.mockRestore();
+    });
+
+    it('has the memo of each place in the words of its reader, with what was answered; the empty sheet has none of it', async () => {
+        const view = await bare(['Yard']);
+        await place(ann(), view.id, { place: 'Yard', attendedByNames: 'Петър Савов', memo: [{ question: 'MOVEMENT_STOPPED', answer: 'NO', note: 'A lorry came' }] });
+        for (const [locale, asked] of [['en', '3. Was movement of goods stopped, or kept apart?'], ['bg', '3. Беше ли спряно движението на стоки или отделено?']] as const) {
+            const said = jest.spyOn(PDFDocument.prototype, 'text');
+            const texts = async (query: { empty?: '1' }) => {
+                said.mockClear();
+                await printInventoryCount(ann(), view.id, query, await reportWording(locale));
+                return said.mock.calls.map(([text]) => String(text));
+            };
+            const filled = await texts({});
+            expect(filled).toContain(asked);
+            expect(filled.filter((text) => /A lorry came|Петър Савов/.test(text))).toHaveLength(2);
+            const empty = await texts({ empty: '1' });
+            expect(empty).toContain(asked);
+            expect(empty.join()).not.toContain('A lorry came');
+            said.mockRestore();
+        }
     });
 });
 

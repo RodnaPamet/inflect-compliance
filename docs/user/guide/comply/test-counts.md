@@ -14,7 +14,8 @@ Open **{{ui:nav.inventory}}** in the sidebar and click **{{ui:auditInventory.tes
 
 | Action | Who |
 | --- | --- |
-| See and print the counts | Everyone in the firm who can see this client's audits |
+| See the counts | Everyone in the firm who can see this client's audits |
+| Print them | People who do audit fieldwork, also after the audit is completed |
 | Begin a count, count and correct | People who do audit fieldwork, while the audit is planned or in progress |
 
 The client's own people never see it.
