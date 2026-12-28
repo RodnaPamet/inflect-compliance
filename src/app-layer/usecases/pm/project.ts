@@ -9,7 +9,8 @@
  *   - A project belongs to one team for life (`PROJECT_TEAM_FIXED`).
  *   - Deleting a project sets its `deletedAt` and nothing on its items: the
  *     visibility predicate hides them everywhere, and every write to them is
- *     a 404. A restore brings every item back as it was.
+ *     a 404. A restore brings every item back as it was, for `DELETED_DAYS` days
+ *     (f5): after them the nightly purge may have taken part of it.
  *   - Archiving keeps the items readable but out of the default list, and
  *     refuses writes with `PROJECT_ARCHIVED` (409).
  *   - A project's due date (A14; Islestone's decision 188) is optional and
@@ -26,15 +27,17 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work-item-key';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
 import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
-import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { DELETED_PROJECTS_TAKE, ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { DELETED_DAYS, restorableUntil, type DeletedProjects } from '@/lib/pm/work-items/deleted-projects';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { syncCalendars } from './calendar-sync-enqueue';
@@ -153,26 +156,59 @@ export async function createProject(
     );
 }
 
+/** The prefix a deleted project takes when it gives up its own: the same with the first free number after it, cut to ten characters. */
+function sparePrefix(prefix: string, taken: ReadonlySet<string>): string {
+    for (let n = 2; ; n++) {
+        const spare = `${prefix.slice(0, 10 - String(n).length)}${n}`;
+        if (!taken.has(spare)) return spare;
+    }
+}
+
 /**
  * An import's project (A39a; Islestone's decisions 724 and 725): created in the
  * import's own transaction with the prefix its mapping chose (never one the
  * workspace has held), audited `via: 'import'`. The caller asserted
  * `pm_projects.create`.
+ *
+ * `prefixFrom` (f4): the deleted project of the same source, whose import was
+ * undone, that held the prefix. It is taken back from there, so `APP-12` names
+ * the same issue as before: the deleted project, while it waits in Recently
+ * deleted, reads another prefix.
  */
-export async function createImportedProjectInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }, importId: string) {
+export async function createImportedProjectInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    input: { teamId: string; name: string; keyPrefix: string; prefixFrom?: string | null },
+    importId: string,
+) {
     const name = checkedName(input.name);
     const keyPrefix = checkedPrefix(input.keyPrefix);
+    const prefixFrom = input.prefixFrom ?? null;
     if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
-    await assertPrefixFree(db, ctx, keyPrefix);
+    if (prefixFrom) {
+        const spare = sparePrefix(keyPrefix, new Set(await ProjectRepository.prefixesFrom(db, ctx, keyPrefix.slice(0, 7))));
+        if (await ProjectRepository.releasePrefix(db, ctx, prefixFrom, keyPrefix, spare)) {
+            await logEvent(db, ctx, {
+                action: 'PROJECT_UPDATED',
+                entityType: 'Project',
+                entityId: prefixFrom,
+                details: `Gave the key prefix ${keyPrefix} of a deleted project to the import that makes it again`,
+                detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'updated', changedFields: ['keyPrefix'], via: 'import' },
+                metadata: { fromPrefix: keyPrefix, toPrefix: spare, importId },
+            });
+        }
+    } else {
+        await assertPrefixFree(db, ctx, keyPrefix);
+    }
     await ensureDefaultWorkItemTypes(db, ctx);
-    const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix });
+    const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, prefixFrom });
     await logEvent(db, ctx, {
         action: 'PROJECT_CREATED',
         entityType: 'Project',
         entityId: created.id,
         details: `Created project ${name} (${keyPrefix}) from an import`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created', via: 'import' },
-        metadata: { teamId: input.teamId, keyPrefix, importId },
+        metadata: { teamId: input.teamId, keyPrefix, importId, ...(prefixFrom ? { prefixFrom } : {}) },
     });
     return toProjectDto(created);
 }
@@ -197,9 +233,9 @@ export async function createSampleProjectRowInTx(db: PrismaTx, ctx: RequestConte
 }
 
 /**
- * An import's project deleted by its undo, or restored by a later import of the
- * same source (A39a; Islestone's decision 733). Whether it changed. No calendar
- * push: the quarter-hourly sync reads what changed.
+ * An import's project deleted by its undo, or, deleted by hand, restored by a
+ * later import of the same source (A39a; Islestone's decision 733). Whether it
+ * changed. No calendar push: the quarter-hourly sync reads what changed.
  */
 export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestContext, projectId: string, deleted: boolean, importId: string): Promise<boolean> {
     const project = await ProjectRepository.getAny(db, ctx, projectId);
@@ -307,13 +343,44 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
     });
 }
 
+/** The oldest deletion that can still be taken back. */
+const restorableSince = (now: Date): Date => new Date(now.getTime() - DELETED_DAYS * 86_400_000);
+
+/**
+ * The deleted projects somebody may restore (f5), with who deleted each and until
+ * when it can come back. It asks the key a restore asks, and names no project the
+ * reader could not see once it is restored.
+ */
+export async function listDeletedProjects(ctx: RequestContext): Promise<DeletedProjects> {
+    await assertCanArchiveProject(ctx);
+    return runInPmReadContext(ctx, async (db) => {
+        const rows = await ProjectRepository.listDeleted(db, ctx, await visibleProjects(ctx, db), restorableSince(new Date()));
+        const shown = rows.slice(0, DELETED_PROJECTS_TAKE);
+        const people = await PmMemberRepository.contactsOf(db, ctx, shown.flatMap((r) => r.deletedByUserId ?? []));
+        return {
+            projects: shown.map((r) => {
+                const by = r.deletedByUserId ? people.get(r.deletedByUserId) : undefined;
+                return {
+                    id: r.id,
+                    name: r.name,
+                    keyPrefix: r.keyPrefix,
+                    deletedAt: r.deletedAt!.toISOString(),
+                    deletedBy: by ? (by.name ?? by.email) : null,
+                    restorableUntil: restorableUntil(r.deletedAt!).toISOString(),
+                };
+            }),
+            truncated: rows.length > shown.length,
+        };
+    });
+}
+
 export async function restoreProject(ctx: RequestContext, projectId: string) {
     await assertCanArchiveProject(ctx, projectId);
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const project = await ProjectRepository.getAny(db, ctx, projectId);
-        // A guest restores nothing it could not see once restored.
-        if (!project || !project.deletedAt || (v.kind === 'GRANTED' && !v.projectIds.includes(projectId))) {
+        // Nobody restores what they could not see once restored, nor what the purge may have begun to take.
+        if (!project || !project.deletedAt || project.deletedAt < restorableSince(new Date()) || !seesProject(v, projectId)) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);

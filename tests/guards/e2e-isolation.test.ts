@@ -377,6 +377,7 @@ const SHARED_SEED_ALLOWLIST: ReadonlyArray<{ file: string; reason: string }> = [
     { file: 'filters.spec.ts', reason: 'read-only: FilterToolbar URL-param chrome (static enum-derived options)' },
     { file: 'filter-toolbar-coverage.spec.ts', reason: 'read-only filter-toolbar chrome coverage' },
     { file: 'frameworks.spec.ts', reason: 'read-only: reads the GLOBAL framework catalog; the lone install test idempotent-early-returns on the pre-installed seed' },
+    { file: 'early-input.spec.ts', reason: 'read-only: taps two controls of the risks page before its scripts have arrived and sees what opens; never submits anything' },
     { file: 'page-load-budget.spec.ts', reason: 'read-only navigation-timing budget' },
     { file: 'page-weight.spec.ts', reason: 'read-only: signs in, loads three pages and measures the size of their HTML and scripts; no write' },
     { file: 'rbac-access.spec.ts', reason: 'read-only RBAC role-gate navigations' },

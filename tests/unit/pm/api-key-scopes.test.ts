@@ -60,8 +60,9 @@ describe("the module's API key scopes", () => {
 });
 
 describe('the projects a key is limited to', () => {
-    // No project is private here, so nothing is read (`ProjectAccessRepository.accessOf`); project-visibility.test.ts has the private ones.
-    const sees = (extra: Partial<RequestContext>) => visibleProjects({ tenantId: 't1', userId: 'u1', moduleRoles: { PM: 'MEMBER' }, ...extra } as RequestContext, {} as PrismaTx);
+    // No project is private here: the one read answers none (`ProjectAccessRepository.accessOf`); project-visibility.test.ts has the private ones.
+    const NONE_PRIVATE = { $queryRaw: async () => [] } as unknown as PrismaTx;
+    const sees = (extra: Partial<RequestContext>) => visibleProjects({ tenantId: 't1', userId: 'u1', moduleRoles: { PM: 'MEMBER' }, ...extra } as RequestContext, NONE_PRIVATE);
 
     it('narrow what its creator sees, and only narrow', async () => {
         expect(await sees({})).toEqual({ kind: 'ALL' });

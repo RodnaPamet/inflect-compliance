@@ -532,6 +532,27 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 900,
     },
     {
+        // What people did with a page of a hundred items without changing them (f4): nine tables, each probed by its own index
+        // for these items alone, and each comment and file for the import's record of it. 2,648 measured at 10k (2026-12-26).
+        name: "imports: what an undo's items were worked on",
+        methods: ['WorkItemRepository.workedOn', 'TimeEntryRepository.itemsWithTime'],
+        indexes: [
+            'PmComment_tenantId_workItemId_createdAt_idx',
+            'Attachment_tenantId_workItemId_createdAt_idx',
+            'WorkItemRelation_tenantId_fromId_type_toId_key',
+            'WorkItemRelation_tenantId_toId_type_idx',
+            'TimeEntry_tenantId_workItemId_workDate_idx',
+            'ImportedEntity_tenantId_recordId_idx',
+        ],
+        conditions: [
+            { index: 'PmComment_tenantId_workItemId_createdAt_idx', operator: '"workItemId"' },
+            { index: 'Attachment_tenantId_workItemId_createdAt_idx', operator: '"workItemId"' },
+            { index: 'ImportedEntity_tenantId_recordId_idx', operator: '"recordId"' },
+        ],
+        maxBuffers: 3_000,
+        maxBuffers100k: 4_500,
+    },
+    {
         // An item's activity (A39d): the first page of what its source recorded, and what the item came from.
         name: "imports: an item's imported changes",
         methods: [],
@@ -580,7 +601,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: "list: a goal's items (its project's or their own)", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_sortKey_id_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 1700 },
     { name: "automations: the dispatcher's rules for an event", methods: [], indexes: ['PmAutomationRule_tenantId_triggerEvent_status_idx'], maxBuffers: 30, maxBuffers100k: 30 },
     { name: 'automations: the execution log, newest first', methods: ['AutomationExecutionRepository.page'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 110, maxBuffers100k: 110 },
-    { name: 'automations: the execution log, by a status', methods: ['AutomationExecutionRepository.page', 'AutomationExecutionRepository.idsWithStatus'], indexes: ['PmAutomationExecution_not_succeeded'], maxBuffers: 450, maxBuffers100k: 750 },
+    { name: 'automations: the execution log, by a status', methods: ['AutomationExecutionRepository.page', 'AutomationExecutionRepository.pageIds'], indexes: ['PmAutomationExecution_not_succeeded'], maxBuffers: 450, maxBuffers100k: 750 },
     { name: "automations: a rule's executions", methods: ['AutomationExecutionRepository.page'], indexes: ['PmAutomationExecution_tenantId_ruleId_createdAt_idx'], maxBuffers: 85, maxBuffers100k: 85 },
     { name: 'automations: the figures of 90 days', methods: ['AutomationExecutionRepository.measuredSince'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 420, maxBuffers100k: 420 },
     { name: 'automations: the watchdog and the waiting events', methods: ['AutomationExecutionRepository.runningSince', 'AutomationExecutionRepository.pendingSince'], indexes: ['PmAutomationExecution_running', 'PmAutomationExecution_pending'], maxBuffers: 60, maxBuffers100k: 60 },
@@ -589,7 +610,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: "webhooks: a week's failed ones, to send again", methods: ['WebhookRepository.failedInWindow'], indexes: ['WebhookDelivery_tenantId_webhookId_createdAt_id_idx'], maxBuffers: 320, maxBuffers100k: 1000 },
     { name: 'webhooks: the sweep, and how many are being sent', methods: ['WebhookRepository.dueBefore', 'WebhookRepository.lapsedSending', 'WebhookRepository.countSending'], indexes: ['WebhookDelivery_due', 'WebhookDelivery_sending'], maxBuffers: 20, maxBuffers100k: 20 },
     { name: 'webhooks: the purge page', methods: ['WebhookRepository.purgePage'], indexes: ['WebhookDelivery_tenantId_createdAt_idx'], maxBuffers: 8000, maxBuffers100k: 8000, deletes: true },
-    { name: "intake: a project's queue and the counts", methods: [], indexes: ['IntakeRequest_tenantId_projectId_status_createdAt_idx'], maxBuffers: 80, maxBuffers100k: 360 },
+    { name: "intake: a project's queue and the counts", methods: [], indexes: ['IntakeRequest_tenantId_projectId_status_createdAt_idx', 'IntakeRequest_waiting'], maxBuffers: 80, maxBuffers100k: 360 },
     // 7.2a: the open requests one is compared with (the status is an enum, which row-level security keeps from being searched:
     // the workspace's requests are read by whichever index leads with it), and the work items found for its words.
     {
@@ -610,6 +631,16 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: "pages: a page's versions", methods: ['PageVersionRepository.list'], indexes: ['PageVersion_tenantId_pageId_number_key'], maxBuffers: 30, maxBuffers100k: 30 },
     { name: 'job: the page versions to thin', methods: ['PageVersionRepository.compactionCandidates'], indexes: ['PageVersion_tenantId_pageId_number_key'], maxBuffers: 1300, maxBuffers100k: 1300 },
     { name: 'inbox: a page, and the unread count', methods: ['PmInboxRepository.page', 'PmInboxRepository.unreadKeys'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1900, maxBuffers100k: 8400 },
+    // 8.4b: a page of what fifty people keep, as `finishBellsOfProject` reads it, and the projects of the hundred items a
+    // page of bells, a week of time or a report names, probed by key. Measured at 10k (2026-12-26): 1,460 and two times 301.
+    // The 100k figure is worked out as the Inbox's grows, not measured.
+    {
+        name: 'private projects: the bells of whoever lost one, and what they name',
+        methods: ['PmInboxRepository.keptBellsOf', 'PmInboxRepository.projectsOfSubjects', 'WorkItemRepository.projectIdsOf'],
+        indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering'],
+        maxBuffers: 3000,
+        maxBuffers100k: 13000,
+    },
     { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 6000 },
     { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey'], maxBuffers: 9600, maxBuffers100k: 10000, deletes: true },
     // ── What the knowledge index has (6.5b2) ─────────────────────────────
@@ -687,8 +718,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CommentEmailRepository.findInbound': "Not a list read: one received reply by its unique svix-id or email id (the webhook's repeat check, A38a).",
     'CommentEmailRepository.getInbound': 'Not a list read: one received reply by primary key (the fetch job, A38a).',
     'CommentEmailRepository.processedByDedupeHash': "Not a list read: one received reply by the unique (tenantId, sourceDedupeHash), so one message makes one comment (A38a).",
-    'WorkItemRepository.hasLiveInProject':
-        "Not a list read: one row at most, whether the project an import made still holds a live item once its undo has deleted the import's (A39a).",
+    'WorkItemRepository.anythingLeftInProject':
+        "Not a list read: one row, whether the project an import made still holds anything once its undo has deleted the import's (A39a, f4).",
     'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",
     'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
     'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',

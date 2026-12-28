@@ -222,7 +222,7 @@ describe('a filtered search over the shared per-revision index still finds the t
 
 describe('whose rows a statement reads (Islestone module 6.5a)', () => {
     const NO_MODULE = 'AND e."sourceModule" IS NULL';
-    const PM = 'AND e."sourceModule" IS NOT NULL AND e."sourceModule" = ?::"GrantedModule"';
+    const PM = 'AND e."sourceModule" = ?::"GrantedModule"';
     const SCOPED = 'e."moduleScopeId" = ANY(?::text[])';
     const QUERY = { embeddingRevision: 'test-embed@3', embedding: [1, 0, 0], k: 5 };
 
@@ -244,15 +244,22 @@ describe('whose rows a statement reads (Islestone module 6.5a)', () => {
         return statements.filter((s) => s.sql.includes('"KnowledgeChunkEmbedding" e'));
     }
 
-    it.each<[string, VectorModuleRows | undefined, string]>([
-        ['of no module when none is named', undefined, NO_MODULE],
-        ['of the module in the scopes named', { module: 'PM', scopes: ['p1', 'p2'], unscoped: false }, `${PM} AND ${SCOPED}`],
-        ['of the module in no scope', { module: 'PM', scopes: [], unscoped: true }, `${PM} AND e."moduleScopeId" IS NULL`],
-        ['of the module in the scopes named and in none', { module: 'PM', scopes: ['p1'], unscoped: true }, `${PM} AND (${SCOPED} OR e."moduleScopeId" IS NULL)`],
-    ])('the dimension check, the count, the indexed and the exact search all read the rows %s', async (_label, rows, condition) => {
+    /** What a statement does: reads the dimension count, counts, or searches by one of the two ways. */
+    const does = ({ sql }: Statement) =>
+        sql.includes('SELECT e."dimensions"') ? 'dimensions' : sql.includes('count(*)') ? 'count' : sql.includes('ORDER BY (e."embedding" <=>') ? 'exact' : 'index';
+    // The index comes back empty here, so the search is repeated exactly.
+    const BY_SIZE = ['dimensions', 'count', 'index', 'exact'];
+    // A module's rows have no index: read exactly, however many there are.
+    const EXACTLY = ['dimensions', 'exact'];
+
+    it.each<[string, VectorModuleRows | undefined, string, string[]]>([
+        ['of no module when none is named', undefined, NO_MODULE, BY_SIZE],
+        ['of the module in the scopes named', { module: 'PM', scopes: ['p1', 'p2'], unscoped: false }, `${PM} AND ${SCOPED}`, EXACTLY],
+        ['of the module in no scope', { module: 'PM', scopes: [], unscoped: true }, `${PM} AND e."moduleScopeId" IS NULL`, EXACTLY],
+        ['of the module in the scopes named and in none', { module: 'PM', scopes: ['p1'], unscoped: true }, `${PM} AND (${SCOPED} OR e."moduleScopeId" IS NULL)`, EXACTLY],
+    ])('every statement of a search reads the rows %s, and no other', async (_label, rows, condition, steps) => {
         const sent = await searchStatements(rows);
-        // The dimensions, the count, the index and, since it came back empty, the exact scan.
-        expect(sent).toHaveLength(4);
+        expect(sent.map(does)).toEqual(steps);
         for (const s of sent) expect(s.sql.replace(/\$\d+/g, '?')).toContain(condition);
         // Bound, never spelled into the text.
         for (const s of sent) for (const id of rows?.scopes ?? []) expect([s.sql.includes(id), s.values.some((v) => Array.isArray(v) && v.includes(id))]).toEqual([false, true]);
