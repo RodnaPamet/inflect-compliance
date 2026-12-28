@@ -469,7 +469,7 @@ export interface ActivityPage {
 /** How often a repeat comes round (A7d). */
 export type RecurrenceFrequencyName = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 /** Why a repeat is on hold (A7d). */
-export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER' | 'FIELD_SET_UNMET';
+export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER' | 'FIELD_SET_UNMET' | 'SOURCE_TYPE_ARCHIVED';
 
 /** A repeat as `GET /pm/work-items/:id/recurrence` returns it (A7d). */
 export interface RecurrenceData {
