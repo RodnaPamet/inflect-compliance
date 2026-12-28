@@ -15,7 +15,7 @@ const ruleTester = new RuleTester({ languageOptions: { parser: tsParser, ecmaVer
 describe('local/sign-out-single-seam', () => {
     ruleTester.run('sign-out-single-seam', rule, {
         valid: [
-            { name: 'the hook', code: `import { useSignOut } from '@/lib/auth/use-sign-out';` },
+            { name: 'the hook', code: `import { useSignOut } from '@/lib/hooks/use-sign-out';` },
             { name: 'something else of the same module', code: `import { getSession, signIn } from 'next-auth/react';` },
             { name: 'a server page with the form that asks', code: `import { auth, signOut } from '@/auth';\nimport { SignOutForm } from '@/components/auth/SignOutForm';` },
             { name: 'a server page that only reads the session', code: `import { auth } from '@/auth';` },
@@ -33,7 +33,7 @@ describe('local/sign-out-single-seam', () => {
 
     it('is applied under src/, and not to the seam', () => {
         const sites = ['src/components/layout/planted-way-out.tsx', 'src/app/planted-way-out.tsx', 'src/lib/auth/planted-way-out.ts'];
-        const seam = 'src/lib/auth/use-sign-out.ts';
+        const seam = 'src/lib/hooks/use-sign-out.ts';
         const script = `
             const { ESLint } = require('eslint');
             (async () => {

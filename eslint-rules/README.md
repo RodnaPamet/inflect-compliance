@@ -442,7 +442,7 @@ pieces at run time. Comments are not literals, so prose may name the token.
 
 ### `sign-out-single-seam`
 
-Under `src/`, only `src/lib/auth/use-sign-out.ts` imports `signOut` of
+Under `src/`, only `src/lib/hooks/use-sign-out.ts` imports `signOut` of
 `next-auth/react`, and a page that signs out on the server (`signOut` of `@/auth`)
 also imports `<SignOutForm>`.
 

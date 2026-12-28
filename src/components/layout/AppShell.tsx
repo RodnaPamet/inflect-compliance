@@ -3,7 +3,7 @@
 import { useCallback, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useSignOut } from '@/lib/auth/use-sign-out';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { SidebarContent } from '@/components/layout/SidebarNav';
 import { MobileNavDrawer } from '@/components/layout/MobileNavDrawer';
 import { AppShellFrame } from '@/components/layout/AppShellFrame';

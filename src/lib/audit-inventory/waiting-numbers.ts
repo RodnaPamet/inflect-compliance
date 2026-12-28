@@ -12,15 +12,15 @@
  *   - Each is one storage entry under the workspace, the person and the count, so two
  *     open pages cannot overwrite each other, and nobody else's are ever read.
  *   - It leaves the phone when the server has saved it, when the person discards it,
- *     and when they sign out by hand after being asked (`lib/auth/use-sign-out.ts`).
+ *     and when they sign out by hand after being asked (`lib/hooks/use-sign-out.ts`).
  *   - Those of one line go out in the order they were typed, one after another. One
  *     that is refused holds back the later ones of its line, and no others.
  *
- * Where the phone allows no storage they live in the page, and `isOnlyInPage` says so.
+ * Where the phone allows no storage they live in the page, and `areOnlyInPage` says so.
  *
  * Browser only, no React.
  */
-import { uiStorageKey } from '@/lib/ui-storage';
+import { dropUnsent, isOnlyInPage, keepUnsent, readUnsent, unsentKeys, unsentPrefix } from '@/lib/hooks/unsent-work';
 import type { EntryKind, RemarkCode } from './count';
 
 export interface WaitingNumber {
@@ -61,80 +61,36 @@ export interface WaitingScope {
     countId: string;
 }
 
-const NAME = 'stock-count-waiting';
-const prefixOf = (...of: string[]) => `${uiStorageKey(NAME, ...of)}:`;
-/** Of those the storage did not take. */
-const inPage = new Map<string, string>();
+const prefixOf = (scope: WaitingScope) => unsentPrefix(scope, 'stock-count', scope.countId);
+const keyOf = (scope: WaitingScope, commandKey: string) => prefixOf(scope) + commandKey;
 const words = new Map<string, WaitingWords>();
-const listeners = new Set<() => void>();
-const changed = () => listeners.forEach((tell) => tell());
-
-function storage(): Storage | null {
-    try {
-        return typeof window === 'undefined' ? null : window.localStorage;
-    } catch {
-        return null;
-    }
-}
-
-function keysUnder(prefix: string): string[] {
-    const kept: string[] = [];
-    try {
-        const store = storage();
-        for (let i = 0; store && i < store.length; i++) kept.push(store.key(i) ?? '');
-    } catch {
-        // Nothing can be read, so nothing is kept there.
-    }
-    return [...new Set([...kept, ...inPage.keys()])].filter((key) => key.startsWith(prefix));
-}
 
 function read(key: string): WaitingNumber | null {
     try {
-        const kept: unknown = JSON.parse(inPage.get(key) ?? storage()?.getItem(key) ?? 'null');
+        const kept: unknown = JSON.parse(readUnsent(key) ?? 'null');
         return typeof kept === 'object' && kept !== null && typeof (kept as WaitingNumber).lineId === 'string' && key.endsWith(`:${(kept as WaitingNumber).commandKey}`) ? (kept as WaitingNumber) : null;
     } catch {
         return null;
     }
 }
 
-function drop(key: string): void {
-    inPage.delete(key);
-    words.delete(key);
-    try {
-        storage()?.removeItem(key);
-    } catch {
-        // It was not there.
-    }
-}
-
 /** Of one person in one count, in the order they were typed. */
 export function waitingIn(scope: WaitingScope): WaitingNumber[] {
-    return keysUnder(prefixOf(scope.tenantId, scope.userId, scope.countId))
+    return unsentKeys(prefixOf(scope))
         .flatMap((key) => read(key) ?? [])
         .sort((a, b) => a.typedAt - b.typedAt || (a.commandKey < b.commandKey ? -1 : 1));
 }
-
-const keyOf = (scope: WaitingScope, commandKey: string) => prefixOf(scope.tenantId, scope.userId, scope.countId) + commandKey;
 
 /** Keep it, or what became of it. The words with it stay in the page. */
 export function keepWaiting(scope: WaitingScope, number: WaitingNumber, said?: WaitingWords): void {
     const key = keyOf(scope, number.commandKey);
     if (said) words.set(key, said);
-    const text = JSON.stringify(number);
-    try {
-        const store = storage();
-        if (!store) throw new Error('no storage');
-        store.setItem(key, text);
-        inPage.delete(key);
-    } catch {
-        inPage.set(key, text);
-    }
-    changed();
+    keepUnsent(key, JSON.stringify(number));
 }
 
 export function dropWaiting(scope: WaitingScope, commandKey: string): void {
-    drop(keyOf(scope, commandKey));
-    changed();
+    words.delete(keyOf(scope, commandKey));
+    dropUnsent(keyOf(scope, commandKey));
 }
 
 /** The note and the spot of a number. Null: it had some and the page that held them is gone. */
@@ -143,27 +99,7 @@ export function wordsOf(scope: WaitingScope, number: WaitingNumber): WaitingWord
 }
 
 /** Whether some of these are in the page only: closing it loses them. */
-export const isOnlyInPage = (scope: WaitingScope) => [...inPage.keys()].some((key) => key.startsWith(prefixOf(scope.tenantId, scope.userId, scope.countId)));
-
-export function onWaitingChange(tell: () => void): () => void {
-    listeners.add(tell);
-    window.addEventListener('storage', tell);
-    return () => {
-        listeners.delete(tell);
-        window.removeEventListener('storage', tell);
-    };
-}
-
-// ─── For signing out ───
-
-/** Whether anything waits here, whoever's: asked before it is asked who is signed in. */
-export const isAnythingWaiting = () => keysUnder(prefixOf()).length > 0;
-const keysOfPerson = (userId: string) => keysUnder(prefixOf()).filter((key) => key.slice(prefixOf().length).split(':')[1] === userId);
-export const howManyWaitFor = (userId: string) => keysOfPerson(userId).length;
-export function clearWaitingOf(userId: string): void {
-    keysOfPerson(userId).forEach(drop);
-    changed();
-}
+export const areOnlyInPage = (scope: WaitingScope) => isOnlyInPage(prefixOf(scope));
 
 // ─── What the line is, with what waits ───
 
@@ -227,7 +163,7 @@ export type SendOutcome = 'DONE' | Extract<SendResult, { later: unknown }>['late
  * the first that gets no answer: the rest would not either. Two calls at once are one.
  */
 export function sendWaiting(scope: WaitingScope, send: (number: WaitingNumber, said: WaitingWords) => Promise<SendResult>): Promise<SendOutcome> {
-    const key = prefixOf(scope.tenantId, scope.userId, scope.countId);
+    const key = prefixOf(scope);
     const under = sending.get(key);
     if (under) return under;
     const run = (async (): Promise<SendOutcome> => {

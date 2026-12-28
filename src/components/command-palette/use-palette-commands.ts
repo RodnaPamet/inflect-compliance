@@ -56,7 +56,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, type ComponentType, type SVGProps } from 'react';
-import { useSignOut } from '@/lib/auth/use-sign-out';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { useEditionAdmits } from '@/lib/edition/use-edition';
 
 import { Robot } from '@inflect/ui/components/ui/icons/glyphs';

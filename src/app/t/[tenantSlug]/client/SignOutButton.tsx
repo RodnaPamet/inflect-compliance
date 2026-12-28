@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { useSignOut } from '@/lib/auth/use-sign-out';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 
 /**
  * Sign out from the Client's frame, which has no product shell to carry one. A

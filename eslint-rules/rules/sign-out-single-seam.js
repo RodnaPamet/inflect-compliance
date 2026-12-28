@@ -3,7 +3,7 @@
 /**
  * `local/sign-out-single-seam`
  *
- * Signing out by hand goes through `src/lib/auth/use-sign-out.ts` (Infleqt Audit
+ * Signing out by hand goes through `src/lib/hooks/use-sign-out.ts` (Infleqt Audit
  * 7b): numbers of a stock count can still wait on the device, and whoever signs out
  * is asked before they are cleared. A second way out would clear nothing and ask
  * nothing, and the next person would hold somebody else's numbers.
@@ -26,10 +26,10 @@ const nameOf = (specifier) => (specifier.imported ? specifier.imported.name || s
 module.exports = {
     meta: {
         type: 'problem',
-        docs: { description: 'Signing out by hand goes through src/lib/auth/use-sign-out.ts, which asks about numbers that still wait on the device.' },
+        docs: { description: 'Signing out by hand goes through src/lib/hooks/use-sign-out.ts, which asks about numbers that still wait on the device.' },
         schema: [],
         messages: {
-            client: "Sign out with useSignOut() from '@/lib/auth/use-sign-out': it asks about numbers of a stock count that still wait on this device.",
+            client: "Sign out with useSignOut() from '@/lib/hooks/use-sign-out': it asks about numbers of a stock count that still wait on this device.",
             server: "A page that signs out on the server does it from <SignOutForm> ('@/components/auth/SignOutForm'), which asks first.",
         },
     },

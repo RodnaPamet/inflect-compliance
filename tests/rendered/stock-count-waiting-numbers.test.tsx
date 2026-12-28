@@ -19,7 +19,8 @@ let mockSession: () => Promise<unknown>;
 jest.mock('next-auth/react', () => ({ signOut: (...of: unknown[]) => mockSignOut(...(of as [])), getSession: () => mockSession() }));
 
 import type * as Waiting from '@/lib/audit-inventory/waiting-numbers';
-import { useSignOut } from '@/lib/auth/use-sign-out';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
+import { dropUnsent, unsentOf } from '@/lib/hooks/unsent-work';
 import { SignOutForm } from '@/components/auth/SignOutForm';
 
 /** The page as it opens: whatever it held is gone, what the phone holds is not. */
@@ -51,7 +52,7 @@ beforeEach(() => {
     mockSignOut.mockClear();
     mockSession = async () => ({ user: { id: ANN.userId } });
     // Whatever an earlier test left in the page.
-    jest.requireActual<typeof Waiting>('@/lib/audit-inventory/waiting-numbers').clearWaitingOf(ANN.userId);
+    dropUnsent(...unsentOf(ANN.userId));
 });
 afterEach(() => {
     cleanup();
@@ -77,7 +78,7 @@ describe('a page that is thrown away', () => {
         const page = openPage();
         page.keepWaiting(ANN, number({ hadWords: true, remarkCode: 'OTHER', replacesEntryId: 'entry-9' }), { note: 'Behind the Kettle K-20', spot: 'Main hall' });
         const [key] = Object.keys(window.localStorage);
-        expect(key).toBe('inflect:stock-count-waiting:tenant-1:user-ann:count-1:key-1');
+        expect(key).toBe('inflect:unsent:tenant-1:user-ann:stock-count:count-1:key-1');
         const kept = JSON.parse(window.localStorage.getItem(key!)!);
         expect(Object.keys(kept).sort()).toEqual([
             'again', 'cameIn', 'commandKey', 'countedAt', 'countedOn', 'damaged', 'fromPaper', 'hadWords', 'kind', 'knownParts', 'lineId', 'notClients', 'refused', 'remarkCode', 'replacesEntryId', 'round', 'typed', 'typedAt', 'wentOut',
@@ -188,9 +189,9 @@ it('another person’s are never read, and an unreadable one hides none', () => 
     page.keepWaiting(ANN, number());
     expect(page.waitingIn(BORIS)).toEqual([]);
     expect(page.waitingIn({ ...ANN, countId: 'count-2' })).toEqual([]);
-    window.localStorage.setItem('inflect:stock-count-waiting:tenant-1:user-ann:count-1:key-9', '{"half');
+    window.localStorage.setItem('inflect:unsent:tenant-1:user-ann:stock-count:count-1:key-9', '{"half');
     expect(page.waitingIn(ANN)).toHaveLength(1);
-    expect([page.howManyWaitFor(ANN.userId), page.howManyWaitFor(BORIS.userId)]).toEqual([2, 0]);
+    expect([unsentOf(ANN.userId).length, unsentOf(BORIS.userId).length]).toEqual([2, 0]);
 });
 
 it('without storage they are in the page, and it is said', async () => {
@@ -199,9 +200,9 @@ it('without storage they are in the page, and it is said', async () => {
     });
     const page = openPage();
     page.keepWaiting(ANN, number());
-    expect([page.waitingIn(ANN).length, page.isOnlyInPage(ANN), page.isOnlyInPage(BORIS), page.isAnythingWaiting()]).toEqual([1, true, false, true]);
+    expect([page.waitingIn(ANN).length, page.areOnlyInPage(ANN), page.areOnlyInPage(BORIS)]).toEqual([1, true, false]);
     await page.sendWaiting(ANN, async () => saved());
-    expect([page.waitingIn(ANN).length, page.isOnlyInPage(ANN)]).toEqual([0, false]);
+    expect([page.waitingIn(ANN).length, page.areOnlyInPage(ANN)]).toEqual([0, false]);
 });
 
 describe.each(['en', 'bg'] as const)('signing out, in %s', (locale) => {

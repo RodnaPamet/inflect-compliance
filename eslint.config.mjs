@@ -448,13 +448,13 @@ const config = [
         // ── One way to sign out by hand (Infleqt Audit 7b) ──
         //
         // Numbers of a stock count can still wait on the device, so
-        // `src/lib/auth/use-sign-out.ts` asks before it signs out and clears
+        // `src/lib/hooks/use-sign-out.ts` asks before it signs out and clears
         // them. See eslint-rules/rules/sign-out-single-seam.js.
         files: ['src/**/*.ts', 'src/**/*.tsx'],
         rules: { 'local/sign-out-single-seam': 'error' },
     },
     {
-        files: ['src/lib/auth/use-sign-out.ts'],
+        files: ['src/lib/hooks/use-sign-out.ts'],
         rules: { 'local/sign-out-single-seam': 'off' },
     },
     {

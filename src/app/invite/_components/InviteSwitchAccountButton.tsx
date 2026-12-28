@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { useSignOut } from '@/lib/auth/use-sign-out';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 
 export function InviteSwitchAccountButton({ returnTo, id }: { returnTo: string; id: string }) {
     const t = useTranslations('invite');

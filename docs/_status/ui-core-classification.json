@@ -7,7 +7,7 @@
  "src/components/layout/AppShell.tsx": {
   "classification": "COUPLED",
   "derivation": "audited",
-  "reason": "The host product's composition of the generic AppShellFrame: it imports next-auth `signOut`, picks between the two product sidebars, and carries the `/processes` full-bleed route regex (line 130). The file's own T07 comment (lines 125-128) states the route literal belongs with the product rather than the frame — so the coupling is deliberate and is the point of the file, not a defect. Nothing to extract: the file renders no strings at all — `appName` is accepted for caller compatibility and deliberately unrendered (:66-76, :110-112) — so there is no hardcoded copy, no storage key and no brand token. Its imports are `react`, `next/navigation`, `next-auth/react` and the sibling layout modules at :6-12, so nothing arrives from `src/app-layer` or a domain `src/lib` and no mechanical detector fires: the auth dependency is a package import, and the T08 note at :163-168 has already pushed sign-out down a level so a vendoring `UserMenu` does not inherit it. The only GRC vocabulary is comment-side — the sidebar inventories at :79-80 (`Dashboard, Risks, Controls`, `Portfolio, Tenants, Members`)."
+  "reason": "The host product's composition of the generic AppShellFrame: it signs out (`useSignOut`), picks between the two product sidebars, and carries the `/processes` full-bleed route regex (line 130). The file's own T07 comment (lines 125-128) states the route literal belongs with the product rather than the frame — so the coupling is deliberate and is the point of the file, not a defect. Nothing to extract: the file renders no strings at all — `appName` is accepted for caller compatibility and deliberately unrendered (:66-76, :110-112) — so there is no hardcoded copy, no storage key and no brand token. Its imports are `react`, `next/navigation`, `@/lib/hooks/use-sign-out` and the sibling layout modules at :6-12, so nothing arrives from `src/app-layer` or a domain `src/lib` and no mechanical detector fires: the auth dependency is behind that hook, and the T08 note at :163-168 has already pushed sign-out down a level so a vendoring `UserMenu` does not inherit it. The only GRC vocabulary is comment-side — the sidebar inventories at :79-80 (`Dashboard, Risks, Controls`, `Portfolio, Tenants, Members`)."
  },
  "src/components/layout/AppShellFrame.tsx": {
   "classification": "GENERIC",
@@ -2294,6 +2294,11 @@
   "derivation": "audited",
   "reason": "Pure shortcut parser + event matcher (incl. the physical-code fix for non-Latin layouts). Every `control` occurrence here is the keyboard modifier alias — `control: 'ctrl'` at line 50 — not the GRC noun. Error strings are developer-facing throws at registration time, not UI copy."
  },
+ "src/lib/hooks/unsent-work.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Text kept in localStorage under a workspace and a person until it is sent, with the page as the fallback. No copy, no React, no domain word in its code, and its one import is `@/lib/ui-storage`, through which every key is built."
+ },
  "src/lib/hooks/use-api.ts": {
   "classification": "MIXED",
   "derivation": "audited",
@@ -2328,6 +2333,11 @@
   "classification": "COUPLED",
   "derivation": "audited",
   "reason": "The whole file IS the compliance feature: it fetches the tenant's risk matrix config and falls back to the product's default matrix. Not a defect — it simply does not belong in a shared core."
+ },
+ "src/lib/hooks/use-sign-out.ts": {
+  "classification": "MIXED",
+  "derivation": "audited",
+  "reason": "The one way to sign out by hand. It imports `getSession` and `signOut` of `next-auth/react`, as AppShell did before it, and takes its question from the host's catalogue (`nav.numbersWait`), which speaks of the numbers of a stock count. No domain import: what waits on the device is behind `unsent-work.ts`."
  },
  "src/lib/hooks/use-tenant-mutation.ts": {
   "classification": "MIXED",

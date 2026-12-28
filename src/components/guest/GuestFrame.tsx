@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { useSignOut } from '@/lib/auth/use-sign-out';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
 import { useRailCount } from '@/components/modules/use-rail-count';
 import { NavigationTracker } from '@/components/nav/NavigationTracker';
