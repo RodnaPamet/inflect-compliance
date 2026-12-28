@@ -38,6 +38,10 @@
 #   audit-job-writes     whether a scheduled job's audit row is landing (#2851):
 #                        rejected inserts from the postgres log, and the JOB rows
 #                        that did land, per week, from the table
+#   audit-web-writes     whether a change somebody makes in the application leaves
+#                        its automatic audit row (#6923): since when it did not,
+#                        and that it does again. Sizes by day and by week, never
+#                        an exact number of what people did
 #   calendar-observations `calendar.vendor_observation` lines in the app's and
 #                        the worker's logs over the last 72 hours, counted per
 #                        provider, operation, status, code and date shape: what
@@ -117,6 +121,13 @@
 #                        every SCIM token. One row of counts, no firm, client or
 #                        person
 #                        (docs/security/infleqt-audit-security-review.md)
+#   pm-without-subscription
+#                        who is left before the project module's sale is
+#                        complete: how many organizations hold a live grant of
+#                        it, how many of those have no subscription for it, and
+#                        how many of those still have a workspace. One row of
+#                        counts (docs/inflect-business/islestone-module.md, "How
+#                        the module goes on sale", step 6)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -962,6 +973,44 @@ GROUP BY 1 ORDER BY 1;
 SQL
     ;;
 
+audit-web-writes)
+    # #6923: every write through the database client leaves an audit row of its
+    # own, beside the entries the use cases write. In the production build the web
+    # application lost the first kind for months, and only the first kind, so the
+    # two stand beside each other here: a period where people's entries were
+    # written and no automatic row names a person is a period of the fault.
+    #
+    # An automatic row says where the write came from and which operation it was.
+    # A few background jobs act for a member and name them too; their process never
+    # had the fault, so a small number in the second column proves nothing by
+    # itself. SIZES, NOT NUMBERS: how much people do in a week is the customers'.
+    echo "## Automatic audit rows of changes made in the application (#6923)"
+    echo
+    echo "The last ten days one by one, the weeks before them by their Monday."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT period,
+  CASE WHEN entries = 0 THEN 'none' WHEN entries < 10 THEN 'under 10' WHEN entries < 100 THEN 'under 100' ELSE '100 or more' END AS entries_of_people,
+  CASE WHEN automatic = 0 THEN 'none' WHEN automatic < 10 THEN 'under 10' WHEN automatic < 100 THEN 'under 100' ELSE '100 or more' END AS automatic_rows_naming_a_person,
+  CASE WHEN unnamed = 0 THEN 'none' WHEN unnamed < 10 THEN 'under 10' WHEN unnamed < 100 THEN 'under 100' ELSE '100 or more' END AS automatic_rows_naming_nobody
+FROM (
+  SELECT CASE WHEN now() - interval '10 days' < "createdAt" THEN "createdAt"::date::text ELSE 'week of ' || date_trunc('week', "createdAt")::date::text END AS period,
+    min("createdAt") AS began,
+    count(*) FILTER (WHERE "actorType" = 'USER' AND "userId" IS NOT NULL) AS entries,
+    count(*) FILTER (WHERE own AND "userId" IS NOT NULL) AS automatic,
+    count(*) FILTER (WHERE own AND "userId" IS NULL) AS unnamed
+  FROM (
+    SELECT "createdAt", "actorType", "userId",
+      "actorType" = 'SYSTEM' AND "metadataJson" ? 'source' AND "detailsJson"['operation'] = to_jsonb(lower("action")) AS own
+    FROM "AuditLog" WHERE now() - interval '45 weeks' < "createdAt"
+  ) written
+  GROUP BY 1
+) periods
+ORDER BY began;
+SQL
+    ;;
+
 calendar-observations)
     # #5957: what Graph, Entra and Google answered the calendar push, as counts.
     # The callbacks run in the app and the nightly push in the worker, so both
@@ -1575,6 +1624,26 @@ audit-domain)
     fi
     ;;
 
+pm-without-subscription)
+    # Which organizations still hold the project module (Islestone) by their
+    # grant alone, with no subscription that covers it: they keep it in full and
+    # free of charge until they are given one (awaitsSubscription,
+    # src/lib/billing/module-plans.ts). A subscription in any state counts as
+    # one. One row of counts over every organization: none is named.
+    echo "## Organizations holding the project module without a subscription"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(*) AS organizations_with_a_live_grant,
+  count(*) FILTER (WHERE NOT subscribed) AS without_a_subscription,
+  count(*) FILTER (WHERE NOT subscribed AND in_use) AS of_those_with_a_workspace
+FROM (
+  SELECT EXISTS (SELECT 1 FROM "OrganizationModuleSubscription" s WHERE s."organizationId" = g."organizationId" AND s.offer = 'PM') AS subscribed,
+    EXISTS (SELECT 1 FROM "Tenant" t WHERE t."organizationId" = g."organizationId" AND t."deletedAt" IS NULL) AS in_use
+  FROM "OrganizationModuleGrant" g WHERE g.module = 'PM' AND g."revokedAt" IS NULL
+) held;
+SQL
+    ;;
 workspace-purge)
     # Does a deleted workspace's data really go (Islestone module H8)? The
     # nightly data-lifecycle job empties a workspace 90 days after its deletion

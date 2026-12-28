@@ -2917,7 +2917,10 @@ jobs:
     # the merge queue: a cancellation counts as a failed scan, never a
     # pass. The limit only bounds a hung analysis, and the gate's strictness
     # is unchanged.
-    timeout-minutes: 30
+    # 50, not 30 (2026-12-28). The code has grown: seven scans that day
+    # took 19-25 minutes, and #6774 was cut off at 30 with 189 of the 203 queries
+    # done, so the queue refused it for a scan that had found nothing.
+    timeout-minutes: 50
     # CodeQL's `analyze` step uploads SARIF to GitHub code scanning,
     # which requires code scanning to be ENABLED for the repository
     # (needs GitHub Advanced Security on a private repo). Gate the whole
