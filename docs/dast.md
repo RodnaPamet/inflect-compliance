@@ -222,9 +222,16 @@ rule, and the rule for scripting in the page opens each address in a
 browser: that scan ran for more than an hour and a half where its job has
 one. `.zap/active-scan-scope.py` leaves those scripts out of the attack.
 They are still crawled and read by the passive rules, and the folders
-above them and the styles are still attacked. At its end the step prints
-the five rules that took longest. A scan that nears its hour again is
-divided or mended there; the job's limit stays.
+above them and the styles are still attacked.
+
+Without the scripts that one rule still needed most of an hour for the
+owner's pages: after 43 minutes it had done 89 % of them. So three jobs share
+them (`attacks` in the matrix): the administration, the registers, and the
+rest. Each finds every page and attacks its own part, and
+`tests/guardrails/dast-workflow-pinning.test.ts` checks that every page is
+attacked by exactly one. The PM module's scan is one job, `everything`.
+At its end the step prints the five rules that took longest. A scan that
+nears its hour again is divided or mended there; the job's limit stays.
 
 **How a deferral works.** A non-blocking scan must carry a
 machine-readable marker in its workflow file:

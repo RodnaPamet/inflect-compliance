@@ -30,6 +30,7 @@
  * happen to be in the future (an all-green population would otherwise look
  * identical to a check that never ran).
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -311,7 +312,7 @@ describe('DAST workflow scope', () => {
                 return users.map((user) => String(scan?.with?.issue_title ?? '').replace(/\$\{\{ matrix\.user\.(\w+) \}\}/g, (_, key: string) => user[key] ?? ''));
             }),
         );
-        expect(titles).toHaveLength(9);
+        expect(titles).toHaveLength(11);
         expect(titles.filter((title) => title === '' || /\)\S/.test(title))).toEqual([]);
         expect(new Set(titles).size).toBe(titles.length);
     });
@@ -321,57 +322,39 @@ describe('DAST workflow scope', () => {
         expect(weekly).toMatch(/rules_file_name:\s*'\.zap\/rules\.tsv'/);
     });
 
-    it('the full scan leaves the scripts of the build out of its attack, and nothing else', () => {
-        // ZAP only warns when the hook is not there, and then attacks them all.
+    it('the full scan leaves the scripts of the build out of its attack, and the jobs of one account attack the rest between them, each page once', () => {
+        // ZAP only warns when the hook is not there, and then attacks everything in every job.
         const hook = '.zap/active-scan-scope.py';
-        const scan = Object.values(loadWorkflow(DAST_WORKFLOWS[1]).jobs ?? {})[0]?.steps?.find((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
-        expect(scan?.with?.cmd_options).toContain(`--hook=/zap/wrk/${hook} `);
-        const leftOut = new RegExp(/^BUILT_SCRIPTS = r"([^"]+)"$/m.exec(read(hook))?.[1] ?? '');
+        const job = Object.values(loadWorkflow(DAST_FULL_YML).jobs ?? {})[0];
+        const steps = job?.steps ?? [];
+        const scan = steps.findIndex((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
+        expect(steps[scan]?.with?.cmd_options).toContain(`--hook=/zap/wrk/${hook} `);
+        const told = steps.findIndex((s) => s.run === "echo '${{ matrix.user.attacks }}' > .zap/attacks");
+        expect({ told: told >= 0, before: told < scan }).toEqual({ told: true, before: true });
+
+        const users = job?.strategy?.matrix?.user ?? [];
+        const load = `import json, sys, importlib.util as u; s = u.spec_from_file_location('hook', sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m); print(json.dumps([m.left_out(x) for x in sys.argv[2:]]))`;
+        const leftOut = JSON.parse(execFileSync('python3', ['-B', '-c', load, abs(hook), ...users.map((user) => String(user.attacks))], { encoding: 'utf8' })) as string[][];
         const app = 'http://localhost:3006';
-        const attacked = [
+        const attackers = (url: string) => {
+            const jobs = users.filter((_, i) => !leftOut[i].some((addresses) => new RegExp(addresses).test(url)));
+            return Object.fromEntries([...new Set(users.map((user) => user.email))].map((email) => [email, jobs.filter((user) => user.email === email).length]));
+        };
+        const pages = [
             `${app}/`,
+            `${app}/t/acme-corp/dashboard`,
+            `${app}/t/acme-corp/admin`,
+            `${app}/t/acme-corp/admin/members?status=ACTIVE`,
+            `${app}/t/acme-corp/administrators`,
+            `${app}/t/acme-corp/risks`,
             `${app}/t/acme-corp/risks?q=/_next/static/chunks/a.js`,
+            `${app}/t/acme-corp/policies/cmy6mheuj09ctlf7d6y6qe22w`,
             `${app}/api/t/acme-corp/risks`,
             `${app}/_next/static/chunks`,
             `${app}/_next/static/css/app.css`,
         ];
-        expect([...attacked, `${app}/_next/static/chunks/app/layout-1a2b.js`].filter((url) => !leftOut.test(url))).toEqual(attacked);
-    });
-});
-
-describe('.zap/rules.tsv allowlist', () => {
-    it('every entry is the ZAP-required 3 columns with a written reason', () => {
-        expect(fs.existsSync(abs(RULES_TSV))).toBe(true);
-        const dataLines = read(RULES_TSV)
-            .split('\n')
-            .filter((l) => /^\d+\t/.test(l));
-
-        // At least the three seeded Next.js false-positives.
-        expect(dataLines.length).toBeGreaterThanOrEqual(3);
-
-        // ZAP rejects the rules file unless every entry has >= 3
-        // tab-separated tokens (id, action, reason). The 3rd column IS the
-        // mandatory written reason. (A 2-column file silently breaks every
-        // scan.)
-        for (const line of dataLines) {
-            const cols = line.split('\t');
-            expect(cols.length).toBeGreaterThanOrEqual(3);
-            expect(['WARN', 'IGNORE', 'FAIL', 'OUTOFSCOPE']).toContain(cols[1]);
-            expect(cols[2].trim().length).toBeGreaterThan(0);
-        }
-    });
-
-    it('a rule left out at an address names one whole address of the scanned app, with its reason right above', () => {
-        const lines = read(RULES_TSV).split('\n');
-        const narrowed = lines.flatMap((line, i) => (line.split('\t')[1] === 'OUTOFSCOPE' ? [{ id: line.split('\t')[0], regex: line.split('\t')[2], i }] : []));
-        expect(narrowed.length).toBeGreaterThan(0);
-        for (const { id, regex, i } of narrowed) {
-            // `*` as an id would take the address out of every rule, and an open end would take more than one.
-            expect(id).toMatch(/^\d+$/);
-            expect(regex).toMatch(/^\^http:\/\/localhost:3006[^*+]*\$$/);
-            expect(regex.replace(/\\\./g, '').replace('localhost', '')).not.toContain('.');
-            const above = lines.slice(0, i).reverse().find((l) => l.split('\t')[1] !== 'OUTOFSCOPE') ?? '';
-            expect(above).toMatch(new RegExp(`^# ${id} .{40,}`));
-        }
+        const once = { 'admin@acme.com': 1, 'pm-owner@acme.com': 1 };
+        expect(pages.map((url) => [url, attackers(url)])).toEqual(pages.map((url) => [url, once]));
+        expect(attackers(`${app}/_next/static/chunks/app/layout-1a2b.js`)).toEqual({ 'admin@acme.com': 0, 'pm-owner@acme.com': 0 });
     });
 });

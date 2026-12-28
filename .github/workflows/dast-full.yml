@@ -61,26 +61,30 @@ permissions:
 
 jobs:
   zap-full:
-    name: "ZAP Full Scan (${{ matrix.user.role }})"
+    name: "ZAP Full Scan (${{ matrix.user.role }}, ${{ matrix.user.attacks }})"
     runs-on: ubuntu-latest
     # Active scanning is slow (spider + attack every input). 60 min gives
     # real headroom vs the ~10 min baseline.
     timeout-minutes: 60
 
-    # Two workspaces, two scans, each with its own hour: one job attacking both
-    # would not fit in it. `suffix` keeps the two apart in artifact and SARIF
-    # names, and is empty for the first so its history goes on unbroken. `issue`
-    # is the title the action looks for with GitHub's issue search: a word straight
-    # after a closing bracket, as in "(weekly)-pm-owner", is refused there, and the
-    # job was red over a scan without findings.
+    # Each scan has an hour of its own. The seed workspace's owner reaches more pages
+    # than one hour is enough for, so three jobs share them: `attacks` names the part,
+    # and .zap/active-scan-scope.py knows what is in it. `suffix` keeps the jobs apart
+    # in artifact and SARIF names, and is empty for `the rest`, where the start page is,
+    # so its history goes on unbroken. `issue` is the title the action looks for with
+    # GitHub's issue search: a word straight after a closing bracket, as in
+    # "(weekly)-pm-owner", is refused there, and the job was red over a scan without
+    # findings.
     strategy:
       fail-fast: false
       matrix:
         user:
-          - { role: owner, email: 'admin@acme.com', suffix: '', issue: 'ZAP Full Scan Findings (weekly)' }
+          - { role: owner, attacks: the rest, email: 'admin@acme.com', suffix: '', issue: 'ZAP Full Scan Findings (weekly)' }
+          - { role: owner, attacks: administration, email: 'admin@acme.com', suffix: '-administration', issue: 'ZAP Full Scan of the administration (weekly)' }
+          - { role: owner, attacks: registers, email: 'admin@acme.com', suffix: '-registers', issue: 'ZAP Full Scan of the registers (weekly)' }
           # The seed's PM workspace (prisma/pm-workspace-seed.ts). As in the
           # nightly baseline, the scan starts at `home`, which must answer 200.
-          - { role: pm-owner, email: 'pm-owner@acme.com', suffix: '-pm-owner', home: '/t/acme-projects/pm', issue: 'ZAP Full Scan of the PM module (weekly)' }
+          - { role: pm-owner, attacks: everything, email: 'pm-owner@acme.com', suffix: '-pm-owner', home: '/t/acme-projects/pm', issue: 'ZAP Full Scan of the PM module (weekly)' }
 
     services:
       postgres:
@@ -183,6 +187,9 @@ jobs:
           echo "App failed to start within 60s. Last 100 lines of log:"
           tail -n 100 /tmp/app.log || true
           exit 1
+
+      - name: This job attacks ${{ matrix.user.attacks }}
+        run: echo '${{ matrix.user.attacks }}' > .zap/attacks
 
       # Authenticate as OWNER (same NextAuth-cookie mechanism as the
       # baseline workflow — action-full-scan only supports header-injection
