@@ -94,7 +94,6 @@ const FULL = {
     templates: [{ id: 't-1', fileName: 'blank.xlsx', sizeBytes: 10, safety: 'AVAILABLE' }],
     tags: [{ id: 'tag-1', key: 'cash', label: 'Cash' }],
     tagsEditable: true,
-    auditClosed: false,
     noteCount: 3,
     notesVisible: true,
     release: { on: '2027-03-15', notifyByEmail: true, scheduledBy: { id: 'auditor-1', name: 'Ana Auditor' }, scheduledAt: '2026-12-01T09:00:00.000Z' },
@@ -257,31 +256,6 @@ describe('the request page', () => {
         openMore();
         const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
         expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
-    });
-});
-
-describe('importing a client’s file from its request (6b)', () => {
-    const item = { id: 'i-1', kind: 'FILE', title: 'sales.csv', sizeBytes: 10, safety: 'AVAILABLE', promotedEvidenceId: 'e-1', addedBy: { id: 'client-1', name: 'Clara Client' }, addedAt: '2026-12-02T09:00:00.000Z' };
-    const others = [{ ...item, id: 'i-link', kind: 'LINK', url: 'https://example.com' }, { ...item, id: 'i-late', promotedEvidenceId: null }, { ...item, id: 'i-gone', fileDeletedAt: '2026-12-03T09:00:00.000Z' }];
-    const draw = (mayImportData: boolean, status = 'ACCEPTED', auditClosed = false) => {
-        request = { ...PLAIN, status, auditClosed, clientItems: [item, ...others], actions: { edit: false, link: false, transitions: [] } };
-        render(<RequestDetailClient tenantSlug="acme" requestId="r-1" mayImportData={mayImportData} />);
-        return [...document.querySelectorAll('[id^="evidence-request-import-"]')].map((el) => el.getAttribute('href'));
-    };
-
-    it('is offered beside each accepted file, in the audit edition, to whoever may', () => {
-        edition = 'AUDIT';
-        expect(draw(true)).toEqual(['/t/acme/audits/datasets/new?item=i-1']);
-        cleanup();
-        expect(draw(false)).toEqual([]);
-        cleanup();
-        expect(draw(true, 'SUBMITTED')).toEqual([]);
-        cleanup();
-        // Of a completed audit nothing is imported, so no button leads to a refusal.
-        expect(draw(true, 'ACCEPTED', true)).toEqual([]);
-        cleanup();
-        edition = undefined;
-        expect(draw(true)).toEqual([]);
     });
 });
 

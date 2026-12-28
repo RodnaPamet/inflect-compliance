@@ -138,6 +138,8 @@ export const PM_SETTINGS_PAGES = {
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
     publicLinks: '/admin/pm/public-links',
+    guests: '/admin/pm/guests',
+    firms: '/admin/pm/firms',
     webhooks: '/admin/pm/webhooks',
     webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
     import: '/admin/pm/import',

@@ -673,7 +673,7 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
     {
         name: 'task-due-notification',
         // Daily at 08:00 in the configured local zone (NOTIFICATIONS_TZ,
-        // default Europe/London) — the start of the working day, and
+        // default Europe/Sofia) — the start of the working day, and
         // the same zone the windows are classified in so a task due
         // near local midnight is bucketed by the local calendar day.
         // Creates one in-app TASK_DUE notification per task at each of
@@ -904,13 +904,6 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         pattern: '50 8 * * *',     // daily at 08:50 UTC
         description:
             "#3749 — start the auditor agent's narrative of a period's workpapers, at most once a day per tenant. Picks the period of the tenant's oldest workpaper that has no narrative, whose period has ended and which is at least 24 hours old, and starts one audit-narrative run for it as the auditor agent that wrote it, with that agent's owner's permissions. Refuses by name: a tenant that ran one in the last 20 hours, whose runs resolve to the static engine, whose auditor is missing, inactive, unscored, not granted list_audit_workpapers, killed or breaker-latched, or whose owner cannot read workpapers. The run's narratives are stored by the capture when it settles; this job writes nothing itself.",
-        defaultPayload: {},
-    },
-    {
-        name: 'audit-dataset-sweep',
-        pattern: '*/10 * * * *',     // a lost import should not wait for a person to notice
-        description:
-            'Infleqt Audit 6b: ask again for client-data imports that are waiting or running with nobody at work on them and have been silent for five minutes past their time, and clear the lines and refused lines that ended or deleted imports left behind. It counts nothing against an import and ends none.',
         defaultPayload: {},
     },
     {

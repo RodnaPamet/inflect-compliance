@@ -992,7 +992,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // ── Who is in a private PM project (Islestone module 8.4d) ──
     ProjectMember:
         'repositories/pm/ProjectAccessRepository.ts::peopleOf reads one project\'s people: equality on tenantId and ' +
-        'projectId, served by [tenantId, projectId], at most the 500 a project may hold, sorted in memory.',
+        'projectId, served by [tenantId, projectId], at most the 500 a project may hold, sorted in memory; ::guestsOf its at ' +
+        'most 50 guests the same way, and ::placesOf one person\'s projects by [tenantId, userId].',
     // ── ERP's master records (Inflect Business P14.1) ──
     ErpCustomer:
         'usecases/erp/master-records.ts::listErpCustomers pages a workspace\'s customers: equality on tenantId, ' +
@@ -1354,6 +1355,17 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/PublicLinkRepository.ts lists a workspace's public links (equality on tenantId, lastDay from today, ORDER BY "
         + 'lastDay, id, take 200) and those a project, a page or a person ends, served by the unique [tenantId, projectId] and '
         + '[tenantId, pageId]; a workspace holds at most 200 (PUBLIC_LINKS_PER_WORKSPACE, 8.4e).',
+    Firm:
+        "repositories/pm/FirmRepository.ts reads a workspace's firms whole (equality on tenantId, ORDER BY id, take 501) and one of them "
+        + 'by its name (tenantId + nameHash), served by the unique [tenantId, nameHash]; a workspace holds at most 500 '
+        + '(FIRMS_PER_WORKSPACE, 8.4h).',
+    FirmMember:
+        'repositories/pm/FirmRepository.ts reads who is from a firm (equality on tenantId, or tenantId + userId IN …, ORDER BY userId, '
+        + 'take 5000), served by the primary key [tenantId, userId]; one row a member at most (8.4h).',
+    ProjectGuestInvite:
+        "repositories/pm/GuestRepository.ts lists the waiting invitations of one project (equality on tenantId and projectId, ORDER BY "
+        + 'createdAt, inviteId, take 1000), served by [tenantId, projectId], and the projects of one invitation, served by the primary '
+        + 'key; a workspace holds at most 200 guests and invitations (GUESTS_PER_WORKSPACE, 8.4g).',
     IntakeFollowUp:
         "repositories/pm/IntakeEmailRepository.ts lists one request's later emails (equality on tenantId and requestId, ORDER BY "
         + 'createdAt, id, take 200), served by [tenantId, requestId, createdAt]; a handful a request (A9c).',
@@ -2394,12 +2406,6 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditEvidenceRequestRelation:
         'read by one request through @@unique([tenantId, firstRequestId, secondRequestId]) for the first side and ' +
         '@@index([tenantId, secondRequestId]) for the second; at most 20 a request (Infleqt Audit 4Uo).',
-    AuditDatasetRefusal:
-        'AuditDatasetRepository.refusalsAfter pages one dataset\'s refused lines: equality on tenantId and datasetId, ordinal ' +
-        'after the cursor, ORDER BY ordinal, which is the primary key [tenantId, datasetId, ordinal]; at most 10,000 a dataset.',
-    AuditDatasetMapping:
-        'AuditDatasetRepository.listMappings reads a workspace\'s saved mappings, of which saveMapping keeps 50: equality on ' +
-        'tenantId, served by the unique [tenantId, datasetKind, headerKey]; the sort is of at most 51 rows.',
     AuditDataset:
         'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
         'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',

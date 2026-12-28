@@ -49,7 +49,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { useTenantContext } from '@/lib/tenant-context-provider';
-import { useEdition, useEditionAdmits } from '@/lib/edition/use-edition';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
 import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
 import { mayOpenExternalAuditorsPane } from '@/lib/external-audit/pane-access';
@@ -400,7 +400,6 @@ function AuditsPageInner({
     // reads, so a link is shown exactly where it opens.
     const tenantCtx = useTenantContext();
     const editionAdmits = useEditionAdmits();
-    const edition = useEdition();
     // #6033 — the DSAR register, for a member with no admin console to reach
     // it from (an Auditor).
     const offersDsarRegister =
@@ -424,8 +423,6 @@ function AuditsPageInner({
                         { id: 'audits-readiness-link', label: t('hub.readiness'), icon: <AppIcon name="checkCircle" size={16} />, href: href('/audits/readiness') },
                         // #6039 — what the auditors have asked the client for.
                         { id: 'audits-evidence-requests-link', label: t('hub.evidenceRequests'), icon: <AppIcon name="evidence" size={16} />, href: href('/audits/requests') },
-                        // Infleqt Audit 6b — the client's files as data; an audit firm's only.
-                        edition === 'AUDIT' && { id: 'audits-client-data-link', label: t('hub.clientData'), icon: <AppIcon name="fileSpreadsheet" size={16} />, href: href('/audits/datasets') },
                         // #3677 — internal audit's queue of sampled workpapers.
                         { id: 'audits-workpaper-reviews-link', label: t('hub.workpaperReviews'), icon: <AppIcon name="preview" size={16} />, href: href('/audits/workpaper-reviews') },
                         offersWorkpapers && { id: 'audits-workpapers-link', label: t('hub.workpapers'), icon: <AppIcon name="fileArchive" size={16} />, href: href('/audits/workpapers') },

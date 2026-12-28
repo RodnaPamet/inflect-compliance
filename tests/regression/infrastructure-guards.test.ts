@@ -113,7 +113,6 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'agent-run-reaper',
     'agent-signing-directory-check',
     'agentic-evidence-emission',
-    'audit-dataset-sweep',
     'audit-narrative-dispatch',
     'audit-outbox-flush',
     'audit-pack-snapshot-encryption',

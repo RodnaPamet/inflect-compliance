@@ -1343,28 +1343,6 @@ new tenant-membership creation path).
   error's own message. Saved mappings are in `EXCLUDED_MODELS`, because the trail
   would record the client's headers. Audit edition only, and a person's only, also
   to read (`tests/guards/audit-dataset-single-write-seam.test.ts`).
-  **A client's file is imported by a job that trusts nothing of its start** (6b;
-  `docs/implementation-notes/2026-12-27-audit-dataset-import.md`): only a file a
-  client sent on an ACCEPTED request, by a person doing fieldwork who holds
-  `evidence.download` (`mayImportDatasets`), and person, edition, audit, request
-  and the file's SHA-256 are asked again when it runs. A dataset names the client's
-  item, never the `FileRecord`, so the firm's retention period can still delete the
-  file. How a file is read is its declaration (`lib/audit-datasets/reading.ts`),
-  applied by the pure `read-line.ts` alone, which the page's sample uses too. A
-  column that was not mapped is absent (`presentColumns`), which is never a zero.
-  One import runs at a time in the whole deployment (`audit-dataset-turn.ts`):
-  waiting sets `nextTryAt` and counts nothing; `restarts` counts a lease that
-  lapsed or a run that threw, and a stored batch sets it back to 0. A refusal of
-  the whole file lists no rows, because the check stopped before its end.
-  Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
-  offer what the server's `can` says. The form's rules are the pure
-  `lib/audit-datasets/import-draft.ts`.
-  A guess is never an answer: the currency, VAT and signs follow the headers and
-  the sample until the person says otherwise (`said`), the decimal sign is asked
-  of each column that leaves it open (never taken from another), and a totals row
-  or days Excel may have swapped refuse the file until somebody says otherwise.
-  The seal asks once more whether the request is accepted and the person may
-  import, holding the request's row (`noLongerAllowed`).
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its
@@ -1481,6 +1459,22 @@ new tenant-membership creation path).
   request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
   `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
   no exemption list.
+- **`PROJECT_GUEST` holds nothing, reaches a list of the Islestone module's
+  routes, and has no writer yet** (module map, 8.4f; `docs/pm/guests.md`). A
+  person of another company in one or more projects, built as `CLIENT` above
+  (rung 0, `noPermissions()`, `BUILT_IN_SCOPE_ROLES`, `CONFINED_ROLES`,
+  `NEVER_GROUP_MAPPED_ROLES`, moved into another role by nobody: 409
+  `PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST`), but with no namespace of their own.
+  What they may open is `src/lib/modules/pm/contract/guest-routes.ts`, read by
+  the edge (`checkProjectGuestAccess`), by `getTenantCtx`, which gives a listed
+  request the keys of its level and nothing else (`PROJECT_GUEST_SCOPE`
+  otherwise), and by the `(app)` layout; `getLegacyCtx` refuses the role. A
+  route or page of the module on neither its list nor the closed one fails
+  `tests/guards/pm-guest-routes.test.ts`. In the module they are GUEST, always
+  and alone (`resolvePmRole`, two triggers), with a level in each project
+  (`ProjectMember.guestLevel`: READ, COMMENT, CONTRIBUTE).
+  `tests/unit/project-guest-role-writers.test.ts` holds that nothing gives the
+  role before 8.4g.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
@@ -1489,7 +1483,8 @@ new tenant-membership creation path).
   role's set; `withModuleRoles` lays them from the member's `TenantModuleRole`
   row, else the default from the inflect role (decision 817: OWNER → OWNER,
   ADMIN → ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER, AI_ADMIN and the
-  confined roles none). inflect's OWNER is always the module's OWNER, a confined
+  confined roles none, but a `PROJECT_GUEST` is PM's GUEST). inflect's OWNER is
+  always the module's OWNER, a confined
   membership holds none (two triggers refuse its row), and a workspace that does
   not hold the module holds none of its keys. There is ONE path from a
   membership to its keys, `permissionsForMembership`, which every resolver calls
@@ -1502,8 +1497,8 @@ new tenant-membership creation path).
   The row has ONE writer, `setMembershipModuleRole` (`usecases/module-roles.ts`,
   PUT `admin/members/:membershipId/module-roles`, a literal
   `requirePermission('admin.members')`, decision 818): a person; a workspace
-  that holds the module; a role in the layer's `assignableRoles` (no GUEST until
-  8.4); never the workspace's OWNER, a confined or an inactive membership; the
+  that holds the module; a role in the layer's `assignableRoles` (never GUEST,
+  which only a `PROJECT_GUEST` is); never the workspace's OWNER, a confined or an inactive membership; the
   module's owner role made or changed only with `admin.owner_management`;
   conditional on the row's version (409 `MODULE_ROLE_CHANGED_MEANWHILE`);
   audited `MEMBER_MODULE_ROLE_CHANGED` by id

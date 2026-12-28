@@ -21,6 +21,8 @@ const EVENT_DATA_NAMES: Readonly<Record<string, string>> = {
     toCategory: 'toStatusCategory',
     fromUserId: 'fromWaitingOnId',
     toUserId: 'toWaitingOnId',
+    fromFirmId: 'fromWaitingOnFirmId',
+    toFirmId: 'toWaitingOnFirmId',
     authorUserId: 'authorId',
     editorUserId: 'editorId',
     signerUserId: 'signerId',

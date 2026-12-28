@@ -25,7 +25,6 @@
  * under its name, on both sides; its adder may change it while
  * `canEditDescription` says so.
  */
-import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ExternalLink, Paperclip } from 'lucide-react';
 
@@ -81,7 +80,6 @@ export function RequestItemList({
     downloadHref,
     onRemove,
     onEditDescription,
-    itemAction,
     idPrefix,
 }: {
     items: readonly RequestItem[];
@@ -91,8 +89,6 @@ export function RequestItemList({
     onRemove?: (item: RequestItem) => void;
     /** Offered on items whose `canEditDescription` is true (4Um). */
     onEditDescription?: (item: RequestItem) => void;
-    /** What else the page offers on an item, or null: the auditor's "Import data" (Infleqt Audit 6b). */
-    itemAction?: (item: RequestItem) => ReactNode;
     idPrefix: string;
 }) {
     const locale = useLocale();
@@ -108,7 +104,6 @@ export function RequestItemList({
         <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle" id={`${idPrefix}-list`}>
             {items.map((item) => {
                 const deleted = item.kind === 'FILE' && (item.fileDeleted === true || !!item.fileDeletedAt);
-                const more = itemAction?.(item);
                 return (
                 <li
                     key={item.id}
@@ -206,9 +201,8 @@ export function RequestItemList({
                             {t('addedBy', { name: item.addedBy.name ?? t('someone'), at: formatDateTime(item.createdAt) })}
                         </p>
                     </div>
-                    {(more || (onEditDescription && item.canEditDescription) || (onRemove && item.canRemove)) && (
+                    {((onEditDescription && item.canEditDescription) || (onRemove && item.canRemove)) && (
                         <div className="flex flex-wrap gap-tight">
-                            {more}
                             {onEditDescription && item.canEditDescription && (
                                 <Button
                                     type="button"

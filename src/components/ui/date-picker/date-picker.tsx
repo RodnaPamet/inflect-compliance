@@ -253,7 +253,7 @@ export function DatePicker({
                         disabled={disabled}
                         className={className}
                         hasError={Boolean(hasError ?? invalid)}
-                        // No `aria-required`: a button does not support it, and axe calls it critical.
+                        aria-required={props.required || props['aria-required']}
                         aria-invalid={props['aria-invalid']}
                         aria-label={props['aria-label']}
                         aria-labelledby={props['aria-labelledby']}

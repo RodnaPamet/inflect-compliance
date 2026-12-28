@@ -822,11 +822,7 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // (the affirmative end of its sheet), the one next step in a
 // declaration's header, and preparing the certificate a document asks for.
 // Every dialog commits through the shared employment dialog counted above.
-// 2026-12-27 — Infleqt Audit 6b client data: 316 -> 317. One primary is earned:
-// "Check and import", the import form's one submit. The list's "Import data"
-// and a refused import's "Change and try again" are links, each the one act of
-// its page; everything else is secondary or ghost.
-const MAX_PRIMARY_COUNT = 317;
+const MAX_PRIMARY_COUNT = 316;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -96,9 +96,6 @@ jest.mock('@/app-layer/usecases/tenant-purge', () => ({
 jest.mock('@/app-layer/services/stored-upload-sweep', () => ({
     sweepStoredUploads: jest.fn(async () => ({ expired: 0 })),
 }));
-// Proved against a real schema in tests/integration/audit-dataset-import.test.ts.
-jest.mock('@/app-layer/jobs/audit-dataset-import', () => ({ runAuditDatasetImportJob: jest.fn() }));
-jest.mock('@/app-layer/services/audit-dataset-sweep', () => ({ sweepDatasets: jest.fn(async () => ({ askedAgain: 2, cleared: 1, notCleared: 1 })) }));
 jest.mock('@/app-layer/jobs/stored-upload-finish', () => ({ runStoredUploadFinishJob: jest.fn() }));
 // Step 5c (#4166): data-lifecycle retries the Managed Agents clean-ups and runs
 // the reconciliation (failed deletes, #5843, and lost deletes). Both are proved against a real schema and a
@@ -420,20 +417,6 @@ describe('executorRegistry.execute — dispatch + fault isolation', () => {
 
         expect(result.success).toBe(false);
         expect(result.noRetry).toBeUndefined();
-    });
-});
-
-describe('audit-dataset-import', () => {
-    it.each([
-        [{ status: 'COMPLETE' }, { success: true, itemsActioned: 1 }],
-        // Refusing a client's bad file is the job done.
-        [{ status: 'REFUSED', code: 'HAS_REFUSED_ROWS' }, { success: true, itemsActioned: 1 }],
-        [{ status: 'NOT_WAITING' }, { success: true, itemsActioned: 0, itemsSkipped: 1 }],
-        [{ status: 'WAITING', waitMs: 30_000 }, { success: true, itemsActioned: 0, itemsSkipped: 1, putBackMs: 30_000 }],
-        [{ status: 'FAILED', code: 'AUDIT_CLOSED' }, { success: false, noRetry: true, errorMessage: 'audit-dataset-import: AUDIT_CLOSED' }],
-    ])('reports %j', async (outcome, expected) => {
-        jest.requireMock('@/app-layer/jobs/audit-dataset-import').runAuditDatasetImportJob.mockResolvedValueOnce(outcome);
-        expect(await reg.execute('audit-dataset-import', { tenantId: 't', datasetId: 'd' })).toMatchObject(expected);
     });
 });
 

@@ -24,7 +24,6 @@ interface AuditOnlyParts {
     templates?: unknown;
     tags?: unknown;
     tagsEditable?: unknown;
-    auditClosed?: unknown;
     noteCount?: unknown;
     notesVisible?: unknown;
     release?: unknown;
@@ -43,7 +42,6 @@ export function sharedRequestRow<T extends AuditOnlyParts>(row: T): T {
     delete shared.templates;
     delete shared.tags;
     delete shared.tagsEditable;
-    delete shared.auditClosed;
     delete shared.noteCount;
     delete shared.notesVisible;
     delete shared.release;

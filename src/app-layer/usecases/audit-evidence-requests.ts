@@ -302,8 +302,6 @@ export interface EvidenceRequestView {
     tags?: RequestTagView[];
     /** Whether the caller may put tags on and take them off (fieldwork, audit not closed). With `tags`. */
     tagsEditable?: boolean;
-    /** Its audit is completed or cancelled, so nothing is imported from its files (6b). With `tags`. */
-    auditClosed?: boolean;
     createdByUserId: string;
     createdAt: string;
     /** When it last changed: an edit form sends it back as `expectedUpdatedAt`. */
@@ -425,12 +423,11 @@ function auditEditionView(
     ctx: RequestContext,
     row: RequestRow,
     names: NameMap,
-): Pick<EvidenceRequestView, 'templates' | 'tags' | 'tagsEditable' | 'auditClosed' | 'release' | 'releaseFailure'> {
+): Pick<EvidenceRequestView, 'templates' | 'tags' | 'tagsEditable' | 'release' | 'releaseFailure'> {
     return {
         templates: row.templates.map((t) => templateViewOf(t, names)),
         tags: row.tags.map(tagViewOf),
         tagsEditable: mayDoAuditFieldwork(ctx) && !isAuditReadOnly(row.audit.status),
-        auditClosed: isAuditReadOnly(row.audit.status),
         release:
             row.releaseOn && row.releaseScheduledByUserId && row.releaseScheduledAt
                 ? {
@@ -2212,7 +2209,7 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
                     tenantId: ctx.tenantId,
                     userId: { in: people },
                     status: 'ACTIVE',
-                    role: { not: 'EXTERNAL_AUDITOR' },
+                    role: { notIn: ['EXTERNAL_AUDITOR', 'PROJECT_GUEST'] },
                 },
                 select: { userId: true, role: true, user: { select: { email: true, name: true } } },
                 take: people.length,

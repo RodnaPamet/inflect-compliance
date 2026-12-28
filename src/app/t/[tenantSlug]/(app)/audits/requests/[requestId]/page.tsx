@@ -1,7 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
 import { getTenantCtx } from '@/app-layer/context';
-import { mayImportDatasets } from '@/app-layer/policies/audit-dataset.policies';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { RequestDetailClient } from './RequestDetailClient';
 
@@ -32,5 +31,5 @@ export default async function EvidenceRequestPage({
         );
     }
 
-    return <RequestDetailClient tenantSlug={tenantSlug} requestId={requestId} mayImportData={mayImportDatasets(ctx)} />;
+    return <RequestDetailClient tenantSlug={tenantSlug} requestId={requestId} />;
 }

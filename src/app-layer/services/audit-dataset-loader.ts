@@ -16,7 +16,7 @@
  * error becomes its code before it is thrown again.
  */
 import { createHash } from 'node:crypto';
-import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { runInTenantContext } from '@/lib/db-context';
 import { failureCode } from '@/lib/errors/failure-code';
 import { internal } from '@/lib/errors/types';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
@@ -29,11 +29,10 @@ import {
     fromMillionths,
     isDatasetKind,
     isGivenRight,
-    lineProblems,
+    lineProblem,
     lineValue,
     toMillionths,
     type DatasetKind,
-    type DatasetPeriod,
 } from '@/lib/audit-datasets/kinds';
 import {
     DATASET_BATCH_ROWS,
@@ -42,7 +41,7 @@ import {
     DATASET_REFUSALS_LISTED,
     DATASET_SEAL_TIMEOUT_MS,
 } from '@/lib/audit-datasets/limits';
-import { withPlace, type DatasetFailedCode, type DatasetRefusedCode, type DatasetWarning, type RowRefusalCode } from '@/lib/audit-datasets/refusals';
+import type { DatasetFailedCode, DatasetRefusedCode, DatasetWarning, RowRefusalCode } from '@/lib/audit-datasets/refusals';
 import { logEvent } from '../events/audit';
 import {
     AuditDatasetRepository,
@@ -65,32 +64,7 @@ export interface DatasetSource {
     /** The lines from the start, in the file's order. Asked once per pass. */
     lines(): AsyncIterable<CanonicalLine | RefusedLine>;
     /** What the last pass saw beside them; asked when it has ended. */
-    seen(): { leftOutAbove: number; leftOutBelow: number; leftOutOfPeriod: number; roundedCells: Record<string, number>; warnings?: DatasetWarning[] };
-    /** The column of the client's file a field comes from, for the list of refused lines. */
-    columnNoOf?(field: string): number | null;
-    /** Why this import may not be completed any more, asked once more in the transaction that seals it. */
-    noLongerAllowed?(db: PrismaTx): Promise<DatasetFailedCode | null>;
-    /** What the source remembers of an import that worked, in the transaction that seals it. */
-    onSealed?(db: PrismaTx): Promise<void>;
-}
-
-/** Thrown by a source: what it reads is not acceptable as a whole. While loading it means the source changed. */
-export class SourceRefused extends Error {
-    override name = 'SourceRefused';
-    constructor(
-        readonly code: DatasetRefusedCode,
-        readonly line?: number,
-    ) {
-        super(code);
-    }
-}
-
-/** Thrown by a source: it cannot be read any more, and that is not the file's fault. */
-export class SourceFailed extends Error {
-    override name = 'SourceFailed';
-    constructor(readonly code: DatasetFailedCode) {
-        super(code);
-    }
+    seen(): { leftOutAbove: number; leftOutBelow: number; leftOutOfPeriod: number; roundedCells: Record<string, number> };
 }
 
 /** `STOPPED`: another run holds it, or somebody cancelled it. Nothing more was written. */
@@ -119,8 +93,6 @@ interface Run {
 const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
 const sha256 = (...parts: (string | Buffer)[]) => parts.reduce((hash, part) => hash.update(part), createHash('sha256')).digest();
 
-const periodOf = (dataset: ImportedDataset): DatasetPeriod => ({ start: isoDay(dataset.periodStart), end: isoDay(dataset.periodEnd)! });
-
 function firstLink(dataset: ImportedDataset, kind: DatasetKind): Buffer {
     return sha256(
         datasetHashHeader({
@@ -139,7 +111,7 @@ function nextLink(link: Buffer, lines: readonly CanonicalLine[]): Buffer {
 }
 
 /**
- * Import a dataset this run holds (`AuditDatasetRepository.takeTurn`): from its
+ * Import a dataset this run holds (`AuditDatasetRepository.takeLease`): from its
  * start, or on from where another run stopped.
  */
 export async function loadDataset(ctx: RequestContext, datasetId: string, holder: string, source: DatasetSource): Promise<LoadOutcome> {
@@ -148,27 +120,21 @@ export async function loadDataset(ctx: RequestContext, datasetId: string, holder
         if (!dataset || dataset.leaseHolder !== holder) return { status: 'STOPPED' };
         const kind = dataset.datasetKind;
         if (!isDatasetKind(kind) || !columnsFitKind(kind, dataset.presentColumns)) throw internal('A dataset names columns its kind does not have.');
-        return await readTwice({ ctx, dataset, kind, holder, source });
-    } catch (err) {
-        if (err instanceof Stopped) return { status: 'STOPPED' };
-        throw internal(`A dataset import stopped (${failureCode(err)}).`);
-    }
-}
+        const run: Run = { ctx, dataset, kind, holder, source };
 
-async function readTwice(run: Run): Promise<LoadOutcome> {
-    try {
-        const { status } = run.dataset;
-        if (status === 'QUEUED' || status === 'CHECKING') {
+        if (dataset.status === 'QUEUED' || dataset.status === 'CHECKING') {
             const refused = await check(run);
             if (refused) return { status: 'REFUSED', code: refused };
-        } else if (status !== 'LOADING') {
+        } else if (dataset.status !== 'LOADING') {
             return { status: 'STOPPED' };
         }
         const failed = (await load(run)) ?? (await seal(run));
-        return failed ? await fail(run, failed) : { status: 'COMPLETE' };
+        if (!failed) return { status: 'COMPLETE' };
+        await fail(run, failed);
+        return { status: 'FAILED', code: failed };
     } catch (err) {
-        if (err instanceof SourceFailed) return await fail(run, err.code);
-        throw err;
+        if (err instanceof Stopped) return { status: 'STOPPED' };
+        throw internal(`A dataset import stopped (${failureCode(err)}).`);
     }
 }
 
@@ -186,7 +152,6 @@ async function held(run: Run, write: Parameters<typeof runInTenantContext<boolea
  */
 async function* inBatches(run: Run, onRefused: (line: RefusedLine) => void): AsyncGenerator<CanonicalLine[]> {
     const { ctx, dataset, kind, holder, source } = run;
-    const period = periodOf(dataset);
     let batch: CanonicalLine[] = [];
     let last = 0;
     let read = 0;
@@ -200,13 +165,10 @@ async function* inBatches(run: Run, onRefused: (line: RefusedLine) => void): Asy
             onRefused(line);
         } else {
             if (!isGivenRight(kind, dataset.presentColumns, line.values)) throw new SourceError('A dataset source gave a line that is not as its kind asks.');
-            const problems = lineProblems(kind, line.values, period);
-            if (problems.length > 0) {
-                const { columns } = DATASET_KIND_SPECS[kind];
-                onRefused({
-                    lineNo: line.lineNo,
-                    refusals: problems.map(({ column, code }) => ({ columnNo: source.columnNoOf?.(column) ?? null, fieldKey: column, code, cellText: line.values[columns.indexOf(column)] ?? null })),
-                });
+            const problem = lineProblem(kind, line.values);
+            if (problem) {
+                const cellText = line.values[DATASET_KIND_SPECS[kind].columns.indexOf(problem.column)] ?? null;
+                onRefused({ lineNo: line.lineNo, refusals: [{ columnNo: null, fieldKey: problem.column, code: problem.code, cellText }] });
             } else {
                 batch.push(line);
             }
@@ -243,46 +205,35 @@ async function check(run: Run): Promise<DatasetRefusedCode | null> {
         if (full) return;
         for (const { columnNo, fieldKey, code, cellText } of line.refusals) {
             // Postgres keeps no NUL, and one in the list would stop the import for good.
-            // Copied: a piece of a cell keeps the piece of the file it came from in memory.
-            const shown = cellText && Buffer.from(cellText.slice(0, DATASET_CELL_TEXT_MAX)).toString().replaceAll('\u0000', '\ufffd');
+            const shown = cellText && cellText.slice(0, DATASET_CELL_TEXT_MAX).replaceAll('\u0000', '\ufffd');
             listed.push({ lineNo: line.lineNo, columnNo, fieldKey, refusalCode: code, cellText: shown });
         }
     };
 
     const sums = new Sums(kind, dataset.presentColumns);
     let link = firstLink(dataset, kind);
-    let ofTheFile: SourceRefused | null = null;
-    try {
-        for await (const batch of inBatches(run, onRefused)) {
-            for (const line of batch) sums.add(line.values);
-            link = nextLink(link, batch);
-        }
-    } catch (err) {
-        if (!(err instanceof SourceRefused)) throw err;
-        ofTheFile = err;
+    for await (const batch of inBatches(run, onRefused)) {
+        for (const line of batch) sums.add(line.values);
+        link = nextLink(link, batch);
     }
 
-    const { roundedCells, warnings: seenWarnings = [], ...leftOut } = source.seen();
+    const { roundedCells, ...leftOut } = source.seen();
     const checkedHash = link.toString('hex');
-    const refuse = async (code: DatasetRefusedCode, place?: number | string) => {
-        // A file that is refused as a whole was not read to its end, so its list would not be complete.
-        const whole = ofTheFile === null;
-        const found = { rowsChecked: sums.rows + refusedRows, refusedRows: whole ? refusedRows : 0, ...leftOut };
+    const refuse = async (code: DatasetRefusedCode) => {
+        const found = { rowsChecked: sums.rows + refusedRows, refusedRows, ...leftOut };
         await held(run, async (db) => {
-            if (!(await AuditDatasetRepository.refuse(db, ctx, dataset.id, holder, withPlace(code, place), found, whole ? listed : []))) return false;
-            await record(run, db, 'AUDIT_DATASET_REFUSED', 'dataset_refused', { code, rowsChecked: found.rowsChecked, refusedRows: found.refusedRows });
+            if (!(await AuditDatasetRepository.refuse(db, ctx, dataset.id, holder, code, found, listed))) return false;
+            await record(run, db, 'AUDIT_DATASET_REFUSED', 'dataset_refused', { code, rowsChecked: found.rowsChecked, refusedRows });
             return true;
         });
         return code;
     };
-    if (ofTheFile) return refuse(ofTheFile.code, ofTheFile.line);
     if (refusedRows > 0) return refuse('HAS_REFUSED_ROWS');
     if (sums.rows === 0) return refuse('NO_ROWS');
-    const same = await runInTenantContext(ctx, (db) => AuditDatasetRepository.findSameContent(db, ctx, dataset, checkedHash));
-    if (same) return refuse('SAME_AS_EXISTING', same.id);
+    if (await runInTenantContext(ctx, (db) => AuditDatasetRepository.findSameContent(db, ctx, dataset, checkedHash))) return refuse('SAME_AS_EXISTING');
 
     const totals = sums.totals();
-    const warnings = [...seenWarnings, ...sums.warnings(dataset.currency)];
+    const warnings = sums.warnings(dataset.currency);
     if (Object.values(roundedCells).some((cells) => cells > 0)) warnings.push('VALUES_ROUNDED');
     if (leftOut.leftOutAbove + leftOut.leftOutBelow + leftOut.leftOutOfPeriod > 0) warnings.push('ROWS_LEFT_OUT');
     await held(run, (db) =>
@@ -292,18 +243,6 @@ async function check(run: Run): Promise<DatasetRefusedCode | null> {
 }
 
 const LEV_ENDED_ON = '2026-01-01';
-const ZERO = BigInt(0);
-const TWO = BigInt(2);
-/** Two amounts under 5 cents apart are as good as one. */
-const NEAR = BigInt(50_000);
-
-/** Whether an amount is not its quantity times its price, by far: a discount is seldom over a half, and a gift is 0. */
-function isFar(amount: bigint, worked: bigint | undefined): boolean {
-    if (worked === undefined) return false;
-    const [a, b] = [amount, worked].map((value) => (value < ZERO ? -value : value)) as [bigint, bigint];
-    const [small, large] = a < b ? [a, b] : [b, a];
-    return small !== ZERO && large - small > NEAR && large > small * TWO;
-}
 
 /** What the check adds up, in whole millionths, exactly. */
 class Sums {
@@ -315,11 +254,6 @@ class Sums {
     private readonly sums = new Map<string, bigint>();
     private firstOn: string | null = null;
     private lastOn: string | null = null;
-    private signsDiffer = 0;
-    private farFromPrice = 0;
-    /** The last line's quantity and amounts: a total stands under what it is the sum of. */
-    private last = new Map<string, bigint>();
-    private readonly went = { IN: { above: 0, below: 0 }, OUT: { above: 0, below: 0 } };
     private readonly counts = { valueDerivedRows: 0, valueMissingRows: 0, costDerivedRows: 0, costMissingRows: 0 };
 
     constructor(
@@ -345,26 +279,13 @@ class Sums {
             if (this.firstOn === null || day < this.firstOn) this.firstOn = day;
             if (this.lastOn === null || day > this.lastOn) this.lastOn = day;
         }
-        this.last = new Map();
         for (const column of ['quantity', 'amount', 'costAmount']) {
             const value = cell(column);
-            if (value === null) continue;
-            const millionths = toMillionths(value);
-            this.sum(column, millionths);
-            this.last.set(column, millionths);
+            if (value !== null) this.sum(column, toMillionths(value));
         }
-        const flow = cell('flow');
-        const quantity = this.last.get('quantity') ?? ZERO;
-        if ((flow === 'IN' || flow === 'OUT') && quantity !== ZERO) this.went[flow][quantity > ZERO ? 'above' : 'below'] += 1;
-        // A real correction can look like each of these, so it is said and not refused.
-        const against = (column: string) => (this.last.get(column) ?? ZERO) * quantity < ZERO;
-        if (against('amount') || against('costAmount')) this.signsDiffer += 1;
         const { value, costValue } = DATASET_KIND_SPECS[this.kind];
-        let far = false;
         for (const [name, term] of [['value', value], ['cost', costValue]] as const) {
             if (term === null) continue;
-            const amount = this.last.get(term.amount);
-            if (amount !== undefined) far ||= isFar(amount, lineValue(null, cell('quantity'), cell(term.price))?.millionths);
             const worked = lineValue(cell(term.amount), cell('quantity'), cell(term.price));
             if (worked === null) this.counts[`${name}MissingRows`] += 1;
             else {
@@ -372,11 +293,10 @@ class Sums {
                 if (worked.derived) this.counts[`${name}DerivedRows`] += 1;
             }
         }
-        if (far) this.farFromPrice += 1;
     }
 
     private sum(name: string, millionths: bigint): void {
-        this.sums.set(name, (this.sums.get(name) ?? ZERO) + millionths);
+        this.sums.set(name, (this.sums.get(name) ?? BigInt(0)) + millionths);
     }
 
     totals(): DatasetTotals {
@@ -401,18 +321,7 @@ class Sums {
         const { valueDerivedRows, valueMissingRows, costDerivedRows, costMissingRows } = this.counts;
         const found: DatasetWarning[] = [];
         if (valueDerivedRows + costDerivedRows > 0) found.push('AMOUNTS_WORKED_OUT');
-        // A file with no column for it at all has no value to miss: the page says that the column is absent.
-        const { value, costValue } = DATASET_KIND_SPECS[this.kind];
-        const has = (term: typeof value) => term !== null && this.present.some(({ column }) => column === term.amount || column === term.price);
-        if ((has(value) && valueMissingRows > 0) || (has(costValue) && costMissingRows > 0)) found.push('VALUES_MISSING');
-        if (this.signsDiffer > 0) found.push(`AMOUNT_SIGN_DIFFERS:${this.signsDiffer}`);
-        if (this.farFromPrice > 0) found.push(`AMOUNT_FAR_FROM_PRICE:${this.farFromPrice}`);
-        const { IN, OUT } = this.went;
-        if (OUT.above > OUT.below) found.push(`OUT_ABOVE_ZERO:${OUT.above}`);
-        if (IN.below > IN.above) found.push(`IN_BELOW_ZERO:${IN.below}`);
-        // Of two lines with one figure nobody would say that one is the sum of the other.
-        const summed = this.rows < 3 ? undefined : [...this.last].find(([column, last]) => last !== ZERO && this.sums.get(column) === last * TWO)?.[0];
-        if (summed) found.push(`LAST_ROW_IS_THE_SUM:${summed}`);
+        if (valueMissingRows + costMissingRows > 0) found.push('VALUES_MISSING');
         if (currency === 'BGN' && this.lastOn !== null && this.lastOn >= LEV_ENDED_ON) found.push('LEV_AFTER_CHANGEOVER');
         for (const { column, numeric } of this.present) {
             // Every value is 0, as when a workbook's formulas were never calculated.
@@ -429,7 +338,7 @@ async function load(run: Run): Promise<DatasetFailedCode | null> {
         return await storeLines(run);
     } catch (err) {
         // The check read this source to its end, so it is not what it was.
-        if (err instanceof SourceError || err instanceof SourceRefused) return 'SOURCE_CHANGED';
+        if (err instanceof SourceError) return 'SOURCE_CHANGED';
         throw err;
     }
 }
@@ -480,16 +389,12 @@ async function seal(run: Run): Promise<DatasetFailedCode | null> {
                 // The audit cannot end while the dataset is being completed.
                 const audit = await AuditRepository.lockStatus(db, ctx, dataset.auditId);
                 if (!audit || isAuditReadOnly(audit.status)) return 'AUDIT_CLOSED';
-                // The rest it began on may have changed while the lines were stored.
-                const refused = await run.source.noLongerAllowed?.(db);
-                if (refused) return refused;
                 const { chainHash } = dataset;
                 if (chainHash === null || chainHash !== dataset.checkedHash || !sameTotals(stored, checkedTotals(dataset))) return 'DOES_NOT_ADD_UP';
                 if (await AuditDatasetRepository.findSameContent(db, ctx, dataset, chainHash)) return 'SAME_AS_EXISTING';
                 const warnings: string[] = [...dataset.warnings];
                 if (await AuditDatasetRepository.hasSameFile(db, ctx, dataset)) warnings.push('SAME_FILE_ALREADY_IMPORTED' satisfies DatasetWarning);
                 if (!(await AuditDatasetRepository.seal(db, ctx, dataset.id, holder, chainHash, warnings))) throw new Stopped();
-                await run.source.onSealed?.(db);
                 await record(run, db, 'AUDIT_DATASET_SEALED', 'dataset_sealed', {
                     ...stored,
                     contentHash: chainHash,
@@ -530,43 +435,25 @@ function sameTotals(a: DatasetTotals, b: DatasetTotals): boolean {
     return (Object.keys(b) as (keyof DatasetTotals)[]).every((key) => a[key] === b[key]);
 }
 
-async function fail({ ctx, dataset, holder, kind }: Run, code: DatasetFailedCode): Promise<LoadOutcome> {
-    if (!(await failDataset(ctx, { id: dataset.id, auditId: dataset.auditId, kind }, holder, code))) throw new Stopped();
-    return { status: 'FAILED', code };
-}
-
-/** End an import this run holds, for a reason that is not the file's, and clear what it stored. False when the run lost it. */
-export async function failDataset(ctx: RequestContext, dataset: { id: string; auditId: string; kind: DatasetKind }, holder: string, code: DatasetFailedCode): Promise<boolean> {
-    const ended = await runInTenantContext(ctx, async (db) => {
-        // One that never began ends as one whose check failed.
-        await AuditDatasetRepository.startChecking(db, ctx, dataset.id, holder);
+async function fail(run: Run, code: DatasetFailedCode): Promise<void> {
+    const { ctx, dataset, holder, kind } = run;
+    await held(run, async (db) => {
         if (!(await AuditDatasetRepository.fail(db, ctx, dataset.id, holder, code))) return false;
-        await recordEvent(ctx, db, dataset, 'AUDIT_DATASET_FAILED', 'dataset_failed', { code });
+        await record(run, db, 'AUDIT_DATASET_FAILED', 'dataset_failed', { code });
         return true;
     });
-    if (ended) await clearDatasetLines(ctx.tenantId, { id: dataset.id, kind: dataset.kind });
-    return ended;
+    await clearDatasetLines(ctx.tenantId, { id: dataset.id, kind });
 }
 
 /** Ids, codes, counts and sums; never a name, a header or a cell. */
-async function recordEvent(
-    ctx: RequestContext,
-    db: PrismaTx,
-    dataset: { id: string; auditId: string; kind: DatasetKind },
-    action: string,
-    event: string,
-    facts: Record<string, unknown>,
-): Promise<void> {
-    await logEvent(db, ctx, {
+async function record(run: Run, db: Parameters<typeof logEvent>[0], action: string, event: string, facts: Record<string, unknown>): Promise<void> {
+    await logEvent(db, run.ctx, {
         action,
         entityType: 'AuditDataset',
-        entityId: dataset.id,
-        detailsJson: { category: 'custom', event, auditId: dataset.auditId, datasetKind: dataset.kind, ...facts },
+        entityId: run.dataset.id,
+        detailsJson: { category: 'custom', event, auditId: run.dataset.auditId, datasetKind: run.kind, ...facts },
     });
 }
-
-const record = ({ ctx, dataset, kind }: Run, db: PrismaTx, action: string, event: string, facts: Record<string, unknown>) =>
-    recordEvent(ctx, db, { id: dataset.id, auditId: dataset.auditId, kind }, action, event, facts);
 
 // ─── Reading it back ───
 

@@ -17,10 +17,10 @@
  */
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
-import { DATASETS_PER_AUDIT, DATASET_CLEAR_STEP, DATASET_LEASE_MS, DATASET_MAPPINGS_KEPT, REFUSAL_GROUPS_SHOWN } from '@/lib/audit-datasets/limits';
+import { DATASET_CLEAR_STEP, DATASET_LEASE_MS } from '@/lib/audit-datasets/limits';
 import { DATASET_KIND_SPECS, columnArrayType, columnTypeOf, valueSql, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { CLEARED_DATASET_STATUSES, RUNNING_DATASET_STATUSES } from '@/lib/audit-datasets/statuses';
-import type { DatasetFailedCode, DatasetWarning, RowRefusalCode } from '@/lib/audit-datasets/refusals';
+import type { DatasetFailedCode, DatasetRefusedCode, DatasetWarning, RowRefusalCode } from '@/lib/audit-datasets/refusals';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -67,32 +67,18 @@ export interface ListedRefusal {
     cellText: string | null;
 }
 
-/** A dataset whose job is waiting, running or lost. */
-export interface WaitingDataset {
-    id: string;
-    tenantId: string;
-    createdAt: Date;
-}
-
 /** What an import reads of its own dataset. */
 export const DATASET_IMPORT_SELECT = {
     id: true,
     auditId: true,
-    requestId: true,
-    sourceItemId: true,
     datasetKind: true,
     status: true,
     leaseHolder: true,
-    sheetName: true,
-    readingJson: true,
-    mappingJson: true,
-    createdByUserId: true,
     presentColumns: true,
     currency: true,
     vatBasis: true,
     periodStart: true,
     periodEnd: true,
-    sourceFileBytes: true,
     sourceFileSha256: true,
     warnings: true,
     rowsTotal: true,
@@ -119,7 +105,6 @@ export const DATASET_VIEW_SELECT = {
     id: true,
     auditId: true,
     requestId: true,
-    sourceItemId: true,
     datasetKind: true,
     label: true,
     status: true,
@@ -167,35 +152,6 @@ export const DATASET_VIEW_SELECT = {
 } as const satisfies Prisma.AuditDatasetSelect;
 export type ViewedDataset = Prisma.AuditDatasetGetPayload<{ select: typeof DATASET_VIEW_SELECT }>;
 
-/** What the auditor stated of one, for another try at it. */
-export const DATASET_CHOICES_SELECT = {
-    failureCode: true,
-    auditId: true,
-    sourceItemId: true,
-    datasetKind: true,
-    label: true,
-    currency: true,
-    vatBasis: true,
-    periodStart: true,
-    periodEnd: true,
-    readingJson: true,
-    mappingJson: true,
-    sheetName: true,
-} as const satisfies Prisma.AuditDatasetSelect;
-
-const MAPPING_SELECT = {
-    datasetKind: true,
-    headerKey: true,
-    readingJson: true,
-    mappingJson: true,
-    currency: true,
-    vatBasis: true,
-} as const satisfies Prisma.AuditDatasetMappingSelect;
-export type SavedMapping = Prisma.AuditDatasetMappingGetPayload<{ select: typeof MAPPING_SELECT }>;
-
-const REFUSAL_SELECT = { ordinal: true, lineNo: true, columnNo: true, fieldKey: true, refusalCode: true, cellText: true } as const satisfies Prisma.AuditDatasetRefusalSelect;
-export type StoredRefusal = Prisma.AuditDatasetRefusalGetPayload<{ select: typeof REFUSAL_SELECT }>;
-
 /** A Postgres text array literal: every value quoted, a blank as a bare NULL. */
 export function arrayLiteral(values: readonly (string | null)[]): string {
     return `{${values.map((value) => (value === null ? 'NULL' : `"${value.replace(/[\\"]/g, '\\$&')}"`)).join()}}`;
@@ -210,10 +166,10 @@ function tableOf(kind: DatasetKind): Prisma.Sql {
 export class AuditDatasetRepository {
     // ─── Reads ───
 
-    /** The attempts and datasets of a live audit, newest first. A removed attempt is gone from it; a deleted dataset is not. */
+    /** The attempts and datasets of a live audit, newest first. */
     static async list(db: PrismaTx, ctx: Ctx, auditId: string, options: { cursor?: string; take: number }): Promise<ViewedDataset[]> {
         return db.auditDataset.findMany({
-            where: { tenantId: ctx.tenantId, auditId, audit: { deletedAt: null }, NOT: { status: 'DELETED', sealedAt: null } },
+            where: { tenantId: ctx.tenantId, auditId, audit: { deletedAt: null } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: options.take,
             ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
@@ -223,19 +179,6 @@ export class AuditDatasetRepository {
 
     static async get(db: PrismaTx, ctx: Ctx, id: string): Promise<ViewedDataset | null> {
         return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } }, select: DATASET_VIEW_SELECT });
-    }
-
-    /** The audit and the request a dataset belongs to, as its page names them. */
-    static async getPlace(db: PrismaTx, ctx: Ctx, id: string) {
-        return db.auditDataset.findFirst({
-            where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } },
-            select: { audit: { select: { id: true, title: true, status: true } }, request: { select: { id: true, number: true, title: true } } },
-        });
-    }
-
-    /** What was stated of an earlier try, which another one starts from. */
-    static async getChoices(db: PrismaTx, ctx: Ctx, id: string) {
-        return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } }, select: DATASET_CHOICES_SELECT });
     }
 
     static async getForImport(db: PrismaTx, ctx: Ctx, id: string): Promise<ImportedDataset | null> {
@@ -338,168 +281,16 @@ export class AuditDatasetRepository {
         return found !== null;
     }
 
-    /** The complete datasets of an audit made from these files, by the files' hash. */
-    static async listCompleteOfFiles(db: PrismaTx, ctx: Ctx, auditId: string, sha256: readonly string[]) {
-        return db.auditDataset.findMany({
-            where: { tenantId: ctx.tenantId, auditId, status: 'COMPLETE', sourceFileSha256: { in: [...sha256] } },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: DATASETS_PER_AUDIT,
-            select: { id: true, datasetKind: true, label: true, sourceFileSha256: true },
-        });
-    }
-
-    // ─── The lines that were refused ───
-
-    static async refusalsAfter(db: PrismaTx, ctx: Ctx, datasetId: string, after: number, take: number): Promise<StoredRefusal[]> {
-        return db.auditDatasetRefusal.findMany({ where: { tenantId: ctx.tenantId, datasetId, ordinal: { gt: after } }, orderBy: { ordinal: 'asc' }, take, select: REFUSAL_SELECT });
-    }
-
-    /** How many lines and reasons are listed: fewer lines than were refused when the list was cut. */
-    static async countListed(db: PrismaTx, ctx: Ctx, datasetId: string): Promise<{ lines: number; reasons: number }> {
-        const [found] = await db.$queryRaw<Array<{ lines: number; reasons: number }>>`
-            SELECT count(DISTINCT "lineNo")::int AS "lines", count(*)::int AS "reasons"
-              FROM "AuditDatasetRefusal" WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${datasetId}`;
-        return found!;
-    }
-
-    /** The listed reasons by what is wrong and where, the most common first. */
-    static async groupRefusals(db: PrismaTx, ctx: Ctx, datasetId: string) {
-        return db.auditDatasetRefusal.groupBy({
-            by: ['refusalCode', 'columnNo', 'fieldKey'],
-            where: { tenantId: ctx.tenantId, datasetId },
-            _count: { _all: true },
-            orderBy: [{ _count: { ordinal: 'desc' } }, { refusalCode: 'asc' }, { columnNo: 'asc' }],
-            take: REFUSAL_GROUPS_SHOWN,
-        });
-    }
-
-    /** What the refused cells of one code say, the most common first: the movement types nobody named yet. */
-    static async refusedTexts(db: PrismaTx, ctx: Ctx, datasetId: string, code: RowRefusalCode, take: number): Promise<Array<{ text: string; count: number }>> {
-        const found = await db.auditDatasetRefusal.groupBy({
-            by: ['cellText'],
-            where: { tenantId: ctx.tenantId, datasetId, refusalCode: code, cellText: { not: null } },
-            _count: { _all: true },
-            orderBy: [{ _count: { ordinal: 'desc' } }, { cellText: 'asc' }],
-            take,
-        });
-        return found.map(({ cellText, _count }) => ({ text: cellText!, count: _count._all }));
-    }
-
-    // ─── What worked before ───
-
-    static async listMappings(db: PrismaTx, ctx: Ctx): Promise<SavedMapping[]> {
-        return db.auditDatasetMapping.findMany({ where: { tenantId: ctx.tenantId }, orderBy: [{ usedAt: 'desc' }, { id: 'desc' }], take: DATASET_MAPPINGS_KEPT, select: MAPPING_SELECT });
-    }
-
-    /** Remember how these headers were read, in place of the last time, and forget the oldest past the limit. */
-    static async saveMapping(db: PrismaTx, ctx: Ctx, mapping: Omit<Prisma.AuditDatasetMappingUncheckedCreateInput, 'id' | 'tenantId' | 'usedAt'>): Promise<void> {
-        const { datasetKind, headerKey, ...rest } = mapping;
-        const key = { tenantId: ctx.tenantId, datasetKind, headerKey };
-        const usedAt = new Date();
-        await db.auditDatasetMapping.upsert({ where: { tenantId_datasetKind_headerKey: key }, create: { ...key, ...rest, usedAt }, update: { ...rest, usedAt } });
-        const old = await db.auditDatasetMapping.findMany({ where: { tenantId: ctx.tenantId }, orderBy: [{ usedAt: 'desc' }, { id: 'desc' }], skip: DATASET_MAPPINGS_KEPT, take: DATASET_MAPPINGS_KEPT, select: { id: true } });
-        if (old.length > 0) await db.auditDatasetMapping.deleteMany({ where: { tenantId: ctx.tenantId, id: { in: old.map(({ id }) => id) } } });
-    }
-
-    // ─── The start ───
-
-    /** One start at a time in a workspace, so two of them cannot both be the last that fits. */
-    static async lockStart(db: PrismaTx, ctx: Ctx): Promise<void> {
-        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-dataset-start:' || ${ctx.tenantId}))`;
-    }
-
-    static async countForStart(db: PrismaTx, ctx: Ctx, auditId: string): Promise<{ inAudit: number; running: number }> {
-        const [inAudit, running] = [
-            await db.auditDataset.count({ where: { tenantId: ctx.tenantId, auditId, status: { not: 'DELETED' } } }),
-            await db.auditDataset.count({ where: { tenantId: ctx.tenantId, status: { in: [...RUNNING_DATASET_STATUSES] } } }),
-        ];
-        return { inAudit, running };
-    }
-
-    static async create(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId' | 'userId'>, data: Omit<Prisma.AuditDatasetUncheckedCreateInput, 'tenantId' | 'status' | 'createdByUserId'>): Promise<WaitingDataset> {
-        return db.auditDataset.create({ data: { ...data, tenantId: ctx.tenantId, createdByUserId: ctx.userId }, select: { id: true, tenantId: true, createdAt: true } });
-    }
-
-    // ─── Whose turn it is (as the owning role, over every workspace) ───
-
-    /** Held until the caller's transaction ends, so two jobs cannot both find nobody at work. */
-    static async lockTurns(owner: PrismaTx): Promise<void> {
-        await owner.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-dataset-work'))`;
-    }
-
-    static async countTurns(owner: PrismaTx): Promise<{ working: number; waiting: number }> {
-        const [found] = await owner.$queryRaw<Array<{ working: number; waiting: number }>>`
-            SELECT count(*) FILTER (WHERE "leaseExpiresAt" > now())::int AS "working",
-                   count(*) FILTER (WHERE "leaseExpiresAt" IS NULL OR "leaseExpiresAt" <= now())::int AS "waiting"
-              FROM "AuditDataset" WHERE "status" = ANY(${[...RUNNING_DATASET_STATUSES]}::text[])`;
-        return found!;
-    }
-
-    /** Say when a dataset asks for its turn again. A lease that lapsed is left as it is: it still says that a run died. */
-    static async waitUntil(owner: PrismaTx, ctx: Ctx, id: string, at: Date): Promise<void> {
-        await owner.$executeRaw`
-            UPDATE "AuditDataset" SET "nextTryAt" = ${at}, "updatedAt" = now() AT TIME ZONE 'UTC'
-             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "status" = ANY(${[...RUNNING_DATASET_STATUSES]}::text[])
-               AND ("leaseExpiresAt" IS NULL OR "leaseExpiresAt" <= now())`;
-    }
-
-    /**
-     * Waiting or running, with nobody at work on them, and silent since `before`:
-     * their jobs are lost. One that said when it asks again is silent from then on.
-     */
-    static async findSilent(owner: PrismaTx, of: Partial<Ctx>, before: Date, take: number): Promise<WaitingDataset[]> {
-        return owner.$queryRaw<WaitingDataset[]>`
-            SELECT d."id", d."tenantId", d."createdAt" FROM "AuditDataset" d JOIN "Tenant" t ON t."id" = d."tenantId"
-             WHERE d."status" = ANY(${[...RUNNING_DATASET_STATUSES]}::text[]) AND t."deletedAt" IS NULL
-               AND (d."leaseExpiresAt" IS NULL OR d."leaseExpiresAt" <= now())
-               AND COALESCE(d."nextTryAt", d."updatedAt" AT TIME ZONE 'UTC') <= ${before}
-               AND d."tenantId" = COALESCE(${of.tenantId ?? null}::text, d."tenantId")
-             ORDER BY d."createdAt", d."id" LIMIT ${take}`;
-    }
-
-    /** Over, with lines or refused lines still there. */
-    static async findUncleared(owner: PrismaTx, of: Partial<Ctx>, take: number): Promise<Array<{ id: string; tenantId: string; datasetKind: string }>> {
-        return owner.$queryRaw<Array<{ id: string; tenantId: string; datasetKind: string }>>`
-            SELECT d."id", d."tenantId", d."datasetKind" FROM "AuditDataset" d
-             WHERE d."status" = ANY(${[...CLEARED_DATASET_STATUSES]}::text[])
-               AND (d."rowsClearedAt" IS NULL
-                    OR (d."status" = 'DELETED' AND EXISTS (SELECT 1 FROM "AuditDatasetRefusal" r WHERE r."tenantId" = d."tenantId" AND r."datasetId" = d."id")))
-               AND d."tenantId" = COALESCE(${of.tenantId ?? null}::text, d."tenantId")
-             ORDER BY d."endedAt", d."id" LIMIT ${take}`;
-    }
-
     // ─── The import ───
 
-    /**
-     * Hold a running dataset, unless another run does. A lease that lapsed and was
-     * never given back is a run that died: it is counted, and the count returned.
-     */
-    static async takeLease(db: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<{ restarts: number } | null> {
-        const [taken] = await db.$queryRaw<Array<{ restarts: number }>>`
+    /** Hold a running dataset, unless another run does. */
+    static async takeLease(db: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<boolean> {
+        const taken = await db.$executeRaw`
             UPDATE "AuditDataset"
-               SET "restarts" = "restarts" + CASE WHEN "leaseHolder" IS NULL THEN 0 ELSE 1 END,
-                   "leaseHolder" = ${holder}, "leaseExpiresAt" = now() + ${DATASET_LEASE_MS} * interval '1 millisecond', "nextTryAt" = NULL,
-                   "updatedAt" = now() AT TIME ZONE 'UTC'
+               SET "leaseHolder" = ${holder}, "leaseExpiresAt" = now() + ${DATASET_LEASE_MS} * interval '1 millisecond', "updatedAt" = now() AT TIME ZONE 'UTC'
              WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "status" = ANY(${[...RUNNING_DATASET_STATUSES]}::text[])
-               AND ("leaseHolder" IS NULL OR "leaseExpiresAt" <= now())
-            RETURNING "restarts"`;
-        return taken ?? null;
-    }
-
-    /** Give a dataset back. */
-    static async releaseLease(db: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<void> {
-        await db.$executeRaw`
-            UPDATE "AuditDataset" SET "leaseHolder" = NULL, "leaseExpiresAt" = NULL, "updatedAt" = now() AT TIME ZONE 'UTC'
-             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "leaseHolder" = ${holder}`;
-    }
-
-    /** Count a run that ended in an error as one that died. Null when it no longer holds the dataset. */
-    static async countStop(db: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<{ restarts: number } | null> {
-        const [counted] = await db.$queryRaw<Array<{ restarts: number }>>`
-            UPDATE "AuditDataset" SET "restarts" = "restarts" + 1, "updatedAt" = now() AT TIME ZONE 'UTC'
-             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "leaseHolder" = ${holder}
-            RETURNING "restarts"`;
-        return counted ?? null;
+               AND ("leaseHolder" IS NULL OR "leaseHolder" = ${holder} OR "leaseExpiresAt" < now())`;
+        return taken === 1;
     }
 
     /** Start the check, or start it again: a check that stopped has written nothing. */
@@ -605,8 +396,7 @@ export class AuditDatasetRepository {
         ctx: Ctx,
         id: string,
         holder: string,
-        /** `withPlace` of a `DatasetRefusedCode`. */
-        code: string,
+        code: DatasetRefusedCode,
         found: { rowsChecked: number; refusedRows: number; leftOutAbove: number; leftOutBelow: number; leftOutOfPeriod: number },
         listed: readonly ListedRefusal[],
     ): Promise<boolean> {

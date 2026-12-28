@@ -19,7 +19,7 @@ An item that an import made ([imports.md](imports.md); decision 730) carries the
 - **Elapsed working time** (decision 313): the time between two moments less every whole day that is not a working day in the item's own calendar.
 - **Percentiles** are nearest rank: every value shown happened.
 - **Throughput**: completions a day or a week. **Cumulative flow**: at the end of each day, the items in scope by category. **The burn-up**: the scope and what is completed, in items, or in points or hours when every team in scope estimates in that unit.
-- **Time waiting** (decisions 76, 317 and 336): how long open work waited on a person, as the one named in "Waiting on" or as a reviewer asked in an open step. Time in the backlog is left out.
+- **Time waiting** (decisions 76, 317 and 336): how long open work waited on a person, as the one named in "Waiting on" or as a reviewer asked in an open step. A firm named there (8.4h) is a party of its own, for the time it was named; its people's waits are not added to it. Time in the backlog is left out.
 
 ## What counts, and for whom
 

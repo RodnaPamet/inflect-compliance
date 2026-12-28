@@ -3221,42 +3221,6 @@ executorRegistry.register('nis2-external-extract', async (payload) => {
     );
 });
 
-// audit-dataset-import (Infleqt Audit 6b): one client file into an audit. On
-// demand. One runs at a time in the whole deployment; the others are put back.
-// How it ended is on the dataset's row, and no retry would change it.
-executorRegistry.register('audit-dataset-import', async (payload) => {
-    const startedAt = new Date().toISOString();
-    const startMs = performance.now();
-    const { runAuditDatasetImportJob } = await import('./audit-dataset-import');
-    const forwarded: NamesEveryField<JobPayload<'audit-dataset-import'>> = {
-        tenantId: payload.tenantId,
-        datasetId: payload.datasetId,
-    };
-    const r = await runAuditDatasetImportJob(forwarded);
-    const result = makeResult(
-        'audit-dataset-import',
-        startedAt,
-        startMs,
-        1,
-        r.status === 'COMPLETE' || r.status === 'REFUSED' ? 1 : 0,
-        r.status === 'COMPLETE' || r.status === 'REFUSED' || r.status === 'FAILED' ? 0 : 1,
-        { ...r, status: r.status },
-        r.status === 'FAILED' ? { status: 'ERROR', errorMessage: `audit-dataset-import: ${r.code}`, noRetry: true } : undefined,
-    );
-    return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;
-});
-
-// audit-dataset-sweep (Infleqt Audit 6b): imports whose job was lost are asked
-// for again, and what ended imports left is cleared.
-executorRegistry.register('audit-dataset-sweep', async (payload) => {
-    const startedAt = new Date().toISOString();
-    const startMs = performance.now();
-    const { runJob } = await import('@/lib/observability/job-runner');
-    const { sweepDatasets } = await import('../services/audit-dataset-sweep');
-    const r = await runJob('audit-dataset-sweep', () => sweepDatasets({ tenantId: payload.tenantId }));
-    return makeResult('audit-dataset-sweep', startedAt, startMs, r.askedAgain + r.cleared + r.notCleared, r.askedAgain + r.cleared, r.notCleared, { ...r });
-});
-
 // stored-upload-finish: one file received in pieces, turned into its record. On
 // demand, enqueued when the upload is sealed. A refusal is recorded on the
 // upload with its reason and is an ERROR no retry would change; a fault throws,

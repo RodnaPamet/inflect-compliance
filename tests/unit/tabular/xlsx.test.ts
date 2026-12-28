@@ -71,17 +71,6 @@ describe('files real programs wrote', () => {
     });
 });
 
-it('says how many digits a number is shown with, where its format is only zeros', async () => {
-    const styles = '<numFmts count="2"><numFmt numFmtId="165" formatCode="00000"/><numFmt numFmtId="166" formatCode="0.00"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs>';
-    const row = await cellsOf('<c s="1"><v>123</v></c><c s="2"><v>123</v></c><c><v>123</v></c>', { styles });
-    // The number itself is as it was: only a code is read as it is shown.
-    expect(row).toMatchObject({ cells: ['123', '123', '123', '', ''], zeroFilled: { 0: 5 } });
-});
-
-it('says of an empty sheet that the sheet is empty', async () => {
-    expect(await readAll(workbook({ sheets: [{ name: 'S', data: '' }] }))).toBe('TABULAR_SHEET_EMPTY');
-});
-
 describe('sheets', () => {
     const sheets = [
         { name: 'Скрит', data: textRow(1, 'x') + textRow(2, '1'), state: 'veryHidden' },

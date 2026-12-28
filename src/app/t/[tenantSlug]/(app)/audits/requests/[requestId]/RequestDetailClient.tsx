@@ -22,14 +22,12 @@
  * Compliance shows the same page without them and asks for none.
  */
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
 import { Button } from '@/components/ui/button';
-import { buttonVariants } from '@/components/ui/button-variants';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { Heading } from '@/components/ui/typography';
@@ -45,7 +43,6 @@ import { useToast } from '@/components/ui/hooks';
 import { sharedRequestRow, useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
-import { importHref } from '../../datasets/_components/dataset-ui';
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestNotesPanel } from '../_components/RequestNotesPanel';
 import { RequestRelatedPanel } from '../_components/RequestRelatedPanel';
@@ -67,19 +64,9 @@ import {
     type EvidenceRequestRow,
 } from '../_components/request-types';
 
-export function RequestDetailClient({
-    tenantSlug,
-    requestId,
-    mayImportData = false,
-}: {
-    tenantSlug: string;
-    requestId: string;
-    /** This person's standing lets them import a client's file (Infleqt Audit 6b). */
-    mayImportData?: boolean;
-}) {
+export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: string; requestId: string }) {
     const t = useTranslations('audits');
     const tp = useTranslations('requestPage');
-    const tData = useTranslations('auditDatasets');
     const statusLabel = useRequestStatusLabel();
     const key = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}`;
     const { data, error, isLoading, mutate } = useTenantSWR<EvidenceRequestRow>(key);
@@ -353,19 +340,6 @@ export function RequestDetailClient({
                                                     items={(r.clientItems ?? []).map((i) => ({ ...i, accepted: i.promotedEvidenceId !== null }))}
                                                     downloadHref={(item) =>
                                                         `/api/t/${encodeURIComponent(tenantSlug)}/audits/evidence-requests/${encodeURIComponent(r.id)}/client-items/${encodeURIComponent(item.id)}/download`
-                                                    }
-                                                    // The acceptance made the file evidence; an audit firm may then read it as data.
-                                                    itemAction={(item) =>
-                                                        auditFeatures && mayImportData && r.auditClosed === false && r.status === 'ACCEPTED' && item.kind === 'FILE' && item.accepted && !item.fileDeletedAt ? (
-                                                            <Link
-                                                                href={importHref(tenantSlug, item.id)}
-                                                                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-                                                                aria-label={tData('importNamed', { name: item.title })}
-                                                                id={`evidence-request-import-${item.id}`}
-                                                            >
-                                                                {tData('importAction')}
-                                                            </Link>
-                                                        ) : null
                                                     }
                                                 />
                                             </section>

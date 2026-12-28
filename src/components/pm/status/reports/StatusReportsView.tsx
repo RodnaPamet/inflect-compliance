@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { useIsGuest } from '@/components/guest/guest-view';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
@@ -119,6 +120,8 @@ function ReportRow({ projectKey, report: r }: { projectKey: string; report: Stat
 export function StatusReportsView({ project, viewerId, canWrite, back }: { project: StatusReportsProject; viewerId: string; /** Asked on the server; false in an archived project. */ canWrite: boolean; back?: { smart: true } }) {
     const t = useTranslations('modules.pm.statusReports');
     const toast = useToast();
+    // A guest reads the reports that were filed, and nothing of how they come to be (8.4g).
+    const guest = useIsGuest();
     const { data, error, isLoading } = useStatusReportDefinitions(project.id);
     const list = useStatusReportList(project.id);
     const writes = useDefinitionWrites(project.id);
@@ -157,7 +160,7 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
             header={{ title: t('title'), description: <ProjectName isPrivate={project.isPrivate}>{t('description', { project: project.name })}</ProjectName>, ...(back ? { back } : {}), ...(canWrite ? { actions: create } : {}) }}
             data-testid="pm-status-reports-page"
         >
-            {!canWrite && <p className="text-sm text-content-muted">{project.archived ? t('archivedProject') : t('readOnly')}</p>}
+            {!canWrite && !guest && <p className="text-sm text-content-muted">{project.archived ? t('archivedProject') : t('readOnly')}</p>}
             {(error || list.error) && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}
@@ -182,13 +185,13 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
                     )}
                 </section>
             )}
-            {!list.isLoading && !list.error && (list.reports.length > 0 || live.length > 0) && (
+            {!list.isLoading && !list.error && (list.reports.length > 0 || live.length > 0 || guest) && (
                 <section aria-labelledby="pm-status-report-list" className="space-y-tight">
                     <Heading level={2} id="pm-status-report-list">
                         {t('list.heading')}
                     </Heading>
                     {list.reports.length === 0 ? (
-                        <p className="text-sm text-content-muted">{t('list.empty')}</p>
+                        <p className="text-sm text-content-muted">{t(guest ? 'list.noneFiled' : 'list.empty')}</p>
                     ) : (
                         <ul>
                             {list.reports.map((r) => (

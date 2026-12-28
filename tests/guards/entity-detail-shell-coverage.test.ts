@@ -71,8 +71,6 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx", entity: "External NIS2 assessment" },
   // One evidence request (#6039). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx", entity: "Evidence request" },
-  // One import of a client's file (Infleqt Audit 6b). Server page delegates to the client.
-  { page: "src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/DatasetDetailClient.tsx", entity: "Client data" },
   // Islestone module A3b — a PM work item, on EntityDetailLayout through WorkItemDetail.
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.

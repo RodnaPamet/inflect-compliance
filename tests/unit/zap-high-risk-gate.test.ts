@@ -34,7 +34,7 @@ interface ZapAlert {
     alert: string;
     riskcode?: string;
     riskdesc?: string;
-    instances?: { uri: string }[];
+    instances?: { uri: string; param?: string; attack?: string; evidence?: string; otherinfo?: string }[];
 }
 
 let seq = 0;
@@ -85,6 +85,17 @@ describe('ZAP HIGH+ gate', () => {
         expect(out).toContain('40018');
         expect(out).toContain('SQL Injection');
         expect(out).toContain('http://localhost:3006/api/t/acme/risks');
+    });
+
+    it('says why the scanner thinks so, each on a line of its own', () => {
+        // The report itself is an artifact. A High that the next scan does not repeat
+        // could not be explained from the log, which named the address alone.
+        const { out } = runGate({
+            alerts: [{ ...high, instances: [{ uri: 'http://localhost:3006/x?framework=a', param: 'framework', attack: 'export.csv', evidence: '', otherinfo: `at [74%],\n compared to [75%] ${'z'.repeat(400)}` }] }],
+        });
+        expect(out).toContain('http://localhost:3006/x?framework=a\n        param: framework\n        attack: export.csv\n        otherinfo: at [74%], compared to [75%] zzz');
+        expect(out).not.toContain('evidence:');
+        expect(out).not.toContain('z'.repeat(300));
     });
 
     it('fails on a High that .zap/rules.tsv has ALLOWLISTED', () => {
