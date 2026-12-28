@@ -9,7 +9,9 @@
  * project-scoped view needs a visible, live project; reading never shows
  * another person's personal view (the repository's own `where`). The
  * configuration is validated by `PmSavedViewConfigSchema` on every write and
- * its search text sanitised. Every write is audited; a module Admin's delete
+ * its search text sanitised. A filter that names a project its reader does not see
+ * reads as naming one that is not there (8.4b, `domain/pm/unseen-projects.ts`).
+ * Every write is audited; a module Admin's delete
  * of someone else's shared view is `SAVED_VIEW_MODERATED`. A refusal decided
  * here, past the route's key (a VIEWER saving or switching to a shared view;
  * anyone changing a view not theirs), writes the same `AUTHZ_DENIED` entry a
@@ -17,9 +19,10 @@
  */
 import type { Prisma, SavedViewVisibility, ViewLayout } from '@prisma/client';
 
+import { withUnseenBack, withoutUnseen } from '@/app-layer/domain/pm/unseen-projects';
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { unseenProjects, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import {
     assertCanReadSavedViews,
     mayChangeSavedView,
@@ -32,9 +35,10 @@ import { badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { PmSavedViewConfigSchema, type PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { assertPm, refusePm } from './policy';
 
-export function toSavedViewDto(row: SavedViewRow, ctx: Pick<RequestContext, 'userId'>) {
+function toSavedViewDto(row: SavedViewRow, ctx: Pick<RequestContext, 'userId'>, unseen: ReadonlySet<string>) {
     const config = PmSavedViewConfigSchema.safeParse(row.configJson);
     return {
         id: row.id,
@@ -45,7 +49,7 @@ export function toSavedViewDto(row: SavedViewRow, ctx: Pick<RequestContext, 'use
         layout: row.layout,
         // A stored config that no longer parses (a later or narrower schema)
         // reads as the defaults rather than failing the whole list.
-        config: config.success ? config.data : PmSavedViewConfigSchema.parse({}),
+        config: config.success ? withoutUnseen(config.data, unseen) : PmSavedViewConfigSchema.parse({}),
         createdByUserId: row.createdByUserId,
         mine: row.createdByUserId === ctx.userId,
         createdAt: row.createdAt,
@@ -83,8 +87,9 @@ export async function listSavedViews(ctx: RequestContext, scope: SavedViewScopeF
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const rows = await SavedViewRepository.list(db, ctx, v, scope);
+        const unseen = await unseenProjects(ctx, db, v);
         return {
-            views: rows.slice(0, SAVED_VIEW_LIST_CAP).map((r) => toSavedViewDto(r, ctx)),
+            views: rows.slice(0, SAVED_VIEW_LIST_CAP).map((r) => toSavedViewDto(r, ctx, unseen)),
             truncated: rows.length > SAVED_VIEW_LIST_CAP,
         };
     });
@@ -93,9 +98,10 @@ export async function listSavedViews(ctx: RequestContext, scope: SavedViewScopeF
 export async function getSavedView(ctx: RequestContext, id: string) {
     await assertCanReadSavedViews(ctx, id);
     return runInPmReadContext(ctx, async (db) => {
-        const view = await SavedViewRepository.getReadable(db, ctx, await visibleProjects(ctx, db), id);
+        const v = await visibleProjects(ctx, db);
+        const view = await SavedViewRepository.getReadable(db, ctx, v, id);
         if (!view) throw notFound('View not found');
-        return toSavedViewDto(view, ctx);
+        return toSavedViewDto(view, ctx, await unseenProjects(ctx, db, v));
     });
 }
 
@@ -122,15 +128,16 @@ export async function createSavedView(ctx: RequestContext, input: CreateSavedVie
             if (!project) throw notFound('Project not found');
         }
         const view = await SavedViewRepository.create(db, ctx, { name, visibility: input.visibility, projectId, layout: input.layout, configJson });
+        const say = await auditWords(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'SAVED_VIEW_CREATED',
             entityType: 'SavedView',
             entityId: view.id,
-            details: `Saved ${input.visibility === 'SHARED' ? 'shared' : 'personal'} view ${name}`,
+            details: `Saved ${input.visibility === 'SHARED' ? 'shared' : 'personal'} view ${say(name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'SavedView', operation: 'created' },
             metadata: { visibility: input.visibility, projectId, layout: input.layout },
         });
-        return toSavedViewDto(view, ctx);
+        return toSavedViewDto(view, ctx, await unseenProjects(ctx, db, v));
     });
 }
 
@@ -157,25 +164,27 @@ export async function updateSavedView(ctx: RequestContext, id: string, input: Up
                 own ? 'You do not have permission to change this view.' : 'Only the person who saved a view can change it.',
             );
         }
+        const unseen = await unseenProjects(ctx, db, v);
         const data: { name?: string; visibility?: SavedViewVisibility; layout?: ViewLayout; configJson?: Prisma.InputJsonValue } = {};
         if (input.name !== undefined) data.name = cleanName(input.name);
         if (input.visibility !== undefined && input.visibility !== view.visibility) data.visibility = input.visibility;
         if (input.layout !== undefined) data.layout = input.layout;
-        if (input.config !== undefined) data.configJson = cleanConfig(input.config);
+        if (input.config !== undefined) data.configJson = cleanConfig(withUnseenBack(input.config, view.configJson, unseen));
         const changedFields = Object.keys(data);
         if (changedFields.length > 0) {
             await SavedViewRepository.update(db, ctx, view, data);
+            const say = await auditWords(db, ctx, view.projectId);
             await logEvent(db, ctx, {
                 action: 'SAVED_VIEW_UPDATED',
                 entityType: 'SavedView',
                 entityId: view.id,
-                details: `Changed view ${view.name}`,
+                details: `Changed view ${say(view.name)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'SavedView', operation: 'updated', changedFields },
                 metadata: { visibility: data.visibility ?? view.visibility, projectId: view.projectId },
             });
         }
         const after = await SavedViewRepository.getReadable(db, ctx, v, view.id);
-        return toSavedViewDto(after!, ctx);
+        return toSavedViewDto(after!, ctx, unseen);
     });
 }
 
@@ -195,11 +204,12 @@ export async function deleteSavedView(ctx: RequestContext, id: string) {
             );
         }
         await SavedViewRepository.delete(db, ctx, view);
+        const say = await auditWords(db, ctx, view.projectId);
         await logEvent(db, ctx, {
             action: basis === 'moderation' ? 'SAVED_VIEW_MODERATED' : 'SAVED_VIEW_DELETED',
             entityType: 'SavedView',
             entityId: view.id,
-            details: basis === 'moderation' ? `Removed a shared view, ${view.name}, saved by another member` : `Deleted view ${view.name}`,
+            details: basis === 'moderation' ? `Removed a shared view, ${say(view.name)}, saved by another member` : `Deleted view ${say(view.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'SavedView', operation: 'deleted' },
             // The creator, by id only (#5950).
             metadata: { visibility: view.visibility, projectId: view.projectId, createdByUserId: view.createdByUserId },

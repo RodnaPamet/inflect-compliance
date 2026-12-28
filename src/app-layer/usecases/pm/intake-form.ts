@@ -43,6 +43,8 @@ import { isPmPublicIntakeOpen } from '@/lib/pm/intake/public-switch';
 import type { IntakeFormData, IntakeFormSummary, OpenIntakeForm } from '@/lib/pm/intake/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { auditWords } from './audit-words';
+
 function toSummary(f: IntakeFormRow): IntakeFormSummary {
     return {
         id: f.id,
@@ -126,11 +128,12 @@ async function loadProjectForForms(db: PrismaTx, ctx: RequestContext, projectId:
 }
 
 async function auditForm(db: PrismaTx, ctx: RequestContext, action: string, f: IntakeFormRow, operation: 'created' | 'updated', changedFields?: string[]) {
+    const say = await auditWords(db, ctx, f.projectId);
     await logEvent(db, ctx, {
         action,
         entityType: 'IntakeForm',
         entityId: f.id,
-        details: `${operation === 'created' ? 'Created' : 'Changed'} intake form ${f.name}`,
+        details: `${operation === 'created' ? 'Created' : 'Changed'} intake form ${say(f.name)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'IntakeForm', operation, summary: action, ...(changedFields ? { changedFields } : {}) },
         metadata: { projectId: f.projectId, access: f.access, definitionVersion: f.definitionVersion },
     });

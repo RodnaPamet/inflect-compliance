@@ -83,6 +83,9 @@ export const IntakeListQuerySchema = z
     })
     .strict();
 
+/** The new requests: of every project the caller sees, or of one. */
+export const IntakeCountQuerySchema = z.object({ projectId: Id.optional() }).strict();
+
 export const EditIntakeRequestSchema = z
     .object({
         title: z.string().min(1).max(INTAKE_LIMITS.title).optional(),

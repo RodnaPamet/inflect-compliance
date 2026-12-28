@@ -86,6 +86,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { draftedAnswersOf } from './answer-sources';
+import { auditWords } from './audit-words';
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { askedAgentsOf, writingAgentsOf } from './comment-agents';
@@ -756,6 +757,8 @@ export interface ImportCreateOptions {
     sortKey?: string;
     /** The source's number, kept when the project's sequence is below it. */
     keptNumber?: number;
+    /** The number of the deleted copy an undo left in this project, given back for this item (`giveNumberBackInTx`). */
+    number?: number;
     createdAt?: Date;
     startedAt?: Date;
     completedAt?: Date;
@@ -890,9 +893,9 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
 
     // The number first: its row lock serialises creates in the project, so
     // the append below reads a settled last key.
-    const number = opts.import?.keptNumber
-        ? await ProjectRepository.claimKeptNumber(db, ctx, project.id, opts.import.keptNumber)
-        : await ProjectRepository.claimNumber(db, ctx, project.id);
+    const number =
+        opts.import?.number ??
+        (opts.import?.keptNumber ? await ProjectRepository.claimKeptNumber(db, ctx, project.id, opts.import.keptNumber) : await ProjectRepository.claimNumber(db, ctx, project.id));
     // An import says it once, when it ends (`import-run.ts`).
     if (number === 1 && !opts.import && !project.isSample) noteFirstItemOf(db, ctx, project.id, 'created');
     // The people it names, after the rows the insert's keys will hold: the
@@ -940,11 +943,12 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: type.id, projectId: project.id, assigneeId: row.assigneeId, stateCategory: state.category, key });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
         entityId: row.id,
-        details: `Created work item ${key}: ${title}`,
+        details: `Created work item ${key}: ${say(title)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created', ...(opts.import ? { via: 'import' } : {}) },
         metadata: {
             ...(opts.import ? { importId: opts.import.importId } : {}),
@@ -1097,11 +1101,12 @@ export async function insertTemplateItemInTx(
     const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, project.id, row.id);
     // The type's default review steps, round 1 PLANNED (A13b).
     const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: sub.typeId, projectId: project.id, assigneeId: null, stateCategory: state.category, key });
+    const say = await auditWords(db, ctx, project.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
         entityId: row.id,
-        details: `Created work item ${key}: ${title}`,
+        details: `Created work item ${key}: ${say(title)}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
         metadata: {
             typeId: sub.typeId,
@@ -1305,11 +1310,12 @@ export async function applyStateAudit(
     from: { id: string; name: string; category: WorkflowStateCategory },
     to: { id: string; name: string; category: WorkflowStateCategory },
 ) {
+    const say = await auditWords(db, ctx, item.projectId);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_STATE_CHANGED',
         entityType: 'WorkItem',
         entityId: item.id,
-        details: `Changed the state of ${keyOf(item)}: ${from.name} → ${to.name}`,
+        details: `Changed the state of ${keyOf(item)}: ${say(from.name)} → ${say(to.name)}`,
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
@@ -1466,11 +1472,12 @@ export async function deleteWorkItem(ctx: RequestContext, id: string) {
         const v = await visibleProjects(ctx, db);
         const item = await loadWritableItem(db, ctx, v, id);
         const { deletionId, count } = await softDeleteSubtrees(db, ctx, [id]);
+        const say = await auditWords(db, ctx, item.projectId);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_DELETED',
             entityType: 'WorkItem',
             entityId: id,
-            details: `Deleted work item ${keyOf(item)}: ${item.title}`,
+            details: `Deleted work item ${keyOf(item)}: ${say(item.title)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
             metadata: { key: keyOf(item), typeId: item.typeId, deletionId, subtreeCount: count },
         });
@@ -1525,17 +1532,17 @@ export async function softDeleteImportedItemsInTx(db: PrismaTx, ctx: RequestCont
 }
 
 /**
- * What an undo deleted, restored by a later import of the same source instead of
- * made again (A39a; Islestone's decision 733): these rows of the undo's group,
- * under the project's sequence row, each placed again where it was. The caller
- * waits in the project's queue.
+ * An item an undo deleted gives its number back to the item a later import makes
+ * in its place, in the same project (f4): the deleted copy, while it waits in
+ * Recently deleted, takes the project's next number, so no two rows share one
+ * and `APP-12` names the same source issue as before. Under the project's
+ * sequence row, which the caller's create then finds locked. The number given back.
  */
-export async function restoreImportedItemsInTx(db: PrismaTx, ctx: RequestContext, projectId: string, deletionId: string, rows: ReadonlyArray<{ id: string; sortKey: string }>): Promise<number> {
-    if (rows.length === 0) return 0;
-    await ProjectRepository.lockSequences(db, ctx, [projectId]);
-    const locked = await WorkItemRepository.lockForWrite(db, ctx, rows.map((r) => r.id));
-    await rekeyRestoredRows(db, ctx, projectId, rows.filter((r) => locked.includes(r.id)), locked);
-    return WorkItemRepository.restoreDeletion(db, ctx, deletionId, locked);
+export async function giveNumberBackInTx(db: PrismaTx, ctx: RequestContext, copy: { id: string; projectId: string; number: number }): Promise<number | undefined> {
+    const next = await ProjectRepository.claimNumber(db, ctx, copy.projectId);
+    const locked = await WorkItemRepository.lockForWrite(db, ctx, [copy.id]);
+    if (locked.length === 0) return undefined;
+    return (await WorkItemRepository.renumberDeleted(db, ctx, locked, copy.id, next)) ? copy.number : undefined;
 }
 
 /** The project of a deleted item the caller may restore, read before the restore queues. */

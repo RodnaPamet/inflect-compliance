@@ -10,13 +10,15 @@ import { useTranslations } from 'next-intl';
 
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { PROJECT_LINK_CLASS } from '../projects/project-link';
+
 export function ProjectChecklistsLink({ keyPrefix }: { keyPrefix: string }) {
     const tLink = useTranslations('modules.pm.checklists');
     const tenantHref = useTenantHref();
     return (
         <Link
             href={tenantHref(`/pm/projects/${encodeURIComponent(keyPrefix)}/checklists`)}
-            className="rounded-md border border-border-subtle px-3 py-1.5 text-sm text-content-default hover:bg-bg-muted"
+            className={PROJECT_LINK_CLASS}
         >
             {tLink('open')}
         </Link>
