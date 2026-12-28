@@ -6,6 +6,7 @@
 import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 import path from 'path';
+import { mdCodeOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SOFIA = 'Europe/Sofia';
@@ -42,9 +43,9 @@ describe('the zone of the daily reminders', () => {
     });
 
     it('is the one an operator copies and reads about', () => {
-        for (const file of ['.env.production.example', '.env.staging.example']) {
-            expect(text(file).match(/^NOTIFICATIONS_TZ=(.*)$/m)?.[1]).toBe(SOFIA);
-        }
-        expect(text('docs/deployment.md')).toContain(`| \`NOTIFICATIONS_TZ\` | Optional (default \`${SOFIA}\`) |`);
+        expect(text('.env.production.example')).toMatch(/^NOTIFICATIONS_TZ=Europe\/Sofia$/m);
+        expect(text('.env.staging.example')).toMatch(/^NOTIFICATIONS_TZ=Europe\/Sofia$/m);
+        // The table names the setting and its default in code spans; the prose around them is blanked.
+        expect(mdCodeOf(text('docs/deployment.md'))).toMatch(/^ +`NOTIFICATIONS_TZ` +`Europe\/Sofia`/m);
     });
 });

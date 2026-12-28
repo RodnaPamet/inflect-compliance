@@ -13,6 +13,7 @@ import { render } from '@testing-library/react';
 import { Text } from '@visx/text';
 import fs from 'node:fs';
 import path from 'node:path';
+import { codeOf } from '../helpers/source-blocks';
 
 const firstLine = (props: Partial<React.ComponentProps<typeof Text>>): string | null | undefined =>
     render(
@@ -47,8 +48,14 @@ describe('where the first line of a chart label starts', () => {
     });
 });
 
-it.each(['esm', 'lib'])('the %s build of the package does not bring the calculator', (build) => {
-    const source = fs.readFileSync(path.join(process.cwd(), 'node_modules/@visx/text', build, 'hooks/useText.js'), 'utf8');
-    expect(source).toContain('function firstLineAt(');
-    expect(source).not.toMatch(/(?:from |require\()['"]reduce-css-calc/);
+it('neither build of the package brings the calculator', () => {
+    const home = path.resolve(path.dirname(require.resolve('@visx/text')), '..');
+    const builds = ['esm', 'lib'].map((build) => {
+        const code = codeOf(fs.readFileSync(path.join(home, build, 'hooks/useText.js'), 'utf8'));
+        return { build, sumsItself: code.includes('function firstLineAt('), bringsIt: /(?:from |require\()['"]reduce-css-calc/.test(code) };
+    });
+    expect(builds).toEqual([
+        { build: 'esm', sumsItself: true, bringsIt: false },
+        { build: 'lib', sumsItself: true, bringsIt: false },
+    ]);
 });
