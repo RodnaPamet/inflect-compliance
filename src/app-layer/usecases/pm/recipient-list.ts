@@ -81,9 +81,9 @@ function assertListOpen(list: RecipientListRow): void {
     if (list.archivedAt) throw new ConflictError('The recipient list is archived; restore it to change it.', { reason: 'RECIPIENT_LIST_ARCHIVED' });
 }
 
-/** Their memberships are read FOR KEY SHARE, so a removal in flight is waited for and seen. */
-async function assertActiveMembers(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<void> {
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, userIds);
+/** Active members who see the list's project, if it has one. Their memberships are read FOR KEY SHARE, so a removal in flight is waited for and seen. */
+async function assertActiveMembers(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[]): Promise<void> {
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, userIds);
     if (userIds.some((id) => !active.has(id))) throw badRequest('Only active members who use Islestone can be on a recipient list.');
 }
 
@@ -166,7 +166,7 @@ export async function createRecipientList(ctx: RequestContext, projectId: string
     return runInPmContext(ctx, async (db) => {
         const project = await openScope(db, ctx, projectId);
         await assertNameFree(db, ctx, projectId, name);
-        await assertActiveMembers(db, ctx, userIds);
+        await assertActiveMembers(db, ctx, projectId, userIds);
         const list = await RecipientListRepository.create(db, ctx, { projectId, name, description });
         await RecipientListRepository.addMembers(db, ctx, list.id, userIds);
         await logEvent(db, ctx, {
@@ -224,7 +224,7 @@ async function changeMembers(
         const added = [...new Set(add)].filter((id) => !current.has(id));
         const removed = [...new Set(remove)].filter((id) => current.has(id));
         assertSize(current.size + added.length - removed.length);
-        await assertActiveMembers(db, ctx, added);
+        await assertActiveMembers(db, ctx, projectId, added);
         await RecipientListRepository.addMembers(db, ctx, list.id, added);
         await RecipientListRepository.removeMembers(db, ctx, list.id, removed);
         if (added.length + removed.length > 0) {
@@ -291,7 +291,7 @@ export async function addRecipientListAsWatchers(ctx: RequestContext, workItemId
         if (list.projectId !== null && list.projectId !== item.projectId) throw badRequest('This recipient list belongs to another project.');
         if (list.archivedAt) throw new ConflictError('The recipient list is archived.', { reason: 'RECIPIENT_LIST_ARCHIVED' });
         const resolved = await resolveListRecipients(db, ctx, { listIds: [list.id], projectId: item.projectId, may: (p) => p.pm_work_items.view });
-        const still = await PmMemberRepository.lockActiveUserIds(db, ctx, resolved.userIds);
+        const still = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, resolved.userIds);
         const userIds = resolved.userIds.filter((id) => still.has(id));
         const skipped = resolved.named.length - userIds.length;
         const added = await WorkItemWatcherRepository.addMany(db, ctx, item.id, userIds);

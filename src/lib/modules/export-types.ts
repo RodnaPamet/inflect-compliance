@@ -34,6 +34,12 @@ export interface ModuleExporter {
     /** The kinds of record it exports, in the order a full export reads them. */
     readonly kinds: readonly string[];
     /**
+     * Whether this deployment lets the module's records out at all, for a module
+     * whose export waits for a switch of its own. Closed, the export answers as
+     * for a module that is not released. Absent: open.
+     */
+    readonly isOpen?: () => Promise<boolean>;
+    /**
      * One page of `kind` after `cursor`, ordered by a stable key, at most
      * `take` rows. Called inside a READ ONLY transaction whose context holds
      * the module, so the module's row policy admits the read; it must write

@@ -168,7 +168,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
     // default state may be a closed one, which waits on nobody); otherwise
     // nobody, named in `skipped`.
     const waiting = source.waitingOnUserId;
-    const waitingActive = waiting ? (await PmMemberRepository.activeUserIds(db, owner, [waiting])).has(waiting) && !(await startsClosed(db, owner, found.teamId)) : false;
+    const waitingActive = waiting ? (await PmMemberRepository.activeUserIds(db, owner, found.projectId, [waiting])).has(waiting) && !(await startsClosed(db, owner, found.teamId)) : false;
     const skipped = [...projected.skipped, ...(waiting && !waitingActive ? [`waitingOn:${waiting}`] : []), ...(lead !== null && lead < 0 ? ['startDate:afterDue'] : [])];
     const item = await createWorkItemInTx(
         db,
