@@ -279,7 +279,7 @@ jobs:
           cmd_options: '-z "-config api.disablekey=true"'
           token: ${{ secrets.GITHUB_TOKEN }}
           issue_title: 'ZAP Baseline Findings — ${{ matrix.user.role }} (nightly)'
-          allow_issue_writing: true
+          allow_issue_writing: false
           # Per-role artifact name so the matrix jobs don't collide.
           artifact_name: 'zap_scan_${{ matrix.user.role }}'
           # BLOCKING (mirrors the Trivy HIGH+ gate posture). zap-baseline.py

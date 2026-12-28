@@ -249,7 +249,7 @@ jobs:
           cmd_options: '--hook=/zap/wrk/.zap/active-scan-scope.py -z "-config api.disablekey=true"'
           token: ${{ secrets.GITHUB_TOKEN }}
           issue_title: '${{ matrix.user.issue }}'
-          allow_issue_writing: true
+          allow_issue_writing: false
           artifact_name: 'zap_full_scan${{ matrix.user.suffix }}'
           fail_action: true
 
