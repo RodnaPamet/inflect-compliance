@@ -21,17 +21,11 @@
  * What is never logged: the prompt, or the model's text. A failure is a short
  * code (`HTTP_429`, `TIMEOUT`, `UNPARSEABLE`).
  *
- * What it says it cost: the provider's own count, which comes with the end of
- * the answer. One cut off before that (the time, the connection, its length, a
- * caller that gave up) was paid for as far as it was written, so what had come
- * of it is counted by an estimate that errs upwards.
- *
  * @module app-layer/ai/structured-call
  */
 import type { z } from 'zod';
 import { extractJsonObject } from '@/app-layer/ai/risk-assessment/anthropic-provider';
 import { modelCapabilitiesFor } from '@/lib/agentic/tool-runner/model-capabilities';
-import { generousTokensOf } from '@/lib/agentic/workflow-types';
 import { anthropicWorkspaceHeaders } from '@/lib/ai/anthropic-workspace';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
@@ -79,10 +73,7 @@ interface StreamState {
     text: string;
     model: string | null;
     tokensIn: number;
-    /** The provider's count; null until it has said one. */
-    tokensOut: number | null;
-    /** The characters of all it wrote so far, its thinking too: that is charged as the answer is. */
-    received: number;
+    tokensOut: number;
     stopReason: string | null;
     error: string | null;
 }
@@ -96,17 +87,14 @@ const UNUSABLE_STOP: Readonly<Record<string, string>> = {
 };
 
 export async function structuredCall<T>(request: StructuredCallRequest<T>): Promise<StructuredCallResult<T>> {
-    const state: StreamState = { text: '', model: null, tokensIn: 0, tokensOut: null, received: 0, stopReason: null, error: null };
-    const used = (): StructuredCallUse => ({
-        tokensIn: state.tokensIn,
-        tokensOut: state.tokensOut ?? Math.min(request.maxTokens, generousTokensOf(state.received)),
-    });
+    const state: StreamState = { text: '', model: null, tokensIn: 0, tokensOut: 0, stopReason: null, error: null };
     const failed = (reason: 'MODEL_FAILED' | 'MODEL_REFUSED', detail: string): StructuredCallResult<T> => ({
         ok: false,
         reason,
         detail,
         model: state.model,
-        ...used(),
+        tokensIn: state.tokensIn,
+        tokensOut: state.tokensOut,
     });
     const accepts = modelCapabilitiesFor(request.model);
     const controller = new AbortController();
@@ -173,7 +161,8 @@ export async function structuredCall<T>(request: StructuredCallRequest<T>): Prom
         ok: true,
         answer: answer.data,
         model: state.model ?? request.model,
-        ...used(),
+        tokensIn: state.tokensIn,
+        tokensOut: state.tokensOut,
     };
 }
 
@@ -240,7 +229,6 @@ function handleEvent(raw: string, state: StreamState, textBlocks: Set<number>): 
         case 'content_block_delta': {
             const delta = event.delta as { type?: unknown; text?: unknown } | undefined;
             const index = typeof event.index === 'number' ? event.index : -1;
-            for (const [name, piece] of Object.entries(delta ?? {})) if (name !== 'type' && typeof piece === 'string') state.received += piece.length;
             if (delta?.type === 'text_delta' && typeof delta.text === 'string' && textBlocks.has(index)) {
                 state.text += delta.text;
             }

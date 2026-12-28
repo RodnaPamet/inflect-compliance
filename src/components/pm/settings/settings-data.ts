@@ -137,7 +137,6 @@ export const PM_SETTINGS_PAGES = {
     chat: '/admin/pm/chat',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
-    aiUse: '/admin/pm/ai-use',
     publicLinks: '/admin/pm/public-links',
     guests: '/admin/pm/guests',
     firms: '/admin/pm/firms',

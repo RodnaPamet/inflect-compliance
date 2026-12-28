@@ -53,7 +53,6 @@ page	admin/notes-vault	-	ADMIT	ADMIT	REFUSE
 page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
 page	admin/pm	-	REFUSE	REFUSE	REFUSE
-page	admin/pm/ai-use	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/calendar-sync	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/chat	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-design	-	REFUSE	REFUSE	REFUSE
@@ -809,7 +808,9 @@ api	audits/datasets/[datasetId]	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]	DELETE	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]/refusals	GET	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]/refusals/export	GET	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]/remove-lines	POST	REFUSE	REFUSE	ADMIT
 api	audits/datasets/[datasetId]/rows	GET	REFUSE	REFUSE	ADMIT
+api	audits/datasets/[datasetId]/summarise	POST	REFUSE	REFUSE	ADMIT
 api	audits/datasets/preview	POST	REFUSE	REFUSE	ADMIT
 api	audits/datasets/sources	GET	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests	GET	ADMIT	ADMIT	ADMIT
@@ -1738,7 +1739,6 @@ api	personnel/[employeeId]/manager	PUT	ADMIT	ADMIT	REFUSE
 api	pm/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	pm/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	pm/access	GET	REFUSE	REFUSE	REFUSE
-api	pm/ai-use	GET	REFUSE	REFUSE	REFUSE
 api	pm/analytics/counts	GET	REFUSE	REFUSE	REFUSE
 api	pm/analytics/durations	GET	REFUSE	REFUSE	REFUSE
 api	pm/analytics/flow	GET	REFUSE	REFUSE	REFUSE

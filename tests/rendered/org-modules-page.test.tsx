@@ -177,12 +177,6 @@ describe('plans', () => {
         expect(screen.getByTestId('org-module-term-CRM')).toHaveTextContent(EN.terms.access.NONE);
     });
 
-    it('offers no trial of a module held in full with no plan, and says why', () => {
-        render(<ModulePlansSection plans={plans({ offers: [offer('PM', { trialRefusal: 'HELD_WITHOUT_PLAN' })] })} />);
-        expect(document.getElementById('org-module-plan-PM-trial')).toBeNull();
-        expect(screen.getByTestId('org-module-plan-PM-refusal')).toHaveTextContent(EN.plans.trialRefusal.HELD_WITHOUT_PLAN);
-    });
-
     it('tells an admin only an owner starts a trial, and offers none', () => {
         render(<ModulePlansSection plans={plans({ canStartTrials: false })} />);
         expect(document.getElementById('org-module-plan-CRM-trial')).toBeNull();

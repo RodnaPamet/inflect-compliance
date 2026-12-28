@@ -21,14 +21,13 @@
 import { namesBehind, partsToDraft, questionFactsOf, textsFrom } from '@/app-layer/domain/pm/status/report-question';
 import { assertCanWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import type { RequestContext } from '@/app-layer/types';
-import { moduleAnswerModel, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { askModuleQuestion, moduleAnswerModel, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
 import { AppError, ConflictError, forbidden } from '@/lib/errors/types';
 import { STATUS_REPORT_TEXT } from '@/lib/modules/pm/questions/status-report';
 import type { AnswerLanguage } from '@/lib/modules/question-types';
 import { sealDraft } from '@/lib/pm/status/draft-seal';
 import type { StatusReportData, StatusReportTextDraft, StatusReportTextOffer } from '@/lib/pm/status/report-types';
 
-import { askOfModel } from './ask-of-model';
 import { questionOffer } from './question-offer';
 import { getStatusReport, getStatusReportDraft } from './status-report';
 
@@ -54,7 +53,7 @@ function inTheirWords(err: unknown, report: StatusReportData): unknown {
 export async function draftStatusReportText(ctx: RequestContext, id: string, expectedVersion: number | undefined, language: AnswerLanguage, now: Date = new Date()): Promise<StatusReportTextDraft> {
     const report = await getStatusReportDraft(ctx, id, expectedVersion, now);
     if (report.figuresOutOfDate) throw new ConflictError('The figures were read on an earlier day. Update them before you ask for a text about them.', { reason: 'REPORT_FIGURES_OLD' });
-    const { claims, model, answerId } = await askOfModel(ctx, STATUS_REPORT_TEXT, report, { language }).catch((err: unknown) => {
+    const { claims, model, answerId } = await askModuleQuestion(ctx, STATUS_REPORT_TEXT, report, { language }).catch((err: unknown) => {
         throw inTheirWords(err, report);
     });
     const texts = textsFrom(claims, partsToDraft(report));

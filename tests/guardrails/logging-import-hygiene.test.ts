@@ -118,6 +118,11 @@ describe('Dynamic require() usage is minimized', () => {
     /**
      * Allowed require() patterns and WHY they're allowed:
      *
+     * Circular dependency avoidance (prisma ↔ audit-writer):
+     * - prisma.ts → require('./audit/audit-writer')
+     * - audit-writer.ts → require('../prisma')
+     * - evidence-maintenance.ts → require('@/lib/audit/audit-writer')
+     *
      * Startup-time lazy loading:
      * - mailer.ts → require('@/env') in initMailerFromEnv()
      * - instrumentation.ts → require('./logger') at bootstrap
@@ -132,10 +137,12 @@ describe('Dynamic require() usage is minimized', () => {
      * - readyz/route.ts → require('@/lib/redis')
      */
     const REQUIRE_ALLOWLIST: Record<string, string[]> = {
+        'lib/prisma.ts': ['./audit/audit-writer'],
         'lib/mailer.ts': ['@/env'],
         'lib/observability/instrumentation.ts': ['./logger'],
         'lib/storage/index.ts': ['./s3-provider', './local-provider'],
         'app-layer/libraries/framework-provider.ts': ['@/data/frameworks', '@/data/clauses'],
+        'app-layer/usecases/evidence-maintenance.ts': ['@/lib/audit/audit-writer'],
         'app/api/readyz/route.ts': ['@/lib/redis'],
         // GAP-13 — same conditional Redis check pattern as readyz.
         'app/api/health/route.ts': ['@/lib/redis'],

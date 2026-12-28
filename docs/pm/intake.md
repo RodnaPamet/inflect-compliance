@@ -54,7 +54,6 @@ Closed unless `PM_INTAKE_EMAIL=1`. Each project gets an address of its own, `<to
 
 - **The webhook** `POST /api/pm-email/resend` checks the signature over the raw bytes before it reads anything, and gives every verified delivery the same answer. It records the delivery and fetches nothing.
 - **The job** `pm-intake-email-fetch` fetches the message and parses it (`src/lib/pm/intake/email/`). Automatic answers, bounces and list mail are dropped and never answered. A message is stored once.
-- **While the module may only be read** the receipt is recorded and the message waits, unread. The nightly wake asks for it once the module may be written again.
 - **Limits**: 30 emails an hour and 300 a day an address, 10 an hour a sender.
 - **The sender** is believed only by the results of the configured receiving server (`PM_INTAKE_EMAIL_AUTHSERV_ID`). A verified sender is sent an acknowledgement and later the decision; anyone else is stored and never written to.
 - **A follow-up** to the request's reply address, from its own requester, is added to the request and wakes a snoozed one.

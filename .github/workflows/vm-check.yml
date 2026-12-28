@@ -58,8 +58,8 @@ on:
                     - knowledge-index
                     - evidence-gap-prevalence
                     - workspace-purge
-                    - pm-without-subscription
                     - audit-domain
+                    - firm-leavers
                     - backup-sizes
                     - continuous-backup
                     - file-store

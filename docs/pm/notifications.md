@@ -30,7 +30,6 @@ Who hears of what in the module, how, and what each person may switch off. The r
 | A checklist section to sign off; a record completed | [checklists.md](checklists.md) |
 | A status report drafted, filed | its writer; its recipient list. Only while `PM_STATUS_REPORT_SENDING` is open |
 | A rule's notice; a rule held, a limit reached, a rule's author who left | whom the rule names; whoever manages rules ([automation-events.md](automation-events.md)) |
-| 80 percent of a month's AI is used, on the day a plan has an amount (none has one today) | the module's Owners and Admins, once a month, in the bell alone. A Platform notice (`GENERAL`), so not among the types below |
 | A webhook on hold; a Slack connection or channel that stopped; an import that ended | whoever manages it, in the bell alone |
 
 ## Preferences (decision 132)

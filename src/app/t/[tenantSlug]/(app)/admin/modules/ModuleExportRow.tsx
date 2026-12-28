@@ -6,9 +6,8 @@
  * every page of that kind before anything is saved (`collectModuleExport`), and
  * a refusal part way, such as the exit window closing, is shown here and saves
  * nothing. A module with more kinds than `KINDS_AS_BUTTONS` (Islestone's, 8.3a)
- * offers them in a list, with everything in one file first. A module that keeps
- * files lists them to be downloaded one by one (`ModuleExportFiles`, 8.1b). A closed
- * window says so: the module's own pages stay closed, and this row never reopens them.
+ * offers them in a list, with everything in one file first. A closed window says
+ * so: the module's own pages stay closed, and this row never reopens them.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -22,7 +21,6 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { apiRefusalMessage } from '@/lib/api-error';
 import type { ModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
 
-import { ModuleExportFiles } from './ModuleExportFiles';
 import {
     EXPORT_KIND_LABEL_KEY,
     EXPORT_PHASE_BADGE,
@@ -47,8 +45,6 @@ export function ModuleExportRow({ status }: { readonly status: ModuleExportStatu
     const [running, setRunning] = useState<{ readonly exportKind: string; readonly rows: number } | null>(null);
     const [outcome, setOutcome] = useState<Outcome | null>(null);
     const [chosen, setChosen] = useState(EVERYTHING);
-    const [filesShown, setFilesShown] = useState(false);
-    const exportUrl = `/api/t/${tenantSlug}/admin/module-exports/${status.module}`;
     const moduleName = t(`modules.records.module.${status.module}` as Parameters<typeof t>[0]);
 
     function kindLabel(exportKind: string): string {
@@ -61,7 +57,7 @@ export function ModuleExportRow({ status }: { readonly status: ModuleExportStatu
         setRunning({ exportKind, rows: 0 });
         setOutcome(null);
         const pageOf = (kind: string, cursor: string | null) => {
-            const base = `${exportUrl}?kind=${encodeURIComponent(kind)}`;
+            const base = `/api/t/${tenantSlug}/admin/module-exports/${status.module}?kind=${encodeURIComponent(kind)}`;
             return fetch(cursor === null ? base : `${base}&cursor=${encodeURIComponent(cursor)}`);
         };
         const done = (rows: number) => {
@@ -178,12 +174,6 @@ export function ModuleExportRow({ status }: { readonly status: ModuleExportStatu
                     <span data-testid={`module-export-failed-${status.module}`}>{outcome.message}</span>
                 </InlineNotice>
             )}
-            {status.filesKind && (
-                <Button variant="ghost" size="sm" aria-expanded={filesShown} onClick={() => setFilesShown(!filesShown)} data-testid={`module-export-${status.module}-files`}>
-                    {filesShown ? t('modules.records.filesHide') : t('modules.records.filesShow')}
-                </Button>
-            )}
-            {status.filesKind && filesShown && <ModuleExportFiles exportUrl={exportUrl} filesKind={status.filesKind} moduleName={moduleName} />}
         </li>
     );
 }

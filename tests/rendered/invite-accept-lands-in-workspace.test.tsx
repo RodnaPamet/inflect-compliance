@@ -203,7 +203,7 @@ describe('/invite/[token] — a guest of a project (module map, 8.4g)', () => {
     it('offers no acceptance of one that opens nothing now, which would only use it up', async () => {
         stubFetch({ status: 200, body: {} });
         await expect(renderSignedInInvitee({ role: 'PROJECT_GUEST', projects: [] })).rejects.toThrow(/Accept invitation/);
-        expect(screen.getByText(/This invitation opens no project now/)).toBeInTheDocument();
+        expect(screen.getByText(/Ask them for a new invitation/)).toBeInTheDocument();
         expect(global.fetch).not.toHaveBeenCalled();
     });
 });

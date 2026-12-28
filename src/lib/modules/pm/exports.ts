@@ -80,12 +80,4 @@ export const PM_EXPORTER: ModuleExporter = {
         const { readPmExportPage } = await import('@/app-layer/usecases/pm/owner-export');
         return readPmExportPage(db, scope, kind, cursor, take);
     },
-    files: {
-        kind: 'files' satisfies PmExportKind,
-        isOpen: async () => (await import('@/lib/pm/files/config')).isPmFilesOpen(),
-        find: async (db, scope, fileId) => {
-            const { findPmExportFile } = await import('@/app-layer/usecases/pm/owner-export');
-            return findPmExportFile(db, scope, fileId);
-        },
-    },
 };

@@ -185,24 +185,6 @@ deployment's hosted workspace key. `codeExecution` is in PRO and
 ENTERPRISE (owner decision D-CX-7). Changing a plan is a one-line diff
 in `PLAN_FEATURES`.
 
-### AI included in a module's plan
-
-How many tokens a seat of CRM, ERP or PM includes a month is
-`AI_TOKENS_A_SEAT` in `src/lib/billing/module-ai-allowance.ts`. **It
-is `null` for all three: no module has a limit.** With a number, an
-organization's amount is that number times the seats of its
-subscription, over all its workspaces, and it starts anew on the 1st
-of each month, UTC. There is never one without `STRIPE_SECRET_KEY`,
-nor for an organization whose subscription names no number of seats.
-
-What was used is read from the rows that agents' runs and the
-module's questions to a model leave anyway
-(`src/lib/agentic/module-ai-use.ts`); there is no counter. Where the
-amount is used up, `moduleAiStanding` makes a new agent run on the
-module's records and a new question refuse until the 1st. This is not
-the workspace's own monthly budget for its agents, which its
-administrators set and which holds beside it.
-
 ### Failure shape
 
 When the gate trips, it throws `forbidden(...)` from
@@ -364,19 +346,7 @@ an invoice event's type sets no status of its own (#5316).
   null or equals the subscription the event names. An event about any
   other subscription is recorded in `BillingEvent`, changes nothing, and
   logs one line ("concerned a non-current subscription"). A completed
-  checkout of a plan is what sets a new subscription, so it is exempt.
-* **Only a workspace's plan is applied** (#6852). A subscription names one
-  in `metadata.plan` (`PRO` or `ENTERPRISE`, which the product's own
-  checkout has always written) or, without that, by the price of one of its
-  items, `STRIPE_PRICE_ID_PRO` or `STRIPE_PRICE_ID_ENTERPRISE`. One that does
-  neither is something else the customer pays for, or something this build
-  does not know: its events, a completed checkout and its end included, are
-  recorded, change nothing, and log one warning ("names no workspace plan")
-  with the subscription's id. Such a subscription used to be read as PRO.
-* The subscription an account already stores goes on, whatever it names (one
-  made by hand in Stripe's dashboard, at a price that is not configured): its
-  status, its dates and its end are written, and the plan stays the one the
-  account holds.
+  checkout is what sets a new subscription, so it is exempt.
 * The write itself is conditional on the `stripeSubscriptionId` read
   before the Stripe round trip (an `updateMany` naming that value, null
   included). If another event changed it in the meantime, typically a
@@ -384,7 +354,7 @@ an invoice event's type sets no status of its own (#5316).
   changes nothing and logs one line ("changed during the re-fetch"). The
   event is still recorded: the account already holds newer state, and a
   re-delivery would find it and change nothing either. A completed
-  checkout of a plan writes unconditionally, because it replaces whatever is
+  checkout writes unconditionally, because it replaces whatever is
   stored, including a deletion that committed during its own re-fetch.
 
 * A live status of `canceled` or `incomplete_expired`, or Stripe
@@ -394,11 +364,11 @@ an invoice event's type sets no status of its own (#5316).
   subscribed or already had the deletion applied, so the event changes
   nothing (one log line, the event recorded). That keeps a late event
   about an old subscription from resetting a plan an operator set with
-  `changeTenantPlan` to FREE. A completed checkout of a plan whose
-  subscription has ended is still written as a deletion.
-* Any other live status is written as it stands: the plan the
-  subscription names (above), status mapped from Stripe's, period end and
-  trial end from the subscription.
+  `changeTenantPlan` to FREE. A completed checkout of an ended
+  subscription is still written as a deletion.
+* Any other live status is written as it stands: plan from the
+  subscription's `metadata.plan`, status mapped from Stripe's, period
+  end and trial end from the subscription.
 * If the re-fetch fails for any other reason (network, rate limit,
   Stripe outage), nothing is written and the event is not recorded in
   `BillingEvent`. `/api/stripe/webhook` answers `503`, so Stripe

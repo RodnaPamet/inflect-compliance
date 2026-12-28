@@ -188,7 +188,6 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'DELETE working-calendar/holidays/[holidayId]',
     ],
     'pm_admin.view': [
-        'GET ai-use',
         'GET electrical-design-settings',
         'GET file-settings',
         'GET firms',

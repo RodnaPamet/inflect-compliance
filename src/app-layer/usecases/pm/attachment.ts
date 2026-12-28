@@ -16,8 +16,6 @@
  *   - A removal is soft; the nightly purge deletes it 30 days later.
  *   - A comment takes the files its author sent while writing it, in the
  *     transaction that writes it, all of them or none.
- *   - The workspace's owner takes them away through the Platform's export
- *     (`readExportedFile`, 8.1b), which stays open when the module's routes close.
  */
 import type { Readable } from 'node:stream';
 
@@ -32,7 +30,6 @@ import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRep
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound, NotFoundError } from '@/lib/errors/types';
-import type { ModuleExportedBytes } from '@/lib/modules/export-types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { previewKindOf, type AttachmentData, type FileReadAs, type WorkItemAttachmentsData } from '@/lib/pm/files/attachments';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
@@ -235,7 +232,7 @@ export async function readableAttachment(ctx: RequestContext, attachmentId: stri
 }
 
 /** The bytes of one object of this workspace. */
-function streamOf(ctx: Pick<RequestContext, 'tenantId'>, file: AttachmentReadRow['storedFile'], key: string): Readable {
+function streamOf(ctx: RequestContext, file: AttachmentReadRow['storedFile'], key: string): Readable {
     assertPmFileKey(key, ctx.tenantId);
     return providerOf(file.provider).readStream(key);
 }
@@ -280,18 +277,4 @@ export async function readAttachmentContent(ctx: RequestContext, attachmentId: s
     const { storedFile: file } = await readableAttachment(ctx, attachmentId, scope);
     assertServable(file);
     return { body: streamOf(ctx, file, file.storageKey), contentType: 'application/octet-stream', byteCount: Number(file.byteCount), fileName: file.fileName, disposition: 'attachment' };
-}
-
-/**
- * A file the workspace's owner takes away with the module's records (8.1b). Whether the
- * export names it, and who asks, is the caller's (`findPmExportFile`, the Platform's owner
- * export), which records it. The bytes of the local store are streamed in the same answer:
- * the route that takes a token is the module's own, and may be closed.
- */
-export async function readExportedFile(ctx: Pick<RequestContext, 'tenantId'>, file: AttachmentReadRow['storedFile']): Promise<ModuleExportedBytes> {
-    assertServable(file);
-    assertPmFileKey(file.storageKey, ctx.tenantId);
-    if (file.provider === 'LOCAL') return { kind: 'stream', body: streamOf(ctx, file, file.storageKey), byteCount: Number(file.byteCount), fileName: file.fileName };
-    const url = await providerOf(file.provider).createSignedDownloadUrl(file.storageKey, { expiresIn: SIGNED_DOWNLOAD_URL_TTL_SECONDS, downloadFilename: file.fileName, downloadFilenameLetters: true });
-    return { kind: 'link', url };
 }

@@ -55,8 +55,7 @@ describe('AnthropicNis2Evaluator stream edges', () => {
             frame({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: big } }) +
             frame({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 9 } });
         const result = await new AnthropicNis2Evaluator('sk', null, fetchWith(body)).evaluateDomain(PROMPT);
-        // Paid for as far as it was written: an estimate, held to what the call may write.
-        expect(result).toMatchObject({ ok: false, reason: 'MODEL_FAILED', detail: 'ANSWER_TOO_LARGE', tokensOut: 32_000 });
+        expect(result).toMatchObject({ ok: false, reason: 'MODEL_FAILED', detail: 'ANSWER_TOO_LARGE', tokensOut: 0 });
     });
 
     it('ignores comments, non-JSON and malformed events, reads a last event with no blank line, and defaults the model', async () => {
@@ -81,8 +80,7 @@ describe('AnthropicNis2Evaluator stream edges', () => {
             answers: ANSWER.answers,
             model: NIS2_EVALUATION_MODEL,
             tokensIn: 0,
-            // Its own count cannot be read, so what came is counted.
-            tokensOut: Math.ceil(`ignored${JSON.stringify(ANSWER)}`.length / 2),
+            tokensOut: 0,
         });
     });
 

@@ -41,7 +41,7 @@ import { newAuditEntryId } from './audit-entry-id';
  * ARCHITECTURE NOTE: audit-writer.ts and prisma.ts form a cyclic
  * graph at runtime:
  *
- *   prisma.ts → import('./audit/audit-writer') (inside the audit
+ *   prisma.ts → require('./audit/audit-writer') (inside the audit
  *               extension's handler — only runs at request time)
  *   audit-writer.ts → import * as prismaModule from '../prisma'
  *

@@ -910,7 +910,7 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         name: 'audit-dataset-sweep',
         pattern: '*/10 * * * *',     // a lost import should not wait for a person to notice
         description:
-            'Infleqt Audit 6b: ask again for client-data imports that are waiting or running with nobody at work on them and have been silent for five minutes past their time, and clear the lines and refused lines that ended or deleted imports left behind. It counts nothing against an import and ends none.',
+            'Infleqt Audit 6b: ask again for client-data imports that are waiting or running with nobody at work on them and have been silent for five minutes past their time, and for the summaries of imported data that were not made or failed fewer than three times; and clear the lines, refused lines and summaries that ended or deleted imports left behind, and the lines a person removed from a completed audit. It counts nothing against an import and ends none.',
         defaultPayload: {},
     },
     {

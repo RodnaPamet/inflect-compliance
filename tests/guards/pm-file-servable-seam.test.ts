@@ -21,7 +21,7 @@
 import * as fs from 'node:fs';
 
 import { repoFiles, repoRelative } from '../helpers/repo-files';
-import { codeOf, functionBodyOf } from '../helpers/source-blocks';
+import { codeOf } from '../helpers/source-blocks';
 
 const READS = 'src/app-layer/usecases/pm/attachment.ts';
 const RECHECK = 'src/app-layer/usecases/pm/file-allow.ts';
@@ -30,7 +30,6 @@ const PACK_PDF = 'src/app-layer/usecases/pm/electrical-pack-pdf-file.ts';
 const RECORD_PDF = 'src/app-layer/usecases/pm/checklist-record-pdf-file.ts';
 const RECORD_EMAIL = 'src/app-layer/usecases/pm/checklist-record-email.ts';
 const EXPORT = 'src/app-layer/usecases/pm/workspace-export.ts';
-const OWNER_EXPORT = 'src/app-layer/usecases/pm/owner-export.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -53,8 +52,8 @@ describe("a stored file's bytes", () => {
         const functions = code.split(/\n(?=(?:export )?(?:async )?function )/).slice(1);
         const nameOf = (body: string) => /function (\w+)/.exec(body)![1]!;
         const serving = functions.filter((body) => nameOf(body) !== 'streamOf' && /\bstreamOf\(ctx, |\.createSignedDownloadUrl\(|\bdownloadOf\(ctx, /.test(body));
-        expect(serving.map(nameOf)).toEqual(['readAttachmentFile', 'downloadOf', 'readAttachmentContent', 'readExportedFile']);
-        // The three entry points ask first; `downloadOf` is given the row they narrowed (`storageKey: string`).
+        expect(serving.map(nameOf)).toEqual(['readAttachmentFile', 'downloadOf', 'readAttachmentContent']);
+        // The two entry points ask first; `downloadOf` is given the row they narrowed (`storageKey: string`).
         const first = serving.map((body) => {
             const asked = body.indexOf('assertServable(');
             const served = body.search(/\bstreamOf\(ctx|\.createSignedDownloadUrl\(|return downloadOf\(ctx/);
@@ -64,20 +63,9 @@ describe("a stored file's bytes", () => {
             ['readAttachmentFile', true],
             ['downloadOf', false],
             ['readAttachmentContent', true],
-            ['readExportedFile', true],
         ]);
         expect(functions.filter((body) => /\bdownloadOf\(/.test(body)).map(nameOf)).toEqual(['readAttachmentFile', 'downloadOf']);
         expect(serving[1]).toContain('storageKey: string');
-    });
-
-    it('are handed to a workspace’s owner by the export alone, one file it names at a time (8.1b)', () => {
-        expect(callers(/\breadExportedFile\(/)).toEqual([READS, OWNER_EXPORT]);
-        const body = functionBodyOf(sources.find((f) => f.rel === OWNER_EXPORT)!.code, 'findPmExportFile');
-        // Of the rows the export gives, by one id, and only past the check of what may be served.
-        const found = body.indexOf('{ id: fileId, ...exportedFile(scope) }');
-        const asked = body.indexOf('assertServable(file)');
-        expect([found > 0, found < asked, asked < body.indexOf('readExportedFile(')]).toEqual([true, true, true]);
-        expect(callers(/\bfindPmExportFile\(/)).toEqual([OWNER_EXPORT, 'src/lib/modules/pm/exports.ts']);
     });
 
     it('reach the re-check of a held file for the scanner alone', () => {

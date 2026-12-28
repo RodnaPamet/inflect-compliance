@@ -232,8 +232,6 @@ describe('while the organization holds CRM', () => {
             phase: 'ACTIVE',
             contract: 'inflect-crm-export/1',
             kinds: ['accounts', 'people', 'account-people', 'leads', 'deals', 'quote-revisions'],
-            // CRM keeps no files.
-            filesKind: null,
         });
 
         const accounts = await exportAll('accounts');

@@ -9,8 +9,7 @@
  * - The wake (`pm-intake-snooze-wake`): snoozed requests whose day has come
  *   go back to new, in batches, each by a conditional update (still snoozed,
  *   still due), with one counts-only `INTAKE_REQUESTS_WOKEN` entry per batch.
- *   Whoever snoozed each one is rung (A12b). The same job asks again for the
- *   emails that waited to be read (`askWaitingInboundEmails`, 8.1b).
+ *   Whoever snoozed each one is rung (A12b).
  * - The purge (`pm-intake-purge`): decided requests whose decision is older
  *   than the window (90 days; spam 7) are hard-deleted in batches, with one
  *   counts-only `INTAKE_REQUESTS_PURGED` entry per batch. The work item an
