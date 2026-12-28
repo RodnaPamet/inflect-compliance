@@ -257,6 +257,7 @@ page	issues	-	ADMIT	ADMIT	REFUSE
 page	issues/[issueId]	-	ADMIT	ADMIT	REFUSE
 page	issues/dashboard	-	ADMIT	ADMIT	REFUSE
 page	issues/new	-	ADMIT	ADMIT	REFUSE
+page	my-assistant	-	ADMIT	ADMIT	REFUSE
 page	notifications	-	ADMIT	ADMIT	ADMIT
 page	onboarding	-	ADMIT	ADMIT	REFUSE
 page	pm	-	REFUSE	REFUSE	REFUSE
@@ -536,6 +537,8 @@ api	admin/agents/tool-manifests	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/tool-manifests	POST	ADMIT	ADMIT	REFUSE
 api	admin/ai-features	GET	ADMIT	ADMIT	REFUSE
 api	admin/ai-features	PUT	ADMIT	ADMIT	REFUSE
+api	admin/ai-features/assistant	GET	ADMIT	ADMIT	REFUSE
+api	admin/ai-features/assistant	PUT	ADMIT	ADMIT	REFUSE
 api	admin/api-keys	GET	ADMIT	ADMIT	ADMIT
 api	admin/api-keys	POST	ADMIT	ADMIT	ADMIT
 api	admin/api-keys/[keyId]	DELETE	ADMIT	ADMIT	ADMIT
@@ -801,6 +804,8 @@ api	assets/bulk/import	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/status	POST	ADMIT	ADMIT	REFUSE
 api	assistant/agents	GET	ADMIT	ADMIT	REFUSE
 api	assistant/ask	POST	ADMIT	ADMIT	REFUSE
+api	assistant/profile	GET	ADMIT	ADMIT	REFUSE
+api	assistant/profile	PUT	ADMIT	ADMIT	REFUSE
 api	assistant/stream	POST	ADMIT	ADMIT	REFUSE
 api	audit-log	GET	ADMIT	ADMIT	ADMIT
 api	audit-log/verify	GET	ADMIT	ADMIT	ADMIT

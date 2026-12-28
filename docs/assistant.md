@@ -15,6 +15,7 @@ the agent-proposal queue, which a person approves. The orchestration is
 | `POST /api/t/:slug/assistant/ask` | One answer as JSON |
 | `POST /api/t/:slug/assistant/stream` | The same turn as a server-sent event stream |
 | `GET /api/t/:slug/assistant/agents` | The agents a question may go to instead, by name (below) |
+| `GET`, `PUT /api/t/:slug/assistant/profile` | The caller's own standing instructions (below) |
 
 Both answering routes take `controls.view` or `pm.view`, and a turn then passes, in order:
 
@@ -28,7 +29,8 @@ Both answering routes take `controls.view` or `pm.view`, and a turn then passes,
    (`AI_RISK_USER_RPM`, 5 a minute by default) and a daily quota per tenant
    (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. `spend-ceiling.ts` derives the worst-case token cost this admits
    from the live constants; it is a statement of the bound, not a limiter.
-4. **The input guard** over the question and every earlier turn (below).
+4. **The input guard** over the question, the person's standing instructions and
+   every earlier turn (below).
 
 ### A question to an agent instead
 
@@ -205,6 +207,44 @@ The sheet words the code from its
 own catalogue (`use-assistant-words.ts`), and shows the text for a code it does
 not know. The English text is the record: it is sealed, logged and sent back as
 history.
+
+## What an owner allows
+
+`usecases/assistant-settings.ts` is the only writer of two columns on
+`TenantSecuritySettings`, set by an owner in person on Admin → AI features and
+audited as `ASSISTANT_SETTINGS_CHANGED`:
+
+| Switch | Column | At first |
+|---|---|---|
+| Charts and files in answers | `assistantAttachmentsEnabled` | on |
+| Personal instructions | `assistantInstructionsEnabled` | off |
+
+Both are read with each question, so a change takes effect at once. With charts
+off, the two tools are not offered and the prompt does not mention them.
+
+## What is one person's own
+
+A person can keep standing instructions of up to 2,000 characters
+(`AssistantProfile`, `usecases/assistant-profile.ts`), written on
+`/t/:slug/my-assistant`, which the window links to.
+
+- **Nobody else reads them.** A RESTRICTIVE row policy against `app.user_id`
+  hides the row from everybody else, an owner included. The text is encrypted,
+  the audit extension skips the model, and the usecase writes no audit row. An
+  API key and an agent carry a person's id and are refused.
+- **They end with the membership.** A trigger on `TenantMembership` deletes them
+  when a membership stops being ACTIVE or is deleted. It is a trigger because
+  many paths end one and none of them can see the row.
+- **They are wishes, not rules.** `standing-text.ts` puts them in the person's own
+  message, before the question. The system prompt only says what that block is,
+  and only when there is one. They grant nothing: tools, approvals and the output
+  checks do not read them.
+- **They pass the input guard** when they are saved and again with each question.
+  Text refused later refuses the question with the code `INSTRUCTIONS`, because
+  an answer without them would look as though they had been followed.
+- **The decision log binds them** in its digest and stores none of the text.
+- Turning the switch off sends none and deletes none. A person can remove theirs
+  at any time, also when it is off or they no longer have the assistant.
 
 ## Charts and files
 
