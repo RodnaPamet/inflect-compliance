@@ -92,6 +92,17 @@ describe('reading a movement', () => {
         });
     });
 
+    it('takes the provider’s unit, warehouse and lot codes in its own words, on one line', () => {
+        const withCodes = (over: Record<string, string>) => readStockMovement({
+            sourceId: 'erp-mv:1', kind: 'DELIVERY', orderReference: 'SO-0007', deliveryReference: 'WB-17 #1', occurredAt: '2026-12-18T09:00:00Z',
+            lines: [{ externalItemId: 'ITEM-1', unitCode: 'бр.', quantity: '4', warehouseCode: 'СОФ/2', lotCode: 'Партида 7', ...over }],
+        });
+        expect(withCodes({})).toMatchObject({ ok: true, movement: { lines: [{ unitCode: 'бр.', warehouseCode: 'СОФ/2', lotCode: 'Партида 7' }] } });
+        for (const [field, value] of [['unitCode', 'x'.repeat(17)], ['warehouseCode', 'A\nB'], ['lotCode', 'y'.repeat(65)]] as const) {
+            expect(withCodes({ [field]: value })).toMatchObject({ ok: false });
+        }
+    });
+
     it('keeps the key of a movement it cannot read, and has none for one with no usable source id', () => {
         const base = { sourceId: 'MOV-1', kind: 'DELIVERY', orderReference: 'SO-0001', deliveryReference: null, occurredAt: '2026-12-18T09:00:00Z' };
         const line = { externalItemId: 'ITEM-1', unitCode: 'pcs', quantity: '1', warehouseCode: 'SOF' };
@@ -251,6 +262,16 @@ describe('an order line’s availability', () => {
         expect(lineAvailability(line, link, { ok: false, failure: 'TIMEOUT' }, NOW))
             .toMatchObject({ state: 'UNAVAILABLE', failure: 'TIMEOUT', available: null, sufficient: null });
         expect(lineAvailability(line, link, null, NOW)).toMatchObject({ state: 'UNAVAILABLE', failure: 'UNEXPECTED_SHAPE' });
+    });
+
+    it('promises nothing from a figure the provider does not stand behind, or from part of the stock', () => {
+        const frozen = lineAvailability(line, link, answer([bal({ onHand: '100' }), bal({ warehouseCode: 'VAR', notPromised: true })]), NOW);
+        expect(frozen).toMatchObject({ state: 'STALE', available: '106', sufficient: null });
+        const part = { ok: true as const, value: { externalItemId: 'ITEM-1', answeredAt: NOW, balances: [bal({ onHand: '100' })], incomplete: true } };
+        expect(lineAvailability(line, link, part, NOW)).toMatchObject({ state: 'STALE', available: '99', sufficient: null });
+        // Part of the stock with no figure in it is no answer: never zero.
+        expect(lineAvailability(line, link, { ...part, value: { ...part.value, balances: [] } }, NOW))
+            .toMatchObject({ state: 'UNAVAILABLE', available: null, sufficient: null, failure: 'UNAVAILABLE' });
     });
 
     it('tells an unlinked line and a unit that does not match apart from either', () => {
