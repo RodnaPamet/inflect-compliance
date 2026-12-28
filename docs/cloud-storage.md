@@ -26,8 +26,8 @@ A file is served as a stream that reads no faster than the client takes it and
 stops when the client leaves, so its size does not matter to memory. Work that
 has to hold a whole file (opening an archive, extracting text, adding a file to
 a ZIP) asks its size first and refuses or skips one over `MAX_IN_MEMORY_BYTES`
-(100 MB, `src/lib/storage/in-memory-limit.ts`), whatever the product's own upload
-limit is.
+(100 MB, `src/lib/storage/in-memory-limit.ts`), however large a file the product
+accepted.
 
 ### Large uploads
 
@@ -74,6 +74,33 @@ those that wait to be finished. One that nothing was sent to for 48 hours ends.
 The daily `data-lifecycle` job ends those, removes what ended uploads left at the
 store, and asks again for a sealed file whose job was lost.
 
+#### The page's half
+
+`src/lib/upload/any-size.ts` is what a page loads: a file one request can carry
+(`MAX_UPLOAD_FILE_BYTES`, 25 MB) goes the way it always did, and `sendInPieces`
+hands a larger one to `upload-queue.ts`, which loads only then. The queue belongs
+to the tab, not to a page, so a file goes on while the person works elsewhere.
+`UploadsHost` in the `(app)` layout shows `UploadsPanel` while there is a file;
+another frame mounts the same host with its own `uploadsPath`.
+
+`piece-transfer.ts` sends one file. It starts with one part at a time and takes up
+to three on a fast line, renews an address two minutes before it lapses, gives up
+a part that moved nothing for a minute, and tries a failure again after 1 to 30
+seconds for as long as it takes. It stops, and says why, only for what a person
+must deal with: an ended session, a refusal with the server's own sentence, a file
+that no longer reads, a store that refuses eight times in a row, or a network that
+lets our server through and not the store. A Web Lock keeps two tabs from sending
+one file. The browser remembers the ids it began and has not seen the end of, so a
+page opened later asks for them, and a page with none asks nothing.
+
+What takes a file of any size: evidence and its new versions, a control's, a
+task's, a risk's and an asset's evidence, a document of an external NIS2
+assessment, a client's file on an evidence request and the audit firm's template
+file on one. A ZIP import, a ZIP for that assessment, a photo and the CRM, ERP
+and project modules keep their own limits. `FILE_MAX_SIZE_BYTES` caps no upload from a page: it is read
+for the entries of an evidence ZIP, a SharePoint import, and a file an agent's
+code wrote that is proposed as evidence.
+
 When a person is erased, the uploads they had not finished are ended and their
 bytes removed. The row stays, without a sender, only while the store has not let
 go of them, because nothing else names them.
@@ -89,15 +116,46 @@ when the disk is full.
 With a bucket the browser sends each part to the bucket, so the bucket needs a
 CORS rule that allows `PUT` from the product's own addresses.
 
+**A door** (`UploadDoor`, `services/stored-upload-rules.ts`) is where uploads are
+offered: its own routes and context builder, who may enter, and the rules of each
+purpose it takes. An upload of another door is a 404 at this one, and the limit
+of three counts a person's files at every door.
+
+| Door | Routes | Who | Purposes |
+| --- | --- | --- | --- |
+| `STAFF_UPLOADS` | `/uploads` | a member | evidence, a new version, a control's evidence, a NIS2 document |
+| `CLIENT_UPLOADS` | `/client/uploads` (`getClientCtx`; each write an entry in `CLIENT_WRITE_TEMPLATES`) | an audit firm's Client | a file on an evidence request |
+| `REQUEST_TEMPLATE_UPLOADS` | `/audits/evidence-requests/template-uploads` | the firm, in an audit-edition workspace | a template file on an evidence request |
+
+The rules of the last two sit beside the ordinary upload of the same thing
+(`usecases/client-evidence-requests.ts`, `usecases/evidence-request-templates.ts`)
+and call the same functions, so the two ways cannot drift apart. The finishing
+job acts as the uploader stands then; for a Client that is `resolveClientContext`,
+which reads their level and the workspace's edition again.
+
+**When the request moves while a file is on its way:**
+
+| The request | The next step of the upload | A file already whole |
+| --- | --- | --- |
+| submitted, accepted, or its audit closed | refused; what arrived is kept, and it goes on if the request takes files again | `REQUEST_CLOSED` |
+| recalled or returned | goes on | saved |
+| deleted, cancelled or no longer visible to a Client | ends `TARGET_GONE`; its bytes go and its place is free | `TARGET_GONE` |
+| cancelled, for the firm's template | refused, until it runs out | `REQUEST_CLOSED` |
+| holds as many files as it can | refused | `REQUEST_FULL` |
+
+A Client cannot submit past their own unfinished file, or anybody's that has
+arrived and is being saved (`FILE_ON_ITS_WAY`). A colleague's unfinished file
+does not hold them back. The whole file is taken under the request's lock, the
+one submitting takes: either the submission sees it, or the file is refused and
+stays open with everything that arrived. An arrived file stops counting an hour
+after its job last marked it, which it does while it saves the file and each time
+it asks for its turn. One that cannot be saved is marked at every retry too, so it
+stops counting an hour after the job first failed (`failingSince`), and any file a
+day after it arrived: nobody can cancel a file that has arrived.
+
 **A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
-`StoredUpload_purpose_known`, its rules in `services/stored-upload-purposes.ts`
-(whether the type is accepted, who may, how it is recorded, what follows), and a
-door that offers it. A door (`UploadDoor`) is a set of purposes with its own
-routes and context builder. The client's request files need one: routes under
-`/api/t/:slug/client/uploads` that build `getClientCtx`, an entry for each write
-in `CLIENT_WRITE_TEMPLATES` (`src/lib/auth/client-paths.ts`, which takes `PUT`
-only once its type does), and rules that ask `assertClientMay`. An upload of
-another door is a 404 at this one.
+`StoredUpload_purpose_known`, and its rules in a door (whether the type is
+accepted, who may, how it is recorded, what follows).
 
 ### Google Cloud Storage
 

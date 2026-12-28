@@ -367,7 +367,12 @@ describe('Executor Registry — structural tenant-scope guards', () => {
     // module-quarter-hour-dispatch (Islestone module A18a) is the same fan-out
     // every quarter of an hour, for the jobs a deployment switch opens; its
     // child (pm-calendar-sync-dispatch) carries tenantId and is NOT exempt.
-    'module-quarter-hour-dispatch'];
+    'module-quarter-hour-dispatch',
+    // module-weekly-numbers (Islestone module 9.1) counts one week over every
+    // workspace that holds the PM module. Each workspace is read in its own
+    // tenant context (`countWorkspaceWeek`), and what comes back is numbers of
+    // the whole deployment.
+    'module-weekly-numbers'];
 
     test('no executor uses _payload (unused parameter = ignored tenantId)', () => {
         const pattern = /executorRegistry\.register\('[^']+',\s*async\s*\(_payload\)/g;

@@ -24,6 +24,7 @@
     "details": "Details",
     "theme": "Theme",
     "language": "Language",
+    "skipToContent": "Skip to content",
     "error": {
       "title": "Something went wrong",
       "body": "This page encountered an error. You can try again or navigate to another section using the sidebar.",
@@ -430,7 +431,8 @@
       "uploading": "Uploading…",
       "uploaded": "Uploaded",
       "cancelled": "Cancelled",
-      "failed": "Failed"
+      "failed": "Failed",
+      "handedOver": "Sending. See Uploads."
     },
     "filePicker": {
       "choose": "Choose file",
@@ -3294,7 +3296,8 @@
       "usedByLabel": "Used by",
       "usedBySummary": "{controls} controls · {risks} risks · {assets} assets",
       "tagsLabel": "Tags",
-      "metaDescription": "Description"
+      "metaDescription": "Description",
+      "previewTooLarge": "This file is too large to show here. Download it to open it."
     },
     "edit": {
       "title": "Edit evidence",
@@ -3327,7 +3330,7 @@
       "controlsSearchPlaceholder": "Search controls…",
       "controlsEmpty": "No controls match",
       "replaceFileLabel": "Replace file",
-      "replaceFileDesc": "Upload a new file to replace the current one.",
+      "replaceFileDesc": "Upload a new file to replace the current one. Any size: large files can be paused and resumed.",
       "replacing": "Replacing…",
       "replaceFailed": "Failed to replace file",
       "replacedKeepEditing": "File replaced. Your other changes are not saved yet.",
@@ -3336,14 +3339,15 @@
       "tagsPlaceholder": "soc2, access-control, q3",
       "discardTitle": "Discard changes?",
       "discardConfirmLabel": "Discard changes",
-      "discardCancelLabel": "Keep editing"
+      "discardCancelLabel": "Keep editing",
+      "replaceSending": "The new file is on its way. Its progress is in Uploads, at the bottom of the page."
     },
     "upload": {
       "title": "Upload evidence",
       "descriptionModal": "Drag and drop one or more files — PDF, Office, CSV, image, JSON, or ZIP. Each file becomes its own evidence record.",
       "descriptionHeader": "Drag and drop one or more files (or click to browse). Files share the metadata you set below.",
       "filesLabel": "Files",
-      "dropHint": "PDF, Office, CSV, image, JSON, or ZIP — up to {mb} MB per file",
+      "dropHint": "PDF, Office, CSV, image, JSON, or ZIP. Any size: large files can be paused and resumed.",
       "or": "or",
       "importSharePoint": "Import from SharePoint",
       "titleLabel": "Title",
@@ -5519,7 +5523,7 @@
       "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports — one by one or as a ZIP. Each file is stored with this assessment and read in the background. A file that cannot be read says why.",
       "metaRead": "Read",
       "dropTitle": "Drop the client's NIS2 evidence here",
-      "dropHint": "PDF, Word, text or CSV, or a ZIP of them — up to {mb} MB per file. Select a whole folder's files at once, or drop it as one ZIP.",
+      "dropHint": "PDF, Word, text or CSV, of any size: large files can be paused and resumed. A ZIP of them can be up to {mb} MB. Select a whole folder's files at once, or drop it as one ZIP.",
       "readingCount": "{count, plural, one {# file is being read…} other {# files are being read…}}",
       "filesEmptyTitle": "No evidence yet",
       "filesEmptyDesc": "Drop the client's documents above.",
@@ -5600,7 +5604,8 @@
         "unpackingCount": "{count, plural, one {# archive is being unpacked…} other {# archives are being unpacked…}}",
         "queued": "{name} is being unpacked. Its documents appear below as they are taken.",
         "entryDuplicate": "already in the assessment"
-      }
+      },
+      "zipTooLarge": "A ZIP can be up to {mb} MB here. Split it, or send its files one by one."
     },
     "nis2Evaluation": {
       "about": "Claude reads the passages closest to each of the 116 gap questions and drafts a verdict, the gap and remediation steps, citing the passages it relied on. Every verdict is a draft until an assessor confirms it.",
@@ -6292,7 +6297,11 @@
         "addMapping": "Add mapping",
         "errInvalid": "Couldn't add the mapping: check the fields and try again.",
         "errAddFailed": "Couldn't add the mapping.",
-        "loadFailed": "Couldn't load the group mappings. Reload the page to try again."
+        "loadFailed": "Couldn't load the group mappings. Reload the page to try again.",
+        "moduleRoleRule": "A group can also give a role in {module}. Of a person's groups that give one, the highest priority decides, and at the same priority the role that may do more. Somebody whose groups no longer give one has the default for their workspace role again, from their next sign-in. A role given by hand on the Members & Roles page stands until it is set back to the default there. No group gives or takes the Owner role.",
+        "moduleRoleNone": "No role",
+        "moduleRoleAria": "{module} role given by {name}",
+        "errModuleRole": "The {module} role of this mapping could not be changed."
       },
       "signInApp": {
         "consent": "People sign in with Microsoft through Inflect's Microsoft app, not one you create. The first time someone from your directory signs in, Microsoft asks for consent. An administrator of your directory can grant it for everyone in advance, in the Entra admin center under Enterprise applications.",
@@ -10220,6 +10229,8 @@
         "skills": "Skills",
         "skillsHint": "A skill is a written procedure the agent works by. It teaches; it grants no tool.",
         "skillsLeftOut": "No run may use these skills any more, so the new version is without them: {skills}.",
+        "settingsLeftOut": "This form does not show everything this version has. A version written here is without: {settings}. Write it on the agent’s own page to keep them.",
+        "drawnFlow": "Drawn flow",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
@@ -10455,6 +10466,10 @@
         "failedHeading": "The file was not made",
         "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
         "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
+        "everything": "Everything, in one file",
+        "chooseLabel": "What to export",
+        "download": "Download",
+        "searchKinds": "Search kinds of record",
         "module": {
           "CRM": "CRM",
           "ERP": "ERP",
@@ -10466,7 +10481,57 @@
           "accountPeople": "People at accounts",
           "leads": "Leads",
           "deals": "Deals",
-          "quoteRevisions": "Quote revisions"
+          "quoteRevisions": "Quote revisions",
+          "settings": "Settings",
+          "teams": "Teams",
+          "calendars": "Working calendars",
+          "cycles": "Cycles",
+          "itemTypes": "Work item types",
+          "typeFields": "Fields of the work item types",
+          "labels": "Labels",
+          "recipientLists": "Recipient lists",
+          "goals": "Goals",
+          "initiatives": "Initiatives",
+          "projects": "Projects",
+          "keyPrefixes": "Key prefixes",
+          "milestones": "Milestones",
+          "customFields": "Custom fields",
+          "items": "Work items",
+          "itemLinks": "Links on work items",
+          "itemRelations": "Relations between work items",
+          "itemOldKeys": "Old keys of work items",
+          "itemHistory": "History of work items",
+          "importedChanges": "Imported changes",
+          "repeats": "Repeats",
+          "reviews": "Reviews",
+          "comments": "Comments",
+          "mentions": "Mentions",
+          "pages": "Pages",
+          "pageVersions": "Versions of pages",
+          "files": "List of files",
+          "timeEntries": "Time entries",
+          "timesheets": "Timesheets",
+          "rates": "Rates",
+          "capacity": "Capacity",
+          "timeOff": "Time off",
+          "checklists": "Checklists",
+          "checklistVersions": "Versions of checklists",
+          "checklistRecords": "Checklist records",
+          "intakeForms": "Intake forms",
+          "intakeRequests": "Intake requests",
+          "statusReportDefinitions": "Status reports to write",
+          "statusReports": "Filed status reports",
+          "automationRules": "Automation rules",
+          "itemTemplates": "Work item templates",
+          "projectTemplates": "Project templates",
+          "views": "Shared views",
+          "dashboards": "Shared dashboards",
+          "webhooks": "Webhooks",
+          "equipment": "Equipment library",
+          "agentSessions": "Agent sessions",
+          "agentEntries": "Entries of agent sessions",
+          "imports": "Imports",
+          "importedRecords": "Imported records"
         },
         "phase": {
           "NOT_GOVERNED": "Not sold by plan",
@@ -15148,7 +15213,8 @@
         "run": "Behaviour v{version}",
         "testRun": "Behaviour v{version} — Test run",
         "message": "Behaviour v{version} — message in Teams or Outlook",
-        "delegation": "Behaviour v{version} — delegated work"
+        "delegation": "Behaviour v{version} — delegated work",
+        "question": "Behaviour v{version} — question"
       },
       "replayOnCanvas": "Replay on canvas"
     },
@@ -16661,7 +16727,8 @@
         "NO_AGENT_DESIGNATED": "No agent answers questions in this workspace yet. Someone who manages the agent register can choose one with “Use for Ask” on the agent’s page.",
         "AGENT_NOT_FOUND": "The agent chosen to answer questions is no longer in this workspace. Someone who manages the agent register can choose another with “Use for Ask”.",
         "AGENT_KILL_SWITCHED": "The agent that answers questions has been stopped with its kill switch. It answers again once the kill switch is lifted.",
-        "AGENT_BREAKER_LATCHED": "The agent that answers questions has been paused by its circuit breaker. It answers again once the breaker is reset."
+        "AGENT_BREAKER_LATCHED": "The agent that answers questions has been paused by its circuit breaker. It answers again once the breaker is reset.",
+        "AGENT_NOT_ASKABLE": "This agent does not take questions here. It is not active, or its approved behaviour does not allow “Asked by a person”."
       },
       "accessMessage": "You need read access to this workspace's controls to ask a question.",
       "accessTitle": "Asking is not available to you",
@@ -18301,7 +18368,8 @@
       "uploading": "Uploading...",
       "linking": "Linking...",
       "uploadingAria": "Uploading evidence file",
-      "addTrigger": "Evidence"
+      "addTrigger": "Evidence",
+      "fileHint": "Any size. Large files can be paused and resumed."
     },
     "evidenceUpload": {
       "files": "Files",
@@ -18313,7 +18381,8 @@
       "failedLink": "Failed to link evidence",
       "downloadTitle": "Download {name}",
       "openTitle": "Open {name}",
-      "linkUrlLabel": "Link URL"
+      "linkUrlLabel": "Link URL",
+      "hint": "PDF, Office, CSV, image, JSON, or ZIP. Any size: large files can be paused and resumed."
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
@@ -18856,6 +18925,7 @@
   "tenants": {
     "chooseWorkspace": "Choose a workspace",
     "multipleWorkspaces": "You are a member of multiple workspaces. Select one to continue.",
+    "forNewWorkItem": "Where should the new work item go?",
     "signOut": "Sign out",
     "chooseOrganization": "Choose an organization",
     "multipleOrganizations": "You are a member of more than one organization. Select one to continue.",
@@ -21497,7 +21567,26 @@
       "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
       "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material.",
       "agentsStopped": "AI agents are stopped in this workspace at the moment, and the assistant stops with them, so this question was not finished. An administrator can tell you more."
-    }
+    },
+    "agent": {
+      "label": "Ask",
+      "search": "Search agents",
+      "placeholder": "Ask {name}",
+      "note": "Each question starts fresh. The agent reads only what you may read and changes nothing. An answer can take a minute or more.",
+      "asked": "To {name}",
+      "working": "{name} is working on it…",
+      "stopped": "You stopped waiting for this answer. The agent may still finish.",
+      "refused": "The agent did not answer",
+      "end": {
+        "withoutTools": "The agent has no tools for reading records, so it had nothing to answer from. Someone who manages the agent register can give it some.",
+        "withoutAnswer": "The agent finished without an answer.",
+        "timedOut": "The agent has not finished, and this window has stopped waiting. Ask again later.",
+        "unfinished": "The agent did not finish. If there is text above, it is not a complete answer.",
+        "unreachable": "Your question did not reach the agent. Check your connection and ask again."
+      },
+      "truncated": "The list shows the first {count} agents."
+    },
+    "topBarLabel": "Ask"
   },
   "agentCanvas": {
     "openOnCanvas": "Open on canvas",
@@ -22326,6 +22415,7 @@
       "MEMBER_LINE_OF_DEFENCE_CHANGED": "Member line of defence changed",
       "MEMBER_REMOVED": "Member removed",
       "WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL": "Work items unassigned on member removal",
+      "PROJECT_MEMBERS_REMOVED_ON_MEMBER_REMOVAL": "Taken out of projects on member removal",
       "MEMBER_ROLE_CHANGED": "Member role changed",
       "MFA_CHALLENGE_FAILED": "MFA challenge failed",
       "MFA_CHALLENGE_PASSED": "MFA challenge passed",
@@ -22874,6 +22964,11 @@
       "STATUS_REPORT_SENT": "Status report sent",
       "STATUS_REPORT_DRAFT_DISCARDED": "Status report draft discarded",
       "STATUS_REPORT_PDF_EXPORTED": "Status report exported as a PDF",
+      "WORKSPACE_EXPORT_REQUESTED": "Export of all project data asked for",
+      "WORKSPACE_EXPORT_MADE": "Export of all project data made",
+      "WORKSPACE_EXPORT_FAILED": "Export of all project data not made",
+      "WORKSPACE_EXPORT_DOWNLOADED": "Export of all project data downloaded",
+      "WORKSPACE_EXPORT_REMOVED": "Files of an export of all project data deleted",
       "CHECKLIST_RECORD_PDF_FILED": "Checklist record's PDF filed",
       "CHECKLIST_RECORD_SENT": "Checklist record sent to its people",
       "DASHBOARD_CREATED": "Dashboard saved",
@@ -23553,6 +23648,7 @@
       "finding_asset": "Finding asset",
       "finding_evidence": "Finding evidence",
       "finding_risk": "Finding risk",
+      "first_steps_end": "First steps",
       "framework": "Framework",
       "framework_mapping": "Framework mapping",
       "framework_pack": "Framework pack",
@@ -23850,6 +23946,7 @@
       "team": "Team",
       "workflow_state": "Workflow state",
       "project": "Project",
+      "project_member": "Person in a project",
       "project_key_prefix": "Project key prefix",
       "project_key_sequence": "Project key sequence",
       "work_item_type": "Work item type",
@@ -23921,6 +24018,7 @@
       "status_report": "Status report",
       "status_report_definition": "Status report settings",
       "status_report_send": "Sending of a status report",
+      "workspace_export": "Export of project data",
       "recipient_list": "Recipient list",
       "recipient_list_member": "People on a recipient list",
       "pm_notification_preference": "Project notification preferences",
@@ -26367,9 +26465,8 @@
       "saveFailed": "Your choice could not be saved. Try again.",
       "close": "Close"
     },
-    "uploadLimits": "Up to {size}. Accepted: {types}.",
+    "uploadLimits": "Any size. Large files can be paused and resumed. Accepted: {types}.",
     "uploadRefused": {
-      "tooLarge": "This file is larger than {size}, the most one upload can be. Choose a smaller file, or split it into parts.",
       "wrongType": "This kind of file cannot be uploaded. Accepted: {types}.",
       "infected": "This file was found to be unsafe before, so it was not kept. Please choose another file."
     },
@@ -26448,12 +26545,13 @@
     "removed": "{name} removed",
     "removeFailed": "The template could not be removed.",
     "fileLabel": "Template file",
+    "fileHint": "Any size. Large files can be paused and resumed.",
+    "sendingLarge": "A large template is still being sent. The client sees it once it is saved, so keep this tab open until then.",
     "choose": "Choose a file",
     "attach": "Attach",
     "attachFailed": "The template could not be attached.",
     "full": "A request holds at most {max} templates.",
     "refused": {
-      "TOO_LARGE": "This file is larger than an upload may be.",
       "WRONG_TYPE": "This kind of file cannot be attached.",
       "INFECTED": "This file was found to be unsafe before, so it was not kept."
     },
@@ -40476,6 +40574,70 @@
         "description": "Projects, work items and the work around them.",
         "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
       },
+      "feedback": {
+        "open": "Send feedback",
+        "title": "Send feedback",
+        "description": "A form opens in a new tab. It goes to the people who run this service.",
+        "onlyYourWords": "They get only what you write there. We do not add your name, your email, your workspace or the page you are on.",
+        "answer": "Leave your email in the form only if you want an answer.",
+        "confidential": "Leave out anything that should stay inside your organization.",
+        "cancel": "Cancel",
+        "openForm": "Open the form",
+        "opensInNewTab": "(opens in a new tab)"
+      },
+      "firstSteps": {
+        "title": "First steps",
+        "description": "What a new workspace usually needs first. A step is ticked off once the thing is there, whoever made it.",
+        "progress": "{done} of {total}",
+        "done": "(done)",
+        "close": "Don’t show again",
+        "closeLabel": "Don’t show again: first steps",
+        "failed": "That did not work. Try again.",
+        "steps": {
+          "project": {
+            "label": "Create a project",
+            "description": "Every work item lives in a project, and a project belongs to a team.",
+            "action": "New project"
+          },
+          "item": {
+            "label": "Add a work item",
+            "description": "A task, a bug, a question: anything that somebody has to do.",
+            "projectFirst": "It goes into a project, so create one first.",
+            "action": "New work item"
+          },
+          "people": {
+            "label": "Bring your colleagues in",
+            "description": "Invite them to the workspace and choose what each of them may do.",
+            "action": "Members"
+          },
+          "import": {
+            "label": "Import the work you already have",
+            "description": "From a CSV file, Jira or Linear. An import can be undone for 30 days.",
+            "action": "Import"
+          },
+          "view": {
+            "label": "Save a view",
+            "description": "Filter the work items the way you need them, and keep that for yourself or share it.",
+            "action": "Work items"
+          }
+        },
+        "sample": {
+          "offer": "Want to look around first? The sample project shows a cycle, a dependency, a checklist and a page. You can delete it whenever you like.",
+          "create": "Add a sample project",
+          "made": "“{name}” is ready",
+          "there": "This workspace has a sample project to look around in. Its items do not count as your first steps.",
+          "open": "Open the sample project"
+        }
+      },
+      "sampleProject": {
+        "title": "This is a sample project",
+        "body": "Nothing in it is real work, so change whatever you like. It is there to show how projects, cycles, checklists and pages fit together.",
+        "delete": "Delete the sample project",
+        "deleteTitle": "Delete the sample project?",
+        "deleteBody": "Its work items, its checklist and its page go with it, and so does anything you added to it. It can be brought back for 30 days, in the settings under Projects; then it is erased for good.",
+        "deleted": "The sample project is deleted",
+        "failed": "The sample project could not be deleted. Try again."
+      },
       "itemText": {
         "unknownPerson": "Unknown person",
         "unknownAgent": "Unknown agent",
@@ -41757,6 +41919,11 @@
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
           },
+          "export": {
+            "title": "Export everything",
+            "body": "A copy of all the project data of this workspace, as files to download.",
+            "open": "Open the export"
+          },
           "electricalDesign": {
             "title": "Electrical design",
             "body": "Whether members can make electrical design canvases, with their symbols, conductors and inspector.",
@@ -41818,6 +41985,14 @@
           "deleted": "Team {name} deleted",
           "resource": "team",
           "resourcePlural": "teams",
+          "held": {
+            "byProjects": "{team} still has projects, and a project cannot be moved to another team. Delete them first: a deleted project keeps its team for {days} days, while it can be restored. Its projects: {projects}.",
+            "byDeleted": "{team} cannot be deleted yet: a deleted project keeps its team for {days} days, while it can be restored. Its projects: {projects}.",
+            "archived": "{name} (archived)",
+            "deleted": "{name} (deleted, can be restored until {date})",
+            "more": "{count} more",
+            "unseen": "{count, plural, one {# private project you cannot see} other {# private projects you cannot see}}"
+          },
           "estimateUnit": {
             "legend": "Estimates in",
             "OFF": "Off",
@@ -41922,6 +42097,7 @@
           "electricalDesign": "Electrical design",
           "electricalEquipment": "Equipment library",
           "import": "Import",
+          "export": "Export everything",
           "webhooks": "Webhooks"
         },
         "projects": {
@@ -41984,7 +42160,28 @@
           "changeInitiative": "Change initiative",
           "changeInitiativeNamed": "Change initiative: {name}",
           "changeInitiativeTitle": "Initiative of {name}",
-          "initiativeSaved": "Initiative of {name} saved"
+          "initiativeSaved": "Initiative of {name} saved",
+          "deleteTitle": "Delete {name}?",
+          "deleteBody": "Its work items, pages, milestones, checklists and requests disappear for everybody at once, its forms close, and its rules and webhooks stop. Recorded time still counts. You can bring the project back for {days} days, under Deleted; then it is erased for good. Its key prefix is never used again.",
+          "deleteConfirm": "Delete project",
+          "deletedToast": "Project {name} deleted. It can be restored for {days} days.",
+          "deleted": {
+            "open": "Deleted",
+            "title": "Deleted projects",
+            "description": "Restoring a project brings back everything in it. {days} days after it was deleted, a project is erased for good.",
+            "truncated": "Showing the most recently deleted projects only.",
+            "back": "Back to projects",
+            "empty": "No deleted projects",
+            "col": {
+              "deletedAt": "Deleted",
+              "deletedBy": "Deleted by",
+              "until": "Restorable until"
+            },
+            "formerMember": "Former member",
+            "restore": "Restore",
+            "restoreNamed": "Restore {name}",
+            "restoredToast": "Project {name} restored"
+          }
         },
         "projectTemplates": {
           "title": "Project templates",
@@ -42360,6 +42557,42 @@
           "switch": "Attachments",
           "attachmentsOn": "Allow new attachments",
           "attachmentsOnHint": "Off stops new uploads. Everything already stored stays readable."
+        },
+        "export": {
+          "title": "Export everything",
+          "description": "Take a copy of all the project data of this workspace.",
+          "closed": "Exports are not switched on for this deployment, so there is nothing to ask for yet.",
+          "askHeading": "A copy of everything",
+          "holds": "The export holds every project, archived ones too: work items with their comments, reviews and history, pages with their versions, checklists and their records, time and rates, goals, intake, status reports, automations and settings. It comes as zip files with one JSON object a line.",
+          "leavesOut": "It leaves out what was deleted, what belongs to one person alone, such as personal views and drafts of status reports, the reasons for time off, and every password, token and key.",
+          "fileBytes": "Attached files are listed, not included: each has an address where someone signed in can download it.",
+          "care": "The export holds names, email addresses and hourly rates. Every request and every download is recorded in the audit log.",
+          "ask": "Make an export",
+          "onceADay": "One export can be made a day. It is made in the background, and you can leave this page.",
+          "underWay": "An export is being made. This page updates by itself.",
+          "again": "One export can be made a day. The next one can be asked for from {when}.",
+          "askFailed": "The export could not be started. Try again.",
+          "loadFailed": "The exports could not be loaded.",
+          "listHeading": "Last exports",
+          "listEmpty": "No export has been made yet.",
+          "askedBy": "{when}, asked for by {name}",
+          "status": {
+            "QUEUED": "Waiting",
+            "RUNNING": "Being made",
+            "READY": "Ready",
+            "FAILED": "Not made",
+            "EXPIRED": "Deleted"
+          },
+          "soFar": "{count, plural, one {# record so far.} other {# records so far.}}",
+          "ready": "{count, plural, one {# record.} other {# records.}} The files are deleted on {until}.",
+          "expired": "{count, plural, one {# record.} other {# records.}} Files are deleted after {days, plural, one {# day} other {# days}}.",
+          "failure": {
+            "NOT_ALLOWED": "Whoever asked for it may no longer export this workspace, so it was stopped and its files were deleted.",
+            "GAVE_UP": "It failed several times in a row and was stopped. Ask for a new one.",
+            "STOPPED": "It was not finished in time and was stopped. Ask for a new one."
+          },
+          "download": "Download ({size})",
+          "downloadOf": "Download file {number} of {total} ({size})"
         },
         "electricalEquipment": {
           "title": "Equipment library",
@@ -42911,6 +43144,7 @@
         "openQuestions": "Open questions",
         "assumptions": "Taken for granted",
         "reliedOn": "Existing work it relies on",
+        "unseenItem": "A work item you cannot see, or one that is gone.",
         "milestoneDue": "Due {date}",
         "alreadyThere": "Already in the project",
         "withoutMilestone": "Without a milestone",
@@ -43776,6 +44010,8 @@
         },
         "description": "Requests waiting to become work: accept, decline, merge or snooze each one.",
         "projectTitle": "Intake: {project}",
+        "open": "Intake",
+        "newCount": "{count, plural, one {# new request} other {# new requests}}",
         "formsLink": "Forms",
         "loadFailed": "The requests could not be loaded.",
         "loadingAria": "Loading the requests",
@@ -45530,7 +45766,8 @@
           "attemptsEmpty": "Not sent yet",
           "attempt": "Attempt {n}, {when}",
           "answered": "{answer}, {ms} ms",
-          "payload": "Payload"
+          "payload": "Payload",
+          "unseen": "This delivery was about a project you do not see, so what it carried is not shown."
         }
       },
       "automations": {
@@ -46432,6 +46669,7 @@
           "itemsHeading": "Items filling this week",
           "empty": "No counted work in this week",
           "moreItems": "{count, plural, one {# more item} other {# more items}} not listed.",
+          "otherProjects": "Other projects: {hours}",
           "itemsHidden": "You cannot see work items, so the items are not listed.",
           "loading": "Loading the week…",
           "loadFailed": "The week could not be loaded.",
@@ -47470,7 +47708,7 @@
         "description": "Bring work items in from a CSV file, a Jira Cloud project or a Linear team. Nothing is written until you start the import, and an import can be undone for 30 days.",
         "readOnly": "Running an import, and seeing the ones run, is for the people who manage these settings.",
         "closed": "Imports are not switched on for this deployment.",
-        "fileHint": "A CSV file of at most 10 MB in UTF-8, UTF-16 or Windows-1251, with a header row. Jira's and Linear's CSV exports are recognised.",
+        "fileHint": "A CSV file of at most 10 MB in UTF-8, UTF-16 or Windows-1251, with a header row. Jira's, Linear's and Asana's CSV exports are recognised.",
         "csvImport": "CSV import",
         "uploadFailed": "The file could not be sent.",
         "loadFailed": "The imports could not be read.",
@@ -47534,6 +47772,7 @@
           "startDate": "Start date",
           "dueDate": "Due date",
           "estimate": "Estimate",
+          "estimateSeconds": "Estimate in seconds (Jira)",
           "createdAt": "Created",
           "completedAt": "Completed",
           "comment": "Comment"
@@ -47606,9 +47845,32 @@
         "importAgain": "Import again",
         "undo": "Undo import",
         "undoUntil": "Undo is offered until {on}.",
-        "undoBody": "Every item this import created that nobody has changed since is deleted, and can be restored for 30 days. Items changed since are kept. Type {prefix} to undo.",
+        "undoBody": "Every item this import created that nobody has worked on since is deleted, and so is the project it made, if nothing is left in it. Items somebody changed, commented on, linked or recorded time on are kept. A new import makes the deleted ones again, as its own mapping says. Type {prefix} to undo.",
         "undoField": "Type {prefix}",
-        "undone": "{deleted, plural, one {# item} other {# items}} deleted by the undo, {kept, plural, one {# item} other {# items}} kept because somebody changed them",
+        "undone": "{deleted, plural, one {# item} other {# items}} deleted by the undo, {kept, plural, one {# item} other {# items}} kept because somebody worked on them",
+        "left": {
+          "heading": "What it will not import",
+          "worklogs": "{count, plural, one {# worklog} other {# worklogs}}",
+          "votes": "{count, plural, one {# vote} other {# votes}}",
+          "initiatives": "{count, plural, one {# initiative} other {# initiatives}}",
+          "trashed": "{count, plural, one {# issue in the trash} other {# issues in the trash}}",
+          "reactions": "{count, plural, one {# reaction} other {# reactions}}",
+          "external": "{count, plural, one {# link to other services} other {# links to other services}}",
+          "comments": "{count, plural, one {# comment} other {# comments}} past the first 1,000 on an issue",
+          "links": "{count, plural, one {# link of a type that is not imported} other {# links of types that are not imported}}",
+          "reporters": "The reporter of {count, plural, one {# issue} other {# issues}}",
+          "watchers": "{count, plural, one {# watcher} other {# watchers}}, counted on each issue",
+          "affectedVersions": "The affected versions of {count, plural, one {# issue} other {# issues}}",
+          "environments": "The environment of {count, plural, one {# issue} other {# issues}}",
+          "estimates": "The estimate of {count, plural, one {# item} other {# items}}, in a unit their team does not estimate in",
+          "hidden": "{count, plural, one {# value} other {# values}} of fields that the item's type does not show",
+          "customUnread": "The custom fields of {count, plural, one {# issue} other {# issues}}: too many to count them all",
+          "customField": "Custom field {name}, filled in on {count, plural, one {# issue} other {# issues}}",
+          "column": "Column {column}, filled in on {count, plural, one {# row} other {# rows}}",
+          "more": "And {count} more",
+          "unreadJira": "Never read, so not counted: boards and the order of the backlog, sprints and versions that no issue names, web links, branches and pull requests, resolutions, remaining estimates, security levels, filters, dashboards, workflows, automation rules and permissions.",
+          "unreadLinear": "Never read, so not counted: who created an issue and who subscribes to it, its SLA and its customer requests, the descriptions, updates and documents of projects, cycles and projects that no issue is in, saved views, templates and automations."
+        },
         "kindColumn": "Kind",
         "nothingCounted": "Nothing to count.",
         "kind": {
@@ -47685,7 +47947,6 @@
           "readAgain": "Read Jira again",
           "changesLine": "{count, plural, one {# change} other {# changes}} from the issues' history kept as imported changes",
           "attachmentBytes": "{size} of attachments to fetch",
-          "notImported": "Not imported: {worklogs, plural, one {# worklog} other {# worklogs}}, {votes, plural, one {# vote} other {# votes}}, {comments, plural, one {# comment} other {# comments}} past 1,000 an issue, {links, plural, one {# link} other {# links}} of types not imported",
           "suggest": "Fill in suggestions",
           "statuses": "Jira statuses",
           "statusLabel": "{name} ({category})",
@@ -47732,7 +47993,6 @@
           "sourceRemoved": "The workspace was removed: this import can no longer read it.",
           "staging": "Reading Linear: {count, plural, one {# issue} other {# issues}} so far…",
           "readAgain": "Read Linear again",
-          "notImported": "Not imported: {initiatives, plural, one {# initiative} other {# initiatives}}, {trashed, plural, one {# issue in the trash} other {# issues in the trash}}, {reactions, plural, one {# reaction} other {# reactions}}, {external, plural, one {# link} other {# links}} to other services, {comments, plural, one {# comment} other {# comments}} past 1,000 an issue, {links, plural, one {# relation} other {# relations}} of types not imported",
           "statuses": "Linear statuses",
           "stateType": {
             "triage": "Triage",
@@ -47804,15 +48064,19 @@
           "IMPORT_CSV_ROW_TOO_WIDE": "More cells than the header",
           "IMPORT_CSV_CELL_TOO_LONG": "A cell too long",
           "PARENT_NOT_FOUND": "Parent not in the file: imported without a parent",
+          "PARENT_NOT_UNIQUE": "Several rows have the parent's name: imported without a parent",
           "PARENT_TOO_DEEP": "Nested more than five levels: imported without a parent",
           "PARENT_CYCLE": "Parents in a loop: imported without a parent",
           "PARENT_REFUSED": "Parent refused: imported without a parent",
+          "PARENT_ELSEWHERE": "Parent is here in another project: imported without a parent",
           "IMPORTER_GONE": "The person running the import is no longer a member",
           "IMPORTER_REFUSED": "The person running the import may no longer make these changes",
           "FILE_GONE": "The file was removed before it was checked",
           "MAPPING_MISSING": "The import has no mapping",
           "IMPORT_SCOPE_TOO_LARGE": "More than an import reads",
           "WRITE_REFUSED": "A write the check did not foresee was refused",
+          "KEY_PREFIX_TAKEN": "The key prefix was taken here since the mapping was saved",
+          "IMPORT_PROJECT_STILL_HERE": "An earlier import's project is here with another team or key prefix. Choose its own, or undo that import first",
           "PROJECT_NOT_FOUND": "The target project no longer exists",
           "PROJECT_ARCHIVED": "The target project is archived",
           "OUTSIDE_PROJECT": "An issue of another project",
@@ -48036,5 +48300,57 @@
     "tooLarge": "This list is larger than one export holds, so nothing was exported. Choose an audit or a status to make it shorter.",
     "nothing": "No request is on the list as it is filtered.",
     "failed": "The export could not be made. Try again."
+  },
+  "uploads": {
+    "title": "Uploads",
+    "percent": "{percent}%",
+    "collapse": "Hide the list of uploads",
+    "expand": "Show the list of uploads",
+    "sentOf": "{sent} of {size}",
+    "progressOf": "Upload progress for {name}",
+    "actionOn": "{action}: {name}",
+    "announce": "{name}: {words}",
+    "pace": "{speed}/s, {left}",
+    "left": {
+      "moment": "less than a minute left",
+      "minutes": "about {count, plural, one {# minute} other {# minutes}} left",
+      "hours": "about {hours} h {minutes} min left"
+    },
+    "phase": {
+      "sending": "Sending",
+      "waiting": "Interrupted. It tries again by itself.",
+      "paused": "Paused",
+      "needs-file": "Not finished. Choose the same file to go on.",
+      "elsewhere": "Being sent in another tab.",
+      "finishing": "Finishing. The whole file has arrived, so you can close this page.",
+      "saved": "Saved",
+      "failed": "The file was not saved."
+    },
+    "notLoaded": "The page could not start sending the file. Check your connection, reload the page and send the file again.",
+    "duplicate": "This file was already there, so it was not added again.",
+    "problem": {
+      "SIGNED_OUT": "You have been signed out. Sign in again in another tab, then press Resume.",
+      "STORE_BLOCKED": "This network does not let the page reach the file storage. Try another network, then press Resume. Files up to {mb} MB do not need it.",
+      "STORE_REFUSES": "The file storage does not take the file at the moment. Press Resume to try again.",
+      "FILE_UNREADABLE": "The file can no longer be read. It was moved, changed or deleted. Choose it again.",
+      "OTHER_FILE": "That is not the same file. Its name, its size and the time it was last changed must match.",
+      "GONE": "This upload has ended. Send the file again.",
+      "REFUSED": "The server did not accept the file."
+    },
+    "action": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "tryNow": "Try now",
+      "chooseFile": "Choose file",
+      "cancel": "Cancel",
+      "dismiss": "Dismiss"
+    },
+    "discard": {
+      "title": "Discard this upload?",
+      "body": "What has been sent of {name} is deleted.",
+      "confirm": "Discard upload",
+      "keep": "Keep it",
+      "failed": "The upload could not be cancelled. Try again."
+    }
   }
 }

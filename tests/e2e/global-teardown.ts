@@ -73,6 +73,7 @@ const TENANT_CHILD_TABLES: readonly string[] = [
     "TenantCalendarConsent",
     "UserCalendarEventMapping",
     "UserCalendarConnection",
+    "StoredUpload",
     // NOTE: 'AuditLog' is deliberately ABSENT. Interpolating a table name
     // into `DELETE FROM "${table}"` is the spelling the audit-immutability
     // guard's textual scan cannot see, and the immutability trigger refuses

@@ -19,6 +19,7 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
+import { notFound } from '@/lib/errors/types';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { isPmKnowledgeOpen } from '@/lib/pm/search/knowledge-config';
@@ -55,7 +56,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         // A16c: the goals and initiatives a picker and the filters name ([] without `pm_goals.view`).
         const { goals, initiatives } = await viewGoalsInTx(db, ctx);
         return {
-            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate) })),
+            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate), ...(p.isSample ? { sample: true as const } : {}) })),
             teams: teams.map((t) => ({ id: t.id, name: t.name, estimateUnit: t.estimateUnit })),
             states: states.map((s) => ({ id: s.id, teamId: s.teamId, name: s.name, category: s.category, isDefault: s.isDefault })),
             types: types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, color: t.color })),
@@ -77,10 +78,17 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
     });
 }
 
-/** The members a picker offers: the ACTIVE members holding a role in the module that sees its projects. */
-export async function listPmMembers(ctx: RequestContext): Promise<Member[]> {
+/**
+ * The members a picker offers: the ACTIVE members who see the project the picker is
+ * in (8.4a; a 404 when the reader does not), or with none named, those holding a role
+ * in the module that sees its projects.
+ */
+export async function listPmMembers(ctx: RequestContext, { projectId }: { projectId?: string } = {}): Promise<Member[]> {
     await assertCanReadWorkItems(ctx);
-    return runInPmReadContext(ctx, (db) => PmMemberRepository.listNameable(db, ctx));
+    return runInPmReadContext(ctx, async (db) => {
+        if (projectId !== undefined && !(await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId))) throw notFound('Project not found');
+        return PmMemberRepository.listNameable(db, ctx, projectId ?? null);
+    });
 }
 
 /** What the work-item pages offer the reader, from the keys the usecases assert. */

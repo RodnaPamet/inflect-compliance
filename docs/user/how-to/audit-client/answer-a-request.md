@@ -32,17 +32,30 @@ A request is something your auditors have asked your company for. You answer it 
 ### Add files and links
 
 1. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:clientRequests.sectionProvided}}**, find the two forms.
-2. To add a file, under **{{ui:clientRequests.fileLabel}}**, choose the file. The form says the largest file you can upload and the kinds of file accepted, before you choose one.
+2. To add a file, under **{{ui:clientRequests.fileLabel}}**, choose the file. It may be of any size. The form says which kinds of file are accepted, before you choose one.
 3. Optionally, type a **{{ui:clientRequests.itemTitleLabel}}**, which is what the auditors see the file as. Without one, the file's name is used.
 4. Optionally, write a **{{ui:clientRequests.itemDescriptionLabel}}** of up to 500 characters, saying what the file is.
-5. Click **{{ui:clientRequests.upload}}**.
+5. Click **{{ui:clientRequests.upload}}**. A file larger than 25 MB is sent in the background; see [Send a large file](#send-a-large-file).
 6. To add a web link instead, type its full address under **{{ui:clientRequests.linkLabel}}**, starting with https://. Add a title and a description if you wish, then click **{{ui:clientRequests.addLink}}**. Without a title, the website's name is used.
 7. Each item you add appears in the list with who added it and when. To change what an item says it is, click **{{ui:requestItems.editDescription}}** or **{{ui:requestItems.addDescription}}** beside it.
 8. To take back an item you added, click **{{ui:requestItems.remove}}** beside it. A message lets you click **{{ui:clientRequests.undo}}** for a few seconds before the item is removed. You can remove only items you added yourself.
 
+### Send a large file
+
+A file larger than 25 MB is sent in the background, and joins the request once it is saved. The **{{ui:uploads.title}}** list opens at the bottom of the page and stays there while you look at your other requests. It shows how much has been sent, and about how long is left.
+
+- **{{ui:uploads.action.pause}}** stops sending, and **{{ui:uploads.action.resume}}** goes on from the same place.
+- If the connection drops, the list reads **{{ui:uploads.phase.waiting}}** You do not have to do anything.
+- When the list reads **{{ui:uploads.phase.finishing}}** the file is on its way into the request. A very large file takes several minutes to finish. The list then reads **{{ui:uploads.phase.saved}}**.
+- **{{ui:uploads.action.cancel}}** stops the upload and deletes what was sent, after asking you.
+
+Keep the page open while the file is being sent. On a phone, keep it on the screen: many phones stop sending when you switch to another app or the screen locks. If it stops, nothing sent so far is lost. Open the page again in the same browser: the list shows the file and, if it asks, click **{{ui:uploads.action.chooseFile}}** and pick the same file. Only what is missing is sent.
+
+An upload that receives nothing for 48 hours ends, and what was sent is deleted. You can have at most 3 unfinished uploads at a time.
+
 ### Submit it
 
-1. When you have added everything, click **{{ui:clientRequests.submit}}** at the top of the page. The {{ui:clientRequests.submitTitle}} window opens.
+1. When you have added everything, and **{{ui:uploads.title}}** no longer shows a file being sent to this request, click **{{ui:clientRequests.submit}}** at the top of the page. The {{ui:clientRequests.submitTitle}} window opens.
 2. Optionally, write a **{{ui:clientRequests.noteLabel}}**. If the request needs no files, you can answer it with a note alone.
 3. Click **{{ui:clientRequests.submit}}**. The request's status becomes **{{ui:clientRequests.status.SUBMITTED}}**, and your auditors are told.
 4. If you submitted too early, click the **⋯** button ({{ui:common.ui.moreActions}}) at the top of the page and click **{{ui:clientRequests.recall}}**. The request goes back to **{{ui:clientRequests.status.OPEN}}** and your auditors are told. You can recall a request only before the auditors have accepted or returned it.
@@ -68,7 +81,9 @@ A request is something your auditors have asked your company for. You answer it 
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| A message under the upload form saying the file is larger than the most one upload can be | The file is too big | Choose a smaller file, or split it into parts |
+| A message that a file is still on its way when you click **{{ui:clientRequests.submit}}** | A file you are sending to this request is not finished, or one that has arrived is still being saved. Once submitted, a request takes no more files | Wait until **{{ui:uploads.title}}** reads **{{ui:uploads.phase.saved}}**, or cancel the upload if it is still being sent, then submit again. A file that has arrived but cannot be saved stops holding the request back after about an hour |
+| **{{ui:uploads.title}}** says the request takes files only while it is open or returned | Somebody submitted the request, or its audit was closed, while your file was being sent. What was sent is kept for 48 hours | Ask a colleague to recall the request, or wait for the auditors to return it, then click **{{ui:uploads.action.resume}}** |
+| **{{ui:uploads.title}}** says the request was submitted or closed before the file was saved | The file arrived too late and was not added | Recall the request, or wait for the auditors to return it, and add the file again |
 | A message under the upload form saying this kind of file cannot be uploaded | The file's kind is not on the accepted list shown on the form | Save the file as one of the accepted kinds, for example PDF, and upload that |
 | {{ui:clientRequests.uploadRefused.infected}} | The same file was found to be unsafe before, so it was not kept | Check the file with your own IT team, and upload a clean copy |
 | **{{ui:requestItems.flagged}}** beside a file | The file was found to be unsafe, so it cannot be opened | Remove it if you added it, and upload a clean copy |

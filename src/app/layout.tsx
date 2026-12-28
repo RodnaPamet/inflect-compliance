@@ -1,9 +1,17 @@
 import type { Metadata, Viewport } from 'next';
 import { headers, cookies } from 'next/headers';
-import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages } from 'next-intl/server';
+import { getLocale, getMessages, getNow, getTimeZone } from 'next-intl/server';
+import { MessagesProvider } from '@/components/i18n/MessagesProvider';
+import { TextsScript } from '@/components/i18n/TextsScript';
+import { resolveLocale } from '@/lib/locale-constants';
 import { Providers } from './providers';
+import { CatalogueScope } from '@/components/i18n/full-catalogue';
+import { PATHNAME_HEADER } from '@/lib/auth/guard';
+import { needsFullCatalogue, PUBLIC_PAGE_MESSAGE_PATHS } from '@/lib/i18n/page-catalogue';
+import { pickMessages } from '@/lib/i18n/pick-messages';
 import { CSP_NONCE_HEADER } from '@/lib/security/csp';
+import { KEEP_EARLY_INPUT } from '@/lib/early-input';
+import { DROP_FAILED_SCRIPTS } from '@/lib/failed-scripts';
 // Import the theme constants from the SERVER-SAFE module — NOT from
 // ThemeProvider ('use client'), whose exports resolve to client-reference
 // proxies (not their string values) on the server. That proxy bug is exactly
@@ -46,9 +54,15 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-    const locale = await getLocale();
-    const messages = await getMessages();
-    const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
+    const locale = resolveLocale(await getLocale());
+    const [timeZone, now] = await Promise.all([getTimeZone(), getNow()]);
+    const requestHeaders = await headers();
+    const nonce = requestHeaders.get(CSP_NONCE_HEADER) ?? undefined;
+    // A page outside a workspace and an organization is sent its own texts, inside
+    // the page (`page-catalogue.ts`). Any other page may read every text of the
+    // product and loads them as a file that the browser keeps (`MessagesProvider`).
+    const partial = !needsFullCatalogue(requestHeaders.get(PATHNAME_HEADER));
+    const texts = partial ? pickMessages(await getMessages(), PUBLIC_PAGE_MESSAGE_PATHS) : undefined;
 
     // Flash-proof theme: render `data-theme` from the persisted cookie so the
     // FIRST SSR byte is already the user's theme — no client script has to beat
@@ -131,17 +145,25 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                         }}
                     />
                 )}
+                <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: KEEP_EARLY_INPUT }} />
+                <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: DROP_FAILED_SCRIPTS }} />
+                {/* The app's texts load beside the page's other scripts: React takes no
+                    tap before it has them. A public page has its few in the HTML. */}
+                {!partial && <TextsScript locale={locale} nonce={nonce} />}
             </head>
             <body suppressHydrationWarning nonce={nonce}>
-                {/* NextIntlClientProvider MUST wrap <Providers>, not sit inside
+                {/* MessagesProvider (next-intl's provider, with its texts in a
+                    chunk of their own) MUST wrap <Providers>, not sit inside
                     it: <Providers> renders app-wide client chrome (the command
                     palette, the shortcut-help <Modal>, toasts) that now call
                     useTranslations(). If the intl provider sat inside Providers,
                     those components would render with no intl context and throw
                     during SSR — 500-ing every route, including /login. */}
-                <NextIntlClientProvider messages={messages} locale={locale}>
-                    <Providers>{children}</Providers>
-                </NextIntlClientProvider>
+                <CatalogueScope partial={partial}>
+                    <MessagesProvider locale={locale} timeZone={timeZone} now={now} texts={texts}>
+                        <Providers>{children}</Providers>
+                    </MessagesProvider>
+                </CatalogueScope>
             </body>
         </html>
     );

@@ -542,7 +542,7 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
     requestFeatureGate({
         name: 'evidence-request-templates',
         refusedIn: 'src/app-layer/usecases/evidence-request-templates.ts',
-        entries: ['listRequestTemplates', 'downloadRequestTemplate', 'addRequestTemplate', 'removeRequestTemplate'],
+        entries: ['listRequestTemplates', 'downloadRequestTemplate', 'addRequestTemplate', 'removeRequestTemplate', 'assertMayEnterTemplateDoor'],
         scope: 'route',
         reaches: /@\/app-layer\/usecases\/evidence-request-templates['"]/,
     }),
@@ -639,6 +639,7 @@ export type EditionReaderKind = 'GATE' | 'ROLE' | 'DOOR' | 'RULE' | 'NARROWS' | 
 const reader = (kind: EditionReaderKind, reason: string) => ({ kind, reason });
 export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind; reason: string }>> = {
     'src/app-layer/ai/risk-assessment/feature-gate.ts': reader('NARROWS', 'AI features are refused in the audit edition'),
+    'src/app-layer/context-system.ts': reader('NARROWS', 'A job finishing what a Client sent (uploads in pieces) acts as that Client only in an audit edition workspace'),
     'src/app-layer/context.ts': reader('GATE', 'getClientCtx; the other builders apply the rule'),
     'src/app-layer/notifications/processOutbox.ts': reader('BEHAVIOUR', "An audit firm's workspace email links to the audit domain (Infleqt Audit 5a)"),
     'src/app-layer/notifications/settings.ts': reader('BEHAVIOUR', 'Default sender name and address'),
@@ -705,6 +706,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/invite/[token]/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/invite/org/[token]/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/login/page.tsx': reader('BEHAVIOUR', 'Sign-in branding'),
+    'src/app/manifest.webmanifest/route.ts': reader('BEHAVIOUR', 'The app\'s name on a home screen, and no shortcut into a module in the audit edition'),
     'src/app/org/[orgSlug]/(app)/audit/AuditLogTable.tsx': reader('BEHAVIOUR', 'Labels'),
     'src/app/org/[orgSlug]/(app)/members/MembersTable.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/org/[orgSlug]/(app)/settings/FirmDetailsCard.tsx': reader('BEHAVIOUR', 'Brand name'),

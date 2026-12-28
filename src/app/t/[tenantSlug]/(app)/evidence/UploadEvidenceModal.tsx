@@ -23,6 +23,9 @@
  *     authoritative server-side list).
  *   - Follow-up `POST /evidence/:id/retention` when a retention date
  *     is supplied (per uploaded evidence record).
+ *   - A file too large for one request is handed to the uploads panel with the
+ *     same metadata, retention included, and the modal is done with it
+ *     (`@/lib/upload/any-size`).
  *   - Sibling filter variants (`/evidence?type=…`, `/evidence?status=…`,
  *     etc.) get a parallel background refetch via the function-form
  *     `swrMutate(matcher, …)` after each successful upload so the
@@ -64,6 +67,7 @@ import {
     FileDropzone,
     type FileDropzoneHandle,
     type FileUploadEntry,
+    type FileUploadHandler,
 } from '@/components/ui/FileDropzone';
 import {
     EvidenceCategoryField,
@@ -84,20 +88,13 @@ import { useTenantMutation } from '@/lib/hooks/use-tenant-mutation';
 import type { CappedList } from '@/lib/list-backfill-cap';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { useFormTelemetry } from '@/lib/telemetry/form-telemetry';
-import { EVIDENCE_ACCEPT, EVIDENCE_MAX_FILE_MB } from '@/lib/evidence-upload-limits';
+import { EVIDENCE_ACCEPT } from '@/lib/evidence-upload-limits';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
 import {
     uploadWithProgress,
     UploadHttpError,
 } from '@/lib/upload/upload-with-progress';
 import { apiErrorMessage } from '@/lib/api-error';
-
-// ─── Constraints ────────────────────────────────────────────────────
-// 25 MB per file — generous enough for a signed PDF or scanned policy
-// pack, still small enough to surface oversized uploads client-side
-// before we burn bandwidth on a 4xx round-trip. Server-side still
-// enforces the canonical limit.
-// Both were local constants duplicated across three evidence surfaces.
-const MAX_FILE_SIZE_MB = EVIDENCE_MAX_FILE_MB;
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -396,15 +393,27 @@ export function UploadEvidenceModal({
     // call; this handler only bridges the dropzone's progress
     // callback into the mutation's input + generates a fresh
     // tempId so concurrent uploads don't collide.
-    const handleDropzoneUpload = useCallback(
-        async (
-            file: File,
-            ctx: { onProgress: (p: number | null) => void; signal: AbortSignal },
-        ) => {
+    const handleDropzoneUpload = useCallback<FileUploadHandler>(
+        async (file, ctx) => {
             const total = dropzoneRef.current?.getEntries().length ?? 1;
             const applyTitle = total === 1;
             const tempId = `temp:${crypto.randomUUID()}`;
             try {
+                if (goesInPieces(file)) {
+                    await sendInPieces(apiUrl('/uploads'), file, {
+                        purpose: 'EVIDENCE_FILE',
+                        details: {
+                            title: (applyTitle && title.trim()) || undefined,
+                            controlIds: controlIds.length > 0 ? controlIds : undefined,
+                            category: category.trim() || undefined,
+                            description: description.trim() || undefined,
+                            folder: folder.trim() || undefined,
+                            retentionUntil: retentionUntil ? new Date(retentionUntil).toISOString() : undefined,
+                        },
+                    });
+                    telemetry.trackSuccess({ inPieces: true });
+                    return ctx.handOver();
+                }
                 const uploaded = await mutation.trigger({
                     file,
                     applyTitle,
@@ -442,15 +451,17 @@ export function UploadEvidenceModal({
                                   apiErrorMessage(body, err.message)
                               );
                           })()
-                        : err instanceof Error
-                          ? err.message
-                          : tx('upload.uploadFailed');
+                        : (err instanceof Error && err.message) ||
+                          tx('upload.uploadFailed');
                 setError(msg);
                 throw err;
             }
         },
         [
             mutation,
+            apiUrl,
+            title,
+            tx,
             controlIds,
             category,
             description,
@@ -477,9 +488,9 @@ export function UploadEvidenceModal({
         // Without using the live argument, the modal stayed open after
         // a successful POST in `evidence-upload-modal.spec.ts`.
         const allOk =
-            settled.length > 0 && settled.every((e) => e.status === 'success');
+            settled.length > 0 && settled.every((e) => e.status === 'success' || e.status === 'handed-over');
         if (allOk) {
-            // Drop the modal once every queued file landed cleanly.
+            // Drop the modal once every queued file landed or is on its way.
             close();
         }
     }, [close]);
@@ -569,12 +580,12 @@ export function UploadEvidenceModal({
                                 accept={EVIDENCE_ACCEPT}
                                 multiple
                                 autoStart={false}
-                                maxFileSizeMB={MAX_FILE_SIZE_MB}
+                                maxFileSizeMB={null}
                                 disabled={uploadingAll}
                                 onPick={onPick}
                                 onUpload={handleDropzoneUpload}
                                 onAllSettled={onAllSettled}
-                                hint={tx('upload.dropHint', { mb: MAX_FILE_SIZE_MB })}
+                                hint={tx('upload.dropHint')}
                             />
                             {spConnId && (
                                 <div className="mt-default flex items-center gap-default">

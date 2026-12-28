@@ -180,7 +180,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                 {writing && <p className="text-sm text-content-default">{t('draft.hint')}</p>}
                 <ReportSections report={report} editor={writing ? editor : undefined} />
                 {writing && (
-                    <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-tight border-t border-border-subtle bg-bg-default px-4 py-3 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6" data-testid="pm-status-report-footer">
+                    <div className="sticky bottom-0 z-10 max-md:bottom-[var(--uploads-panel-height,0px)] -mx-4 -mb-4 space-y-tight border-t border-border-subtle bg-bg-default px-4 py-3 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6" data-testid="pm-status-report-footer">
                         {conflict && (
                             <InlineNotice variant="warning">
                                 {t('draft.conflict')}{' '}

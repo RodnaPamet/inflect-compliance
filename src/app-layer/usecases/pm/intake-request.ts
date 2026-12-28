@@ -263,13 +263,13 @@ export async function listIntakeRequests(ctx: RequestContext, query: ListIntakeQ
     });
 }
 
-/** New requests per visible project the caller may read (the sidebar badge); `{}` without `intake.view`. */
-export async function countPendingIntake(ctx: RequestContext): Promise<{ total: number; byProject: Record<string, number> }> {
+/** New requests per visible project the caller may read, or of one project (its page's link, f5); `{}` without `intake.view`. */
+export async function countPendingIntake(ctx: RequestContext, query: { projectId?: string } = {}): Promise<{ total: number; byProject: Record<string, number> }> {
     if (!mayReadIntake(ctx)) return { total: 0, byProject: {} };
     return runInPmReadContext(ctx, async (db) => {
-        const rows = await IntakeRepository.countPendingByProject(db, ctx, await visibleProjects(ctx, db));
-        const byProject = Object.fromEntries(rows.map((r) => [r.projectId, r._count._all]));
-        return { total: rows.reduce((n, r) => n + r._count._all, 0), byProject };
+        const rows = await IntakeRepository.countPendingByProject(db, ctx, await visibleProjects(ctx, db), query.projectId ? [query.projectId] : undefined);
+        const byProject = Object.fromEntries(rows.map((r) => [r.projectId, r.count]));
+        return { total: rows.reduce((n, r) => n + r.count, 0), byProject };
     });
 }
 
@@ -540,7 +540,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
             // Read FOR KEY SHARE (the item is this transaction's own new row): a
             // requester's removal in flight is waited for and they are skipped,
             // never met by the watcher row's foreign key.
-            const active = requesters.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, requesters) : new Set<string>();
+            const active = requesters.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, targetProjectId, requesters) : new Set<string>();
             for (const userId of active) {
                 // guardrail-allow: n+1 — one watcher row per requester, bounded by the merged requests of one request.
                 await WorkItemWatcherRepository.add(db, ctx, created.id, userId);

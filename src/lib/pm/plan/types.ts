@@ -5,7 +5,7 @@
  * of keys and the dates the code gave each item, so what a reviewer reads is
  * what approving makes.
  *
- * Client-safe: the review draws the stored form.
+ * Client-safe: the review draws it as one reader is shown it (`PlanShown`).
  */
 import { z } from 'zod';
 
@@ -90,31 +90,39 @@ const storedWarning = z
 
 const notes = z.array(z.string().min(1).max(PLAN_LIMITS.noteLength)).max(PLAN_LIMITS.notes);
 
-export const PlanStored = z
-    .object({
-        title: z.string().min(1).max(PLAN_LIMITS.titleLength),
-        project: named,
-        startDate: day,
-        finishDate: day,
-        /** What the agent was asked for, at most one of the two. */
-        wishedStart: day.nullable(),
-        wishedFinish: day.nullable(),
-        milestones: z.array(storedMilestone).max(PLAN_LIMITS.milestones),
-        /** Milestone by milestone, those of none last, each parent before its sub-items. */
-        items: z.array(storedItem).min(1).max(PLAN_LIMITS.items),
-        /** The team's unit when the plan was made; null where no item has an estimate. */
-        estimateUnit: z.enum(ESTIMATE_UNITS).nullable(),
-        assumptions: notes,
-        /** Not `questions`: the content guard takes that name, as a key, for a forged envelope of its own. */
-        openQuestions: notes,
-        reliedOn: z.array(z.object({ id, key: z.string().min(1).max(64), title: name }).strict()).max(PLAN_LIMITS.reliedOn),
-        warnings: z.array(storedWarning).max(PLAN_LIMITS.milestones + 2),
-    })
-    .strict()
-    // Approving reads every position, so one that names nothing is a payload nobody can approve.
-    .refine((p) => p.items.every((item, at) => pointsWithin(p, item, at)) && p.warnings.every((w) => w.items.every((i) => i < p.items.length) && (w.milestone === null || w.milestone < p.milestones.length)), {
-        message: 'A position in the plan names nothing.',
-    });
+/** A plan, with each existing item it relied on as `reliedOn` says. */
+const planWith = <ReliedOn extends z.ZodType>(reliedOn: ReliedOn) =>
+    z
+        .object({
+            title: z.string().min(1).max(PLAN_LIMITS.titleLength),
+            project: named,
+            startDate: day,
+            finishDate: day,
+            /** What the agent was asked for, at most one of the two. */
+            wishedStart: day.nullable(),
+            wishedFinish: day.nullable(),
+            milestones: z.array(storedMilestone).max(PLAN_LIMITS.milestones),
+            /** Milestone by milestone, those of none last, each parent before its sub-items. */
+            items: z.array(storedItem).min(1).max(PLAN_LIMITS.items),
+            /** The team's unit when the plan was made; null where no item has an estimate. */
+            estimateUnit: z.enum(ESTIMATE_UNITS).nullable(),
+            assumptions: notes,
+            /** Not `questions`: the content guard takes that name, as a key, for a forged envelope of its own. */
+            openQuestions: notes,
+            reliedOn: z.array(reliedOn).max(PLAN_LIMITS.reliedOn),
+            warnings: z.array(storedWarning).max(PLAN_LIMITS.milestones + 2),
+        })
+        .strict()
+        // Approving reads every position, so one that names nothing is a payload nobody can approve.
+        .refine((p) => p.items.every((item, at) => pointsWithin(p, item, at)) && p.warnings.every((w) => w.items.every((i) => i < p.items.length) && (w.milestone === null || w.milestone < p.milestones.length)), {
+            message: 'A position in the plan names nothing.',
+        });
+
+const reliedOnItem = z.object({ id, key: z.string().min(1).max(64), title: name }).strict();
+
+export const PlanStored = planWith(reliedOnItem);
+/** The plan as one reader is shown it (8.4c): an item it relied on that they may not see is null, and nothing else differs. */
+export const PlanShown = planWith(reliedOnItem.nullable());
 
 function pointsWithin(p: { items: readonly unknown[]; milestones: readonly unknown[] }, item: z.infer<typeof storedItem>, at: number): boolean {
     return (
@@ -125,6 +133,7 @@ function pointsWithin(p: { items: readonly unknown[]; milestones: readonly unkno
 }
 
 export type PlanProposal = z.infer<typeof PlanStored>;
+export type PlanShownTo = z.infer<typeof PlanShown>;
 export type PlanItem = PlanProposal['items'][number];
 export type PlanMilestone = PlanProposal['milestones'][number];
 export type PlanWarning = PlanProposal['warnings'][number];

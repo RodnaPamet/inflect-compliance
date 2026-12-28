@@ -34,7 +34,7 @@ The page exists only in an audit firm's client workspaces. The client's own peop
 | {{ui:auditDatasets.list.period}} | The days it covers, or the one day it is as at |
 | {{ui:auditDatasets.list.rows}} | How many rows were imported. A dash means none were; **{{ui:auditDatasets.list.rowsRemoved}}** under it means they were removed later |
 | {{ui:auditDatasets.list.status}} | How far it is, or how it ended |
-| {{ui:auditDatasets.list.by}} | Who imported it |
+| {{ui:auditDatasets.detail.started}} | Who imported it |
 | {{ui:auditDatasets.list.at}} | When it was started |
 
 While an import runs, the list brings itself up to date.

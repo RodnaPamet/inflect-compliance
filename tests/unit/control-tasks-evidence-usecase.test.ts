@@ -417,14 +417,18 @@ describe('linkEvidence — an uploaded file is a library record', () => {
 
     it.each([
         ['a type the upload does not accept', { mimeType: 'application/x-msdownload' }, 'FILE_TYPE_NOT_ALLOWED'],
-        ['an empty file', { sizeBytes: 0 }, 'FILE_TOO_LARGE'],
-        ['a size over the upload cap', { sizeBytes: 10 * 1024 * 1024 * 1024 }, 'FILE_TOO_LARGE'],
+        ['an empty file', { sizeBytes: 0 }, 'The file is empty.'],
         ['a file that is not stored', { status: 'PENDING' }, 'FILE_NOT_STORED'],
     ])('refuses %s, writing nothing', async (_label, fileOverrides, code) => {
         (mockDb.fileRecord.findFirst as jest.Mock).mockResolvedValue({ ...storedFile, ...fileOverrides });
         await expect(linkEvidence(editorCtx, 'c-1', { kind: 'FILE', fileId: 'f-1' }))
             .rejects.toMatchObject({ status: 400, message: code });
         expectNothingWritten();
+    });
+
+    it('takes a file of any size', async () => {
+        (mockDb.fileRecord.findFirst as jest.Mock).mockResolvedValue({ ...storedFile, sizeBytes: 10 * 1024 ** 3 });
+        await expect(linkEvidence(editorCtx, 'c-1', { kind: 'FILE', fileId: 'f-1' })).resolves.toMatchObject({ id: 'ev-f' });
     });
 
     it('accepts a file whose scan has not finished — the upload path stores those too, and the download gate decides', async () => {

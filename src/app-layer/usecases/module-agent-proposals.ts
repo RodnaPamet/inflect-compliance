@@ -103,6 +103,23 @@ export async function readModuleAgentProposals(
     return new Map((await viewsOf(db, ctx, module, rows, isSeen, now)).map((view) => [view.id, view]));
 }
 
+/**
+ * How people answered `module`'s proposals in a window, as two counts, for the module's
+ * weekly numbers (9.1). One approved with changes is approved; one an agent carried out by
+ * itself was asked of nobody, and is neither.
+ */
+export async function countAnsweredModuleProposals(
+    db: PrismaTx,
+    ctx: Pick<RequestContext, 'tenantId'>,
+    module: GrantedModuleId,
+    window: { from: Date; to: Date },
+): Promise<{ approved: number; refused: number }> {
+    const answered = { tenantId: ctx.tenantId, sourceModule: module, reviewedAt: { gte: window.from, lt: window.to } };
+    const approved = await db.agentProposal.count({ where: { ...answered, status: { in: ['ACCEPTED', 'EDITED'] } } });
+    const refused = await db.agentProposal.count({ where: { ...answered, status: 'REJECTED' } });
+    return { approved, refused };
+}
+
 type ProposalRow = Prisma.AgentProposalGetPayload<{ select: typeof rowSelect }>;
 
 /** These rows as the module's page shows them, in their order. */
@@ -248,6 +265,31 @@ export async function readProposedByAgents(
             return stored ? [[row.id, { agentId: row.agentId, stored }] as const] : [];
         }),
     );
+}
+
+/**
+ * These records of `module` are now in the group `moduleScopeId` (PM: the project they
+ * were moved to), and what agents proposed about them goes with them, decided or not:
+ * whoever may not see the group sees none of it from here on, and whoever may sees it.
+ * In the transaction that moves the records, which holds them.
+ */
+export async function moveModuleProposals(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, module: GrantedModuleId, recordIds: readonly string[], moduleScopeId: string): Promise<void> {
+    if (recordIds.length === 0) return;
+    // Raw, so that the automatic audit entry of a write is not made on every move there is: the move has its own.
+    await db.$executeRaw`
+        UPDATE "AgentProposal" SET "moduleScopeId" = ${moduleScopeId}
+         WHERE "tenantId" = ${ctx.tenantId} AND "moduleRecordId" = ANY(${[...recordIds]}::text[]) AND "sourceModule" = ${module}::"GrantedModule"`;
+}
+
+/**
+ * Whether anything the Platform keeps of agents still names this group of `module`'s
+ * records: a proposal or a run. Such rows outlive the module's own, and who may see
+ * them is asked of the group, so a closed one has to stand for as long as they do.
+ */
+export async function isModuleGroupNamed(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, module: GrantedModuleId, moduleScopeId: string): Promise<boolean> {
+    const of = { tenantId: ctx.tenantId, sourceModule: module, moduleScopeId };
+    if (await db.agentProposal.findFirst({ where: of, select: { id: true } })) return true;
+    return (await db.workflowRun.findFirst({ where: of, select: { id: true } })) !== null;
 }
 
 /** Of these proposals of `module`, those that wait for a person now. */

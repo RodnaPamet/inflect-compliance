@@ -141,7 +141,7 @@ export function checkedDescription(sanitised: string | null | undefined): string
  * for and the Lead refused, never the key refusing the removal.
  */
 export async function assertLeadMember(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
-    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, [userId])).has(userId)) {
+    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, null, [userId])).has(userId)) {
         throw badRequest('The lead must be an active member of this workspace.', { reason: 'LEAD_NOT_MEMBER' });
     }
 }

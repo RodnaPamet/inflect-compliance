@@ -45,6 +45,8 @@ import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { hashForLookup } from '@/lib/security/encryption';
 import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { startInteractiveRun } from '@/app-layer/usecases/interactive-agent-runs';
+import { askChosenAgent, listAskableAgents } from '@/app-layer/usecases/askable-agents';
+import { readAdHocQuestionResult } from '@/app-layer/usecases/ad-hoc-question-result';
 import { runAgentInvokeDispatch } from '@/app-layer/jobs/agent-invoke-dispatch';
 import { POST as START_RUN } from '@/app/api/t/[tenantSlug]/agent-runs/route';
 import {
@@ -256,6 +258,87 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
             expect(res.status).toBe(400);
             expect(JSON.stringify(res.body)).toContain('PROFILE_TRIGGER_REQUIRED');
             expect(await runsOf(KEYS.automation)).toBe(before);
+        });
+    });
+
+    describe('a question to an agent the person chose', () => {
+        const reader = (over: Partial<RequestContext> = {}) => ctxFor('READER', USERS.reviewer, over);
+        const names = async (ctx: RequestContext) => (await listAskableAgents(ctx)).agents.map((a) => a.id);
+
+        it('offers the agents that take questions, by name only, and the Ask agent whatever its version allows', async () => {
+            await designateForAsk(AGENTS.ask);
+            expect(await listAskableAgents(reader())).toEqual({
+                agents: [{ id: AGENTS.ask, name: `agent ${AGENTS.ask}` }],
+                truncated: false,
+            });
+            await designateForAsk(AGENTS.testRunOnly);
+            expect((await names(reader())).sort()).toEqual([AGENTS.ask, AGENTS.testRunOnly].sort());
+        });
+
+        it('starts a read-only run that carries the question, as the asker, whom alone it answers', async () => {
+            const { runId } = await askChosenAgent(reader(), AGENTS.ask, '  Which controls cover backups?  ');
+            const run = await prisma.workflowRun.findUniqueOrThrow({
+                where: { id: runId },
+                select: { id: true, workflowKey: true, profileVersionId: true, profileInstructionsHash: true, startedByUserId: true, agentId: true },
+            });
+            expect(run).toMatchObject({ workflowKey: `${KEYS.ask}:question`, startedByUserId: USERS.reviewer, agentId: AGENTS.ask });
+            // What the worker executes: the question declared as the one input, and nothing it may propose.
+            const def = await resolvePinnedRunDefinition(author(), run);
+            expect(def).toMatchObject({ readOnly: true, requiredInput: ['question'], longTextInput: ['question'] });
+
+            expect(await readAdHocQuestionResult(reader(), runId)).toMatchObject({ runId, status: 'RUNNING', answer: null });
+            await expect(readAdHocQuestionResult(ctxFor('READER', USERS.author), runId)).rejects.toThrow('RUN_NOT_READABLE');
+            // A run of the profile that was no question stays the register's.
+            const plain = await startInteractiveRun(reviewer(), KEYS.ask).catch(() => null);
+            if (plain) await expect(readAdHocQuestionResult(reader(), plain.runId)).rejects.toThrow('RUN_NOT_READABLE');
+        });
+
+        it('refuses an agent that takes none, one that is not active and one this workspace does not hold, before any run row', async () => {
+            await designateForAsk(AGENTS.ask);
+            const before = await prisma.workflowRun.count({ where: { tenantId: TENANT } });
+            for (const id of [AGENTS.testRunOnly, AGENTS.automation, 'agent-of-another-workspace']) {
+                await expect(askChosenAgent(reader(), id, 'Hello?')).rejects.toThrow('AGENT_NOT_ASKABLE');
+            }
+            await prisma.registeredAgent.update({ where: { id: AGENTS.ask }, data: { status: 'SUSPENDED' } });
+            try {
+                expect(await names(reader())).toEqual([]);
+                await expect(askChosenAgent(reader(), AGENTS.ask, 'Hello?')).rejects.toThrow('AGENT_NOT_ASKABLE');
+            } finally {
+                await prisma.registeredAgent.update({ where: { id: AGENTS.ask }, data: { status: 'ACTIVE' } });
+            }
+            expect(await prisma.workflowRun.count({ where: { tenantId: TENANT } })).toBe(before);
+        });
+
+        it('asks the kill switch', async () => {
+            const kill = await prisma.agentKillSwitch.create({
+                data: { tenantId: TENANT, agentId: AGENTS.ask, reason: 'test', engagedByUserId: USERS.author },
+            });
+            try {
+                await expect(askChosenAgent(reader(), AGENTS.ask, 'Hello?')).rejects.toThrow('AGENT_KILL_SWITCHED');
+            } finally {
+                await prisma.agentKillSwitch.delete({ where: { id: kill.id } });
+            }
+        });
+
+        it('is for a person, on a deployment that takes questions', async () => {
+            for (const over of [{ apiKeyId: `key-${SUITE}` }, { agentId: AGENTS.automation }, { actorType: 'JOB' as const }]) {
+                expect(await names(reader(over))).toEqual([]);
+                await expect(askChosenAgent(reader(over), AGENTS.ask, 'Hello?')).rejects.toThrow('NOT_A_PERSON');
+            }
+            envOverride.AGENT_INTERACTIVE_RUNS = undefined;
+            try {
+                expect(await names(reader())).toEqual([]);
+                await expect(askChosenAgent(reader(), AGENTS.ask, 'Hello?')).rejects.toThrow('DEPLOYMENT_NOT_ENABLED');
+            } finally {
+                envOverride.AGENT_INTERACTIVE_RUNS = '1';
+            }
+        });
+
+        it('no other start path uses its key', async () => {
+            const res = await postStart(reviewer({ agentId: AGENTS.ask }), `${KEYS.ask}:question`);
+            expect(res.status).toBe(400);
+            expect(JSON.stringify(res.body)).toContain('PROFILE_QUESTION_KEY');
+            expect(await reasonOf(invoke(AGENTS.automation, `${KEYS.automation}:question`))).toBe('PROFILE_QUESTION_KEY');
         });
     });
 

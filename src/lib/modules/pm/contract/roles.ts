@@ -67,6 +67,13 @@ export type PmModuleRole = (typeof PM_MODULE_ROLES)[number];
 /** The roles a person may be given: every role but GUEST, which waits for 8.4 (decision 820). */
 export const PM_ASSIGNABLE_MODULE_ROLES: readonly PmModuleRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
+/**
+ * The roles a directory group may give (part 8.3b), most senior first. OWNER is
+ * a person's to give; GUEST waits for 8.4. Each holds every key of the next, so
+ * a tie between two groups takes nothing from anybody by going to the first.
+ */
+export const PM_GROUP_MODULE_ROLES = ['ADMIN', 'MEMBER', 'VIEWER'] as const satisfies readonly PmModuleRole[];
+
 /** Whether `value` is one of the module's roles. */
 export function isPmModuleRole(value: unknown): value is PmModuleRole {
     return typeof value === 'string' && (PM_MODULE_ROLES as readonly string[]).includes(value);
@@ -98,7 +105,10 @@ const EVERY_DOMAIN: Grants = Object.fromEntries(
  *
  *   OWNER   every key.
  *   ADMIN   every key but `pm_admin.allow_files` (Islestone's ADMIN holds no
- *           `admin.tenant_lifecycle`, which "Allow this file" asked).
+ *           `admin.tenant_lifecycle`, which "Allow this file" asked) and
+ *           `pm.export` (8.3a): an export holds every project, and private ones are
+ *           coming. Question 36 of the plan, on its recommended answer: the module's
+ *           Owners see a private project besides its people, its Admins do not.
  *   MEMBER  does the work (Islestone's MEMBER: decisions 92, 213, 265, 298,
  *           329, 339, 467); no module configuration.
  *   VIEWER  reads every project, records its own time off, saves personal
@@ -113,6 +123,7 @@ export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet
         case 'ADMIN': {
             const set = setOf(EVERY_DOMAIN);
             set.pm_admin.allow_files = false;
+            set.pm.export = false;
             return set;
         }
         case 'MEMBER':

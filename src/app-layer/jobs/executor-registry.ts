@@ -1605,8 +1605,40 @@ executorRegistry.register('pm-attachment-purge', async (payload) => {
     const { tenantId } = payload;
     const { runPmAttachmentPurge } = await import('@/lib/modules/pm/jobs');
     const r = await runPmAttachmentPurge({ tenantId });
-    const purged = r.files + r.heldAttachments + r.removedAttachments;
-    return makeResult('pm-attachment-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+    const purged = r.files + r.heldAttachments + r.removedAttachments + r.exports;
+    // An export whose files the store would not delete is an error, so the run is tried again.
+    return makeResult(
+        'pm-attachment-purge',
+        startedAt,
+        startMs,
+        purged + r.exportsLeft,
+        purged,
+        r.exportsLeft,
+        { tenantId, ...r },
+        r.exportsLeft > 0 ? { status: 'ERROR', errorMessage: `expired exports whose files are still there: ${r.exportsLeft}` } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module 8.3a: an export of all of a workspace's project data; with no export named, those whose job was lost are asked for again.
+executorRegistry.register('pm-workspace-export', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, exportId } = payload;
+    const { runPmWorkspaceExport } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkspaceExport({ tenantId, exportId });
+    // Given up after several runs is an error for whoever runs the deployment; it is over, so nothing is retried.
+    // Somebody who may not export any more is the refusal working. Both are told on the export's own row.
+    const failure = r.outcome === 'FAILED' ? r.failure : undefined;
+    return makeResult(
+        'pm-workspace-export',
+        startedAt,
+        startMs,
+        r.outcome === 'SWEPT' ? r.asked : 1,
+        r.outcome === 'READY' ? 1 : 0,
+        0,
+        { tenantId, exportId, status: r.outcome, failure, ...(r.outcome === 'READY' ? { parts: r.parts, records: r.records } : {}) },
+        failure === 'GAVE_UP' ? { status: 'ERROR', errorMessage: 'workspace export: GAVE_UP', noRetry: true } : { status: 'PASSED' },
+    );
 });
 
 // Islestone module A35b: one automation event's rules, a rule that follows another, and a workspace's sweep and purge.
@@ -2210,6 +2242,22 @@ executorRegistry.register('agent-365-message-reply', async (payload) => {
     const { runAgent365MessageReplyJob } = await import('./agent-365-message-reply');
     const { result } = await runAgent365MessageReplyJob({ tenantId: payload.tenantId });
     return result;
+});
+
+// ── module-weekly-numbers (Islestone module 9.1) ────────────────────
+//
+// Deployment-wide by its nature: one set of numbers over every workspace that holds the
+// module, read for each as its system user. So it is Platform's and named for no module's
+// prefix, whose jobs run for one workspace each. It returns numbers and no workspace.
+
+executorRegistry.register('module-weekly-numbers', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { listWorkspacesHoldingModule } = await import('@/lib/server/module-grants.server');
+    const { runPmWeeklyNumbers } = await import('@/lib/modules/pm/jobs');
+    const { tenantIds, truncated } = await listWorkspacesHoldingModule('PM');
+    const r = await runPmWeeklyNumbers({ tenantIds });
+    return makeResult('module-weekly-numbers', startedAt, startMs, tenantIds.length, r.workspaces, r.failed, { week: r.week, truncated, ...r.numbers });
 });
 
 // ── module-agent-run-results (Islestone module 6.3c) ─────────────────

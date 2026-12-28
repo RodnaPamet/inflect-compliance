@@ -33,6 +33,7 @@ export interface AgentWorldSide {
     teamId: string;
     projectId: string;
     typeId: string;
+    typeName: string;
 }
 type Who = 'olive' | 'adam' | 'max' | 'bea';
 
@@ -53,7 +54,7 @@ export class PmAgentWorld {
         private readonly suite: string,
     ) {
         const run = randomUUID().slice(0, 8);
-        const side = (letter: string): AgentWorldSide => ({ tenantId: `${suite}-${letter}-${run}`, teamId: '', projectId: '', typeId: '' });
+        const side = (letter: string): AgentWorldSide => ({ tenantId: `${suite}-${letter}-${run}`, teamId: '', projectId: '', typeId: '', typeName: '' });
         this.a = side('a');
         this.b = side('b');
     }
@@ -96,7 +97,8 @@ export class PmAgentWorld {
         for (const [side, owner, prefix] of [[a, this.olive(), 'OUR'], [b, this.bea(), 'THR']] as const) {
             side.teamId = (await createTeam(owner, { name: 'Core' })).id;
             side.projectId = (await createProject(owner, { teamId: side.teamId, name: `Site ${prefix}`, keyPrefix: prefix })).id;
-            side.typeId = (await listWorkItemTypes(owner))[0]!.id;
+            const [type] = await listWorkItemTypes(owner);
+            Object.assign(side, { typeId: type!.id, typeName: type!.name });
         }
         await this.agent(tools, granted, instructions);
         const named = await prisma.$queryRaw<Array<{ table_name: string }>>`

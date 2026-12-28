@@ -6,7 +6,8 @@ import { NextRequest } from 'next/server';
 import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
 import { getTenantCtx } from '@/app-layer/context';
-import { receiveUploadPart, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
+import { receiveUploadPart } from '@/app-layer/usecases/stored-uploads';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { UPLOAD_PARTS_LIMIT } from '@/lib/security/rate-limit-middleware';
 

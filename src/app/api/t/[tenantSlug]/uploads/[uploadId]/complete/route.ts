@@ -1,7 +1,8 @@
 /** Every part has been sent: seal the upload and have it recorded. Safe to repeat. */
 import { NextRequest } from 'next/server';
 import { getTenantCtx } from '@/app-layer/context';
-import { completeStoredUpload, STAFF_UPLOADS } from '@/app-layer/usecases/stored-uploads';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
+import { completeStoredUpload } from '@/app-layer/usecases/stored-uploads';
 import { jsonResponse } from '@/lib/api-response';
 import { withApiErrorHandling } from '@/lib/errors/api';
 

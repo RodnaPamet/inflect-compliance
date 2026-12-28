@@ -5,7 +5,8 @@
  * store, ask again for sealed ones whose job never ran, and drop old rows.
  *
  * Each row stands alone: one the store refuses waits for tomorrow and holds
- * back no other.
+ * back no other. What the person wrote beside the file is never read here: one
+ * that no longer decrypts would stop the sweep for every workspace.
  *
  * @module app-layer/services/stored-upload-sweep
  */
@@ -22,6 +23,8 @@ const GIVE_UP_AFTER_MS = 7 * DAY_MS;
 /** How long the row of an ended upload is kept. */
 const KEEP_ENDED_ROWS_MS = 30 * DAY_MS;
 const BATCH = 500;
+/** Everything the sweep needs of a row. */
+const SWEPT = { id: true, tenantId: true, pathKey: true, storageProvider: true, storeUploadRef: true, receivedAt: true } as const;
 
 export interface StoredUploadSweepResult {
     expired: number;
@@ -49,6 +52,7 @@ export async function removeUploadsWithoutSender(scope: { tenantId?: string } = 
         where: { ...orphaned, storeClearedAt: null },
         orderBy: [{ endedAt: 'desc' }, { id: 'asc' }],
         take: BATCH,
+        select: SWEPT,
     });
     let cleared = 0;
     for (const upload of uncleared) if (await clearUploadBytes(upload)) cleared++;
@@ -76,6 +80,7 @@ export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenan
         },
         orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
         take: BATCH,
+        select: SWEPT,
     });
     for (const upload of unfinished) {
         if (upload.receivedAt! <= before(GIVE_UP_AFTER_MS)) {
@@ -90,6 +95,7 @@ export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenan
         where: { ...scope, uploadedByUserId: { not: null }, endedAt: { not: null }, storeClearedAt: null },
         orderBy: [{ endedAt: 'desc' }, { id: 'asc' }],
         take: BATCH,
+        select: SWEPT,
     });
     for (const upload of uncleared) {
         if (await clearUploadBytes(upload)) result.cleared++;

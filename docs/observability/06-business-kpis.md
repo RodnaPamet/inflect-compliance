@@ -24,7 +24,7 @@ boundaries through the SAME meter (`inflect-compliance`). The module is
 ## The catalogue (canonical reference)
 
 `BUSINESS_METRIC_NAMES` in `business-metrics.ts` is the machine-readable
-source of truth; this table is its prose mirror. 21 metrics.
+source of truth; this table is its prose mirror. 27 metrics.
 
 ### Tenant growth
 | Metric | Type | Labels |
@@ -60,12 +60,34 @@ source of truth; this table is its prose mirror. 21 metrics.
 | `business.control.created` | Counter | `source` (`manual`/`library`/`framework_install`) |
 | `business.automation.rule.created` | Counter | — |
 
+### Islestone (the PM module)
+| Metric | Type | Labels |
+|--------|------|--------|
+| `business.pm.first_item` | Counter | `way` (`created`/`import`), `time_to_first_item.bucket` |
+
+One count in a workspace's life: when it makes its first work item, or when
+the import that brought it ends. The time runs from the day its organization
+was granted the module, or from the day the workspace was made where that is
+later. The sample project's items never count, and do not stand in the way of
+the first real one. The count says nothing of which workspace, person or item
+it was. A workspace that never makes an item is not counted at all, so read it
+beside the number of workspaces that hold the module.
+
 ### Billing
 | Metric | Type | Labels |
 |--------|------|--------|
 | `business.plan.upgraded` | Counter | `from.plan`, `to.plan` |
 | `business.plan.downgraded` | Counter | `from.plan`, `to.plan` |
 | `business.plan.limit.hit` | Counter | `resource` (`control`/`risk`/`user`/`automation_rule`) |
+
+### The PM module, its last whole week
+| Metric | Type | Labels |
+|--------|------|--------|
+| `business.pm.items` | Observable Gauge | `change` (`created`/`done`) |
+| `business.pm.people.active` | Observable Gauge | — |
+| `business.pm.proposals` | Observable Gauge | `answer` (`approved`/`refused`) |
+| `business.pm.forecasts` | Observable Gauge | — |
+| `business.pm.forecasts.off.days` | Observable Gauge | — |
 
 ## Cardinality rules (load-bearing)
 
@@ -74,7 +96,7 @@ source of truth; this table is its prose mirror. 21 metrics.
 - **`plan` is a label** — 4 bounded enum values (FREE/TRIAL/PRO/
   ENTERPRISE).
 - `signup.source`, `step`, `framework.key`, `resource`, `method`,
-  `source`, `reason` are all **bounded enums** — fine.
+  `source`, `reason`, `way` are all **bounded enums** — fine.
 - **Duration labels are pre-rounded bucket strings** —
   `lt_1h`/`lt_1d`/`lt_1w`/`gt_1w` via `bucketTimeTo()`. A raw duration
   must NEVER become a label.
@@ -117,6 +139,38 @@ snapshot at scrape time — so the expensive `DISTINCT` query runs every 5
 minutes regardless of how often Prometheus scrapes. Gauges are
 registered once via `startActiveUserGauges()` at scheduler/worker
 startup.
+
+## The PM module's week — precise definition
+
+The job `module-weekly-numbers` counts once a week, on Mondays at 04:45 UTC, the
+week from Monday to Sunday (UTC) that has just ended, over every workspace that
+holds the module. Where none holds it, nothing is counted and nothing reported.
+
+> - **Items created and done** as the module's own throughput counts them: work
+>   an import brought was neither created nor finished here, and an item that
+>   was opened again since is not done.
+> - **Active people** made at least one audit-logged change to a record of the
+>   module, the same meaning as DAU and MAU. A person of two workspaces is one.
+> - **Proposals** of agents that a person approved (with changes or without) or
+>   refused in the week. What an agent may do by itself is neither.
+> - **Forecasts**: for each team, "when will the next ten items be done", asked
+>   again as of every Monday of the last year from what was known then, the same
+>   replay the product shows as a forecast's own record. `business.pm.forecasts`
+>   is how many of them came true in the week; `business.pm.forecasts.off.days`
+>   is the middle one of how many days those were off, early or late. No value
+>   where none came true. The forecasts people looked at are not recorded.
+
+The numbers are of the whole deployment. No workspace is a label, and neither the
+metrics nor the job's log line names a workspace, a team or a person. A workspace
+that could not be read is left out and counted in the job's `failed`; a warning in
+the log names it by its id.
+
+**Reading them.** The gauges report for one day after the count and then stop, so
+each week leaves one mark. A panel asks for the last mark of six days,
+`max by (change) (last_over_time(business_pm_items[6d]))`: the number stands from
+Monday to Monday, also when the worker was replaced in between, and two weeks are
+never added up. The units are annotations (`{item}`), so these names carry no
+`_ratio`.
 
 ## How to add a new business metric (in this order)
 

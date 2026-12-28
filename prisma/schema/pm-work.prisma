@@ -131,6 +131,16 @@ model Project {
   /// is no runs. Handed to the Platform with each request for a run, which
   /// counts and refuses there.
   agentMonthlyTokenBudget Int?
+  /// Module 8.2: made as the workspace's sample ("Add a sample project" on My
+  /// Work), never set or cleared afterwards. Its items are not anybody's first
+  /// work: the first steps and the first-item metric leave them out, and the
+  /// purge takes its own team with it.
+  isSample        Boolean   @default(false)
+  /// 8.4b: only its people (`ProjectMember`) and the module's Owners see it.
+  /// Read in one place, `ProjectAccessRepository.accessOf`, by the partial
+  /// index `Project_private`. NOTHING WRITES IT before 8.4d: a release that
+  /// does not know the column shows every project.
+  isPrivate       Boolean   @default(false)
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
@@ -183,6 +193,8 @@ model Project {
   /// 7.4b: the project's status reports.
   statusReportDefinitions StatusReportDefinition[]
   statusReports       StatusReport[]
+  /// 8.4b: who is in it, which decides only while it is private.
+  people              ProjectMember[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
@@ -194,6 +206,29 @@ model Project {
   @@index([tenantId, initiativeId])
   /// The purge sweep across every workspace (Islestone's ADR 0002 §13's one exception).
   @@index([deletedAt])
+  @@schema("pm")
+}
+
+/// 8.4b: one person who is in a project (the plan's 4.2). While the project is
+/// private they and the module's Owners are the only ones who see it; what they may
+/// do there is their role in the module. It leaves with the membership
+/// (`member-removal.ts`) and with the project. No level per person yet: 8.4f adds it
+/// for guests, once question 37 is answered. Nothing writes a row before 8.4d.
+model ProjectMember {
+  tenantId  String
+  projectId String
+  userId    String
+  /// An actor stamp: a plain column, no FK.
+  addedById String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project          @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member  TenantMembership @relation("PmProjectMembership", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([tenantId, userId])
+  @@index([tenantId, projectId])
   @@schema("pm")
 }
 

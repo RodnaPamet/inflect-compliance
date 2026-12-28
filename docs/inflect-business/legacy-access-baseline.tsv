@@ -57,6 +57,7 @@ page	admin/pm/calendar-sync	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/chat	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-design	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-equipment	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/export	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import/[importId]	-	REFUSE	REFUSE	REFUSE
@@ -782,6 +783,7 @@ api	assets/bulk/assign	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/delete	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/import	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/status	POST	ADMIT	ADMIT	REFUSE
+api	assistant/agents	GET	ADMIT	ADMIT	REFUSE
 api	assistant/ask	POST	ADMIT	ADMIT	REFUSE
 api	assistant/stream	POST	ADMIT	ADMIT	REFUSE
 api	audit-log	GET	ADMIT	ADMIT	ADMIT
@@ -841,6 +843,13 @@ api	audits/evidence-requests/import	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/open	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/release	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/tags	GET	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads	GET	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]	GET	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]	DELETE	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]/complete	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]/parts	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/template-uploads/[uploadId]/parts/[partNumber]	PUT	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	POST	ADMIT	ADMIT	REFUSE
@@ -929,6 +938,13 @@ api	client/requests/[requestId]/recall	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/submit	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/templates/[templateId]/download	GET	REFUSE	REFUSE	ADMIT
 api	client/requests/export	GET	REFUSE	REFUSE	ADMIT
+api	client/uploads	GET	REFUSE	REFUSE	ADMIT
+api	client/uploads	POST	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]	GET	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]	DELETE	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]/complete	POST	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]/parts	POST	REFUSE	REFUSE	ADMIT
+api	client/uploads/[uploadId]/parts/[partNumber]	PUT	REFUSE	REFUSE	ADMIT
 api	comments	GET	ADMIT	ADMIT	ADMIT
 api	comments	POST	ADMIT	ADMIT	ADMIT
 api	comments/[id]	PATCH	ADMIT	ADMIT	ADMIT
@@ -1807,6 +1823,9 @@ api	pm/electrical-equipment/[equipmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/electrical-equipment/[equipmentId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/electrical-equipment/[equipmentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/electrical-equipment/import	POST	REFUSE	REFUSE	REFUSE
+api	pm/exports	GET	REFUSE	REFUSE	REFUSE
+api	pm/exports	POST	REFUSE	REFUSE	REFUSE
+api	pm/exports/[exportId]/parts/[part]	GET	REFUSE	REFUSE	REFUSE
 api	pm/file-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/file-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/file-usage	GET	REFUSE	REFUSE	REFUSE
@@ -1814,6 +1833,7 @@ api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
+api	pm/first-steps/close	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1981,6 +2001,7 @@ api	pm/projects/[projectId]/token-budget	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/token-budget	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/deleted	GET	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
@@ -1989,6 +2010,7 @@ api	pm/recipient-lists/[listId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PUT	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/roadmap	GET	REFUSE	REFUSE	REFUSE
+api	pm/sample-project	POST	REFUSE	REFUSE	REFUSE
 api	pm/search	GET	REFUSE	REFUSE	REFUSE
 api	pm/search-index/rebuild	POST	REFUSE	REFUSE	REFUSE
 api	pm/search/files	GET	REFUSE	REFUSE	REFUSE
@@ -2729,12 +2751,14 @@ public	invite/org/[token]	-	UNGATED	UNGATED	UNGATED
 public	invite/result	-	UNGATED	UNGATED	UNGATED
 public	login	-	UNGATED	UNGATED	UNGATED
 public	login/sso-complete	-	UNGATED	UNGATED	UNGATED
+public	manifest.webmanifest	GET	UNGATED	UNGATED	UNGATED
 public	no-tenant	-	UNGATED	UNGATED	UNGATED
 public	pm-forms/[publicId]	-	REFUSE	REFUSE	REFUSE
 public	pm-forms/confirm/[token]	-	REFUSE	REFUSE	REFUSE
 public	privacy	-	UNGATED	UNGATED	UNGATED
 public	reset-password	-	UNGATED	UNGATED	UNGATED
 public	tenants	-	UNGATED	UNGATED	UNGATED
+public	tenants/new-work-item	-	UNGATED	UNGATED	UNGATED
 public	trust/[slug]	-	ADMIT	ADMIT	REFUSE
 public	vendor-assessment/[assessmentId]	-	ADMIT	ADMIT	REFUSE
 door	a2a	-	ADMIT	ADMIT	REFUSE
