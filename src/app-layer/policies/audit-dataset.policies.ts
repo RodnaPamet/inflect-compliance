@@ -14,7 +14,6 @@ import { appendAuditEntry } from '@/lib/audit';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import { ConflictError, forbidden } from '@/lib/errors/types';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
-import { isTriedAgain } from '@/lib/audit-datasets/summaries';
 import type { RequestContext } from '../types';
 import { NOT_A_PERSON } from './person-only.policies';
 
@@ -65,55 +64,6 @@ export function mayRemoveDataset(ctx: RequestContext, dataset: { status: string 
     );
 }
 
-/** Whether this person may remove the lines of this dataset now and keep its summaries: what `assertCanRemoveLines` decides, for a page to offer. */
-export function mayRemoveLines(ctx: RequestContext, dataset: { status: string; summaryStatus: string | null; linesRemovedAt: Date | null }, auditStatus: string): boolean {
-    return mayDoAuditFieldwork(ctx) && ctx.appPermissions?.audits?.manage === true && whyLinesStay(dataset, auditStatus) === null;
-}
-
-function whyLinesStay(dataset: { status: string; summaryStatus: string | null; linesRemovedAt: Date | null }, auditStatus: string): ConflictError | null {
-    if (dataset.status !== 'COMPLETE') return new ConflictError('This client data was not imported completely, so it has no rows to remove.', { reason: 'DATASET_NOT_COMPLETE' });
-    if (dataset.linesRemovedAt !== null) return new ConflictError('The rows of this client data were already removed.', { reason: 'DATASET_LINES_REMOVED' });
-    if (auditStatus !== 'COMPLETED') return new ConflictError('Rows can be removed only once the audit is completed. Until then, delete the client data.', { reason: 'AUDIT_NOT_COMPLETED' });
-    if (dataset.summaryStatus !== 'READY' && dataset.summaryStatus !== 'PARTIAL') {
-        return new ConflictError('The summaries of this client data are not ready, so nothing would be left of its rows.', { reason: 'DATASET_NOT_SUMMARISED' });
-    }
-    return null;
-}
-
-/**
- * The lines of a COMPLETED audit's data are a partner's or a manager's to remove,
- * by hand, so that next year's fit in the workspace (owner decision 197). The
- * summaries stay, so there have to be some.
- */
-export async function assertCanRemoveLines(ctx: RequestContext, dataset: { id: string; status: string; summaryStatus: string | null; linesRemovedAt: Date | null }, auditStatus: string): Promise<void> {
-    await assertIsDatasetManager(ctx, dataset.id);
-    const refused = whyLinesStay(dataset, auditStatus);
-    if (refused) throw refused;
-}
-
-type Summarised = { status: string; summaryStatus: string | null; summaryTries: number; summaryCutOffs: number };
-const isLeftFailed = (dataset: Summarised) => dataset.status === 'COMPLETE' && dataset.summaryStatus === 'FAILED' && !isTriedAgain(dataset);
-
-/** Whether this person may have a dataset's summaries made again now: what `assertCanSummariseAgain` decides, for a page to offer. */
-export function maySummariseAgain(ctx: RequestContext, dataset: Summarised): boolean {
-    return mayDoAuditFieldwork(ctx) && ctx.appPermissions?.audits?.manage === true && isLeftFailed(dataset);
-}
-
-/**
- * A partner or a manager, as for the other acts on imported data, and also of a
- * completed audit: it changes nothing the client gave, and without summaries the
- * rows of a completed audit can neither be removed nor deleted.
- */
-export async function assertCanSummariseAgain(ctx: RequestContext, dataset: Summarised & { id: string }): Promise<void> {
-    if (!mayDoAuditFieldwork(ctx) || ctx.appPermissions?.audits?.manage !== true) {
-        await recordDenial(ctx, dataset.id, 'NOT_AUDIT_MANAGER');
-        throw forbidden('Only a partner or a manager can have the summaries of client data made again.', { reason: 'NOT_AUDIT_MANAGER' });
-    }
-    if (!isLeftFailed(dataset)) {
-        throw new ConflictError('The summaries of this client data are ready, or are still being made.', { reason: 'SUMMARY_NOT_FAILED' });
-    }
-}
-
 /** Removing an attempt is fieldwork. */
 export async function assertCanRemoveDatasets(ctx: RequestContext, datasetId: string): Promise<void> {
     assertCanReadDatasets(ctx);
@@ -123,12 +73,6 @@ export async function assertCanRemoveDatasets(ctx: RequestContext, datasetId: st
     }
 }
 
-async function assertIsDatasetManager(ctx: RequestContext, datasetId: string): Promise<void> {
-    if (ctx.appPermissions?.audits?.manage === true) return;
-    await recordDenial(ctx, datasetId, 'NOT_AUDIT_MANAGER');
-    throw forbidden('Only a partner or a manager can delete imported client data.', { reason: 'NOT_AUDIT_MANAGER' });
-}
-
 /**
  * A complete dataset is a partner's or a manager's to delete, and only while its
  * audit is not completed. A CANCELLED audit admits it on purpose: it accepts no
@@ -136,7 +80,10 @@ async function assertIsDatasetManager(ctx: RequestContext, datasetId: string): P
  * otherwise count towards the workspace for as long as it exists.
  */
 export async function assertCanRemoveThisDataset(ctx: RequestContext, dataset: { id: string; status: string }, auditStatus: string): Promise<void> {
-    if (dataset.status === 'COMPLETE') await assertIsDatasetManager(ctx, dataset.id);
+    if (dataset.status === 'COMPLETE' && ctx.appPermissions?.audits?.manage !== true) {
+        await recordDenial(ctx, dataset.id, 'NOT_AUDIT_MANAGER');
+        throw forbidden('Only a partner or a manager can delete imported client data.', { reason: 'NOT_AUDIT_MANAGER' });
+    }
     if (auditStatus === 'COMPLETED') {
         throw new ConflictError('This audit is completed, so its client data cannot be deleted. Reopen the audit first.', { reason: 'AUDIT_COMPLETED_READ_ONLY' });
     }

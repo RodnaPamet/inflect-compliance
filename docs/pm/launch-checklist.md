@@ -33,7 +33,7 @@ What still stands between today and the launch:
 | `app`, `worker`, `a2a-grpc` and `collab` run one release, the newest | Operator | `VM check`: `containers` | Not checked |
 | Pages can be edited live: the Compose file is applied, then the Caddyfile | Operator | `VM apply`: `apply`, then `caddy-apply`. Write in a page ([deployment.md](../deployment.md), "The collaboration server (`collab`)") | Not checked |
 | The database can be restored, the module's tables and records with it | Owner approves the run | `Restore drill`, mode `drill`: `PASS` on "tables" and on "project module" | It passed once, on 24 December 2026, without comparing tables or the module's records. It runs by itself on the 1st of each month |
-| Uploaded files have a second copy | Owner approves the run | `VM check`: `continuous-backup` says ON. `Restore drill`, mode `continuous`, passes | On since 28 December 2026. Bringing files back from it has not been tried ([disaster-recovery.md](../disaster-recovery.md)) |
+| Uploaded files have a second copy | Owner decides, operator turns it on | `VM check`: `continuous-backup` says ON | Built, and off. Files are on one disk only ([disaster-recovery.md](../disaster-recovery.md)) |
 | The key that opens encrypted text is kept in a second place. Without it a restored database cannot be read | Owner | A dated note in [disaster-recovery.md](../disaster-recovery.md): that there is one, never where or what | No second copy is recorded |
 | Somebody hears of it when the app is down | Operator | The probe and the container alerts, `infra/alerts/` | Recorded as running for the whole app. One person, no rotation. None is the module's own |
 | Our own workspaces use the module every day for some weeks | Owner | The weekly numbers in the business dashboard; "Send feedback" in the module | Not checked |
@@ -71,6 +71,7 @@ Not decided yet. Selling cannot be finished without the first.
 | A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
+| The use of AI in a month is counted, and a limit holds it | `tests/integration/module-ai-use.test.ts`, `tests/integration/pm-ai-use.test.ts` | Built (8.1c). Owners and Admins read it in Settings, AI use. There is no limit until its size is decided (part 2) and entered |
 | One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes. The organization's page "Modules and plans" has none |
 | Guides for moving here from Jira, Linear and Asana | `docs/user/how-to/projects/` | Written |

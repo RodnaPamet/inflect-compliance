@@ -306,10 +306,10 @@ describe('the database', () => {
         const id = await complete(A, sales(3));
         const frozen: Prisma.AuditDatasetUncheckedUpdateInput[] = [
             { label: 'Another' }, { currency: 'BGN' }, { periodEnd: new Date('2026-01-31') }, { presentColumns: ['itemCode'] }, { mappingJson: { a: 1 } },
-            { contentHash: 'x' }, { valueTotal: '1' }, { rowsStored: 4 }, { warnings: [] }, { auditId: 'x' }, { rowsClearedAt: new Date() }, { restarts: 3 },
+            { contentHash: 'x' }, { valueTotal: '1' }, { rowsStored: 4 }, { warnings: [] }, { auditId: 'x' }, { rowsClearedAt: new Date() }, { leaseHolder: 'x', leaseExpiresAt: new Date() },
         ];
         for (const data of frozen) await expect(prisma.auditDataset.update({ where: { id }, data })).rejects.toThrow(/AUDIT_DATASET_FROZEN/);
-        // Only the summary's job may still write.
+        // The summary job of a later part is what may still write.
         await expect(prisma.auditDataset.update({ where: { id }, data: { summaryStatus: 'READY', summarisedAt: new Date() } })).resolves.toBeTruthy();
     });
 

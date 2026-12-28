@@ -74,6 +74,7 @@ const DRAFT: StatusReportData = {
 };
 const ANSWER: StatusReportTextDraft = {
     answerId: 'module-answer:1',
+    seal: 'as the server sealed it',
     model: 'a-model-1',
     figuresReadAt: READ,
     texts: [
@@ -166,7 +167,7 @@ describe.each([
 describe('what a person keeps of it', () => {
     const saved = (sections: StatusReportData['sections']): StatusReportData => ({ ...DRAFT, version: 4, sections });
 
-    it('is saved by them, each text with its answer and whether they changed it, and named before they file', async () => {
+    it('is saved by them, each text with the server’s seal of its draft, and named before they file', async () => {
         const after = saved([{ key: 'SUMMARY', text: '2 items were finished.', drafted: { by: 'a-model-1', changed: false, olderFigures: false } }, { key: 'DONE', text: 'Changed.', drafted: { by: 'a-model-1', changed: true, olderFigures: false } }, { key: 'BLOCKED', text: 'Mine.' }, { key: 'NEXT', text: null }]);
         let now = DRAFT;
         await drafted({ [`GET ${REPORT}`]: () => [200, now], [`PUT ${REPORT}`]: () => [200, (now = after)] });
@@ -175,12 +176,12 @@ describe('what a person keeps of it', () => {
         await type('BLOCKED', '');
         await type('BLOCKED', 'Mine.');
         await click('Save');
-        const from = { answerId: 'module-answer:1', of: 3, figuresReadAt: READ };
+        const from = { seal: ANSWER.seal };
         expect(writes().at(-1)).toEqual({
             method: 'PUT',
             url: REPORT,
             ifMatch: '"3"',
-            body: { sections: [{ key: 'SUMMARY', text: '2 items were finished.', drafted: { ...from, changed: false } }, { key: 'DONE', text: 'Changed.', drafted: { ...from, changed: true } }, { key: 'BLOCKED', text: 'Mine.' }] },
+            body: { sections: [{ key: 'SUMMARY', text: '2 items were finished.', drafted: from }, { key: 'DONE', text: 'Changed.', drafted: from }, { key: 'BLOCKED', text: 'Mine.' }] },
         });
         expect(screen.getByTestId('pm-status-report-ai-text')).toHaveTextContent('Summary, Done (model: a-model-1)');
         expect(section('DONE').getByText('An AI model drafted this text, and a person changed it.')).toBeInTheDocument();
@@ -238,8 +239,9 @@ describe('refused', () => {
     it.each([
         ['AI_TURNED_OFF_FOR_WORKSPACE', /AI features are turned off for this workspace/],
         ['AI_ROLE_REQUIRED', /Your role here cannot ask the AI model/],
-        ['AI_QUESTION_NOT_EVALUATED', /no AI model has passed its evaluation/],
+        ['AI_QUESTION_NOT_EVALUATED', /the AI model used here has not passed its evaluation/],
         ['AI_STOPPED', /AI is stopped here for now/],
+        ['AI_MONTH_USED_UP', /The AI that the plan includes is used up for this month/],
         ['AI_DAILY_LIMIT_REACHED', /used up its AI answers for today/],
         ['AI_NO_FACTS', /not enough here/],
         ['AI_ANSWER_NOT_SUPPORTED', /something that the records do not say.*Try again, or go on by hand/],

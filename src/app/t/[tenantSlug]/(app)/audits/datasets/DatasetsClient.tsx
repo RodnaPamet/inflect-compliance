@@ -87,12 +87,7 @@ export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tena
                     id: 'rows',
                     header: t('list.rows'),
                     accessorFn: (d) => (d.status === 'COMPLETE' ? d.rowsTotal : -1),
-                    cell: ({ row: { original: d } }) => (
-                        <span className="tabular-nums text-content-muted">
-                            {d.status === 'COMPLETE' ? words.number(d.rowsTotal) : '—'}
-                            {d.status === 'COMPLETE' && d.linesRemovedAt && <span className="block text-xs">{t('list.rowsRemoved')}</span>}
-                        </span>
-                    ),
+                    cell: ({ row: { original: d } }) => <span className="tabular-nums text-content-muted">{d.status === 'COMPLETE' ? words.number(d.rowsTotal) : '—'}</span>,
                 },
                 {
                     id: 'status',

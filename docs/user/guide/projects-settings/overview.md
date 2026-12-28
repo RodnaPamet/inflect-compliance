@@ -42,6 +42,7 @@ A card for each part, with a line that says what it is for. Some cards show how 
 | {{ui:modules.pm.settings.sections.timeTracking.title}} | [Time tracking settings](time-tracking.md) |
 | {{ui:modules.pm.settings.sections.workload.title}} | [Workload settings](workload.md) |
 | {{ui:modules.pm.settings.sections.files.title}} | [File settings](files.md) |
+| {{ui:modules.pm.settings.sections.aiUse.title}} | [AI use](ai-use.md) |
 | {{ui:modules.pm.settings.sections.publicLinks.title}} | [Public links](public-links.md) |
 | {{ui:modules.pm.settings.sections.guests.title}} | [Guests](guests.md) |
 | {{ui:modules.pm.settings.sections.firms.title}} | [Firms](firms.md) |

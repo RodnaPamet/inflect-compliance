@@ -33,9 +33,6 @@ export const chooseHref = (tenantSlug: string, auditId: string) => `/t/${tenantS
  */
 export const pollWhileRunning = (datasets: readonly { status: string }[]) => (datasets.some(({ status }) => isRunningDataset(status)) ? 3_000 : 0);
 
-/** Slower while its summaries are made or will be tried again: that takes minutes, and nothing waits for it. */
-export const pollWhileSummarised = (summary: { status: string; triedAgain: boolean } | null) => (summary?.status === 'PENDING' || summary?.triedAgain ? 15_000 : 0);
-
 /** A picker shown whole, and named: the trigger is otherwise read out as the choice alone, without its question. */
 export const wholeChoice = (label: string, chosen?: string | null) => ({
     ...WHOLE_CHOICE,

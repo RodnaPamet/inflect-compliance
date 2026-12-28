@@ -5,7 +5,8 @@
  * report as before.
  *
  * - **Nothing is stored here.** The answer goes back to the page. What the person saves
- *   of it is saved by `saveStatusReportTexts`, with a mark that a model wrote it.
+ *   of it is saved by `saveStatusReportTexts`, with a mark that a model wrote it: by the
+ *   seal that goes out with the answer, never by what the page says of it.
  * - **The figures are the report's**, read once as this person and behind the report's own
  *   gate, never the project's of this minute: the text stands over those figures and
  *   is filed with them. So figures of an earlier day are read again first, as before a
@@ -20,12 +21,14 @@
 import { namesBehind, partsToDraft, questionFactsOf, textsFrom } from '@/app-layer/domain/pm/status/report-question';
 import { assertCanWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import type { RequestContext } from '@/app-layer/types';
-import { askModuleQuestion, moduleAnswerModel, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { moduleAnswerModel, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
 import { AppError, ConflictError, forbidden } from '@/lib/errors/types';
 import { STATUS_REPORT_TEXT } from '@/lib/modules/pm/questions/status-report';
 import type { AnswerLanguage } from '@/lib/modules/question-types';
+import { sealDraft } from '@/lib/pm/status/draft-seal';
 import type { StatusReportData, StatusReportTextDraft, StatusReportTextOffer } from '@/lib/pm/status/report-types';
 
+import { askOfModel } from './ask-of-model';
 import { questionOffer } from './question-offer';
 import { getStatusReport, getStatusReportDraft } from './status-report';
 
@@ -51,7 +54,7 @@ function inTheirWords(err: unknown, report: StatusReportData): unknown {
 export async function draftStatusReportText(ctx: RequestContext, id: string, expectedVersion: number | undefined, language: AnswerLanguage, now: Date = new Date()): Promise<StatusReportTextDraft> {
     const report = await getStatusReportDraft(ctx, id, expectedVersion, now);
     if (report.figuresOutOfDate) throw new ConflictError('The figures were read on an earlier day. Update them before you ask for a text about them.', { reason: 'REPORT_FIGURES_OLD' });
-    const { claims, model, answerId } = await askModuleQuestion(ctx, STATUS_REPORT_TEXT, report, { language }).catch((err: unknown) => {
+    const { claims, model, answerId } = await askOfModel(ctx, STATUS_REPORT_TEXT, report, { language }).catch((err: unknown) => {
         throw inTheirWords(err, report);
     });
     const texts = textsFrom(claims, partsToDraft(report));
@@ -60,7 +63,8 @@ export async function draftStatusReportText(ctx: RequestContext, id: string, exp
         await recordModuleAnswerOutcome(ctx, answerId, 'REJECTED');
         throw new ConflictError('The AI found nothing to say from these records.', { reason: 'AI_NOTHING_TO_SAY' });
     }
-    return { answerId, model, figuresReadAt: report.factsReadAt, texts };
+    const figuresReadAt = report.factsReadAt;
+    return { answerId, seal: sealDraft(ctx, { answerId, reportId: id, figuresReadAt, texts }), model, figuresReadAt, texts };
 }
 
 /** The person took a draft back before saving any of it: the log is told, and there is nothing else to undo. */

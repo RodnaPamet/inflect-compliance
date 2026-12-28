@@ -19,7 +19,6 @@ import { fixtureArray, fixtureObject } from './fixture-io';
 import { seedRiskTemplates } from './risk-template-fixtures';
 import { closeQueue } from '@/app-layer/jobs/queue';
 import { disconnectRedis } from '@/lib/redis';
-import { seedClientRequest } from './client-request-seed';
 import { PM_SEED_OWNER_EMAIL, PM_SEED_WORKSPACE_SLUG, seedPmWorkspace } from './pm-workspace-seed';
 import { parseIsoClause } from '@/lib/controls/control-taxonomy';
 import path from 'node:path';
@@ -322,7 +321,6 @@ async function main() {
         update: {},
         create: { tenantId: clientWorkspace.id, userId: clientUser.id, role: 'CLIENT', clientLevel: 'MANAGER', acceptedAt: new Date() },
     });
-    await seedClientRequest(prisma, { tenantId: clientWorkspace.id, partnerId: partner.id, clientUserId: clientUser.id });
     console.log('✅ Audit firm:', firm.name, '— client workspace', clientWorkspace.slug, '(Client:', clientUser.email + ')');
 
     // ─── A workspace that holds the PM module (Islestone module HM) ───

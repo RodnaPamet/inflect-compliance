@@ -102,11 +102,7 @@ export const NAMED_REFUSALS: Readonly<Record<string, 'refuse-call' | 'message-pr
     'src/lib/agentic/memory/profile-memory.ts': 'message-property',
 };
 
-/**
- * The messages `toApiErrorResponse` writes itself, which no factory call
- * carries, and the one the rate limiter writes in its 429
- * (`src/lib/security/rate-limit-middleware.ts`).
- */
+/** The messages `toApiErrorResponse` writes itself, which no factory call carries. */
 export const ENVELOPE_MESSAGES: readonly string[] = [
     'An unexpected internal server error occurred',
     'An error occurred',
@@ -118,7 +114,6 @@ export const ENVELOPE_MESSAGES: readonly string[] = [
     'Not Found',
     'Conflict',
     'Too many requests',
-    'Too many requests. Retry after {0} seconds.',
     'Gone',
 ];
 

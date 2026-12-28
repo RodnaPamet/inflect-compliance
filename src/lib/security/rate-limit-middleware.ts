@@ -31,8 +31,6 @@ import {
     type RateLimitResult,
 } from './rate-limit';
 import { buildRateLimitKey, isRateLimitBypassed } from './rate-limit-key';
-import { translateErrorMessage } from '@/lib/error-i18n/translate';
-import { getRequestContext } from '@/lib/observability/context';
 import { logger } from '@/lib/observability/logger';
 
 // ─── Types ───────────────────────────────────────────────────────────
@@ -127,12 +125,6 @@ function buildTooManyRequestsResponse(
     result: RateLimitResult,
 ): NextResponse {
     const retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
-    // In the reader's language, which `withApiErrorHandling` put on the request
-    // context; outside it, and for a caller with no language cookie, English.
-    const message = translateErrorMessage(
-        getRequestContext()?.locale ?? 'en',
-        `Too many requests. Retry after ${retryAfterSeconds} seconds.`,
-    );
     const resetAt = Math.floor((Date.now() + result.retryAfterMs) / 1000);
 
     const headers = new Headers({
@@ -150,7 +142,7 @@ function buildTooManyRequestsResponse(
         {
             error: {
                 code: 'RATE_LIMITED',
-                message,
+                message: `Too many requests. Retry after ${retryAfterSeconds} seconds.`,
                 retryAfterSeconds,
                 scope,
             },

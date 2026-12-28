@@ -269,11 +269,10 @@ describe('DAST workflow scope', () => {
         // workspace whose challenge it passes, the login step runs the pass,
         // and the step fails unless the namespace home then answers 200 —
         // without that, a Client scan would cover only the MFA pages and
-        // still go green. It starts at that home, whose first HTML links the
-        // seeded request (tests/integration/client-seeded-request.test.ts). Read through a constant path, so every needle
+        // still go green. Read through a constant path, so every needle
         // below is checked for being the only place it matches.
         const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/dast.yml'), 'utf8');
-        expect(workflow).toMatch(/role: client, email: 'client@acme\.com', mfaSlug: 'acme-client', home: '\/t\/acme-client\/client' \}/);
+        expect(workflow).toMatch(/role: client, email: 'client@acme\.com', mfaSlug: 'acme-client'/);
         expect(workflow).toMatch(/MFA_SLUG: \$\{\{ matrix\.user\.mfaSlug \}\}/);
         expect(workflow).toMatch(/node \.zap\/pass-mfa\.mjs http:\/\/localhost:3006 "\$MFA_SLUG" "\$SESSION"/);
         expect(workflow).toMatch(/if \[ "\$home" != "200" \]/);

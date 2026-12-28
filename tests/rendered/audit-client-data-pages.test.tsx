@@ -94,14 +94,9 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
         finishedAt: '2027-01-05T09:01:00.000Z',
         deletedAt: null,
         deletedBy: null,
-        linesRemovedAt: null,
-        linesRemovedBy: null,
-        summary: { status: 'READY', failureCode: null, at: '2027-01-05T09:02:00.000Z', triedAgain: false },
         audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' },
         request: { id: 'r-1', number: 4, title: 'Sales by line' },
-        sourceFile: { deletedAt: null, keptYears: null },
-        sameAs: null,
-        can: { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: false },
+        can: { import: true, readRefusals: true, remove: true },
         ...over,
     } as DatasetDetailView;
 }
@@ -194,7 +189,7 @@ describe('one import', () => {
     const press = async (el: Element | null) => act(async () => { fireEvent.click(el!); });
 
     it('that runs says how far it is and asks again', () => {
-        expect(draw({ status: 'LOADING', rowsStored: 2, can: { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false } })).toBe(3000);
+        expect(draw({ status: 'LOADING', rowsStored: 2, can: { import: true, readRefusals: true, remove: false } })).toBe(3000);
         expect(byId('client-data-running')).not.toBeNull();
         expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2');
         expect(byId('client-data-delete')).toBeNull();
@@ -240,112 +235,6 @@ describe('one import', () => {
         expect(said).not.toContain(words.warning.OTHER);
     });
 
-    it('that is in says whether it was added up, and asks again only while that may change', () => {
-        const summary = (status: string, failureCode: string | null = null, triedAgain = false) => {
-            cleanup();
-            const again = draw({ summary: { status, failureCode, at: status === 'READY' ? '2027-01-05T09:02:00.000Z' : null, triedAgain } });
-            return [again, byId('client-data-summary')!.textContent] as const;
-        };
-        const said = (title: string, text: string) => title + text;
-        expect(summary('PENDING')).toEqual([15_000, said(words.detail.summaryPendingTitle, words.detail.summaryPendingDesc)]);
-        expect(summary('PARTIAL', 'TOO_MANY_ITEM_MONTHS')).toEqual([0, said(words.detail.summaryPartialTitle, words.detail.summaryPartialDesc)]);
-        expect(summary('FAILED', 'UNEXPECTED', true)).toEqual([15_000, said(words.detail.summaryRetryTitle, words.detail.summaryRetryDesc)]);
-        expect(summary('FAILED', 'STOPPED_REPEATEDLY')).toEqual([0, said(words.detail.summaryFailedTitle, words.detail.summaryFailedDesc + words.detail.summaryAgainWho)]);
-        expect(summary('FAILED', 'DOES_NOT_ADD_UP')).toEqual([0, said(words.detail.summaryFailedTitle, words.detail.summaryMismatchDesc + words.detail.summaryAgainWho)]);
-        const [again, ready] = summary('READY');
-        expect(again).toBe(0);
-        expect(ready).toMatch(/by group and by month: ready since .*2027/);
-        // The rows can be read whatever became of it.
-        expect(within(screen.getByTestId('client-data-rows')).getByText('A-1')).toBeTruthy();
-    });
-
-    it('whose summaries failed for good has them made again by who may', async () => {
-        draw({ summary: { status: 'FAILED', failureCode: 'UNEXPECTED', at: null, triedAgain: false }, can: { import: true, readRefusals: true, remove: true, removeLines: false, summariseAgain: true } });
-        expect(byId('client-data-summary')?.textContent).toContain(words.detail.summaryAgainHint);
-        expect(byId('client-data-summary')?.textContent).not.toContain(words.detail.summaryAgainWho);
-        await press(byId('client-data-summarise-again'));
-        expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/audits/datasets/d-1/summarise', expect.objectContaining({ method: 'POST' }));
-        expect(toast.success).toHaveBeenCalledWith(words.detail.summaryAsked);
-    });
-
-    describe('of a completed audit', () => {
-        const REMOVABLE = { import: false, readRefusals: true, remove: false, removeLines: true, summariseAgain: false };
-        const asked = async (over: Partial<DatasetDetailView> = {}) => {
-            draw({ can: REMOVABLE, ...over });
-            await press(byId('client-data-remove-rows'));
-            return screen.getByRole('dialog');
-        };
-
-        it('offers to remove its rows, and says first why, what goes and what stays', async () => {
-            const dialog = await asked();
-            expect(byId('client-data-delete')).toBeNull();
-            expect(within(dialog).getByText(words.detail.removeRowsWhy)).toBeTruthy();
-            expect(within(dialog).getByText(/^Gone for good: .*“Sales 2025”/)).toBeTruthy();
-            expect(within(dialog).getByText(words.detail.removeRowsStays)).toBeTruthy();
-            expect(within(dialog).getByText(words.detail.fileStays)).toBeTruthy();
-            expect(within(dialog).queryByText(words.detail.removeRowsMonths)).toBeNull();
-            expect(global.fetch).not.toHaveBeenCalled();
-            await press(within(dialog).getByRole('button', { name: words.detail.removeRowsConfirm }));
-            expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/audits/datasets/d-1/remove-lines'), expect.objectContaining({ method: 'POST' }));
-        });
-
-        it('says that the client’s file is gone, or that it will go, and never then that it stays', async () => {
-            const gone = await asked({ sourceFile: { deletedAt: '2031-02-03T04:05:06.000Z', keptYears: 5 } });
-            expect(gone.textContent).toMatch(/file was deleted on .*2031, so these rows cannot be brought back/);
-            expect(gone.textContent).not.toContain(words.detail.fileStays);
-            cleanup();
-            expect((await asked({ sourceFile: { deletedAt: null, keptYears: 5 } })).textContent).toContain('This workspace deletes client files');
-        });
-
-        it('says what is lost for good when the months of each item were not kept', async () => {
-            const dialog = await asked({ summary: { status: 'PARTIAL', failureCode: 'TOO_MANY_ITEM_MONTHS', at: '2027-01-05T09:02:00.000Z', triedAgain: false } });
-            expect(within(dialog).getByText(words.detail.removeRowsMonths)).toBeTruthy();
-        });
-    });
-
-    describe('whose rows were removed', () => {
-        const REMOVED = { linesRemovedAt: '2028-02-01T09:00:00.000Z', linesRemovedBy: { id: 'u-2', name: 'Boris Partner' } };
-        const notice = () => byId('client-data-rows-removed')!.textContent!;
-        const COMPLETED = { audit: { id: 'a-1', title: 'FY2025', status: 'COMPLETED' } };
-
-        it('says who did it and when, and asks for none', () => {
-            delete answers['/audits/datasets/d-1/rows'];
-            draw({ ...REMOVED, ...COMPLETED });
-            expect(notice()).toMatch(/Boris Partner removed them on .*2028/);
-            expect(notice()).not.toContain(words.detail.rowsAgain);
-            expect(byId('client-data-rows-heading')?.closest('section')?.hidden).toBe(true);
-            expect(byId('client-data-totals')).not.toBeNull();
-            expect(byId('client-data-summary')).not.toBeNull();
-        });
-
-        it('says how to have them again once the audit is open, or that they cannot be had', () => {
-            draw(REMOVED);
-            expect(notice()).toContain(words.detail.rowsAgain);
-            cleanup();
-            draw({ ...REMOVED, sourceFile: { deletedAt: '2031-02-03T04:05:06.000Z', keptYears: 5 } });
-            expect(notice()).not.toContain(words.detail.rowsAgain);
-            expect(notice()).toMatch(/deleted on .*2031, so these rows cannot be brought back/);
-        });
-
-        it('is deleted with its summaries, and not with rows that went long ago', async () => {
-            draw(REMOVED);
-            await press(byId('client-data-delete'));
-            const dialog = screen.getByRole('dialog').textContent!;
-            expect(dialog).toMatch(/rows of “Sales 2025” were removed on .*2028\. Now its summaries are deleted for good too/);
-            expect(dialog).not.toMatch(/All .* rows/);
-        });
-
-        it('says so in the list, beside how many there were', () => {
-            answers['/audits/datasets?auditId=a-1'] = { datasets: [dataset(REMOVED)], nextCursor: null };
-            render(<DatasetsClient tenantSlug="acme" mayImport />);
-            expect(within(screen.getByTestId('client-data-table')).getByText(words.list.rowsRemoved)).toBeTruthy();
-            cleanup();
-            answers['/audits/datasets?auditId=a-1'] = { datasets: [dataset()], nextCursor: null };
-            render(<DatasetsClient tenantSlug="acme" mayImport />);
-            expect(within(screen.getByTestId('client-data-table')).queryByText(words.list.rowsRemoved)).toBeNull();
-        });
-    });
-
     it('that was refused shows why, row by row, with a download and another try from here', () => {
         expect(draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, rowsTotal: 0 })).toBe(0);
         expect(byId('client-data-why')).not.toBeNull();
@@ -359,7 +248,7 @@ describe('one import', () => {
     });
 
     it('that was refused shows no client cell to somebody who may not read them', () => {
-        draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, can: { import: false, readRefusals: false, remove: false, removeLines: false, summariseAgain: false } });
+        draw({ status: 'REFUSED', failureCode: 'HAS_REFUSED_ROWS', refusedRows: 40, can: { import: false, readRefusals: false, remove: false } });
         expect(byId('client-data-why')).not.toBeNull();
         expect(byId('client-data-groups')).toBeNull();
         expect(byId('client-data-refusals-download')).toBeNull();
@@ -367,25 +256,10 @@ describe('one import', () => {
     });
 
     it('of data already here links to that data and offers no other try', () => {
-        draw({ status: 'REFUSED', failureCode: 'SAME_AS_EXISTING', sameAsId: 'd-0', sameAs: 'WHOLE' });
-        expect(byId('client-data-why')?.textContent).toContain(words.problem.SAME_AS_EXISTING);
+        draw({ status: 'REFUSED', failureCode: 'SAME_AS_EXISTING', sameAsId: 'd-0' });
         expect(byId('client-data-same')?.getAttribute('href')).toBe('/t/acme/audits/datasets/d-0');
         expect(byId('client-data-again')).toBeNull();
         expect(byId('client-data-delete')).not.toBeNull();
-    });
-
-    it('of data here without its rows says what to do first; once that data is deleted, offers another try', () => {
-        const same = { status: 'REFUSED', failureCode: 'SAME_AS_EXISTING', sameAsId: 'd-0' };
-        draw({ ...same, sameAs: 'WITHOUT_ROWS' });
-        expect(byId('client-data-why')?.textContent).toContain(words.detail.sameWithoutRows);
-        expect(byId('client-data-why')?.textContent).not.toContain(words.problem.SAME_AS_EXISTING);
-        expect(byId('client-data-same')).not.toBeNull();
-        expect(byId('client-data-again')).toBeNull();
-        cleanup();
-        draw({ ...same, sameAs: 'DELETED' });
-        expect(byId('client-data-why')?.textContent).toContain(words.detail.sameDeleted);
-        expect(byId('client-data-same')).toBeNull();
-        expect(byId('client-data-again')).not.toBeNull();
     });
 
     it('that failed for no named reason still says so', () => {
@@ -396,7 +270,6 @@ describe('one import', () => {
     it('is deleted only after the question is answered, once', async () => {
         draw();
         await press(byId('client-data-delete'));
-        expect(screen.getByRole('dialog').textContent).toMatch(/All .* rows of “Sales 2025” are deleted for good, with the summaries .*can be imported again/);
         expect(global.fetch).not.toHaveBeenCalled();
         await press(screen.getByRole('button', { name: words.detail.deleteConfirm }));
         expect((global.fetch as jest.Mock).mock.calls).toEqual([['/api/t/acme/audits/datasets/d-1', expect.objectContaining({ method: 'DELETE' })]]);
@@ -421,7 +294,7 @@ describe('one import', () => {
     });
 
     it('that was deleted stays as a record without its rows', () => {
-        draw({ status: 'DELETED', deletedAt: '2027-01-06T09:00:00.000Z', deletedBy: { id: 'u-2', name: 'Boris Partner' }, can: { import: true, readRefusals: true, remove: false, removeLines: false, summariseAgain: false } });
+        draw({ status: 'DELETED', deletedAt: '2027-01-06T09:00:00.000Z', deletedBy: { id: 'u-2', name: 'Boris Partner' }, can: { import: true, readRefusals: true, remove: false } });
         expect(byId('client-data-deleted')?.textContent).toContain('Boris Partner');
         expect(screen.queryByTestId('client-data-rows')).toBeNull();
         expect(byId('client-data-delete')).toBeNull();

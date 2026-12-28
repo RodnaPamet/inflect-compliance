@@ -71,11 +71,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const EN_MESSAGES = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'messages/en.json'), 'utf-8'),
 ) as Record<string, unknown>;
-/** Hooks that hand on the translator of one namespace. */
-const NAMESPACE_OF_HOOK: Record<string, string> = { useDatasetWords: 'auditDatasets' };
 function resolveI18nLabel(fileSrc: string, key: string): string | null {
-    const wrapper = Object.keys(NAMESPACE_OF_HOOK).find((hook) => fileSrc.includes(`= ${hook}()`));
-    const ns = fileSrc.match(/useTranslations\(\s*['"](\w+)['"]\s*\)/)?.[1] ?? (wrapper && NAMESPACE_OF_HOOK[wrapper]);
+    const ns = fileSrc.match(/useTranslations\(\s*['"](\w+)['"]\s*\)/)?.[1];
     if (!ns) return null;
     const v = key
         .split('.')
