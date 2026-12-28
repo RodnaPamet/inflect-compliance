@@ -22,9 +22,9 @@ export const PATTERNS_PROVIDER_ID = 'patterns';
 export const patternsProvider: GuardProvider = {
     id: PATTERNS_PROVIDER_ID,
     remote: false,
-    async scan(kind, content) {
+    async scan(kind, content, ctx) {
         if (kind === 'input') {
-            return scanInjection(typeof content === 'string' ? content : null);
+            return scanInjection(typeof content === 'string' ? content : null, ctx.edges);
         }
         return scanEgress(content);
     },
