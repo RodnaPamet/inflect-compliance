@@ -88,7 +88,7 @@ export function syncCalendars(db: PrismaTx, ctx: RequestContext, scope: Calendar
 
 async function enqueueGathered(ctx: RequestContext, gathered: Gathered): Promise<void> {
     const ids = await runInPmReadContext(ctx, async (db) => {
-        if (gathered.workspace) return CalendarSyncRepository.connectionIdsInState(db, ctx, ['CONNECTED'], WORKSPACE_ENQUEUE_CAP);
+        if (gathered.workspace) return CalendarSyncRepository.runningIds(db, ctx, WORKSPACE_ENQUEUE_CAP);
         const [people, assignees] = [
             await CalendarSyncRepository.connectedOfUsers(db, ctx, [...gathered.userIds].slice(0, WORKSPACE_ENQUEUE_CAP)),
             await CalendarSyncRepository.connectedOfAssignees(db, ctx, [...gathered.workItemIds].slice(0, WORKSPACE_ENQUEUE_CAP)),

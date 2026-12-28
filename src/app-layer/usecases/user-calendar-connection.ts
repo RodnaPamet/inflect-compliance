@@ -1,5 +1,18 @@
 /**
- * A user's consent to push their own compliance deadlines to their own calendar.
+ * A person's one calendar connection for a workspace and a provider: their
+ * consent, the token it gave, and the calendar "Inflect" that Inflect made in
+ * their account.
+ *
+ * ═══ ONE CONNECTION, SEVERAL FEEDS (owner decisions 825 and 856) ═══
+ *
+ * What goes into the calendar comes from FEEDS: the person's own compliance
+ * deadlines (`deadlinesEnabled`, the nightly push) and what a module puts there
+ * (`moduleFeeds`, `src/lib/modules/calendar-feeds.ts`: the Islestone module's
+ * work items). Each is the person's to turn on and off; the connection is
+ * shared, and goes with the last of them (`calendar-connection-session.ts`,
+ * `endConnectionIfUnused`). A module changes `moduleFeeds` in the transaction
+ * that writes its own row, so the token is never destroyed while a module still
+ * needs it to take something out.
  *
  * ═══ THE TOKEN IS ENCRYPTED BY THE MANIFEST, UNDER THE TENANT'S OWN KEY ═══
  *
@@ -55,6 +68,7 @@ import { isEncryptedValue } from '@/lib/security/encryption';
 import { badRequest, notFound, InternalError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { logEvent } from '../events/audit';
+import { GOOGLE_CALENDAR_SCOPES } from '../integrations/providers/calendar/token';
 
 /** The providers a user may connect. */
 export const CALENDAR_PROVIDERS = ['google-calendar', 'outlook-calendar'] as const;
@@ -85,8 +99,14 @@ export interface CalendarConnectionSummary {
      * the token is kept until they are gone or the retry window closes.
      */
     disconnectRequestedAt: Date | null;
+    /** The person deleted the calendar Inflect made; nothing is pushed until they ask for it again. */
+    calendarRemovedAt: Date | null;
+    /** The person's own compliance deadlines are wanted in the calendar. */
+    deadlinesEnabled: boolean;
+    /** The modules' feeds that have, or may still have, events in it. */
+    moduleFeeds: string[];
     /**
-     * Events Inflect pushed under this connection that are still recorded as
+     * Compliance deadlines pushed under this connection that are still recorded as
      * in the person's calendar. On a live connection that is just what has
      * been pushed. On a revoked or disconnecting one it is what a disconnect
      * could not (yet) remove — the events the person may have to delete by
@@ -96,7 +116,29 @@ export interface CalendarConnectionSummary {
 }
 
 /**
- * Store (or replace) a user's consent.
+ * Revocation reasons that a surface reads back (`calendar-connectability.ts`).
+ * Fixed phrases, never a provider's body.
+ */
+export const DISCONNECTED_REASON = 'disconnected by user';
+export const DISCONNECTED_WITH_REMAINDER_REASON =
+    'disconnected by user; some events could not be removed from the calendar';
+/**
+ * A Google connection from before owner decision 856 holds the permission for
+ * the events of every calendar and none to make one. Its events are taken out
+ * of the person's first calendar, then it ends with this: they connect again,
+ * and are asked for the narrow permission.
+ */
+export const MOVED_REASON = 'Inflect now keeps a calendar of its own. Connect again to resume.';
+
+const ENDED_BY_PERSON: ReadonlySet<string> = new Set([DISCONNECTED_REASON, DISCONNECTED_WITH_REMAINDER_REASON]);
+
+/** Whether a revoked connection was ended by the person, rather than by the provider or by a move. */
+export function endedByPerson(connection: { revokedAt: Date | null; revokedReason: string | null }): boolean {
+    return connection.revokedAt !== null && connection.revokedReason !== null && ENDED_BY_PERSON.has(connection.revokedReason);
+}
+
+/**
+ * Store (or replace) a user's consent, with the calendar that was made for it.
  *
  * Keyed on (tenantId, userId, provider) via upsert, so re-consenting REPLACES
  * rather than accumulating. A second row for the same triple would mean two
@@ -105,6 +147,16 @@ export interface CalendarConnectionSummary {
  * Re-consent also clears `revokedAt` and `revokedReason` — reconnecting after a
  * revocation is the entire remedy the settings surface offers, and leaving the
  * stamp set would keep showing the user an error they have already fixed.
+ *
+ * `feed` says what the person connected for: their deadlines, or a module's
+ * feed, whose module turns it on itself once this has committed. A connection
+ * made for a module's feed alone leaves the deadlines off; one that is renewed
+ * keeps what was on.
+ *
+ * Records of events the new token cannot reach go: those in another calendar
+ * than this one (it was deleted, or the person signed in to another account),
+ * and on Google those in the person's first calendar, which the permission asked
+ * for since owner decision 856 does not cover.
  */
 export async function saveCalendarConnection(
     ctx: RequestContext,
@@ -112,6 +164,9 @@ export async function saveCalendarConnection(
         provider: CalendarProviderId;
         token: CalendarTokenPayload;
         scopesGranted: string[];
+        /** The calendar Inflect made at the provider (`own-calendar.ts`). */
+        externalCalendarId: string;
+        feed: 'deadlines' | 'module';
     },
 ): Promise<Omit<CalendarConnectionSummary, 'undeletedEventCount'>> {
     if (!isCalendarProviderId(input.provider)) {
@@ -127,26 +182,39 @@ export async function saveCalendarConnection(
     // Plaintext here; the encryption extension seals it under the tenant DEK on
     // the write (see the module note). The column name predates the move.
     const tokenEncrypted = JSON.stringify(input.token);
+    const owner = { tenantId: ctx.tenantId, userId: ctx.userId, provider: input.provider };
 
     return runInTenantContext(ctx, async (db) => {
-        const row = await db.userCalendarConnection.upsert({
+        const before = await db.userCalendarConnection.findUnique({
+            where: { tenantId_userId_provider: owner },
+            select: { revokedAt: true, revokedReason: true, deadlinesEnabled: true },
+        });
+        const deadlinesEnabled =
+            input.feed === 'deadlines' || (before !== null && !endedByPerson(before) && before.deadlinesEnabled);
+        await db.userCalendarEventMapping.deleteMany({
             where: {
-                tenantId_userId_provider: {
-                    tenantId: ctx.tenantId,
-                    userId: ctx.userId,
-                    provider: input.provider,
-                },
+                ...owner,
+                OR: [
+                    { externalCalendarId: { not: input.externalCalendarId } },
+                    ...(input.provider === 'google-calendar' ? [{ externalCalendarId: null }] : []),
+                ],
             },
+        });
+        const row = await db.userCalendarConnection.upsert({
+            where: { tenantId_userId_provider: owner },
             create: {
-                tenantId: ctx.tenantId,
-                userId: ctx.userId,
-                provider: input.provider,
+                ...owner,
                 tokenEncrypted,
                 scopesGranted: input.scopesGranted,
+                externalCalendarId: input.externalCalendarId,
+                deadlinesEnabled,
             },
             update: {
                 tokenEncrypted,
                 scopesGranted: input.scopesGranted,
+                externalCalendarId: input.externalCalendarId,
+                calendarRemovedAt: null,
+                deadlinesEnabled,
                 revokedAt: null,
                 revokedReason: null,
                 // A reconnect ends a disconnect that was still removing events:
@@ -174,50 +242,9 @@ export async function saveCalendarConnection(
             },
             // The provider and how many scopes were granted. Never the token,
             // the code, or the scope values.
-            metadata: { provider: input.provider, scopeCount: input.scopesGranted.length },
+            metadata: { provider: input.provider, scopeCount: input.scopesGranted.length, feed: input.feed },
         });
         return toSummary(row);
-    });
-}
-
-/**
- * Read a connection's decrypted token for a push run.
- *
- * Returns null for a revoked connection rather than throwing, because the push
- * fan-out visits many users and one revoked token must not abort the batch.
- */
-export async function readCalendarToken(
-    ctx: RequestContext,
-    provider: CalendarProviderId,
-): Promise<{ connectionId: string; token: CalendarTokenPayload } | null> {
-    return runInTenantContext(ctx, async (db) => {
-        const row = await db.userCalendarConnection.findUnique({
-            where: {
-                tenantId_userId_provider: { tenantId: ctx.tenantId, userId: ctx.userId, provider },
-            },
-            select: { id: true, tokenEncrypted: true, revokedAt: true },
-        });
-        if (!row || row.revokedAt) return null;
-        return { connectionId: row.id, token: parseStoredToken(row.tokenEncrypted) };
-    });
-}
-
-/** Persist a rotated token after a refresh, without touching anything else. */
-export async function updateCalendarToken(
-    ctx: RequestContext,
-    provider: CalendarProviderId,
-    token: CalendarTokenPayload,
-): Promise<void> {
-    await runInTenantContext(ctx, async (db) => {
-        // updateMany, not update: a revoked-in-the-meantime connection should
-        // silently match nothing rather than resurrect itself with a fresh
-        // token because a refresh was already in flight.
-        await db.userCalendarConnection.updateMany({
-            where: { tenantId: ctx.tenantId, userId: ctx.userId, provider, revokedAt: null },
-            // Plaintext; sealed `v2:` by the extension. This is also the write
-            // that moves a pre-#5937 `v1:` row onto the tenant key.
-            data: { tokenEncrypted: JSON.stringify(token) },
-        });
     });
 }
 
@@ -243,14 +270,20 @@ export async function revokeCalendarConnection(
 }
 
 /** The one write that revokes: token destroyed, row kept, disconnect state cleared. */
-async function revokeIn(db: PrismaTx, identity: CalendarConnectionIdentity, reason: string): Promise<number> {
+async function revokeIn(
+    db: PrismaTx,
+    identity: CalendarConnectionIdentity,
+    reason: string,
+    opts: { liveOnly?: boolean; letGo?: boolean; asked?: boolean } = {},
+): Promise<number> {
     const res = await db.userCalendarConnection.updateMany({
-        where: { tenantId: identity.tenantId, userId: identity.userId, provider: identity.provider },
+        where: { ...identityOf(identity), ...(opts.liveOnly ? { revokedAt: null } : {}), ...(opts.asked ? { disconnectRequestedAt: { not: null } } : {}) },
         data: {
             revokedAt: new Date(),
             revokedReason: reason.slice(0, 200),
             tokenEncrypted: '',
             disconnectRequestedAt: null,
+            ...(opts.letGo ? { externalCalendarId: null } : {}),
         },
     });
     if (res.count > 0) {
@@ -271,6 +304,11 @@ export interface CalendarConnectionIdentity {
     tenantId: string;
     userId: string;
     provider: CalendarProviderId;
+}
+
+/** The three columns alone: what a caller hands over may carry more. */
+function identityOf(identity: CalendarConnectionIdentity) {
+    return { tenantId: identity.tenantId, userId: identity.userId, provider: identity.provider };
 }
 
 /** The push job's own name: never a KEK-bypass label, so the tenant DEK resolves. */
@@ -306,13 +344,18 @@ export function calendarRequestRun(ctx: RequestContext): CalendarTenantRun {
  * authority to remove the events it pushed; `consentWithdrawn` reports the
  * record, and the nightly push stops on it.
  */
-export async function readCalendarConnectionForPush(
-    run: CalendarTenantRun,
-    identity: CalendarConnectionIdentity,
-): Promise<{
+export interface LiveCalendarConnection {
     connectionId: string;
     token: CalendarTokenPayload;
+    /** What the provider granted, as its redirect named it. */
+    scopesGranted: string[];
+    /** The calendar Inflect made. Null: none yet, or the person deleted it (`calendarRemovedAt`). */
+    calendarId: string | null;
+    calendarRemovedAt: Date | null;
+    deadlinesEnabled: boolean;
+    moduleFeeds: string[];
     disconnectRequestedAt: Date | null;
+    lastPushedAt: Date | null;
     entraTenantId: string | undefined;
     /**
      * Microsoft only: the workspace's organisation-wide consent is not in
@@ -321,7 +364,12 @@ export async function readCalendarConnectionForPush(
      * Microsoft to refuse the next refresh. Always false for Google.
      */
     consentWithdrawn: boolean;
-} | null> {
+}
+
+export async function readCalendarConnectionForPush(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+): Promise<LiveCalendarConnection | null> {
     return run(async (db) => {
         const row = await db.userCalendarConnection.findUnique({
             where: {
@@ -331,7 +379,18 @@ export async function readCalendarConnectionForPush(
                     provider: identity.provider,
                 },
             },
-            select: { id: true, tokenEncrypted: true, revokedAt: true, disconnectRequestedAt: true },
+            select: {
+                id: true,
+                tokenEncrypted: true,
+                scopesGranted: true,
+                revokedAt: true,
+                disconnectRequestedAt: true,
+                externalCalendarId: true,
+                calendarRemovedAt: true,
+                deadlinesEnabled: true,
+                moduleFeeds: true,
+                lastPushedAt: true,
+            },
         });
         if (!row || row.revokedAt) return null;
         let entraTenantId: string | undefined;
@@ -347,10 +406,35 @@ export async function readCalendarConnectionForPush(
         return {
             connectionId: row.id,
             token: parseStoredToken(row.tokenEncrypted),
+            scopesGranted: row.scopesGranted,
+            calendarId: row.externalCalendarId,
+            calendarRemovedAt: row.calendarRemovedAt,
+            deadlinesEnabled: row.deadlinesEnabled,
+            moduleFeeds: row.moduleFeeds,
             disconnectRequestedAt: row.disconnectRequestedAt,
+            lastPushedAt: row.lastPushedAt,
             entraTenantId,
             consentWithdrawn,
         };
+    });
+}
+
+/**
+ * The token as it is stored now, or null for a connection revoked meanwhile. A
+ * run that holds an older one asks before it refreshes, and after a refresh was
+ * refused: two jobs share one connection (the nightly push and a module's
+ * feed), and the other may have rotated the pair since this one read it.
+ */
+export async function readStoredCalendarToken(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+): Promise<CalendarTokenPayload | null> {
+    return run(async (db) => {
+        const row = await db.userCalendarConnection.findUnique({
+            where: { tenantId_userId_provider: identityOf(identity) },
+            select: { tokenEncrypted: true, revokedAt: true },
+        });
+        return !row || row.revokedAt ? null : parseStoredToken(row.tokenEncrypted);
     });
 }
 
@@ -372,13 +456,20 @@ export async function persistCalendarTokenForPush(
     });
 }
 
-/** Revoke from the push path. Silent when the connection is already gone. */
+/**
+ * Revoke from the push path. Silent when the connection is already gone; says
+ * whether this call is the one that ended it, for the caller that records it.
+ * `letGo` forgets its calendar too: nothing of Inflect's is recorded in it any
+ * more, so it was deleted, or what is left in it is the person's. `asked` ends
+ * it only while its disconnect stands: one who connected again took it back.
+ */
 export async function revokeCalendarConnectionForPush(
     run: CalendarTenantRun,
     identity: CalendarConnectionIdentity,
     reason: string,
-): Promise<void> {
-    await run((db) => revokeIn(db, identity, reason));
+    opts: { letGo?: boolean; asked?: boolean } = {},
+): Promise<boolean> {
+    return run(async (db) => (await revokeIn(db, identity, reason, { ...opts, liveOnly: true })) > 0);
 }
 
 /** Stamp a completed push. */
@@ -420,9 +511,248 @@ export async function markCalendarDisconnecting(
     });
 }
 
+/** Deadlines still recorded as in the person's calendar. */
+export async function countRecordedDeadlines(run: CalendarTenantRun, identity: CalendarConnectionIdentity): Promise<number> {
+    return run((db) => db.userCalendarEventMapping.count({ where: { ...identityOf(identity), NOT: { remoteEventId: '' } } }));
+}
+
+/** The calendar recorded for the person, whether or not their connection is live. */
+export async function readOwnCalendarId(run: CalendarTenantRun, identity: CalendarConnectionIdentity): Promise<string | null> {
+    return run(async (db) => {
+        const row = await db.userCalendarConnection.findUnique({
+            where: { tenantId_userId_provider: identityOf(identity) },
+            select: { externalCalendarId: true },
+        });
+        return row?.externalCalendarId ?? null;
+    });
+}
+
+/** Record the calendar that was made. False when another run recorded one first, or the connection has ended. */
+export async function recordOwnCalendar(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+    calendarId: string,
+): Promise<boolean> {
+    return run(async (db) => {
+        const r = await db.userCalendarConnection.updateMany({
+            where: { ...identityOf(identity), revokedAt: null, externalCalendarId: null, calendarRemovedAt: null },
+            data: { externalCalendarId: calendarId },
+        });
+        return r.count > 0;
+    });
+}
+
+/**
+ * The person deleted the calendar at the provider: nothing is pushed until they
+ * ask for it again, and the records of the deadlines that were in it go, since
+ * the events went with it. A module drops its own when it next runs. False when
+ * it was recorded before, or the connection has another calendar by now.
+ */
+export async function recordOwnCalendarRemoved(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+    calendarId: string,
+    at: Date,
+): Promise<boolean> {
+    return run(async (db) => {
+        const r = await db.userCalendarConnection.updateMany({
+            where: { ...identityOf(identity), revokedAt: null, externalCalendarId: calendarId },
+            data: { externalCalendarId: null, calendarRemovedAt: at },
+        });
+        if (r.count === 0) return false;
+        await db.userCalendarEventMapping.deleteMany({ where: { ...identityOf(identity), externalCalendarId: calendarId } });
+        return true;
+    });
+}
+
+/**
+ * A module's events stay in the calendar of an ENDED connection and their
+ * records go: no token reaches them, so nothing will ever take them out. The
+ * connection lets go of that calendar, or a person who connects again would
+ * find everything in it twice. They delete the old one themselves.
+ */
+export async function letGoOfCalendarInTx(db: PrismaTx, at: { tenantId: string; connectionId: string; calendarId: string }): Promise<void> {
+    await db.userCalendarConnection.updateMany({
+        where: { id: at.connectionId, tenantId: at.tenantId, externalCalendarId: at.calendarId, revokedAt: { not: null } },
+        data: { externalCalendarId: null },
+    });
+}
+
+/** The person asks for the deleted calendar again: the next run that has something for it makes it. */
+export async function clearOwnCalendarRemoved(run: CalendarTenantRun, identity: CalendarConnectionIdentity): Promise<boolean> {
+    return run(async (db) => {
+        const r = await db.userCalendarConnection.updateMany({
+            where: { ...identityOf(identity), revokedAt: null, disconnectRequestedAt: null, calendarRemovedAt: { not: null } },
+            data: { calendarRemovedAt: null },
+        });
+        return r.count > 0;
+    });
+}
+
+/** Turn the deadlines on or off, on a live connection that is not being ended. */
+export async function setDeadlinesWanted(run: CalendarTenantRun, identity: CalendarConnectionIdentity, wanted: boolean): Promise<boolean> {
+    return run(async (db) => {
+        const r = await db.userCalendarConnection.updateMany({
+            where: { ...identityOf(identity), revokedAt: null, disconnectRequestedAt: null },
+            data: { deadlinesEnabled: wanted },
+        });
+        return r.count > 0;
+    });
+}
+
+/**
+ * Claim the end of a connection nothing uses any more: its disconnect was asked
+ * for, or no feed is wanted on it. Marked as disconnecting, so a feed turned on
+ * at the same moment is refused instead of losing its calendar under it. False
+ * when a feed still uses it.
+ */
+export async function claimUnusedConnection(run: CalendarTenantRun, identity: CalendarConnectionIdentity, at: Date): Promise<boolean> {
+    return run(async (db) => {
+        const unused = { ...identityOf(identity), revokedAt: null, moduleFeeds: { isEmpty: true } };
+        const asked = await db.userCalendarConnection.count({ where: { ...unused, disconnectRequestedAt: { not: null } } });
+        if (asked > 0) return true;
+        const r = await db.userCalendarConnection.updateMany({
+            where: { ...unused, disconnectRequestedAt: null, deadlinesEnabled: false },
+            data: { disconnectRequestedAt: at },
+        });
+        return r.count > 0;
+    });
+}
+
+// ─── A module's feed on the connection ────────────────────────────────
+
+/**
+ * Whether what the provider granted reaches a calendar of Inflect's own.
+ * Microsoft's permission always does; Google's does since owner decision 856,
+ * and a connection from before it has to be made again. One that has or had such
+ * a calendar has shown that it can, whatever its redirect named.
+ */
+export function mayHaveOwnCalendar(
+    provider: CalendarProviderId,
+    connection: { scopesGranted: readonly string[]; calendarId: string | null; calendarRemovedAt: Date | null },
+): boolean {
+    return (
+        provider !== 'google-calendar' ||
+        connection.calendarId !== null ||
+        connection.calendarRemovedAt !== null ||
+        GOOGLE_CALENDAR_SCOPES.every((s) => connection.scopesGranted.includes(s))
+    );
+}
+
+/**
+ * A person's connection as a module's feed, or a page, sees it: never the token.
+ *
+ *   LIVE              in use; a feed can be turned on without signing in again
+ *   CALENDAR_REMOVED  in use, but the person deleted the calendar
+ *   DISCONNECTING     being ended
+ *   MOVING            from before Inflect had a calendar of its own: the next
+ *                     nightly run empties the person's first calendar and ends it
+ *   ENDED             its token is destroyed; the person signs in again
+ */
+export type ConnectionStanding = 'LIVE' | 'CALENDAR_REMOVED' | 'DISCONNECTING' | 'MOVING' | 'ENDED';
+export interface CalendarConnectionForFeed {
+    id: string;
+    calendarId: string | null;
+    standing: ConnectionStanding;
+}
+
+function standingOf(row: {
+    provider: CalendarProviderId;
+    scopesGranted: string[];
+    externalCalendarId: string | null;
+    revokedAt: Date | null;
+    disconnectRequestedAt: Date | null;
+    calendarRemovedAt: Date | null;
+}): ConnectionStanding {
+    if (row.revokedAt) return 'ENDED';
+    if (row.disconnectRequestedAt) return 'DISCONNECTING';
+    if (!mayHaveOwnCalendar(row.provider, { ...row, calendarId: row.externalCalendarId })) return 'MOVING';
+    return row.calendarRemovedAt ? 'CALENDAR_REMOVED' : 'LIVE';
+}
+
+/** The person's connections as a feed sees them, by provider. For a page: the token is not read. */
+export async function readConnectionsForFeed(
+    db: PrismaTx,
+    who: { tenantId: string; userId: string },
+): Promise<Map<CalendarProviderId, CalendarConnectionForFeed>> {
+    const rows = await db.userCalendarConnection.findMany({
+        where: { tenantId: who.tenantId, userId: who.userId },
+        select: { id: true, provider: true, scopesGranted: true, externalCalendarId: true, calendarRemovedAt: true, revokedAt: true, disconnectRequestedAt: true },
+        orderBy: { provider: 'asc' },
+        take: CALENDAR_PROVIDERS.length,
+    });
+    const out = new Map<CalendarProviderId, CalendarConnectionForFeed>();
+    for (const { provider, ...row } of rows) {
+        if (isCalendarProviderId(provider)) out.set(provider, { id: row.id, calendarId: row.externalCalendarId, standing: standingOf({ provider, ...row }) });
+    }
+    return out;
+}
+
+/**
+ * A module's feed is turned on, in the transaction that writes the module's own
+ * row. False when the connection has ended or is being ended: the module's
+ * write has to be rolled back then, since nothing would keep the token for it.
+ */
+export async function addModuleFeedInTx(db: PrismaTx, at: { tenantId: string; connectionId: string; feed: string }): Promise<boolean> {
+    const live = { id: at.connectionId, tenantId: at.tenantId, revokedAt: null, disconnectRequestedAt: null };
+    const r = await db.userCalendarConnection.updateMany({
+        where: { ...live, NOT: { moduleFeeds: { has: at.feed } } },
+        data: { moduleFeeds: { push: at.feed } },
+    });
+    if (r.count > 0) return true;
+    return (await db.userCalendarConnection.count({ where: { ...live, moduleFeeds: { has: at.feed } } })) > 0;
+}
+
+/** A module's feed is gone, its last event with it, in the transaction that deletes the module's row. */
+export async function dropModuleFeedInTx(db: PrismaTx, at: { tenantId: string; connectionId: string; feed: string }): Promise<void> {
+    await db.$executeRaw`
+        UPDATE "public"."UserCalendarConnection"
+           SET "moduleFeeds" = array_remove("moduleFeeds", ${at.feed}), "updatedAt" = CURRENT_TIMESTAMP
+         WHERE "id" = ${at.connectionId} AND "tenantId" = ${at.tenantId} AND ${at.feed} = ANY("moduleFeeds")`;
+}
+
+/**
+ * A module takes its feed out, and nothing else is wanted on the connection:
+ * that is a disconnect, and it is marked as one, so that it ends within
+ * `DISCONNECT_RETRY_DAYS` however long the provider refuses the removals. With
+ * the deadlines on, or another feed, the connection stays as it is.
+ */
+export async function markEndingWithLastFeedInTx(db: PrismaTx, at: { tenantId: string; connectionId: string; feed: string; now: Date }): Promise<boolean> {
+    const r = await db.userCalendarConnection.updateMany({
+        where: { id: at.connectionId, tenantId: at.tenantId, revokedAt: null, disconnectRequestedAt: null, deadlinesEnabled: false, moduleFeeds: { equals: [at.feed] } },
+        data: { disconnectRequestedAt: at.now },
+    });
+    return r.count > 0;
+}
+
+/**
+ * Whether the person is in the workspace at all, whatever their membership's
+ * state. Not every way out of a workspace runs the member-removal hooks (a
+ * firm's people leave a client's workspace with their assignment), and a token
+ * of somebody who left is not kept: the nightly run disconnects for them.
+ */
+export async function hasLeftWorkspace(run: CalendarTenantRun, identity: CalendarConnectionIdentity): Promise<boolean> {
+    return run(async (db) => (await db.tenantMembership.count({ where: { tenantId: identity.tenantId, userId: identity.userId } })) === 0);
+}
+
+/**
+ * A removed member's connections, inside the removal: each is marked as
+ * disconnecting, so the nightly run takes the pushed events out of their
+ * calendar and then destroys the token. Without it the token of somebody who
+ * left would be kept for as long as the provider honours it.
+ */
+export async function endConnectionsOfRemovedMemberInTx(db: PrismaTx, member: { tenantId: string; userId: string }, at: Date): Promise<number> {
+    const r = await db.userCalendarConnection.updateMany({
+        where: { tenantId: member.tenantId, userId: member.userId, revokedAt: null, disconnectRequestedAt: null },
+        data: { disconnectRequestedAt: at },
+    });
+    return r.count;
+}
+
 /**
  * The outcomes the callback sends the person back with, as `?calendar=<outcome>`
- * on `/t/<slug>/calendar`. A closed set, so the Connect control (step 4) can
+ * on `/t/<slug>/calendar`, or on the page of the module whose feed they
+ * connected for. A closed set, so the Connect control (step 4) can
  * word each one and nothing else reaches the URL — a provider's own error code
  * or description is never reflected.
  */
@@ -444,8 +774,10 @@ export const CALENDAR_CONNECT_OUTCOMES = [
     'no_refresh_token',
     /** The flow cookie was absent, forged, expired, or for another state/person. */
     'flow_invalid',
-    /** The code exchange or the save failed. */
+    /** The code exchange, the calendar's creation or the save failed. */
     'connect_failed',
+    /** Connected for a module's feed that this workspace does not allow (any more). Nothing was stored. */
+    'feed_refused',
 ] as const;
 export type CalendarConnectOutcome = (typeof CALENDAR_CONNECT_OUTCOMES)[number];
 
@@ -530,7 +862,10 @@ function toSummary(row: {
     revokedReason: string | null;
     lastPushedAt: Date | null;
     scopesGranted: string[];
-    disconnectRequestedAt?: Date | null;
+    disconnectRequestedAt: Date | null;
+    calendarRemovedAt: Date | null;
+    deadlinesEnabled: boolean;
+    moduleFeeds: string[];
 }): Omit<CalendarConnectionSummary, 'undeletedEventCount'> {
     return {
         id: row.id,
@@ -540,6 +875,9 @@ function toSummary(row: {
         revokedReason: row.revokedReason,
         lastPushedAt: row.lastPushedAt,
         scopesGranted: row.scopesGranted,
-        disconnectRequestedAt: row.disconnectRequestedAt ?? null,
+        disconnectRequestedAt: row.disconnectRequestedAt,
+        calendarRemovedAt: row.calendarRemovedAt,
+        deadlinesEnabled: row.deadlinesEnabled,
+        moduleFeeds: row.moduleFeeds,
     };
 }

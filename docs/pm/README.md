@@ -64,7 +64,7 @@ An agent of your own that works on items is in [Handing work items to an agent o
 | [0008 Search over encrypted fields](adr/0008-search-over-encrypted-fields.md) | Holds, on this product's database image |
 | [0009 Review steps](adr/0009-review-steps.md) | Holds |
 | [0010 Scheduling and working calendars](adr/0010-scheduling-and-working-calendars.md) | Holds |
-| [0011 External calendar sync](adr/0011-external-calendar-sync.md) | Holds; decision 825 |
+| [0011 External calendar sync](adr/0011-external-calendar-sync.md) | Holds; the connection is the Platform's (decisions 825 and 856) |
 | [0012 Time tracking](adr/0012-time-tracking.md) | Holds |
 | [0013 Workload and capacity](adr/0013-workload-and-capacity.md) | Holds |
 | [0014 Analytics and forecasting](adr/0014-analytics-and-forecasting.md) | Holds |

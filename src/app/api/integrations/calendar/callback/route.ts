@@ -13,14 +13,13 @@ import {
     clearCalendarOAuthFlow,
     readCalendarOAuthFlow,
 } from '@/app-layer/integrations/providers/calendar/oauth-flow';
-import {
-    saveCalendarConnection,
-    recordCalendarConnectFailure,
-    type CalendarConnectOutcome,
-} from '@/app-layer/usecases/user-calendar-connection';
+import { connectCalendar } from '@/app-layer/usecases/calendar-connection-session';
+import { recordCalendarConnectFailure, type CalendarConnectOutcome } from '@/app-layer/usecases/user-calendar-connection';
 import { getConsentStates, requiresAdminConsent } from '@/app-layer/usecases/tenant-calendar-consent';
 import { readEntraError } from '@/app-layer/integrations/providers/calendar/entra-errors';
 import { observeCalendarVendor } from '@/app-layer/integrations/providers/calendar/vendor-observation';
+import { isAppError } from '@/lib/errors/types';
+import { loadCalendarFeed, type CalendarFeedId } from '@/lib/modules/calendar-feeds';
 import { logger } from '@/lib/observability/logger';
 
 /**
@@ -38,8 +37,9 @@ import { logger } from '@/lib/observability/logger';
  *
  * The person arrives here in a browser tab from Google or Microsoft. A thrown
  * error used to reach them as the API wrapper's JSON body — a dead end with no
- * way back. So every path below ends in a redirect to
- * `/t/<slug>/calendar?calendar=<outcome>`, the outcome drawn from the closed
+ * way back. So every path below ends in a redirect to the page they started
+ * from, `/t/<slug>/calendar` or the page of the module whose feed they connected
+ * for, with `?calendar=<outcome>`, the outcome drawn from the closed
  * `CALENDAR_CONNECT_OUTCOMES`, and the flow cookie is spent whatever happened.
  * When no signed flow names a workspace, the redirect goes to `/tenants`, the
  * workspace picker; an unsigned cookie's slug is never trusted, not even for
@@ -48,6 +48,14 @@ import { logger } from '@/lib/observability/logger';
  * The redirect is built from `resolvePublicOrigin`, the same origin the connect
  * route built the `redirect_uri` from. `url.origin` is the origin the
  * container was reached at, which behind the proxy is not the public one.
+ *
+ * ═══ ONE CALLBACK FOR EVERY FEED (owner decision 825) ═══
+ *
+ * The connection is one for the whole product, so there is one address to
+ * register at Google and Microsoft. The sealed flow names the module's feed the
+ * person connected for, if any; the module is asked before the code is exchanged
+ * whether they may have it, and turns it on once the connection is stored
+ * (`src/lib/modules/calendar-feeds.ts`).
  *
  * ═══ WHAT IS RECORDED ═══
  *
@@ -61,8 +69,10 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
     const url = req.nextUrl;
     const origin = resolvePublicOrigin(req);
 
-    const back = (slug: string | null, outcome: CalendarConnectOutcome) => {
-        const to = new URL(slug ? `/t/${encodeURIComponent(slug)}/calendar` : '/tenants', origin);
+    const pageOf = async (slug: string, feed: CalendarFeedId | null) =>
+        feed ? (await loadCalendarFeed(feed)).returnPath(slug) : `/t/${encodeURIComponent(slug)}/calendar`;
+    const back = async (slug: string | null, outcome: CalendarConnectOutcome, feed: CalendarFeedId | null) => {
+        const to = new URL(slug ? await pageOf(slug, feed) : '/tenants', origin);
         to.searchParams.set('calendar', outcome);
         const res = NextResponse.redirect(to);
         clearCalendarOAuthFlow(res);
@@ -75,11 +85,10 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
             component: 'calendar-callback',
             reason: read.reason,
         });
-        return back(read.tenantSlug, 'flow_invalid');
+        return back(read.tenantSlug, 'flow_invalid', read.feed);
     }
     const { flow } = read;
-    const tenantSlug = flow.tenantSlug;
-    const provider = flow.provider;
+    const { tenantSlug, provider, feed } = flow;
 
     let ctx: RequestContext;
     try {
@@ -93,7 +102,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
             provider,
             error: err instanceof Error ? err.name : 'unknown',
         });
-        return back(tenantSlug, 'connect_failed');
+        return back(tenantSlug, 'connect_failed', feed);
     }
 
     // The session must be the person who started the flow. Otherwise a browser
@@ -106,7 +115,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
             provider,
         });
         await recordCalendarConnectFailure(ctx, { provider, outcome: 'flow_invalid' });
-        return back(tenantSlug, 'flow_invalid');
+        return back(tenantSlug, 'flow_invalid', feed);
     }
 
     const fail = async (outcome: Exclude<CalendarConnectOutcome, 'connected'>, providerErrorCode?: string | null) => {
@@ -121,7 +130,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
                 error: err instanceof Error ? err.name : 'unknown',
             });
         }
-        return back(tenantSlug, outcome);
+        return back(tenantSlug, outcome, feed);
     };
 
     // The person declined at the provider, or the provider refused. Distinct
@@ -165,6 +174,20 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
             entraTenantId = state.externalTenantId ?? undefined;
         }
 
+        // Asked again, and before the code is exchanged: the module, its switch
+        // or the person's permission may have gone while they were at the
+        // provider, and then there is nothing to connect for.
+        if (feed) {
+            const refused = await (await loadCalendarFeed(feed)).assertMayTurnOn(ctx, provider).then(
+                () => false,
+                (err: unknown) => {
+                    if (isAppError(err)) return true;
+                    throw err;
+                },
+            );
+            if (refused) return fail('feed_refused');
+        }
+
         const token = await exchangeCalendarCode({
             provider,
             code,
@@ -173,15 +196,17 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
             entraTenantId,
         });
 
-        await saveCalendarConnection(ctx, {
+        const { connectionId } = await connectCalendar(ctx, {
             provider,
             token,
+            feed: feed ? 'module' : 'deadlines',
             // What the provider ACTUALLY granted, which may be narrower than
             // what was asked for — a user can decline individual Google scopes.
             // Recorded so a later push failure can be attributed to a missing
             // scope rather than looking like a revoked connection.
             scopesGranted: (url.searchParams.get('scope') ?? '').split(' ').filter(Boolean),
         });
+        if (feed) await (await loadCalendarFeed(feed)).turnOn(ctx, provider, connectionId);
     } catch (err) {
         if (err instanceof CalendarNoRefreshTokenError) return fail('no_refresh_token');
         if (err instanceof CalendarCodeExchangeError && provider === 'outlook-calendar') {
@@ -207,5 +232,5 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
         return fail('connect_failed');
     }
 
-    return back(tenantSlug, 'connected');
+    return back(tenantSlug, 'connected', feed);
 });
