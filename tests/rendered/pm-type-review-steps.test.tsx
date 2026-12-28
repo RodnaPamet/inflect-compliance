@@ -174,7 +174,7 @@ describe("a type's review steps", () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer or recipient list.');
         expect(calls.some((c) => c.method === 'PUT')).toBe(false);
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'No member named' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Reviewers' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Cy Reviewer' }));
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
@@ -190,7 +190,7 @@ describe("a type's review steps", () => {
         expect(await screen.findByText('Old board (archived list, not copied)')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Edit the review step Peer review' }));
         const dialog = await screen.findByRole('dialog', { name: 'Edit review step' });
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'No recipient list' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Recipient lists' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Legal team' }));
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         expect(await axe(baseElement, { rules: { region: { enabled: false }, 'empty-table-header': { enabled: false } } })).toHaveNoViolations();
@@ -221,6 +221,33 @@ describe("a type's review steps", () => {
         await act(async () => {
             await new Promise((r) => setTimeout(r, 50));
         });
+        expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    });
+
+    it("offers no other write while a removal can still be taken back: each sends the whole set", async () => {
+        const [peer, legal] = data().steps;
+        const three = data({ steps: [peer!, legal!, { ...legal!, id: 's-3', position: 3, name: 'Release' }] });
+        const { calls } = routes(three, { [`PUT ${PATH}`]: { body: three } });
+        show(<WorkItemTypeReviewStepsSettings typeId="ty-feature" affordances={ALL} />);
+        await screen.findByRole('button', { name: 'Remove the review step Legal' });
+        // The names of the members come after the rows, and the rows are then made anew.
+        await screen.findByText('Bob Builder');
+        const others = () => [
+            screen.getByRole('switch', { name: /moves to Done/ }),
+            screen.getByRole('button', { name: 'Review step' }),
+            screen.getByRole('button', { name: 'Edit the review step Peer review' }),
+            screen.getByRole('button', { name: 'Move down: review step Peer review' }),
+            screen.getByRole('button', { name: 'Move up: review step Release' }),
+            screen.getByRole('button', { name: 'Remove the review step Peer review' }),
+        ];
+        for (const control of others()) expect(control).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Remove the review step Legal' }));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove the review step Legal' })).toBeNull());
+        for (const control of others()) expect(control).toBeDisabled();
+        fireEvent.click(screen.getByRole('switch', { name: /moves to Done/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        expect(await screen.findByRole('button', { name: 'Remove the review step Legal' })).toBeInTheDocument();
+        for (const control of others()) expect(control).toBeEnabled();
         expect(calls.some((c) => c.method === 'PUT')).toBe(false);
     });
 

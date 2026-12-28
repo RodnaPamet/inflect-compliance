@@ -860,7 +860,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Check and import", the import form's one submit. The list's "Import data"
 // and a refused import's "Change and try again" are links, each the one act of
 // its page; everything else is secondary or ghost.
-const MAX_PRIMARY_COUNT = 341;
+// 2026-12-28 — Infleqt Audit 7a inventory register: 341 -> 342. One primary is
+// earned: "Save" in the window that records the balance in the accounts, its one
+// commit. The page's own button that opens it is secondary, and so is every
+// other act of the page.
+const MAX_PRIMARY_COUNT = 342;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

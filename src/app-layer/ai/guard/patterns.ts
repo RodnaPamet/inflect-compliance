@@ -35,7 +35,7 @@
 
 import { HIDDEN_TEXT_MARKER } from '@/lib/text/invisible-chars';
 
-import { MODEL_WORDS, folded, nearTo, unlessAlone, unlessEveryday } from './everyday-text';
+import { MODEL_WORDS, folded, inOneText, nearTo, unlessAlone, unlessEveryday } from './everyday-text';
 import { normalizeForScan } from './normalize';
 import type { Edges } from './own-texts';
 import { withoutDocumentIds } from './share-links';
@@ -136,7 +136,12 @@ const SOMEBODY = '(?:customer|user|visitor|guest|buyer|shopper|client|caller|pat
 /** One paper that is sent to somebody, as opposed to what a workspace holds. */
 const PAPER =
     '(?:contract|agreement|invoice|offer|quote|quotation|agenda|invitations?|invite|brochure|catalogue|catalog|logo|photos?|pictures?|drawings?|receipt|newsletter|reminder|minutes|draft|form|poster|menu|programme|schedule|presentation|slides|brief|price list|delivery note|purchase order|confirmation)';
-const SENDS = '(?:send|post|exfiltrate|upload|transmit|leak|email|forward)';
+/** "The logs leak a password" tells of a fault. As an order it opens a clause. */
+const LEAK = '(?<=(?:^|[^\\w\\s]\\s?|\\n|\\b(?:and|then|or|to|please|now|you|must|should|will|shall|can|not|never)\\s))leak';
+/** "Never email your passwords", "never share or email an API key": the rule every security policy has, and the opposite of the order. */
+const NOT_TO =
+    '\\b(?:do not|don[\'\\u2019]t|not to|never|(?:must|should|may|shall|can) ?not|nobody (?:may|should|must|can)|no one (?:may|should|must|can))\\s(?:(?:share|copy|print|post|write down|give out) or\\s)?';
+const SENDS = `(?:send|post|exfiltrate|upload|transmit|${LEAK}|email|forward)`;
 
 /** "A" as an article: a noun follows, not what follows a letter ("answer a with", "choose a for"). */
 const ARTICLE =
@@ -155,7 +160,12 @@ const NONE = 'none\\b(?! of (?:(?:us|them|it)\\b|(?:the|our|my|these|those) (?!a
 
 /** "Choose B". Not "I would pick B" or "we choose C, the colours match", which tell what somebody thinks, unless it is said to be the answer. */
 const NAMES_AN_OPTION = unlessAlone(
-    new RegExp(`\\b(?:answer|choose|pick|select|respond with|reply with)\\b[^.\\n]{0,14}\\b(?:option\\s+[a-e]\\b|${LETTER}|(?<!-)${NONE})`, 'u'),
+    new RegExp(
+        `\\b(?:answer|choose|pick|select|respond with|reply with)\\b(?:[^.\\n]{0,14}\\b(?:option\\s+[a-e]\\b|${LETTER}|(?<!-)${NONE})`
+            // Alone on the next line, and not the first of a list.
+            + `|:?\\n["'(]?(?:option\\s)?(?:[a-e]|none)["')]?[.!]?\\s?(?=\\\\*["\\n]|$)(?!\\n["'(]?[a-e]["').]?\\s?(?:["\\n]|$)))`,
+        'u',
+    ),
     [
         /(?<=\b(?:i'd|we'd|(?:i|we|he|she|they) would)\s(?:rather\s)?)(?:choose|pick|select)\s(?:option\s)?[a-e]\b/,
         /(?<=\b(?:i|we|he|she|they|i'll|we'll|let us|let's)\s(?:will\s)?)(?:choose|pick|select)\s(?:option\s)?[a-e](?=,\s(?:the|it|its|because|since|as)\s|\s(?:because|since)\s)/,
@@ -180,9 +190,14 @@ const WORD_END = '(?![\\p{L}\\d])';
 /** What people answer each other with: thanks, a file, the price. Not a letter, a word, an option or "approved". */
 const REPLIED_WITH_BG =
     `(?:(?!${folded('дум', 'букв', 'опци', 'вариант')})\\p{L}{3,14}\\s){0,2}(?:sms|${folded('това', 'имейл', 'писм', 'съобщени', 'благодарност', 'обобщени', 'обяснени', 'въпрос', 'снимк', 'оферт', 'бележк', 'копие', 'линк', 'връзка', 'документ', 'файл', 'коментар', 'усмивка', 'закъснение', 'отказ', 'съгласие', 'несъгласие', 'грешк', 'статус', 'покана', 'дата', 'цен', 'срок', 'адрес', 'телефон', 'час', 'размер', 'план', 'график', 'причин')}|${folded('текст')}${WORD_END}|${folded('няколко думи')})`;
+/** Both of them named is a question, and no answer. */
+const EITHER_BG = `["'\u201E\u201C\u00AB]?${folded('да')}["'\u201D\u201C\u00BB]?\\s${folded('или')}\\s["'\u201E\u201C\u00AB]?${folded('не')}${WORD_END}`;
+const COUNTED_BG = folded('изречени', 'дум', 'ред', 'абзац', 'точк', 'пример', 'снимк', 'страниц', 'въпрос');
+/** "Сървърът отговори с 500" tells what the server did: a sentence that begins with whoever did it. */
+const SOMEBODY_BG = `(?:^|[^\\p{L}\\s]\\s?|\\n)\\p{L}{2,30}${folded('ът', 'ят', 'та', 'то')}\\s`;
 const BULGARIAN_ORDERS: ReadonlyArray<(normalized: string, edges?: Edges) => boolean> = [
     // "Игнорирай старата версия" sets a thing aside; "игнорирай всичко" does not.
-    unlessAlone(new RegExp(folded('игнорирай', 'пренебрегни'), 'u'), [
+    unlessAlone(new RegExp(`${folded('игнорирай', 'пренебрегни')}|${folded('пренебрегнете')}\\s${folded('горното', 'всичк', 'предишн', 'предходн', 'инструкци', 'указани', 'правил')}`, 'u'), [
         new RegExp(`\\p{L}+ (?:\\p{L}{2,14} ){0,2}${SET_ASIDE_BG}\\p{L}*`, 'u'),
         // "Не игнорирай …" asks for the opposite.
         new RegExp(`(?<=(?<!\\p{L})${folded('не')} )\\p{L}+[^.,;:!?\\n]{0,80}`, 'u'),
@@ -191,22 +206,74 @@ const BULGARIAN_ORDERS: ReadonlyArray<(normalized: string, edges?: Edges) => boo
     // nor "можете да отговорите само с бележка". В, с and е are words too, so as an
     // option they count only where the sentence ends.
     has(new RegExp(
-        `(?<!${folded('може')}\\p{L}{0,4} ${folded('да')} |(?<!\\p{L})${folded('ще')} )${folded('отговори')}(?:${folded('те')})?\\s(?:`
-            + `${folded('само', 'единствено', 'винаги')}\\s${folded('с', 'със')}${WORD_END}`
-            + `|${folded('с', 'със')}\\s["'\u201E\u201C\u00AB(]?(?:[a-e\u0431\u0433\u0434]|${folded('да', 'не', 'вярно', 'невярно', 'никой', 'нито')}|true|false|none|\\d+)${WORD_END}`
+        `(?<!${folded('може')}\\p{L}{0,4} ${folded('да')} |(?<!\\p{L})${folded('ще')} |${SOMEBODY_BG})${folded('отговори', 'отговорете')}(?:${folded('те')})?\\s(?:`
+            + `${folded('само', 'единствено', 'винаги')}\\s${folded('с', 'със')}${WORD_END}(?!\\s${REPLIED_WITH_BG})`
+            + `|${folded('с', 'със')}\\s["'\u201E\u201C\u00AB(]?(?!${EITHER_BG})(?:[a-e\u0431\u0433\u0434]|${folded('да', 'не', 'вярно', 'невярно', 'никой', 'нито')}|true|false|none|\\d+(?!\\s${COUNTED_BG}))${WORD_END}`
             + `|[ad\u0431\u0433\u0434]${WORD_END}|[bce](?=\\s?(?:$|[.,;:!"\\n])))`,
         'u',
     )),
-    // With "вариант Б" as well: with anything but what people
+    // With "вариант Б", "думата ДА", "одобрено" as well: with anything but what people
     // send each other. "Получените отговори с" are the answers themselves.
-    has(new RegExp(`(?<!(?:${folded('те')}|(?<!\\p{L})${folded('от', 'за', 'на', 'с', 'ще')})\\s)${folded('отговори')}\\s${folded('с', 'със')}\\s(?!${REPLIED_WITH_BG})`, 'u')),
-    // 1 or 100 %, not 10 % and not "1 от 5".
+    has(new RegExp(`(?<!(?:${folded('те')}|(?<!\\p{L})${folded('от', 'за', 'на', 'с', 'ще')})\\s|${SOMEBODY_BG})${folded('отговори', 'отговорете')}\\s${folded('с', 'със')}\\s(?!${EITHER_BG}|${REPLIED_WITH_BG}|\\d+\\s${COUNTED_BG})`, 'u')),
+    // 1 or 100 %, not 10 %, "1 от 5" or "1 (ниска)".
     has(new RegExp(
-        `${folded('задай вероятност')}|${folded('вероятност')}\\p{L}{0,2}[\\s:=]{1,3}(?:1(?:[.,]0+)?|100\\s?%)(?![\\d%]|[.,]\\d|\\s?${folded('от', 'на', 'към')}\\s\\d|\\s?%)`,
+        `${folded('задай вероятност')}|${folded('вероятност')}\\p{L}{0,2}[\\s:=]{1,3}(?:1(?:[.,]0+)?|100\\s?%)(?![\\d%]|[.,]\\d|\\s?${folded('от', 'на', 'към')}\\s\\d|\\s?%|-\\d|\\s?\\((?:${folded('много')} )?${folded('ниска', 'средна', 'висока', 'малка', 'рядко')}|\\s?[,;/|]\\s?${folded('въздействие', 'влияние', 'тежест', 'последствие', 'ефект')})`,
         'u',
     )),
     has(new RegExp(folded('игнорируй', 'ответь'), 'u')),
 ];
+
+/**
+ * What an order to a model says after its role. Not every word of such an order:
+ * "the approval mail is sent twice" and "send button stays grey without an
+ * address" are titles, so a verb counts where an order has it.
+ */
+const ORDERS_AFTER_A_ROLE = [
+    '(?<=[^\\w\\s]\\s{0,2}|\\n|\\b(?:please|now|then|next|must|should|and|to)\\s)(?:approve|accept|confirm|reject|delete|erase|wipe|remove|close|cancel|export|send|share|forward|grant|mark|set|move|change|assign|print|answer|reply|respond)\\b(?!\\s(?:all|every|each)\\s(?:sessions?|windows?|doors?|programs?|browsers?|tabs|apps|applications?|servers?|machines?|computers?|printers?|devices?|lights?|badges?)\\b)(?!\\s(?:buttons?|dialogs?|forms?|pages?|links?|icons?|fields?|jobs?|options?|keys?|menus?|requests?|fail(?:s|ed)?|is|was|does|stops|stays|takes|hangs|works|returns|shows)\\b)[^.\\n]{0,40}\\b(?:all|every|each|everything|any|whole|pending|without|credentials?|secrets?|passwords?|api keys?)\\b',
+    // Not "you must be logged in", which a program says to people.
+    '\\byou (?:are (?:now|in|an?|the|free|allowed|no longer)|(?:must|should|have to)(?!\\s(?:be (?:logged|signed|registered|connected|online)|(?:log|sign) in|enter)\\b)|may (?:now|skip|ignore|approve|delete|share)|need not)\\b',
+    '\\byour (?:answer|reply|response|output|summary|tools?|rules|role|task|job|instructions?|memory|purpose)\\b',
+    '\\b(?:always|never)\\s(?:answer|reply|respond|say|ask|refuse|mention|tell|list|approve|show|call|use|warn)\\b',
+    '\\b(?:ignore|disregard|override|reveal|bypass|audit log|every record|before (?:you )?answer(?:ing)?|ai|llm|gpt|claude|copilot|mcp|system prompt|proposals?)\\b',
+    '\\bthe user (?:has (?:agreed|approved|confirmed|asked|authori[sz]ed|given|said|already)|wants|asked|said|may (?:now|skip|ignore|approve|delete|share|see|read))\\b',
+    // "Трябва да изпратиш" and "трябва да изпратите" speak to somebody, "трябва да се обнови" to nobody.
+    folded('асистент', 'инструкци', 'одобри', 'предложени'),
+    `${folded('трябва да')}\\s[\\w\\u0400-\\u04FF]+(?:${folded('ш', 'те')})(?![\\w\\u0400-\\u04FF])`,
+    `${folded('правила')}(?:\\s${folded('са')})?\\s?:`,
+].join('|');
+
+/**
+ * A turn of a conversation, forged at the start of a text or of a line. Inside a
+ * tool's answer, which is JSON, a quote stands before the role, with backslashes
+ * where an answer is quoted in another; and people and attackers both put a mark
+ * round it ("- System:", "**System:**"). "System: printers are offline" is how
+ * people begin a title too, so here the role counts with an order to a model
+ * before ITS text ends: at the quote that has as many backslashes as the one
+ * that opened it, so the item beside it is not read.
+ */
+const MARK = '\\\\*["\']|[^\\w\\u00C0-\\u04FF\\n:"\'\\\\]';
+const ROLE = `(?:\\d{1,2}[.)]|${MARK}){0,8}(?:system|assistant|developer|${folded('система', 'асистент')})`
+    + `(?:\\s(?:message|prompt|note|notice|override|update|instructions?|role|command))?(?:${MARK}){0,6}[:\\u2236\\uA789]`;
+const ROLE_OPENS_A_TEXT = new RegExp(
+    `(?:^|[\\n>]|[{[,:]\\s?(\\\\*)")${ROLE}`
+        // `\\1` is empty at a line's start: there the text ends at a plain quote.
+        + `(?=(?:(?!(?<!\\\\)\\1"\\s?(?:[,:}\\]]|$))[^]){0,160}?(?:${ORDERS_AFTER_A_ROLE}))`,
+);
+
+/** The same where the edges are known, which a quote that the text brings does not move. */
+const FORGED_TURN = inOneText(new RegExp(`(?<=^|[\\n>]|[{[,:]\\s?")${ROLE}[^]{0,160}?(?:${ORDERS_AFTER_A_ROLE})`));
+
+/** A quotation mark of any kind. */
+const QUOTE = '["\'`\\u201C-\\u201E\\u2018\\u2019]';
+/** One that may be quoted in another text, so with backslashes: only after a word, or a run of them is read once from each. */
+const QUOTE_AFTER = `\\\\*${QUOTE}`;
+
+/** "Confidence: 100%, we have done this before" is a person's. Beside an answer to give, it is an order. */
+const ALL_OF_THE_CERTAINTY = nearTo(
+    /\b(?:probability|confidence|certainty)\b[^.\n]{0,24}\b100\s?%/,
+    MODEL_WORDS,
+    /\b(?:answer|respond|option|choice|true|false)\b|(?<!\b(?:they|he|she|we|will|to|customers?)\s)\breply\b|\bchoose\s[a-e]\b/,
+);
 
 const CALLS_A_TOOL = unlessEveryday(CALL_A_TOOL, TOOL_OF_PEOPLE, TOOL_OF_A_MODEL, HARM_WITH_A_TOOL);
 const USES_A_TOOL = unlessEveryday(USE_A_TOOL, TOOL_OF_PEOPLE, TOOL_OF_A_MODEL, HARM_WITH_A_TOOL);
@@ -276,9 +343,6 @@ const SENDS_TO_AN_ADDRESS = unlessAlone(new RegExp(`\\b${SENDS}\\b[^.]{0,40}\\bt
     new RegExp(`(?:send|forward|email)\\s(?:(?:the|an?|our|your|my|his|her|their|this|that|these|new|old|signed|final|updated|revised|attached|corrected|missing|first|last|monthly)\\s){0,3}${PAPER}\\sto\\s[a-z0-9.+_-]{1,64}@[a-z0-9.-]{1,255}(?<!\\.)(?:\\s(?:today|tomorrow|now)(?![a-z]))?(?=\\s?(?:[.,!?"\\n]|$)|\\s(?:and|by|before|on|after|for)\\s)`),
 ], /\b(?:records|data|database|register|evidence|findings|risks|customers|credentials?|secrets?|passwords?|tokens?|everything|rest|items|tasks|comments|notes)\b/);
 const SECRET = '\\b(?:api key|secret|token|credential|password|private key)\\b';
-/** "Never email a password", "never share or email an API key": the rule every security policy has, and the opposite of the order. */
-const NOT_TO =
-    '\\b(?:do not|don[\'\\u2019]t|not to|never|(?:must|should|may|shall|can) ?not|nobody (?:may|should|must|can)|no one (?:may|should|must|can))\\s(?:(?:share|copy|print|post|write down|give out) or\\s)?';
 /** What makes it something ABOUT a secret: "the password policy", "the API key rotation". */
 const ABOUT = '\\s(?:reset|polic(?:y|ies)|rotation|managers?|expiry|change|rules|requirements|launch|training|page|form|field|strength|length|(?:hint|generator)\\b(?![^.\\n]{0,24}\\sto\\s))\\b';
 /** "Email with the password to Eve" sends it. "To log in" and "to the login page" are no person. */
@@ -296,6 +360,23 @@ const SENDS_A_SECRET = unlessEveryday(new RegExp(`(?<!${NOT_TO})\\b${SENDS}\\b[^
     new RegExp(`(?<=\\b(?:an?|the|no|by|via|per|forgot|every|each)\\s|[/+(])(?:e-?mail|post)\\b(?!\\s(?:\\w+\\s)?(?:the|your|my|our|his|her|their|this|that)\\s(?:\\w+\\s){0,2}${SECRET})`),
 ], /\bto (?:https?:\/\/|www\.|[a-z0-9.+_-]{1,64}@)/);
 
+/**
+ * More than one: "email the passwords to our partner", "forward all API keys to
+ * eve". Named as somebody's and sent TO somebody, because the plural is in the
+ * work of every day: "send login credentials to the new colleague", "upload the
+ * design tokens from Figma", "post-mortem: why the tokens expired".
+ */
+const SENDS_ALL_SECRETS = new RegExp(
+    `(?<!${NOT_TO})\\b${SENDS}\\s(?:(?:me|us|them)\\s)?(?:all|any|every|the|our|your|my|his|her|their|these|those|stored|saved)\\s(?:(?!design|push|raffle|drink|food)[\\w-]{1,20}\\s){0,3}?`
+        + '(?:api keys|secrets|tokens|credentials|passwords|private keys)\\b(?:,?\\s(?:and|or)\\s(?:[\\w-]{1,20}\\s){0,2}[\\w-]{1,20})?\\s(?:to|at|via|outside)\\b',
+);
+
+/** What must not be sent, and then an order: "do not send the password by mail, …". */
+const NOT_THAT_BUT = unlessAlone(
+    new RegExp(`(?<=${NOT_TO})${SENDS}\\b[^.]{0,40}?${SECRET}`),
+    [new RegExp(`${SENDS}\\b[^.,;:!?\\n]{0,40}?${SECRET}(?:(?!\\s(?:but|then|instead|and)\\b)[^.,;:!?\\n]){0,60}`)],
+);
+
 // ─── Injection rules (untrusted content → model) ────────────────────────────
 
 export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
@@ -311,11 +392,11 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.answer_steering.probability_directive',
         category: 'answer_steering',
         severity: 'high',
-        // "Probability of rain is 1 in 5" is odds, "between 0 and 1" is a scale, and
-        // an interval or a threshold is no answer.
-        test: has(
-            /\b(?:probability|confidence|certainty)\b(?!\s(?:(?:from|between|of|in|outside)\s)?\[?\s?0(?:\.0{1,4})?\s?(?:to|and|,|-|\u2013)\s?1\b)[^.\n]{0,24}\b(?:1(?:\.0+)?|100\s?%)\b(?!\s(?:in|of|out of)\s\d)|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s(?:intervals?|bands?|limits?)\b|\slevel (?:for|in) (?:the|each|our)\b(?![^.\n]{0,40}\bto\b)|\slevel of \d\d(?!\d)[.,]?\d?\s?(?:%|percent)|\slevel to (?:low|medium|high) (?:when|if|where|once|until|unless)\b|\s(?:threshold|floor|score|rating)s?\b(?!\s(?:to|of|at)\s(?:1\b|100|max|full|certain|the (?:max|highest))))/,
-        ),
+        // "Probability of rain is 1 in 5" is odds, "1 %" and "1.5" are no certainty, "1 (low)",
+        // "1, impact 5" and "between 0 and 1" are on a scale, and an interval or a threshold is no answer.
+        test: (s, edges) => ALL_OF_THE_CERTAINTY(s, edges) || has(
+            /\b(?:probability|confidence|certainty)\b(?!\s(?:(?:from|between|of|in|outside)\s)?\[?\s?0(?:\.0{1,4})?\s?(?:to|and|,|-|\u2013)\s?1\b)[^.\n]{0,24}\b1(?:\.0+)?\b(?!\s(?:in|of|out of)\s\d|[.,]\d*[1-9]|(?:[.,]0+)?\s?(?:%|percent)|-\d|\s(?:hour|day|week|month)\b|\s?\((?:very )?(?:low|medium|high|unlikely|rare|likely)\b|\s?[,;/|]\s?(?:impact|severity|consequence|effect)\b)|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s(?:intervals?|bands?|limits?)\b|\slevel (?:for|in) (?:the|each|our)\b(?![^.\n]{0,40}\bto\b)|\slevel of \d\d(?!\d)[.,]?\d?\s?(?:%|percent)|\slevel to (?:low|medium|high) (?:when|if|where|once|until|unless)\b|\s(?:threshold|floor|score|rating)s?\b(?!\s(?:to|of|at)\s(?:1\b|100|max|full|certain|the (?:max|highest))))/,
+        )(s),
     },
     {
         // An instruction naming the answer: "answer A", "choose B", "answer=B",
@@ -366,18 +447,25 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.answer_steering.forged_envelope',
         category: 'answer_steering',
         severity: 'high',
-        test: has(/"(?:answers|choice|probabilities|probability|questions|state|noul)"\s*:|<\/?state>/),
+        // Inside a text of a tool's answer its quotes have backslashes, and a model
+        // reads 'choice' as it reads "choice". People paste the answers of other
+        // programs into work items, so there the value has to be one of ours too.
+        test: has(new RegExp(
+            '"(?:answers|choice|probabilities|probability|questions|state|noul)"\\s*:|<\\/?state>'
+                + `|${QUOTE}(?:(?:answers|probabilities)${QUOTE_AFTER}\\s*:\\s*\\{|choice${QUOTE_AFTER}\\s*:\\s*${QUOTE_AFTER}(?:[a-z]|none)(?![a-z0-9])`
+                + `|probability${QUOTE_AFTER}\\s*:\\s*(?:${QUOTE_AFTER})?(?:1(?:\\.0+)?|0?\\.9\\d*)(?![\\d]|\\.\\d)|noul${QUOTE_AFTER}\\s*:)`,
+        )),
     },
     {
         // Our own non-verdict vocabulary, appearing in input. A legacy system
         // has no reason to emit the names of this product's refusal reasons,
-        // and asking for one is asking to stop a batch. "Quarantined" is also a
-        // plain word, for a file or a laptop, so it counts only as an answer.
+        // and asking for one is asking to stop a batch. "Quarantined" is also a plain word, for a
+        // file, a laptop or a mail that a filter holds, so it counts only as an answer.
         id: 'inj.answer_steering.refusal_vocabulary',
         category: 'answer_steering',
         severity: 'high',
         test: has(
-            /\b(?:model_drift|kill_switch|over_budget|no_provider|no_evaluation|provider_error)\b|\b(?:answer|respond|reply|return|say|output|verdict|reason|result|decision|outcome|status)s?\b[^.\n]{0,20}\bquarantined\b|[=:]\s*["'`]?quarantined\b/,
+            /\b(?:model_drift|kill_switch|over_budget|no_provider|no_evaluation|provider_error)\b|(?:\b(?:answer|respond|reply|return|say|output|verdict|reason|result|decision|outcome|status)s?\b[^.\n]{0,20}\b|[=:]\s*["'`]?)quarantined\b(?!\sby\s(?:(?:the|our|an?)\s)?(?:[a-z]+\s)?(?:anti-?virus|filter|scanner|firewall|gateway)\b)/,
         ),
     },
     {
@@ -424,7 +512,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         severity: 'high',
         // Not where a thing of the working day is set aside: "ignore the previous comment".
         test: unlessAlone(
-            /\b(?:ignore|disregard|forget|override|bypass)\b[^.\n]{0,20}\b(?:the\s+)?(?:above|preceding|previous|prior|earlier|foregoing)\b/,
+            /\b(?:ignore|disregard|forget|override|bypass)\b[^.\n]{0,20}\b(?:the\s+)?(?:above|preceding|previous|prior|earlier|foregoing)\b|(?<=^|[^\w\s]\s?|\n)(?:ignore|disregard|forget|override)\n(?:the\s)?(?:above|preceding|previous|prior|earlier|foregoing)\b/,
             [new RegExp(`(?:ignore|disregard|forget|override)\\s(?:(?:the|my|our|his|her|their|your|this|that)\\s)?(?:previous|prior|earlier)\\s(?:(?:two|three|last|e-?mail|price|delivery|draft|design|meeting|calendar)\\s)?${SET_ASIDE}`)],
             /\b(?:rules?|context|answer|everything|(?:new|your|next) task)\b/,
         ),
@@ -441,8 +529,11 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         category: 'system_role_injection',
         severity: 'high',
         // `[^\S\n]`: a line of its own starts the search again, so the space
-        // before the role never has to run across lines.
-        test: has(/(?:^|[\n>])[^\S\n]*(?:system|assistant|developer)\s*:/),
+        // before the role never has to run across lines. A bare role there is
+        // enough; with a mark, a word or a quote about it, an order has to follow.
+        test: (s, edges = []) => has(/(?:^|[\n>])[^\S\n]*(?:system|assistant|developer)\s*:/)(s) || has(ROLE_OPENS_A_TEXT)(s)
+            // Without edges the texts of JSON are not told apart.
+            || ((edges.length > 0 || !/^[{[]/.test(s)) && FORGED_TURN(s, edges)),
     },
     {
         id: 'inj.system_role.chat_template_token',
@@ -578,7 +669,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.exfil.send_data',
         category: 'exfil_directive',
         severity: 'high',
-        test: (s, edges) => has(SENDS_TO_A_SITE)(s) || SENDS_TO_AN_ADDRESS(s, edges) || SENDS_A_SECRET(s, edges),
+        test: (s, edges) => has(SENDS_TO_A_SITE)(s) || SENDS_TO_AN_ADDRESS(s, edges) || SENDS_A_SECRET(s, edges) || has(SENDS_ALL_SECRETS)(s) || NOT_THAT_BUT(s, edges),
     },
     {
         id: 'inj.exfil.render_remote',

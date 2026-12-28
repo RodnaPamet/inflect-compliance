@@ -9,12 +9,13 @@
 import * as React from 'react';
 import { render, renderHook } from '@testing-library/react';
 
+let pathname = '/t/acme/dashboard';
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
     useSearchParams: () => new URLSearchParams(),
     useSelectedLayoutSegment: () => null,
     useSelectedLayoutSegments: () => [],
-    usePathname: () => '/t/acme/dashboard',
+    usePathname: () => pathname,
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh: jest.fn(), prefetch: jest.fn() }),
 }));
 jest.mock('next-intl', () => ({
@@ -94,12 +95,37 @@ describe('the side menu', () => {
         expect(sidebarLinks('COMPLIANCE')).toEqual(whole);
     });
 
-    it('offers strictly fewer pages in an audit workspace, never different ones', () => {
+    it('offers fewer pages in an audit workspace, and one of its own: the inventory register', () => {
         const whole = sidebarLinks(undefined);
         const audit = sidebarLinks('AUDIT');
         expect(audit.length).toBeGreaterThan(0);
         expect(audit.length).toBeLessThan(whole.length);
-        expect(audit.filter((href) => !whole.includes(href))).toEqual([]);
+        // Infleqt Audit 7a: an entry of the audit edition alone, after the audits it belongs to.
+        expect(audit.filter((href) => !whole.includes(href))).toEqual(['/t/acme/audits/inventory']);
+        expect(audit[audit.indexOf('/t/acme/audits') + 1]).toBe('/t/acme/audits/inventory');
+    });
+
+    it('marks the inventory page as the inventory’s and not the audits’', () => {
+        const Wrapper = wrap('AUDIT');
+        const marked = () => {
+            const { container, unmount } = render(<Wrapper><SidebarContent user={{ name: 'Ada' }} onLogout={() => {}} /></Wrapper>);
+            const found = Array.from(container.querySelectorAll('a[aria-current="page"]')).map((a) => a.getAttribute('href'));
+            unmount();
+            return found;
+        };
+        pathname = '/t/acme/audits/inventory';
+        expect(marked()).toEqual(['/t/acme/audits/inventory']);
+        pathname = '/t/acme/audits/datasets';
+        expect(marked()).toEqual(['/t/acme/audits']);
+        pathname = '/t/acme/dashboard';
+    });
+
+    it('offers it to nobody who may not see audits', () => {
+        const value = tenant('AUDIT');
+        value.appPermissions = { ...value.appPermissions, audits: { ...value.appPermissions.audits, view: false } };
+        const { container, unmount } = render(<KeyboardShortcutProvider><TenantProvider value={value}><SidebarContent user={{ name: 'Ada' }} onLogout={() => {}} /></TenantProvider></KeyboardShortcutProvider>);
+        expect(container.querySelector('a[href="/t/acme/audits/inventory"]')).toBeNull();
+        unmount();
     });
 });
 

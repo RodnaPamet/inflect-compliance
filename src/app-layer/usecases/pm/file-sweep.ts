@@ -14,20 +14,29 @@
  *      file names one object, deleted from the store that wrote it, then the
  *      row. A delete is idempotent; one that fails stays for the next run;
  *   4. the PDFs of completed checklist records that have none, or whose check
- *      could not finish, are queued, within a day of their completion (A32f).
+ *      could not finish, are queued, within a day of their completion (A32f);
+ *   5. the temporary files that a stopped process left on the staging volume
+ *      are deleted once they are as old as an upload may get (#6906). No row
+ *      names them, nor whose they were, so the first workspace's sweep that
+ *      comes by takes them all. The imports' watchdog asks for this too: an
+ *      import leaves such files where `PM_FILES` is closed.
  */
+import { lstat, readdir, unlink } from 'node:fs/promises';
+import path from 'node:path';
+
 import { logEvent } from '@/app-layer/events/audit';
 import { FILE_REMOVAL_PAGE, FILE_SWEEP_PAGE, FileRepository, type RemovalRow } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { isTemporaryStagedName, uploadStagingRoot } from '@/lib/pm/files/config';
 import { assertPmFileKey } from '@/lib/pm/files/keys';
 import { release } from '@/lib/pm/files/limits';
 import { configuredFileStore, deleteFileObject } from '@/lib/pm/files/storage';
 
 import { queueDueRecordPdfs } from './checklist-record-pdf-queue';
 import { usageAfterRemoval } from './file-check';
-import { queueFileCheck, removeStagedUpload } from './file-upload';
+import { queueFileCheck, removeStagedUpload, UPLOAD_LIFETIME_MS } from './file-upload';
 
 /** An upload finished this long ago that no check claimed is queued again. */
 export const UNCLAIMED_AFTER_MS = 10 * 60 * 1000;
@@ -43,6 +52,8 @@ export interface FileSweepOutcome {
     kept: number;
     /** Checklist records' PDFs queued (A32f). */
     pdfs: number;
+    /** Temporary files of a stopped process deleted from the staging volume, of whatever workspace (#6906). */
+    leftovers: number;
 }
 
 export async function sweepWorkspaceFiles(ctx: RequestContext, now: Date = new Date()): Promise<FileSweepOutcome> {
@@ -51,7 +62,38 @@ export async function sweepWorkspaceFiles(ctx: RequestContext, now: Date = new D
     const expired = await expireUploads(ctx, now);
     const { removed, kept } = await drainRemovals(ctx);
     const pdfs = await queueDueRecordPdfs(ctx, now);
-    return { queued: due.length, expired, removed, kept, pdfs };
+    const leftovers = await removeLeftovers(now);
+    return { queued: due.length, expired, removed, kept, pdfs, leftovers };
+}
+
+/**
+ * Delete the staging directory's own temporary files that nobody has written to for a day. Only a plain file, directly in
+ * the directory, under a name the module gives such a file: `lstat` looks at a link itself, so none is followed. A file
+ * that another sweep took first, or that will not go, is left to the next run.
+ */
+export async function removeLeftovers(now: Date = new Date()): Promise<number> {
+    const root = uploadStagingRoot();
+    const before = now.getTime() - UPLOAD_LIFETIME_MS;
+    let removed = 0;
+    const kept = (err: NodeJS.ErrnoException) => {
+        if (err.code !== 'ENOENT') logger.warn('a temporary file was not deleted from the staging volume', { component: 'pm-files', code: err.code });
+    };
+    const names = await readdir(/*turbopackIgnore: true*/ root).catch((err: NodeJS.ErrnoException) => {
+        kept(err);
+        return [];
+    });
+    for (const name of names.filter(isTemporaryStagedName)) {
+        const file = path.join(/*turbopackIgnore: true*/ root, name);
+        try {
+            const stat = await lstat(file);
+            if (!stat.isFile() || stat.mtimeMs > before) continue;
+            await unlink(file);
+            removed += 1;
+        } catch (err) {
+            kept(err as NodeJS.ErrnoException);
+        }
+    }
+    return removed;
 }
 
 async function expireUploads(ctx: RequestContext, now: Date): Promise<number> {

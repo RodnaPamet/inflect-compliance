@@ -131,6 +131,7 @@ page	audits/cycles/[cycleId]/readiness	-	ADMIT	ADMIT	ADMIT
 page	audits/datasets	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/[datasetId]	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/new	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory	-	REFUSE	REFUSE	ADMIT
 page	audits/new	-	ADMIT	ADMIT	ADMIT
 page	audits/nis2-gap	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/external	-	ADMIT	ADMIT	REFUSE
@@ -866,6 +867,12 @@ api	audits/evidence-requests/template-uploads/[uploadId]	DELETE	REFUSE	REFUSE	AD
 api	audits/evidence-requests/template-uploads/[uploadId]/complete	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/template-uploads/[uploadId]/parts	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/template-uploads/[uploadId]/parts/[partNumber]	PUT	REFUSE	REFUSE	ADMIT
+api	audits/inventory/facets	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/item	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/items	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/ledger	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/ledger	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/readiness	GET	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	POST	ADMIT	ADMIT	REFUSE
@@ -931,6 +938,7 @@ api	business-continuity/dependency-options	GET	ADMIT	ADMIT	REFUSE
 api	calendar	GET	ADMIT	ADMIT	ADMIT
 api	calendar/connect	POST	ADMIT	ADMIT	ADMIT
 api	calendar/connections	GET	ADMIT	ADMIT	ADMIT
+api	calendar/connections	POST	ADMIT	ADMIT	ADMIT
 api	calendar/connections	DELETE	ADMIT	ADMIT	ADMIT
 api	calendar/upcoming-count	GET	ADMIT	ADMIT	ADMIT
 api	clauses	GET	ADMIT	ADMIT	ADMIT
@@ -2040,7 +2048,7 @@ api	pm/pages/[pageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/attachments	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
-api	pm/pages/[pageId]/canvas/export	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/canvas/export	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/canvas/work-items	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/collaboration-token	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments	GET	REFUSE	REFUSE	REFUSE
@@ -2768,7 +2776,6 @@ flat	org	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
-flat	pm-calendar/callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/commands	POST	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/events	POST	REFUSE	REFUSE	REFUSE

@@ -44,3 +44,5 @@ While an import runs, the list brings itself up to date.
 Click **{{ui:auditDatasets.importAction}}** to choose one of the files the client sent on this audit's accepted requests. See [Import a client's file](client-data-import.md). The button is not there for a completed or cancelled audit.
 
 Click a row to open the import. See [One import](client-data-detail.md).
+
+The items of a stock list have a page of their own, [{{ui:auditInventory.title}}](inventory.md).

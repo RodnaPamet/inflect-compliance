@@ -58,6 +58,8 @@ model Audit {
   evidenceRequests AuditEvidenceRequest[]
   // Infleqt Audit 6a — the client data imported for it. Cascades with it.
   datasets         AuditDataset[]
+  // Infleqt Audit 7a — the balance in the client's accounts. Cascades with it.
+  inventoryLedgerBalances AuditInventoryLedgerBalance[]
 
   @@unique([id, tenantId])
   @@index([tenantId])

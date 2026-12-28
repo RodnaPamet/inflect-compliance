@@ -33,7 +33,8 @@ import { randomUUID } from 'node:crypto';
 
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
 import { logAiDecision, recordDecisionOutcome, type AiDecisionOutcome } from '@/app-layer/ai/decision-log';
-import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
+import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanEgress, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
+import { joinTexts } from '@/app-layer/ai/guard/own-texts';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
 import { checkRateLimit, LIMITS, recordGeneration, type AiBudget } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { structuredCall, type StructuredCallResult } from '@/app-layer/ai/structured-call';
@@ -49,7 +50,7 @@ import { AppError, ConflictError, forbidden, internal } from '@/lib/errors/types
 import { moduleOfSkill } from '@/lib/modules/agent-skills';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
 import { checkGrounds } from '@/lib/modules/question-grounds';
-import { answerShape, factId, factsToSend, renderQuestion, type WrittenClaim } from '@/lib/modules/question-message';
+import { answerShape, factId, factsToSend, renderQuestion, textsOfFacts, type WrittenClaim } from '@/lib/modules/question-message';
 import {
     FACT_VALUE_CHARS,
     QUESTION_MESSAGE_CHARS,
@@ -174,19 +175,30 @@ function isFlagged(outcome: GuardOutcome): boolean {
     }
 }
 
-const textsOf = ({ values }: SentFact): string => Object.values(values).join('\n');
+/** Two titles that stand one below the other are no sentence, so the guard is told where each ends. */
+const textsOf = (sent: readonly SentFact[]) => joinTexts(textsOfFacts(sent));
+
+/** Which of the module's records to look at, by its own ids. Empty where another guard than the patterns found it, or no text holds it alone. */
+const atFault = (sent: readonly SentFact[], scan: typeof scanInjection): string[] =>
+    sent.filter((fact) => {
+        const { text, edges } = textsOf([fact]);
+        return scan(text, edges).verdict !== 'clean';
+    }).slice(0, 10).map((fact) => fact.ref);
 
 async function guardWhatLeaves(ctx: RequestContext, source: string, sent: readonly SentFact[], message: string): Promise<GuardOutcome> {
-    const found = await guardUntrustedInput(ctx, sent.map(textsOf).join('\n'), { source });
+    const { text, edges } = textsOf(sent);
+    const found = await guardUntrustedInput(ctx, text, { source, edges });
     if (isFlagged(found)) {
         throw forbidden('One of the texts this draft would rest on reads like an instruction to the AI, so nothing was asked.', {
             reason: 'AI_FACT_READS_AS_ORDER',
-            // Which of the module's records to look at, by its own ids. Empty where another guard than the patterns found it.
-            facts: sent.filter((f) => scanInjection(textsOf(f)).verdict !== 'clean').slice(0, 10).map((f) => f.ref),
+            facts: atFault(sent, scanInjection),
         });
     }
     if (isFlagged(await guardEgress(ctx, message, { source }))) {
-        throw forbidden('One of the texts this draft would rest on seems to hold a secret, so nothing was asked.', { reason: 'AI_FACT_HOLDS_SECRET' });
+        throw forbidden('One of the texts this draft would rest on seems to hold a secret, so nothing was asked.', {
+            reason: 'AI_FACT_HOLDS_SECRET',
+            facts: atFault(sent, scanEgress),
+        });
     }
     return found;
 }

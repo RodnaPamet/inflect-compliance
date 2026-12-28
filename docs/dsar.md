@@ -473,6 +473,18 @@ of a completed audit does not: the summaries keep each item's name and group.
 A dataset names who imported it, who deleted it and who removed its lines by a plain id with no foreign key,
 so it never blocks an erasure. After it, the id resolves to nobody.
 
+## An auditor's inventory work that mentions the person
+
+An audit firm records the balance of a client's inventory accounts beside the
+stock list (`AuditInventoryLedgerBalance`, Infleqt Audit 7a), with which accounts,
+which trial balance and why the two differ. **The erasure does not search it and changes
+nothing in it.** The page asks for no person, and the texts are free text a person
+wrote. Records are only added and cannot be edited, because they are what the
+auditor concluded from; they go with the audit.
+
+A record names who made it by a plain id with no foreign key, so it never blocks an
+erasure. After it, the id resolves to nobody.
+
 ## Employment records kept by law
 
 An employer keeps payroll and employment records for fifty years, so Art.

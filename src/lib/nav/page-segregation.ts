@@ -413,6 +413,7 @@ export const SUBPAGES: readonly string[] = [
     '/audits/datasets', // Infleqt Audit 6b — client data imported for an audit
     '/audits/datasets/new', // 6b — importing one of the client's files
     '/audits/datasets/[datasetId]', // 6b — one import
+    '/audits/inventory', // Infleqt Audit 7a — the items of a client's stock list
 
     // Auth (in-app)
     '/auth/mfa',

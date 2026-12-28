@@ -106,6 +106,8 @@ export interface WorkItemDetailData extends WorkItemRow {
     parent: { id: string; key: string; title: string } | null;
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
+    /** An import made the item or brought history onto it (#6904), so its imported changes are asked for; absent on an item read before #6904. */
+    imported?: boolean;
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
     answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; byAgent?: WritingAgent | null; drafted?: DraftedAnswer | null; editedAt: string | null; createdAt: string } | null;
 }
@@ -469,7 +471,7 @@ export interface ActivityPage {
 /** How often a repeat comes round (A7d). */
 export type RecurrenceFrequencyName = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 /** Why a repeat is on hold (A7d). */
-export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER' | 'FIELD_SET_UNMET';
+export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER' | 'FIELD_SET_UNMET' | 'SOURCE_TYPE_ARCHIVED';
 
 /** A repeat as `GET /pm/work-items/:id/recurrence` returns it (A7d). */
 export interface RecurrenceData {

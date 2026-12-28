@@ -81,6 +81,10 @@ const EXCLUDED_MODELS = new Set([
     // How a client's file was mapped (Infleqt Audit 6a): an update would record the client's own headers and movement
     // types, and the trail goes on to the customer's SIEM. `AUDIT_DATASET_SEALED` says what was imported.
     'AuditDatasetMapping',
+    // The balance of a client's accounts and the lists it covers (Infleqt Audit 7a): added and never changed. The
+    // amounts are the client's; `INVENTORY_LEDGER_BALANCE_RECORDED` says who recorded one, for which audit, and
+    // whether it agrees.
+    'AuditInventoryLedgerBalance', 'AuditInventoryLedgerBalanceList',
     // The knowledge store's passages: cut from a record by the index job and made again at will, so an entry named no
     // person and no record ("batch"), once for every text indexed. What is done to the record, its purge among it, has
     // its own entries, and the purges remove the passages with raw SQL, which was never told here.

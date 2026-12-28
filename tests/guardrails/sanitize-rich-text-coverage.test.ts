@@ -108,6 +108,11 @@ const RICH_TEXT_COVERAGE: Readonly<
         usecases: ['src/app-layer/usecases/evidence-request-notes.ts'],
         sanitizer: 'sanitizePlainText',
     },
+    // Infleqt Audit 7a: why a stock list and the accounts differ, plain text.
+    AuditInventoryLedgerBalance: {
+        usecases: ['src/app-layer/usecases/audit-inventory-ledger.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
     // `protectionReason` is wholly operator-authored: a note saying why an
     // account must never be offboarded. It is read back by the roster page and
     // will be read by anything that later renders the protected set, so it is

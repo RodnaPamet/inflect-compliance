@@ -63,6 +63,19 @@ describe("DataTable responsive rendering", () => {
         expect(within(cards).getByText(LONG_NAME).textContent).toBe(LONG_NAME);
     });
 
+    it("leaves a column marked `cardHidden` out of the card, and in the table", () => {
+        const some = createColumns<Row>([columns[0]!, { ...columns[1]!, meta: { cardHidden: true } }]);
+        const table = <DataTable<Row> data={data} columns={some} getRowId={(r) => r.id} />;
+        const { unmount } = render(table);
+        expect(screen.getByText("OPEN")).toBeInTheDocument();
+        unmount();
+        mockBelowMd = true;
+        render(table);
+        const cards = screen.getByTestId("data-table-cards");
+        expect(within(cards).queryByText("OPEN")).toBeNull();
+        expect(within(cards).getByText(LONG_NAME)).toBeInTheDocument();
+    });
+
     it("phone + empty: keeps the table's own empty chrome (no card list)", () => {
         mockBelowMd = true;
         render(<DataTable<Row> data={[]} columns={columns} getRowId={(r) => r.id} />);

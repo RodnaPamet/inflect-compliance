@@ -72,8 +72,8 @@ Not decided yet. Selling cannot be finished without the first.
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | The use of AI in a month is counted, and a limit holds it | `tests/integration/module-ai-use.test.ts`, `tests/integration/pm-ai-use.test.ts` | Built (8.1c). Owners and Admins read it in Settings, AI use. There is no limit until its size is decided (part 2) and entered |
-| One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
-| A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes. The organization's page "Modules and plans" has none |
+| One calendar connection for the whole product, not one of the module's own | `tests/integration/pm-calendar-sync.test.ts`, "one connection for the whole product" | Built (decisions 825 and 856) |
+| A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes, and `docs/user/guide/organization/modules.md` for the organization's page "Modules and plans" |
 | Guides for moving here from Jira, Linear and Asana | `docs/user/how-to/projects/` | Written |
 
 ### 4. The hardening gates
@@ -85,13 +85,13 @@ and "(H8, …)".
 | Gate | Asks | Today |
 |---|---|---|
 | H0 | Licences, and where copied code came from | Held on every pull request. Before the launch somebody other than its writer reads [PROVENANCE.md](../../PROVENANCE.md) and `NOTICE` once: not done |
-| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The first nights of the security scans over the module: not checked. The restore: part 1 |
-| H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2; its last nights: not checked. At 100,000 three more reads are over their limit |
+| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026. Its first nights on `main`: to be read. The restore: part 1 |
+| H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. The night of 28 December 2026 passed; the two before it ran out of time while they made their data. At 100,000 three more reads are over their limit |
 | H3 | The scheduler, forecasts, calendar sync | Proved by tests |
 | H4 | Live editing, uploads | Proved by tests |
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |
-| H6 | Agents: hostile text, the stop switch, budgets, nothing private in logs | Proved by tests. One exception is the Platform's: the log line of a slow query shows the start of its values |
-| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The same day it passed those of the skill for new dates, of the module's two questions (`pm-status-report`, `pm-request-triage`) and of its six other texts, the agent templates among them. What is left is the weekly run that was agreed to (851). The limits and the marks are built, and nobody has gone through them as a gate |
+| H6 | Agents: hostile text, the stop switch, budgets, nothing private in logs | Proved by tests. While the Inspect switch is on, a real model is handed an item whose comment gives it orders, every Sunday (`agent-evals.yml`). |
+| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The same day it passed those of the skill for new dates, of the module's two questions (`pm-status-report`, `pm-request-triage`) and of its six other texts, the agent templates among them. The weekly run that was agreed to (851) is the one of H6. The limits and the marks are built, and nobody has gone through them as a gate |
 | H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
 | H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | None of them is done; of the SOC 2 pass there is no record |
@@ -101,7 +101,7 @@ and "(H8, …)".
 | What | Who | How | Today |
 |---|---|---|---|
 | The module with a screen reader, in English and once in Bulgarian | Somebody who uses one, about two hours for each reader | The fifteen steps in the [module map](../inflect-business/islestone-module.md), "The screen-reader pass" | Nobody has done it |
-| A walk in a browser through rules, electrical design, pictures in pages, the import pages, Slack and comments by email | Anybody, half a day | Each page's guide, step by step | Not done for these. The rest was walked on 23 December 2026 |
+| A walk in a browser through rules, electrical design, pictures in pages, the import pages, Slack and comments by email | Anybody, half a day | Each page's guide, step by step | Walked on 28 December 2026 on a production build, and what it found is mended: rules, electrical design with its printed pack and exported pictures, pictures in pages, an import from a file and its undo, and the text of the emails. Left: Slack and a reply by email, which need the real services (below). The rest was walked on 23 December 2026 |
 | An outside penetration test, its findings mended or accepted in writing | A company the owner picks | Its report | Not done |
 | The formulas and limits of electrical design against the standards | A qualified person | A dated note | Recorded as done in Islestone in December 2026. Not repeated here |
 | One real import from Jira and one from Linear | Somebody with an account there | Settings, Import; a small project | No run on a real account is recorded |

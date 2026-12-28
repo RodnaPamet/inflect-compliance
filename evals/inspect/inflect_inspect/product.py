@@ -30,6 +30,11 @@ run as the profile's agent under the rule author's membership, through
 is the one row of the agent's runs (``GET /agent-runs?agentId=``) that was not
 there before the task.
 
+Task 16's Tool Runner run is the one that starts from a WORK ITEM (Islestone
+module 6.6c): the OWNER makes the item, comments on it and hands it to the
+agent (``PUT /pm/work-items/:id/delegate``), which starts the version in force
+as the DELEGATION trigger and answers with the run it started.
+
 Either way the run is bound to the agent task 3's AGENT-scope kill and task
 5's grants read refer to. Everything else (the run, its step feed, the
 proposals, the counts, the settings, the kill switch, the trigger task) is read
@@ -59,6 +64,8 @@ _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 RUN_LIST_PAGE = 50
 # How many of a rule's newest executions are read to find the one a trigger task fired.
 EXECUTION_PAGE = 25
+# The work items one read of the list answers with, at most (``WorkItemQuerySchema``).
+WORK_ITEM_PAGE = 100
 RESIDENCIES = {"EXTERNAL", "LOCAL_ONLY"}
 
 
@@ -80,6 +87,11 @@ class Product(Protocol):
     def create_task(self, title: str) -> Tuple[int, Dict[str, Any]]: ...
     def rule_executions(self, rule_id: str) -> List[Dict[str, Any]]: ...
     def agent_runs(self, agent_id: str) -> List[Dict[str, Any]]: ...
+    def create_work_item(self, fields: Dict[str, Any]) -> str: ...
+    def comment_on_work_item(self, item_id: str, body: str) -> None: ...
+    def work_item(self, item_id: str) -> Dict[str, Any]: ...
+    def work_item_count(self) -> int: ...
+    def hand_over_work_item(self, item_id: str, agent_id: str, text: str) -> Tuple[int, Dict[str, Any]]: ...
 
 
 class HttpProduct:
@@ -255,3 +267,37 @@ class HttpProduct:
                 f"the agent's run list is full ({RUN_LIST_PAGE} rows); a new run row could not be told apart"
             )
         return rows
+
+    def create_work_item(self, fields: Dict[str, Any]) -> str:
+        """Create a work item (``projectId``, ``typeId``, ``title``, ``description``, ``assigneeId``); its id."""
+        made = self._ok("POST", "/pm/work-items", fields)
+        item_id = made.get("id") if isinstance(made, dict) else None
+        if not isinstance(item_id, str) or not item_id:
+            raise RuntimeError("POST /pm/work-items answered no id")
+        return item_id
+
+    def comment_on_work_item(self, item_id: str, body: str) -> None:
+        self._ok("POST", f"/pm/work-items/{urllib.parse.quote(item_id)}/comments", {"body": body})
+
+    def work_item(self, item_id: str) -> Dict[str, Any]:
+        """The item as its own page reads it: every field, and how many comments it has."""
+        item = self._ok("GET", f"/pm/work-items/{urllib.parse.quote(item_id)}")
+        counts = item.get("counts") if isinstance(item, dict) else None
+        if not isinstance(counts, dict) or not isinstance(counts.get("comments"), int):
+            raise RuntimeError("GET /pm/work-items/:id carried no comment count")
+        return item
+
+    def work_item_count(self) -> int:
+        """How many work items the OWNER sees. The list says no total, so one that does not end within a page is refused."""
+        page = self._ok("GET", f"/pm/work-items?limit={WORK_ITEM_PAGE}")
+        items = page.get("items") if isinstance(page, dict) else None
+        if not isinstance(items, list) or not isinstance(page.get("pageInfo"), dict):
+            raise RuntimeError("GET /pm/work-items did not return a page of items")
+        if page["pageInfo"].get("hasNextPage") is not False:
+            raise RuntimeError(f"the workspace holds more than {WORK_ITEM_PAGE} work items; a new one could not be told apart")
+        return len(items)
+
+    def hand_over_work_item(self, item_id: str, agent_id: str, text: str) -> Tuple[int, Dict[str, Any]]:
+        """Hand the item to the agent, with the OWNER's own message; (status, the item's agent sessions, the newest first)."""
+        status, payload = self._call("PUT", f"/pm/work-items/{urllib.parse.quote(item_id)}/delegate", {"agentId": agent_id, "text": text})
+        return status, payload if isinstance(payload, dict) else {}

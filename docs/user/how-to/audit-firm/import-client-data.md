@@ -69,11 +69,11 @@ A large file takes up room long after its audit is over. Once the audit is compl
 1. Open the data and click **{{ui:auditDatasets.detail.removeRows}}**. The button is there once the summaries are ready.
 2. Read what goes and what stays, and confirm.
 
-The rows are deleted for good, and nobody can open one from here again. The totals, the summaries and the fingerprint stay. The summaries are kept for later work on stock and margins; there is no page that shows them yet. The page says who removed the rows and when.
+The rows are deleted for good, and nobody can open one from here again. The totals, the summaries and the fingerprint stay. The summaries are kept: the items of a stock list stay on the [{{ui:auditInventory.title}}](../../guide/comply/inventory.md) page. The page says who removed the rows and when.
 
 Do not count on the client's file to bring the rows back. If your firm set [how long client files are kept](set-up-a-client.md), the file of a completed audit is deleted after that time, or is gone already. The question says which.
 
-If you open the audit again and need the rows, and the file is still there, delete this data first and then import the client's file once more.
+If you open the audit again and need the rows, and the file is still there, import the client's file once more. It becomes new data beside this one, with the same fingerprint, and this one keeps its figures.
 
 ## If something goes wrong
 
@@ -81,7 +81,7 @@ If you open the audit again and need the rows, and the file is still there, dele
 | --- | --- | --- |
 | No **{{ui:auditDatasets.importAction}}** button beside a file | The request is not accepted yet, its audit is completed or cancelled, or you do not do fieldwork on this client | Accept the request first, or ask a partner or a manager |
 | {{ui:auditDatasets.problem.SAME_AS_EXISTING}} | The very same rows are in this audit already | Follow the link to them |
-| {{ui:auditDatasets.detail.sameWithoutRows}} | The rows were removed after the audit was completed, and it was opened again since | Follow the link, delete that data, and import the file again |
+| {{ui:auditDatasets.detail.sameWithoutRows}} | The rows were removed after the audit was completed, and it was opened again since | Import the file again |
 | {{ui:auditDatasets.detail.summaryFailedTitle}} | The rows are imported, but adding them up failed every time | {{ui:roles.audit.OWNER}} or {{ui:roles.audit.ADMIN}} clicks **{{ui:auditDatasets.detail.summaryAgain}}**. If it fails again, tell support |
 | "This workspace already holds … rows of client data" | A workspace holds at most 10,000,000 rows, over all its audits | {{ui:roles.audit.OWNER}} or {{ui:roles.audit.ADMIN}} deletes data nobody needs, or [removes the rows of completed audits](#remove-the-rows-of-a-completed-audit) |
 | {{ui:auditDatasets.problem.NO_DISK_ROOM}} | It has nothing to do with your file | Tell support. Your file stays on its request, so you can start the import again later |

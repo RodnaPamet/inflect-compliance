@@ -2473,6 +2473,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'audits.fieldwork',
         note: 'Remove an attempt, or delete a complete dataset; the usecase asks audits.manage for the second and records a refusal.',
     },
+    // Infleqt Audit 7a: the inventory work of an audit. Audit edition only; the
+    // usecases refuse elsewhere.
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/(readiness|items|facets|item|ledger)$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'What an audit\'s inventory data is enough for, the items of a stock list, one of them, and the balances in the accounts recorded beside it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/ledger$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Record the balance of the inventory accounts for one or more stock lists. Records are added, never changed.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is

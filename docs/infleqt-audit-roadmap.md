@@ -549,6 +549,10 @@ only the requests asked of their company and a dashboard of them.
 | 195 | (6) The background worker gets 1 GB of memory instead of 768 MB, so a large import fits beside its other jobs. It ships as its own pull request. |
 | 196 | (6) The production VM's disk is a balanced or SSD disk, so the large import (6c) is built for that. |
 | 197 | (6d) A partner or a manager may remove the rows of a completed audit's datasets by hand. Its summaries stay. Nothing is removed by itself. |
+| 198 | (7b) The stock count ships as two pull requests: first the day of the count in the warehouse, then the auditor's evaluation of it at the desk. |
+| 199 | (7c) A cost in leva and a price in euro, or the other way round, may be compared at the fixed rate of 1.95583. Only this pair, and the page always says so. |
+| 200 | (7d) An item is slow-moving after 180 days without an issue and obsolete after 365. New goods are protected: an item that came in recently and was never issued is neither. The auditor may change the days and switch the protection off. |
+| 201 | (7) A registered auditor confirms the terms and the methods of the inventory work before firms rely on them. The owner has not named one yet, so the help guides do not call the methods confirmed. |
 
 ## Rules every step obeys
 
@@ -726,8 +730,8 @@ firm revokes them by hand
 
 | Sub | What |
 | --- | --- |
-| 7a | The Inventory register: the audit's stock items from a snapshot, with search, filters and item detail. |
-| 7b | Stock count: a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. |
+| 7a | The Inventory register: the audit's stock items from a snapshot, with search, filters and item detail. Built, with the list compared to the balance in the accounts, what the audit's data is enough for, and an import of the client's file again after its rows were removed (`docs/implementation-notes/2026-12-28-audit-inventory-register.md`). |
+| 7b | Stock count, in two pull requests (decision 198): a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. |
 | 7c | Valuation: cost against selling price and latest purchase cost, flagging items carried above what they can be sold for. |
 | 7d | Slow-moving and obsolete: ageing from last movement, with the auditor's threshold. |
 | 7e | Cut-off and roll-forward: movements around period end, and reconciling a count on another date to the period-end balance. |

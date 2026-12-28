@@ -53,12 +53,26 @@ function navSource(): string {
     return codeOf(readFileSync(NAV_FILE, 'utf8'));
 }
 
-/** Routes the sidebar actually builds, as tenant-relative paths. */
+/**
+ * Entries an audit firm's workspace alone has, which the table must NOT hold.
+ *
+ * Infleqt Audit has no AI features (`feature-gate-edition.test.ts`), so whoever
+ * asks the assistant is in Inflect Compliance, where these pages do not exist: an
+ * answer naming one would send the reader to a page that is not there. Each is
+ * read from the condition its entry stands behind, so an entry offered to
+ * Compliance too leaves this set by itself and is asked for in the table.
+ */
+function auditEditionRoutes(): string[] {
+    return [...navSource().matchAll(/\.\.\.\(tenant\.edition === 'AUDIT' &&[^?\n]*\? \[\{ href: tenantHref\('([^']+)'\)/g)].map((m) => m[1]);
+}
+
+/** Routes the sidebar builds where the assistant is, as tenant-relative paths. */
 function routesFromNav(): string[] {
     const out = new Set<string>();
+    const auditOnly = auditEditionRoutes();
     for (const m of navSource().matchAll(/tenantHref\('([^']+)'\)/g)) {
         const n = normaliseRoute(m[1]);
-        if (n !== null) out.add(n);
+        if (n !== null && !auditOnly.includes(n)) out.add(n);
     }
     return [...out].sort();
 }
@@ -85,7 +99,8 @@ describe('the assistant route table is a projection of the real nav', () => {
         // label: ... }`) and the admin link is a JSX attribute
         // (`href={tenantHref('/admin')}`), so a line-anchored pattern sees
         // four of the fifteen and the denominator silently collapses.
-        const assignments = [...navSource().matchAll(/href\s*[:=]\s*[^,\n}]+/g)].map(
+        // `=(?!=)`: `item.href === active` compares an address and assigns none.
+        const assignments = [...navSource().matchAll(/href\s*(?::|=(?!=))\s*[^,\n}]+/g)].map(
             (m) => m[0].trim(),
         );
 
@@ -126,6 +141,13 @@ describe('the assistant route table is a projection of the real nav', () => {
         expect(nav.filter((r) => !table.includes(r))).toEqual([]);
         expect(table.filter((r) => !nav.includes(r))).toEqual([]);
         expect(table).toEqual(nav);
+    });
+
+    it('leaves out exactly the entries only an audit firm has', () => {
+        expect(auditEditionRoutes()).toEqual(['/audits/inventory']);
+        for (const route of auditEditionRoutes()) {
+            expect(isKnownAssistantRoute(route)).toBe(false);
+        }
     });
 
     it('the comparison can fail, in both directions', () => {

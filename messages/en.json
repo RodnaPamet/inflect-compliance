@@ -64,6 +64,7 @@
       "batchActions": "Batch actions",
       "sortByColumn": "Sort by column",
       "tableContents": "Table contents (scrollable)",
+      "tableContentsOf": "Table contents: {item} (scrollable)",
       "collapseRow": "Collapse row",
       "expandRow": "Expand row",
       "emptyFallback": "No {items} found.",
@@ -455,6 +456,42 @@
       "showingFirst": "Showing the first {cap, number} results.",
       "refine": "Refine your filters to narrow the view and see the rest.",
       "limitReached": "Reading stopped at its limit of {cap, number}."
+    },
+    "dashboardGrid": {
+      "announcements": "Moves on the dashboard",
+      "moveOrResize": "Move or resize {name}",
+      "help": "The arrow keys move it, Shift with an arrow key changes its size, and Escape puts it back.",
+      "putDown": "Put down",
+      "putDownAria": "Put down {name}",
+      "cancel": "Cancel",
+      "cancelAria": "Cancel the move of {name}",
+      "steps": {
+        "left": "Move {name} left",
+        "right": "Move {name} right",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "narrower": "Make {name} narrower",
+        "wider": "Make {name} wider",
+        "shorter": "Make {name} shorter",
+        "taller": "Make {name} taller"
+      },
+      "blocked": {
+        "left": "{name} is as far left as it goes.",
+        "right": "{name} is as far right as it goes.",
+        "up": "{name} is as far up as it goes.",
+        "down": "{name} is as far down as it goes.",
+        "narrower": "{name} is as narrow as it gets.",
+        "wider": "{name} is as wide as it gets here.",
+        "shorter": "{name} is as short as it gets.",
+        "taller": "{name} is as tall as it gets."
+      },
+      "pickedUp": "Picked up {name}.",
+      "moving": "Moving {name}.",
+      "resizing": "Resizing {name}.",
+      "droppedAt": "Put down {name}.",
+      "cancelled": "Move cancelled. {name} is back where it was.",
+      "place": "Column {column} of {columns}, row {row}.",
+      "size": "{width, plural, one {# column} other {# columns}} wide, {height, plural, one {# row} other {# rows}} high."
     }
   },
   "login": {
@@ -556,6 +593,7 @@
     "evidence": "Docs",
     "policies": "Policy",
     "audits": "Audit",
+    "inventory": "Inventory",
     "findings": "Findings",
     "issues": "Issues",
     "tasks": "Plan",
@@ -2448,6 +2486,8 @@
       "noneApplied": "No changes applied. None of the selected controls could be changed."
     },
     "list": {
+      "resourceSingular": "control",
+      "resourcePlural": "controls",
       "closeQuickView": "Close the control quick view",
       "sidePanel": {
         "toggle": "Side panel",
@@ -6369,6 +6409,7 @@
         "REMOVED": "Removed"
       },
       "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead.",
+      "moduleNote": "What a person may do in {module} comes from their role there, which is set on the <members>Members & Roles</members> page.",
       "byRole": {
         "pickerAria": "Role",
         "summary": "{role}: {granted} of {total} permissions",
@@ -17508,11 +17549,12 @@
   "calendarConnect": {
     "open": "Sync to my calendar",
     "panelTitle": "Your calendar",
-    "intro": "Inflect can copy your own open deadlines — the ones you own or are assigned — into your Google or Outlook calendar, and keeps them up to date every night.",
+    "intro": "Inflect can copy your own open deadlines — the ones you own or are assigned — into your Google or Outlook account, and keeps them up to date every night.",
     "pointOwn": "Only your own deadlines are copied, and finished ones are removed.",
+    "pointCalendar": "Inflect makes a calendar of its own there, called Inflect, and writes only in that one. Google lets it see no other calendar of yours.",
     "pointPrivate": "Each event is private and shown as free, so it does not block your time.",
     "pointLanguage": "Events are written in your workspace's language.",
-    "pointDisconnect": "Disconnecting removes the events Inflect added.",
+    "pointDisconnect": "Disconnecting removes the events Inflect added, and the calendar if nothing else is in it.",
     "consentGoogle": "Google asks you to agree for yourself when you connect.",
     "consentOutlook": "For Outlook, an administrator authorises Inflect once for your organisation; after that you only sign in.",
     "provider": {
@@ -17523,13 +17565,19 @@
       "notConnected": "Not connected",
       "connected": "Connected",
       "disconnecting": "Disconnecting",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "calendarRemoved": "Calendar deleted",
+      "moved": "Connect again"
     },
     "connectedSince": "Connected on {date}",
     "lastPushed": "Last updated on {date}",
     "notPushedYet": "Not updated yet: your deadlines are added at the next nightly update.",
-    "disconnectingDetail": "Removing the events Inflect added: {count, plural, one {# is} other {# are}} still in your calendar. Inflect tries again every night, for up to seven days.",
+    "disconnectingDetail": "{count, plural, =0 {Inflect is still removing what it added to your calendar. It tries again for up to seven days.} one {# event that Inflect added is still in your calendar. Inflect tries again every night, for up to seven days.} other {# events that Inflect added are still in your calendar. Inflect tries again every night, for up to seven days.}}",
     "stoppedDetail": "{provider} stopped accepting Inflect's updates. Reconnect to resume.",
+    "workItemsToo": "Your work items from Islestone are in this calendar too.",
+    "deadlinesNotIn": "This calendar is connected for your work items from Islestone. Your deadlines are not in it.",
+    "calendarRemovedDetail": "You deleted the calendar Inflect in {provider}, so nothing is added there. Inflect can make it again.",
+    "movedDetail": "Inflect now keeps its events in a calendar of its own and asks for access to that one only. Connect again to have your deadlines there.",
     "leftBehind": "{count, plural, one {# event Inflect added is still in your calendar. Reconnect to keep it up to date, or delete it there.} other {# events Inflect added are still in your calendar. Reconnect to keep them up to date, or delete them there.}}",
     "consentGoneWhileConnected": "Your administrator withdrew Outlook access for your organisation, so Outlook is not updated until they authorise it again.",
     "refusal": {
@@ -17541,15 +17589,28 @@
     "reconnect": "Reconnect {provider}",
     "disconnect": "Disconnect",
     "disconnectAria": "Disconnect {provider}",
+    "addDeadlines": "Add my deadlines",
+    "removeDeadlines": "Remove my deadlines",
+    "recreate": "Make the calendar again",
+    "addDeadlinesAria": "Add my deadlines to {provider}",
+    "removeDeadlinesAria": "Remove my deadlines from {provider}",
+    "recreateAria": "Make the calendar again in {provider}",
     "loadError": "Could not read your calendar connections.",
     "retry": "Try again",
     "connectError": "Could not start connecting {provider}. Try again.",
     "confirmTitle": "Disconnect {provider}?",
-    "confirmDescription": "Inflect removes the deadlines it added to {provider}, then stops updating it. Events you created yourself are not touched.",
+    "confirmDescription": "Inflect removes the events it added to {provider}, then stops updating it. Events you created yourself are not touched.",
+    "confirmDescriptionAll": "Inflect removes everything it added to {provider}, your deadlines and your work items from Islestone, then stops updating it. Events you created yourself are not touched.",
     "confirmLabel": "Remove calendar connection",
     "disconnected": "{provider} is disconnected. The events Inflect added were removed.",
-    "disconnectingToast": "{provider} is disconnecting: {remaining, plural, one {# event is} other {# events are}} still being removed, and Inflect tries again tonight.",
+    "disconnectedLeft": "{provider} is disconnected. {left, plural, one {# event of your work items is} other {# events of your work items are}} still in the calendar Inflect, because Islestone is not available in this workspace now. Delete that calendar in {provider} to remove them.",
+    "disconnectingToast": "{remaining, plural, =0 {{provider} is disconnecting: Inflect is still removing its calendar there.} one {{provider} is disconnecting: # event is still being removed, and Inflect keeps trying.} other {{provider} is disconnecting: # events are still being removed, and Inflect keeps trying.}}",
     "disconnectError": "Could not disconnect {provider}. Try again.",
+    "deadlinesAdded": "Your deadlines are added to {provider} at the next nightly update.",
+    "deadlinesRemoved": "Your deadlines were removed from {provider}.",
+    "deadlinesRemoving": "Your deadlines are being removed from {provider}: {remaining, plural, one {# is} other {# are}} still there, and Inflect tries again tonight.",
+    "recreated": "Inflect makes the calendar again at the next update.",
+    "changeError": "That did not work. Try again.",
     "outcome": {
       "connected": "Your calendar is connected. Your deadlines are added at the next nightly update.",
       "connect_declined": "You declined access, so nothing was connected.",
@@ -17558,7 +17619,8 @@
       "no_refresh_token": "The provider did not give Inflect lasting access, so nothing was connected. Connect again and allow every permission it asks for.",
       "flow_invalid": "The sign-in expired or was started in another browser or by another person, so nothing was connected. Start again from this page.",
       "connect_failed": "The connection could not be completed. Try again.",
-      "consent_required": "Your organisation has not authorised Outlook for Inflect yet, so nothing was connected. Ask your administrator to authorise it on Admin → Integrations."
+      "consent_required": "Your organisation has not authorised Outlook for Inflect yet, so nothing was connected. Ask your administrator to authorise it on Admin → Integrations.",
+      "feed_refused": "Your workspace no longer allows what you connected for, so nothing was connected."
     }
   },
   "coverage": {
@@ -18381,7 +18443,8 @@
       "emptyRelatedAssetsDesc": "None of this policy's controls protect an asset yet.",
       "viaOne": "via {count} control",
       "viaMany": "via {count} controls",
-      "linkFailed": "The control could not be linked."
+      "linkFailed": "The control could not be linked.",
+      "unlinkFailed": "The control could not be unlinked."
     },
     "inherited": {
       "entityAsset": "this asset",
@@ -18452,6 +18515,7 @@
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
+      "removeFailed": "The evidence could not be removed.",
       "undo": "Undo",
       "errorTitle": "Couldn't load evidence",
       "errorDesc": "Something went wrong fetching attached evidence. Reload the page to try again."
@@ -21409,11 +21473,11 @@
         "google": {
           "heading": "Google and Microsoft accounts",
           "p1": "Signing in: if you sign in with Google or Microsoft, we receive your name, email address and profile picture, and use them only to identify you and show your name in Inflect.",
-          "p2": "Calendar: you can connect your own Google Calendar or Outlook calendar so that the compliance deadlines you are responsible for appear in it. Connecting is optional and is done by you, from the Schedule page.",
-          "p3": "For Google, Inflect asks for permission to manage events in your calendar (the calendar.events scope). For Microsoft, your organisation's administrator authorises Inflect once, and you sign in. Inflect uses this access only to create, update and delete the events it adds. It does not read your other events, your contacts or your calendar settings.",
-          "p4": "Inflect writes one all-day event for each open deadline you own or are assigned in the next 90 days: its title, its date, a short description and a link to the item in Inflect. Each event is private and shown as free.",
-          "p5": "Inflect stores the access and refresh tokens Google or Microsoft gives it, encrypted with your workspace's own key; the permissions you granted; when you connected and when your calendar was last updated; and, for each event it added, the event's identifier, a fingerprint of its content and the result of the last update. It stores no content from your calendar.",
-          "p6": "When you disconnect, Inflect deletes the events it added and then destroys the tokens; for Google it also revokes its access. If some events cannot be removed, it keeps trying every night for up to seven days, then destroys the tokens. If Google or Microsoft stops accepting the access, the tokens are destroyed at once.",
+          "p2": "Calendar: you can connect your own Google Calendar or Outlook calendar so that your dates in Inflect appear in it: the compliance deadlines you are responsible for and, if your workspace uses Islestone and allows it, your open work items and your projects' milestones. Connecting is optional and is done by you, from the Schedule page or from your notification settings in Islestone.",
+          "p3": "Inflect makes a calendar of its own in your account, called Inflect, and writes only in that one. For Google, it asks for permission to make such calendars and to manage the events in them (the calendar.app.created scope), which gives it no access to your other calendars. For Microsoft, your organisation's administrator authorises Inflect once, and you sign in; Microsoft has no permission for one calendar alone, so Inflect keeps to its own. It does not read the events in your other calendars, your contacts or your calendar settings. If you put events of your own into the calendar Inflect, it sees that they are there and does not read what they say.",
+          "p4": "Inflect writes one all-day event for each open deadline you own or are assigned in the next 90 days (its title, its date, a short description and a link to the item in Inflect) and, for Islestone, for each open work item assigned to you and each milestone of those items' projects that is due between 30 days ago and a year from now (its title, its date and a link). Each event is private and shown as free. If you move a work item's event to another day, Inflect reads the new day and changes the due date of that item, where you may change it.",
+          "p5": "Inflect stores the access and refresh tokens Google or Microsoft gives it, encrypted with your workspace's own key; the permissions you granted; the identifier of the calendar it made; when you connected and when your calendar was last updated; and, for each event it added, the event's identifier, a fingerprint of its content, the date it was given, its version at the provider, whether you deleted it and the result of the last update; and, for Google, a marker of how far the calendar was last read. It stores nothing else from your calendar.",
+          "p6": "When you disconnect, Inflect deletes the events it added and the calendar it made, unless you have put events of your own in it, and then destroys the tokens. If some events cannot be removed, it keeps trying for up to seven days, then destroys the tokens. If Google or Microsoft stops accepting the access, the tokens are destroyed at once. If your workspace no longer has Islestone by then, the events of your work items stay in the calendar Inflect, and Inflect tells you so; delete that calendar to remove them. You can also take Inflect's access away in your Google account at any time; for Outlook, your organisation's Microsoft administrator can.",
           "p7": "Calendar data is used only to provide this feature. We do not sell it, use it for advertising or use it to train AI models, and no one at Inflect reads it except to investigate a problem you report, or where the law requires.",
           "p8": "Inflect's use and transfer to any other app of information received from Google APIs will adhere to the <policy>Google API Services User Data Policy</policy>, including the Limited Use requirements."
         },
@@ -21995,6 +22059,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "Your work item was handed to an agent",
       "PM_DELEGATE_QUESTION": "An agent has a question",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent has a question",
+      "PM_DELEGATE_HELD": "An agent was stopped",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped",
       "PM_DELEGATE_ENDED_FINISHED": "Agent session ended",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_FAILED": "Agent session ended",
@@ -22334,6 +22400,7 @@
       "CALENDAR_CONNECT_FAILED": "Personal calendar connection failed",
       "CALENDAR_CONNECTED": "Personal calendar connected",
       "CALENDAR_DISCONNECTED": "Personal calendar disconnected",
+      "CALENDAR_CONNECTION_CHANGED": "Personal calendar connection changed",
       "CHAT_CONNECTED": "Slack connected",
       "CHAT_DISCONNECTED": "Slack disconnected",
       "CHAT_TORN_DOWN": "Slack connection removed",
@@ -23119,9 +23186,8 @@
       "TIME_OFF_REMOVED": "Time off removed",
       "CALENDAR_SYNC_SETTINGS_SET": "Calendar sync setting changed",
       "CALENDAR_CONNECTION_REVOKED": "Calendar connection refused by the provider",
-      "CALENDAR_REMOVED_AT_PROVIDER": "Islestone calendar deleted at the provider",
+      "CALENDAR_REMOVED_AT_PROVIDER": "Inflect's calendar deleted at the provider",
       "CALENDAR_RESYNCED": "Calendar resync asked for",
-      "CALENDAR_RECREATED": "Deleted calendar asked for again",
       "CALENDAR_CONNECTIONS_TORN_DOWN_ON_MEMBER_REMOVAL": "Calendars disconnected on member removal",
       "FILE_UPLOAD_STARTED": "File upload started",
       "FILE_UPLOAD_CANCELLED": "File upload stopped",
@@ -23269,6 +23335,7 @@
       "AUDIT_DATASET_IMPORT_STARTED": "Import of client data started",
       "AUDIT_DATASET_REFUSALS_EXPORTED": "Refused rows of client data exported",
       "AUDIT_DATASET_SEALED": "Client data imported",
+      "INVENTORY_LEDGER_BALANCE_RECORDED": "Balance of the inventory accounts recorded",
       "AUDIT_DATASET_REFUSED": "Import of client data refused",
       "AUDIT_DATASET_FAILED": "Import of client data failed",
       "AUDIT_DATASET_CANCELLED": "Import of client data stopped",
@@ -23736,6 +23803,8 @@
       "audit_dataset_item": "Imported data added up by item",
       "audit_dataset_item_month": "Imported data added up by item and month",
       "audit_dataset_group_month": "Imported data added up by group and month",
+      "audit_inventory_ledger_balance": "Balance of the inventory accounts",
+      "audit_inventory_ledger_balance_list": "Stock list the balance covers",
       "audit_evidence_request_note": "Evidence request note",
       "audit_evidence_request_evidence": "Evidence given for a request",
       "audit_evidence_request_requestee": "Evidence request recipient",
@@ -25240,6 +25309,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "{who} handed {label} to an agent.",
       "PM_DELEGATE_QUESTION": "The agent {agent} asks something about {label}.",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent asks something about {label}.",
+      "PM_DELEGATE_HELD": "The agent {agent} was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
       "PM_DELEGATE_ENDED_FINISHED": "The agent {agent} finished its work on {label}.",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "An agent finished its work on {label}.",
       "PM_DELEGATE_ENDED_FAILED": "The agent {agent} could not finish its work on {label}.",
@@ -26380,7 +26451,7 @@
       "refusedRows": "{count, plural, one {# row could not be read as chosen.} other {# rows could not be read as chosen.}} Correct the choices or ask the client for a corrected file.",
       "failureRow": "On row {line} of the file.",
       "existing": "Open the data that is already here",
-      "sameWithoutRows": "This audit already has this data, but its rows were removed. To have the rows again, a partner or a manager first deletes that data; then import the file once more.",
+      "sameWithoutRows": "This audit already had this data. Its rows have been removed since, so the file can be imported again.",
       "sameDeleted": "This audit had exactly the same data at the time. It has since been deleted, so the file can be imported again.",
       "failedTitle": "The import did not finish",
       "cancelledTitle": "The import was stopped",
@@ -26478,12 +26549,12 @@
       "removeRowsWhy": "This makes room for new data. Nothing requires it.",
       "removeRowsGone": "Gone for good: all {count, number} rows of “{name}”. The audit is completed, so the file cannot be imported into it again.",
       "removeRowsMonths": "Each item’s months were not kept for this data. Once the rows are gone, the figures of one item in one month can never be worked out again.",
-      "removeRowsStays": "Stays: the totals, the summaries, the fingerprint and the request. The summaries are kept for later work on stock and margins and cannot be opened on this page.",
+      "removeRowsStays": "Stays: the totals, the summaries, the fingerprint and the request. The items of a stock list stay on the Inventory page.",
       "removeRowsConfirm": "Remove rows",
       "rowsRemoved": "Rows removed",
       "rowsRemovedTitle": "The rows were removed",
       "rowsRemovedBy": "{name} removed them on {date}, after the audit was completed. The totals and the summaries stay.",
-      "rowsAgain": "To have the rows again, a partner or a manager deletes this data, and then the client’s file is imported once more.",
+      "rowsAgain": "To have the rows again, import the client’s file once more. This data and its figures stay as they are.",
       "checkingWhy": "Nothing is stored until every row has been read and is right.",
       "minutesLeft": "About {count, plural, one {# minute} other {# minutes}} left.",
       "waitsForMorning": "Nothing is imported at night, while the system makes its copies. This import goes on by itself at {time}.",
@@ -26547,6 +26618,248 @@
         "TEXT_AFTER_QUOTE": "There is text after a closing quotation mark. Two rows may have run together.",
         "LOOKS_LIKE_A_TOTAL": "This looks like a total and not an item. Put the row above the totals in “Last row with data”, or say that such rows are items."
       }
+    }
+  },
+  "auditInventory": {
+    "title": "Inventory",
+    "description": "The items of the client’s stock list, and whether the list agrees with the accounts.",
+    "accessTitle": "You cannot open the inventory pages",
+    "accessMessage": "They are for people who may see the audits of this workspace. Ask a partner or a manager.",
+    "list": "Stock list",
+    "aboutList": "Stock as at {day}. {rows, plural, one {# row} other {# rows}} in the client’s file.",
+    "aboutListItems": "Stock as at {day}. {items, plural, one {# item} other {# items}} in {rows, plural, one {# row} other {# rows}} of the client’s file.",
+    "closed": {
+      "COMPLETED": "This audit is completed. Everything here can be read. To record or import something, open the audit again first.",
+      "CANCELLED": "This audit is cancelled. Everything here can be read, but nothing can be recorded or imported in it."
+    },
+    "notCounted": "The items could not be counted. The list itself can be read.",
+    "importedOn": "imported on {date}",
+    "searchPlaceholder": "Search item codes and names…",
+    "resourceSingular": "item",
+    "resourcePlural": "items",
+    "order": {
+      "label": "Order",
+      "code": "By code",
+      "value": "Largest value first"
+    },
+    "filters": {
+      "look": "Look at",
+      "lookDesc": "Items that deserve a second look",
+      "group": "Product group",
+      "groupDesc": "Items of one product group",
+      "groupCut": "The {count, plural, one {# largest group} other {# largest groups}}. Find the rest by searching.",
+      "noGroup": "No group"
+    },
+    "look": {
+      "COST_MISSING": "No cost, or not on every row",
+      "ZERO_QUANTITY": "Zero quantity",
+      "BELOW_ZERO": "Below zero",
+      "SEVERAL_UNITS": "Several units of measure"
+    },
+    "search": {
+      "namesLeftOut": "This list is long, so only item codes were searched.",
+      "names": "Search names too (a few seconds)",
+      "lookAlikes": "No code begins with “{typed}” as you typed it. These begin with letters that look the same in the other alphabet, Cyrillic or Latin.",
+      "narrow": "These are the {count} items with the largest value. To see others, search or choose a product group."
+    },
+    "empty": {
+      "withoutAudits": "The inventory work belongs to an audit. Create one first.",
+      "noListTitle": "This audit has no stock list yet",
+      "withoutList": "Import the client’s stock list, and its items appear here.",
+      "withoutListRead": "Its items appear here once someone imports the client’s stock list.",
+      "withoutListClosed": "No stock list was imported into this audit before it was completed or cancelled.",
+      "importingTitle": "A stock list is being imported",
+      "importing": "Its items appear here by themselves when that is done.",
+      "toData": "Open client data",
+      "addingUpTitle": "The stock list is being added up",
+      "addingUp": "Its items appear here by themselves, usually in a few minutes.",
+      "failedTitle": "The stock list could not be added up",
+      "failed": "Its rows are imported and can be read, but its items cannot be shown yet. A partner or a manager can have it added up again on the page of the list.",
+      "toList": "Open the stock list",
+      "nothingFoundTitle": "Nothing found",
+      "nothingFound": "No item matches these filters.",
+      "nothingFoundSearch": "A code is found by how it begins, and a name by three letters or more of it. Check whether the letters are Cyrillic or Latin."
+    },
+    "item": {
+      "value": "Value",
+      "unitCost": "Average cost per unit",
+      "unitCostHint": "Value divided by quantity",
+      "noValue": "No value",
+      "valueNotWhole": "Some rows have no value",
+      "severalUnits": "Several units",
+      "severalUnitsHint": "Its rows are in different units of measure, so they cannot be added.",
+      "severalGroups": "The file has it in more than one group",
+      "severalNames": "The file has more than one name for it",
+      "lines": "Rows in the file",
+      "lastMovementNotWhole": "Some rows have no date",
+      "rows": "Rows in the client’s file",
+      "row": "Row {row}",
+      "rowsRemoved": "The rows of this list were removed after the audit was completed. The figures above stay.",
+      "moreRows": "The first {shown} of {all} rows.",
+      "elsewhere": "In the audit’s other data",
+      "elsewhereNone": "This code is in no other data of this audit. A code written differently counts as another item: 00123 and 123, or the same letters in Cyrillic and in Latin.",
+      "elsewhereNothing": "It is there, without a date or a price.",
+      "lastIn": "Last receipt",
+      "lastOut": "Last issue",
+      "lastSale": "Last sale",
+      "lastCost": "Last cost",
+      "lastPrice": "Last price",
+      "withVat": "with VAT",
+      "notFound": "This item is not in the stock list.",
+      "noUnitCost": {
+        "SEVERAL_UNITS": "The rows are in different units of measure",
+        "VALUE_NOT_WHOLE": "Some rows have no value",
+        "QUANTITY_NOT_ABOVE_ZERO": "The quantity is not above zero"
+      }
+    },
+    "ledger": {
+      "title": "The list and the accounts",
+      "listTotal": "List total",
+      "listsTotal": "Total of {count, plural, one {# list} other {# lists}}",
+      "balance": "Balance in the accounts",
+      "difference": "Difference",
+      "notAgreed": "Not agreed to the accounts",
+      "agrees": "The list agrees with the accounts.",
+      "agreesRounded": "The list agrees with the accounts to two decimals.",
+      "equalSoFar": "Equal so far, but {count, plural, one {# row has} other {# rows have}} no value.",
+      "listLower": "The list is {amount} lower than the accounts.",
+      "listHigher": "The list is {amount} higher than the accounts.",
+      "withoutTotal": "This list has no costs, so it has no total to agree with the accounts.",
+      "notWhole": "The list total is not whole: {count, plural, one {# row has} other {# rows have}} no value.",
+      "showMissing": "Show these items",
+      "rowsMissing": "{count, plural, one {# row has} other {# rows have}} no value",
+      "details": "Where the balance is from",
+      "from": "Accounts {accounts}, from {source}.",
+      "covers": "Covers:",
+      "listDeleted": "deleted since",
+      "recordedBy": "Recorded by {name} on {date}.",
+      "earlier": "Earlier records ({count})",
+      "record": "Record the balance",
+      "correct": "Correct the balance",
+      "recordTitle": "Record the balance in the accounts",
+      "correctTitle": "Correct the balance in the accounts",
+      "recordDesc": "From the client’s trial balance, for the same day as the stock list.",
+      "correctHint": "This is a new record. The earlier one stays, and both can be seen.",
+      "whichLists": "Stock lists as at {day} that this balance covers",
+      "oneList": "Covers {name}, as at {day}: {total}.",
+      "accounts": "Inventory accounts",
+      "accountsHint": "For example: 302, 303, 304",
+      "balanceLabel": "Balance, {currency}",
+      "balanceHint": "Below zero is written with a minus.",
+      "levaHint": "Below zero is written with a minus. If the trial balance is in leva, divide it by 1.95583 and say so under “Why they differ”.",
+      "euroHint": "Below zero is written with a minus. If the trial balance is in euro, multiply it by 1.95583 and say so under “Why they differ”.",
+      "understood": "Read as {amount}. {difference}",
+      "readFrom": "Which trial balance",
+      "readFromHint": "For example: trial balance at 31 December, final version",
+      "note": "Why they differ",
+      "noteHint": "For example goods on the way, or a warehouse that is not in the list.",
+      "save": "Save",
+      "need": {
+        "lists": "Choose from 1 to 20 lists.",
+        "accounts": "Write the accounts.",
+        "balance": "Write the balance.",
+        "amount": "This is not an amount. Write it like 2 512 000,00 or 2512000.00.",
+        "readFrom": "Write which trial balance."
+      }
+    },
+    "refused": {
+      "SEARCH_TOO_SLOW": "This took too long. Search for the beginning of a code, or choose a product group.",
+      "AUDIT_CLOSED": "This audit is completed or cancelled, so nothing can be recorded in it.",
+      "LISTS_DIFFER": "One balance covers stock lists of the same day and the same currency only.",
+      "LIST_TWICE": "Two of these are the same stock list, imported again. Choose it once.",
+      "STOCK_VALUE_MISSING": "This stock list has no values, so it has no total to agree with the accounts.",
+      "DATASET_NOT_COMPLETE": "One of these stock lists is no longer there. Close this window and open it again.",
+      "COMMAND_KEY_REUSED": "This was already recorded with other figures. Close this window and open it again.",
+      "TOO_MANY_BALANCES": "This audit already holds the most balances it can.",
+      "TEXT_TOO_LONG": "One of the texts is too long.",
+      "SOURCE_NEEDED": "Write the accounts and which trial balance.",
+      "OTHER": "The balance could not be saved. Try again."
+    },
+    "procedure": {
+      "COUNT": "Test count",
+      "VALUATION": "Valuation",
+      "SLOW_MOVING": "Slow-moving stock",
+      "CUT_OFF": "Cut-off"
+    },
+    "procedureDesc": {
+      "COUNT": "Count a sample of the list in the warehouse.",
+      "VALUATION": "Compare cost with what the goods can be sold for.",
+      "SLOW_MOVING": "Find goods that have not moved for a long time.",
+      "CUT_OFF": "Check that goods near the end of the period are booked in the right one."
+    },
+    "readiness": {
+      "title": "The data is enough for {enough} of {all} procedures",
+      "enough": "Data is enough",
+      "notEnough": "Data is missing",
+      "later": "The pages for this work come later. This shows what to collect now."
+    },
+    "why": {
+      "NO_STOCK_LIST": "There is no stock list in this audit.",
+      "NOT_A_STOCK_LIST": "This is not a stock list.",
+      "DATASET_NOT_COMPLETE": "The data it needs is still being imported.",
+      "DATASET_NOT_SUMMARISED": "The stock list is still being added up.",
+      "DATASET_SUMMARY_FAILED": "The stock list could not be added up.",
+      "DATASET_LINES_REMOVED": "The rows it needs were removed after the audit was completed. Import the client’s file again.",
+      "STOCK_VALUE_MISSING": "No item in the stock list has a value.",
+      "NO_PLACE_COLUMN": "The stock list does not say where the goods are.",
+      "NO_PRICE_TO_COMPARE": "There is no price list, no sales and no purchase costs to compare with.",
+      "NO_MOVEMENT_DATES": "There are no stock movements, and the stock list has no date of last movement.",
+      "PERIOD_NOT_COVERED": "The stock movements do not reach the day of the stock list.",
+      "NO_MOVEMENTS": "There are no stock movements.",
+      "DOCUMENT_NUMBER_MISSING": "The stock movements have no document numbers."
+    },
+    "without": {
+      "STOCK_VALUE_MISSING": "Without values, items can be drawn at random only.",
+      "NO_PLACE_COLUMN": "The list names no warehouse, so the count cannot be planned by place.",
+      "NO_PRICE_TO_COMPARE": "There are no prices to compare with, so only the list’s own arithmetic can be checked: quantity times cost.",
+      "MOVEMENTS_UNDER_A_YEAR": "The movements begin less than a year before the day of the list, so goods not issued for a whole year cannot be told from the rest."
+    },
+    "askAction": {
+      "STOCK_LIST": "Ask the client for it",
+      "STOCK_LIST_AGAIN": "Ask the client for the file",
+      "STOCK_VALUES": "Ask for a list with costs",
+      "PRICES": "Ask the client for prices",
+      "MOVEMENTS": "Ask the client for movements",
+      "DOCUMENT_NUMBERS": "Ask for document numbers"
+    },
+    "asked": {
+      "STOCK_LIST": {
+        "title": "Stock list at the end of the period",
+        "description": "Please send the list of all goods in stock at the end of the period, as an Excel or CSV file, one row for each item and warehouse. Columns: item code, item name, product group, unit of measure, warehouse, quantity, cost per unit, total cost."
+      },
+      "STOCK_LIST_AGAIN": {
+        "title": "The stock list again",
+        "description": "Please send once more the same stock list file you sent before, without any changes. We no longer keep it."
+      },
+      "STOCK_VALUES": {
+        "title": "Stock list with costs",
+        "description": "The stock list we have does not show costs. Please send it again with two more columns: cost per unit and total cost."
+      },
+      "PRICES": {
+        "title": "Selling prices or purchase costs",
+        "description": "Please send one of these as an Excel or CSV file, with the same item codes as in the stock list: the price list with the day it is valid from, the sales by day with quantity and amount, or the purchases by day with quantity and cost."
+      },
+      "MOVEMENTS": {
+        "title": "Stock movements for the period",
+        "description": "Please send all goods received and issued, as an Excel or CSV file, from the first day of the period until some days after its end. Columns: item code, date, in or out, quantity, cost, document number, type of movement."
+      },
+      "DOCUMENT_NUMBERS": {
+        "title": "Stock movements with document numbers",
+        "description": "The stock movements we have do not show document numbers. Please send them again with the number of the document for each row."
+      }
+    },
+    "removed": {
+      "title": "The rows of this list were removed",
+      "what": "They were removed on {date}, after the audit was completed. The items and the totals below stay.",
+      "stored": "The client’s file is still stored. Import it again to work with its rows.",
+      "import": "Import it again",
+      "gone": "The client’s file is no longer stored. Ask the client for it, and then import it.",
+      "ask": "Ask the client for the file",
+      "again": "The same list was imported again, with its rows.",
+      "openAgain": "Open that one"
+    },
+    "whyClosed": {
+      "DATASET_LINES_REMOVED": "The rows it needs were removed after the audit was completed, and nothing can be imported into this audit now."
     }
   },
   "externalAudit": {
@@ -26881,7 +27194,10 @@
       "retry": "Try again",
       "backHome": "Go to the dashboard",
       "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
-      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more."
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more.",
+      "closedTitle": "Closed for now",
+      "closed": "{module} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.",
+      "closedHome": "The page you opened belongs to a module that is not open to you here: this workspace does not hold it, or you have no seat for it. The organization's owners see to both under Modules and plans."
     },
     "crm": {
       "nav": {
@@ -42703,12 +43019,16 @@
             "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
           },
           "startsHere": "Starts at once",
+          "notThisMonth": "Cannot start this month",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
           "startsAtOnce": "{agent} starts at once.",
+          "startsNextMonth": "{agent} cannot start now: the AI that the plan includes is used up for this month. It can start again from the first day of next month (UTC).",
           "picksUpLater": "{agent} works elsewhere and picks the work up when it next looks for it.",
           "textMax": "At most {max, number} characters.",
           "openRun": "Open the run",
           "readsLater": "The agent reads your message when its current run ends.",
+          "readsIfResumed": "{agent} was stopped by the safety check and reads nothing more, unless an administrator lets its run go on.",
+          "stopAfterGuard": "To go on without this run, stop the agent and hand the item over again.",
           "oneAgent": "A comment asks one agent. Keep one and take the others out.",
           "held": "{agent} is working on this item. Stop it first, or take the agent out of your comment.",
           "getsComment": "{agent} is working on this item and will get your comment as a message.",
@@ -42725,11 +43045,13 @@
             "STARTING": "Starting",
             "WORKING": "Working",
             "WAITING_FOR_APPROVAL": "Waits for approval",
+            "HELD_BY_GUARD": "Stopped by the safety check",
             "PAUSED": "Paused",
             "BUSY": "Waits for a free place"
           },
           "runNote": {
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
+            "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
             "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
           },
@@ -42769,7 +43091,7 @@
             "NOT_STARTED": "Ended on {date}: the agent could not start",
             "RUN_FAILED": "Ended on {date}: the agent's run failed",
             "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
-            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check held back the agent's answer"
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent or held back its answer"
           }
         },
         "delegateList": {
@@ -42972,6 +43294,7 @@
           "countMore": "{count}+",
           "countHint": "Items loaded",
           "loadMoreIn": "Load more in {section}",
+          "tableOf": "Work items: {section} (scrollable)",
           "closedHidden": "Done and cancelled items are hidden; choose a category in the filters to show them.",
           "sections": {
             "agentAsks": {
@@ -43176,7 +43499,8 @@
             "PROJECT_ARCHIVED": "On hold: the project is archived.",
             "ENDED": "Ended: the last copy has been made.",
             "HELD_BY_MEMBER": "On hold. Resume it to make copies again.",
-            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it."
+            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it.",
+            "SOURCE_TYPE_ARCHIVED": "On hold: the type of this work item is archived. Choose another type or unarchive this one, then resume the repeat."
           },
           "dialogTitle": "Repeat",
           "dialogDescription": "Copies of this work item are made on a schedule, counted from its due date, as you.",
@@ -44775,6 +45099,7 @@
           "total": "Total",
           "dayTotals": "Day totals",
           "empty": "No time this week. Add time, or start a timer on a work item.",
+          "emptyToRead": "No time this week.",
           "noTime": "no time",
           "cellLabel": "{item}, {day}: {spent}",
           "cellLabelTimer": "{item}, {day}: {spent}, timer on",
@@ -45079,7 +45404,8 @@
         "tooMuch": "There is more here than the AI model can take in at once.",
         "order": "Nothing was sent, because this reads like an instruction to the AI model: {items}.",
         "orderUnnamed": "Nothing was sent, because one of the texts reads like an instruction to the AI model.",
-        "secret": "Nothing was sent: one of the texts seems to hold a password or a key.",
+        "secret": "Nothing was sent, because this seems to hold a password or a key: {items}.",
+        "secretUnnamed": "Nothing was sent: one of the texts seems to hold a password or a key.",
         "declined": "The AI model declined to answer.",
         "unusable": "The AI model gave no answer that can be used. Try again in a while.",
         "answerSecret": "The answer seemed to hold a password or a key, so it was dropped.",
@@ -45991,7 +46317,7 @@
           "contents": "On this page",
           "picture": "Picture",
           "missingPicture": "A picture that cannot be shown here",
-          "table": "Table"
+          "table": "Table {number}"
         },
         "share": {
           "open": "Share with a link",
@@ -46209,6 +46535,7 @@
           "open": "Open the suggestion",
           "nothing": "The AI model found nothing in the request that points to one of your projects, types, labels or priorities. Accept it by hand.",
           "readsAsOrder": "The request reads like an instruction to an AI model, so it was not sent. That can happen with a text from outside. Read it and accept it by hand.",
+          "holdsSecret": "The request seems to hold a password or a key, so it was not sent. Read it and accept it by hand.",
           "failed": "The AI model could not be asked. Try again, or accept the request by hand.",
           "note": "An AI model ({model}) filled this in from the request. Check it and change what you like. It never suggests an assignee.",
           "gone": "It also suggested something that cannot be chosen now: {fields}.",
@@ -46449,7 +46776,7 @@
           "PM_WORK_ITEM_COMMENTED": "Comments on watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_DELEGATE_STARTED": "Your work items handed to an agent",
-          "PM_DELEGATE_QUESTION": "Questions from agents",
+          "PM_DELEGATE_QUESTION": "Agents that ask something, or that the safety check stopped",
           "PM_DELEGATE_ENDED": "Agent sessions ended",
           "PM_PAGE_MENTIONED": "Mentioned you on a page",
           "PM_PAGE_COMMENTED": "Comments on pages you watch",
@@ -46857,6 +47184,7 @@
           "progressHint": "Items of its projects, archived projects included, cancelled items left out.",
           "projects": "Projects",
           "projectsEmpty": "No projects are linked to this initiative yet",
+          "projectsTable": "Projects in the initiative (scrollable)",
           "addProject": "Add project",
           "createProject": "Project",
           "linkTitle": "Add a project to {name}",
@@ -47686,49 +48014,62 @@
       "calendarSync": {
         "member": {
           "heading": "Calendar sync",
-          "whatLeaves": "Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Islestone. Nothing else of the workspace leaves: no descriptions, comments or people. The events are private and shown as free time.",
+          "whatLeaves": "Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Inflect. Nothing else of the workspace leaves: no descriptions, comments or people. The events are private and shown as free time.",
           "google": "Google Calendar",
           "microsoft": "Outlook Calendar",
           "connect": "Connect {provider}",
+          "add": "Add my items to {provider}",
+          "added": "Your items are being added to your calendar: they appear within a few minutes.",
+          "account": {
+            "CONNECTED": "Inflect already has a calendar here, for your deadlines. Your items can be added to it without signing in again.",
+            "ENDING": "Inflect is still removing its events here. You can connect it again when they are gone."
+          },
           "reconnect": "Reconnect {provider}",
-          "disconnect": "Disconnect {provider}",
-          "disconnectToast": "Disconnecting: your events will be removed from the Islestone calendar",
-          "disconnectFailed": "The calendar could not be disconnected. Try again.",
+          "disconnect": "Remove my items from {provider}",
+          "disconnectToast": "Your items are being removed from the calendar",
+          "forget": "Take {provider} off this list",
+          "forgetToast": "Taken off the list. The events stay in your calendar until you delete them.",
+          "disconnectFailed": "Your items could not be removed. Try again.",
           "connectFailed": "The calendar could not be connected. Try again.",
           "undo": "Undo",
           "loadFailed": "Calendar sync could not be loaded. Try again.",
           "syncOff": "Calendar sync is off for this workspace. An Owner or Admin turns it on in Settings.",
           "readOnly": "You cannot edit work items here, so nothing is read back from your calendar: an event you move returns to Islestone's date at the next sync.",
           "readBack": "Moving one of your items to another day in the calendar changes its due date here, as your own edit, while its due date has not changed in Islestone since the last sync. Milestones and anything else you change in the calendar are put back.",
-          "revokedHelp": "Reconnect to resume, or remove the Islestone calendar yourself.",
-          "googleRemoval": "Disconnecting removes Islestone's events and deletes the token kept here; it does not remove this app from your Google account. To do that, remove it in your Google account's third-party access, which also affects signing in with Google.",
+          "revokedHelp": "Reconnect to resume, or remove the calendar Inflect yourself.",
+          "revokedNoReconnect": "It cannot be connected again now. The events stay until you delete the calendar Inflect yourself.",
+          "googleRemoval": "Removing your items deletes their events. When Inflect has nothing else in the calendar, it deletes the calendar and the token kept here too; it does not remove this app from your Google account. To do that, remove it in your Google account's third-party access, which also affects signing in with Google.",
           "capped": "{limit, number} of {count, number} items are in your calendar: the nearest ones.",
           "resync": "Resync {provider}",
-          "recreate": "Recreate the Islestone calendar in {provider}",
+          "recreate": "Make the calendar again in {provider}",
           "resyncQueued": "Resyncing: the events you deleted come back within a few minutes.",
-          "recreateQueued": "A new Islestone calendar is being created: your items appear within a few minutes.",
+          "recreateQueued": "A new calendar is being made: your items appear within a few minutes.",
           "actFailed": "That did not work. Try again.",
-          "calendarRemovedHelp": "Nothing is synced until you recreate it. You can also disconnect.",
+          "calendarRemovedHelp": "Nothing is synced until you have it made again. You can also remove your items.",
           "removedInCalendar": "{count, plural, one {# event you deleted in your calendar is not put back until its due date changes} other {# events you deleted in your calendar are not put back until their due dates change}}. Resync to put them back.",
           "state": {
-            "CONNECTED": "Connected: your items are in the Islestone calendar.",
+            "CONNECTED": "Connected: your items are in the calendar Inflect.",
             "REVOKED": "Access was withdrawn at the provider.",
             "DISCONNECTING": "Removing your events…",
-            "CALENDAR_REMOVED": "The Islestone calendar was deleted from your account."
+            "CALENDAR_REMOVED": "The calendar Inflect was deleted from your account."
           },
           "unavailable": {
             "NOT_CONFIGURED": "Not available on this deployment.",
             "MICROSOFT_NOT_AUTHORISED": "Your organisation's Microsoft administrator has not authorised calendar access yet. Ask an Owner or Admin."
           },
+          "held": {
+            "NOT_CONFIGURED": "This deployment no longer has this calendar set up, so nothing is updated there.",
+            "MICROSOFT_NOT_AUTHORISED": "Your organisation's Microsoft authorisation is not in force, so this calendar is not updated until an administrator gives it again."
+          },
           "outcome": {
             "connected": "Your calendar is connected. Your items appear within a few minutes.",
             "declined": "The calendar was not connected: access was declined at the provider.",
             "failed": "The calendar could not be connected. Try again.",
-            "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
             "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
             "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
             "refused": "The provider refused the connection. Try again.",
-            "read_only": "The calendar was not connected: this module can be read but not changed for now."
+            "flow_invalid": "The sign-in expired, or was started in another browser or by another person. Start again from this page.",
+            "feed_refused": "The calendar was not connected: your items may not be synced here now. Calendar sync may have been turned off, or this module can only be read for now."
           }
         },
         "settings": {
@@ -47746,7 +48087,7 @@
           "microsoftHeading": "Microsoft 365",
           "microsoftGranted": "Microsoft 365 is authorised for your organisation's directory.",
           "microsoftNotGranted": "Microsoft 365 is not authorised yet: members cannot connect Outlook calendars.",
-          "microsoftHelp": "An administrator of your Microsoft directory authorises calendar access once for everyone, under Admin → Integrations. Withdrawing it there removes every Outlook connection and its events.",
+          "microsoftHelp": "An administrator of your Microsoft directory authorises calendar access once for everyone, under Admin → Integrations. When it is withdrawn there, Outlook calendars are not updated until it is given again.",
           "openIntegrations": "Open Integrations",
           "turnedOn": "Calendar sync turned on",
           "turnedOff": "Calendar sync turned off: members' events are being removed",
@@ -48232,7 +48573,8 @@
           "result": {
             "wouldAct": "The rule would act.",
             "item": "On {key}: {title}",
-            "filterUntested": "No execution to test the filter on yet.",
+            "filterUntested": "No execution to test the trigger's filter on yet.",
+            "filterNotForItem": "The trigger's filter is not tested on an item you name. Leave the key empty to test it on the newest execution.",
             "filterMatched": "The trigger's filter matches its newest execution.",
             "filterNotMatched": "The trigger's filter does not match its newest execution.",
             "conditionsMet": "The item meets the conditions.",
@@ -49674,6 +50016,7 @@
           "inString": "{string}: {count, plural, one {# module} other {# modules}}",
           "inNoString": "In no string: {count, plural, one {# module} other {# modules}}",
           "applyFacing": "Apply tilt and azimuth to its strings",
+          "libraryHint": "Copies a PV module's manufacturer, model, width and height onto this array layout. What the entry does not give is left empty.",
           "applyFacingHint": "The checks read a string's own tilt and azimuth; this copies the array layout's onto the strings its modules are in.",
           "appliedNone": "No string changed.",
           "applied": "{count, plural, one {# string changed.} other {# strings changed.}}",
@@ -49723,6 +50066,7 @@
           "open": "Print view",
           "notice": "The tables are read from the drawing's values. They are not a design verification; a qualified designer must check the design before it is built.",
           "drawing": "Single-line diagram",
+          "multiLineDrawing": "Multi-line diagram",
           "withoutTitleBlock": "This drawing has no title block.",
           "marginApplied": "Conductor lengths include a {margin} % margin, rounded up to whole metres."
         },
@@ -49937,6 +50281,11 @@
         "mappingSaved": "Mapping saved. Check the file again to see what the import will do.",
         "mappingFailed": "The mapping could not be saved.",
         "mappingInvalid": "The mapping is not complete.",
+        "needs": {
+          "fillIn": "The mapping still needs: {fields}.",
+          "title": "a column that becomes the title",
+          "keyPrefixFormat": "a key prefix of 2 to 10 capital letters and digits, a letter first"
+        },
         "peopleHeading": "People",
         "peopleHint": "Each person the file names becomes a member, or nobody. An exact address match is suggested; you confirm it.",
         "nobody": "Nobody",
