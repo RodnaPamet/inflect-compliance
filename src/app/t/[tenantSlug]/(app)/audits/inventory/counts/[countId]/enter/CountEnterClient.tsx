@@ -29,7 +29,7 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import { Heading } from '@/components/ui/typography';
 import type { CountSheetView, SheetLine } from '@/app-layer/usecases/audit-inventory-counting';
 import { EMPTY_DRAFT, draftOf, enter, mark, problemOf, stateWith, type DraftProblem, type EntryDraft } from '@/lib/audit-inventory/entry-draft';
-import { discardWaiting, type WaitingNumber, type WaitingWords } from '@/lib/audit-inventory/waiting-numbers';
+import { discardWaiting, knownWith, type KnownLine, type WaitingNumber, type WaitingWords } from '@/lib/audit-inventory/waiting-numbers';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
 import { extractMutationError } from '@/lib/mutations';
@@ -48,6 +48,12 @@ const SHOWN_AT_ONCE = 50;
 const LOOK_AGAIN_MS = 120_000;
 type Show = 'TO_COUNT' | 'DONE' | 'ALL';
 const NONE: readonly Kept[] = [];
+interface Acts {
+    save: (line: SheetLine) => boolean;
+    setMark: (line: SheetLine, kind: 'ASKED_AGAIN' | 'WITHDRAWN') => void;
+    takeBack: (line: SheetLine, one: WaitingNumber, its: WaitingWords | null) => void;
+    knownNow: (lineId: string) => KnownLine;
+}
 
 /** The day the address names, so a page that was thrown away opens with the day it had. */
 function dayInAddress(): string | null {
@@ -83,8 +89,11 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
     const [choosingDay, setChoosingDay] = useState(false);
     const [adding, setAdding] = useState(false);
     const [said, setSaid] = useState('');
+    /** What this person knew of a line when they began to type: a part that somebody saves meanwhile is asked about, and never passed over. */
+    const knew = useRef(new Map<string, KnownLine>());
     const fields = useRef(new Map<string, HTMLInputElement>());
     const searchField = useRef<HTMLInputElement>(null);
+    const acts = useRef<Acts | null>(null);
     const [today, setToday] = useState<string | null>(null);
     useEffect(() => {
         // Both are this browser's own, so they are read after the server's page is there.
@@ -123,10 +132,10 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
             const exact = here.filter(({ line }) => line.code?.toLowerCase() === typed);
             return exact.length > 0 ? exact : here.filter(({ line }) => `${line.code ?? ''}\n${line.name ?? ''}`.toLowerCase().includes(typed));
         }
-        const inView = here.filter(({ line, state, stopped }) => show === 'ALL' || stopped || touched.has(line.id) || (show === 'TO_COUNT') === (state === 'TO_COUNT'));
+        const inView = here.filter(({ line, state, stopped }) => show === 'ALL' || stopped || touched.has(line.id) || Object.hasOwn(drafts, line.id) || (show === 'TO_COUNT') === (state === 'TO_COUNT'));
         // What was not accepted waits for an answer, so it is first.
         return [...inView.filter(({ stopped }) => stopped), ...inView.filter(({ stopped }) => !stopped)];
-    }, [lines, place, typed, show, touched]);
+    }, [lines, place, typed, show, touched, drafts]);
 
     const look = (change: () => void) => {
         change();
@@ -134,12 +143,15 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
         setTouched(new Set());
     };
     const setDraft = useCallback((lineId: string, draft: EntryDraft | null) => {
+        if (draft === null) knew.current.delete(lineId);
+        else if (!knew.current.has(lineId)) knew.current.set(lineId, acts.current!.knownNow(lineId));
         setDrafts(({ [lineId]: _, ...others }) => (draft === null ? others : { ...others, [lineId]: draft }));
         setProblems(({ [lineId]: _, ...others }) => others);
     }, []);
 
     const where = () => ({ countedOn, countedAt: fromPaper ? null : new Date().toISOString(), fromPaper, commandKey: crypto.randomUUID(), typedAt: Date.now() });
-    const ahead = (line: SheetLine) => (keptOf.get(line.id) ?? NONE).map((one) => one.number);
+    const ahead = (lineId: string) => (keptOf.get(lineId) ?? NONE).map((one) => one.number);
+    const knownNow = (lineId: string) => knownWith(data?.lines.find(({ id }) => id === lineId) ?? { round: 1, parts: 0 }, ahead(lineId));
 
     function save(line: SheetLine): boolean {
         const draft = drafts[line.id] ?? EMPTY_DRAFT;
@@ -149,7 +161,7 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
             if (problem.field === 'typed') fields.current.get(line.id)?.focus();
             return false;
         }
-        const entered = enter(draft, line, ahead(line), where());
+        const entered = enter(draft, { id: line.id, ...(knew.current.get(line.id) ?? knownNow(line.id)) }, [], where());
         keep(entered.number, entered.words);
         setDraft(line.id, null);
         setTouched((now) => new Set(now).add(line.id));
@@ -166,22 +178,23 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
         return true;
     }
     function setMark(line: SheetLine, kind: 'ASKED_AGAIN' | 'WITHDRAWN') {
-        keep(mark(kind, line, ahead(line), where()).number);
+        keep(mark(kind, line, ahead(line.id), where()).number);
         setTouched((now) => new Set(now).add(line.id));
     }
     function takeBack(line: SheetLine, one: WaitingNumber, its: WaitingWords | null) {
+        const later = ahead(line.id);
+        knew.current.set(line.id, knownWith({ round: one.round, parts: one.knownParts }, later.slice(later.findIndex(({ commandKey }) => commandKey === one.commandKey) + 1)));
         setDraft(line.id, draftOf(one, its));
         discardWaiting(scope, one);
     }
 
     // The same functions for as long as the page is open, so a number that is typed draws its own card again and no other.
-    const acts = useRef({ save, setMark, takeBack });
     useEffect(() => {
-        acts.current = { save, setMark, takeBack };
+        acts.current = { save, setMark, takeBack, knownNow };
     });
-    const onSave = useCallback((line: SheetLine) => acts.current.save(line), []);
-    const onMark = useCallback((line: SheetLine, kind: 'ASKED_AGAIN' | 'WITHDRAWN') => acts.current.setMark(line, kind), []);
-    const onTakeBack = useCallback((line: SheetLine, one: WaitingNumber, its: WaitingWords | null) => acts.current.takeBack(line, one, its), []);
+    const onSave = useCallback((line: SheetLine) => acts.current!.save(line), []);
+    const onMark = useCallback((line: SheetLine, kind: 'ASKED_AGAIN' | 'WITHDRAWN') => acts.current!.setMark(line, kind), []);
+    const onTakeBack = useCallback((line: SheetLine, one: WaitingNumber, its: WaitingWords | null) => acts.current!.takeBack(line, one, its), []);
     const onField = useCallback((lineId: string, field: HTMLInputElement | null) => {
         if (field) fields.current.set(lineId, field);
         else fields.current.delete(lineId);

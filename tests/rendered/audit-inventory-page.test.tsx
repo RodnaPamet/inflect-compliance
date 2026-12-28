@@ -188,9 +188,14 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
                 { datasetId: 'd-2', datasetKind: 'SALES_LINES', label: 'Sales', periodStart: '2025-01-01', periodEnd: '2025-12-31', currency: 'EUR', vatBasis: 'INCLUDED', linesRemoved: false, unit: null, unitVariants: 0, lastInOn: null, lastOutOn: '2025-11-02', latestUnitValue: '5', latestUnitValueOn: '2025-11-02' },
                 { datasetId: 'd-3', datasetKind: 'PRICE_LIST', label: 'Prices', periodStart: null, periodEnd: '2025-12-31', currency: null, vatBasis: 'EXCLUDED', linesRemoved: false, unit: null, unitVariants: 0, lastInOn: null, lastOutOn: null, latestUnitValue: null, latestUnitValueOn: null },
             ],
+            counts: [{ id: 'c-2', number: 2, label: 'Year end', places: ['Main', 'Yard'], setAside: false }, { id: 'c-1', number: 1, label: 'First try', places: [''], setAside: true }],
         };
         show({ initialItem: 'K-1' });
         const sheet = byId('inventory-item')!;
+        expect([...byId('inventory-item-counts')!.querySelectorAll('li')].map((li) => [li.textContent, li.querySelector('a')!.getAttribute('href')])).toEqual([
+            ['2. Year end, Main, Yard', '/t/acme/audits/inventory/counts/c-2'],
+            [`1. First try, ${words().item.countSetAside}`, '/t/acme/audits/inventory/counts/c-1'],
+        ]);
         expect(sheet.textContent).toContain('Main');
         expect(within(byId('inventory-item-elsewhere')!).getByRole('link', { name: 'Sales' }).getAttribute('href')).toBe('/t/acme/audits/datasets/d-2');
         all(words().item.lastSale, 'inventory-item-elsewhere');
@@ -202,10 +207,23 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(sheet.textContent).toContain(words().item.unitCostHint);
         noKeys();
         cleanup();
-        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [] };
+        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [], counts: [] };
         show({ initialItem: 'K-1' });
+        expect(byId('inventory-item-counts')).toBeNull();
         all(words().item.noUnitCost.QUANTITY_NOT_ABOVE_ZERO, 'inventory-item');
         noKeys();
+    });
+
+    it('leads to the test counts of the audit, with or without a list', () => {
+        const href = '/t/acme/audits/inventory/counts?audit=a-1';
+        show();
+        expect(byId('inventory-counts')!.getAttribute('href')).toBe(href);
+        fireEvent.click(byId('inventory-readiness-open')!);
+        expect(byId('inventory-ready-counts')!.getAttribute('href')).toBe(href);
+        cleanup();
+        answers[READINESS] = view({ lists: [], withoutList: INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: 'NO_STOCK_LIST', without: [] })) });
+        show();
+        expect(byId('inventory-counts')!.getAttribute('href')).toBe(href);
     });
 
     it('asks for a balance, and says what of it is missing', async () => {

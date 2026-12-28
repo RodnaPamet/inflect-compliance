@@ -518,6 +518,18 @@ describe('one import', () => {
         expect(toast.success).not.toHaveBeenCalled();
     });
 
+    it('names the test count that needs it, where it can be opened', async () => {
+        global.fetch = jest.fn(async () => ({ ok: false, status: 409, json: async () => ({ error: { message: 'an English sentence', details: { reason: 'DATASET_IN_USE', uses: [{ kind: 'COUNT', id: 'c-7', number: 7 }] } } }) })) as never;
+        draw();
+        await press(byId('client-data-delete'));
+        await press(screen.getByRole('button', { name: words.detail.deleteConfirm }));
+        const notice = await waitFor(() => byId('client-data-in-use') ?? Promise.reject(new Error('no notice')));
+        expect(notice.textContent).toContain(words.problem.DATASET_IN_USE);
+        expect(notice.querySelector('a')!.getAttribute('href')).toBe('/t/acme/audits/inventory/counts/c-7');
+        expect(notice.textContent).toContain('7');
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
     it('that was deleted stays as a record without its rows', () => {
         draw({ status: 'DELETED', deletedAt: '2027-01-06T09:00:00.000Z', deletedBy: { id: 'u-2', name: 'Boris Partner' }, can: { import: true, readRefusals: true, cancel: false, remove: false, removeLines: false, summariseAgain: false } });
         expect(byId('client-data-deleted')?.textContent).toContain('Boris Partner');
