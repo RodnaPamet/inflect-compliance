@@ -28,6 +28,8 @@ If your workspace uses custom roles, opening the queue depends on the permission
 
 Approving also needs the permission to make the record yourself, because approval creates or changes it in your name: to create or edit risks, controls, policies or findings, or to edit process maps, depending on the kind of proposal. Owners and Admins hold all of these; a custom role may not. When your role can approve some proposals but not this kind, the card says so where **{{ui:agents.proposals.approve}}** would be: {{ui:agents.proposals.approveNeedsKindPermission}}
 
+A proposal about a private project of {{ui:modules.names.PM}} is shown only to people who see that project. For everybody else it is not in the queue, not in its number and not at its link. Once a workspace has a private project, an older proposal that does not say which project it is about is shown to the module's Owners alone, until it is decided or expires.
+
 Some rules hold whatever your role:
 
 - **Whoever raised a dissent does not decide it.** When a member of internal audit disagrees with a sampled auditor workpaper, their dissent queues a finding proposal here. That person may not approve or reject it; somebody else must.

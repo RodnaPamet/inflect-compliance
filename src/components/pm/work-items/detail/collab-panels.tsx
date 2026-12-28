@@ -159,6 +159,7 @@ export function CommentsPanel({
                             {editing?.id === c.id ? (
                                 <div className="space-y-tight">
                                     <ItemTextBox
+                                        projectId={item.projectId}
                                         initial={c.body}
                                         onChange={(text) => setEditing({ id: c.id, text })}
                                         onSubmit={() => void saveEdit()}
@@ -416,7 +417,7 @@ export function WatchersPanel({ workItemId, projectId, canEdit }: { workItemId: 
                 ))}
             </ul>
             {data && data.length === 0 && <p className="text-sm text-content-muted">{tWatchers('detail.noWatchers')}</p>}
-            {canEdit && data && <AddMemberPicker label={tWatchers('detail.addWatcher')} exclude={data.map((w) => w.userId)} onAdd={(userId) => void collab.watch(userId, false)} />}
+            {canEdit && data && <AddMemberPicker projectId={projectId} label={tWatchers('detail.addWatcher')} exclude={data.map((w) => w.userId)} onAdd={(userId) => void collab.watch(userId, false)} />}
             {canEdit && (lists ?? []).length > 0 && (
                 <Combobox
                     id={`watchers-recipient-list-${workItemId}`}

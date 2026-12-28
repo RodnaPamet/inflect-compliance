@@ -26,7 +26,7 @@ import { useDelegateOptions, useWorkItemDelegate } from '../data/use-delegate';
 import { useWorkConfig } from '../data/use-work-config';
 
 /** What a comment's agent depends on: the item, who answers for it and whether it is open. */
-export type AskingItem = Pick<WorkItemDetailData, 'id' | 'assigneeId' | 'stateCategory'>;
+export type AskingItem = Pick<WorkItemDetailData, 'id' | 'projectId' | 'assigneeId' | 'stateCategory'>;
 
 const NONE: readonly string[] = [];
 
@@ -75,6 +75,7 @@ export function NewCommentText({ item, draft, onChange, onSubmit }: { item: Aski
     return (
         <div className="space-y-tight">
             <ItemTextBox
+                projectId={item.projectId}
                 id={`comment-input-${item.id}`}
                 initial={null}
                 onChange={onChange}

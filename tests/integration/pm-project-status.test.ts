@@ -499,7 +499,7 @@ describeFn("a project's status", () => {
             expect([res.status, await res.text()]).toEqual([404, expect.not.stringContaining('Platform')]);
             // Both workspaces have a project PLT; each finds its own.
             mockCtx = stranger;
-            expect((await projectStatusPageContext(w2.tenantId, 'plt')).project).toEqual({ id: w2.projectId, name: 'Platform', archived: false });
+            expect((await projectStatusPageContext(w2.tenantId, 'plt')).project).toEqual({ id: w2.projectId, name: 'Platform', isPrivate: false, archived: false });
             await expect(projectStatusPageContext(w2.tenantId, 'SLP')).rejects.toThrow('NEXT_NOT_FOUND');
             mockCtx = w.as('guest');
             await expect(projectStatusPageContext(w.tenantId, 'PLT')).rejects.toThrow('NEXT_NOT_FOUND');

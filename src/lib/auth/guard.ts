@@ -54,6 +54,11 @@ const PUBLIC_PATH_PREFIXES = [
     // confirmation page reads nothing. Metered first
     // (`pmPublicIntakeRateKey`).
     '/pm-forms/',
+    // Islestone module 8.4e — a PM public link's page (`/pm-share/<token>`): a
+    // project's roadmap or one page, shown to anyone with the address. It reads
+    // no session and asks `openPublicLink`, which answers one 404 for every
+    // address that shows nothing now. Metered first (`pmPublicLinkRateKey`).
+    '/pm-share/',
     // Trust Center — INTENTIONALLY public, unauthenticated compliance page at
     // /trust/<slug>. The page reads ONLY the curated TrustCenter row (enabled
     // ones), never tenant data. Middleware edge-rate-limits /trust/ BEFORE
@@ -66,6 +71,11 @@ const PUBLIC_PATH_EXACT = new Set([
     '/favicon.ico',
     '/robots.txt',
     '/sitemap.xml',
+    // The web app manifest (`src/app/manifest.webmanifest/route.ts`): a browser
+    // asks for it without the session's cookie, also from the sign-in page, and
+    // a redirect to `/login` in its place would leave the product with no name
+    // or icon to install. The product's name, icons and one address; no tenant.
+    '/manifest.webmanifest',
     // Web Bot Auth key directory (docs/ai-architecture/web-bot-auth.md
     // Phase 1). Public keys only, no tenant data, 404 when unconfigured; the
     // per-IP read budget is charged in the handler. EXACT path: no other
@@ -137,6 +147,11 @@ function isStaticAsset(pathname: string): boolean {
  *     emailed token names the workspace, and the handlers refuse, with one
  *     404, a deployment whose switch is off, a form that is not open and a
  *     workspace that does not hold PM. Metered first (`pmPublicIntakeRateKey`)
+ *   - `GET /api/pm-share/<token>/pictures/<ref>`     — one picture of a page
+ *     shown to anyone with a link (Islestone module 8.4e): the token's hash
+ *     names the link, and the handler refuses, with one 404, everything its
+ *     page refuses and every picture that does not stand in the page's text
+ *     now. Metered first (`pmPublicLinkRateKey`)
  *   - `POST /api/pm-email/resend`                    — the inbound email
  *     provider's webhook (Islestone module A9c): `admitResendWebhook` checks
  *     the deployment's switch, a per-IP limit, a body cap and the Svix
@@ -156,6 +171,7 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/crm-quote-document\/[^/]+$/,
     /^\/api\/crm-booking\/[^/]+$/,
     /^\/api\/pm-intake\/(?:forms\/[^/]+|confirm)$/,
+    /^\/api\/pm-share\/[^/]+\/pictures\/[^/]+$/,
     /^\/api\/pm-email\/resend$/,
     /^\/api\/pm-chat\/slack\/(?:events|interactions|commands|options)$/,
 ];
@@ -171,6 +187,20 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
 export function pmPublicIntakeRateKey(pathname: string): string | null {
     if (pathname === '/api/pm-intake/confirm' || pathname.startsWith('/pm-forms/confirm/')) return 'pmintakeconfirm';
     return pathname.startsWith('/pm-forms/') || pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/') ? 'pmintakeform' : null;
+}
+
+/** Whether a path belongs to a PM public link (Islestone module 8.4e): its page, or a picture of it. */
+export const isPmPublicLinkPath = (pathname: string): boolean => pathname.startsWith('/pm-share/') || pathname.startsWith('/api/pm-share/');
+
+/**
+ * The edge's read-tier key for a PM public link, or `null` for any other path: `pmshare`
+ * for the page, `pmsharepicture` for its pictures, which a page asks for many at a time.
+ * Fixed words, as {@link pmPublicIntakeRateKey}'s are and for its reason: a guessed token
+ * must not buy a budget of its own.
+ */
+export function pmPublicLinkRateKey(pathname: string): string | null {
+    if (!isPmPublicLinkPath(pathname)) return null;
+    return pathname.startsWith('/api/') ? 'pmsharepicture' : 'pmshare';
 }
 
 /**

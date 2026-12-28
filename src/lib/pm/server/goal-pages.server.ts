@@ -92,7 +92,7 @@ export async function initiativePageContext(
         return {
             detail,
             goalOptions: goals,
-            projects: readsProjects ? (await listProjects(ctx, { includeArchived: true })).map((p) => ({ id: p.id, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null })) : [],
+            projects: readsProjects ? (await listProjects(ctx, { includeArchived: true })).map((p) => ({ id: p.id, name: p.name, keyPrefix: p.keyPrefix, ...(p.isPrivate ? { isPrivate: true } : {}), archived: p.archivedAt !== null })) : [],
             teams: readsProjects ? (await listTeams(ctx)).map((t) => ({ id: t.id, name: t.name })) : [],
             affordances: affordancesOf(ctx),
             settings: holdsPmKey(ctx, 'pm_admin', 'view'),
