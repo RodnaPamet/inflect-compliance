@@ -796,6 +796,14 @@ describe('the loader', () => {
         expect(await run(A, id, sourceOf(sales(3)))).toEqual({ status: 'FAILED', code: 'WORKSPACE_FULL' });
         expect(await stored(id)).toMatchObject({ failureCode: `WORKSPACE_FULL:${WORKSPACE_LINES_MAX - 2}`, rowsTotal: 3, rowsStored: 0, rowsClearedAt: expect.any(Date) });
         expect(await getAuditDataset(ctxOf(A), id)).toMatchObject({ failureCode: 'WORKSPACE_FULL', rowsHeld: WORKSPACE_LINES_MAX - 2, rowsTotal: 3 });
+        // One that goes on does not count what it stored itself twice: that is among the rows of its file.
+        await holds(WORKSPACE_LINES_MAX - DATASET_BATCH_ROWS - 2);
+        const [goesOn, lines] = [await queued(A), sales(DATASET_BATCH_ROWS + 2)];
+        await expect(run(A, goesOn, sourceOf(lines, { stopAt: DATASET_BATCH_ROWS }), 'x')).rejects.toThrow();
+        await holds(WORKSPACE_LINES_MAX - DATASET_BATCH_ROWS - 1);
+        expect(await loadDataset(ctxOf(A), goesOn, 'x', sourceOf(lines))).toEqual({ status: 'FAILED', code: 'WORKSPACE_FULL' });
+        expect(await getAuditDataset(ctxOf(A), goesOn)).toMatchObject({ rowsHeld: WORKSPACE_LINES_MAX - DATASET_BATCH_ROWS - 1, rowsTotal: lines.length });
+        await holds(WORKSPACE_LINES_MAX - 2);
         // The last one that fits does, and another workspace's lines are not counted.
         expect(await run(A, await queued(A), sourceOf(sales(2)))).toEqual({ status: 'COMPLETE' });
         expect(await run(B, await queued(B), sourceOf(sales(3)))).toEqual({ status: 'COMPLETE' });
@@ -809,7 +817,7 @@ describe('the loader', () => {
         machine.freeBytes = needed - 1;
         expect(await run(A, await queued(A), sourceOf(lines))).toEqual({ status: 'FAILED', code: 'NO_DISK_ROOM' });
         expect(counted).toHaveBeenCalledWith({ work: 'import', code: 'NO_DISK_ROOM' });
-        expect(logged).toHaveBeenCalledWith(expect.stringContaining('too little free disk'), expect.objectContaining({ freeBytes: needed - 1 }));
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining('too little free disk'), expect.objectContaining({ component: 'audit-datasets.disk', freeBytes: needed - 1 }));
         machine.freeBytes = needed;
         const id = await queued(A);
         await expect(run(A, id, sourceOf(lines, { stopAt: DATASET_BATCH_ROWS }), 'x')).rejects.toThrow();

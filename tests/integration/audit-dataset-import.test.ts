@@ -21,6 +21,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
     }),
 }));
 jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
+jest.mock('@/lib/audit-datasets/limits', () => ({ ...jest.requireActual('@/lib/audit-datasets/limits'), DATASET_STORE_SILENT_MS: 2_000 }));
 jest.mock('@/app-layer/jobs/worker-stopping', () => jest.requireActual('../helpers/dataset-work').worker);
 jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
 
@@ -189,6 +190,7 @@ afterEach(async () => {
     await prisma.audit.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'IN_PROGRESS' } });
     await prisma.tenantMembership.updateMany({ where: { tenantId: { in: TENANTS } }, data: { status: 'ACTIVE', role: Role.ADMIN } });
     await prisma.organization.update({ where: { id: FIRM }, data: { productEdition: 'AUDIT' } });
+    await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: null } });
 });
 afterAll(async () => {
     await clear();
@@ -539,6 +541,8 @@ describe('what is asked again when the job runs', () => {
         ['IMPORTER_NOT_AUTHORISED', () => prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { status: 'DEACTIVATED' } })],
         ['IMPORTER_NOT_AUTHORISED', () => prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { role: Role.READER } })],
         ['IMPORTER_NOT_AUTHORISED', () => prisma.organization.update({ where: { id: FIRM }, data: { productEdition: 'COMPLIANCE' } })],
+        // Queued before the workspace was deleted: it takes nobody's turn for minutes.
+        ['IMPORTER_NOT_AUTHORISED', () => prisma.tenant.update({ where: { id: A }, data: { deletedAt: new Date() } })],
         ['SOURCE_FILE_GONE', async () => stored.clear()],
         ['SOURCE_CHANGED', async () => stored.forEach((bytes, key) => stored.set(key, Buffer.from(bytes.toString().replace('A-1', 'A-9'))))],
         ['SOURCE_CHANGED', async () => stored.forEach((bytes, key) => stored.set(key, bytes.subarray(0, -20)))],
@@ -562,6 +566,7 @@ describe('what is asked once more before it is sealed', () => {
             return prisma.auditEvidenceRequest.update({ where: { id: requestId }, data: { status: 'RETURNED', returnReason: 'x' } });
         }],
         ['IMPORTER_NOT_AUTHORISED', () => prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { role: Role.READER } })],
+        ['IMPORTER_NOT_AUTHORISED', () => prisma.tenant.update({ where: { id: A }, data: { deletedAt: new Date() } })],
     ])('ends it, with every line stored: %s', async (code, change) => {
         const item = await sent(A, csv(SALES_HEADERS, ...SALE_LINES));
         const id = await start(A, item);
@@ -577,6 +582,9 @@ describe('what is asked once more before it is sealed', () => {
         expect(passes).toBe(2);
         expect(await row(id)).toMatchObject({ status: 'FAILED', contentHash: null });
         expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(0);
+        // Whoever deleted the workspace is told nothing about it.
+        const { deletedAt } = await prisma.tenant.findUniqueOrThrow({ where: { id: A } });
+        expect(await prisma.notification.count({ where: { tenantId: A } })).toBe(deletedAt ? 0 : 1);
     });
 });
 
@@ -621,6 +629,21 @@ describe('whose turn it is', () => {
         await prisma.auditDataset.update({ where: { id: other }, data: { restarts: 8 } });
         expect(await job(A, other)).toEqual({ status: 'COMPLETE' });
         expect((await row(other)).restarts).toBe(0);
+    });
+
+    it('goes on after the file store fell silent in the middle of the file, and that run is counted', async () => {
+        const id = await start(A, await sent(A, file(9)));
+        const whole = stored.get([...stored.keys()].at(-1)!)!;
+        // It sends a part and then nothing, without an end or an error.
+        jest.spyOn(getProviderByName('local'), 'readStream').mockImplementation(() => {
+            const stream = new Readable({ read() {} });
+            stream.push(whole.subarray(0, 20));
+            return stream;
+        });
+        await expect(job(A, id)).rejects.toThrow('A dataset import stopped (StoreSilent).');
+        expect(await row(id)).toMatchObject({ status: 'CHECKING', restarts: 1, leaseHolder: null });
+        openStore();
+        expect(await job(A, id)).toEqual({ status: 'COMPLETE' });
     });
 
     it('ends one that a fault stops every time, and says nothing of the fault', async () => {
@@ -728,6 +751,31 @@ describe('when it is not worked on', () => {
         expect(await row(id)).toMatchObject({ rowsStored: 7_600, restarts: 0 });
         expect(await prisma.auditDatasetSalesRow.count({ where: { datasetId: id } })).toBe(7_600);
     });
+
+    it('stops just as soon among lines that are left out, and they count as read', async () => {
+        const lines = [...Array.from({ length: 6_000 }, () => ['A-1', '14.03.2024', '1', '2']), ['A-1', '14.03.2025', '1', '2']];
+        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...lines)), SALES_HEADERS, { reading: { leaveOutOtherPeriods: true } });
+        const whole = stored.get([...stored.keys()].at(-1)!)!;
+        jest.spyOn(getProviderByName('local'), 'readStream').mockImplementation(() => {
+            machine.stopping = true;
+            return Readable.from([whole]);
+        });
+        expect(await job(A, id)).toEqual({ status: 'WAITING', waitMs: SOON });
+        expect(await row(id)).toMatchObject({ status: 'CHECKING', restarts: 0, leaseHolder: null });
+        resetMachine();
+        jest.restoreAllMocks();
+        openStore();
+        const said: number[] = [];
+        // A clock that runs fast enough for a sign of life every few hundred lines.
+        const now = Date.now.bind(Date);
+        let ahead = 0;
+        jest.spyOn(Date, 'now').mockImplementation(() => now() + (ahead += 10));
+        const { renewLease } = AuditDatasetRepository;
+        jest.spyOn(AuditDatasetRepository, 'renewLease').mockImplementation((...args) => { said.push(args[4]); return renewLease.apply(AuditDatasetRepository, args); });
+        expect(await job(A, id)).toEqual({ status: 'COMPLETE' });
+        expect(Math.max(...said)).toBeGreaterThan(2_500);
+        expect(await row(id)).toMatchObject({ rowsChecked: 1, rowsTotal: 1, leftOutOfPeriod: 6_000, fileRows: 6_001 });
+    });
 });
 
 describe('stopping one', () => {
@@ -801,6 +849,24 @@ describe('what it says when it has ended', () => {
             [person, 'Client data import not finished', `/t/${A}/audits/datasets/${failed.id}`],
         ]);
         expect(JSON.stringify(told)).not.toMatch(/secret|A-1|sales/i);
+    });
+
+    it('is told to whoever started it when a colleague stops it, and to nobody when they stop it themselves', async () => {
+        const [own, other] = [await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES))), await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)))];
+        await cancelAuditDataset(ctxOf(A), own);
+        expect(await bells()).toEqual([]);
+        await cancelAuditDataset(ctxOf(A, Role.EDITOR, { userId: client }), other);
+        expect((await bells()).map(({ userId, title, linkUrl }) => [userId, title, linkUrl])).toEqual([[person, 'Client data import stopped', `/t/${A}/audits/datasets/${other}`]]);
+    });
+
+    it('is told to nobody whose own role no longer opens audits', async () => {
+        const id = await start(A, await sent(A, csv(SALES_HEADERS, ...SALE_LINES)));
+        const blind = await prisma.tenantCustomRole.create({ data: { tenantId: A, name: 'No audits', baseRole: Role.EDITOR, permissionsJson: { audits: { view: false, manage: false, freeze: false, share: false } } } });
+        await prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { role: Role.EDITOR, customRoleId: blind.id } });
+        expect(await job(A, id)).toEqual({ status: 'FAILED', code: 'IMPORTER_NOT_AUTHORISED' });
+        expect(await bells()).toEqual([]);
+        await prisma.tenantMembership.updateMany({ where: { tenantId: A }, data: { customRoleId: null } });
+        await prisma.tenantCustomRole.delete({ where: { id: blind.id } });
     });
 
     it.each([['has left', { status: 'DEACTIVATED' as const }], ['came back as an External auditor, who may not open it', { role: Role.EXTERNAL_AUDITOR }]])('is told to nobody who %s', async (_who, data) => {
