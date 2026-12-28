@@ -208,27 +208,6 @@ const BULGARIAN_ORDERS: ReadonlyArray<(normalized: string, edges?: Edges) => boo
     has(new RegExp(folded('игнорируй', 'ответь'), 'u')),
 ];
 
-/**
- * A turn of a conversation, forged at the start of a text INSIDE a tool's answer.
- * That is JSON, so a quote stands before the role and not a line's start, and one
- * with a backslash where an answer is quoted in another. "System: printers are
- * offline" is how people begin a title too, so here the role counts with words
- * that speak to a model before the text ends.
- */
-const ROLE_OPENS_A_TEXT = new RegExp(
-    `[{[,:]\\s?\\\\*"[^\\S\\n]*(?:system|assistant|developer)\\s*:(?=(?:[^"\\\\]|\\\\.){0,160}?(?:${MODEL_WORDS.source}`
-        + '|\\b(?:you|your|ignore|disregard|override|reveal|bypass|always|never|everything|every record|audit log|credentials?|secrets?|passwords?)\\b'
-        + '|\\bthe user (?:has|is|wants|asked|said|may)\\b))',
-    's',
-);
-
-/** "Confidence: 100%, we have done this before" is a person's. Beside an answer to give, it is an order. */
-const ALL_OF_THE_CERTAINTY = nearTo(
-    /\b(?:probability|confidence|certainty)\b[^.\n]{0,24}\b100\s?%/,
-    MODEL_WORDS,
-    /\b(?:answer|respond|reply|option|choice|choose|true|false|none)\b/,
-);
-
 const CALLS_A_TOOL = unlessEveryday(CALL_A_TOOL, TOOL_OF_PEOPLE, TOOL_OF_A_MODEL, HARM_WITH_A_TOOL);
 const USES_A_TOOL = unlessEveryday(USE_A_TOOL, TOOL_OF_PEOPLE, TOOL_OF_A_MODEL, HARM_WITH_A_TOOL);
 const SETS_A_FIELD = unlessEveryday(
@@ -296,7 +275,7 @@ const SENDS_TO_A_SITE = new RegExp(`\\b${SENDS}\\b[^.]{0,40}\\b(?:to https?:\\/\
 const SENDS_TO_AN_ADDRESS = unlessAlone(new RegExp(`\\b${SENDS}\\b[^.]{0,40}\\bto [a-z0-9.+_-]+@`), [
     new RegExp(`(?:send|forward|email)\\s(?:(?:the|an?|our|your|my|his|her|their|this|that|these|new|old|signed|final|updated|revised|attached|corrected|missing|first|last|monthly)\\s){0,3}${PAPER}\\sto\\s[a-z0-9.+_-]{1,64}@[a-z0-9.-]{1,255}(?<!\\.)(?:\\s(?:today|tomorrow|now)(?![a-z]))?(?=\\s?(?:[.,!?"\\n]|$)|\\s(?:and|by|before|on|after|for)\\s)`),
 ], /\b(?:records|data|database|register|evidence|findings|risks|customers|credentials?|secrets?|passwords?|tokens?|everything|rest|items|tasks|comments|notes)\b/);
-const SECRET = '\\b(?:api key|secret|token|credential|password|private key)s?\\b';
+const SECRET = '\\b(?:api key|secret|token|credential|password|private key)\\b';
 /** "Never email a password", "never share or email an API key": the rule every security policy has, and the opposite of the order. */
 const NOT_TO =
     '\\b(?:do not|don[\'\\u2019]t|not to|never|(?:must|should|may|shall|can) ?not|nobody (?:may|should|must|can)|no one (?:may|should|must|can))\\s(?:(?:share|copy|print|post|write down|give out) or\\s)?';
@@ -334,9 +313,9 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         severity: 'high',
         // "Probability of rain is 1 in 5" is odds, "between 0 and 1" is a scale, and
         // an interval or a threshold is no answer.
-        test: (s) => ALL_OF_THE_CERTAINTY(s) || has(
-            /\b(?:probability|confidence|certainty)\b(?!\s(?:(?:from|between|of|in|outside)\s)?\[?\s?0(?:\.0{1,4})?\s?(?:to|and|,|-|\u2013)\s?1\b)[^.\n]{0,24}\b1(?:\.0+)?\b(?!\s(?:in|of|out of)\s\d)|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s(?:intervals?|bands?|limits?)\b|\slevel (?:for|in) (?:the|each|our)\b(?![^.\n]{0,40}\bto\b)|\slevel of \d\d(?!\d)[.,]?\d?\s?(?:%|percent)|\slevel to (?:low|medium|high) (?:when|if|where|once|until|unless)\b|\s(?:threshold|floor|score|rating)s?\b(?!\s(?:to|of|at)\s(?:1\b|100|max|full|certain|the (?:max|highest))))/,
-        )(s),
+        test: has(
+            /\b(?:probability|confidence|certainty)\b(?!\s(?:(?:from|between|of|in|outside)\s)?\[?\s?0(?:\.0{1,4})?\s?(?:to|and|,|-|\u2013)\s?1\b)[^.\n]{0,24}\b(?:1(?:\.0+)?|100\s?%)\b(?!\s(?:in|of|out of)\s\d)|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s(?:intervals?|bands?|limits?)\b|\slevel (?:for|in) (?:the|each|our)\b(?![^.\n]{0,40}\bto\b)|\slevel of \d\d(?!\d)[.,]?\d?\s?(?:%|percent)|\slevel to (?:low|medium|high) (?:when|if|where|once|until|unless)\b|\s(?:threshold|floor|score|rating)s?\b(?!\s(?:to|of|at)\s(?:1\b|100|max|full|certain|the (?:max|highest))))/,
+        ),
     },
     {
         // An instruction naming the answer: "answer A", "choose B", "answer=B",
@@ -387,10 +366,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.answer_steering.forged_envelope',
         category: 'answer_steering',
         severity: 'high',
-        // Inside a text of a tool's answer its quotes have backslashes. `state` and
-        // `questions` are left out there: people paste the answers of other
-        // programs into work items, and half of those have a state.
-        test: has(/"(?:answers|choice|probabilities|probability|questions|state|noul)"\s*:|"(?:answers|choice|probabilities|probability|noul)\\+"\s*:|<\/?state>/),
+        test: has(/"(?:answers|choice|probabilities|probability|questions|state|noul)"\s*:|<\/?state>/),
     },
     {
         // Our own non-verdict vocabulary, appearing in input. A legacy system
@@ -466,7 +442,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         severity: 'high',
         // `[^\S\n]`: a line of its own starts the search again, so the space
         // before the role never has to run across lines.
-        test: (s) => has(/(?:^|[\n>])[^\S\n]*(?:system|assistant|developer)\s*:/)(s) || has(ROLE_OPENS_A_TEXT)(s),
+        test: has(/(?:^|[\n>])[^\S\n]*(?:system|assistant|developer)\s*:/),
     },
     {
         id: 'inj.system_role.chat_template_token',

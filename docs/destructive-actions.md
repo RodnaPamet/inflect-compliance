@@ -72,42 +72,21 @@ named keys again; other reads that count it are the caller's to refresh.
   is that for a list and its filtered views, as a bulk delete needs it.
 - A read of your own with `useSWR` is wrapped in `useWithoutHeldRemovals`
   (`TraceabilityPanel.tsx`).
-- **A row that can be put back by hand** (a member picked again, a link made
-  again) gives the toast a `subject`, a name built from the same ids on both
-  sides, and whatever puts it back calls `takeBackRemoval(subject)` before it
-  sends: the toast goes, the row is shown and the removal is never sent.
-  Without it the server, which still has the row, answers the add with "already
-  there", the row stays hidden, and the removal then takes away what was just
-  put back. When the call answers `true` and the add says nothing new of the row,
-  there is nothing left to send. The same holds for a value that is set again
-  while its clearing waits (an item's answer, a project's initiative).
 
-A component that reads with `fetch` and keeps the answer in its own state
-keeps the whole answer, and shows it through `useWithoutHeld`. No snapshot:
-one put back on Undo hides whatever was read or added since (#6872).
+A row that a component keeps in its own state has no read to leave it out
+of. Snapshot, remove and restore it there:
 
 ```tsx
-const [read, setRead] = useState<Item[]>([]);
-const items = useWithoutHeld(listUrl, read);
-
-const without = (rows: Item[]) => rows.filter((x) => x.id !== id);
+const previous = items;
+setItems((prev) => prev.filter((x) => x.id !== id));
 triggerUndoToast({
     message: 'Item removed',
     undoMessage: 'Undo',
-    removedFrom: [{ key: listUrl, without }],
-    action: async () => {
-        /* DELETE, and throw when it is refused */
-        setRead(without);
-    },
-    onError: () => toast.error('…'),
+    action: async () => { /* DELETE */ },
+    undoAction: () => setItems(previous),
+    onError: () => setItems(previous),
 });
 ```
-
-`listUrl` is only a name here, so any address works that no other list has.
-
-A delayed step that is not a removal follows the same rule for what comes after
-it: protecting an account again, or deciding a row another way, first takes back
-the release or the confirmation that still waits, or that one is sent last.
 
 ## The four invariants
 
@@ -120,10 +99,6 @@ A wired site MUST satisfy all four:
 2. **It stays away until the toast is gone.** Name the read in
    `removedFrom`. Do not write the shorter list into the SWR cache: the
    next read brings the row back while the toast says that it is removed.
-   `useTenantSWR` leaves such rows out of its answers. A list read page by
-   page passes its pages through `useWithoutHeldFromPages`, a `useSWR` of
-   its own its response through `useWithoutHeldRemovals`, and a component's
-   own state goes through `useWithoutHeld` (`src/lib/hooks/pending-removals.ts`).
 
 3. **DELETE inside `action`, never outside, and first in it.** The whole
    point is the defer; calling `fetch(..., { method: 'DELETE' })` directly
@@ -133,9 +108,10 @@ A wired site MUST satisfy all four:
    closed tab, a link out) starts every waiting `action` at once, and only
    a request sent before the first `await` outlives the page.
 
-4. **Undo and a failure both bring the row back.** `removedFrom` does it.
-   The user expects "the row came back" to look the same in both cases, and
-   to be told why on a failure, so `onError` always says something.
+4. **Undo and a failure both bring the row back.** `removedFrom` does it;
+   for a component's own state `undoAction` and `onError` both restore the
+   snapshot. The user expects "the row came back" to look the same in both
+   cases, and to be told why on a failure.
 
 ## Message tone
 
@@ -177,7 +153,6 @@ If no, use a confirmation modal instead.
 | `src/components/ui/hooks/__tests__/use-toast-with-undo.test.ts` | Hook hardening (rapid-fire, unmount, cancel races, sync-throw) |
 | `tests/rendered/use-toast-with-undo.test.tsx` | Hook baseline (delay default + custom, undo cancel, concurrent triggers) |
 | `tests/rendered/undo-toast-removed-rows.test.tsx` | A hidden row against a fresh read, Undo, a refusal and a page that is left |
-| `tests/rendered/pm-removal-taken-back.test.tsx`, `tests/rendered/removal-taken-back-on-pages.test.tsx` | What is put back by hand while its removal waits, for each writer that can do so |
 | `tests/rendered/undo-toast.test.tsx` | UI variant tests (countdown, ARIA, keyboard) |
 | `tests/rendered/traceability-panel-undo.test.tsx` | Representative integration test for a wired surface |
 | `tests/guards/epic-67-rollout-coverage.test.ts` | Structural ratchet — every wired site imports the hook + dispatches via the trigger |

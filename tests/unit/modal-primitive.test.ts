@@ -81,10 +81,8 @@ describe('Modal — structured header / body / footer', () => {
         }
     });
 
-    it('Header makes its visible heading the name of the dialog', () => {
-        // `overlay-name.tsx` renders the Dialog.Title; `tests/rendered/modal.test.tsx` has what is announced.
-        const headerBlock = MODAL_SRC.split(/function Header/)[1]?.split(/function Body/)[0] ?? '';
-        expect(headerBlock).toMatch(/<OverlayTitle asChild/);
+    it('Header renders Dialog.Title inside the visible heading for a11y', () => {
+        expect(MODAL_SRC).toMatch(/<Dialog\.Title asChild/);
     });
 
     it('Header is shrink-0 so it stays pinned while body scrolls', () => {

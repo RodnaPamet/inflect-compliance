@@ -206,7 +206,6 @@ describeFn('the canary: a project nobody asking may see', () => {
             if (route.startsWith('pages/')) all.attachmentId = ids.pageAttachmentId!;
             if (route.startsWith('checklist-records/')) all.attachmentId = ids.evidenceId!;
             if (route === 'checklist-records/[recordId]/pdf') all.recordId = ids.finishedRecordId!;
-            if (route === 'pages/[pageId]/canvas/export') all.pageId = ids.sketchId!;
             if (route === 'pages/[pageId]/electrical-pdf') all.pageId = ids.sketchId!;
             if (route.startsWith('projects/[projectId]/guests/')) all.userId = w.users.guest;
             const params = Object.fromEntries(names.map((n) => [n, all[n] ?? `nothing-named-${n}`]));

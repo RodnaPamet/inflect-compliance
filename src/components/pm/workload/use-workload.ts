@@ -24,7 +24,6 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { registerWorkload } from '@/components/pm/work-items/data/work-item-cache';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
@@ -152,17 +151,12 @@ export function useWorkloadWrites() {
             /** The default weekly capacity; `version` 0 (no row yet) sends no If-Match. */
             setDefault: (defaultWeeklyMinutes: number, version: number) => put(WORKLOAD_PATHS.settings, { defaultWeeklyMinutes }, version > 0 ? version : undefined),
             /** A member's capacity from a Monday; `version` names that Monday's row when one exists. */
-            setCapacity(userId: string, input: CapacityInput, version: number | undefined) {
-                // One change a member and Monday: this write is of the row that waits to be removed.
-                takeBackRemoval(`${WORKLOAD_PATHS.capacity(userId)}/${input.effectiveFrom}`);
-                return put(WORKLOAD_PATHS.capacity(userId), input, version);
-            },
+            setCapacity: (userId: string, input: CapacityInput, version: number | undefined) => put(WORKLOAD_PATHS.capacity(userId), input, version),
             /** Remove a future capacity change, held behind the undo toast. */
-            removeCapacity: (row: Pick<MemberCapacityData, 'id' | 'userId' | 'version' | 'effectiveFrom'>) => {
+            removeCapacity: (row: Pick<MemberCapacityData, 'id' | 'userId' | 'version'>) => {
                 const members = apiUrl(WORKLOAD_PATHS.members);
                 triggerUndo({
                     message: t('capacityRemoved'),
-                    subject: `${WORKLOAD_PATHS.capacity(row.userId)}/${row.effectiveFrom}`,
                     undoMessage: t('undo'),
                     removedFrom: [{ key: members, without: (read: WorkloadMembersData) => ({ ...read, members: read.members.map((m) => (m.next?.id === row.id ? { ...m, next: null } : m)) }) }],
                     action: () => pmSend('DELETE', apiUrl(WORKLOAD_PATHS.capacityChange(row.userId, row.id)), undefined, { ifMatch: row.version }),

@@ -16,7 +16,6 @@ import { useOffersAdminApiWrite } from '@/lib/auth/use-offers-admin-api-write';
 import { apiErrorMessage } from '@/lib/api-error';
 import Link from 'next/link';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { useWithoutHeld } from '@/lib/hooks/pending-removals';
 import { useTranslations } from 'next-intl';
 import { ShadedRow } from '@/components/ui/shaded-row';
 
@@ -49,9 +48,7 @@ export function SharePointCard() {
     // let the request through (#4466 finding 9).
     const canConfigure = useOffersAdminApiWrite({ key: 'admin.manage', floor: 'canAdmin' });
 
-    const listUrl = apiUrl('/admin/integrations/sharepoint');
-    const [read, setRead] = useState<SpConnection[]>([]);
-    const connections = useWithoutHeld(listUrl, read);
+    const [connections, setConnections] = useState<SpConnection[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [testResult, setTestResult] = useState<Record<string, string>>({});
@@ -63,12 +60,12 @@ export function SharePointCard() {
 
     const load = useCallback(async () => {
         try {
-            const res = await fetch(listUrl);
-            if (res.ok) setRead(await res.json());
+            const res = await fetch(apiUrl('/admin/integrations/sharepoint'));
+            if (res.ok) setConnections(await res.json());
         } catch {
             /* read-only load */
         }
-    }, [listUrl]);
+    }, [apiUrl]);
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { void load(); }, [load]);
@@ -175,9 +172,8 @@ export function SharePointCard() {
 
     const disconnect = useCallback(
         (conn: SpConnection) => {
-            const without = (cs: SpConnection[]) => cs.filter((c) => c.id !== conn.id);
+            setConnections((cs) => cs.filter((c) => c.id !== conn.id)); // optimistic
             triggerUndoToast({
-                removedFrom: [{ key: listUrl, without }],
                 message: t('sharepoint.disconnectedToast', { name: conn.name }),
                 undoMessage: t('sharepoint.undo'),
                 action: async () => {
@@ -190,15 +186,15 @@ export function SharePointCard() {
                         const data: unknown = await res.json().catch(() => null);
                         throw new Error(apiErrorMessage(data, t('sharepoint.disconnectFailed')));
                     }
-                    setRead(without);
                 },
+                undoAction: () => load(),
                 onError: (err) => {
                     setError(err instanceof Error && err.message ? err.message : t('sharepoint.disconnectFailed'));
                     void load();
                 },
             });
         },
-        [apiUrl, listUrl, triggerUndoToast, load, t],
+        [apiUrl, triggerUndoToast, load, t],
     );
 
     const siteOptions = sites.map((s) => ({ value: s.id, label: s.displayName ?? s.webUrl ?? s.id }));

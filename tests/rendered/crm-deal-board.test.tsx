@@ -13,13 +13,11 @@
  *      unanswered move is offered again under the SAME command id.
  *   4. Losing a deal asks why before it is sent.
  *   5. The board and the list read the same filtered pages.
- *   6. The page opens on what a link to it names, and follows one while it is
- *      open (#6857).
- *   7. The pure parts of the sheet and the form: which move may be
+ *   6. The pure parts of the sheet and the form: which move may be
  *      corrected, and what an edit sends.
  */
 import * as React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 jest.mock('next-intl', () => {
     const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
@@ -50,13 +48,11 @@ jest.mock('next-intl', () => {
     return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
 });
 
-/** The router's address, where that is not the window's yet. */
-let mockRouterAddress: string | null = null;
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/t/acme/crm/deals',
-    useSearchParams: () => new URLSearchParams(mockRouterAddress ?? window.location.search),
+    useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 jest.mock('@/lib/tenant-context-provider', () => ({
@@ -252,8 +248,8 @@ const AFTER = summaryOf([
 const LIST_PATH = dealListPath('pipe', {}, TODAY);
 const REPORT_PATH = pipelineReportPath('pipe', {}, TODAY);
 
-function board(over: Partial<React.ComponentProps<typeof DealsClient>> = {}) {
-    return (
+function renderBoard(over: Partial<React.ComponentProps<typeof DealsClient>> = {}) {
+    return render(
         <DealsClient
             pipelines={PIPELINES}
             pipelineId="pipe"
@@ -267,10 +263,9 @@ function board(over: Partial<React.ComponentProps<typeof DealsClient>> = {}) {
             mayCreate
             mayAssign
             {...over}
-        />
+        />,
     );
 }
-const renderBoard = (over: Partial<React.ComponentProps<typeof DealsClient>> = {}) => render(board(over));
 
 function jsonResponse(status: number, body: unknown) {
     return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
@@ -296,7 +291,6 @@ beforeEach(() => {
     global.fetch = fetchMock as unknown as typeof fetch;
     mockSwrStore.clear();
     mockSwrPaths.length = 0;
-    mockRouterAddress = null;
     window.history.replaceState(null, '', '/t/acme/crm/deals');
     window.sessionStorage.clear();
 });
@@ -477,46 +471,6 @@ describe('the board and the list read the same filtered pages', () => {
         expect(screen.getByTestId('crm-deals-table')).toBeInTheDocument();
         expect(screen.queryByTestId('crm-deals-board')).toBeNull();
         for (const d of FIVE) expect(screen.getAllByText(d.title).length).toBeGreaterThan(0);
-    });
-});
-
-describe('a link to the deals (#6857)', () => {
-    const openDeal = () => screen.queryByTestId('crm-deal-sheet') !== null || mockSwrPaths.some((p) => p.startsWith('/crm/deals/'));
-
-    it('opens the deal it names while the window is still at the page it is on', () => {
-        window.history.replaceState(null, '', '/t/acme/crm/orders?order=o-1');
-        mockRouterAddress = `deal=${FIVE[0]!.id}&view=list`;
-        renderBoard();
-        expect(screen.getByTestId('crm-deals-table')).toBeInTheDocument();
-        expect(openDeal()).toBe(true);
-    });
-
-    it('is followed on the open page, again after the deal was closed there', async () => {
-        const { rerender } = renderBoard();
-        expect(openDeal()).toBe(false);
-        const link = () => {
-            window.history.replaceState(null, '', `/t/acme/crm/deals?deal=${FIVE[0]!.id}`);
-            rerender(board());
-        };
-        link();
-        expect(await screen.findByRole('dialog')).toBeInTheDocument();
-
-        fireEvent.click(document.querySelector('[data-sheet-close]')!);
-        expect(window.location.search).toBe('');
-        rerender(board());
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-        link();
-        expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    });
-
-    it('is told to the router by the page itself, so that the same link is a change again', () => {
-        const written = jest.spyOn(window.history, 'replaceState');
-        renderBoard();
-        fireEvent.click(document.getElementById('crm-deals-view-list')!);
-        // The router does not hear of an entry written with its own state.
-        expect(written.mock.lastCall![0]).toBeNull();
-        written.mockRestore();
     });
 });
 

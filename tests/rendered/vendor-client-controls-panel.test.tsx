@@ -9,7 +9,7 @@
  *   - A refused save keeps the form and what was typed, and shows the reason.
  */
 import * as React from 'react';
-import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 jest.setTimeout(60_000);
 configure({ asyncUtilTimeout: 10_000 });
@@ -81,7 +81,6 @@ jest.mock('next-intl', () => {
     };
 });
 
-import { holdRemovals } from '@/lib/hooks/pending-removals';
 import { VendorClientControlsPanel } from '@/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorClientControlsPanel';
 
 const ROWS = [
@@ -172,13 +171,8 @@ describe('VendorClientControlsPanel', () => {
         await screen.findByText('1 of 3 linked to one of your controls');
         fireEvent.click(screen.getByLabelText('Remove client-side control CUEC 2'));
         expect(mockUndo).toHaveBeenCalledTimes(1);
-        // The toast is a double here; what it would hold while it is open is held by hand.
-        let letGo = () => {};
-        act(() => void (letGo = holdRemovals(mockUndo.mock.calls[0][0].removedFrom)));
         expect(screen.queryByText('Notify the vendor of leavers')).toBeNull();
         expect(screen.getByText('1 of 2 linked to one of your controls')).toBeTruthy();
-        act(letGo);
-        expect(screen.getByText('Notify the vendor of leavers')).toBeTruthy();
     });
 
     it('keeps the form and what was typed when a save is refused', async () => {

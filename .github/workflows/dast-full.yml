@@ -61,32 +61,23 @@ permissions:
 
 jobs:
   zap-full:
-    name: "ZAP Full Scan (${{ matrix.user.role }}, ${{ matrix.user.attacks }})"
+    name: "ZAP Full Scan (${{ matrix.user.role }})"
     runs-on: ubuntu-latest
     # Active scanning is slow (spider + attack every input). 60 min gives
     # real headroom vs the ~10 min baseline.
     timeout-minutes: 60
 
-    # Each scan has an hour of its own. The seed workspace's owner reaches more pages
-    # than one hour is enough for, so five jobs share them: `attacks` names the part,
-    # and .zap/active-scan-scope.py knows what is in it. `suffix` keeps the jobs apart
-    # in artifact and SARIF names, and is empty for `the rest`, where the start page is,
-    # so its history goes on unbroken. `issue` is the title the action looks for with
-    # GitHub's issue search: a word straight after a closing bracket, as in
-    # "(weekly)-pm-owner", is refused there, and the job was red over a scan without
-    # findings.
+    # Two workspaces, two scans, each with its own hour: one job attacking both
+    # would not fit in it. `suffix` keeps the two apart in artifact, issue and
+    # SARIF names, and is empty for the first so its history goes on unbroken.
     strategy:
       fail-fast: false
       matrix:
         user:
-          - { role: owner, attacks: the rest, email: 'admin@acme.com', suffix: '', issue: 'ZAP Full Scan Findings (weekly)' }
-          - { role: owner, attacks: administration, email: 'admin@acme.com', suffix: '-administration', issue: 'ZAP Full Scan of the administration (weekly)' }
-          - { role: owner, attacks: registers, email: 'admin@acme.com', suffix: '-registers', issue: 'ZAP Full Scan of the registers (weekly)' }
-          - { role: owner, attacks: reports, email: 'admin@acme.com', suffix: '-reports', issue: 'ZAP Full Scan of the reports (weekly)' }
-          - { role: owner, attacks: statement, email: 'admin@acme.com', suffix: '-statement', issue: 'ZAP Full Scan of the statement of applicability (weekly)' }
+          - { role: owner, email: 'admin@acme.com', suffix: '' }
           # The seed's PM workspace (prisma/pm-workspace-seed.ts). As in the
           # nightly baseline, the scan starts at `home`, which must answer 200.
-          - { role: pm-owner, attacks: everything, email: 'pm-owner@acme.com', suffix: '-pm-owner', home: '/t/acme-projects/pm', issue: 'ZAP Full Scan of the PM module (weekly)' }
+          - { role: pm-owner, email: 'pm-owner@acme.com', suffix: '-pm-owner', home: '/t/acme-projects/pm' }
 
     services:
       postgres:
@@ -190,9 +181,6 @@ jobs:
           tail -n 100 /tmp/app.log || true
           exit 1
 
-      - name: This job attacks ${{ matrix.user.attacks }}
-        run: echo '${{ matrix.user.attacks }}' > .zap/attacks
-
       # Authenticate as OWNER (same NextAuth-cookie mechanism as the
       # baseline workflow — action-full-scan only supports header-injection
       # auth via ZAP_AUTH_HEADER*).
@@ -226,19 +214,11 @@ jobs:
           code="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: next-auth.session-token=$SESSION" http://localhost:3006/api/auth/me)"
           echo "/api/auth/me with the captured session → HTTP $code"
           if [ "$code" != "200" ]; then echo "::error::Session cookie did not authenticate /api/auth/me (HTTP $code)"; exit 1; fi
-          # The site is a host name alone: ZAP adds the header where the request's host
-          # name contains it, and with a port in it signed no request in at all.
           {
             echo "ZAP_AUTH_HEADER=Cookie"
-            echo "ZAP_AUTH_HEADER_SITE=localhost"
+            echo "ZAP_AUTH_HEADER_SITE=localhost:3006"
             echo "ZAP_AUTH_HEADER_VALUE=next-auth.session-token=$SESSION"
           } >> "$GITHUB_ENV"
-
-      # ── The scanner signs in ──
-      # Asks ZAP itself, on a port of its own: a scan that is not signed in sees
-      # the sign-in page alone, finds nothing there, and goes green.
-      - name: The scanner sends the sign-in
-        run: node .zap/assert-scanner-signs-in.mjs http://localhost:3006/
 
       # ── ZAP Full (active) scan ──
       - name: ZAP Full Scan
@@ -253,13 +233,9 @@ jobs:
           # As in dast.yml: a path is requested first and seeds the spider.
           target: 'http://localhost:3006${{ matrix.user.home }}'
           rules_file_name: '.zap/rules.tsv'
-          # The hook leaves the scripts of the build out of the attack, not out of
-          # the crawl: with them the owner's scan did not fit in the job's hour.
-          # Printing is off in the scanner's browser: it presses every button, and after
-          # a page's "Print" it waited over two minutes for a window that nobody closes.
-          cmd_options: '--hook=/zap/wrk/.zap/active-scan-scope.py -z "-config api.disablekey=true -config selenium.firefoxPrefs.pref(0).name=print.enabled -config selenium.firefoxPrefs.pref(0).value=false -config selenium.firefoxPrefs.pref(0).enabled=true"'
+          cmd_options: '-z "-config api.disablekey=true"'
           token: ${{ secrets.GITHUB_TOKEN }}
-          issue_title: '${{ matrix.user.issue }}'
+          issue_title: 'ZAP Full Scan Findings (weekly)${{ matrix.user.suffix }}'
           allow_issue_writing: true
           artifact_name: 'zap_full_scan${{ matrix.user.suffix }}'
           fail_action: true

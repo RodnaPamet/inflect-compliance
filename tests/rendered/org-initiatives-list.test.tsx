@@ -70,7 +70,7 @@ it('creates with the owner, and shows the server\'s reason when refused', async 
     await user.click(screen.getByRole('button', { name: EN.newInitiative }));
     // The dialog is loaded when first opened.
     await user.type(await screen.findByLabelText(new RegExp(EN.titleLabel)), 'Roll out MFA');
-    await user.click(screen.getByRole('combobox', { name: EN.ownerLabel }));
+    await user.click(screen.getByRole('combobox', { name: EN.noOwner }));
     await user.click(await screen.findByRole('option', { name: 'Olivia Owner' }));
     await user.click(screen.getByRole('button', { name: EN.createInitiative }));
 
@@ -92,5 +92,5 @@ it('the dialog loads when New initiative is clicked, with every field', async ()
     const form = await screen.findByTestId('org-initiative-create-form');
     expect(within(form).getByLabelText(new RegExp(EN.titleLabel))).toBeInTheDocument();
     expect(within(form).getByRole('combobox', { name: EN.targetLabel })).toBeInTheDocument();
-    expect(within(form).getByRole('combobox', { name: EN.ownerLabel })).toHaveTextContent(EN.noOwner);
+    expect(within(form).getByRole('combobox', { name: EN.noOwner })).toBeInTheDocument();
 });

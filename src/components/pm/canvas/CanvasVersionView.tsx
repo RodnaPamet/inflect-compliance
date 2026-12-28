@@ -40,7 +40,6 @@ export function CanvasVersionPreview({
     overlay,
     theme,
     height = 'h-[55vh] min-h-[20rem]',
-    exportable = false,
 }: {
     pageId: string;
     canvasKind: CanvasPageKind | null;
@@ -52,8 +51,6 @@ export function CanvasVersionPreview({
     theme?: 'light' | 'dark';
     /** The frame's height, as classes. */
     height?: string;
-    /** "Export" above the drawing. */
-    exportable?: boolean;
 }) {
     const tPreview = useTranslations('modules.pm.pages.versions.canvas');
     const { theme: ofProduct } = useTheme();
@@ -80,7 +77,6 @@ export function CanvasVersionPreview({
             editable={false}
             variant="preview"
             overlay={overlay}
-            exportable={exportable}
             onStatus={ignoreStatus}
         />
     );

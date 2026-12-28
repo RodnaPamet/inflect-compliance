@@ -58,7 +58,6 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { ErrorState } from '@/components/ui/error-state';
 import { FormField } from '@/components/ui/form-field';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Plug2 } from '@inflect/ui/components/ui/icons/glyphs';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -256,12 +255,6 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
 
     async function grant(toolName: string) {
         if (granting) return;
-        // Revoked a moment ago and not yet on the server: the grant stands as it was made, as after an Undo.
-        if (takeBackRemoval(`/admin/agents/${agentId}/tools/${toolName}`)) {
-            setSelected(null);
-            setWriteError(null);
-            return;
-        }
         setGranting(true);
         setWriteError(null);
         setStale(null);
@@ -337,7 +330,6 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
 
         triggerUndoToast({
             message: t('agentDetail.tools.revokeScheduled', { toolName }),
-            subject: `/admin/agents/${agentId}/tools/${toolName}`,
             undoMessage: t('agentDetail.tools.revokeUndo'),
             removedFrom: [{
                 key: apiUrl(`/admin/agents/${agentId}/tools`),

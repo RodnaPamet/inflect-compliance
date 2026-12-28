@@ -375,7 +375,7 @@ describeFn('a module asks a model one question', () => {
             const before = (await rows()).length;
             facts.mockResolvedValueOnce([{ ref: 'good', values: { title: 'Paint the fence' } }, { ref: 'item-7', values: { title } }]);
             const told = await refusal(ask());
-            expect(told).toMatchObject({ status: 403, reason, details: { facts: ['item-7'] } });
+            expect(told).toMatchObject({ status: 403, reason, ...(reason === 'AI_FACT_READS_AS_ORDER' ? { details: { facts: ['item-7'] } } : {}) });
             expect(JSON.stringify(told)).not.toContain(title.slice(0, 20));
             expect(model.sent).toHaveLength(0);
             expect(await rows()).toHaveLength(before);

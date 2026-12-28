@@ -18,7 +18,6 @@ import { useTranslations } from 'next-intl';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { Button } from '@/components/ui/button';
@@ -188,12 +187,6 @@ export function ControlMappingsTab({
 
     const mapRequirement = async () => {
         if (!selectedReq) return;
-        // Unmapped a moment ago: the server still has it, with what was said of whether it applies.
-        if (takeBackRemoval(`/controls/${controlId}/requirements/${selectedReq}`)) {
-            setSelectedReq('');
-            setShowMapForm(false);
-            return;
-        }
         setSavingMap(true);
         try {
             const res = await fetch(apiUrl(`/controls/${controlId}/requirements`), {
@@ -222,7 +215,6 @@ export function ControlMappingsTab({
     const unmapRequirement = (reqId: string) => {
         triggerUndoToast({
             message: t('mappingsTab.unmapped'),
-            subject: `/controls/${controlId}/requirements/${reqId}`,
             undoMessage: t('mappingsTab.undo'),
             removedFrom: [{
                 key: apiUrl(CACHE_KEYS.controls.mappings(controlId)),

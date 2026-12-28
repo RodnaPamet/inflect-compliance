@@ -41,8 +41,8 @@ describe('R4-P2 (1) run-page mutations are checked + reported', () => {
     it('unlink throws on a refusal, so the toast puts the row back and says why', () => {
         // the old fire-and-forget DELETE (mutate regardless) is gone: the undo
         // toast reads the run again only when its action did not throw (#6731)
-        expect(src).not.toMatch(/await fetch\(apiUrl\(`\/tests\/runs\/\$\{runId\}\/evidence\/\$\{link\.id\}`\), \{ method: 'DELETE' \}\);\s*await mutate/);
-        const unlink = braceBlockAfter(src, 'const unlinkEvidence = \\(link: EvidenceLink\\) =>');
+        expect(src).not.toMatch(/await fetch\(apiUrl\(`\/tests\/runs\/\$\{runId\}\/evidence\/\$\{linkId\}`\), \{ method: 'DELETE' \}\);\s*await mutate/);
+        const unlink = braceBlockAfter(src, 'const unlinkEvidence = \\(linkId: string\\) =>');
         expect(unlink).toMatch(/removedFrom: \[\{/);
         expect(unlink).toMatch(/if \(!res\.ok\) throw new Error\(await refusalOf\(res, t\('run\.errors\.unlinkFailed'\)\)\);/);
     });

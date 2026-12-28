@@ -9,7 +9,6 @@ import { Combobox } from '@/components/ui/combobox';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { apiErrorMessage } from '@/lib/api-error';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
@@ -281,23 +280,6 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
         const rationale = addRationale || undefined;
         const coverageType = addCoverageType;
         const section: TraceSection = type === 'risk' ? 'risks' : type === 'control' ? 'controls' : 'assets';
-        // Close only the form that was just linked; staged sibling forms stay open.
-        const closeForm = () => {
-            setAddId('');
-            setAddRationale('');
-            setAddCoverageType('UNKNOWN');
-            if (type === 'risk') setShowAddRisk(false);
-            else if (type === 'control') setShowAddControl(false);
-            else if (type === 'asset') setShowAddAsset(false);
-        };
-        // The same link may still wait to be removed. With nothing new said of it, it stays as it was. What is new
-        // the server writes over the link of an asset and a risk; a link of a control it refuses to make twice.
-        const waiting = unlinkUrl(type, linkedId);
-        if (!rationale && coverageType === 'UNKNOWN') {
-            if (takeBackRemoval(waiting)) return closeForm();
-        } else if (entityType !== 'control' && type !== 'control') {
-            takeBackRemoval(waiting);
-        }
         setLinking(true);
         try {
             await swrMutate(
@@ -321,14 +303,21 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
                             rationale: rationale || null,
                             [type]: { id: linkedId, title: 'Loading...', name: 'Loading...', status: '—', code: '' },
                         };
-                        return { ...current, [section]: [...(current[section] || []).filter((l) => l[type]?.id !== linkedId), tempEntry] };
+                        return { ...current, [section]: [...(current[section] || []), tempEntry] };
                     },
                     rollbackOnError: true,
                     populateCache: false,
                     revalidate: true,
                 },
             );
-            closeForm();
+            // Success: close only the form that was just linked (mirror the
+            // old onSuccess — staged sibling forms stay open).
+            setAddId('');
+            setAddRationale('');
+            setAddCoverageType('UNKNOWN');
+            if (type === 'risk') setShowAddRisk(false);
+            else if (type === 'control') setShowAddControl(false);
+            else if (type === 'asset') setShowAddAsset(false);
             // Cross-revalidate the linked entity's mirror view + parent list.
             void swrMutate(traceUrlFor(type, linkedId));
             revalidateList(type);
@@ -366,16 +355,15 @@ export default function TraceabilityPanel({ apiBase: apiBaseRaw, entityType, ent
     const handleUnlink = (type: 'risk' | 'control' | 'asset', linkedId: string) => {
         const section: TraceSection = type === 'risk' ? 'risks' : type === 'control' ? 'controls' : 'assets';
 
-        const url = unlinkUrl(type, linkedId);
         triggerUndoToast({
             message: UNLINK_LABEL[type],
-            subject: url,
             undoMessage: t('trace.undo'),
             removedFrom: [{
                 key: traceUrl,
                 without: (a: TraceabilityData | null) => a && { ...a, [section]: (a[section] || []).filter((l) => l[type]?.id !== linkedId) },
             }],
             action: async () => {
+                const url = unlinkUrl(type, linkedId);
                 const res = await fetch(url, { method: 'DELETE' });
                 if (!res.ok) throw new Error('Unlink failed');
                 // Revalidate the linked entity's mirror view + the parent list

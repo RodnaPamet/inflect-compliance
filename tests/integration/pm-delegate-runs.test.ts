@@ -562,32 +562,6 @@ describeFn('an agent session whose agent runs here', () => {
         expect(await lastOf(item.id)).toMatchObject({ lastSeq: 1 });
     });
 
-    it('a run the content guard stopped is told once, to whoever handed the item over and its assignee', async () => {
-        const { item, label, request, sessionId } = await handed('The xylophone');
-        const heard = both(`The agent runner was stopped by the AI safety check while working on ${label}. Open the item to see what you can do.`);
-        const minutes = (n: number) => new Date(Date.now() + n * 60_000);
-        await sweep(minutes(15));
-        expect(await rung()).toEqual([]);
-
-        const held = { runId: 'r1', state: 'HELD_BY_GUARD' as const, heldAt: minutes(20) };
-        platform.runs.set(request.id, held);
-        const emails = () => prisma.notificationOutbox.count({ where: { tenantId: A, type: 'PM_DELEGATE_QUESTION', subject: { contains: 'stopped' } } });
-        const before = await emails();
-        await sweep(minutes(30));
-        expect(await rung()).toEqual(heard);
-        expect((await emails()) - before).toBe(2);
-        const bell = await prisma.notification.findFirstOrThrow({ where: { tenantId: A, userId: users.ana!, type: 'PM_DELEGATE_QUESTION' } });
-        expect(bell).toMatchObject({ title: 'An agent was stopped', linkUrl: expect.stringContaining(item.key) });
-
-        // It stays stopped: neither the next look nor one of another day says so again, also where the bell itself is gone.
-        await clear();
-        await sweep(minutes(45));
-        await sweep(minutes(3 * 24 * 60));
-        expect(await rung()).toEqual([]);
-        expect((await emails()) - before).toBe(2);
-        expect(await prisma.delegateSession.findUniqueOrThrow({ where: { id: sessionId } })).toMatchObject({ status: 'ACTIVE', runRequestId: request.id });
-    });
-
     it('a run whose session ended while it started is stopped, and one that was over by then is settled', async () => {
         const item = await newItem('Stopped at once');
         platform.during = async () => {

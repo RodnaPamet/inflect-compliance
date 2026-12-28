@@ -17,7 +17,7 @@ import {
     withHeldModules,
     type PermissionSet,
 } from '@/lib/permissions';
-import type { ModuleRoleRow, ModuleRoles } from '@/lib/modules/role-layers';
+import type { ModuleRoles } from '@/lib/modules/role-layers';
 import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
@@ -33,8 +33,7 @@ export interface Permissions {
 
 export interface TenantContext {
     tenant: Tenant;
-    /** With its module role rows: all that `permissionsForMembership` asks. */
-    membership: TenantMembership & { customRole: TenantCustomRole | null; moduleRoles: ModuleRoleRow[] };
+    membership: TenantMembership & { customRole: TenantCustomRole | null };
     role: Role;
     customRole: TenantCustomRole | null;
     permissions: Permissions;

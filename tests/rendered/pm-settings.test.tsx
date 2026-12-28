@@ -104,9 +104,8 @@ jest.mock('@/lib/pm/data/api-client', () => ({
 }));
 
 import { ApiClientError } from '@/lib/api-client';
-import { __closeUndoWindowsForTest, __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
+import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { LabelsSettings } from '@/components/pm/settings/LabelsSettings';
-import { useGoalWrites } from '@/components/pm/goals/use-goals';
 import { ProjectsSettings } from '@/components/pm/settings/ProjectsSettings';
 import { ProjectTemplatesSettings } from '@/components/pm/settings/ProjectTemplatesSettings';
 import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
@@ -678,31 +677,6 @@ describe('Projects', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PUT', '/api/t/acme/pm/projects/p-1/initiative', { initiativeId: 'i-2' }));
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Initiative of Islands saved' });
-    });
-
-    it('a move to another initiative stays: taking the project off the old one is not sent after it', async () => {
-        mockReads['/pm/projects?includeArchived=true'] = [{ ...PROJECTS[0], initiativeId: 'i-1' }];
-        mockReads['/pm/initiatives'] = INITIATIVES;
-        mockSend.mockResolvedValue({});
-        /** The initiative's own page, left a moment ago. */
-        function TakenOff() {
-            const { unlinkProject } = useGoalWrites();
-            return <button onClick={() => unlinkProject({ id: 'p-1', name: 'Islands' }, 'i-1')}>Take off</button>;
-        }
-        renderPage(
-            <>
-                <TakenOff />
-                <ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} goals={{ view: true, linkProject: true }} />
-            </>,
-        );
-        fireEvent.click(await screen.findByRole('button', { name: 'Change initiative: Islands' }));
-        await userEvent.click(document.getElementById('pm-project-change-initiative-input')!);
-        await userEvent.click(await screen.findByRole('option', { name: 'Faster onboarding' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Take off', hidden: true }));
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
-        await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-        await act(async () => __closeUndoWindowsForTest());
-        expect(mockSend.mock.calls).toEqual([['PUT', '/api/t/acme/pm/projects/p-1/initiative', { initiativeId: 'i-2' }]]);
     });
 
     it('creates a project in an initiative, and shows and reads none without the goals keys (A16d)', async () => {

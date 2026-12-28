@@ -13,7 +13,6 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import type { RecurrenceData, RecurrenceFrequencyName, WorkItemSeriesData } from '@/lib/pm/work-items/types';
@@ -41,8 +40,6 @@ export function useWorkItemSeries(itemId: string) {
 
     const save = useCallback(
         async (input: RepeatInput): Promise<RecurrenceData | ApiClientError> => {
-            // Set again while the stop could still be taken back: it would stop the new one.
-            takeBackRemoval(path);
             try {
                 const rule = await pmSend<RecurrenceData>('PUT', apiUrl(path), input);
                 await mutate();
@@ -58,7 +55,6 @@ export function useWorkItemSeries(itemId: string) {
     const stop = useCallback(() => {
         triggerUndo({
             message: t('stopped'),
-            subject: path,
             undoMessage: t('undo'),
             removedFrom: [{ key: apiUrl(path), without: (series: WorkItemSeriesData) => ({ ...series, rule: null }) }],
             action: () => pmSend('DELETE', apiUrl(path)),

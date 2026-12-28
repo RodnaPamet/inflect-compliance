@@ -11,10 +11,6 @@
  * The filters the page's server part passes are no better: after "back" the
  * router may bring its older server part again, whose filters are not those of
  * the address.
- *
- * And it follows its address while it stays open (#6857): a link from the list
- * to itself with other filters changed the address and nothing else. What the
- * person changes on the list is not undone by the address that this writes.
  */
 import * as React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -23,7 +19,7 @@ import { PathnameContext, SearchParamsContext } from 'next/dist/shared/lib/hooks
 import { hydrateRoot } from 'react-dom/client';
 import { act } from 'react';
 
-import { useFilterContext, type FilterContextValue, type UseFilterContextOptions } from '@/components/ui/filter/filter-context';
+import { useFilterContext, type UseFilterContextOptions } from '@/components/ui/filter/filter-context';
 
 const KEYS = ['status', 'type'];
 const router = { push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() } as unknown as AppRouterInstance;
@@ -34,11 +30,11 @@ function List({ options }: { options?: UseFilterContextOptions }) {
 }
 
 /** The list as the router renders it for `address`. */
-const page = (address: string, options?: UseFilterContextOptions, list = <List options={options} />) => (
+const page = (address: string, options?: UseFilterContextOptions) => (
     <AppRouterContext.Provider value={router}>
         <PathnameContext.Provider value="/t/acme/assets">
             <SearchParamsContext.Provider value={new URLSearchParams(address)}>
-                {list}
+                <List options={options} />
             </SearchParamsContext.Provider>
         </PathnameContext.Provider>
     </AppRouterContext.Provider>
@@ -77,67 +73,5 @@ describe('the first filters of a list', () => {
         expect(mismatches).toEqual([]);
         expect(shown()).toEqual({ state: { status: ['ACTIVE'] }, search: 'server' });
         root.remove();
-    });
-});
-
-describe('the filters of a list that is open', () => {
-    let filters: FilterContextValue;
-    function Changing({ options }: { options?: UseFilterContextOptions }) {
-        const own = useFilterContext([], KEYS, options);
-        React.useEffect(() => {
-            filters = own;
-        });
-        return <output>{JSON.stringify({ state: own.state, search: own.search })}</output>;
-    }
-    const open = (options?: UseFilterContextOptions) => {
-        const at = (address: string) => {
-            window.history.replaceState(null, '', `/t/acme/assets${address ? `?${address}` : ''}`);
-            return page(address, options, <Changing options={options} />);
-        };
-        const { rerender } = render(at('status=ACTIVE&view=table'));
-        return (address: string) => rerender(at(address));
-    };
-
-    it('follow a link to the list itself, also to all of it', () => {
-        const go = open();
-        go('status=RETIRED&type=SYSTEM&q=server');
-        expect(shown()).toEqual({ state: { status: ['RETIRED'], type: ['SYSTEM'] }, search: 'server' });
-        go('');
-        expect(shown()).toEqual({ state: {}, search: '' });
-    });
-
-    it('stay when something else of the address changes', () => {
-        const go = open({ initialState: { type: ['SYSTEM'] } });
-        go('status=ACTIVE&view=board');
-        expect(shown().state).toEqual({ type: ['SYSTEM'] });
-    });
-
-    it('are not undone by the address of the change before the last', () => {
-        const go = open();
-        act(() => filters.add('type', 'SYSTEM'));
-        act(() => filters.setSearch('server'));
-        // The router brings the first of the two, then the second.
-        go('status=ACTIVE&view=table&type=SYSTEM');
-        expect(shown()).toEqual({ state: { status: ['ACTIVE'], type: ['SYSTEM'] }, search: 'server' });
-        go('status=ACTIVE&view=table&type=SYSTEM&q=server');
-        expect(shown()).toEqual({ state: { status: ['ACTIVE'], type: ['SYSTEM'] }, search: 'server' });
-    });
-
-    it('follow a link that overtook a change, and one to what a change was before it was taken back', () => {
-        const go = open();
-        act(() => filters.add('type', 'SYSTEM'));
-        go('status=RETIRED');
-        expect(shown().state).toEqual({ status: ['RETIRED'] });
-
-        act(() => filters.add('type', 'SYSTEM'));
-        act(() => filters.removeAll('type'));
-        go('status=RETIRED&type=SYSTEM');
-        expect(shown().state).toEqual({ status: ['RETIRED'], type: ['SYSTEM'] });
-    });
-
-    it('are left alone where they are not kept in the address', () => {
-        const go = open({ syncUrl: false, initialState: { status: ['ACTIVE'] } });
-        go('status=RETIRED');
-        expect(shown().state).toEqual({ status: ['ACTIVE'] });
     });
 });

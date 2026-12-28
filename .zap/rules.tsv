@@ -12,11 +12,6 @@
 # reads the report's `ignoredAlerts` too, so a High/Critical fails the job
 # whether or not it is listed here. A HIGH is fixed, not allowlisted.
 #
-# A rule is accepted as a whole or not at all. ZAP also reads
-# `<pluginId>\tOUTOFSCOPE\t<regex>`, one address only, but nothing after the exit
-# code does: a green night would still open an issue about that address and file it
-# in the Security tab.
-#
 # A pluginId matches EVERY alert the rule emits, including sub-alerts with
 # different names (10055 alone covers three). Name each one in the reason.
 10202	IGNORE	Absence of Anti-CSRF Tokens: NextAuth/Next 16 use a double-submit cookie CSRF token ZAP cannot observe as a form field; CSRF is covered (src/auth.ts).
@@ -28,8 +23,4 @@
 10109	IGNORE	Modern Web Application: informational only (ZAP noting the app is JS-heavy/SPA-like) — not a vulnerability.
 10019	IGNORE	Content-Type header missing only on bodyless redirect responses (GET / and /dashboard return 30x with no body, so no Content-Type is correct). Informational (risk 0); X-Content-Type-Options: nosniff is set globally regardless. Triaged from WARN after confirming the offending responses are redirects.
 10104	IGNORE	User Agent Fuzzer: informational active-scan rule (weekly ZAP Full) that replays requests with assorted User-Agent strings to compare responses; it reports that the test ran, not a vulnerability — the only dast-full finding not already triaged by the baseline allowlist (#1241).
-10031	IGNORE	User Controllable HTML Element Attribute: informational only (risk 0). It names any page where a word of the address also stands in some attribute: the words of a search in its own box, ?view=mine in data-view, a link to the dashboard that ?next= names too. Which page the spider meets first differs from night to night. React escapes attributes, and the weekly active scan tries the injection itself (40012, 40014, 40016, 40017, 40026).
-90027	IGNORE	Cookie Slack Detector: informational, weekly scan only. It drops one cookie at a time and says that the answer did not change. It cannot change here: the scanner adds the sign-in to each request after the rule has built it (ZAP_AUTH_HEADER), so no request of the rule is ever without it. It names every address, scripts and 404s too. That a page asks for a session is held by the app's own tests.
 10099	IGNORE	Source Code Disclosure - SQL: FALSE POSITIVE. The passive regex matched the plain-English session-management UI microcopy "Revoke any device to sign it out on its next request." (src/app/t/[tenantSlug]/(app)/admin/members/page.tsx) — a bundled i18n string, not SQL source. Fires identically on / login and the 404s served for robots.txt/sitemap.xml because it is the same shared chunk read on every response; there is no SQL and no source disclosure (#1468-1471, #1473).
-10044	IGNORE	Big Redirect Detected (Low): it names any redirect whose body is longer than its address needs. A page that redirects is sent with Next's own error shell, 9 KB that say nothing but the address the Location header names, never with the page's own content; route handlers and the middleware redirect with an empty body. So here it can name the framework only: "/" sends a signed-in person to the picker, and the picker to their one workspace.
-10112	IGNORE	Session Management Response Identified: informational only (risk 0). ZAP noting which answer sets a session's cookies, to help set up its own sign-in; here Auth.js's callback-url and csrf-token, which are HttpOnly and hold no session.

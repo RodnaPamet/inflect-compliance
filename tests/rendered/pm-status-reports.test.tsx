@@ -338,7 +338,7 @@ describe('what a project reports on', () => {
         await openList({ table: { [`PUT ${DEFINITIONS}/d1`]: [200, DEFINITION], [`POST ${DEFINITIONS}/d1/archive`]: [200, { ...DEFINITION, archived: true }] } });
         await click('Edit Steering report');
         const dialog = await screen.findByRole('dialog');
-        expect(within(dialog).getByRole('combobox', { name: 'Written by' })).toHaveTextContent('Boris');
+        expect(within(dialog).getByRole('combobox', { name: 'Boris' })).toHaveAttribute('id', 'pm-status-report-writer');
         await click('Save', within(dialog));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(writes()).toEqual([{ method: 'PUT', url: `${DEFINITIONS}/d1`, body: { name: 'Steering report', frequency: 'WEEKLY', sections: ['SUMMARY', 'DONE'], ownerUserId: 'u-boris' }, ifMatch: '"4"' }]);

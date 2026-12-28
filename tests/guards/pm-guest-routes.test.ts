@@ -171,7 +171,7 @@ const CLOSED_API: ReadonlyArray<{ why: string; routes: readonly string[] }> = [
             'checklist-records/[recordId]/pdf GET',
             'exports/[exportId]/parts/[part] GET',
             'exports GET POST',
-            'pages/[pageId]/canvas/export GET',
+            'pages/[pageId]/canvas/export POST',
             'pages/[pageId]/electrical-pdf GET POST',
             'pages/[pageId]/export GET',
             'pages/[pageId]/public-link DELETE POST',

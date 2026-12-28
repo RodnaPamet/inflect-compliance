@@ -33,10 +33,10 @@ import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ComponentProps, type HTMLAttributes, type ReactNode } from "react";
 import { ContentProps, type DialogProps, Drawer } from "vaul";
+import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import { useMediaQuery } from "@inflect/ui/components/ui/hooks/use-media-query";
 import { OverlayDepthProvider } from "./overlay-depth";
 import { focusSurface, useOverlayOpener } from "./overlay-focus";
-import { OverlayDescription, OverlayTitle, useOverlayName } from "./overlay-name";
 import { ProgressiveBlur } from "./progressive-blur";
 import { Tooltip } from "./tooltip";
 import {
@@ -74,7 +74,7 @@ type SheetRootBaseProps = Omit<DialogProps, "direction" | "children"> & {
      * rather than arriving from the opposite side of the screen.
      */
     direction?: "responsive" | "right" | "bottom" | "left";
-    /** Accessible name. Without it, the title of `<Sheet.Header>` names the sheet. */
+    /** Accessible name. Required for screen readers; visually-hidden fallback. */
     title?: string;
     /** Supplemental description wired to `aria-describedby`. */
     description?: string;
@@ -126,7 +126,12 @@ function SheetRoot({
     // pinning, same width cap, mirrored horizontal edge and slide-in vector.
     const isSide = effectiveDirection !== "bottom";
 
-    const { hiddenName, named } = useOverlayName({ title, description, fallback: t("ui.sheet") });
+    const fallbackTitle = (
+        <VisuallyHidden.Root>
+            <Drawer.Title>{title ?? t("ui.sheet")}</Drawer.Title>
+            <Drawer.Description>{description ?? ""}</Drawer.Description>
+        </VisuallyHidden.Root>
+    );
 
     // Vaul's `DialogProps` is a discriminated union over snapPoints; TS
     // can't narrow the rest-spread through that, so we assert the composed
@@ -228,10 +233,10 @@ function SheetRoot({
                             "surface-popup-texture flex size-full grow flex-col overflow-hidden rounded-lg text-content-emphasis",
                         )}
                     >
-                        {hiddenName}
+                        {fallbackTitle}
                         {!isSide ? <DrawerHandle /> : null}
                         {/* A Sheet IS a drawer. Anything inside it is nested. */}
-                        <OverlayDepthProvider>{named(children)}</OverlayDepthProvider>
+                        <OverlayDepthProvider>{children}</OverlayDepthProvider>
                     </div>
                 </Drawer.Content>
             </Drawer.Portal>
@@ -250,9 +255,9 @@ function DrawerHandle() {
 
 // ─── Structured slots ───────────────────────────────────────────────
 
-function Title({ className, ...rest }: ComponentProps<typeof OverlayTitle>) {
+function Title({ className, ...rest }: ComponentProps<typeof Drawer.Title>) {
     return (
-        <OverlayTitle
+        <Drawer.Title
             className={cn(
                 "text-lg font-semibold text-content-emphasis",
                 className,
@@ -265,9 +270,9 @@ function Title({ className, ...rest }: ComponentProps<typeof OverlayTitle>) {
 function Description({
     className,
     ...rest
-}: ComponentProps<typeof OverlayDescription>) {
+}: ComponentProps<typeof Drawer.Description>) {
     return (
-        <OverlayDescription
+        <Drawer.Description
             className={cn("text-sm text-content-muted", className)}
             {...rest}
         />

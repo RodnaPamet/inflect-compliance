@@ -85,8 +85,6 @@ export interface TriggerUndoToastInput<T = unknown> {
     undoAction?: () => Promise<void> | void;
     /** The cached reads that lose something, and what they are without it. */
     removedFrom?: readonly PendingRemoval[];
-    /** What is removed, for a caller that may put it back by hand meanwhile (`takeBackRemoval`). */
-    subject?: string;
     /** Primary message shown in the toast (e.g. "Item deleted"). */
     message: string;
     /** Label for the Undo button (e.g. "Undo"). */
@@ -120,8 +118,6 @@ interface PendingEntry {
     commit: (leaving: boolean) => void;
     /** Shows again what `removedFrom` hid. */
     release: () => void;
-    subject?: string;
-    toastId?: string | number;
 }
 
 const pending = new Map<string, PendingEntry>();
@@ -186,7 +182,6 @@ export function useToastWithUndo(): TriggerUndoToast {
                 action,
                 undoAction,
                 removedFrom = [],
-                subject,
                 message,
                 undoMessage,
                 delayMs = DEFAULT_DELAY_MS,
@@ -240,16 +235,15 @@ export function useToastWithUndo(): TriggerUndoToast {
 
             const release = holdRemovals(removedFrom);
             const timer = setTimeout(() => settle(pendingId)?.commit(false), delayMs);
-            const entry: PendingEntry = { timer, settled: false, commit, release, subject };
-            pending.set(pendingId, entry);
+            pending.set(pendingId, { timer, settled: false, commit, release });
             // The same function each time, so the page holds it once.
             window.addEventListener("pagehide", commitAllBeforeLeaving);
 
             const handleUndo = (id: string) => {
-                const undone = settle(id);
-                if (!undone) return;
+                const entry = settle(id);
+                if (!entry) return;
 
-                undone.release();
+                entry.release();
                 onUndoCallback?.();
                 if (undoAction) {
                     Promise.resolve()
@@ -280,7 +274,6 @@ export function useToastWithUndo(): TriggerUndoToast {
                     duration: delayMs + 1000,
                 },
             );
-            entry.toastId = toastId;
 
             return toastId;
         },
@@ -303,22 +296,6 @@ export function cancelPendingUndoToast(pendingId: string): boolean {
     const entry = settle(pendingId);
     entry?.release();
     return entry !== null;
-}
-
-/**
- * Somebody puts back by hand what still waits to be removed: its toast goes and
- * nothing is sent, as with its Undo. Without this, what they put back stays
- * hidden and is removed when the window closes. True when a removal waited.
- */
-export function takeBackRemoval(subject: string): boolean {
-    let waited = false;
-    for (const [id, entry] of [...pending]) {
-        if (entry.subject !== subject) continue;
-        settle(id)?.release();
-        sonnerToast.dismiss(entry.toastId);
-        waited = true;
-    }
-    return waited;
 }
 
 /**

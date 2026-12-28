@@ -2009,11 +2009,6 @@
   "derivation": "audited",
   "reason": "Where the focus goes when a dialog or a sheet opens and closes: on the surface itself, and back to the control that opened it. Imports react only; no copy, no storage key."
  },
- "src/components/ui/overlay-name.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "The accessible name and description of a dialog or a sheet: the visible title, or a hidden stand-in whose text the surface passes. Imports react and Radix only; no copy, no storage key."
- },
  "src/components/ui/popover.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -2333,11 +2328,6 @@
   "classification": "MIXED",
   "derivation": "audited",
   "reason": "The publish/read displayed-order mechanism is generic over T with a pluggable getId; nothing in the runtime code names an entity. But the docblock is the densest domain prose in the slice, and the `CacheKey` type binds it to this app's cache-key registry. Also carries non-rule app coupling: `useParams().tenantSlug` hard-codes the route param name (line 139)."
- },
- "src/lib/hooks/use-followed-address.ts": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "State that a page keeps in its address, changed also by a link to the same page (#6857). Takes a text and a callback and gives back the function that names what the page writes itself; it does not read the router. Imports only react: no entity, no copy, no storage."
  },
  "src/lib/hooks/use-hydrated-now.ts": {
   "classification": "GENERIC",

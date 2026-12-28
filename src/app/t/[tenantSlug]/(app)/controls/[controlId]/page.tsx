@@ -35,7 +35,6 @@ import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
 import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useToastWithUndo, useToast } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Combobox, ComboboxOption } from '@/components/ui/combobox';
 import { UserCombobox } from '@/components/ui/user-combobox';
 import { Tooltip, InfoTooltip } from '@/components/ui/tooltip';
@@ -602,11 +601,6 @@ export default function ControlDetailPage() {
 
     const addContributor = async () => {
         if (!addContributorId) return;
-        // Removed a moment ago: the server still has them.
-        if (takeBackRemoval(`/controls/${controlId}/contributors/${addContributorId}`)) {
-            setAddContributorId(null);
-            return;
-        }
         setSavingContributor(true);
         try {
             const res = await fetch(apiUrl(`/controls/${controlId}/contributors`), {
@@ -632,7 +626,6 @@ export default function ControlDetailPage() {
     const removeContributor = (userId: string) => {
         triggerUndoToast({
             message: tx('detailPage.contributorRemoved'),
-            subject: `/controls/${controlId}/contributors/${userId}`,
             undoMessage: tx('detailPage.undo'),
             removedFrom: [{
                 key: apiUrl(CACHE_KEYS.controls.pageData(controlId)),
