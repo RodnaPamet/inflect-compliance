@@ -1439,6 +1439,14 @@ chain (`tests/guards/parser-window.test.ts` reads `schedules.ts` for it).
 in the image, which the Parse fidelity workflow proves by booting and parsing
 with no network), and `app` cannot reach it. No published port, no Caddy vhost.
 
+**What sizes its memory** is the number of pages in one request, not the size of
+the document. The client asks for a PDF five pages at a time
+(`DOCLING_PAGES_PER_REQUEST`), which peaked under 2,650 MiB on scanned pages;
+sent whole, a PDF of 120 pages is out-of-memory killed within seconds. A lower
+`mem_limit` needs fewer pages in a request first. About 9 s a printed page and
+25 to 30 s a scanned one, on its one core, is what a night can hold: some 400
+printed pages, or 130 scanned, from 00:30 to 01:45 UTC.
+
 **What it holds: nothing.** A read-only root filesystem, its scratch store and
 `/tmp` on tmpfs, no volume, single-use results dropped 10 s after they are
 fetched, and the container removed every night. The Parse fidelity workflow
