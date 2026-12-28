@@ -508,6 +508,15 @@ module.exports = {
             split.maxInitialRequests = 40;
             split.cacheGroups = { ...split.cacheGroups, ...layoutGroups };
         }
+        // NO FILE NAME THAT READS AS A CARD NUMBER. The hash in the name of a script
+        // or a style sheet is 16 hexadecimal digits by default, and in a build of
+        // 2,800 files one or two of them hold twelve or more decimal digits in a row
+        // that pass the check of a payment card's number (`46015-502962154287c168.js`).
+        // Every page names its scripts, so whatever looks for card numbers in what is
+        // sent out reports them: our own nightly security scan as a High (#6879), and
+        // a customer's filter. The shortest card number has twelve digits; eleven
+        // characters (44 bits) still tell the files of any two builds apart.
+        if (!options.dev && !options.isServer && out.output) out.output.hashDigestLength = 11;
         return out;
     },
 };
