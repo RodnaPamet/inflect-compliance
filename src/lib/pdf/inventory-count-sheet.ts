@@ -14,7 +14,8 @@ import { reportDates, type ReportWording } from './wording';
 
 /** Rows to write on: after the lines, for what is found there, and on a sheet without any. */
 const ROWS_FOR_FOUND = 3;
-const ROWS_ON_AN_EMPTY_SHEET = 22;
+// As many as leave the signatures on the same page.
+const ROWS_ON_AN_EMPTY_SHEET = 18;
 const TO_WRITE_ON = '______________________';
 
 export interface CountSheetInput {
@@ -76,8 +77,8 @@ export async function renderCountSheets(input: CountSheetInput, wording: ReportW
     const columns: TableColumn[] = (
         [
             ['code', 80],
-            ['name', CONTENT_WIDTH - 370],
-            ['unit', 40],
+            ['name', CONTENT_WIDTH - 380],
+            ['unit', 50],
             ['quantity', 70],
             ['notClients', 55],
             ['damaged', 65],

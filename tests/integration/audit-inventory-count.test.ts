@@ -469,7 +469,7 @@ describe('the printed sheet', () => {
             );
             expect(pages.map(({ rows }) => rows.filter(({ code }) => code).map(({ code, quantity }) => [code, quantity]))).toEqual([[['K-20', ''], ['K-3', '']], []]);
             // Rows to write on, after the lines and on a sheet without any.
-            expect(pages.map(({ rows }) => rows.length)).toEqual([5, 22]);
+            expect(pages.map(({ rows }) => rows.length)).toEqual([5, 18]);
             expect(pages[0]!.head).toEqual(locale === 'en' ? ['FY2025', 'Test count 1: Year end', 'Place: Main', expect.stringMatching(/^Counted on: .*, at the end of the day$/)] : ['FY2025', 'Контролно преброяване 1: Year end', 'Място: Main', expect.stringMatching(/^Преброено на: .*, в края на деня$/)]);
             expectBlind(pages, '8642');
         }
