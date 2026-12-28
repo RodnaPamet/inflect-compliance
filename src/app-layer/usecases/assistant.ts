@@ -13,7 +13,7 @@
  *
  * Governed-AI ordering mirrors risk-suggestions / questionnaire:
  *   enforceFeatureGate → requireAssistantAccess → checkRateLimit
- *   → guardUntrustedInput → answer/propose → guardEgress → recordGeneration.
+ *   → guardUntrustedInput → answer/propose → recordGeneration → guardEgress.
  *
  * WHAT IT IS ABOUT IS PER PERSON (Islestone module 6.4d). `AssistantAccess`
  * says whether that is the compliance product, held modules or both, and one
@@ -343,7 +343,7 @@ export async function askAssistant(
  *
  * ```
  * enforceFeatureGate -> requireAssistantAccess -> checkRateLimit
- *   -> guardUntrustedInput -> <produce> -> guardEgress -> recordGeneration
+ *   -> guardUntrustedInput -> <produce> -> recordGeneration -> guardEgress
  * ```
  *
  * Extracted when the streaming entry point arrived, because the alternative was
@@ -427,6 +427,9 @@ interface ProducedBy {
     readonly moduleReads: readonly ModuleReads[];
 }
 
+/** What the decision log says of an answer the outbound guard kept from the person. */
+const ANSWER_WITHHELD = 'The answer was withheld by the outbound guard. The person saw none of it.';
+
 async function runGoverned(
     ctx: RequestContext,
     question: string,
@@ -506,10 +509,78 @@ async function runGoverned(
     // names a route the nav cannot vouch for.
     let { answer, by } = await produce(question, contextBlock, history, access);
 
+    // Counted once the model has answered, whatever becomes of the answer: one
+    // that is withheld below cost the same (issue 6849). A call the provider
+    // failed throws above and is not counted.
+    await recordGeneration(ctx.tenantId, ctx.userId);
+    recordAiGeneration({ feature: 'assistant' }); // H6 — AI cost visibility
+
+    // ── ART 12 RECORD: ONE ROW PER TURN (#3828) ──
+    //
+    // The unit is the turn, and the append-only trigger is what settles it: a
+    // conversation-level row could not accumulate turns, so it would have to be
+    // written once at the end — leaving NO record for a conversation the user
+    // abandons, which is the wrong failure for record-keeping. Conversation
+    // grouping, when wanted, is `sessionRef` across turn rows.
+    //
+    // Written AFTER the egress guard, so the summary records what the user was
+    // actually allowed to see rather than what the model first produced; of an
+    // answer the guard withheld, only that it was.
+    //
+    // Best-effort: a logging failure must not deny the user their answer. The
+    // row is the record of a decision already made, not a precondition for it.
+    const record = async (outputSummary: string): Promise<void> => {
+        try {
+            await runInTenantContext(ctx, (db) =>
+                logAiDecision(db, ctx, {
+                    feature: 'assistant',
+                    provider: by.provider,
+                    model: by.model,
+                    // The history is BOUND by the digest, never stored: the row is
+                    // the record of the whole input the model saw, and the text
+                    // itself is kept nowhere the question is not. With no history
+                    // the input is `{ question }` exactly as before, so an existing
+                    // digest does not move.
+                    sanitizedInput:
+                        history.length === 0
+                            ? { question: sanitizePlainText(question) }
+                            : {
+                                  question: sanitizePlainText(question),
+                                  history: history.map((t) => ({
+                                      question: sanitizePlainText(t.question),
+                                      answer: sanitizePlainText(t.answer),
+                                  })),
+                              },
+                    outputSummary,
+                    latencyMs: Date.now() - startedAt,
+                    tokensIn: by.tokensIn,
+                    tokensOut: by.tokensOut,
+                    sessionRef: ctx.requestId,
+                    // No step ever reviews an assistant answer: it goes straight to
+                    // the person who asked. Written terminal, so the log does not
+                    // carry it as "awaiting review" for ever (#4896, owner decision
+                    // 2026-11-01).
+                    humanOutcome: 'AUTONOMOUS',
+                    // An earlier turn may have read a module's record, and nothing
+                    // sent back with it says so; an answer can repeat it.
+                    readPersonalData:
+                        by.readPersonalData || (history.length > 0 && (ctx.heldModules?.length ?? 0) > 0),
+                }),
+            );
+        } catch (err) {
+            logger.warn('assistant: decision log write failed', {
+                component: 'assistant',
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+    };
+
     // Guard the outbound message before it leaves the boundary.
     // With it what a list left out (roadmap 7.3): the model's words too, shown below the answer as they are.
     const leftOut = by.moduleReads.flatMap((read) => read.shown?.leftOut ?? []);
-    assertGuardAllowed(await guardEgress(ctx, { message: answer.message, ...(leftOut.length > 0 ? { leftOut } : {}) }, { source: 'assistant:outbound' }));
+    const outbound = await guardEgress(ctx, { message: answer.message, ...(leftOut.length > 0 ? { leftOut } : {}) }, { source: 'assistant:outbound' });
+    if (outbound.blocked) await record(ANSWER_WITHHELD);
+    assertGuardAllowed(outbound);
 
     // ── GUIDANCE MUST STAY INSIDE THE REAL IA (#3845) ──
     //
@@ -555,65 +626,7 @@ async function runGoverned(
         answer = { ...answer, ...(pages.length > 0 ? { pages } : {}), ...(records.length > 0 ? { records } : {}) };
     }
 
-    // ── ART 12 RECORD: ONE ROW PER TURN (#3828) ──
-    //
-    // The unit is the turn, and the append-only trigger is what settles it: a
-    // conversation-level row could not accumulate turns, so it would have to be
-    // written once at the end — leaving NO record for a conversation the user
-    // abandons, which is the wrong failure for record-keeping. Conversation
-    // grouping, when wanted, is `sessionRef` across turn rows.
-    //
-    // AFTER the egress guard, so the summary records what the user was actually
-    // allowed to see rather than what the model first produced.
-    //
-    // Best-effort: a logging failure must not deny the user their answer. The
-    // row is the record of a decision already made, not a precondition for it.
-    try {
-        await runInTenantContext(ctx, (db) =>
-            logAiDecision(db, ctx, {
-                feature: 'assistant',
-                provider: by.provider,
-                model: by.model,
-                // The history is BOUND by the digest, never stored: the row is
-                // the record of the whole input the model saw, and the text
-                // itself is kept nowhere the question is not. With no history
-                // the input is `{ question }` exactly as before, so an existing
-                // digest does not move.
-                sanitizedInput:
-                    history.length === 0
-                        ? { question: sanitizePlainText(question) }
-                        : {
-                              question: sanitizePlainText(question),
-                              history: history.map((t) => ({
-                                  question: sanitizePlainText(t.question),
-                                  answer: sanitizePlainText(t.answer),
-                              })),
-                          },
-                outputSummary: answer.message,
-                latencyMs: Date.now() - startedAt,
-                tokensIn: by.tokensIn,
-                tokensOut: by.tokensOut,
-                sessionRef: ctx.requestId,
-                // No step ever reviews an assistant answer: it goes straight to
-                // the person who asked. Written terminal, so the log does not
-                // carry it as "awaiting review" for ever (#4896, owner decision
-                // 2026-11-01).
-                humanOutcome: 'AUTONOMOUS',
-                // An earlier turn may have read a module's record, and nothing
-                // sent back with it says so; an answer can repeat it.
-                readPersonalData:
-                    by.readPersonalData || (history.length > 0 && (ctx.heldModules?.length ?? 0) > 0),
-            }),
-        );
-    } catch (err) {
-        logger.warn('assistant: decision log write failed', {
-            component: 'assistant',
-            error: err instanceof Error ? err.message : String(err),
-        });
-    }
-
-    await recordGeneration(ctx.tenantId, ctx.userId);
-    recordAiGeneration({ feature: 'assistant' }); // H6 — AI cost visibility
+    await record(answer.message);
     // Sealed LAST, over exactly the text the person is shown (after the
     // guidance check may have replaced it), so the seal vouches for that text.
     return { ...answer, answerSeal: sealAssistantAnswer(ctx, answer.message) };
