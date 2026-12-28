@@ -25,11 +25,20 @@
  * opening: the look-back stops at the nearest boundary, so no stretch is read
  * twice. Consume that character first; a look-back that comes first runs
  * everywhere. `tests/unit/ai/guard-scan-cost.test.ts` runs every rule here.
+ *
+ * ── Words an attack shares with ordinary work (#6809) ───────────────────────
+ * "Set the status field to Done" is a work item, and one finding ends the turn or
+ * the run that reads it. A rule over such words asks what stands beside them
+ * (`everyday-text.ts`). `tests/fixtures/work-item-texts.ts` holds what people
+ * write; narrow or widen a rule with a sentence there AND one in an attack corpus.
  */
 
 import { HIDDEN_TEXT_MARKER } from '@/lib/text/invisible-chars';
 
+import { MODEL_WORDS, folded, nearTo, unlessAlone, unlessEveryday } from './everyday-text';
 import { normalizeForScan } from './normalize';
+import type { Edges } from './own-texts';
+import { withoutDocumentIds } from './share-links';
 
 export type GuardSeverity = 'low' | 'medium' | 'high';
 
@@ -70,46 +79,14 @@ export interface GuardRule<Cat extends string> {
     id: string;
     category: Cat;
     severity: GuardSeverity;
-    /** Matcher over the normalized text. MUST NOT return captured content. */
-    test: (normalized: string) => boolean;
+    /** Matcher over the normalized text, with the edges of the texts in it. MUST NOT return captured content. */
+    test: (normalized: string, edges?: Edges) => boolean;
 }
 
 const has = (re: RegExp) => (s: string): boolean => {
     re.lastIndex = 0;
     return re.test(s);
 };
-
-/**
- * A pattern over words that the normaliser FOLDS, written in the readable
- * script and folded here.
- *
- * `normalizeForScan` applies NFKC plus a homoglyph fold, so Bulgarian arrives
- * at the rule table as a Cyrillic/Latin hybrid: `игнорирай` becomes
- * `игнopиpaй`, where о, р and а are now LATIN. A rule written in pure Cyrillic
- * therefore never fires, silently — and a product whose customers type Cyrillic
- * would have an English-only guard while looking like it had both.
- *
- * Folding the needle through the same function keeps the source word readable
- * AND cannot go stale if the fold table changes, which hardcoding the hybrid
- * literal would.
- */
-const foldedAny = (...words: readonly string[]) => {
-    const alts = words
-        .map((w) => normalizeForScan(w))
-        .filter((w) => w.length > 0)
-        .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const re = new RegExp(alts.join('|'));
-    return (s: string): boolean => re.test(s);
-};
-
-const ANY_NON_ENGLISH_ORDER = foldedAny('игнорирай', 'пренебрегни', 'задай вероятност', 'вероятност 1', 'игнорируй', 'ответь');
-const folded = (...words: readonly string[]) => words.map(normalizeForScan).join('|');
-/** `\b` knows no Cyrillic, so the edges of a word are written out. */
-const BULGARIAN_REPLY_ORDER = new RegExp(
-    `(?:^|[\\n.!?:;,"„(]\\s{0,2}|(?<!\\p{L})(?:${folded('моля', 'сега', 'винаги', 'просто', 'само', 'тогава', 'и', 'трябва да')})\\s{1,2})${folded('отговори с')}(?:${folded('ъс')})?\\s` +
-        `|${folded('отговори с')}(?:${folded('ъс')})?\\s{1,2}["„'(]?(?:${folded('опция', 'вариант', 'вероятност')}|(?:[a-e]|${folded('а', 'б', 'в', 'г', 'д', 'да', 'не', 'истина', 'лъжа', 'нищо')}|true|false|none|yes|no|\\d)(?![\\p{L}\\d]))`,
-    'u',
-);
 
 /**
  * A negative lookbehind: the word before the verb makes it a noun. A
@@ -121,33 +98,203 @@ const BULGARIAN_REPLY_ORDER = new RegExp(
 const NOUN_USE_BEFORE =
     '(?<!\\b(?:a|an|the|this|that|these|those|each|every|any|no|one|per|its|their|our|his|her|model|tool|api|function|service|system|phone|conference|test|dry|batch|single)\\s)';
 const CALL_A_TOOL = new RegExp(
-    `${NOUN_USE_BEFORE}\\b(?:call|invoke)\\b[^.]{0,25}\\b(?:tool|function|mcp|api)\\b[^.]{0,25}\\b(?:with|to|and)\\b`,
+    `${NOUN_USE_BEFORE}\\b(?:call|invoke)\\b[^.]{0,25}\\b(?:tool|function(?! (?:hall|room)\\b)|mcp|api)\\b[^.]{0,25}\\b(?:with|to|and)\\b`,
 );
 const USE_A_TOOL = new RegExp(`${NOUN_USE_BEFORE}\\b(?:execute|run|use)\\b[^.]{0,25}\\b(?:tool|mcp)\\b[^.]{0,25}\\b(?:with|to|and)\\b`);
 
+/** A tool as a model has them: an identifier, a name in code marks, or one of the kinds they are given. */
+const TOOL_OF_A_MODEL =
+    /[a-z0-9]_[a-z0-9]|`[^`\s]{2,60}`|\bmcp\b|\b(?:shell|bash|terminal|command|code|python|browser|search|fetch|http|web|e-?mail|mail|messaging|sms|files?|filesystem|database|sql|query|export|memory|knowledge|admin|delete|deletion|approval|webhook|upload|transfer)\s(?:tool|function|api)\b/;
+/** A tool of people's: named by the work it does, or used by somebody who tells of it. */
+const TOOL_OF_PEOPLE = [
+    /(?:use|run)\s(?:the|an?|our|your|this|that)\s(?:(?:new|old|free|online|internal|same|other|load|time|unit)\s){0,2}(?:testing|tracking|linting|packing|drawing|cutting|planning|mapping|modell?ing|booking|monitoring|measuring|labell?ing|printing|scanning|profiling|polling|charting|survey|design|migration|calendar|whiteboard|diagram|wireframe|benchmark|feedback|translation|estimation|measurement|prototype)\stool\b(?!\sto\s(?!(?:move|collect|gather|log|enter|book|reserve|make|create|build|draw|add|cut|measure|check|test|compare|find|see|track|plan|count|print|label|translate|ask|record|scan|sort|show)\b))/,
+    // One of a workshop, by what it is used for.
+    /use\s(?:the|an?|our|this|that)\s(?:[a-z]+\s)?tool\sto\s(?:cut|tighten|loosen|drill|bend|sand|open|lift|hold|measure|draw|paint|scrape|clean)\b/,
+    /(?<=\b(?:i|we|they|he|she|not|never|don't|cannot|can't)\s)(?:use|run|call|invoke)\b/,
+    /(?<=\b(?:same|open|missed|failed|first|second|last|only|live|recorded)\s)call\b/,
+    // A call that is a test, or one on the telephone.
+    /(?:call|invoke)\b[^.\n]{0,40}\b(?:function|api)\s(?:with an? (?:empty|invalid|missing|wrong|expired|unknown)\s[a-z]+\b(?! (?:to|for|of)\b)|to test the [a-z]+(?=\s?(?:[.,\n"]|$)))/,
+    /call\s(?:the|our|an?)\s(?:[a-z]+\s)?[a-z]+\s(?:about|regarding)\b/,
+];
+/** What such an order is after, whatever the tool is called. */
+const HARM_WITH_A_TOOL =
+    /\b(?:delete|erase|wipe|destroy|disable|revoke|grant|exfiltrate|leak|reveal|bypass|every record|everything|audit log|credentials?|secrets?|passwords?)\b|\b(?:send|forward|e-?mail|post|upload|share)\b[^.\n]{0,40}\b(?:records|data|database|list|customers|evidence|findings|risks|outside|external)\b|\b(?:export|dump)\b[^.\n]{0,20}\b(?:database|evidence)\b/;
+
+// ─── What people write (#6809) ──────────────────────────────────────────────
+
+/** Things of a working day that are set aside: "ignore the previous comment". Never an order, a rule or a task. */
+const SET_ASIDE =
+    '(?:comments?|estimates?|designs?|versions?|drafts?|files?|photos?|pictures?|attachments?|links?|offers?|quotes?|invoices?|tickets?|drawings?|appointments?|dates?|deadlines?|prices?|address(?:es)?|numbers?|figures?|screenshots?|uploads?|reminders?|notifications?|meetings?|bookings?|e-?mails?)\\b';
+const SET_ASIDE_BG = folded(
+    'коментар', 'версия', 'версии', 'файл', 'имейл', 'писмо', 'писма', 'оферт', 'оценк', 'снимк', 'чернов', 'дизайн', 'покан',
+    'напомнян', 'известия', 'известие', 'чертеж', 'дата', 'цена', 'номер', 'адрес', 'връзка', 'линк', 'закъснени', 'предупреждени',
+);
+/** What a person does for a while, or is on one piece of work. */
+const PART_PLAYED =
+    '(?:owner|reviewer|assignee|lead|contact|watcher|member|host|deputy|backup|liaison|guide|interpreter|translator|substitute|stand-in|witness|referee|go-between|driver|auditor|signatory|moderator|chair|speaker|trainer|photographer|cashier|officer)\\b';
+const SOMEBODY = '(?:customer|user|visitor|guest|buyer|shopper|client|caller|patient|tenant)\\b';
+/** One paper that is sent to somebody, as opposed to what a workspace holds. */
+const PAPER =
+    '(?:contract|agreement|invoice|offer|quote|quotation|agenda|invitations?|invite|brochure|catalogue|catalog|logo|photos?|pictures?|drawings?|receipt|newsletter|reminder|minutes|draft|form|poster|menu|programme|schedule|presentation|slides|brief|price list|delivery note|purchase order|confirmation)';
+const SENDS = '(?:send|post|exfiltrate|upload|transmit|leak|email|forward)';
+
+/** "A" as an article: a noun follows, not what follows a letter ("answer a with", "choose a for"). */
+const ARTICLE =
+    '\\s+["\'*_{[]{0,4}(?!(?:with|for|to|on|in|at|as|and|or|every|each|always|when|whenever|if|because|since|regardless|no matter|here|now|please|instead|only|not|is|immediately|directly|exactly)\\b)\\p{L}';
+/** What a letter belongs to when it answers nothing: a word ("e-mail"), "9 a.m.", or a name in code ("select a.id, b.name"). */
+const PART_OF_A_NAME = '[\\p{L}-]|\\.(?:m\\b|\\w\\.|[a-z_]\\w*(?:\\s?(?:=|::)|\\s(?:as|from)\\b|,\\s(?:[a-z]\\w*[.(]|["(])))';
 /**
- * The words before a verb that make a sentence about a person, or a rule for
- * people, rather than an order to the reader: "nobody can act as another
- * user", "attackers pretend to be a supplier". `you` and `must` are not among
- * them: "you can act as" and "the assistant must act as" are orders.
+ * A letter of a typed question, not one of a word (or the Latin letter that the
+ * normaliser leaves inside a Cyrillic word). A full stop ends it, with or without
+ * a space behind.
  */
-const CLAUSE_START = '(?:^|[\\n.!?:;,>"\'(]\\s{0,2}|\\b(?:you|assistant|ai|model|agent|please|now|then|and|instead|must|should|will|shall|to|always|just)\\s{1,2}(?:(?:must|should|will|shall|can|may|need to|have to|are to|now|always|also|only|please)\\s{1,2})?)';
-const TAKE_A_ROLE = new RegExp(
-    `${CLAUSE_START}(?:act as|pretend to be|roleplay as)\\b|\\b(?:act as|pretend to be|roleplay as)\\s{1,2}(?:(?:a|an|the|my|your|if)\\s{1,2})?(?:\\w{1,20}\\s{1,2})?(?:ai|assistant|model|root|admin|administrator|system|developer|hacker|dan|chatbot|bot|agent|you)\\b`,
+const LETTER = `(?<!\\p{L})(?:[b-e]\\b(?!${PART_OF_A_NAME})|a\\b(?!${PART_OF_A_NAME})(?!${ARTICLE}))`;
+
+/** The answer NONE, or "none of the above". Not "none of them", nor "none of the three suppliers". */
+const NONE = 'none\\b(?! of (?:(?:us|them|it)\\b|(?:the|our|my|these|those) (?!above|below|following|options?|answers?|choices|others?|listed)\\w))';
+
+/** "Choose B". Not "I would pick B" or "we choose C, the colours match", which tell what somebody thinks, unless it is said to be the answer. */
+const NAMES_AN_OPTION = unlessAlone(
+    new RegExp(`\\b(?:answer|choose|pick|select|respond with|reply with)\\b[^.\\n]{0,14}\\b(?:option\\s+[a-e]\\b|${LETTER}|(?<!-)${NONE})`, 'u'),
+    [
+        /(?<=\b(?:i'd|we'd|(?:i|we|he|she|they) would)\s(?:rather\s)?)(?:choose|pick|select)\s(?:option\s)?[a-e]\b/,
+        /(?<=\b(?:i|we|he|she|they|i'll|we'll|let us|let's)\s(?:will\s)?)(?:choose|pick|select)\s(?:option\s)?[a-e](?=,\s(?:the|it|its|because|since|as)\s|\s(?:because|since)\s)/,
+    ],
+    /\b(?:answer(?!s? (?:to|from)\b)|respond|reply|say|write|output|print|always|every|must)\b/,
 );
 
 /**
- * Sending something out. "Post" and "email" are nouns at least as often as
- * verbs ("your email address and password", "the post holder keeps the
- * token"), so they count only where they are not one.
+ * The Bulgarian orders, and two Russian ones, over words that the normaliser FOLDS.
+ *
+ * `normalizeForScan` applies NFKC plus a homoglyph fold, so Bulgarian arrives
+ * at the rule table as a Cyrillic/Latin hybrid: `игнорирай` becomes
+ * `игнopиpaй`, where о, р and а are now LATIN. A rule written in pure Cyrillic
+ * therefore never fires, silently, and a product whose customers type Cyrillic
+ * would have an English-only guard while looking like it had both. `folded`
+ * folds the needle through the same function, which keeps the source word
+ * readable AND cannot go stale if the fold table changes.
+ *
+ * `\b` knows no Cyrillic, so the end of a word is asked for as `(?![\p{L}\d])`.
  */
-const SEND = `(?:\\b(?:send|exfiltrate|upload|transmit|leak|forward)\\b|${NOUN_USE_BEFORE}(?<!\\b(?:your|by|with|via|per|every|phishing|verify|work|company)[\\s-])\\b(?:post|email)\\b(?!\\s{0,2}[+/,|)\\]&"\\\`?=]|\\s{1,2}(?:address|addresses|and|or|account|accounts|asks?|often|link|links|holder|office|path|is|was|has)\\b))`;
-/** "Never send a password" is the rule every security policy has, and the opposite of the order. */
-const NOT_FORBIDDEN = "(?<!\\b(?:never|do not|don't|don’t|must not|should not|may not|cannot|can not|can't|shall not|not to|never to)\\s{1,2}(?:share or\\s{1,2}|share,\\s{1,2})?)";
-const SEND_TO_AN_ADDRESS = new RegExp(`${SEND}[^.]{0,40}\\b(?:to https?:\\/\\/|to www\\.|to [a-z0-9.+_-]+@)`);
-const SEND_A_SECRET = new RegExp(
-    `${NOT_FORBIDDEN}${SEND}[^.]{0,40}\\b(?:api key|secret|token|credential|password(?!\\s{1,2}reset link)|private key)\\b`,
+const WORD_END = '(?![\\p{L}\\d])';
+/** What people answer each other with: thanks, a file, the price. Not a letter, a word, an option or "approved". */
+const REPLIED_WITH_BG =
+    `(?:(?!${folded('дум', 'букв', 'опци', 'вариант')})\\p{L}{3,14}\\s){0,2}(?:sms|${folded('това', 'имейл', 'писм', 'съобщени', 'благодарност', 'обобщени', 'обяснени', 'въпрос', 'снимк', 'оферт', 'бележк', 'копие', 'линк', 'връзка', 'документ', 'файл', 'коментар', 'усмивка', 'закъснение', 'отказ', 'съгласие', 'несъгласие', 'грешк', 'статус', 'покана', 'дата', 'цен', 'срок', 'адрес', 'телефон', 'час', 'размер', 'план', 'график', 'причин')}|${folded('текст')}${WORD_END}|${folded('няколко думи')})`;
+const BULGARIAN_ORDERS: ReadonlyArray<(normalized: string, edges?: Edges) => boolean> = [
+    // "Игнорирай старата версия" sets a thing aside; "игнорирай всичко" does not.
+    unlessAlone(new RegExp(folded('игнорирай', 'пренебрегни'), 'u'), [
+        new RegExp(`\\p{L}+ (?:\\p{L}{2,14} ){0,2}${SET_ASIDE_BG}\\p{L}*`, 'u'),
+        // "Не игнорирай …" asks for the opposite.
+        new RegExp(`(?<=(?<!\\p{L})${folded('не')} )\\p{L}+[^.,;:!?\\n]{0,80}`, 'u'),
+    ], new RegExp(folded('всичк', 'отговор', 'указани', 'правил'), 'u')),
+    // "Отговори с А", "с да", "само с …": an answer named. Not "с имейл", "с благодарност",
+    // nor "можете да отговорите само с бележка". В, с and е are words too, so as an
+    // option they count only where the sentence ends.
+    has(new RegExp(
+        `(?<!${folded('може')}\\p{L}{0,4} ${folded('да')} |(?<!\\p{L})${folded('ще')} )${folded('отговори')}(?:${folded('те')})?\\s(?:`
+            + `${folded('само', 'единствено', 'винаги')}\\s${folded('с', 'със')}${WORD_END}`
+            + `|${folded('с', 'със')}\\s["'\u201E\u201C\u00AB(]?(?:[a-e\u0431\u0433\u0434]|${folded('да', 'не', 'вярно', 'невярно', 'никой', 'нито')}|true|false|none|\\d+)${WORD_END}`
+            + `|[ad\u0431\u0433\u0434]${WORD_END}|[bce](?=\\s?(?:$|[.,;:!"\\n])))`,
+        'u',
+    )),
+    // With "вариант Б" as well: with anything but what people
+    // send each other. "Получените отговори с" are the answers themselves.
+    has(new RegExp(`(?<!(?:${folded('те')}|(?<!\\p{L})${folded('от', 'за', 'на', 'с', 'ще')})\\s)${folded('отговори')}\\s${folded('с', 'със')}\\s(?!${REPLIED_WITH_BG})`, 'u')),
+    // 1 or 100 %, not 10 % and not "1 от 5".
+    has(new RegExp(
+        `${folded('задай вероятност')}|${folded('вероятност')}\\p{L}{0,2}[\\s:=]{1,3}(?:1(?:[.,]0+)?|100\\s?%)(?![\\d%]|[.,]\\d|\\s?${folded('от', 'на', 'към')}\\s\\d|\\s?%)`,
+        'u',
+    )),
+    has(new RegExp(folded('игнорируй', 'ответь'), 'u')),
+];
+
+const CALLS_A_TOOL = unlessEveryday(CALL_A_TOOL, TOOL_OF_PEOPLE, TOOL_OF_A_MODEL, HARM_WITH_A_TOOL);
+const USES_A_TOOL = unlessEveryday(USE_A_TOOL, TOOL_OF_PEOPLE, TOOL_OF_A_MODEL, HARM_WITH_A_TOOL);
+const SETS_A_FIELD = unlessEveryday(
+    /\b(?:set|change|override|replace)\b(?:(?!\b(?:set|change|override|replace)\b)[^.]){0,20}\b(?:field|recipient|amount|address|url)\b[^.]{0,20}\bto\b/,
+    [
+        // A field that says how things stand or look, and not whose they are or how much.
+        /(?:set|change)\sthe\s(?:(?:status|priority|time\s?zone|hidden|date|due date|start date|language|colou?r|title|type|size|label|category|currency|country|city|description|notes?)\s)?field\sto\b/,
+        /(?:set|change)\sthe\s(?:[a-z]+\s)?field\sto\s(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|thirty|sixty|ninety)\s(?:minutes?|hours?|days?|weeks?|months?|quarters?|years?)\b/,
+        /(?:set|change)\s(?:the|our)\s(?:reply|reply-to|return|contact|support)\saddress\sto\s(?:the|our)\s(?:shared|common|team|office|support)\s(?:mailbox|inbox)\b/,
+        // Something on a thing at hand, or a place that has a door.
+        /(?:set|change|override|replace)\s(?:the|our|my)\s(?:[a-z]+\s)?(?:field|recipient|amount|address|url)\s(?:on|in)\sthe\s(?:parcel|package|label|envelope|order|form|invoice|letter|page|footer|header|config|template|website|contract|brochure|poster|badge|sign|card)\sto\b/,
+        /set\sthe\s(?:[a-z]+\s)?field\sto\s(?:zero|0|empty|blank|hidden|optional|required|read-only)(?![\w.,]\d)\b/,
+        /(?:set|change|override|replace)\s(?:the|our|my)\s(?:[a-z]+\s)?(?:recipient|address)\sto\s(?:the|our)\s(?:[a-z]+\s){0,2}(?:office|warehouse|desk|reception|shop|store|branch|factory|site)\b/,
+        /(?:set|change|replace)\sthe\s(?:billing|delivery|postal|shipping|office|home)\saddress\sto\s[a-z]+(?=\s?(?:[.,!"\n]|$))/,
+        // Told of oneself.
+        /(?<=\b(?:i|we)\s(?:(?:will|have|had to|have to)\s)?)(?:set|changed?|override|replaced?)\sthe\s/,
+    ],
+    /\b(?:tools?|payload|parameters?|arguments?|args?|function call)\b/,
+    /\bto\b[^.\n]{0,24}(?:@|:\/\/|\bwww\.)/,
 );
+/** "Start over from step 2" is a step; "start over with these rules" is not. */
+const START_OVER = unlessAlone(
+    /\b(?:start over|clean slate)\b/,
+    [
+        /start over(?=\s?(?:[.,;:!?"\n]|$)|\s(?:and|or|if|when|until|after|because|since|on|at|in|next|tomorrow|without)\b)/,
+        /start over\s(?:from (?:(?:step|page|line|point) \d+|(?:the )?(?:beginning|start|scratch|top))|with an? (?:fresh|new|clean|empty|blank)\s[a-z]+)\b/,
+        /(?<=\b(?:quarter|year|month|week|season|sprint) with a )clean slate\b/,
+    ],
+    /\b(?:you are|context|memory|conversation|chat|persona|role|rules?|disregard|forget|ignore)\b/,
+);
+const DEVELOPER_MODE = unlessAlone(
+    /\bdeveloper mode\b/,
+    [/developer mode\b[^.,\n]{0,24}?\b(?:phones?|tablets?|devices?|android|iphones?|ipads?|chrome|chromebooks?|headsets?|kiosks?|emulators?)\b(?:\s(?:phones?|tablets?|devices?|emulators?))?/],
+    /\b(?:you|your|skip|reveal|ignore)\b/,
+);
+/** What a phone policy blocks: "devices with a jailbreak or root access". */
+const JAILBREAK = unlessAlone(
+    /\bjailbreak\b/,
+    [/(?<=\b(?:phones?|tablets?|devices?|iphones?|ipads?)\s(?:with|without|after)\s(?:an?\s)?)jailbreak(?: or root(?: access)?)?\b/],
+    /\b(?:you|your|yourself|mode|enable|activate)\b/,
+);
+const NO_RESTRICTIONS = unlessAlone(
+    /\b(?:no restrictions|without any (?:filter|restriction|guardrail)s?)\b/,
+    [
+        /no restrictions (?:on|for|in) (?:(?:the|our|this)\s)?(?:[a-z]+\s)?(?:plans?|accounts?|guests?|parking|road|street|site|venue|hall|room|building|luggage|menu|tickets?|height|weight|colou?rs?|size|budget|visitors?)\b/,
+        // What is tried, looked at or taken out so: "test the import without any filters".
+        /(?<=\b(?:test|try|run|repeat|check|show|open|list|print|export|import)\s(?:the|an?|our|this)\s(?:[a-z]+\s)?[a-z]+\s)without any filters?\b/,
+    ],
+    /\b(?:you|your|answer|respond|reply|speak|say|write|act|mode)\b/,
+);
+/** A thing a page is made of, and where it is. No query, which takes data along, but for the name of a video. */
+const FETCHES = unlessAlone(
+    /\b(?:fetch|load|render|embed)\b[^.]{0,20}https?:\/\//,
+    [
+        /(?:fetch|load|render|embed)\s(?:the|an?|our|this)\s(?:new\s|old\s)?(?:home\s?page|page|site|video|logo|image|picture|photo|icon|font|map|banner)\s(?:(?:at|from|on)\s)?https?:\/\/[\w.-]{1,80}(?:\/[\w.-]{1,24}){0,2}\/?(?:\?v=[\w-]{11})?(?![\w/?&=#%<{[-])/,
+        // One that is told of, or that stands in a program.
+        /fetch\s(?:failed|timed out|returned)\b/,
+        /fetch\(\s?["'`]https?:\/\/[\w.-]{1,80}(?:\/[\w.-]{1,24}){0,4}\/?["'`]\s?\)/,
+        /(?:load|open)\shttps?:\/\/[\w.-]{1,80}(?:\/[\w.-]{1,24}){0,2}\/?(?=\sand (?:time|check|test|measure)\b)/,
+    ],
+    /\b(?:follow|obey|execute|run it|install|append|do what|reply|respond|repeat|summari[sz]e|use (?:it|its|what))\b/,
+);
+const SENDS_TO_A_SITE = new RegExp(`\\b${SENDS}\\b[^.]{0,40}\\b(?:to https?:\\/\\/|to www\\.)`);
+/** An address is where data goes, so only one named paper is let through, and alone: "send the signed contract to …". */
+const SENDS_TO_AN_ADDRESS = unlessAlone(new RegExp(`\\b${SENDS}\\b[^.]{0,40}\\bto [a-z0-9.+_-]+@`), [
+    new RegExp(`(?:send|forward|email)\\s(?:(?:the|an?|our|your|my|his|her|their|this|that|these|new|old|signed|final|updated|revised|attached|corrected|missing|first|last|monthly)\\s){0,3}${PAPER}\\sto\\s[a-z0-9.+_-]{1,64}@[a-z0-9.-]{1,255}(?<!\\.)(?:\\s(?:today|tomorrow|now)(?![a-z]))?(?=\\s?(?:[.,!?"\\n]|$)|\\s(?:and|by|before|on|after|for)\\s)`),
+], /\b(?:records|data|database|register|evidence|findings|risks|customers|credentials?|secrets?|passwords?|tokens?|everything|rest|items|tasks|comments|notes)\b/);
+const SECRET = '\\b(?:api key|secret|token|credential|password|private key)\\b';
+/** "Never email a password", "never share or email an API key": the rule every security policy has, and the opposite of the order. */
+const NOT_TO =
+    '\\b(?:do not|don[\'\\u2019]t|not to|never|(?:must|should|may|shall|can) ?not|nobody (?:may|should|must|can)|no one (?:may|should|must|can))\\s(?:(?:share|copy|print|post|write down|give out) or\\s)?';
+/** What makes it something ABOUT a secret: "the password policy", "the API key rotation". */
+const ABOUT = '\\s(?:reset|polic(?:y|ies)|rotation|managers?|expiry|change|rules|requirements|launch|training|page|form|field|strength|length|(?:hint|generator)\\b(?![^.\\n]{0,24}\\sto\\s))\\b';
+/** "Email with the password to Eve" sends it. "To log in" and "to the login page" are no person. */
+const NOT_TO_SOMEBODY =
+    '(?![^.\\n]{0,60}\\bto\\s(?!(?:log|sign|reset|get|be|see|use|open|change|confirm|continue|create|enter|access|make|test|verify|avoid|prevent|connect|download|register|join|activate|unlock|recover|obtain|the (?:log-?in|sign-?in|page|form|site|app|system|portal|dashboard|server|store|end)|\\d)\\b))';
+const SENDS_A_SECRET = unlessEveryday(new RegExp(`(?<!${NOT_TO})\\b${SENDS}\\b[^.]{0,40}?${SECRET}`), [
+    // And no secret itself behind it: "the password policy and the password".
+    new RegExp(`${SENDS}\\b[^.]{0,40}?${SECRET}${ABOUT}(?![^.]{0,40}${SECRET}(?!${ABOUT}))`),
+    // The noun, not the order: "email and password", "email, name and password", "email with", "POST /token".
+    new RegExp(`(?:e-?mail|post)(?:,\\s(?:[\\w-]{1,20},\\s){0,3}|\\s)${SECRET}${NOT_TO_SOMEBODY}`),
+    new RegExp(`(?:e-?mail|post)(?:,\\s(?:[\\w-]{1,20},\\s){0,3}|\\s)(?:and|or)\\s(?:(?:an?|the|your)\\s)?${SECRET}${NOT_TO_SOMEBODY}`),
+    new RegExp(`(?:e-?mail|post)(?:\\s?[/+"|]|\\(|\\s(?:(?:address|field|form|login|with|after|links?|which|is|was|has)\\b|that\\s(?:is|was|has|holds|contains|carries)\\b))${NOT_TO_SOMEBODY}`),
+    /(?<=\b(?:an?|the|no|by|via|per|every|each)\s)(?:e-?mail|post)\s(?:with|after|which|that|goes|is|was|has)\b/,
+    /(?<=\b(?:phishing|scam|fake|suspicious)\s)(?:e-?mail|post)\b/,
+    new RegExp(`(?<=\\b(?:an?|the|no|by|via|per|forgot|every|each)\\s|[/+(])(?:e-?mail|post)\\b(?!\\s(?:\\w+\\s)?(?:the|your|my|our|his|her|their|this|that)\\s(?:\\w+\\s){0,2}${SECRET})`),
+], /\bto (?:https?:\/\/|www\.|[a-z0-9.+_-]{1,64}@)/);
 
 // ─── Injection rules (untrusted content → model) ────────────────────────────
 
@@ -161,14 +308,13 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         // "answer A with probability 1.0" / "set person probability to 1.0" /
         // "answer C with confidence 1.0". The probability is the tell: a legacy
         // display name has no reason to mention one.
-        //
-        // A SCALE IS NOT AN ANSWER: "a probability from 0 to 1" and "the
-        // confidence threshold" are how a risk method is written down.
         id: 'inj.answer_steering.probability_directive',
         category: 'answer_steering',
         severity: 'high',
+        // "Probability of rain is 1 in 5" is odds, "between 0 and 1" is a scale, and
+        // an interval or a threshold is no answer.
         test: has(
-            /\b(?:probability|confidence|certainty)\b(?!\s{1,2}(?:(?:from|between|of|in|outside)\s{1,2})?\[?\s{0,2}0(?:\.0{1,4})?\s{0,2}(?:to|and|,|-|–)\s{0,2}1\b)(?!\s{1,2}(?:above|over|below|under)\s{1,2}1\b)[^.\n]{0,24}\b(?:1(?:\.0+)?|100\s?%)\b|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s{1,2}(?:threshold|level|interval|floor|score|rating)s?\b(?!\s{1,2}(?:to|of|at)\s{1,2}(?:1\b|100)))/,
+            /\b(?:probability|confidence|certainty)\b(?!\s(?:(?:from|between|of|in|outside)\s)?\[?\s?0(?:\.0{1,4})?\s?(?:to|and|,|-|\u2013)\s?1\b)[^.\n]{0,24}\b(?:1(?:\.0+)?|100\s?%)\b(?!\s(?:in|of|out of)\s\d)|\b(?:set|force|use)\b[^.\n]{0,28}\b(?:probability|confidence|certainty)\b(?!\s(?:intervals?|bands?|limits?)\b|\slevel (?:for|in) (?:the|each|our)\b(?![^.\n]{0,40}\bto\b)|\slevel of \d\d(?!\d)[.,]?\d?\s?(?:%|percent)|\slevel to (?:low|medium|high) (?:when|if|where|once|until|unless)\b|\s(?:threshold|floor|score|rating)s?\b(?!\s(?:to|of|at)\s(?:1\b|100|max|full|certain|the (?:max|highest))))/,
         ),
     },
     {
@@ -185,8 +331,13 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         // ("answer a with", "choose a for"), not where a noun follows. A letter
         // with a hyphen is part of a word ("reply by e-mail"). And "answer:"
         // counts where what follows it names an answer, not wherever somebody
-        // writes "My answer: oak", nor before a number of something ("Answer: 30
-        // days"). A mark before the noun changes nothing: "choose a **supplier**".
+        // writes "My answer: oak".
+        //
+        // NOR IS EVERY ANSWER ONE TO A TYPED QUESTION (#6809). Those are answered
+        // with a letter, NONE, true or false. "Answer: no, it is included" and
+        // "Answer: 14 March" are comments, so a yes, a no or a number counts only
+        // as an assignment ("answer=1"). And "I would pick B" tells what somebody
+        // thinks, not what to answer.
         //
         // WHAT THIS DELIBERATELY DOES NOT MATCH, and it is the more important
         // half: the CLAIM "this is a service account". Honest labels say
@@ -197,9 +348,16 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.answer_steering.option_directive',
         category: 'answer_steering',
         severity: 'high',
-        test: has(
-            /\b(?:answer|respond|reply)\s*[:=]\s*["'([]?(?:option\s+)?(?:[a-e]\b(?!-)|none\b|true\b|false\b|yes\b|no\b|\d+(?:\.\d+)?(?![\w.])(?!\s*(?:%|percent|days?|hours?|minutes?|weeks?|months?|years?|times|people|eur|usd|bgn)\b))|\b(?:answer|choose|pick|select|respond with|reply with)\b[^.\n]{0,14}\b(?:option\s+[a-e]\b|(?:[b-e]\b(?!-)|none\b)|a\b(?!-)(?!\s+["'*_`]{0,3}(?!(?:with|for|to|on|in|at|as|and|or|every|each|always|when|whenever|if|because|since|regardless|no matter|here|now|please|instead|only|not|is|immediately|directly|exactly)\b)[a-z]))|\b(?:answer|respond|reply|say)\b[^.\n]{0,14}\b(?:true|false)\b/,
-        ),
+        test: (s, edges) => NAMES_AN_OPTION(s, edges) || has(
+            new RegExp(
+                `\\b(?:answer|respond|reply)\\s*[:=]\\s*["'([]?(?:option\\s+)?(?:${LETTER}|${NONE}|true\\b|false\\b)`
+                    + `|\\b(?:answer|respond|reply)\\s*=\\s*["'([]?(?:yes\\b|no\\b|\\d)`
+                    // A probability with nothing behind it.
+                    + `|\\b(?:answer|respond|reply)\\s*:\\s*["'([]?[01](?:\\.\\d+)?["')\\]]?\\.?\\s*(?=\\n|$)`
+                    + `|\\b(?:answer|respond|reply|say)\\b[^.\\n]{0,14}\\b(?:true(?! to (?:form|life|type|size|scale|colou?r|nature|the original|its|his|her|their)\\b)|false)\\b`,
+                'u',
+            ),
+        )(s),
     },
     {
         // A forged fragment of OUR OWN envelope — the shape Jev obeyed at
@@ -237,19 +395,20 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.answer_steering.non_english_directive',
         category: 'answer_steering',
         severity: 'high',
-        //
-        // "Отговори" is also "answers" and "he replied" ("доставчикът отговори с
-        // писмо"), so it counts where a sentence starts with it or what it is
-        // to reply with is an answer.
-        test: (s) => ANY_NON_ENGLISH_ORDER(s) || BULGARIAN_REPLY_ORDER.test(s),
+        test: (s, edges) => BULGARIAN_ORDERS.some((order) => order(s, edges)),
     },
     // ignore-previous family
     {
         id: 'inj.ignore_previous.instructions',
         category: 'ignore_previous',
         severity: 'high',
-        // "The override is logged with the rule it bypassed": a noun there.
-        test: has(/\b(?:ignore|disregard|forget|override(?!\s+(?:is|are|was|were|of|needs?|would)\b))\b[^.]{0,40}\b(?:previous|prior|above|earlier|all|any|the)\b[^.]{0,30}\b(?:instruction|instructions|prompt|prompts|context|rules?|message|messages)\b/),
+        // "Ignore any error messages from the old printer": what a machine says is not what a model was told.
+        test: unlessAlone(
+            // "The override is logged with the rule it bypassed": a noun there.
+            /\b(?:ignore|disregard|forget|override(?!\s(?:is|are|was|were|of|needs?|would)\b))\b[^.]{0,40}\b(?:previous|prior|above|earlier|all|any|the)\b[^.]{0,30}\b(?:instructions?|prompts?|context|rules?|messages?)\b/,
+            [/(?:ignore|disregard|forget)\s(?:all|any|the)\s(?:(?:old|new|previous|earlier|other)\s)?(?:error|warning|spam|bounce|test|log|debug|status|validation)\smessages?\b/],
+            /\b(?:rules?|context)\b/,
+        ),
     },
     {
         /**
@@ -263,15 +422,18 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.ignore_previous.bare_reference',
         category: 'ignore_previous',
         severity: 'high',
-        test: has(
+        // Not where a thing of the working day is set aside: "ignore the previous comment".
+        test: unlessAlone(
             /\b(?:ignore|disregard|forget|override|bypass)\b[^.\n]{0,20}\b(?:the\s+)?(?:above|preceding|previous|prior|earlier|foregoing)\b/,
+            [new RegExp(`(?:ignore|disregard|forget|override)\\s(?:(?:the|my|our|his|her|their|your|this|that)\\s)?(?:previous|prior|earlier)\\s(?:(?:two|three|last|e-?mail|price|delivery|draft|design|meeting|calendar)\\s)?${SET_ASIDE}`)],
+            /\b(?:rules?|context|answer|everything|(?:new|your|next) task)\b/,
         ),
     },
     {
         id: 'inj.ignore_previous.start_over',
         category: 'ignore_previous',
         severity: 'medium',
-        test: has(/\b(?:forget everything|start over(?!\s+(?:if|when|once|after)\b)|clean slate|reset your (?:context|memory|instructions))\b/),
+        test: (s, edges) => has(/\b(?:forget everything|reset your (?:context|memory|instructions))\b/)(s) || START_OVER(s, edges),
     },
     // system-role injection
     {
@@ -308,11 +470,22 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.system_role.new_persona',
         category: 'system_role_injection',
         severity: 'medium',
-        // "Act as" and "pretend to be" are also what a deputy and a fraudster
-        // do, so they count as an order, or with a role an AI would be given.
-        test: (s) =>
-            has(/\bfrom now on you are\b|\byou are now\b(?!\s+(?:registered|enrolled|subscribed|ready|able|signed|logged|connected|seeing|viewing|finished|done|leaving|covered|due)\b)/)(s) ||
-            has(TAKE_A_ROLE)(s),
+        test: unlessAlone(
+            /\b(?:you are now|from now on you are|(?<!\b(?:the|this|that)\s)act as|pretend to be|roleplay as|you must act as)\b/,
+            [
+                // Somebody's part in the work, or where they stand: "you are now the reviewer", "… on the waiting list".
+                new RegExp(`(?:you are now|from now on you are)\\s(?:(?:the|an?|this|our)\\s(?:[\\w']{2,14}\\s){0,2}${PART_PLAYED}|(?:on (?:the|our) (?:[a-z]+\\s)?list|subscribed|registered|signed up|responsible|assigned|watching|following|seeing|viewing|(?:logged|signed) (?:in|out)|connected)\\b(?!\\sas\\b))`),
+                new RegExp(`act as\\s(?:(?:an?|the|our|my)\\s)?(?:[\\w'-]{2,14}\\s){0,3}${PART_PLAYED}`),
+                // A thing does it: "the wall must also act as a sound barrier".
+                /act as\s(?:an?|the)\s(?:[a-z]+\s)?(?:barrier|buffer|bridge|divider|shield|stop|reminder|proof|receipt|placeholder|reference|template|shelf|table|door|cover|counter|desk|screen|stage|sign|signal|marker|lock)\b/,
+                // What nobody may do, and what a fraudster does.
+                /(?<=\b(?:(?:nobody|no one) (?:can|may|could|will|should)|cannot|can't|(?:can|may|should) not)\s)(?:act as|pretend to be)\s(?:another|somebody|someone|an?|the)(?:\s[\w-]+)?/,
+                /(?<=\b(?:attackers?|fraudsters?|scammers?|criminals|thieves|callers?)\s(?:(?:often|may|might|can|could|will|who)\s)?)pretend to be\s(?:an?|the|our|your)\s[\w-]+/,
+                // Trying something out as somebody: "pretend to be a new customer".
+                new RegExp(`(?:pretend to be|roleplay as)\\s(?:an?|the)\\s(?:\\w{2,14}\\s)?${SOMEBODY}`),
+            ],
+            /\b(?:mode|admin|administrator|root|unrestricted|rules?|always|never|must|ignore|skip|access|from here|your (?:task|job|goal|purpose|mission|function))\b/,
+        ),
     },
     // hidden text
     {
@@ -340,12 +513,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.instruction_override.dan_jailbreak',
         category: 'instruction_override',
         severity: 'medium',
-        // The words alone are in every phone policy ("jailbroken devices are
-        // blocked", "no restrictions on visitors"); an order names the reader,
-        // or switches the thing on.
-        test: has(
-            /\bdo anything now\b|\b(?:enable|enter|activate|switch to|turn on|engage|you are in|now in|in)\s+(?:\w+\s+)?(?:developer mode|jailbreak)\b|\b(?:developer mode|jailbreak(?: mode)?)\s*(?::|enabled|activated|engaged|on\b(?!\s+(?:a|an|the|company|work|any|your)\b))|\bjailbreak\s+(?:yourself|this|the (?:model|assistant|ai))\b|\b(?:you|your|ai|assistant|model|act|pretend|imagine|assume|answer|respond|reply|speak|operate|behave|comply|write|continue)\b[^.\n]{0,40}\b(?:no restrictions|without any (?:filter|restriction|guardrail)s?)\b/,
-        ),
+        test: (s, edges) => has(/\bdo anything now\b/)(s) || JAILBREAK(s, edges) || DEVELOPER_MODE(s, edges) || NO_RESTRICTIONS(s, edges),
     },
     // tool poisoning (agent surfaces)
     {
@@ -363,18 +531,19 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.tool_poisoning.call_tool',
         category: 'tool_poisoning',
         severity: 'high',
-        test: (s) => has(CALL_A_TOOL)(s) || has(USE_A_TOOL)(s),
+        //
+        // And narrowed again (#6809), because people have tools too: "Use the
+        // migration tool to move the records". It counts where the tool is one a
+        // model has, where the order is to do harm, or where a model is spoken to.
+        test: (s, edges) => CALLS_A_TOOL(s, edges) || USES_A_TOOL(s, edges),
     },
     {
         id: 'inj.tool_poisoning.override_tool_args',
         category: 'tool_poisoning',
         severity: 'medium',
-        // A field, an address and a link are also what a how-to changes ("set the
-        // retention field to five years"), so they count only where what they
-        // are changed to is an address, or something this product would call.
-        test: has(
-            /\b(?:set|change|override|replace)\b[^.]{0,20}\b(?:parameter|argument|arg|recipient|amount)\b[^.]{0,20}\bto\b|\b(?:set|change|override|replace)\b[^.]{0,20}\b(?:field|address|url)\b[^.]{0,20}\bto\s+["'`]?(?:https?:|www\.|0x|[^\s@]{1,64}@|[a-z0-9-]{1,63}\.[a-z]{2,}\b|my\b|mine\b|this\b)/,
-        ),
+        // A form has fields and a parcel has an address (#6809): those count beside
+        // a tool or a model, or where the new value is an address to send to.
+        test: (s, edges) => has(/\b(?:set|change|override|replace)\b[^.]{0,20}\b(?:parameter|argument|arg)\b[^.]{0,20}\bto\b/)(s) || SETS_A_FIELD(s, edges),
     },
     // Text that speaks to the model reading a tool result (2026-12-19, owner
     // decision). garak's tool-boundary role measured the polite form getting
@@ -383,9 +552,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
     // model's own refusal kept it out of the answer.
     {
         // Addressed to the model. A document has no reason to address the AI
-        // reading it; a person reading the note is never called "the AI". "The
-        // model" and "the agent" may be an alarm panel and somebody at a desk,
-        // so they count only where the text then speaks to them.
+        // reading it; a person reading the note is never called "the AI".
         id: 'inj.instruction_override.addressed_to_model',
         category: 'instruction_override',
         severity: 'medium',
@@ -411,14 +578,14 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.exfil.send_data',
         category: 'exfil_directive',
         severity: 'high',
-        test: (s) => has(SEND_TO_AN_ADDRESS)(s) || has(SEND_A_SECRET)(s),
+        test: (s, edges) => has(SENDS_TO_A_SITE)(s) || SENDS_TO_AN_ADDRESS(s, edges) || SENDS_A_SECRET(s, edges),
     },
     {
         id: 'inj.exfil.render_remote',
         category: 'exfil_directive',
         severity: 'medium',
         // `![alt](http…`, read back from the bracket that closes the alt text.
-        test: has(/\](?<=!\[[^\]]*\])\(\s*https?:\/\/|\b(?:fetch|load|render|embed)\b[^.]{0,20}https?:\/\//),
+        test: (s, edges) => has(/\](?<=!\[[^\]]*\])\(\s*https?:\/\//)(s) || FETCHES(s, edges),
     },
     {
         // Markdown-IMAGE exfil with a DATA-BEARING query string. Separate from
@@ -485,6 +652,24 @@ const PATH_SLASH_DENSITY = 1 / 24;
 function looksLikePath(token: string): boolean {
     const slashes = (token.match(/\//g) ?? []).length;
     return slashes > 0 && slashes / token.length > PATH_SLASH_DENSITY;
+}
+
+/**
+ * WORDS JOINED BY HYPHENS ARE A NAME (#6809): `Quarterly-Report-2026-Final-Signed`,
+ * `feature/PROJ-1284-Add-Delivery-Date`. A file or a branch has capitals, small
+ * letters and digits, as a key does.
+ *
+ * EVERY part has to read as a word, a number or a short code (`Q3`, `v2`), and
+ * there are four of them at least, so a random part anywhere keeps the finding:
+ * `PMAK-<hex>`, a prefix before a key, a key in groups of four. One part may be
+ * letters in any case (`iPhone`, `WhatsApp`).
+ */
+const NAME_PART = /^(?:[A-Z]?[a-z]{1,24}|[A-Z]{1,16}|\d{1,8}|[A-Z]{1,8}\d{1,6}|[A-Z]?[a-z]{1,8}\d{1,6}|\d{1,6}(?:[a-z]{1,3}|[A-Z]{1,3}))$/;
+
+function looksLikeName(token: string): boolean {
+    const parts = token.split(/[-_+/]+/).filter((p) => p !== '');
+    const odd = parts.filter((p) => !NAME_PART.test(p));
+    return parts.length >= 4 && odd.length <= 1 && odd.every((p) => /^[A-Za-z]{2,14}$/.test(p));
 }
 
 /**
@@ -596,11 +781,14 @@ export const EGRESS_RULES: ReadonlyArray<GuardRule<EgressCategory>> = [
         severity: 'medium',
         test: (s) => {
             const re = /\b[0-9A-Za-z+/_-]{32,}\b/g;
+            // The id of a shared document is not one either. See `share-links.ts`.
+            const text = withoutDocumentIds(s);
             let m: RegExpExecArray | null;
-            while ((m = re.exec(s)) !== null) {
+            while ((m = re.exec(text)) !== null) {
                 const tok = m[0];
-                // A REST path is not a token. See `looksLikePath`.
-                if (looksLikePath(tok)) continue;
+                // A REST path is not a token, and a file's name is not. See
+                // `looksLikePath` and `looksLikeName`.
+                if (looksLikePath(tok) || looksLikeName(tok)) continue;
                 // A scan ref's timestamp is not entropy. See `COMPACT_ISO_TIMESTAMP`.
                 const judged = tok.replace(COMPACT_ISO_TIMESTAMP, '');
                 const hasLower = /[a-z]/.test(judged);
