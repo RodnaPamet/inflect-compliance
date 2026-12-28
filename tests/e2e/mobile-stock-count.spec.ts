@@ -5,8 +5,8 @@
  *
  *   draws a sample by value, after reading what the draw would give;
  *   counts in the store: a sum with the page's own * and +, saved line by line;
- *   goes on without a signal, has the page thrown away with three numbers waiting, and
- *   finds the three again, which go by themselves once there is a signal;
+ *   goes on without a signal, has the page thrown away with three numbers waiting and one
+ *   without its Save, and finds the four again;
  *   adds something that is on no card, corrects a number and says why;
  *   fills the memo of a place at the desk, and prints its sheet.
  *
@@ -157,14 +157,23 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
                 await card.getByRole('button', { name: 'Запишете' }).click();
             }
             await expect(on(firm, '#count-waiting')).toContainText('3 числа чакат');
+            // One more is typed, and the phone goes into the pocket before its Save.
+            const fourth = toCount.first();
+            const id = await fourth.getAttribute('id');
+            await fourth.locator('input[inputmode="decimal"]').first().fill('8');
+            await expect(fourth).toContainText('Още не е записано');
             await holdScreen(firm, 'three numbers waiting');
             const stored = await firm.evaluate(() => JSON.stringify({ ...window.localStorage }));
-            expect(stored.match(/inflect:unsent:/g)).toHaveLength(3);
+            expect(stored.match(/inflect:unsent:/g)).toHaveLength(4);
             for (const said of ['Артикул', 'Болт', 'А-1', NORTH, SOUTH]) expect(stored).not.toContain(said);
             await firm.reload({ waitUntil: 'domcontentloaded' });
             await expect(on(firm, '#count-waiting')).toContainText('3 числа чакат', { timeout: 60_000 });
             await firm.unroute(entries);
             await on(firm, '#count-waiting-send').click();
+            await expect(on(firm, '#count-waiting')).toContainText('1 число е въведено', { timeout: 30_000 });
+            const typed = on(firm, `#${id}`);
+            await expect(typed.locator('input[inputmode="decimal"]').first()).toHaveValue('8');
+            await typed.getByRole('button', { name: 'Запишете' }).click();
             await expect(on(firm, '#count-waiting')).toHaveCount(0, { timeout: 30_000 });
             expect(await firm.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith('inflect:unsent:')))).toEqual([]);
         });
