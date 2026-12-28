@@ -347,13 +347,15 @@ describe('the scripts it runs', () => {
             'clients_with_people',
             'memberships',
             'still_there_after_leaving',
-            'never_seen_in_the_firm',
+            'others_outside_the_firm',
             'staff_outside_the_team_panel',
             'keys_of_people_who_left',
+            'pack_links_of_people_who_left',
+            'scim_tokens',
         ]);
         expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
         expect(statements[0]).toMatch(/\n\) m$/);
-        expect(statements[0]).not.toMatch(/"(name|slug|email|keyPrefix|keyHash|detailsJson)"/);
+        expect(statements[0]).not.toMatch(/"(name|slug|email|keyPrefix|keyHash|tokenHash|label|detailsJson)"/);
     });
 
     it('remote.sh writes no file on the VM', () => {

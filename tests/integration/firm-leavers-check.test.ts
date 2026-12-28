@@ -5,12 +5,14 @@
  * builds a firm through the product, where leaving takes everything, and must
  * move no count that means a leftover. The other half puts back what the
  * release before #6833 left behind, shows that the workspace really opens for
- * that person, and that the acts the documents name take it away again.
+ * that person, and that the acts the documents name take it away again. The rest
+ * is what works without a person: keys, pack links and SCIM tokens.
  */
 import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import path from 'path';
 import type { PrismaClient, Role } from '@prisma/client';
+import { NextRequest } from 'next/server';
 
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
@@ -18,6 +20,7 @@ import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { REPO_ROOT } from '../helpers/repo-files';
 import { createApiKey, revokeApiKey } from '@/app-layer/usecases/api-keys';
+import { generateShareLink, getPackByShareToken, revokeShare } from '@/app-layer/usecases/audit-readiness/sharing';
 import { assignStaffToClient } from '@/app-layer/usecases/firm-client-team';
 import { addOrgMember, removeOrgMember } from '@/app-layer/usecases/org-members';
 import { createTenantUnderOrg, deleteTenantUnderOrg } from '@/app-layer/usecases/org-tenants';
@@ -27,6 +30,7 @@ import { verifyApiKey } from '@/lib/auth/api-key-auth';
 import { CONFINED_ROLES } from '@/lib/roles';
 import { hashForLookup } from '@/lib/security/encryption';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
+import { authenticateScimRequest, hashToken } from '@/lib/scim/auth';
 import { getTenantServerContext } from '@/lib/server/tenant-context.server';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -45,7 +49,15 @@ const QUERY = readFileSync(path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'u
     .find((sql) => sql.includes('still_there_after_leaving'))!;
 
 type Counts = Record<
-    'audit_firms' | 'clients_with_people' | 'memberships' | 'still_there_after_leaving' | 'never_seen_in_the_firm' | 'staff_outside_the_team_panel' | 'keys_of_people_who_left',
+    | 'audit_firms'
+    | 'clients_with_people'
+    | 'memberships'
+    | 'still_there_after_leaving'
+    | 'others_outside_the_firm'
+    | 'staff_outside_the_team_panel'
+    | 'keys_of_people_who_left'
+    | 'pack_links_of_people_who_left'
+    | 'scim_tokens',
     number
 >;
 
@@ -120,9 +132,9 @@ async function open(org: Org, creator: string): Promise<Client> {
 }
 
 /** A membership as it stands in the table, whatever the product would write today. */
-const stored = (client: Client, userId: string, role: Role, provisionedByOrgId: string | null = null) =>
+const stored = (client: Client, userId: string, role: Role, provisionedByOrgId: string | null = null, createdAt = new Date()) =>
     prisma.tenantMembership.create({
-        data: { tenantId: client.id, userId, role, status: 'ACTIVE', provisionedByOrgId, ...(role === 'CLIENT' ? { clientLevel: 'MANAGER' as const } : {}) },
+        data: { tenantId: client.id, userId, role, status: 'ACTIVE', createdAt, provisionedByOrgId, ...(role === 'CLIENT' ? { clientLevel: 'MANAGER' as const } : {}) },
         select: { id: true },
     });
 
@@ -136,6 +148,10 @@ async function joinsAndLeavesAgain(org: Org, by: string, userId: string) {
 
 afterAll(async () => {
     await prisma.tenantApiKey.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await prisma.tenantScimToken.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await prisma.auditPackShare.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await prisma.auditPack.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await prisma.auditCycle.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await deleteAuditRowsForTenants(prisma, tenantIds);
     await prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
@@ -178,14 +194,17 @@ describeFn('the firm-leavers VM check', () => {
         const f = await firm();
         const tagged = await person(f.org, 'ORG_READER');
         const invited = await person(f.org, 'ORG_READER');
-        for (const userId of [tagged, invited]) await leaves(f.org, f.partner, userId);
+        const back = await person(f.org, 'ORG_READER');
+        for (const userId of [tagged, invited, back]) await leaves(f.org, f.partner, userId);
+        // Asked back by the client afterwards, for this client only: on purpose, not left over.
+        expect(await moved(() => stored(f.client, back, 'AUDITOR'))).toEqual({ memberships: 1, others_outside_the_firm: 1 });
         const row = { id: '' };
         expect(
             await moved(async () => {
                 // Assigned by the firm, made Manager by the client: the tag stayed.
                 await stored(f.client, tagged, 'ADMIN', f.org.id);
-                // Invited on the client's own page: no tag, but the firm's trail names them.
-                row.id = (await stored(f.client, invited, 'AUDITOR')).id;
+                // Invited on the client's own page while in the firm: no tag, and older than their removal.
+                row.id = (await stored(f.client, invited, 'AUDITOR', null, new Date('2026-12-01T00:00:00Z'))).id;
             }),
         ).toEqual({ memberships: 2, still_there_after_leaving: 2 });
         expect((await opens(f.client, tagged)).role).toBe('ADMIN');
@@ -221,7 +240,7 @@ describeFn('the firm-leavers VM check', () => {
         const f = await firm();
         const staff = await person(f.org, 'ORG_READER');
         const stranger = await outsider();
-        expect(await moved(() => stored(f.client, stranger, 'AUDITOR'))).toEqual({ memberships: 1, never_seen_in_the_firm: 1 });
+        expect(await moved(() => stored(f.client, stranger, 'AUDITOR'))).toEqual({ memberships: 1, others_outside_the_firm: 1 });
         // A partner moved down to staff before #6833 stayed the client's Partner.
         expect(await moved(() => stored(f.client, staff, 'OWNER'))).toEqual({ memberships: 1, staff_outside_the_team_panel: 1 });
     });
@@ -239,6 +258,35 @@ describeFn('the firm-leavers VM check', () => {
         const revoke = async () => revokeApiKey(await tenantCtx(f.client, f.partner), key.id);
         expect(await moved(revoke)).toEqual({ keys_of_people_who_left: -1 });
         expect((await verifyApiKey(key.plaintext)).valid).toBe(false);
+    });
+
+    it('counts what else outlives its maker: a pack link they made, and every SCIM token, which names no maker', async () => {
+        const f = await firm();
+        const manager = await person(f.org, 'ORG_ADMIN');
+        await stored(f.client, manager, 'ADMIN', f.org.id);
+        const cycle = await prisma.auditCycle.create({
+            data: { tenantId: f.client.id, frameworkKey: 'ISO27001', frameworkVersion: '2022', name: 'Year end', createdByUserId: f.partner },
+        });
+        const pack = await prisma.auditPack.create({ data: { tenantId: f.client.id, auditCycleId: cycle.id, name: 'Pack', status: 'FROZEN' } });
+        const { token } = await generateShareLink(await tenantCtx(f.client, manager), pack.id);
+        const scim = `scim_${randomUUID()}`;
+        expect(
+            await moved(() => prisma.tenantScimToken.create({ data: { tenantId: f.client.id, label: 'Directory', tokenHash: hashToken(scim) } })),
+        ).toEqual({ scim_tokens: 1 });
+
+        expect(await moved(() => leaves(f.org, f.partner, manager))).toEqual({ memberships: -1, pack_links_of_people_who_left: 1 });
+        // Both still answer after the person is gone: that is why they are counted.
+        expect((await getPackByShareToken(token)).pack.id).toBe(pack.id);
+        const asked = () => authenticateScimRequest(new NextRequest('http://localhost/api/scim/v2/Users', { headers: { authorization: `Bearer ${scim}` } }));
+        expect((await asked()).tenantId).toBe(f.client.id);
+
+        const link = await prisma.auditPackShare.findFirstOrThrow({ where: { auditPackId: pack.id }, select: { id: true } });
+        const revoke = async () => revokeShare(await tenantCtx(f.client, f.partner), pack.id, link.id);
+        expect(await moved(revoke)).toEqual({ pack_links_of_people_who_left: -1 });
+        await expect(getPackByShareToken(token)).rejects.toThrow('Invalid or expired share link');
+        const drop = () => prisma.tenantScimToken.updateMany({ where: { tenantId: f.client.id }, data: { revokedAt: new Date() } });
+        expect(await moved(drop)).toEqual({ scim_tokens: -1 });
+        await expect(asked()).rejects.toThrow('SCIM token has been revoked');
     });
 
     it('counts nothing in Inflect Compliance, nor in a client the firm deleted', async () => {
