@@ -233,6 +233,7 @@ function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: 
                 selectionEnabled={false}
                 emptyState={tSection(`myWork.sections.${id}.empty`, days)}
                 resourceName={(plural) => (plural ? tSection('list.resourcePlural') : tSection('list.resource'))}
+                aria-label={tSection('myWork.tableOf', { section: sectionTitle })}
                 data-testid={`pm-my-work-${id}-table`}
             />
             {list.hasMore && (
