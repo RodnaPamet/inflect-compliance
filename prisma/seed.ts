@@ -19,6 +19,7 @@ import { fixtureArray, fixtureObject } from './fixture-io';
 import { seedRiskTemplates } from './risk-template-fixtures';
 import { closeQueue } from '@/app-layer/jobs/queue';
 import { disconnectRedis } from '@/lib/redis';
+import { seedClientRequest } from './client-request-seed';
 import { PM_SEED_OWNER_EMAIL, PM_SEED_WORKSPACE_SLUG, seedPmWorkspace } from './pm-workspace-seed';
 import { parseIsoClause } from '@/lib/controls/control-taxonomy';
 import path from 'node:path';
@@ -321,32 +322,7 @@ async function main() {
         update: {},
         create: { tenantId: clientWorkspace.id, userId: clientUser.id, role: 'CLIENT', clientLevel: 'MANAGER', acceptedAt: new Date() },
     });
-    // One open request, so the Client's scan has a request page to read and not
-    // the empty home alone.
-    if ((await prisma.audit.count({ where: { tenantId: clientWorkspace.id } })) === 0) {
-        const clientAudit = await prisma.audit.create({
-            data: { tenantId: clientWorkspace.id, title: 'Financial statement audit', status: 'IN_PROGRESS' },
-        });
-        const request = await prisma.auditEvidenceRequest.create({
-            data: {
-                tenantId: clientWorkspace.id,
-                auditId: clientAudit.id,
-                number: 1,
-                title: 'Trial balance at year end',
-                description: 'The full trial balance, by account.',
-                status: 'OPEN',
-                createdByUserId: partner.id,
-                openedByUserId: partner.id,
-                openedAt: new Date(),
-            },
-        });
-        await prisma.auditEvidenceRequestRequester.create({
-            data: { tenantId: clientWorkspace.id, requestId: request.id, userId: partner.id },
-        });
-        await prisma.auditEvidenceRequestRequestee.create({
-            data: { tenantId: clientWorkspace.id, requestId: request.id, userId: clientUser.id },
-        });
-    }
+    await seedClientRequest(prisma, { tenantId: clientWorkspace.id, partnerId: partner.id, clientUserId: clientUser.id });
     console.log('✅ Audit firm:', firm.name, '— client workspace', clientWorkspace.slug, '(Client:', clientUser.email + ')');
 
     // ─── A workspace that holds the PM module (Islestone module HM) ───
