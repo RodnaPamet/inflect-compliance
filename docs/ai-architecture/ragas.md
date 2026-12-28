@@ -330,12 +330,12 @@ lie. Its line **"Read:"** names the highest floor, in steps of 0.01, that keeps 
 The script writes no constant. A person puts the number in `MIN_SIMILARITY` in a reviewed
 change, and only then is the judged run worth its money.
 
-**The probe corpus is larger**: 15,000 passages in the asked workspace and 30,000 in
-all, where the weekly run has 5,000 and 20,000. This search reads every passage of the
-workspace and uses no index
-([why](../implementation-notes/2026-12-27-module-search-reads-every-passage.md)), so its
-recall is that of an exact search, and what the run measures is how long that takes. The
-probe still compares the product's answer with an exact list of its own.
+**The probe corpus is half as large again**: 7,500 passages in the asked workspace and
+30,000 in all, where the weekly run has 5,000 and 20,000. This search also names the
+caller's projects. At 5,000 the database reads all of the workspace's passages instead
+of the index, and a figure about the index would be about nothing, so the probe refuses.
+Measured on 2026-12-25 on pgvector 0.8.7, with vectors no model made: 0 of 48 questions
+on the index at 5,000, 48 of 48 at 7,500.
 
 **The answers are asked of the assistant**, with one difference from production: the
 module's searches by words are withheld from the model. It would answer some questions

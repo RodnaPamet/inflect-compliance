@@ -59,22 +59,18 @@
  * `sourceModule` and `moduleScopeId`, copied by `writeBatch` (Islestone module
  * 6.5a). Every search says whose rows it means: a module's, in the scopes the caller
  * may see, or, by default, those of no module. That one predicate is in the
- * search, in the count that picks its path and in the dimension check, because
- * the HNSW index holds the rows of no module alone, and Postgres uses a partial
- * index only for a query that states its predicate. So a workspace's hundred
- * policy passages are never looked for among a module's hundred thousand
- * comments.
+ * search, in the count that picks its path and in the dimension check, for two
+ * reasons:
  *
- * A MODULE'S ROWS ARE READ EXACTLY, HOWEVER MANY (6.5e). They had an HNSW index
- * of their own, shared by every workspace. The first measurement with the real
- * model found 66 in 100 of the ten nearest through it: texts that resemble no
- * others, as one team's Bulgarian ones among thousands of English ones, keep
- * their links to each other and lose every link that leads to them, and no
- * setting of the index brings those back
- * (docs/implementation-notes/2026-12-27-module-search-reads-every-passage.md).
- * The exact scan takes about as long up to some 30,000 rows, a caller may see
- * less than the workspace holds, and `statementTimeoutMs` ends one that is too
- * large.
+ *   - each kind has its own HNSW index, `"sourceModule" IS NULL` and `IS NOT
+ *     NULL`, and Postgres uses a partial index only for a query that states its
+ *     predicate. So a workspace's hundred policy passages are never looked for
+ *     among a module's hundred thousand comments, or the other way round;
+ *   - a caller who may see one small project counts that project's rows, and so
+ *     keeps the exact scan, whatever else the workspace holds.
+ *
+ * The module's name is a parameter, not a constant: the index asks only for
+ * `IS NOT NULL`, which the statement writes out.
  *
  * ── Filtered search over a shared index ────────────────────────────
  *
@@ -82,8 +78,7 @@
  * applies a WHERE clause AFTER the approximate scan: with the defaults it
  * returns `hnsw.ef_search` (40) candidates across ALL tenants and then
  * filters, so a tenant holding 2% of a model's rows would get about one hit.
- * Three measures for the rows of no module, in the order a search meets them
- * (vector store Phase 3.2):
+ * Three measures, in the order a search meets them (vector store Phase 3.2):
  *
  *   1. A search that may read at most `EXACT_SCAN_MAX_ROWS` vectors of the
  *      revision runs EXACTLY — a sequential read of those rows through a
@@ -176,13 +171,15 @@ function vectorLiteral(embedding: readonly number[]): string {
 
 /**
  * The rows of `module`, or of no module, as a condition on `e`: the embedding
- * table's own columns. `IS NULL` is written out because it is the partial
- * index's predicate.
+ * table's own columns. `IS NULL` and `IS NOT NULL` are written out because they
+ * are the partial indexes' predicates; the comparison with the module's name
+ * cannot be an index condition under row-level security (an enum's equality is
+ * not leakproof), and is a filter on what the index returned.
  */
 function rowsOfModule(module: GrantedModuleId | null): Prisma.Sql {
     return module === null
         ? Prisma.sql`AND e."sourceModule" IS NULL`
-        : Prisma.sql`AND e."sourceModule" = ${module}::"GrantedModule"`;
+        : Prisma.sql`AND e."sourceModule" IS NOT NULL AND e."sourceModule" = ${module}::"GrantedModule"`;
 }
 
 /** The rows a search may read: of no module, or a module's in the scopes the caller sees. */
@@ -527,8 +524,7 @@ export function createPgvectorStore(): VectorStoreBackend {
                 }
                 const strategy = query.strategy ?? 'auto';
                 const exact = () => tx.$queryRaw<SearchRow[]>(buildSearchQuery(ctx, query, stored, 'exact'));
-                // A module's rows have no index (see the header).
-                if (strategy === 'exact' || (strategy === 'auto' && query.moduleRows)) return toMatches(await exact());
+                if (strategy === 'exact') return toMatches(await exact());
 
                 // How many vectors of this revision the search may read, counted no
                 // further than the fallback's ceiling (the btree answers it).
@@ -560,6 +556,7 @@ export function createPgvectorStore(): VectorStoreBackend {
                 logger.warn('vector_index.search_short', {
                     component: 'vector-index',
                     tenantId: ctx.tenantId,
+                    module: query.moduleRows?.module ?? null,
                     k: query.k,
                     returned: indexed.length,
                 });

@@ -13,7 +13,7 @@ import { getKnowledgeSearchMount, getModuleKnowledgeMount, measuredModuleSources
 import { knowledgeRetrieverRevision, MODULE_RETRIEVAL_K, moduleRetrieverRevision } from '@/app-layer/services/knowledge-search-revision';
 import { withRagEvaluationMount, type RagEvaluationMount } from '@/app-layer/services/rag-evaluation-mount';
 import { MAX_SEARCH_K } from '@/app-layer/repositories/VectorRepository';
-import { moduleVectorQuery, SEARCH_PASSAGES } from '@/app-layer/usecases/module-knowledge-search';
+import { SEARCH_PASSAGES } from '@/app-layer/usecases/module-knowledge-search';
 import { retrieverRevisionKey } from '@/lib/ai/embeddings';
 import { ragSetHash } from '@/lib/ai/evals/rag-record';
 import { SEARCH_KNOWLEDGE_TOOL } from '@/lib/mcp/knowledge-search-descriptor';
@@ -24,7 +24,7 @@ import { pmKnowledgeTool } from '@/lib/modules/pm/knowledge-tool';
 import { MIN_SIMILARITY } from '@/lib/pm/search/related';
 import { KNOWLEDGE_REVISION } from '@/lib/pm/search/knowledge';
 import { checkRecordFile, holdFloors } from '../../scripts/rag-eval/check';
-import { annQuery, searchMeasuredBy } from '../../scripts/rag-eval/search-seam';
+import { searchMeasuredBy, searchSettings } from '../../scripts/rag-eval/search-seam';
 import { E5_ROUTE as ROUTE, evalsTree, projectsRecord, PROJECTS_SET, PROJECTS_SET_RAW, PROJECT_SOURCES } from '../helpers/rag-projects-record';
 import { REPO_ROOT } from '../helpers/repo-files';
 
@@ -99,7 +99,7 @@ describe('a record of this very search opens it, and nothing else does', () => {
         ['another way of making passages', { ...revision, chunker: `${revision.chunker}-changed` }],
         ['another depth', { ...revision, k: revision.k - 1 }],
         ['another embedding model', { ...revision, embeddingModel: 'BAAI/bge-m3' }],
-        ['an index', { ...revision, indexParams: knowledgeRetrieverRevision(ROUTE, null, null).indexParams }],
+        ['another index setting', { ...revision, indexParams: { ...revision.indexParams, efSearch: 41 } }],
     ])('a record measured with %s is not this search’s', (_what, other) => {
         expect(said(resolve({ 'r.json': projectsRecord({ revision: other as typeof revision }) }))).toBe('NO_RECORD');
     });
@@ -158,18 +158,18 @@ describe('the evaluation’s own decision', () => {
 describe('the run measures the search the gate opens', () => {
     const measured = searchMeasuredBy(PROJECTS_SET);
 
-    it('keys its record by the revision the gate looks for, which states that no index is asked', () => {
+    it('keys its record by the revision the gate looks for, and reads its plans under the settings that revision states', () => {
         const gate = resolve({});
         if (gate.state !== 'UNMOUNTED') throw new Error(gate.state);
         const harness = measured.revision(ROUTE);
         expect(harness).toEqual(gate.revision);
         expect(retrieverRevisionKey(harness)).toBe(retrieverRevisionKey(gate.revision));
-        expect(harness.indexParams).toEqual({ method: 'exact', distance: 'cosine' });
-        // And the arm that is measured is the product's own call, where search_knowledge's is held to the index.
-        const query = moduleVectorQuery(ROUTE.model, [1], PROJECT_SOURCES, { module: 'PM', scopes: ['p1'], unscoped: true });
-        expect(annQuery(query)).toEqual(query);
-        const { moduleRows: _none, ...knowledge } = query;
-        expect(annQuery(knowledge)).toEqual({ ...knowledge, strategy: 'index' });
+        if (harness.indexParams.method !== 'hnsw') throw new Error('the module’s search runs on the index');
+        expect(searchSettings(measured.depth)).toEqual({
+            iterativeScan: harness.indexParams.iterativeScan,
+            efSearch: harness.indexParams.efSearch,
+            maxScanTuples: harness.indexParams.maxScanTuples,
+        });
     });
 
     it('its checker says of a record what the gate does with it, naming the module’s tool', () => {

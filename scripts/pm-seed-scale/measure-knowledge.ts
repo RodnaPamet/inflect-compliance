@@ -1,8 +1,7 @@
 /**
  * Search by meaning, measured on the PM module's scale seed (Islestone module
- * 6.5c; the plan's 4.7): how long a search takes, for whom, and how much of the
- * exact answer GRC's index finds beside the module's passages. The module's own
- * search reads every passage (6.5e), so there is no recall of it to measure.
+ * 6.5c; the plan's 4.7): how much of the exact answer the index finds, and how
+ * long a search takes, for whom.
  *
  *   PM_KNOWLEDGE=1 npx tsx scripts/pm-seed-scale/measure-knowledge.ts --shape 10k --vectors random
  *   PM_KNOWLEDGE=1 npx tsx scripts/pm-seed-scale/measure-knowledge.ts --shape 10k --vectors clustered
@@ -10,8 +9,8 @@
  * It gives every live text of the seeded workspace its passages, as the index
  * would cut them now, with vectors that no model made, and as many passages of
  * no module as a workspace with many policies has. Then it searches with
- * `QUERIES` vectors, GRC's as the store decides (`auto`) and by each of its two
- * ways, and takes everything away again (`--keep` leaves it).
+ * `QUERIES` vectors, as the store decides (`auto`) and by each of its two ways,
+ * and takes everything away again (`--keep` leaves it).
  *
  *   - `random`: no two texts are near. The hardest case for the index, and
  *     nothing like language.
@@ -20,7 +19,7 @@
  *
  * What it does not say: whether what is near is related (that is 6.5d's
  * evaluation), what embedding a query costs, or what 100,000 items do to a
- * database with less memory than their vectors. The floors are the plan's: 0.95 of
+ * database with less memory than the index. The floors are the plan's: 0.95 of
  * the ten nearest, and 300 ms.
  *
  * It writes to DATABASE_URL: a seeded throwaway database, never a real one.
@@ -50,7 +49,7 @@ const DIMS = 384;
 const QUERIES = 200;
 /** Passages of no module: enough that GRC's search goes through its own index. */
 const GRC_PASSAGES = 3_000;
-/** A scope of its own, of vectors alone: what a key confined to a small project may read. */
+/** A scope of its own, of vectors alone: as many rows as a key's small project may have and still be read one by one. */
 const SMALL = { scope: 'measured-small', passages: 1_500 };
 const SUBJECTS = 300;
 const BATCH = 500;
@@ -142,10 +141,9 @@ async function timed<T>(times: number[], act: () => Promise<T>): Promise<T> {
 
 const vectors = createVectorRepository(createPgvectorStore());
 
-/** The store alone, by each way it has to the rows: how long it takes, and how much of the exact answer it finds. */
+/** The store alone, by each way to the rows: how long it takes, and how much of the exact answer it finds. */
 async function measureStore(what: string, ctx: RequestContext, queries: ReadonlyArray<readonly number[]>, over: Partial<VectorSearchQuery>): Promise<void> {
-    const has = over.moduleRows ? (['exact'] as const) : (['auto', 'index', 'exact'] as const);
-    const ways = has.map((strategy) => ({ strategy, times: [] as number[], ten: 0, all: 0 }));
+    const ways = (['auto', 'index', 'exact'] as const).map((strategy) => ({ strategy, times: [] as number[], ten: 0, all: 0 }));
     const whole = { ten: 0, all: 0 };
     for (const embedding of queries) {
         const query: VectorSearchQuery = { embeddingRevision: MODEL, embedding, k: SEARCH_PASSAGES, ...over };

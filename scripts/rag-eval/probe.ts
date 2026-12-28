@@ -27,9 +27,7 @@
  * (FOREIGN_SOURCE) — it would be another tenant's row.
  *
  * For a set about the texts of projects the search is the PM module's, not
- * `searchKnowledge`'s (`searchMeasuredBy`). It reads every passage the caller may
- * see and has no index, so its first list is the product's exact answer, held
- * against this stage's own; everything else here is the same.
+ * `searchKnowledge`'s (`searchMeasuredBy`); everything else here is the same.
  *
  * The output carries what a record's retrieval half needs and nothing a record
  * must not hold: the set's hash, the retriever revision (`search-seam.ts`: the
@@ -194,7 +192,7 @@ async function annPlanOf(
     hnsw: ReadonlyArray<{ indexname: string; indexdef: string }>,
 ): Promise<{ hnswIndex: { indexname: string; indexdef: string } | null; maxScanTuples: string | null }> {
     const settings = searchSettings(ann.k);
-    const query = buildSearchQuery(ctx, ann, dims, ann.strategy === 'index' ? 'index' : 'exact');
+    const query = buildSearchQuery(ctx, ann, dims, 'index');
     const { names, maxScanTuples } = await runInTenantContext(ctx, async (tx) => {
         await tx.$queryRaw(Prisma.sql`
             SELECT set_config('hnsw.iterative_scan', ${settings.iterativeScan}, true),
@@ -381,7 +379,7 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
     const hnsw = await hnswIndexes();
     const hnswNames = new Set(hnsw.map((i) => i.indexname));
     // The product's own call, per question: the depth and source filter
-    // `searchKnowledge` sends, pinned to the index path, or the module's search.
+    // `searchKnowledge` sends, or the module's search, pinned to the index path.
     const annQueries = queryVectors.map((v) => annQuery(query(model, v)));
     // Untimed: the first search on a fresh pool pays for the connection.
     await vectors.search(ctx, annQueries[0]);

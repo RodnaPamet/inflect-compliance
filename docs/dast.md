@@ -8,6 +8,15 @@ it over HTTP the way an attacker would.
 Workflow: `.github/workflows/dast.yml` — nightly `0 4 * * *` (off-peak,
 after the 03:30 load test) + `workflow_dispatch`.
 
+> **Until 27 December 2026 no scan was signed in (#6879).** The site for the
+> sign-in header was `localhost:3006`, and ZAP compares it with the request's host
+> name, which holds no port. So every scan of every role saw the sign-in page and
+> the pages around it, about 30 addresses, and was green. What this guide says of
+> earlier results ("0 alerts across all roles", the flips to blocking) rests on
+> those scans. Signed in, the same nightly scan reaches 58 addresses
+> for a client, 173 to 288 for the roles of a workspace and 233 and 398 for the two
+> of the PM module.
+
 ## What the Baseline scan is (and isn't)
 
 We run the **ZAP Baseline** scan, which is **passive**: ZAP spiders the
@@ -42,8 +51,13 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   the public surface (login/register/forgot-password/health) AND gated
   `/api/t/<slug>/**` + `/t/<slug>/**` routes as a logged-in OWNER. The
   login step fails loudly if the session cookie can't authenticate
-  `/api/auth/me`, so a broken login never silently degrades to an
-  unauthenticated scan.
+  `/api/auth/me`.
+- **The scanner is asked whether it signs in.** That the cookie is good does not
+  say that ZAP sends it: ZAP leaves the header out without a word where the host
+  name does not contain `ZAP_AUTH_HEADER_SITE`. So a step between the login and the
+  scan (`.zap/assert-scanner-signs-in.mjs`) lets the same image visit a small server
+  of its own with the same variables, and fails unless every request came with the
+  sign-in. It takes about half a minute.
 - **Multi-role matrix.** The scan runs once per seeded role
   (OWNER `admin@acme.com`, EDITOR `editor@acme.com`, READER
   `viewer@acme.com`, AUDITOR `auditor@acme.com`, CLIENT

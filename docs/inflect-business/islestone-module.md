@@ -8850,7 +8850,6 @@ Plan (6.5, the knowledge index), written 2026-12-25:
 | 6.5b2 | Marking at every write, delete, restore, purge and move; the jobs and the first fill |
 | 6.5c | Search by meaning, "Related by meaning" on the item, the measurements at scale |
 | 6.5d | The evaluation, the similarity floor and the agent's tool |
-| 6.5e | The first measurement with the real model, and what it changed |
 
 As built (6.5a, readers of a module's knowledge rows; nothing writes one yet):
 
@@ -8995,7 +8994,7 @@ As built (6.5c, the search and what a person sees of it; `PM_KNOWLEDGE` is off, 
   and below it for random vectors, where nothing is near anything. Which of the two real texts resemble is
   for 6.5d to measure with the model's own vectors. An exact scan of all 31,817 took 37 to 89 ms, and of one
   project less than the index did, so if recall is short, `EXACT_SCAN_MAX_ROWS` (2,000) may rise; it is GRC's
-  too, and a part of its evaluated retriever, so it was left. (It was short: see 6.5e.) Not shown: 100,000 items, long pages (each text
+  too, and a part of its evaluated retriever, so it was left. Not shown: 100,000 items, long pages (each text
   of the seed is one passage), a database with less memory than the index, many searches at once, and what
   embedding a query costs. GRC's two numbers differ by the noise of the machine.
 
@@ -9034,9 +9033,11 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
   and their comments. [ragas.md](../ai-architecture/ragas.md), "The module's own set", describes it. It runs
   by dispatch only and spends nothing unless its input says `projects-judged` (question 5: the owner has not allowed
   the money yet).
-- **The probe corpus is 15,000 passages of 30,000** since 6.5e. It was 7,500, so that the index was used.
-- **The real model does not run on the machine this was built on.** What has to be run and read, in this order (1 and
-  2 are done, see 6.5e below; another model or another way of cutting texts begins again at 1):
+- **The probe corpus is 7,500 passages of 30,000**, not 5,000 of 20,000. This search also names the caller's
+  projects, and at 5,000 the database read all of the workspace's passages instead of the index. That says nothing
+  against the search, which is exact then. It means that the index is used only above some size between the two.
+- **The real model has measured nothing yet.** It does not run on the machine this was built on, so `MIN_SIMILARITY`
+  is still 0.85, the guess. **What has to be run and read, in this order:**
 
   1. **Dispatch `RAG eval (Ragas, weekly)` with `measure: projects`.** It is free. Its summary has the recall and the
      95th percentile of the time, held to 0.95 and 300 ms, and the similarity report.
@@ -9048,24 +9049,6 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
      step 2 measures a revision that step 2 replaces.
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
-
-As built (6.5e, the first measurement with the real model, 27 December 2026; `PM_KNOWLEDGE` is off and no record is committed, so nobody sees a difference yet):
-
-- **The index lost passages, so the module's search uses none.** Of the ten nearest passages it found 66 in 100, and
-  95 are asked for. An HNSW index drops the links that lead to texts unlike all others, such as one team's Bulgarian
-  texts among thousands of English ones, and no setting of it mended that. The store now reads every passage of the
-  projects the caller may see. The note of 6.5c foresaw this for a recall that is short. The whole story, with figures, is
-  [a note of its own](../implementation-notes/2026-12-27-module-search-reads-every-passage.md).
-- **It is as fast up to some 30,000 passages** and takes some 300 ms at 100,000, which is 30,000 work items with their comments.
-  A statement is stopped after 1.5 seconds, as before, and the page then shows what the words found.
-- **The index is dropped** (`20270302130000_knowledge_module_rows_read_exactly`). A container of the release before asks
-  in the index's order all the same; without it Postgres reads and sorts the rows, which is the right answer too.
-- **`MIN_SIMILARITY` is 0.77**, as the report read it, and no longer the guess of 0.85. With the guess the tool would have
-  handed over 11 of 35 passages that answer a question; with 0.77 it is 33, all among its first 20. The number is loose: about 30
-  unrelated records pass it too, for every question. So the order says more than the number, and a model that asks gets passages
-  that do not answer. How well it tells them apart is what the judged run measures.
-- **`search_knowledge` keeps its index and has the same weakness** above 2,000 passages: #6883.
-- **What is left** is step 4 of the list above, the judged run (at most USD 10.00), which waits for the owner's word.
 
 As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records stand after 8.4e, 6.6c one task with a real model is not built, 6.6d the traces follow below):
 
