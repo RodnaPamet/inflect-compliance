@@ -191,6 +191,9 @@ export async function createTenantUnderOrg(
 
             await applyNewWorkspaceModulesInTx(tx, { tenantId: tenant.id, plan: modulePlan });
             plan = modulePlan;
+            // The stated budget, not Prisma's: its 2 seconds to start a
+            // transaction are too few for the first connection of a cold
+            // process on a busy machine.
         }, TENANT_TX_OPTIONS);
     } catch (err) {
         // Translate the Prisma unique-violation on Tenant.slug into a

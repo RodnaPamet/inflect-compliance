@@ -710,6 +710,9 @@
         "docs/runbooks/calendar-vendor-verification.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/client-data-imports.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/crm-pilot.md": {
             "class": "authoritative"
         },

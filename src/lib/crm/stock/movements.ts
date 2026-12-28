@@ -44,11 +44,22 @@ export const CRM_STOCK_MOVEMENT_LINES_MAX = 100;
 
 export const STOCK_SOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 export const STOCK_ITEM_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
-export const STOCK_UNIT_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/;
-const WAREHOUSE_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
-const LOT_CODE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/;
+/**
+ * A provider's unit, warehouse and lot codes are its own words: one line of
+ * text without a space at either end (`бр.`, `SOF/2`), as ERP and most
+ * warehouses write them (P25.3c). The database's CHECKs hold the same lengths.
+ */
+export const STOCK_UNIT_CODE = /^[^\s\p{Cc}](?:[^\p{Cc}]{0,14}[^\s\p{Cc}])?$/u;
+const WAREHOUSE_CODE = /^[^\s\p{Cc}](?:[^\p{Cc}]{0,30}[^\s\p{Cc}])?$/u;
+const LOT_CODE = /^[^\s\p{Cc}](?:[^\p{Cc}]{0,62}[^\s\p{Cc}])?$/u;
 const ONE_LINE = /^[^\u0000-\u001f\u007f]{1,100}$/;
 const ORDER_REFERENCE = /^SO-(\d{1,9})$/i;
+
+/**
+ * The same reference as a POSIX pattern (case ignored), for a provider that
+ * keeps other orders too and is asked only for CRM's.
+ */
+export const CRM_ORDER_REFERENCE_PATTERN = '^\\s*SO-[0-9]{1,9}\\s*$';
 
 /** The order number an order reference names (`SO-0001` → 1), or null. */
 export function orderNumberOfReference(reference: string): number | null {

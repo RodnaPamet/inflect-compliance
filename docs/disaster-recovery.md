@@ -4,8 +4,8 @@ Production is a **single GCP VM** (`inflect-compliance`, `europe-west1-b`,
 project `hazel-design-419410`) running Docker Compose. The DR posture is
 simple to state: **one database dump a night, copied off the VM**, plus a
 human-driven restore. Since 2026-12-28 a [continuous backup](#continuous-backup) of
-the database and the uploaded files runs beside it; no restore from it has been
-drilled yet.
+the database and the uploaded files runs beside it, and a restore from it passed
+its drill the same day.
 
 > **Honest scope.** This is NOT warm standby, NOT a read replica, NOT
 > active-active, and NOT cross-region in the failover sense. It buys: *if the
@@ -26,7 +26,7 @@ drilled yet.
 
 | | |
 |---|---|
-| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night, and the dump holds no uploaded file. Continuous backup, on since 2026-12-28, is about 2 minutes behind for the database and 5 for the uploaded files; its restore has not been drilled on production, so plan on the dump until it has. **The encryption key has no recovery point either way.** |
+| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night, and the dump holds no uploaded file. Continuous backup, on since 2026-12-28, is about 2 minutes behind for the database and 5 for the uploaded files; a restore from it passed its drill on 2026-12-28. **The encryption key has no recovery point either way.** |
 | **RTO (time to restore)** | **~2–4h, an estimate, never performed under incident conditions.** |
 | **What is stored** | Two objects a night: `inflect/YYYY/MM/DD/inflect-<UTC>.dump` (`pg_dump -Fc`) and `inflect-<UTC>.globals.sql` beside it. The second holds the database roles, which `pg_dump` leaves out; without it every grant to `app_user` fails. |
 | **Where** | `gs://inflect-db-backups-hazel`, private, `eu` multi-region, 30-day retention. It survives loss of the VM, its disk and `europe-west1-b`. |
@@ -77,7 +77,16 @@ An earlier drill in `RodnaPamet/agri-saas` restored **disk snapshots** of this
 VM on 2026-08-01, 2026-08-21, 2026-09-01 and 2026-10-03. That repository stopped
 drilling this database on 2026-12-04. Those runs say nothing about the dump.
 
-That is the only drill so far (as of 2026-12-28). It is older than two of the
+**First pass of a restore from continuous backup: 2026-12-28**
+([run 52345993603](https://github.com/RodnaPamet/inflect-compliance/actions/runs/52345993603)).
+It restored the database as it was at 17:09:07 UTC, from the whole copy of 08:34
+and 526 segments of changes, in under three minutes with the download. Every
+check passed, and every uploaded file the copy lists was in the bucket at its
+full size. The project module held no row from before the backup, so its records
+were not compared.
+
+The run of 2026-12-24 is the only drill of the nightly dump so far (as of
+2026-12-28). It is older than two of the
 checks above (every table's data, a dump under 26 hours old) and than the tables
 added since, among them the data sets of an audit and the uploads in pieces. The
 next one is due on 2027-01-01 and makes all of them.
@@ -219,8 +228,8 @@ approval.
 4. After 20 minutes, run the `Restore drill` workflow with `mode: continuous`.
    It restores the database as it was 15 minutes earlier into a throwaway
    container and makes the nightly drill's checks, and checks that every
-   uploaded file the copy lists is in the bucket. Until that passes, continuous
-   backup is on but not proved.
+   uploaded file the copy lists is in the bucket. It passed on
+   2026-12-28 ([Restore evidence](#restore-evidence)).
 
 `continuous-backup-off` stops and removes all of it from the VM, slot and
 settings included. What is in the bucket stays until it expires. It is safe to
@@ -246,12 +255,11 @@ row for row and a 30 MB file byte for byte. It stands in for the rest. The
 switch-on of 2026-12-28 proved the real bucket and key, the receiver in its real
 container and one run of each unit. These are still **not** proved:
 
-- **a restore from it**: the `continuous` drill mode has not been run while it is on;
 - the alert e-mail;
 - a copy of many gigabytes: production held 17 uploaded files, 3 MB, that day;
-- how long a real restore takes. In the rehearsal each segment took about 0.05
-  seconds to check, so a week of them, the most a restore needs, is about 8
-  minutes before Postgres replays them.
+- how long a restore of a week's changes takes, the most one needs. The drill of
+  2026-12-28 had half a day of them, 526 segments: about a minute to fetch and
+  check, and 66 seconds to replay, on a database that small.
 
 An uploaded file changed in place under the same name is not copied again until
 the next 14-day copy. The product writes each upload once, under a new name.
@@ -642,9 +650,6 @@ These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
 - **Where is a second copy of `DATA_ENCRYPTION_KEY` kept?** With none, losing
   the VM's disk makes every encrypted column in every backup unreadable.
-- **Does continuous backup restore?** It is on, and its drill (`Restore drill`,
-  `mode: continuous`) has not been run. Until it passes, the nightly dump is the
-  only way back that has been shown to work, and it holds no uploaded file.
 - **Which region for a region loss?** The dumps are in the `eu` multi-region,
   and `docs/sub-processors.md` names `europe-west1` as the hosting region. A
   restore outside the EU moves tenant data out of the EU. A restore to another
@@ -662,7 +667,7 @@ These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
 1. **Nightly database dump off the VM** *(today)* — RPO 24 hours for the
    database, RTO 2–4 hours, never timed end to end. Cold.
-2. **[Continuous backup](#continuous-backup)** *(on since 2026-12-28, its restore not drilled so far)* —
+2. **[Continuous backup](#continuous-backup)** *(on since 2026-12-28, its restore drilled that day)* —
    RPO about 2 minutes for the database and 5 for the evidence files
    (`docs/slos.md`, SLO 6). A lost disk is recoverable only with a copy of the
    encryption key too.

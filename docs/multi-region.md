@@ -15,7 +15,7 @@ database dump, described in [`docs/disaster-recovery.md`](disaster-recovery.md).
 | Layer | Today |
 |-------|-------|
 | **Region** | One VM in one zone of `europe-west1` (Belgium). Every tenant's declared region, `Tenant.region`, is `EUROPE_WEST1`, the column and creation default and the only provisioned region (#5288; [data residency](./data-residency.md)). There is no standby in another zone or region. |
-| **Database** | The `postgres` service (`ghcr.io/rodnapamet/postgres-pgvector:16-alpine`, `postgres:16-alpine` plus pgvector) on the VM, behind PgBouncer. Its data is a Docker volume on the VM's one disk. No replica. [Continuous backup](./disaster-recovery.md#continuous-backup), on since 2026-12-28, gives point-in-time recovery; a restore from it has not been drilled. |
+| **Database** | The `postgres` service (`ghcr.io/rodnapamet/postgres-pgvector:16-alpine`, `postgres:16-alpine` plus pgvector) on the VM, behind PgBouncer. Its data is a Docker volume on the VM's one disk. No replica. [Continuous backup](./disaster-recovery.md#continuous-backup), on since 2026-12-28, gives point-in-time recovery; a restore from it was drilled that day. |
 | **Cache and queue** | The `redis` service (`redis:7-alpine`): BullMQ jobs, rate-limit counters and the cache. AOF persistence, on a Docker volume on the same disk. |
 | **Evidence files** | `STORAGE_PROVIDER=local`: a Docker volume on the same disk. A bucket in the `eu` multi-region can take them over ([cloud storage](./cloud-storage.md)); it is an operator's act and has not been done. |
 | **Secrets and keys** | Host env files on the same disk, including the master KEK (`DATA_ENCRYPTION_KEY`). There is no managed secret store and no cloud KMS key. |

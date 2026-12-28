@@ -706,7 +706,9 @@ const HIGH_MULTIPLICITY = 5;
 // their reads go through one helper, so its needle has one match. Measured.
 // 1083 -> 1081 on 2026-12-26. The ZIP import's source scans went with the code they
 // read; what they held is asserted by running it. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1081;
+// 1085 -> 1084 on 2026-12-25. `vendor-audit` reads `frozenAt` in the body of
+// `VendorEvidenceBundle` instead of anywhere in the schema. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1080;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -1666,10 +1668,10 @@ describe('Class D — needles that match more than the thing they name', () => {
             expect(hit?.occurrences).toBe(2);
         });
 
-        // 2 -> 3: Inflect Business P18 added `ErpCloseRun.frozenAt`, the time a
-        // month's close was frozen. Re-derived against the schema.
-        it('vendor-audit.test.ts:124 — frozenAt is in three models of the same schema', () => {
-            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(3);
+        // P25 bound `vendor-audit.test.ts:124` (frozenAt) to its own model: P18 and
+        // P25 had taken the needle from two matches to five in the joined schema.
+        it('vendor-audit.test.ts:124 — the frozenAt assertion is bound to its model', () => {
+            expect(at('vendor-audit.test.ts', 124)).toBeUndefined();
         });
     });
 

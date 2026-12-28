@@ -28,7 +28,7 @@ const TIME_LIMIT_MS = 40_000;
 
 const SHARED_TEXT_MB = TABULAR_LIMITS.maxSharedStringBytes / 1024 ** 2;
 
-async function probe(kind: 'csv' | 'xlsx', rows: number, texts: number): Promise<{ rows: number; issues: number; cells: number; peakRssMb: number }> {
+async function probe(kind: 'csv' | 'xlsx' | 'long-header' | 'long-cell', rows: number, texts = 0): Promise<{ rows: number; issues: number; cells: number; peakRssMb: number }> {
     // Jest's own NODE_OPTIONS would raise the heap this is about.
     const env = { ...process.env, NODE_OPTIONS: '' };
     const { stdout } = await promisify(execFile)(process.execPath, [`--max-old-space-size=${HEAP_MB}`, '--max-semi-space-size=8', PROBE, kind, String(rows), String(texts)], { env, timeout: TIME_LIMIT_MS });
@@ -46,4 +46,11 @@ it.each([
     const read = await probe(kind, rows, texts);
     expect(read).toMatchObject({ rows, issues: 0, cells: (rows + 1) * 12 });
     expect(read.peakRssMb).toBeLessThan(limitMb);
+}, 120_000);
+
+it.each([['its header', 'long-header'], ['a line', 'long-cell']] as const)('passes over a hundred million characters in one cell of %s without keeping them', async (_where, kind) => {
+    // Kept, they are 200 MB in a heap of 64.
+    const read = await probe(kind, 100_000_000);
+    expect(read).toMatchObject({ rows: 3, issues: kind === 'long-cell' ? 1 : 0 });
+    expect(read.peakRssMb).toBeLessThan(PROCESS_MB);
 }, 120_000);

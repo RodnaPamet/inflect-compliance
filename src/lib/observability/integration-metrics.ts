@@ -2731,3 +2731,31 @@ export function recordInboundSignature(attrs: {
     });
     _inboundSignature.add(1, { surface: attrs.surface, outcome: attrs.outcome, reason: attrs.reason });
 }
+
+let _datasetImportDuration: Histogram | null = null;
+let _datasetImportRows: Counter | null = null;
+let _datasetWorkFailed: Counter | null = null;
+
+/**
+ * One import of a client's data that ended (Infleqt Audit 6c): how, how long
+ * after it began, waits included, and how many lines it stored. Its count is
+ * the histogram's own. No workspace and no file.
+ */
+export function recordDatasetImport(attrs: { outcome: 'COMPLETE' | 'REFUSED' | 'FAILED' | 'CANCELLED'; kind: string; durationMs: number; rows: number }): void {
+    const labels = { outcome: attrs.outcome.toLowerCase(), kind: attrs.kind.toLowerCase() };
+    _datasetImportDuration ??= getMeter().createHistogram('audit_dataset.import.duration', { description: 'Client data imports that ended, by outcome and kind', unit: 'ms' });
+    _datasetImportDuration.record(attrs.durationMs, labels);
+    _datasetImportRows ??= getMeter().createCounter('audit_dataset.import.rows', { description: 'Lines of client data stored by imports that ended, by outcome and kind', unit: '1' });
+    _datasetImportRows.add(attrs.rows, labels);
+}
+
+/**
+ * Why an import of client data, or its summaries, did not end well, by code.
+ *
+ * ALERT ON `NO_DISK_ROOM` and `STOPPED_REPEATEDLY` (`AuditDatasetWorkBlocked`):
+ * no auditor can put either right. What to do is `docs/runbooks/client-data-imports.md`.
+ */
+export function recordDatasetWorkFailed(attrs: { work: 'import' | 'summary'; code: string }): void {
+    _datasetWorkFailed ??= getMeter().createCounter('audit_dataset.failed', { description: 'Imports of client data and their summaries that were refused or failed, by code', unit: '1' });
+    _datasetWorkFailed.add(1, { work: attrs.work, code: attrs.code });
+}
