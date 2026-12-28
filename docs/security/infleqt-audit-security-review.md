@@ -234,7 +234,7 @@ healthy firm, on leftovers made as the old release left them, and on the way out
    token and the share link of an audit pack belong to the workspace, so each works
    until it is revoked or expires, also when its maker left the firm. A key reads and
    changes what its scopes name. **A SCIM token adds and removes members**, so whoever
-   still holds one can let somebody in, themselves included. A link shows one frozen
+   still holds one can let somebody in. A link shows one frozen
    pack and takes messages about it. Only a Partner or Manager of the client makes any
    of them. **Until this is decided, revoke them when a Partner or Manager leaves:**
    in every client they worked on, on the API keys page, on the SCIM page and on each
