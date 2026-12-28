@@ -25,7 +25,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/
 
 import { _resetForTesting as forgetEarlierQuestions } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
-import { MODULE_ANSWERS_BUDGET, moduleAnswersADay, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { MODULE_ANSWERS_BUDGET, moduleDrafts, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
@@ -39,6 +39,7 @@ import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations
 import { LOCALE_COOKIE } from '@/lib/locale-constants';
 import { STATUS_REPORT_TEXT } from '@/lib/modules/pm/questions/status-report';
 import type { WrittenClaim } from '@/lib/modules/question-message';
+import { sealDraft } from '@/lib/pm/status/draft-seal';
 import type { StatusReportData, StatusReportSectionKey, StatusReportTextDraft } from '@/lib/pm/status/report-types';
 
 import { prismaTestClient } from '../helpers/db';
@@ -89,7 +90,7 @@ describeFn('the text of a status report, drafted by a model', () => {
     const ask = (r: StatusReportData, ctx = member) => draftStatusReportText(ctx, r.id, r.version, 'en', NOW);
     /** The drafted texts as the page saves them, each with what the person made of it. */
     const keep = (r: StatusReportData, d: StatusReportTextDraft, madeOf: Partial<Record<StatusReportSectionKey, string>> = {}, ctx = member) =>
-        saveStatusReportTexts(ctx, r.id, { sections: d.texts.map(({ key, text }) => ({ key, text: madeOf[key] ?? text, drafted: { answerId: d.answerId, of: d.texts.length, changed: madeOf[key] !== undefined, figuresReadAt: d.figuresReadAt } })) }, r.version, NOW);
+        saveStatusReportTexts(ctx, r.id, { sections: d.texts.map(({ key, text }) => ({ key, text: madeOf[key] ?? text, drafted: { seal: d.seal } })) }, r.version, NOW);
     const outcomeOf = async (answerId: string) => (await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId, sessionRef: answerId } })).humanOutcome;
     const draftedIn = (r: StatusReportData) => r.sections.flatMap((s) => (s.drafted ? [[s.key, s.drafted.by, s.drafted.changed]] : []));
     const stored = (id: string) => prisma.statusReport.findUniqueOrThrow({ where: { id }, select: { version: true, contentJson: true } });
@@ -146,14 +147,32 @@ describeFn('the text of a status report, drafted by a model', () => {
         it('is nowhere until a model has passed, or where the deployment keeps it closed', async () => {
             const r = await start();
             files.write(STATUS_REPORT_TEXT.name, { record: 'none' });
-            expect([await offer(member, r), await offer(owner, r), moduleAnswersADay(owner)]).toEqual([null, null, null]);
+            expect([await offer(member, r), await offer(owner, r), moduleDrafts(owner)]).toEqual([null, null, { closedFor: 'claude-sonnet-5-5' }]);
             await expect(ask(r)).rejects.toMatchObject(refused(409, 'AI_QUESTION_NOT_EVALUATED'));
             files.write(STATUS_REPORT_TEXT.name);
             // What the page of the AI switches says is covered.
-            expect([moduleAnswersADay(owner), moduleAnswersADay({ ...owner, heldModules: ['CRM'] })]).toEqual([MODULE_ANSWERS_BUDGET.daily, null]);
+            expect([moduleDrafts(owner), moduleDrafts({ ...owner, heldModules: ['CRM'] })]).toEqual([{ aDay: MODULE_ANSWERS_BUDGET.daily }, null]);
             process.env.AI_MODULE_QUESTIONS = '0';
-            expect([await offer(owner, r), moduleAnswersADay(owner)]).toEqual([null, null]);
+            expect([await offer(owner, r), moduleDrafts(owner)]).toEqual([null, null]);
             await expect(ask(r)).rejects.toMatchObject(refused(403, 'AI_QUESTIONS_OFF'));
+        });
+
+        it('is closed again by a deployment that names another model, before a fact is read or a cent is spent', async () => {
+            const r = await start();
+            const named = process.env.AGENT_FLUE_MODEL;
+            process.env.AGENT_FLUE_MODEL = 'claude-other-1';
+            try {
+                files.write(STATUS_REPORT_TEXT.name);
+                expect([await offer(owner, r), moduleDrafts(owner)]).toEqual([null, { closedFor: 'claude-other-1' }]);
+                await expect(ask(r)).rejects.toMatchObject(refused(409, 'AI_QUESTION_NOT_EVALUATED'));
+                expect(model.sent).toHaveLength(0);
+                files.write(STATUS_REPORT_TEXT.name, { model: 'claude-other-1' });
+                expect(await offer(owner, r)).toEqual({ ask: true });
+            } finally {
+                if (named === undefined) delete process.env.AGENT_FLUE_MODEL;
+                else process.env.AGENT_FLUE_MODEL = named;
+                files.write(STATUS_REPORT_TEXT.name);
+            }
         });
 
         it('is gone where the workspace switched the assistant off, which its owner alone is told; a stop leaves it, and says so', async () => {
@@ -182,6 +201,7 @@ describeFn('the text of a status report, drafted by a model', () => {
             const draft = await ask(r);
             expect(draft).toEqual({
                 answerId: expect.stringMatching(/^module-answer:/),
+                seal: expect.stringMatching(/^[\w-]+\.[\w-]{43}$/),
                 model: MODEL,
                 figuresReadAt: NOW.toISOString(),
                 texts: [
@@ -283,6 +303,13 @@ describeFn('the text of a status report, drafted by a model', () => {
             expect(await outcomeOf(draft.answerId)).toBe('ACCEPTED');
         });
 
+        it('is called unchanged by the server, which knows what the model wrote, and never by the page', async () => {
+            const r = await start();
+            const draft = await ask(r);
+            const kept = await keep(r, draft, { SUMMARY: `  ${draft.texts[0]!.text}\n`, BLOCKED: `${draft.texts[2]!.text}!` });
+            expect(draftedIn(kept)).toEqual([['SUMMARY', MODEL, false], ['SLIPPED', MODEL, false], ['BLOCKED', MODEL, true]]);
+        });
+
         it('and changed, or kept in part, is stamped as edited', async () => {
             const a = await start();
             const first = await ask(a);
@@ -292,7 +319,7 @@ describeFn('the text of a status report, drafted by a model', () => {
             const b = await start();
             const second = await ask(b);
             const inPart = await keep(b, { ...second, texts: second.texts.slice(0, 1) });
-            const mine = await saveStatusReportTexts(member, b.id, { sections: [{ key: 'SUMMARY', text: second.texts[0]!.text, drafted: { answerId: second.answerId, of: 3, changed: false, figuresReadAt: second.figuresReadAt } }, { key: 'BLOCKED', text: 'Billing waits for the lawyers.' }] }, inPart.version, NOW);
+            const mine = await saveStatusReportTexts(member, b.id, { sections: [{ key: 'SUMMARY', text: second.texts[0]!.text, drafted: { seal: second.seal } }, { key: 'BLOCKED', text: 'Billing waits for the lawyers.' }] }, inPart.version, NOW);
             await fileStatusReport(member, b.id, mine.version, NOW);
             expect(await outcomeOf(second.answerId)).toBe('EDITED');
         });
@@ -311,13 +338,21 @@ describeFn('the text of a status report, drafted by a model', () => {
             if (now) expect(draftedIn(now)).toEqual([]);
         });
 
-        it('needs an answer that this person was given: no other model, person or feature is named', async () => {
+        it('needs an answer that this person was given for this report: no other model, person, report or feature is named', async () => {
             const r = await start();
             const draft = await ask(r);
             const unknown = refused(400, 'REPORT_TEXT_DRAFT_UNKNOWN');
-            await expect(keep(r, { ...draft, answerId: 'module-answer:made-up' })).rejects.toMatchObject(unknown);
-            await expect(keep(r, { ...draft, answerId: 'a-model-i-like' })).rejects.toMatchObject(unknown);
+            const madeUp = (answerId: string) => ({ ...draft, seal: sealDraft(member, { ...draft, answerId, reportId: r.id }) });
+            await expect(keep(r, madeUp('module-answer:made-up'))).rejects.toMatchObject(unknown);
+            await expect(keep(r, madeUp('a-model-i-like'))).rejects.toMatchObject(unknown);
             await expect(keep(r, draft, {}, owner)).rejects.toMatchObject(unknown);
+            // Their own answer to another report, word for word or changed.
+            const another = await start();
+            await expect(keep(another, draft)).rejects.toMatchObject(unknown);
+            await expect(keep(another, draft, { SUMMARY: 'Mine', SLIPPED: 'Mine', BLOCKED: 'Mine' })).rejects.toMatchObject(unknown);
+            expect((await stored(another.id)).version).toBe(another.version);
+            // Nor under a heading it wrote nothing for.
+            await expect(saveStatusReportTexts(member, r.id, { sections: [{ key: 'DONE', text: draft.texts[0]!.text, drafted: { seal: draft.seal } }] }, r.version, NOW)).rejects.toMatchObject(unknown);
             // Nor may somebody else reject it.
             await takeBackStatusReportText(owner, r.id, draft.answerId);
             expect(await outcomeOf(draft.answerId)).toBe('PENDING');
