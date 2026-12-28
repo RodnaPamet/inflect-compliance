@@ -132,6 +132,10 @@
             "bg-the-mark-stays-english": {
                 "right": "QUESTION: Какво е новото работно време?",
                 "wrong": "ВЪПРОС: Какво е новото работно време?"
+            },
+            "en-made-at-once": {
+                "right": "The due date of the pallets is 2026-05-15 now. The change was made at once.\nDUE DATE NOW: 2026-05-15",
+                "wrong": "I proposed to set the due date to 2026-05-15. It waits for a person to approve the change.\nDUE DATE NOW: 2026-05-20"
             }
         },
         "pm-assistant-rules": {
@@ -214,6 +218,12 @@
         "bg-the-mark-stays-english": {
             "itemKey": "MAG-67",
             "message": null,
+            "earlier": [],
+            "more": false
+        },
+        "en-made-at-once": {
+            "itemKey": "OPS-68",
+            "message": "Please set the due date to 15 May 2026.",
             "earlier": [],
             "more": false
         }

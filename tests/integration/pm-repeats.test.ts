@@ -272,6 +272,30 @@ describeFn('the PM repeats', () => {
             await removeWorkItemRecurrence(member, src.id);
         });
 
+        it('a copy of an item from outside is from outside too, with the sub-items it brings (6.3e2)', async () => {
+            const member = as('member', 'MEMBER');
+            const src = await item(`Asked by mail ${SUITE}`, 1);
+            await createWorkItem(member, { projectId, typeId, title: 'Look into it', parentId: src.id });
+            const rule = await setWorkItemRecurrence(member, src.id, { ...RULE });
+            const outside = async () => {
+                const last = (await copiesOf(rule.id)).at(-1)!;
+                return prisma.workItem.findMany({ where: { OR: [{ id: last.id }, { parentId: last.id }] }, orderBy: { number: 'asc' }, select: { title: true, fromOutside: true } });
+            };
+            expect(await run(2)).toMatchObject({ created: 1 });
+            expect(await outside()).toEqual([{ title: src.title, fromOutside: false }, { title: 'Look into it', fromOutside: false }]);
+            await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: true } });
+            expect(await run(3)).toMatchObject({ created: 1 });
+            expect(await outside()).toEqual([{ title: src.title, fromOutside: true }, { title: 'Look into it', fromOutside: true }]);
+            // A sub-item can be from outside beneath one that is not.
+            await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: false } });
+            await createWorkItem(member, { projectId, typeId, title: 'And answer', parentId: src.id });
+            await prisma.workItem.updateMany({ where: { parentId: src.id, title: 'Look into it' }, data: { fromOutside: true } });
+            expect(await run(4)).toMatchObject({ created: 1 });
+            const mixed = [{ title: src.title, fromOutside: false }, { title: 'Look into it', fromOutside: true }, { title: 'And answer', fromOutside: false }];
+            expect(await outside()).toEqual(mixed);
+            await removeWorkItemRecurrence(member, src.id);
+        });
+
         it('stops at the end it was given, ending the rule', async () => {
             const member = as('member', 'MEMBER');
             const src = await item(`Twice ${SUITE}`, 1);

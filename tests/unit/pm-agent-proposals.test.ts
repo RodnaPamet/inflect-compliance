@@ -129,4 +129,29 @@ describe('a work item an agent proposes', () => {
             expect(lines(CHANGE, { workItem, customFields: fields }).customFields).toEqual(['Note:\nAmount: 3', 'Note: Paid Amount: 7\nAmount:']);
         }
     });
+
+    it('leaves the same thing twice by its ids alone, whatever it is called by now and in whatever order (6.3e)', () => {
+        const named = (id: string, name = id) => ({ id, name });
+        const field = (id: string, to: { value: unknown; shown: string } | null, name = id) => ({ field: named(id, name), from: null, to });
+        const change = (over: Record<string, unknown>) => CHANGE.storedSchema.parse({ workItem, ...over });
+        const made = (over: Record<string, unknown>) => NEW.storedSchema.parse({ ...OLD_NEW, ...over });
+        const twice = (a: typeof NEW, one: ReturnType<typeof made>, other: ReturnType<typeof made>) => [a.automatic!.repeats(one, other), a.automatic!.repeats(other, one)];
+        const low = { value: 'o1', shown: 'Low' };
+        const [yes, no] = [[true, true], [false, false]];
+
+        const labels = (...ids: string[]) => change({ labels: { from: [], to: ids.map((id) => named(id)) } });
+        expect(twice(CHANGE, labels('l1', 'l2'), change({ labels: { from: [named('l3')], to: [named('l2', 'Renamed'), named('l1')] } }))).toEqual(yes);
+        expect(twice(CHANGE, labels('l1', 'l2'), labels('l1'))).toEqual(no);
+        const estimated = (unit: string, value: number) => change({ estimate: { from: null, to: { unit, value } } });
+        expect([twice(CHANGE, estimated('POINTS', 3), estimated('POINTS', 5)), twice(CHANGE, estimated('POINTS', 3), estimated('HOURS', 3))]).toEqual([no, no]);
+        const cycle = (to: unknown) => change({ cycle: { from: named('c0'), to } });
+        expect([twice(CHANGE, cycle(null), cycle(named('c1'))), twice(CHANGE, cycle(null), change({ milestone: { from: named('m1'), to: null } }))]).toEqual([no, no]);
+        const fields = (...of: unknown[]) => change({ customFields: of });
+        expect(twice(CHANGE, fields(field('cf1', low), field('cf2', null)), fields(field('cf2', null), field('cf1', { value: 'o1', shown: 'Lowest' }, 'Renamed')))).toEqual(yes);
+        expect([twice(CHANGE, fields(field('cf1', low)), fields(field('cf1', null))), twice(CHANGE, fields(field('cf1', low)), fields(field('cf2', low)))]).toEqual([no, no]);
+
+        for (const over of [{ goal: named('g1') }, { waitingOn: named('firm:f1') }, { estimate: { unit: 'POINTS', value: 3 } }, { customFields: [{ field: named('cf1'), to: low }] }, { labels: [named('l1')] }]) {
+            expect([twice(NEW, made(over), made(over)), twice(NEW, made(over), made({}))]).toEqual([yes, no]);
+        }
+    });
 });
