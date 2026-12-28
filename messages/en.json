@@ -21976,7 +21976,8 @@
       "MODULE_EXPORT_CLOSING": "{module} export closes soon",
       "CLIENT_DATA_IMPORTED": "Client data imported",
       "CLIENT_DATA_REFUSED": "Client data refused",
-      "CLIENT_DATA_NOT_FINISHED": "Client data import not finished"
+      "CLIENT_DATA_NOT_FINISHED": "Client data import not finished",
+      "CLIENT_DATA_STOPPED": "Client data import stopped"
     }
   },
   "auditCodes": {
@@ -25131,7 +25132,8 @@
       "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes.",
       "CLIENT_DATA_IMPORTED": "An import you started is complete. Open it to see its rows and totals.",
       "CLIENT_DATA_REFUSED": "An import you started was refused and nothing of the file was imported. Open it to see why.",
-      "CLIENT_DATA_NOT_FINISHED": "An import you started could not be finished and nothing of the file was imported. Open it to see why."
+      "CLIENT_DATA_NOT_FINISHED": "An import you started could not be finished and nothing of the file was imported. Open it to see why.",
+      "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it."
     }
   },
   "agentMetrics": {
@@ -26056,7 +26058,8 @@
       "DATASET_NOT_SUMMARISED": "The summaries are not ready, so the rows stay: nothing would be left of them.",
       "SUMMARY_NOT_FAILED": "The summaries are ready, or are still being made.",
       "TABULAR_TOO_MANY_ROWS_XLSX": "This Excel file has more than {limit} rows, which is the limit for Excel. Reopen the request and ask the client for it as CSV, which may have {csvRows}.",
-      "WORKSPACE_FULL": "This workspace already holds {held} rows of client data. With the {rows} of this file it would be over its limit of {limit}. Delete client data nobody needs, or have the rows of completed audits removed, and try again.",
+      "OVER_A_LIMIT": "This file is over the limit for one file. Reopen the request and ask the client for it in parts.",
+      "WORKSPACE_FULL": "This workspace already holds {held} rows of client data. With the {rows} of this file it would be over its limit of {limit}. A partner or a manager can delete client data nobody needs, or remove the rows of completed audits. Then try again.",
       "NO_DISK_ROOM": "There is not enough free space on our server for this file, so nothing was imported. Tell support, and try again once they have made room.",
       "DATASET_NOT_RUNNING": "This import had already ended, so there was nothing to stop."
     },
@@ -26083,6 +26086,7 @@
       "deletedBy": "{name} deleted it on {date}. Its rows are gone; this record of it stays.",
       "changeAndRetry": "Change and try again",
       "tryAgain": "Try again",
+      "openRequest": "Open the request",
       "download": "Download the list",
       "whatIsWrong": "What is wrong",
       "groupWhere": "Column “{column}”",
@@ -26154,6 +26158,8 @@
       "summaryByMonth": "Summaries by item, by group and by month: ready since {date}.",
       "summaryPendingTitle": "The summaries are being made",
       "summaryPendingDesc": "The rows are added up by item and by month, once. This can take a few minutes and needs nothing from you.",
+      "summaryNightTitle": "The summaries are made after the night",
+      "summaryNightDesc": "The rows are added up by item and by month, once. Nothing is added up at night, while the system makes its copies. It goes on by itself at {time} and needs nothing from you.",
       "summaryPartialTitle": "One of the summaries is left out",
       "summaryPartialDesc": "This data has too many different items in different months to keep each item’s months. It is added up by item, and by group and month.",
       "summaryRetryTitle": "The summaries are not made yet",
@@ -26179,7 +26185,8 @@
       "checkingWhy": "Nothing is stored until every row has been read and is right.",
       "minutesLeft": "About {count, plural, one {# minute} other {# minutes}} left.",
       "waitsForMorning": "Nothing is imported at night, while the system makes its copies. This import goes on by itself at {time}.",
-      "waitsInterrupted": "The import was interrupted. It goes on by itself within a few minutes.",
+      "waitsInterrupted": "The import was interrupted. It goes on by itself, usually within 15 minutes.",
+      "waitsItsTurn": "Imports run one at a time. This one waits for its turn and goes on by itself.",
       "waitsKept": "The rows imported so far are kept.",
       "cancelledBy": "{name} stopped it on {date}. Nothing was imported.",
       "stop": "Stop import",

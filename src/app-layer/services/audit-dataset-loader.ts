@@ -69,9 +69,15 @@ export interface RefusedLine {
     refusals: ReadonlyArray<{ columnNo: number | null; fieldKey: string | null; code: RowRefusalCode; cellText: string | null }>;
 }
 
+/** A line the auditor left out. It is only counted as read: a long stretch of them would otherwise look like silence. */
+export interface LeftOutLine {
+    lineNo: number;
+    leftOut: true;
+}
+
 export interface DatasetSource {
     /** The lines from the start, in the file's order. Asked once per pass. */
-    lines(): AsyncIterable<CanonicalLine | RefusedLine>;
+    lines(): AsyncIterable<CanonicalLine | RefusedLine | LeftOutLine>;
     /** What the last pass saw beside them; asked when it has ended. */
     seen(): { leftOutAbove: number; leftOutBelow: number; leftOutOfPeriod: number; roundedCells: Record<string, number>; warnings?: DatasetWarning[] };
     /** The column of the client's file a field comes from, for the list of refused lines. */
@@ -187,7 +193,8 @@ async function readTwice(run: Run): Promise<LoadOutcome> {
         run.dataset = await reread(run);
         const { rowsTotal, rowsStored } = run.dataset;
         const noRoom = rowsTotal > rowsStored ? await runInTenantContext(run.ctx, (db) => noRoomFor(db, run.ctx, rowsTotal - rowsStored)) : null;
-        if (noRoom) return await fail(run, noRoom.code, noRoom.held);
+        // What this import stored itself is among the rows of its own file, which are named beside it.
+        if (noRoom) return await fail(run, noRoom.code, noRoom.held === undefined ? undefined : noRoom.held - rowsStored);
         const failed = (await load(run)) ?? (await seal(run));
         if (failed) return await fail(run, failed);
         measureEnd(run.dataset, 'COMPLETE', run.dataset.rowsTotal);
@@ -207,8 +214,9 @@ async function held(run: Run, write: Parameters<typeof runInTenantContext<boolea
 
 /**
  * One pass over the source: its good lines in batches, its bad ones to
- * `onRefused` in the order they come. Whatever is read counts for the lease, for
- * the event loop's turn and for a stop, so a pass that yields nothing keeps them too.
+ * `onRefused` in the order they come. Every line counts for the lease, for the
+ * event loop's turn and for a stop, those left out too, so a pass that yields
+ * nothing keeps them as well.
  */
 async function* inBatches(run: Run, onRefused: (line: RefusedLine) => void): AsyncGenerator<CanonicalLine[]> {
     const { ctx, dataset, kind, holder, source } = run;
@@ -224,7 +232,7 @@ async function* inBatches(run: Run, onRefused: (line: RefusedLine) => void): Asy
         read += 1;
         if ('refusals' in line) {
             onRefused(line);
-        } else {
+        } else if (!('leftOut' in line)) {
             if (!isGivenRight(kind, dataset.presentColumns, line.values)) throw new SourceError('A dataset source gave a line that is not as its kind asks.');
             const problems = lineProblems(kind, line.values, period);
             if (problems.length > 0) {

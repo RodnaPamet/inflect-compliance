@@ -12,17 +12,17 @@ import type { Prisma } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { failureCode } from '@/lib/errors/failure-code';
 import { AppError, internal } from '@/lib/errors/types';
-import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { headerKeyText } from '@/lib/audit-datasets/header-suggestions';
 import { isDatasetKind, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { DATASET_RESTARTS_MAX } from '@/lib/audit-datasets/limits';
 import type { DatasetDeclaration } from '@/lib/audit-datasets/reading';
 import type { DatasetFailedCode } from '@/lib/audit-datasets/refusals';
-import { buildSystemContext, resolveMemberContextWithReason } from '../context-system';
+import { buildSystemContext } from '../context-system';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type ImportedDataset } from '../repositories/AuditDatasetRepository';
 import { StoredMappingSchema, StoredReadingSchema, type SavedReading } from '../schemas/audit-dataset.schemas';
 import type { RequestContext } from '../types';
+import { importerNow } from './audit-dataset-end';
 import { DatasetFileSource, importableFile, readClientItem, type StoredClientFile } from './audit-dataset-file';
 import { failDataset, loadDataset, type LoadOutcome } from './audit-dataset-loader';
 import { askToSummarise } from './audit-dataset-summary';
@@ -96,8 +96,8 @@ async function importOnce(system: RequestContext, datasetId: string, turn: Datas
 
 /** The person who started it, if they may still import here. */
 async function importerOf(tenantId: string, dataset: Pick<ImportedDataset, 'id' | 'createdByUserId'>): Promise<RequestContext | null> {
-    const person = await resolveMemberContextWithReason({ tenantId, userId: dataset.createdByUserId, job: JOB, discriminator: dataset.id });
-    return person.ok && mayImportDatasets(person.ctx) && (await readTenantEdition({ tenantId })) === 'AUDIT' ? person.ctx : null;
+    const person = await importerNow(tenantId, dataset);
+    return person && mayImportDatasets(person) ? person : null;
 }
 
 /** The same questions at the end: loading may take minutes. The request's row is held, so it cannot be reopened in between. */

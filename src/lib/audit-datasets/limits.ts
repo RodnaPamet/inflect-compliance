@@ -21,6 +21,8 @@ export const DATASET_LEASE_MS = 120_000;
 export const DATASET_LEASE_RENEW_MS = 30_000;
 /** How often a run that only reads says how far it is. It finds then that it was cancelled, too. */
 export const DATASET_PROGRESS_MS = 5_000;
+/** How long a file store may say nothing while it is asked for a file's next bytes. Less than a lease. */
+export const DATASET_STORE_SILENT_MS = 60_000;
 
 /**
  * THE PACE: a batch starts no sooner than this after the one before it started,

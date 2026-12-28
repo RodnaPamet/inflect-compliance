@@ -29,7 +29,9 @@ export function RunningPanel({ dataset }: { dataset: DatasetDetailView }) {
           ? t('detail.waitsForMorning', { time: clock(waiting.until) })
           : queued
             ? t('detail.waitingDesc')
-            : t('detail.waitsInterrupted');
+            : waiting.until
+              ? t('detail.waitsItsTurn')
+              : t('detail.waitsInterrupted');
     return (
         <section className="space-y-default rounded-lg border border-border-subtle p-4" id="client-data-running">
             <div className="space-y-tight">

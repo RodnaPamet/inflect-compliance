@@ -32,7 +32,7 @@ import { assertCanCancelDatasets, assertCanReadDatasets, assertCanRemoveDatasets
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
-import { measureEnd } from '../services/audit-dataset-end';
+import { measureEnd, tellImporter } from '../services/audit-dataset-end';
 import { logEvent } from '../events/audit';
 import { readPeriod as readClientFilePeriod } from './client-file-retention';
 import type { RequestContext } from '../types';
@@ -95,8 +95,8 @@ export interface DatasetView {
     /** Its lines were removed after its audit was completed; its figures stay. */
     linesRemovedAt: string | null;
     linesRemovedBy: { id: string; name: string | null } | null;
-    /** By item and by month, for the later work. Null until the import is complete. */
-    summary: { status: string; failureCode: string | null; at: string | null; triedAgain: boolean } | null;
+    /** By item and by month, for the later work. Null until the import is complete. `waitsUntil`: the end of the quiet hours, while it waits for that. */
+    summary: { status: string; failureCode: string | null; at: string | null; triedAgain: boolean; waitsUntil: string | null } | null;
 }
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -122,6 +122,8 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
         } = row;
         const failure = storedFailure === null ? null : splitPlace(storedFailure);
         const text = (total: { toFixed(): string } | null) => total && total.toFixed();
+        const nobodyAtWork = !(leaseExpiresAt && leaseExpiresAt > new Date());
+        const quietHours = nextTryAt !== null && isQuietEnd(nextTryAt);
         return {
             ...rest,
             failureCode: failure?.code ?? null,
@@ -138,17 +140,20 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
             createdAt: rest.createdAt.toISOString(),
             createdBy: person(createdByUserId),
             cancelledBy: cancelledByUserId ? person(cancelledByUserId) : null,
-            waiting:
-                isRunningDataset(row.status) && !(leaseExpiresAt && leaseExpiresAt > new Date())
-                    ? { until: iso(nextTryAt), quietHours: nextTryAt !== null && isQuietEnd(nextTryAt) }
-                    : null,
+            waiting: isRunningDataset(row.status) && nobodyAtWork ? { until: iso(nextTryAt), quietHours } : null,
             sealedAt: iso(rest.sealedAt),
             endedAt: iso(rest.endedAt),
             deletedAt: iso(rest.deletedAt),
             deletedBy: deletedByUserId ? person(deletedByUserId) : null,
             linesRemovedAt: iso(rest.linesRemovedAt),
             linesRemovedBy: linesRemovedByUserId ? person(linesRemovedByUserId) : null,
-            summary: summaryStatus === null ? null : { status: summaryStatus, failureCode: summaryFailure, at: iso(summarisedAt), triedAgain: isTriedAgain(row) },
+            summary: summaryStatus === null ? null : {
+                status: summaryStatus,
+                failureCode: summaryFailure,
+                at: iso(summarisedAt),
+                triedAgain: isTriedAgain(row),
+                waitsUntil: (summaryStatus === 'PENDING' || isTriedAgain(row)) && nobodyAtWork && quietHours ? iso(nextTryAt) : null,
+            },
         };
     });
 }
@@ -289,6 +294,8 @@ export async function cancelAuditDataset(ctx: RequestContext, datasetId: string)
                 entityId: datasetId,
                 detailsJson: { category: 'custom', event: 'dataset_cancelled', auditId: found.auditId, datasetKind: found.datasetKind, statusBefore: found.status, rowsStored: found.rowsStored },
             });
+            // Whoever stops their own sees it. A colleague's would be waited for.
+            if (ctx.userId !== found.createdByUserId) await tellImporter(db, ctx, found, 'CANCELLED');
             return found;
         },
         // One that is being completed holds its row for as long as that takes.

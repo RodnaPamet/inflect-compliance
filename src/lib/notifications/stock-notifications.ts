@@ -142,6 +142,7 @@ export const STOCK_NOTIFICATIONS = sentences({
     CLIENT_DATA_IMPORTED: { type: 'GENERAL', title: 'Client data imported', body: 'An import you started is complete. Open it to see its rows and totals.' },
     CLIENT_DATA_REFUSED: { type: 'GENERAL', title: 'Client data refused', body: 'An import you started was refused and nothing of the file was imported. Open it to see why.' },
     CLIENT_DATA_NOT_FINISHED: { type: 'GENERAL', title: 'Client data import not finished', body: 'An import you started could not be finished and nothing of the file was imported. Open it to see why.' },
+    CLIENT_DATA_STOPPED: { type: 'GENERAL', title: 'Client data import stopped', body: 'An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.' },
     FRAMEWORK_UPDATED: { type: 'GENERAL', title: FRAMEWORK_UPDATED, body: '{added} new requirement(s) affect you.' },
     FRAMEWORK_UPDATED_REVIEW: {
         type: 'GENERAL',
