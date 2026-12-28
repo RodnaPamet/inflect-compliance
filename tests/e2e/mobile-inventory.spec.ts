@@ -12,11 +12,11 @@
  *
  * A client reaches none of it. Every screen on the way is held to the phone
  * invariants, and the page to `INVENTORY_ROUTES`' ratchet at both widths. The
- * client workspace is new for each run and removed at the end.
+ * client workspace is new for each run and removed when the run has ended.
  */
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { safeGoto } from './e2e-utils';
+import { safeGoto, trackTenantForTeardown } from './e2e-utils';
 import { runA11yScan } from './a11y-scan';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 import { created, expectThumbSized, holdScreen, onPhone, tenantApi } from './mobile-journey-support';
@@ -53,6 +53,9 @@ test('a client’s stock list is compared to the accounts and read item by item 
         try {
             const res = await page.request.post(`/api/org/${FIRM_SLUG}/tenants`, { data: { name: `Търговия с крепежи ${uid}`, slug }, headers: SAME_ORIGIN, failOnStatusCode: false });
             tenantId = (await created<{ tenant: { id: string } }>(res, 'the client workspace')).tenant.id;
+            // Removed when the whole run has ended, never here: removing a workspace signs its
+            // people out everywhere, and the partner is signed in to other specs running now.
+            trackTenantForTeardown({ tenantId, tenantSlug: slug });
         } finally {
             await ctx.close();
         }
@@ -185,13 +188,5 @@ test('a client’s stock list is compared to the accounts and read item by item 
         });
     } finally {
         for (const ctx of contexts) await ctx.close().catch(() => undefined);
-        if (tenantId) {
-            const { ctx, page } = await signedInContext(browser, testInfo, PARTNER);
-            try {
-                await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, { headers: SAME_ORIGIN, failOnStatusCode: false });
-            } finally {
-                await ctx.close();
-            }
-        }
     }
 });

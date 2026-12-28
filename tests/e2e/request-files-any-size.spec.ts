@@ -13,11 +13,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 
 import en from '../../messages/en.json';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
-import { safeGoto } from './e2e-utils';
+import { safeGoto, trackTenantForTeardown } from './e2e-utils';
 import { expect, test } from './fixtures';
 import { created, tenantApi } from './tenant-members';
 
@@ -25,15 +25,6 @@ const run = promisify(execFile);
 const MB = 1024 * 1024;
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const main = (page: Page, selector: string) => page.getByRole('main').locator(selector);
-
-async function removeWorkspace(browser: Browser, testInfo: TestInfo, tenantId: string): Promise<void> {
-    const { ctx, page } = await signedInContext(browser, testInfo, PARTNER);
-    try {
-        await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, { headers: SAME_ORIGIN, failOnStatusCode: false });
-    } finally {
-        await ctx.close();
-    }
-}
 
 test('a firm’s template and a client’s answer of any size', async ({ browser }, testInfo) => {
     test.setTimeout(480_000);
@@ -73,6 +64,9 @@ test('a firm’s template and a client’s answer of any size', async ({ browser
             data: { name: `Request files ${uid}`, slug }, headers: SAME_ORIGIN, failOnStatusCode: false,
         });
         tenantId = (await created<{ tenant: { id: string } }>(res, 'the client workspace')).tenant.id;
+        // Removed when the whole run has ended, never here: removing a workspace signs its
+        // people out everywhere, and the partner is signed in to other specs running now.
+        trackTenantForTeardown({ tenantId, tenantSlug: slug });
         await opener.ctx.close();
 
         // A fresh sign-in, so the session's memberships carry the new workspace.
@@ -164,6 +158,5 @@ test('a firm’s template and a client’s answer of any size', async ({ browser
         for (const ctx of contexts) await ctx.close().catch(() => undefined);
         await rm(folder, { recursive: true, force: true });
         // Tidying up never speaks in place of what failed above.
-        if (tenantId) await removeWorkspace(browser, testInfo, tenantId).catch((err: unknown) => console.warn(String(err)));
     }
 });

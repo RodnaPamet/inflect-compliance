@@ -13,13 +13,13 @@
  * (`run-queued-dataset-import.ts`). Every screen on the way is held to the phone
  * invariants, and the pages themselves to `CLIENT_DATA_ROUTES`' ratchet at both
  * widths. Three of them are scanned with axe here, because no other spec has them
- * in these states. The client workspace is new for each run and removed at the end, as
+ * in these states. The client workspace is new for each run and removed after the run, as
  * `client-exchange.spec.ts` does.
  */
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import type { MetricCounts } from '../../scripts/mobile-audit/measure';
-import { safeGoto, selectComboboxOption } from './e2e-utils';
+import { safeGoto, selectComboboxOption, trackTenantForTeardown } from './e2e-utils';
 import { runA11yScan } from './a11y-scan';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 import { created, expectThumbSized, holdScreen, onPhone, tenantApi } from './mobile-journey-support';
@@ -68,6 +68,9 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
                 failOnStatusCode: false,
             });
             tenantId = (await created<{ tenant: { id: string } }>(res, 'the client workspace')).tenant.id;
+            // Removed when the whole run has ended, never here: removing a workspace signs its
+            // people out everywhere, and the partner is signed in to other specs running now.
+            trackTenantForTeardown({ tenantId, tenantSlug: slug });
         } finally {
             await ctx.close();
         }
@@ -210,14 +213,5 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
         });
     } finally {
         for (const ctx of contexts) await ctx.close().catch(() => undefined);
-        if (tenantId) {
-            // The firm's own removal; the workspace is not in the isolated-tenant tracker.
-            const { ctx, page } = await signedInContext(browser, testInfo, PARTNER);
-            try {
-                await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, { headers: SAME_ORIGIN, failOnStatusCode: false });
-            } finally {
-                await ctx.close();
-            }
-        }
     }
 });
