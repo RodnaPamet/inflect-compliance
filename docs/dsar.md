@@ -442,6 +442,15 @@ nobody.
 import is refused while search does not cover notes, so a workspace has a vault
 only where it does.
 
+## Files the person was still sending
+
+An upload in pieces that the person had not finished holds their bytes at the
+file storage, named only by its `StoredUpload` row. The delete takes the person
+off the row (`ON DELETE SET NULL`). Once the erasure has committed it ends those
+uploads, removes the bytes and deletes the rows (`removeUploadsWithoutSender`).
+If the storage does not let go of them, the row stays, without the person, and
+the daily `data-lifecycle` job tries again.
+
 ## Imported client data that mentions the person
 
 An audit firm can import a client's own data for an audit (`AuditDataset` and its

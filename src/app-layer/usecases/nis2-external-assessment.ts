@@ -35,7 +35,7 @@ import { assertCanRunNis2ExternalAssessment } from '../policies/nis2-external-as
 import { logEvent } from '../events/audit';
 import { FileRepository } from '../repositories/FileRepository';
 import { storeUpload } from '../services/stored-upload';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, conflict, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { enqueue } from '@/app-layer/jobs/queue';
@@ -161,7 +161,7 @@ export interface UploadResult {
 const REFUSAL_CODES = new Set<UploadRefusalCode>(['FILE_TYPE_NOT_ALLOWED', 'FILE_TOO_LARGE', 'FILE_INFECTED']);
 
 /** The name a file is shown and cited under: sanitised, never empty. */
-function displayName(file: File): string {
+export function displayName(file: { name: string }): string {
     const clean = sanitizePlainText(file.name || '').trim();
     return (clean || 'unnamed').slice(0, 255);
 }
@@ -308,6 +308,12 @@ export async function createNis2ExternalAssessment(
     });
 }
 
+/** Who may add a file to this assessment, and whether it still takes one. */
+export async function assertMayAddNis2ExternalFile(ctx: RequestContext, assessmentId: string): Promise<void> {
+    assertCanRunNis2ExternalAssessment(ctx);
+    await assertCollecting(ctx, assessmentId);
+}
+
 /** The assessment must exist in this tenant and still be collecting evidence. */
 async function assertCollecting(ctx: RequestContext, assessmentId: string): Promise<void> {
     const row = await runInTenantContext(ctx, (db) =>
@@ -323,7 +329,7 @@ async function assertCollecting(ctx: RequestContext, assessmentId: string): Prom
 }
 
 /** True when an upload is a ZIP archive, by its media type or its name. */
-export function isZipUpload(file: File): boolean {
+export function isZipUpload(file: { name: string; type: string }): boolean {
     return ZIP_MIME_TYPES.has(file.type) || /\.zip$/i.test(file.name || '');
 }
 
@@ -375,7 +381,7 @@ export async function addNis2ExternalAssessmentFiles(
 
 export type TakeFileOutcome =
     | { kind: 'added'; id: string }
-    | { kind: 'duplicate' }
+    | { kind: 'duplicate'; id: string }
     | { kind: 'refused'; code: UploadRefusalCode };
 
 /**
@@ -401,45 +407,58 @@ export async function takeNis2ExternalAssessmentFile(
         return { kind: 'refused', code: storeRefusalCode(err, assessmentId) };
     }
 
-    return runInTenantContext(ctx, async (db) => {
-        // An identical upload's stored record may have been deleted since.
-        if (!(await FileRepository.holdForAttach(db, ctx.tenantId, [stored.fileRecordId]))) {
-            return { kind: 'refused' as const, code: 'STORE_FAILED' as const };
-        }
-        const already = await db.nis2ExternalAssessmentFile.findFirst({
-            where: { tenantId: ctx.tenantId, assessmentId, fileRecordId: stored.fileRecordId },
-            select: { id: true },
-        });
-        if (already) return { kind: 'duplicate' as const };
-        const count = await db.nis2ExternalAssessmentFile.count({
-            where: { tenantId: ctx.tenantId, assessmentId },
-        });
-        if (count >= MAX_FILES_PER_ASSESSMENT) return { kind: 'refused' as const, code: 'ASSESSMENT_FULL' as const };
-        const row = await db.nis2ExternalAssessmentFile.create({
-            data: {
-                tenantId: ctx.tenantId,
-                assessmentId,
-                fileRecordId: stored.fileRecordId,
-                originalName,
-                uploadedById: ctx.userId ?? null,
-            },
-            select: { id: true },
-        });
-        await logEvent(db, ctx, {
-            action: 'NIS2_EXTERNAL_ASSESSMENT_FILE_ADDED',
-            entityType: 'Nis2ExternalAssessment',
-            entityId: assessmentId,
-            detailsJson: {
-                category: 'custom',
-                event: 'nis2_external_assessment_file_added',
-                fileId: row.id,
-                fileRecordId: stored.fileRecordId,
-                sizeBytes: stored.sizeBytes,
-                ...(via ? { archiveId: via.archiveId } : {}),
-            },
-        });
-        return { kind: 'added' as const, id: row.id };
+    return runInTenantContext(ctx, (db) => recordNis2ExternalFileInTx(db, ctx, assessmentId, stored, originalName, via));
+}
+
+/**
+ * Write one stored file's row, unless the assessment already holds those bytes
+ * or is full, in the caller's transaction.
+ */
+export async function recordNis2ExternalFileInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    assessmentId: string,
+    stored: { fileRecordId: string; sizeBytes: number },
+    originalName: string,
+    via?: { archiveId: string },
+): Promise<TakeFileOutcome> {
+    // An identical upload's stored record may have been deleted since.
+    if (!(await FileRepository.holdForAttach(db, ctx.tenantId, [stored.fileRecordId]))) {
+        return { kind: 'refused', code: 'STORE_FAILED' };
+    }
+    const already = await db.nis2ExternalAssessmentFile.findFirst({
+        where: { tenantId: ctx.tenantId, assessmentId, fileRecordId: stored.fileRecordId },
+        select: { id: true },
     });
+    if (already) return { kind: 'duplicate', id: already.id };
+    const count = await db.nis2ExternalAssessmentFile.count({
+        where: { tenantId: ctx.tenantId, assessmentId },
+    });
+    if (count >= MAX_FILES_PER_ASSESSMENT) return { kind: 'refused', code: 'ASSESSMENT_FULL' };
+    const row = await db.nis2ExternalAssessmentFile.create({
+        data: {
+            tenantId: ctx.tenantId,
+            assessmentId,
+            fileRecordId: stored.fileRecordId,
+            originalName,
+            uploadedById: ctx.userId ?? null,
+        },
+        select: { id: true },
+    });
+    await logEvent(db, ctx, {
+        action: 'NIS2_EXTERNAL_ASSESSMENT_FILE_ADDED',
+        entityType: 'Nis2ExternalAssessment',
+        entityId: assessmentId,
+        detailsJson: {
+            category: 'custom',
+            event: 'nis2_external_assessment_file_added',
+            fileId: row.id,
+            fileRecordId: stored.fileRecordId,
+            sizeBytes: stored.sizeBytes,
+            ...(via ? { archiveId: via.archiveId } : {}),
+        },
+    });
+    return { kind: 'added', id: row.id };
 }
 
 /**

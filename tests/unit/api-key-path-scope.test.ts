@@ -172,6 +172,9 @@ describe('every tenant API segment is classified', () => {
         // A member's Microsoft sign-in for Work IQ (Agent 365 Step 5a): a
         // person's act; `agent-365-work-iq.ts` refuses every API key.
         'agent-365',
+        // Uploads in pieces: a person's act; `stored-uploads.ts` refuses every
+        // API key. A key sends a file through the ordinary upload.
+        'uploads',
     ]);
 
     it('names each segment once, as mapped or as reachable by * keys only', () => {

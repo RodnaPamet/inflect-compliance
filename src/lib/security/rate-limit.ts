@@ -657,6 +657,17 @@ export const WEBHOOK_INBOUND_LIMIT: RateLimitConfig = {
     windowMs: 60 * 1000,
 };
 
+/**
+ * Parts of an upload in pieces, and the addresses for them: 600 per minute per
+ * IP each, in scopes of their own. A part is one request and a large file has
+ * thousands, so the shared 60 a minute would stop a file on a fast line after
+ * half a gigabyte.
+ */
+export const UPLOAD_PARTS_LIMIT: RateLimitConfig = {
+    maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
 // ═══════════════════════════════════════════════════════════════════
 // Progressive rate limit — Epic A.3 auth brute-force protection
 // ═══════════════════════════════════════════════════════════════════

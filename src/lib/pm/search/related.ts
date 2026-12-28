@@ -20,14 +20,16 @@ import type { SearchHit, SearchMatchSource } from './types';
  * `multilingual-e5-small`, the model the deployment runs, whose unrelated texts
  * already stand at about 0.7 to 0.8.
  *
- * A CAUTIOUS GUESS, not a measured floor: it leaves out rather than shows. THE
- * MEASURED NUMBER GOES HERE: the "Read:" line of the similarity report
+ * READ, NOT GUESSED: the "Read:" line of the similarity report of 27 December 2026
  * (`scripts/rag-eval/similarity.ts`; `docs/ai-architecture/ragas.md`, "The
- * module's own set"). Another model needs another number, and another number is
- * another revision: an evaluation record opens the agents' tool for the floor it
- * was made with, and for no other.
+ * module's own set"), the highest number that keeps 95 in 100 of the passages that
+ * answer. It is a loose one: about 30 unrelated records of the company it was read
+ * on pass it too, so the order of the hits says more than that they passed.
+ * Another model needs another number, and another number is another revision: an
+ * evaluation record opens the agents' tool for the floor it was made with, and for
+ * no other.
  */
-export const MIN_SIMILARITY = 0.85;
+export const MIN_SIMILARITY = 0.77;
 
 /** Records near in meaning that one answer holds. */
 export const RELATED_LIMIT = 20;

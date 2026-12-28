@@ -320,18 +320,20 @@ describe('an executor that computes a refusal must report one', () => {
             // are PASSED in words. The first carries counts: a draft that could not be
             // started is an error too, and a report whose writer may no longer write it is
             // held, which its card says, and counts as skipped.
-            // 136 since `pm-workspace-export` (Islestone module 8.3a), which carries its
+            // 136 since `stored-upload-finish`, which carries the upload's outcome
+            // as `status` and reports ERROR on a FAILED one.
+            // 137 since `pm-workspace-export` (Islestone module 8.3a), which carries its
             // outcome as `status`: an export given up after several runs is an error that is
             // not retried, since it is over; one whose asker may not export any more, a
             // closed switch and one that goes on in another run are PASSED in words.
-            // 137 since `module-weekly-numbers` (Islestone module 9.1), which refuses nothing:
+            // 138 since `module-weekly-numbers` (Islestone module 9.1), which refuses nothing:
             // a workspace that could not be read is counted as skipped, and a run that could
             // read none throws and is tried again.
-            // 138 since `pm-access-cleanup` (Islestone module 8.4d), which refuses nothing: a
+            // 139 since `pm-access-cleanup` (Islestone module 8.4d), which refuses nothing: a
             // project whose clean-up failed counts as skipped, the run then throws, and its
             // mark stands for the next one.
-            callSites: 138,
-            carryingASignal: 30,
+            callSites: 139,
+            carryingASignal: 31,
             withoutASignal: 108,
         });
     });

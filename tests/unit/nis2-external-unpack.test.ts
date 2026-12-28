@@ -90,7 +90,7 @@ describe('unpackNis2ExternalArchive', () => {
         const row: ArchiveRow = { status: 'PENDING' };
         fakeDb(row);
         take.mockImplementation(async (_ctx, _a, file) =>
-            file.name === 'old.txt' ? { kind: 'duplicate' } : { kind: 'added', id: `file-${file.name}` },
+            file.name === 'old.txt' ? { kind: 'duplicate', id: 'file-old' } : { kind: 'added', id: `file-${file.name}` },
         );
         const bytes = await zipOf({
             'policies/security-policy.pdf': '%PDF-1.5 policy',

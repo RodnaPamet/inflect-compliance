@@ -13,6 +13,10 @@
  * The first render is still in the reader's language: the server renders with the
  * same catalogue, and React keeps that HTML on screen until the chunk is there.
  *
+ * A page outside a workspace and an organization reads few texts, and is handed
+ * those (`texts`, `src/lib/i18n/page-catalogue.ts`): somebody who only signs in, or
+ * opens a shared link, does not load the product's.
+ *
  * `messages` is all this leaves out of what next-intl's server provider passes on;
  * the root layout gives the rest (`locale`, `timeZone`, `now`).
  */
@@ -20,9 +24,8 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { use, type ReactNode } from 'react';
 
+import type { Messages } from '@/lib/i18n/pick-messages';
 import type { Locale } from '@/lib/locale-constants';
-
-type Messages = Record<string, unknown>;
 
 const CATALOGUES: Record<Locale, () => Promise<Messages>> = {
     en: async () => (await import('../../../messages/en.json')).default as Messages,
@@ -46,11 +49,13 @@ export interface MessagesProviderProps {
     locale: Locale;
     timeZone: string;
     now: Date;
+    /** The few texts of a public page. Left out, the whole catalogue is loaded. */
+    texts?: Messages;
     children: ReactNode;
 }
 
-export function MessagesProvider({ locale, timeZone, now, children }: MessagesProviderProps) {
-    const messages = use(catalogue(locale));
+export function MessagesProvider({ locale, timeZone, now, texts, children }: MessagesProviderProps) {
+    const messages = texts ?? use(catalogue(locale));
     return (
         <NextIntlClientProvider locale={locale} timeZone={timeZone} now={now} messages={messages}>
             {children}

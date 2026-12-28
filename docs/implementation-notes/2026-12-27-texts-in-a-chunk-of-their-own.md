@@ -6,31 +6,38 @@
 
 The root layout gave next-intl's server provider the whole message catalogue. A
 server component's props are written into the HTML for the browser, so every page
-that was loaded in full carried the text of every page of the product.
+that was loaded in full carried the text of every page of the product. A page outside
+a workspace and an organization is sent the few texts it reads since the same day
+([its note](2026-12-27-public-page-texts.md)). This is for all the others, which may
+read any text.
 
-`src/components/layout/MessagesProvider.tsx` is a client component. It imports the
+`src/components/i18n/MessagesProvider.tsx` is a client component. It imports the
 catalogue of the reader's language itself, so webpack puts it into a chunk of its own
 under `/_next/static`, and the layout hands on the language, the time zone and the
 time only. The server renders with the same catalogue, so the first HTML is still in
-the reader's language, and React keeps it on screen until the chunk is there.
+the reader's language, and React keeps it on screen until the chunk is there. A public
+page's few texts go through the same provider (`texts`), and no chunk is loaded there.
 
-Measured on a production build, English:
+Measured on production builds, English, the module's home on one without the change and
+all the others with it:
 
-| Page | HTML before | after | compressed before | after |
-|---|---|---|---|---|
-| `/login` | 2,307 KB | 17 KB | 645 KB | 6 KB |
-| `/` for somebody signed in (a redirect) | 2,299 KB | 9 KB | 643 KB | 4 KB |
-| `/t/<slug>/pm` | 2,434 KB | 141 KB | 657 KB | 17 KB |
+| Page | HTML | compressed |
+|---|---|---|
+| `/t/<slug>/pm`, before | 2,434 KB | 657 KB |
+| `/t/<slug>/pm` | 140 KB | 16 KB |
+| `/t/<slug>/dashboard` | 190 KB | 22 KB |
+| `/t/<slug>/controls` | 226 KB | 22 KB |
+| `/login`, with its own few texts | 66 KB | 21 KB |
 
-In a browser at 9 Mbit/s with 100 ms of latency, the sign-in page took 2.0 seconds to
-be usable on the first visit (1.9 before) and 0.5 seconds on the second (1.2 before),
-with 14 KB instead of 638 KB sent.
+The texts are one file of 2,079 KB, 612 KB compressed. The first page of a workspace
+loads it beside the HTML instead of inside it, so that visit weighs what it did. Every
+later one takes it from the browser, which keeps it for a year.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `src/components/layout/MessagesProvider.tsx` | Loads the catalogue and gives it to next-intl's client provider |
+| `src/components/i18n/MessagesProvider.tsx` | Loads the catalogue and gives it to next-intl's client provider |
 | `src/app/layout.tsx` | Mounts it around `<Providers>` |
 | `tests/rendered/messages-provider.test.tsx` | The wait, the language, a chunk that did not arrive |
 | `tests/guardrails/i18n-locale-infrastructure.test.ts` | The layout does not hand the catalogue on again |

@@ -79,6 +79,7 @@ describe('stored objects are read from the store that holds them', () => {
     /** Programs about one store rather than a stored file: they serve nobody, and name the store on purpose. */
     const ABOUT_A_STORE = new Set([
         'scripts/file-store-probe.ts', // reads back the objects it wrote itself
+        'scripts/files-to-bucket.ts', // compares the disk's copy of a file with the bucket's
     ]);
     const population = repoRelativeFiles().filter((f) => /^(src|scripts)\/.*\.tsx?$/.test(f) && !f.startsWith('src/lib/storage/') && !ABOUT_A_STORE.has(f));
 

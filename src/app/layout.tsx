@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import { headers, cookies } from 'next/headers';
-import { getLocale, getNow, getTimeZone } from 'next-intl/server';
-import { MessagesProvider } from '@/components/layout/MessagesProvider';
+import { getLocale, getMessages, getNow, getTimeZone } from 'next-intl/server';
+import { MessagesProvider } from '@/components/i18n/MessagesProvider';
 import { resolveLocale } from '@/lib/locale-constants';
 import { Providers } from './providers';
+import { CatalogueScope } from '@/components/i18n/full-catalogue';
+import { PATHNAME_HEADER } from '@/lib/auth/guard';
+import { needsFullCatalogue, PUBLIC_PAGE_MESSAGE_PATHS } from '@/lib/i18n/page-catalogue';
+import { pickMessages } from '@/lib/i18n/pick-messages';
 import { CSP_NONCE_HEADER } from '@/lib/security/csp';
 // Import the theme constants from the SERVER-SAFE module — NOT from
 // ThemeProvider ('use client'), whose exports resolve to client-reference
@@ -49,7 +53,13 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
     const locale = resolveLocale(await getLocale());
     const [timeZone, now] = await Promise.all([getTimeZone(), getNow()]);
-    const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
+    const requestHeaders = await headers();
+    const nonce = requestHeaders.get(CSP_NONCE_HEADER) ?? undefined;
+    // A page outside a workspace and an organization is sent its own texts, inside
+    // the page (`page-catalogue.ts`). Any other page may read every text of the
+    // product and loads them as a file that the browser keeps (`MessagesProvider`).
+    const partial = !needsFullCatalogue(requestHeaders.get(PATHNAME_HEADER));
+    const texts = partial ? pickMessages(await getMessages(), PUBLIC_PAGE_MESSAGE_PATHS) : undefined;
 
     // Flash-proof theme: render `data-theme` from the persisted cookie so the
     // FIRST SSR byte is already the user's theme — no client script has to beat
@@ -141,9 +151,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     useTranslations(). If the intl provider sat inside Providers,
                     those components would render with no intl context and throw
                     during SSR — 500-ing every route, including /login. */}
-                <MessagesProvider locale={locale} timeZone={timeZone} now={now}>
-                    <Providers>{children}</Providers>
-                </MessagesProvider>
+                <CatalogueScope partial={partial}>
+                    <MessagesProvider locale={locale} timeZone={timeZone} now={now} texts={texts}>
+                        <Providers>{children}</Providers>
+                    </MessagesProvider>
+                </CatalogueScope>
             </body>
         </html>
     );

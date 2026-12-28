@@ -7,7 +7,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { Suspense, type ReactNode } from 'react';
 
-import { MessagesProvider } from '@/components/layout/MessagesProvider';
+import { MessagesProvider } from '@/components/i18n/MessagesProvider';
+import type { Messages } from '@/lib/i18n/pick-messages';
 
 const NOW = new Date('2026-12-27T19:00:00.000Z');
 
@@ -31,15 +32,21 @@ jest.mock('../../messages/bg.json', () => {
     return { __esModule: true, default: jest.requireActual('../../messages/bg.json') };
 });
 
-const tree = (locale: 'en' | 'bg') => (
+const tree = (locale: 'en' | 'bg', texts?: Messages) => (
     <Suspense fallback={<p>waiting</p>}>
-        <MessagesProvider locale={locale} timeZone="Europe/Sofia" now={NOW}>
+        <MessagesProvider locale={locale} timeZone="Europe/Sofia" now={NOW} texts={texts}>
             <p>the page</p>
         </MessagesProvider>
     </Suspense>
 );
 
 describe('MessagesProvider', () => {
+    it('hands on the few texts a public page was sent, at once, and loads no others', () => {
+        render(tree('bg', { common: { language: 'Език на страницата' } }));
+        expect(screen.getByText(`Език на страницата | bg | Europe/Sofia | ${NOW.toISOString()}`)).toBeInTheDocument();
+        expect(mockBulgarian.asked).toBe(0);
+    });
+
     it('waits for the texts, then hands them on with the language, the time zone and the time', async () => {
         await act(async () => {
             render(tree('en'));

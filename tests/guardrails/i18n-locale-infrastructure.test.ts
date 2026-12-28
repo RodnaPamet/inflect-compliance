@@ -124,9 +124,11 @@ describe('root layout wraps the whole app in next-intl', () => {
         // itself when no `messages` are named: 2.3 MB on every page loaded in full,
         // the sign-in page included. The client provider loads it as a file that the
         // browser keeps. That it is so in a real build: tests/e2e/page-weight.spec.ts.
+        // What the layout reads itself is for the pages that are sent a few texts.
         expect(src).not.toMatch(/from 'next-intl'/);
-        expect(src).not.toMatch(/getMessages/);
-        const provider = read('src/components/layout/MessagesProvider.tsx');
+        expect(src.match(/getMessages\(\)/g)).toHaveLength(1);
+        expect(src).toContain('pickMessages(await getMessages(), PUBLIC_PAGE_MESSAGE_PATHS)');
+        const provider = read('src/components/i18n/MessagesProvider.tsx');
         expect(provider).toMatch(/^'use client';/);
         for (const locale of SUPPORTED_LOCALES) expect(provider).toContain(`import('../../../messages/${locale}.json')`);
     });

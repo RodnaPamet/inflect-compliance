@@ -80,8 +80,9 @@ describe('R5-P2 (4) a content change is a submission by whoever made it', () => 
         expect(body).toMatch(/contentSubmitted \? \{ status: 'SUBMITTED' \}/);
         expect(body).toMatch(/if \(contentSubmitted\) await EvidenceRepository\.addReview\(db, ctx, id, 'SUBMITTED'\)/);
     });
-    it('replaceEvidenceFile returns a reviewed file to SUBMITTED and records the submitter', () => {
-        const body = functionBodyOf(read(EVIDENCE), 'replaceEvidenceFile');
+    it('a file replacement returns a reviewed file to SUBMITTED and records the submitter', () => {
+        expect(functionBodyOf(read(EVIDENCE), 'replaceEvidenceFile')).toMatch(/\brecordEvidenceReplacementInTx\(/);
+        const body = functionBodyOf(read(EVIDENCE), 'recordEvidenceReplacementInTx');
         expect(body).toMatch(/CHANGED_CONTENT_AWAITS_REVIEW\.has\(/);
         expect(body).toMatch(/fileSubmitted \? \{ status: 'SUBMITTED' \}/);
         expect(body).toMatch(/if \(fileSubmitted\) await EvidenceRepository\.addReview\(db, ctx, evidenceId, 'SUBMITTED'\)/);

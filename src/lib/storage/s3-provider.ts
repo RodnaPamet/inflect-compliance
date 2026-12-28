@@ -18,11 +18,14 @@ import {
     UploadPartCommand,
     CompleteMultipartUploadCommand,
     AbortMultipartUploadCommand,
+    ListPartsCommand,
     type CompletedPart,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '@/env';
+import { InternalError } from '@/lib/errors/types';
 import { contentDispositionHeader, contentDispositionHeaderWithLetters } from '@/lib/http/content-disposition';
+import { PartsGoneError } from './types';
 import type {
     StorageProvider,
     WriteResult,
@@ -33,24 +36,13 @@ import type {
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
+    PartsRef,
+    PartSpec,
 } from './types';
+import { multipartPartSize } from './part-size';
 import { assertTenantPrefix } from './tenant-prefix';
 
 const DEFAULT_MAX_SIZE = 50 * 1024 * 1024; // 50MB
-
-const MIB = 1024 * 1024;
-/** The smallest part sent. The store's own floor is 5 MiB. */
-const MIN_PART_SIZE = 8 * MIB;
-/** The most parts one upload may have. */
-const MAX_PARTS = 10_000;
-
-/**
- * The part size for an object of at most `maxSizeBytes`: every part the same
- * size, because some stores require it, and never more than 10,000 of them.
- */
-export function multipartPartSize(maxSizeBytes: number): number {
-    return Math.max(MIN_PART_SIZE, Math.ceil(maxSizeBytes / MAX_PARTS / MIB) * MIB);
-}
 
 /**
  * A body and the MD5 the store checks it against before it keeps it. Not one of
@@ -298,4 +290,82 @@ export class S3StorageProvider implements StorageProvider {
             CopySource: `${this.bucket}/${srcKey}`,
         }));
     }
+
+    // ─── An object the browser sends in parts ───
+
+    async startParts(pathKey: string, opts: { mimeType: string }): Promise<string> {
+        const { UploadId } = await this.client.send(new CreateMultipartUploadCommand({ Bucket: this.bucket, Key: pathKey, ContentType: opts.mimeType }));
+        if (!UploadId) throw new Error('The store started no multipart upload');
+        return UploadId;
+    }
+
+    async signPart(object: PartsRef, part: PartSpec, expiresIn: number): Promise<string> {
+        const command = new UploadPartCommand({
+            Bucket: this.bucket, Key: object.pathKey, UploadId: object.ref,
+            PartNumber: part.partNumber,
+            // A signed header, so the store refuses a body of any other length.
+            ContentLength: part.sizeBytes,
+        });
+        return getSignedUrl(this.client, command, { expiresIn });
+    }
+
+    async writePart(): Promise<void> {
+        throw new InternalError('A part goes to the store itself, at the address signPart gives.');
+    }
+
+    async listParts(object: PartsRef): Promise<PartSpec[] | null> {
+        return (await this.storedParts(object))?.map(({ partNumber, sizeBytes }) => ({ partNumber, sizeBytes })) ?? null;
+    }
+
+    private async storedParts({ pathKey, ref }: PartsRef): Promise<Array<PartSpec & { etag?: string }> | null> {
+        const parts: Array<PartSpec & { etag?: string }> = [];
+        let marker: string | undefined;
+        do {
+            let page;
+            try {
+                page = await this.client.send(new ListPartsCommand({ Bucket: this.bucket, Key: pathKey, UploadId: ref, PartNumberMarker: marker }));
+            } catch (err) {
+                if (isNoSuchUpload(err)) return null;
+                throw err;
+            }
+            for (const p of page.Parts ?? []) parts.push({ partNumber: p.PartNumber ?? 0, sizeBytes: p.Size ?? 0, etag: p.ETag });
+            marker = page.IsTruncated ? page.NextPartNumberMarker : undefined;
+        } while (marker);
+        return parts;
+    }
+
+    async joinParts(object: PartsRef): Promise<void> {
+        const parts = await this.storedParts(object);
+        try {
+            if (!parts) throw new PartsGoneError();
+            await this.client.send(new CompleteMultipartUploadCommand({
+                Bucket: this.bucket, Key: object.pathKey, UploadId: object.ref,
+                MultipartUpload: { Parts: parts.map((p) => ({ PartNumber: p.partNumber, ETag: p.etag })) },
+            }));
+        } catch (err) {
+            // Joined before: the upload is gone because the object exists.
+            if (!(err instanceof PartsGoneError) && !isNoSuchUpload(err)) throw err;
+            try {
+                await this.head(object.pathKey);
+            } catch (missing) {
+                throw (missing as { name?: string }).name === 'NotFound' ? new PartsGoneError() : missing;
+            }
+        }
+    }
+
+    async dropParts({ pathKey, ref }: PartsRef): Promise<void> {
+        try {
+            await this.client.send(new AbortMultipartUploadCommand({ Bucket: this.bucket, Key: pathKey, UploadId: ref }));
+        } catch (err) {
+            if (!isNoSuchUpload(err)) throw err;
+        }
+    }
+
+    async diskSpace(): Promise<null> {
+        return null;
+    }
+}
+
+function isNoSuchUpload(err: unknown): boolean {
+    return (err as { name?: string }).name === 'NoSuchUpload';
 }

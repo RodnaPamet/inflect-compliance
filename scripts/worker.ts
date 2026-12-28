@@ -40,6 +40,7 @@ import { Worker, Job, Queue, UnrecoverableError } from 'bullmq';
 import Redis from 'ioredis';
 
 import { beat } from '../src/app-layer/jobs/worker-heartbeat';
+import { putJobBack } from '../src/app-layer/jobs/put-back';
 import { createProcessLogger } from '../src/lib/observability/process-logger';
 import { jobPayloadLogFields } from '../src/lib/observability/job-payload-log';
 import {
@@ -304,7 +305,7 @@ async function bootstrap(): Promise<void> {
 
     worker = new Worker(
         QUEUE_NAME,
-        async (job: Job) => {
+        async (job: Job, token?: string) => {
             const jobName = job.name as JobName;
 
             // Lazy-import the executor registry on first job
@@ -319,7 +320,7 @@ async function bootstrap(): Promise<void> {
             // time and run the job inside a span that is a child of the
             // originating HTTP-handler span. The carrier is stripped before
             // the payload reaches the executor (and before it is logged).
-            return runJobInTraceContext(
+            const outcome = await runJobInTraceContext(
                 readTraceCarrier(job.data),
                 `execute ${jobName}`,
                 {
@@ -383,11 +384,14 @@ async function bootstrap(): Promise<void> {
                         durationMs,
                         itemsScanned: result.itemsScanned,
                         itemsActioned: result.itemsActioned,
-                    }, 'job processed successfully');
+                    }, result.putBackMs === undefined ? 'job processed successfully' : 'job waits for its turn');
 
                     return result;
                 },
             );
+            // Outside the span: waiting for a turn is no error.
+            if (outcome.putBackMs !== undefined) await putJobBack(job, token, outcome.putBackMs);
+            return outcome;
         },
         {
             connection,

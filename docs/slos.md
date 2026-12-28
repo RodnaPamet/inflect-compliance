@@ -346,7 +346,7 @@ replaced by the dump on 2026-10-25
 |---|---|---|
 | Postgres (`postgres-pgvector:16-alpine` container) | Nightly `pg_dump -Fc` plus the roles, to `gs://inflect-db-backups-hazel` (`eu` multi-region, 30-day retention). No replica. Continuous backup of the change log is built and off. | The 02:15 UTC dump, ≤ 24h old |
 | Encrypted column data | In the same dump, as ciphertext. Readable only with `DATA_ENCRYPTION_KEY`, which the dump does not hold. | Same, if the key survives |
-| Evidence / uploaded files | **None** while continuous backup is off. `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk, not in object storage. | Not recoverable if the disk is lost |
+| Evidence / uploaded files | **None** while continuous backup is off. `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk. Once moved to the files bucket they are in the `eu` multi-region with 30 days of soft delete ([`docs/disaster-recovery.md`](disaster-recovery.md)). | Not recoverable if the disk is lost |
 | Secrets | **None.** `/opt/inflect/.env.prod` on the same disk. There is no managed secret store. | Not recoverable if the disk is lost |
 
 ### Verification

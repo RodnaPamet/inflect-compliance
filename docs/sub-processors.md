@@ -26,7 +26,7 @@ auditor can verify the inventory is accurate, not merely asserted.
 
 | Name | Data shared | Purpose | Region | Retention | Operator-optional? |
 |------|-------------|---------|--------|-----------|--------------------|
-| Google Cloud (Compute Engine + Persistent Disk + Cloud Storage backups) | Everything the deployment holds: encrypted business data, user PII, the hash-chained `AuditLog`, uploaded evidence files, and the runtime secrets in `/opt/inflect/.env.prod` — all on one persistent disk; the database also in a nightly dump in a private bucket, and, when [continuous backup](disaster-recovery.md#continuous-backup-off-by-default) is on, its changes and the uploaded files in the same bucket | Hosting, database, object storage, queue and backup | `europe-west1` (Belgium); backups in the `eu` multi-region | Customer-controlled; backups 30 days | No (load-bearing) |
+| Google Cloud (Compute Engine + Persistent Disk + Cloud Storage) | Everything the deployment holds: encrypted business data, user PII, the hash-chained `AuditLog`, uploaded files, and the runtime secrets in `/opt/inflect/.env.prod` — all on one persistent disk, except files moved to the files bucket; the database also in a nightly dump in a private bucket, and, when [continuous backup](disaster-recovery.md#continuous-backup-off-by-default) is on, its changes and the uploaded files in the same bucket | Hosting, database, object storage, queue and backup | `europe-west1` (Belgium); backups and the files bucket in the `eu` multi-region | Customer-controlled; backups 30 days; a deleted file in the bucket 30 days | No (load-bearing) |
 | Google OAuth | User email, profile photo, name | Auth provider | Global | Standard | Yes (operator may disable) |
 | Microsoft Entra ID | User email, profile photo, name | Auth provider | Global | Standard | Yes |
 | Resend (inbound email of the PM module) | **NOT IN USE: off in production until the operator sets `PM_INTAKE_EMAIL=1` (intake) or `PM_EMAIL_COMMENTS=1` (comments by email).** Each email somebody sends to a project's intake address, or a member's emailed reply to a comment: sender and recipient addresses, sender name, subject, text and attachments | Receiving the emails that become PM intake requests, and a member's replies that become comments | US | 30 days at Resend (from Islestone's review; confirm before turning it on) | Yes (default off) |
@@ -74,13 +74,15 @@ auditor can verify the inventory is accurate, not merely asserted.
 
 The production deployment is a **single Compute Engine VM** running Docker
 Compose. Postgres, Redis, the app, the worker and ClamAV are containers on that
-VM; there is no managed database, no object-storage bucket and no managed
-secret store. That is why one entry replaces what earlier revisions of this
+VM; there is no managed database and no managed secret store. Uploaded files are
+on the VM's disk, and may be moved to a Cloud Storage bucket in the `eu`
+multi-region, beside the bucket that holds the database backups. That is why one entry replaces what earlier revisions of this
 document listed as five separate AWS services.
 
 - **PII shared:** all of it. User email, name, membership and role; business
   records; the hash-chained `AuditLog`; uploaded evidence files
-  (`STORAGE_PROVIDER=local`, on a Docker volume); session rows carrying
+  (on a Docker volume while `STORAGE_PROVIDER=local`, as today, or in the files
+  bucket); session rows carrying
   `ipAddress` and `userAgent`; and the master KEK itself, which lives in
   `/opt/inflect/.env.prod` on the same disk. Business-content fields are
   envelope-encrypted with a per-tenant DEK (Epic B) and every tenant table is
@@ -89,15 +91,18 @@ document listed as five separate AWS services.
   service is the service.
 - **Processing instructions:** run the workload and store its data; no
   independent use. Google Cloud does not read application data.
-- **Transfer:** the VM is in `europe-west1` (Belgium) and backups are stored
-  in the `eu` multi-region, so primary data and backups stay in the EEA.
+- **Transfer:** the VM is in `europe-west1` (Belgium), and backups and the files
+  bucket are in the `eu` multi-region, so primary data and backups stay in the EEA.
 - **Retention:** governed by the application's own retention rules
   ([`docs/data-retention.md`](./data-retention.md)). Database dumps are kept 30
-  days by the bucket's lifecycle rule.
+  days by the bucket's lifecycle rule. A file deleted from the files bucket can be
+  brought back by an operator for 30 days (soft delete), and is gone after that.
 - **Vendor pages:** https://cloud.google.com/security/gdpr · https://cloud.google.com/terms/data-processing-addendum
 - **Codebase:** `deploy/docker-compose.prod.yml`; env `DATABASE_URL`,
   `DIRECT_DATABASE_URL` (`src/env.ts`), `REDIS_URL`, `FILE_STORAGE_ROOT` and
-  `STORAGE_PROVIDER`. Recovery posture in
+  `STORAGE_PROVIDER`; for the files bucket `S3_BUCKET`, `S3_REGION`,
+  `S3_ENDPOINT` (`https://storage.googleapis.com`), `S3_ACCESS_KEY_ID` and
+  `S3_SECRET_ACCESS_KEY`. Recovery posture in
   [`docs/disaster-recovery.md`](./disaster-recovery.md).
 
 > **An earlier revision of this list named AWS S3, RDS, ElastiCache, KMS and
@@ -108,11 +113,11 @@ document listed as five separate AWS services.
 > rather than annotated. See
 > [#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226).
 >
-> The application still *supports* S3-compatible object storage
-> (`src/lib/storage/s3-provider.ts`, selected by `STORAGE_PROVIDER=s3`, with
-> `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and
-> `S3_SECRET_ACCESS_KEY`). An operator who enables it adds their chosen
-> provider as a sub-processor and must record it here.
+> The application speaks to any S3-compatible object storage
+> (`src/lib/storage/s3-provider.ts`, selected by `STORAGE_PROVIDER=s3`). This
+> deployment's bucket is Google Cloud Storage, the processor above. An operator
+> who points it at another provider adds that provider as a sub-processor and
+> must record it here.
 
 ### Optional external services this deployment does not use
 
@@ -123,7 +128,7 @@ enabling any of them adds a sub-processor and requires an entry above.
 | Env | Service it would introduce | Status here |
 |---|---|---|
 | `DATABASE_READ_URL` | A read replica of the primary database — a second managed database instance if pointed off-box | Unset. `prismaRead === prisma`; single-DB mode. |
-| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Any S3-compatible object-storage provider (AWS S3, Cloudflare R2, MinIO, …) for evidence files | Unset. `STORAGE_PROVIDER=local`; files are on the VM's disk. |
+| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Any S3-compatible object-storage provider other than Google Cloud (AWS S3, Cloudflare R2, …) for uploaded files | None. These name Google Cloud Storage here, which is the hosting entry above and no new processor; the key is unset until an operator places it. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash — managed Redis over REST, used as the rate-limit backend when set | Unset. Rate limiting falls back to the in-process/in-VM Redis. |
 
 ### Google OAuth — authentication

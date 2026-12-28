@@ -36,8 +36,68 @@ part size that fits the 10,000 parts one upload may have. Each request carries
 `Content-MD5`, which the store checks; the SDK's own checksum headers are not
 sent, because not every S3-compatible store (Google Cloud Storage's XML API, for
 one) accepts them. An upload that fails is
-aborted. A process killed half way leaves its parts, which no delete removes:
-give the bucket a lifecycle rule that aborts unfinished multipart uploads.
+aborted. A process killed half way leaves its parts, which no delete removes and
+no row names. **The bucket must have a lifecycle rule that aborts unfinished
+multipart uploads before the product is switched to it**, no sooner than seven
+days after they began: an upload in pieces may still be waiting to be joined then.
+
+### Uploads in pieces
+
+A file of any size is sent as parts, to the bucket itself or, on a local store,
+through the API. The routes are under `/api/t/:slug/uploads`
+(`src/app-layer/usecases/stored-uploads.ts`), and one row of `StoredUpload` is
+one file on its way.
+
+| Step | Request | What it does |
+|---|---|---|
+| Start | `POST /uploads` | Says what the file is for, its name, type and size. Answers the part size (8 MiB, more once 10,000 parts would not be enough) |
+| Send | `POST /uploads/:id/parts` | Addresses for up to eight parts. Each works for 15 minutes and is signed for its part's exact length. `PUT` each part to its address |
+| Finish | `POST /uploads/:id/complete` | Asks the store which parts it has. All there: the upload is sealed and the `stored-upload-finish` job is queued. Some missing: a 409 names them |
+| Look | `GET /uploads/:id`, `GET /uploads` | Where it stands and which parts arrived, so a page that was closed goes on |
+| Stop | `DELETE /uploads/:id` | Ends it and removes what arrived |
+
+The job joins the parts, reads the file once to compute its SHA-256, and records
+it with the functions the ordinary upload uses, as the person who sent it. Their
+membership, permission and target are asked at every request and twice more in
+the job. The record and the row's `DONE` are one transaction, so a job may die or
+run twice at any point. A file that cannot become a record leaves a reason on the
+row (`STORED_UPLOAD_FAILURES`, worded in `services/stored-upload-failure.ts`) and
+no bytes.
+
+Reading a large file holds one of the worker's five places for minutes, so two
+files are finished at a time in the whole deployment and one of a workspace
+(`services/stored-upload-turn.ts`). A job whose turn has not come goes back to
+the queue without spending an attempt.
+
+A person has at most three unfinished uploads and a workspace twenty, counting
+those that wait to be finished. One that nothing was sent to for 48 hours ends.
+The daily `data-lifecycle` job ends those, removes what ended uploads left at the
+store, and asks again for a sealed file whose job was lost.
+
+When a person is erased, the uploads they had not finished are ended and their
+bytes removed. The row stays, without a sender, only while the store has not let
+go of them, because nothing else names them.
+
+On a local store the parts go to `PUT /uploads/:id/parts/:n`, and a file is
+refused (`UPLOAD_NO_SPACE`) while it would leave less than 10 GiB free, or less
+than a fifth of a disk under 50 GiB. The person's own open uploads count in full.
+Another person's count for no more than has really arrived, so announcing a large
+file and never sending it holds nobody back. Every part asks again, and that is
+what keeps the reserve: the database is usually on the same disk, and it stops
+when the disk is full.
+
+With a bucket the browser sends each part to the bucket, so the bucket needs a
+CORS rule that allows `PUT` from the product's own addresses.
+
+**A new purpose** is a name in `STORED_UPLOAD_PURPOSES` and in the CHECK
+`StoredUpload_purpose_known`, its rules in `services/stored-upload-purposes.ts`
+(whether the type is accepted, who may, how it is recorded, what follows), and a
+door that offers it. A door (`UploadDoor`) is a set of purposes with its own
+routes and context builder. The client's request files need one: routes under
+`/api/t/:slug/client/uploads` that build `getClientCtx`, an entry for each write
+in `CLIENT_WRITE_TEMPLATES` (`src/lib/auth/client-paths.ts`, which takes `PUT`
+only once its type does), and rules that ask `assertClientMay`. An upload of
+another door is a 404 at this one.
 
 ### Google Cloud Storage
 
@@ -137,7 +197,9 @@ removes the current object. In a bucket with versioning on, the earlier versions
 stay until the bucket's own lifecycle rule expires them, and object lock keeps a
 locked version for its term. A deployment that uses either sets a
 noncurrent-version expiry that matches its own deletion commitments; the
-application does not list or delete versions.
+application does not list or delete versions. The production bucket has neither:
+it has soft delete, so a deleted object can be brought back for 30 days by an
+operator, and is gone after that.
 
 ## Files Are Not Checked for Viruses
 
@@ -165,29 +227,40 @@ service (`CLAMAV_HOST`); see `docs/deployment.md`.
 `AV_SCAN_MODE` and `AV_WEBHOOK_SECRET` are no longer read. A deployment that
 still sets them starts as before, and they can be removed.
 
-## Migration Script
+## Moving Files Between Stores
 
-```bash
-# Dry run
-npx tsx scripts/migrate-files-to-cloud.ts --dry-run
+`scripts/files-to-bucket.ts` (built as `dist/files-to-bucket.mjs`) moves stored
+files from the disk to the bucket in three steps. Each only reports without
+`--confirm`, prints counts and never a key, and can be repeated or interrupted.
 
-# Migrate single tenant
-npx tsx scripts/migrate-files-to-cloud.ts --tenant=<id>
+| Step | What it does | What it never does |
+|---|---|---|
+| `copy` | Walks the disk, so it finds the files known by their key alone (photos, reports, exports, originals the books keep) as well as those a record names. Creates what the bucket does not hold, with the type the record gives, and reads each new object back to compare its SHA-256. | Overwrite an object, or delete a file |
+| `rows` | For every table that names a store (`FileRecord`, the project module's `StoredFile`), points a row at the bucket where the object there has the row's own size and SHA-256. | Change a row whose bytes are not proved, or one that changed since it was read |
+| `remove-local` | Deletes a file from the disk after reading both copies and finding them the same. | Run while new files go to the disk, while a record names a file that is there, or while any file on the disk is younger than 30 days |
 
-# Full migration with local cleanup
-npx tsx scripts/migrate-files-to-cloud.ts --delete-local --batch=100
-```
+A new model that names a store fails `tests/integration/files-to-bucket.test.ts`
+until it is moved or listed in `NOT_MOVED` with a reason.
 
-Features: batch processing, SHA-256 integrity verification, rollback safety (local files kept by default).
+**While a file has two copies**, a delete reaches both: `deleteStoredObject`
+deletes from the store the record names and from every other in reach
+(`storageProvidersInReach`). A store is in reach once `S3_BUCKET` is set, whatever
+`STORAGE_PROVIDER` says, so set `S3_*` on the running app before the first copy.
+An object written again under the same key, a photo, goes through
+`replaceObjectByKey`, which removes the older copy elsewhere.
 
-### Dual-Read During Migration
+**A project module file's store is held by the database.** The trigger on
+`pm.StoredFile` admits one change of `provider`, from the disk to the bucket, with
+every other column as it was, and never by a request.
 
-Downloads use `getProviderByName(fileRecord.storageProvider)` — reads from the backend that
-actually stored the file. Old `local` files remain accessible while app is configured for `s3`.
+**Turning new writes over** is one line, `STORAGE_PROVIDER=s3`, in an environment
+file of its own that the Compose file reads after the main one and that does not
+exist until an operator action writes it. Going back is the same line saying
+`local`; `S3_*` stay, so what is in the bucket is still read. The operator's steps
+are in the repository, `docs/runbooks/files-bucket.md`.
 
 ## Dev/Test vs Production
 
 | | Dev/Test | Production |
 |---|---|---|
 | Provider | `local` | `local` today; `s3` once the bucket takes over |
-| Migration | N/A | Run `migrate-files-to-cloud.ts` |

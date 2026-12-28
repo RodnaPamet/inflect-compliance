@@ -442,7 +442,7 @@ a `userId` but stores no contact PII).
 | `EvidenceAssetLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Asset delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceTag` | Business record | No | None today — cascade on parent/tenant delete only (Evidence delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceReview` | Business record | maybe | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
-| `FileRecord` | Business record | No | The bytes go when the evidence, client request item or request template removed was the last record to hold the file (`services/stored-file-release.ts`); the row goes 90 days later (`data-lifecycle`) | Indefinite while a record holds it. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
+| `FileRecord` | Business record | No | The bytes go when the evidence, client request item or request template removed was the last record to hold the file (`services/stored-file-release.ts`); the row goes 90 days later (`data-lifecycle`). In the production files bucket the bytes can still be brought back by an operator for 30 days (see "Deleted files in the bucket") | Indefinite while a record holds it. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
 | `Finding` | Business record | No | Soft-delete (`deletedAt`); 90-day purge via `data-lifecycle` | Active: indefinite. Soft-deleted: 90-day purge |
 | `FindingAsset` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `FindingEvidence` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
@@ -652,6 +652,7 @@ a `userId` but stores no contact PII).
 | `RiskTemplate` | Configuration | No | None — global reference data, upserted on every container start by `scripts/seed-risk-templates.ts` | Global catalogue, NOT tenant data. Unaffected by tenant deletion; no delete path exists. |
 | `RiskTreatmentPlan` | Business record | No | Soft-delete (`deletedAt`) — **NOT** auto-purged | Soft-deleted rows **not auto-purged** — gap |
 | `ScimGroup` | Configuration | maybe | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion |
+| `StoredUpload` | Operational | maybe — the file's name, and what a person wrote beside it (`uploadDetails`, encrypted) | An unfinished one ends after 48 hours without a piece; an ended one is deleted 30 days later, once its bytes are gone (`data-lifecycle`, daily). Erasing the sender ends their unfinished ones at once: the row loses the sender, its bytes are removed, and then the row; cascade with the tenant | A file being sent in pieces: what it is for, its size, where the pieces are and how it ended. The record it becomes has its own retention |
 | `Task` | Business record | No | Soft-delete purge only (90-day `data-lifecycle` sweep) | Indefinite while tenant active. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
 | `TaskComment` | Business record | maybe | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `Comment` | Business record | Yes (`body`) | None today — cascades with the control, evidence, finding or audit checklist item it is on, and with the tenant purge. A removed comment keeps its row with `body` NULL so its replies survive (#6037) | Indefinite while the item and tenant are active — review w/ compliance |
@@ -1242,6 +1243,23 @@ directions — the dead copy carried a global-row guard the live path lacked,
 while the live path gained storage-blob reclamation the dead copy never had.
 The guard moved across (`NULLABLE_TENANT_MODELS` in `jobs/data-lifecycle.ts`);
 the rest went.
+
+### Deleted files in the bucket — 30 days
+
+Files can be kept on the VM's disk, as production does, or in a Google Cloud
+Storage bucket ([`docs/cloud-storage.md`](cloud-storage.md)). The bucket has soft
+delete, so a file the product deletes there is not gone at once: for **30 days** a
+person with rights on the Google Cloud project can bring it back, and nobody can
+through the product. After that it is gone, with no other copy.
+
+This holds for every deletion of a file: evidence deleted by a person, a file
+purged by `data-lifecycle`, a whole workspace's files after its purge, and a
+photo removed. An answer to a person about when their file is gone for good
+counts these 30 days, as it counts the 30 days a database dump is kept.
+
+While files are being moved to the bucket one can have a copy in both places. A
+deletion reaches both. The disk's copy of a moved file is removed by an operator,
+no sooner than 30 days after the move.
 
 ### Candidate cleanup jobs the policy implies (NOT built here — follow-up PRs)
 

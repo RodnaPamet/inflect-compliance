@@ -83,6 +83,27 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# ── The files bucket (docs/runbooks/files-bucket.md) ────────────
+#
+# None of these three is a secret; the key that opens the bucket is, and stays
+# in .env.prod. Until that key is there the bucket's name is EMPTY, which the app
+# reads as "no bucket", so this changes nothing on a VM without one. With it, the
+# app can read and delete there, while new files still go where STORAGE_PROVIDER
+# says.
+#
+# STORAGE_PROVIDER is NOT set here: .env.prod says `local`, and an `environment:`
+# value would override it for good. `.env.file-store` may say otherwise: it is
+# listed after .env.prod, so it wins, and it exists only once somebody has run
+# the `VM apply` action `files-bucket-on` (`files-bucket-off` sets it back).
+x-files-bucket: &files-bucket
+  S3_BUCKET: "${S3_ACCESS_KEY_ID:+inflect-files-hazel}"
+  S3_ENDPOINT: https://storage.googleapis.com
+  S3_REGION: auto
+x-app-env-files: &app-env-files
+  - ./.env.prod
+  - path: ./.env.file-store
+    required: false
+
 # ── Resource limits (capacity budget C1, 2026-11-12) ────────────
 #
 # Every service declares `mem_limit` and `cpus`. Before this change none did,
@@ -581,9 +602,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       # GAP-03 — fail-fast at compose-up time if the master encryption
       # key is absent from deploy/.env.prod. The :? syntax aborts the
       # container start before the app process is spawned, so the
@@ -706,9 +727,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app`: the heap ceiling stated, sized below `mem_limit`. The heap
       # stays 576 under 1024m: what a file job needs is buffers, which live
@@ -819,9 +840,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app` and `worker`: the heap ceiling stated, sized below
       # `mem_limit`. 288 under 512m leaves 224 MiB for buffers, code and
@@ -892,9 +913,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./.env.prod
+    env_file: *app-env-files
     environment:
+      <<: *files-bucket
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app` and `worker`: the heap ceiling stated, sized below
       # `mem_limit`; the rest is buffers, code and native memory (about 100 MiB

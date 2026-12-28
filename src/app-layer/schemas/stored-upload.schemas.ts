@@ -1,0 +1,51 @@
+/**
+ * Request bodies of an upload in pieces, and the fields that travel with an
+ * evidence file on every way it is uploaded.
+ */
+import { z } from 'zod';
+
+import { EVIDENCE_DESCRIPTION_MAX } from '@/lib/evidence-description';
+import { MAX_OBJECT_BYTES } from '@/lib/storage/part-size';
+import { PARTS_PER_REQUEST } from '@/lib/upload/stored-upload';
+
+const id = z.string().min(1).max(64);
+
+/** What a person says about a file besides sending it. */
+export const EVIDENCE_UPLOAD_FIELDS = {
+    title: z.string().max(500).optional(),
+    taskId: id.optional(),
+    riskId: id.optional(),
+    assetId: id.optional(),
+    category: z.string().max(200).optional(),
+    // #5018 — what the evidence shows; the same cap as the JSON create.
+    description: z.string().max(EVIDENCE_DESCRIPTION_MAX).optional(),
+    folder: z.string().max(120).optional(),
+    owner: z.string().max(200).optional(),
+    reviewCycle: z.enum(['MONTHLY', 'QUARTERLY', 'SEMI_ANNUALLY', 'ANNUALLY']).optional(),
+    nextReviewDate: z.string().refine((d) => !Number.isNaN(Date.parse(d)), 'Invalid date').optional(),
+};
+
+export const EvidenceFileDetailsSchema = z.object({ ...EVIDENCE_UPLOAD_FIELDS, controlIds: z.array(id).max(200).optional() }).strict();
+export const ControlEvidenceDetailsSchema = z.object(EVIDENCE_UPLOAD_FIELDS).strict();
+
+const file = {
+    fileName: z.string().min(1).max(1000),
+    /** As the browser reports it; empty when it knows none. */
+    mimeType: z.string().max(255),
+    sizeBytes: z.number().int().min(1).max(MAX_OBJECT_BYTES),
+    /** The file's own modification time in milliseconds, to recognise it on resume. */
+    fileModifiedAt: z.number().int().min(0).max(8.64e15).optional(),
+};
+
+/** What the staff routes take. A client's purposes have a schema and routes of their own. */
+export const StartStoredUploadSchema = z.discriminatedUnion('purpose', [
+    z.object({ purpose: z.literal('EVIDENCE_FILE'), ...file, details: EvidenceFileDetailsSchema.default({}) }).strict(),
+    z.object({ purpose: z.literal('CONTROL_EVIDENCE'), targetId: id, ...file, details: ControlEvidenceDetailsSchema.default({}) }).strict(),
+    z.object({ purpose: z.literal('EVIDENCE_REPLACEMENT'), targetId: id, ...file }).strict(),
+    z.object({ purpose: z.literal('NIS2_EXTERNAL_FILE'), targetId: id, ...file }).strict(),
+]);
+export type StartStoredUploadInput = z.infer<typeof StartStoredUploadSchema>;
+
+export const StoredUploadPartsSchema = z.object({
+    partNumbers: z.array(z.number().int().min(1).max(10_000)).min(1).max(PARTS_PER_REQUEST),
+}).strict();
