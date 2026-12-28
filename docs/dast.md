@@ -215,6 +215,17 @@ Scan step itself succeeding (the allowlist held), so the flip was made.
 A red Sunday run is therefore not advisory: triage it — fix the app, or
 add a reasoned `.zap/rules.tsv` entry. A High was never deferred.
 
+**What it attacks, and its hour.** Signed in, the scan of the seed
+workspace's owner found 239 addresses, and 146 of them were scripts of
+the build under `/_next/static/chunks/`. Each was attacked with every
+rule, and the rule for scripting in the page opens each address in a
+browser: that scan ran for more than an hour and a half where its job has
+one. `.zap/active-scan-scope.py` leaves those scripts out of the attack.
+They are still crawled and read by the passive rules, and the folders
+above them and the styles are still attacked. At its end the step prints
+the five rules that took longest. A scan that nears its hour again is
+divided or mended there; the job's limit stays.
+
 **How a deferral works.** A non-blocking scan must carry a
 machine-readable marker in its workflow file:
 

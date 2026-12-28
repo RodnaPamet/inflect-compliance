@@ -244,7 +244,9 @@ jobs:
           # As in dast.yml: a path is requested first and seeds the spider.
           target: 'http://localhost:3006${{ matrix.user.home }}'
           rules_file_name: '.zap/rules.tsv'
-          cmd_options: '-z "-config api.disablekey=true"'
+          # The hook leaves the scripts of the build out of the attack, not out of
+          # the crawl: with them the owner's scan did not fit in the job's hour.
+          cmd_options: '--hook=/zap/wrk/.zap/active-scan-scope.py -z "-config api.disablekey=true"'
           token: ${{ secrets.GITHUB_TOKEN }}
           issue_title: '${{ matrix.user.issue }}'
           allow_issue_writing: true
