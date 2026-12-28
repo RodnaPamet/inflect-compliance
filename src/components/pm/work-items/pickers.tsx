@@ -10,9 +10,10 @@ import { useTranslations } from 'next-intl';
 import { useMemo, type ReactNode } from 'react';
 
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { type FirmChoice, firmKey } from '@/lib/pm/firms/firm';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
 
-import { memberLabel, useMembersOf, useWorkConfig, type PeopleOf } from './data/use-work-config';
+import { memberChoice, useMembersOf, useWorkConfig, type PeopleOf } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
 
 interface PickerCommon {
@@ -20,6 +21,8 @@ interface PickerCommon {
     /** The accessible name of the trigger when no `<label>` points at it. */
     label?: string;
     disabled?: boolean;
+    /** Put here by a `FormField` with a description, so that it is read out with the field. */
+    'aria-describedby'?: string;
 }
 
 export function StatePicker({
@@ -45,6 +48,7 @@ export function StatePicker({
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value)}
             options={options}
@@ -65,7 +69,7 @@ export function AssigneePicker({ projectId, value, onChange, trigger, ...common 
     const tAssignee = useTranslations('modules.pm.workItems');
     const { members, isLoading } = useMembersOf(projectId);
     const options = useMemo<ComboboxOption[]>(
-        () => [{ value: '', label: tAssignee('detail.unassigned') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tAssignee('detail.unknownMember') }))],
+        () => [{ value: '', label: tAssignee('detail.unassigned') }, ...members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tAssignee('detail.unknownMember') }))],
         [members, tAssignee],
     );
     return (
@@ -88,7 +92,7 @@ export function AddMemberPicker({ projectId, label, exclude, onAdd, id, disabled
     const tAdd = useTranslations('modules.pm.workItems');
     const { members, isLoading } = useMembersOf(projectId);
     const options = useMemo<ComboboxOption[]>(
-        () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? tAdd('detail.unknownMember') })),
+        () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberChoice(m) ?? tAdd('detail.unknownMember') })),
         [members, exclude, tAdd],
     );
     return (
@@ -108,15 +112,25 @@ export function AddMemberPicker({ projectId, label, exclude, onAdd, id, disabled
 /**
  * Whom an open item waits on (A10a; Islestone's 2.4b): an active member, or
  * nobody. The assignee's roster (its owner decision 103); it never makes the
- * person accountable.
+ * person accountable. With `firms` (8.4h) the workspace's firms stand after the
+ * people, and the value is a person's id or a firm's key (`waitingOnKeyOf`); a retired
+ * one is offered only where it is the value. `firm` is the one the item waits on, for a
+ * page opened before the workspace had it.
  */
-export function WaitingOnPicker({ projectId, value, onChange, ...common }: PickerCommon & { projectId: PeopleOf; value: string | null; onChange: (userId: string | null) => void }) {
+export function WaitingOnPicker({ projectId, value, onChange, firms = false, firm = null, ...common }: PickerCommon & { projectId: PeopleOf; value: string | null; onChange: (key: string | null) => void; firms?: boolean; firm?: { id: string; name: string } | null }) {
     const tWaiting = useTranslations('modules.pm.workItems');
+    const config = useWorkConfig();
     const { members, isLoading } = useMembersOf(projectId);
-    const options = useMemo<ComboboxOption[]>(
-        () => [{ value: '', label: tWaiting('detail.waitingOnNobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tWaiting('detail.unknownMember') }))],
-        [members, tWaiting],
-    );
+    const options = useMemo<ComboboxOption[]>(() => {
+        const people = members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tWaiting('detail.unknownMember') }));
+        const known = firms ? (config.firms ?? []) : [];
+        const offered: readonly FirmChoice[] = [...known.filter((f) => !f.retired || firmKey(f.id) === value), ...(firm && !known.some((f) => f.id === firm.id) ? [firm] : [])];
+        return [
+            { value: '', label: tWaiting('detail.waitingOnNobody') },
+            ...people,
+            ...offered.map((f) => ({ value: firmKey(f.id), label: tWaiting(f.retired ? 'detail.waitingOnRetiredFirm' : 'detail.waitingOnFirm', { name: f.name }) })),
+        ];
+    }, [members, config, firms, firm, value, tWaiting]);
     return (
         <Combobox
             id={common.id}
@@ -138,6 +152,7 @@ export function PriorityPicker({ value, onChange, ...common }: PickerCommon & { 
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value as WorkItemPriority)}
             options={options}
@@ -155,6 +170,7 @@ export function TypePicker({ value, onChange, ...common }: PickerCommon & { valu
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             selected={options.find((o) => o.value === value) ?? null}
             setSelected={(o) => o && o.value !== value && onChange(o.value)}
             options={options}
@@ -177,6 +193,7 @@ export function LabelsPicker({ teamId, value, onChange, ...common }: PickerCommo
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            aria-describedby={common['aria-describedby']}
             multiple
             selected={options.filter((o) => value.includes(o.value))}
             setSelected={(opts) => onChange(opts.map((o) => o.value))}

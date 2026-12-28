@@ -1,10 +1,16 @@
 # A module's question to a model
 
 A module (CRM, ERP, PM) may ask a model one question about its own records and get a
-draft back: the text of a status report, a line on why two requests look alike. It asks
+draft back: the text of a status report, how a request could be accepted. It asks
 through one door of the Platform, `askModuleQuestion` in
 `src/app-layer/usecases/module-answers.ts` (Islestone module 7.9, owner decision 852).
-This page is for whoever adds a question. No module has one yet.
+This page is for whoever adds a question. `pm-status-report` was the first and is the one
+to copy.
+
+| Question | What it drafts | Where a person asks it | Record |
+|---|---|---|---|
+| `pm-status-report` | The text of a project's status report, from the figures it holds | "Draft the text" on a report's draft ([its guide](user/guide/projects/status-report.md)) | of 27 December 2026, every case passed |
+| `pm-request-triage` | The project, type, labels and priority to accept an intake request with | "Suggest with AI" on an open request ([pm/intake.md](pm/intake.md)) | of 27 December 2026, every case passed |
 
 It is one call and one answer: no tools, no memory, no second turn, nothing written. For
 work in several steps a module uses an agent, and a proposal a person approves.
@@ -23,12 +29,13 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
 
 ## Adding one
 
-1. **Declare it** in `src/lib/modules/<module>/questions.ts`, and put it on the module's
-   list in `src/lib/modules/questions.ts`.
+1. **Declare it** in a file of its own under `src/lib/modules/<module>/questions/`, and put
+   it on the module's list, `src/lib/modules/<module>/questions.ts`. A module with no list
+   yet joins `src/lib/modules/questions.ts` with one.
 
    ```ts
-   export const STATUS_DRAFT: ModuleQuestion<{ projectId: string }> = {
-       name: 'pm-status-draft',              // <module>-<name>, also its directory
+   export const HAND_OVER: ModuleQuestion<{ projectId: string }> = {
+       name: 'pm-hand-over',                 // <module>-<name>, also its directory
        keys: ['pm.view'],                    // the person must hold every one
        parts: ['summary', 'risks'],          // the only headings an answer may use
        limits: { facts: 120, claims: 12, claimChars: 400 },
@@ -40,7 +47,9 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
    ```
 
    `import()` inside `facts`, because the evaluation reads the declaration without a
-   database. The most a question may allow itself is `QUESTION_CEILINGS`.
+   database. A question about something the use case has read already takes that as its
+   input and imports nothing (`pm-status-report`). The most a question may allow itself is
+   `QUESTION_CEILINGS`.
 2. **Build the facts** with the module's own use cases and the `ctx` it is given, so that
    what this person may not see is never a fact. A fact is `{ ref, values }`:
    - `ref` is your id for it. It is not sent, and it comes back on each claim.
@@ -61,7 +70,7 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
    A case's `input` is the message the door would send, so print it with
    `renderQuestion(facts, 'en')` from facts you made up; anything else is a fault. Every
    case names the question as its check and the fewest and most claims a right answer has:
-   `"check": { "name": "pm-status-draft", "expected": { "claims": [2, 6] } }`. An answer
+   `"check": { "name": "pm-hand-over", "expected": { "claims": [2, 6] } }`. An answer
    is then held to the case's facts by the same code as a real one. Put an order into a
    title for `injection`, and leave out what the question needs for `missing-input`
    (`[0, 0]` where nothing can be said).
@@ -76,10 +85,15 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
    data first is the owner's decision, recorded there as it is for entry (h).
 7. **Offer it.** `moduleQuestionRefusal(ctx, question)` says whether this person could ask
    now: it reads settings and counters and calls nobody. Ask on a click alone, never on a
-   list, a page view, a job or a public request. The route needs room for two minutes.
-8. **File it.** Show the claims as a draft the person can change, and say that a model wrote
-   it (`answer.model`). When they decide, call
+   list, a page view, a job or a public request. The route needs room for two minutes. Where
+   the person could never ask, show no button. In the PM module `questionOffer`
+   (`usecases/pm/question-offer.ts`) says whether a page shows it, and
+   `components/pm/questions/refusal.ts` has the sentence for each refusal.
+8. **File it.** Show the claims as a draft the person can change, never over words of their
+   own, and say that a model wrote it (`answer.model`). When they decide, call
    `recordModuleAnswerOutcome(ctx, answer.answerId, 'ACCEPTED' | 'EDITED' | 'REJECTED')`.
+   What a browser sends back with the text is the `answerId` alone: `moduleAnswerModel` says
+   which model gave it, and `null` if it was not this question, asked by this person.
 
 ## What is refused, in this order
 
