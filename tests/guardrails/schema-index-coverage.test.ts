@@ -2418,6 +2418,17 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditInventoryLedgerBalance:
         'listed by one audit, newest first: equality on tenantId and auditId, ORDER BY ordinal, which is the unique ' +
         '[tenantId, auditId, ordinal]; at most 200 an audit (Infleqt Audit 7a).',
+    AuditInventoryCount:
+        'listed by one audit, newest first: equality on tenantId and auditId, ORDER BY number, which is the unique ' +
+        '[tenantId, auditId, number]; at most 50 an audit (Infleqt Audit 7b).',
+    AuditInventoryCountPlace:
+        'read whole for one count: equality on tenantId and countId, ORDER BY place and ordinal, the unique ' +
+        '[tenantId, countId, place, ordinal]; at most 1,000 a count (Infleqt Audit 7b).',
+    AuditInventoryCountLine:
+        'read whole for one count by the unique [tenantId, countId, id]; at most 1,000 a count (Infleqt Audit 7b).',
+    AuditInventoryCountEntry:
+        'read whole for one count by [tenantId, countId, lineId], or for one line by the unique ' +
+        '[tenantId, lineId, ordinal]; at most 100 a line (Infleqt Audit 7b).',
     AuditDataset:
         'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
         'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',

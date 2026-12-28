@@ -856,6 +856,16 @@ api	audits/evidence-requests/template-uploads/[uploadId]	DELETE	REFUSE	REFUSE	AD
 api	audits/evidence-requests/template-uploads/[uploadId]/complete	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/template-uploads/[uploadId]/parts	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/template-uploads/[uploadId]/parts/[partNumber]	PUT	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]	PATCH	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/entries	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/lines	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/places	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/print	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/sheet	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/places	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/facets	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/item	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/items	GET	REFUSE	REFUSE	ADMIT

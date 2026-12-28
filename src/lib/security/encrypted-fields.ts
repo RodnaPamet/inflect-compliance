@@ -442,6 +442,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // `LEDGER_NOTE_MAX` characters, added once: the trigger
     // `audit_inventory_added_only` admits only the re-wrap of a key rotation.
     AuditInventoryLedgerBalance: ['ledgerDifferenceNote'],
+    // Infleqt Audit 7b (#6256): the auditor's words about a test count (why so
+    // many lines, why drawn again, why set aside, a note on a number), who
+    // counted and who stood by for the client, what was not booked yet, and the
+    // answers of the count memo as JSON. Sanitised and bounded; the same trigger.
+    AuditInventoryCount: ['sizeReason', 'redrawReason', 'setAsideNote'],
+    AuditInventoryCountPlace: ['notBookedYet', 'countedByNames', 'attendedByNames', 'countMemo'],
+    AuditInventoryCountEntry: ['stockCountNote'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [

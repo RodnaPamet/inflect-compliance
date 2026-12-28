@@ -85,6 +85,9 @@ const EXCLUDED_MODELS = new Set([
     // amounts are the client's; `INVENTORY_LEDGER_BALANCE_RECORDED` says who recorded one, for which audit, and
     // whether it agrees.
     'AuditInventoryLedgerBalance', 'AuditInventoryLedgerBalanceList',
+    // The auditor's test counts (Infleqt Audit 7b): added and never changed. The automatic row would hold the client's
+    // items, places and quantities, so each writes its own `INVENTORY_…` row with ids, codes and counts.
+    'AuditInventoryCount', 'AuditInventoryCountPlace', 'AuditInventoryCountLine', 'AuditInventoryCountEntry',
 ]);
 
 /**
