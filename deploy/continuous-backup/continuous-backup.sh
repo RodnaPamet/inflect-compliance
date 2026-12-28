@@ -198,8 +198,13 @@ files() {
     local period
     load_config
     period=$(($(now) / 86400 / FILES_PERIOD_DAYS))
-    # `.tmp.`: a file still being written, renamed when it is whole.
-    gcloud storage rsync --quiet --recursive --no-clobber --exclude='.*\.tmp\..*' \
+    # `.tmp.<uuid>` at the end: a file still being written, renamed when it is
+    # whole. Only there, because a person may name a file `report.tmp.xlsx`.
+    # `.parts-`: the pieces of a large file still being sent (`local-provider.ts`), joined
+    # into one file and removed when the last has come. Copied, they would double
+    # that file here, and keep one the sender cancelled for 30 days; one removed
+    # while the copy read it would fail the copy.
+    gcloud storage rsync --quiet --recursive --no-clobber --exclude='.*\.tmp\.[0-9a-f-]{36}$|(.*/)?\.parts-.*' \
         "$UPLOADS_DIR" "$ROOT/files/$period" >/dev/null 2>&1 || die "files: the copy did not finish"
     if [ "$(cat "$STATE/files.period" 2>/dev/null)" != "$period" ]; then
         date -u +%FT%TZ >"$STATE/files.complete"

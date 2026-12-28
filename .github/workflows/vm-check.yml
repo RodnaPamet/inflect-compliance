@@ -59,6 +59,7 @@ on:
                     - evidence-gap-prevalence
                     - workspace-purge
                     - audit-domain
+                    - firm-leavers
                     - backup-sizes
                     - continuous-backup
                     - file-store

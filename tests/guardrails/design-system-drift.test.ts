@@ -99,6 +99,10 @@ const MIGRATED_PAGES = [
     'admin/pm/files/page.tsx',
     // 8.4e: public links, their switch and the list of them.
     'admin/pm/public-links/page.tsx',
+    // 8.4h: the firms people come from.
+    'admin/pm/firms/page.tsx',
+    // 8.4g: whether the workspace has guests, and what they may be given.
+    'admin/pm/guests/page.tsx',
     // A37d: the webhooks and one webhook's delivery log.
     'admin/pm/webhooks/page.tsx',
     'admin/pm/webhooks/[webhookId]/page.tsx',

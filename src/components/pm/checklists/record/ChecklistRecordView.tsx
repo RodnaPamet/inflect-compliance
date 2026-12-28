@@ -20,6 +20,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useIsGuest } from '@/components/guest/guest-view';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
@@ -63,6 +64,7 @@ function anchorOf(problem: CompletionProblem, w: ChecklistRecordData): string {
 export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial: ChecklistRecordData; hasWorkConfig: boolean; back?: { smart: true } }) {
     const t = useTranslations('modules.pm.checklists.record');
     const toast = useToast();
+    const guest = useIsGuest();
     const tenantHref = useTenantHref();
     const apiUrl = useTenantApiUrl();
     const { data, mutate } = useChecklistRecord(initial.id, initial);
@@ -151,12 +153,14 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                                 {t('contentHash', { hash: w.contentHash })}
                             </p>
                         )}
-                        <a href={apiUrl(`${recordApiPath(w.id)}/pdf`)} download className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} id="pm-checklist-record-pdf">
-                            {t('downloadPdf')}
-                        </a>
+                        {!guest && (
+                            <a href={apiUrl(`${recordApiPath(w.id)}/pdf`)} download className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} id="pm-checklist-record-pdf">
+                                {t('downloadPdf')}
+                            </a>
+                        )}
                     </div>
                 )}
-                {w.pdf && <RecordPdf recordId={w.id} pdf={w.pdf} onChanged={() => void mutate()} />}
+                {w.pdf && !guest && <RecordPdf recordId={w.id} pdf={w.pdf} onChanged={() => void mutate()} />}
                 {w.status === 'CANCELLED' && (
                     <div className="space-y-tight rounded-md border border-border-subtle p-default" role="status">
                         <p className="text-sm text-content-emphasis">{t('cancelledBy', { name: nameOf(w.cancelledByUserId), when: w.cancelledAt ? formatDateTime(w.cancelledAt) : '' })}</p>
@@ -261,11 +265,13 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                     </section>
                 )}
 
-                <p className="text-xs text-content-muted">
-                    <Link className="inline-flex min-h-11 items-center underline" href={tenantHref(`/pm/checklists/${encodeURIComponent(w.checklistId)}`)}>
-                        {t('openChecklist')}
-                    </Link>
-                </p>
+                {!guest && (
+                    <p className="text-xs text-content-muted">
+                        <Link className="inline-flex min-h-11 items-center underline" href={tenantHref(`/pm/checklists/${encodeURIComponent(w.checklistId)}`)}>
+                            {t('openChecklist')}
+                        </Link>
+                    </p>
+                )}
             </div>
 
             {started && (

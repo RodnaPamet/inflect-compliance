@@ -127,8 +127,8 @@ list (`deploy/vm-apply/vm.sh`: `apply.sh`'s preflight / apply, the
 Caddy-only and host-config-only modes, the OrangeHRM lab's vhost and
 container retirement, the proving server's recreation and removal, a rollback to
 the newest compose backup that differs from the live file, and continuous
-backup's preflight / on / off, which is OFF until the owner runs it, see
-`docs/disaster-recovery.md`), the owner
+backup's preflight / on / off, which is ON since 2026-12-28, its restore not
+tried so far, see `docs/disaster-recovery.md`), the owner
 approves the run in `production`, and the job uses the same identity.
 The in-file `main`-only `if` and the action list bind only an
 unmodified branch: a dispatch runs the files of the ref it names, so
@@ -553,14 +553,15 @@ Postgres + Redis and runs an OWASP **ZAP Baseline** (passive) scan,
 publishing SARIF to the Security tab (one analysis per role,
 `category: zap-baseline-<role>`) + an HTML artifact + an auto-issue.
 The scan is **authenticated and multi-role** — a matrix logs in as each
-seeded role (owner / editor / reader / auditor) through the real
+seeded role (owner / editor / reader / auditor / client, and the PM module's
+owner and reader) through the real
 NextAuth credentials flow and scans that role's reachable surface. Note
 that is per-role PASSIVE surface coverage, NOT broken-access-control
 detection; BAC is enforced and tested at the app layer.
 
 The weekly **active** scan has also shipped, as
-`.github/workflows/dast-full.yml` (Sundays 05:00 UTC, OWNER session,
-SARIF `category: zap-full`).
+`.github/workflows/dast-full.yml` (Sundays 05:00 UTC, OWNER and PM owner
+sessions, SARIF `category: zap-full` and `zap-full-pm-owner`).
 
 The nightly baseline is **BLOCKING** since 2026-08-29 (`fail_action:
 true`, `continue-on-error` removed) — the 2026-07-24 sunset had lapsed
@@ -1051,7 +1052,7 @@ for an ACTIVE member of another workspace of the same organization. Anybody
 else gets an invitation (`usecases/scim-invited-users.ts`): the `TenantInvite`,
 marked `scimProvisionedAt`, is the SCIM resource, its id stays the person's
 after they join, and it says `active: false` until they accept. Not an INVITED
-membership: `resolveTenantContext` refuses only DEACTIVATED and REMOVED. The
+membership: only an ACTIVE one opens a workspace (`resolveTenantContext`). The
 answer is built from the request and the invitation, never from the account,
 and signing in does not redeem it (the link does).
 
@@ -1240,7 +1241,7 @@ new tenant-membership creation path).
   auditor, and never moved into a firm role (members page, campaign MODIFY:
   409 `CLIENT_MEMBERSHIP_STAYS_CLIENT`). It reaches only `/t/:slug/client/**`,
   GET `/api/t/:slug/client/**`, the writes in `CLIENT_WRITE_TEMPLATES`
-  (3b; exact method and template, never cross-site; ten since 4Um) and MFA, held three times: the edge
+  (3b; exact method and template, never cross-site) and MFA, held three times: the edge
   (`checkClientAccess` / `clientRefusalSlug`, `src/lib/auth/client-paths.ts`),
   `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and the `(app)` layout
   (`appFrameRefusalHome` sends each confined role to its own home). The
@@ -1463,8 +1464,8 @@ new tenant-membership creation path).
   `processOutbox` and the invitation email), so never build an audit link in
   a template and never move a host that is not `APP_URL`'s.
   **Its proofs** (3H, #6241; decisions 77-80): a client request read carries
-  `uploadLimits` (`services/file-safety.ts`, the deployment's own
-  `FILE_MAX_SIZE_BYTES` / `FILE_ALLOWED_MIME`), shown before a file is chosen;
+  `uploadLimits` (`services/file-safety.ts`: the kinds in `FILE_ALLOWED_MIME`,
+  and no size, decision 189), shown before a file is chosen;
   a refusal (`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_INFECTED`) is
   worded in place by `uploadRefusalOf` (`components/client/upload-limits.ts`).
   Every file item on both sides carries `safety` (`fileSafetyOf`, the download

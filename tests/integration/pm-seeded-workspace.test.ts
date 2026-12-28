@@ -62,7 +62,7 @@ function e2eFlag(): string {
 
 const scans = ['dast.yml', 'dast-full.yml'].map((file) => ({ file, job: scanJob(file) }));
 /** Every person a scan signs in as to scan the module. */
-const scanners = scans.flatMap(({ file, job }) => job.strategy.matrix.user.filter((u) => u.home !== undefined).map((u) => ({ file, flag: job.env[FLAG], ...u })));
+const scanners = scans.flatMap(({ file, job }) => job.strategy.matrix.user.filter((u) => u.home?.endsWith('/pm')).map((u) => ({ file, flag: job.env[FLAG], ...u })));
 
 describeFn("the seed's PM workspace", () => {
     const prisma: PrismaClient = prismaTestClient();
