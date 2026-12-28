@@ -56,6 +56,7 @@ You can change or remove the period later. Files that were already deleted do no
 - The client appears on the {{ui:org.clients.title}} page and on the {{ui:firmDashboard.title}}. A staff member sees only the clients they are on.
 - To set or change the financial year end later, open the client's workspace and click **{{ui:nav.admin}}**, the gear icon at the bottom of the sidebar. The setting is on the {{ui:admin.title}} page.
 - A staff member also loses access to a client when they leave the firm. If they become a partner or a manager, they reach every client through the firm instead.
+- When a partner or manager leaves the firm, open each client they worked on and revoke what they made there: keys on the {{ui:admin.nav.apiKeys}} page, tokens on the {{ui:admin.nav.scim}} page, and the share links of its audit packs. These do not stop by themselves. Whoever holds a token can add people to the client.
 - Next, invite the people at the client who will answer your requests. See [Invite the client's people](invite-client-people.md).
 
 ## If something goes wrong

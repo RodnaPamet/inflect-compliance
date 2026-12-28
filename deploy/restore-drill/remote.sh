@@ -485,22 +485,23 @@ drill() {
     echo "RESTORE DRILL PASSED"
 }
 
-# Every uploaded file the restored database lists must be in the bucket too. The
-# names are customers', so both lists stay in the work directory.
+# Every uploaded file the restored database lists must be in the bucket too, at
+# the size the database records. The names are customers', so both lists stay in
+# the work directory.
 check_files() {
     local missing
-    restored <<'SQL' | sort >"$WORK/wanted" || { fail "uploaded files: could not read the list from the copy"; return 0; }
-SELECT "pathKey" FROM "FileRecord" WHERE "storageProvider" = 'local' AND status = 'STORED' AND "deletedAt" IS NULL
+    restored <<'SQL' | sort -u >"$WORK/wanted" || { fail "uploaded files: could not read the list from the copy"; return 0; }
+SELECT "pathKey" || chr(9) || "sizeBytes"::bigint FROM "FileRecord" WHERE "storageProvider" = 'local' AND status = 'STORED' AND "deletedAt" IS NULL
 SQL
-    gcloud storage objects list "gs://${BUCKET}/continuous/$(restored_id)/files/**" --format='value(name)' 2>/dev/null \
+    gcloud storage objects list "gs://${BUCKET}/continuous/$(restored_id)/files/**" --format='value(name,size)' 2>/dev/null \
         | sed -nE 's#^continuous/[0-9]+/files/[0-9]+/##p' | sort -u >"$WORK/held" || { fail "uploaded files: could not list the bucket"; return 0; }
     missing="$(comm -23 "$WORK/wanted" "$WORK/held" | wc -l)"
     if [ ! -s "$WORK/wanted" ]; then
         info "uploaded files: the restored copy lists none, so there is nothing to compare"
     elif [ "$missing" -eq 0 ]; then
-        pass "uploaded files: every one the restored copy lists is in the bucket"
+        pass "uploaded files: every one the restored copy lists is in the bucket, at its full size"
     else
-        fail "uploaded files: ${missing} that the restored copy lists are not in the bucket"
+        fail "uploaded files: ${missing} that the restored copy lists are not in the bucket, or not at their full size"
     fi
 }
 restored_id() { restored <<< 'SELECT system_identifier FROM pg_control_system()'; }
