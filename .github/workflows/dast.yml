@@ -301,7 +301,7 @@ jobs:
       # so it still runs when the scan step already failed.
       - name: Fail on HIGH+ ZAP alerts (${{ matrix.user.role }})
         if: always()
-        run: node .zap/assert-no-high-risk.mjs report_json.json
+        run: node .zap/assert-no-high-risk.mjs report_json.json .next/static
 
       # ── Reporting (mirrors the Trivy SARIF pattern) ──
       # action-baseline does not emit SARIF, so convert its JSON report

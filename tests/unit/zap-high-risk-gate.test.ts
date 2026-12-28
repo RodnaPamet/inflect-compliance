@@ -34,12 +34,12 @@ interface ZapAlert {
     alert: string;
     riskcode?: string;
     riskdesc?: string;
-    instances?: { uri: string }[];
+    instances?: { uri: string; evidence?: string }[];
 }
 
 let seq = 0;
 /** Write a ZAP-shaped report and run the gate over it. */
-function runGate(site: { alerts?: ZapAlert[]; ignoredAlerts?: ZapAlert[] } | null) {
+function runGate(site: { alerts?: ZapAlert[]; ignoredAlerts?: ZapAlert[] } | null, ...buildFolder: string[]) {
     const file = path.join(tmpDir, `report-${seq++}.json`);
     fs.writeFileSync(
         file,
@@ -48,11 +48,11 @@ function runGate(site: { alerts?: ZapAlert[]; ignoredAlerts?: ZapAlert[] } | nul
             site: site ? [{ '@name': 'http://localhost:3006', ...site }] : [],
         }),
     );
-    return runGateOnPath(file);
+    return runGateOnPath(file, ...buildFolder);
 }
 
-function runGateOnPath(file: string) {
-    const res = spawnSync(process.execPath, [SCRIPT, file], { encoding: 'utf-8' });
+function runGateOnPath(...args: string[]) {
+    const res = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf-8' });
     return { status: res.status, out: `${res.stdout}${res.stderr}` };
 }
 
@@ -93,6 +93,47 @@ describe('ZAP HIGH+ gate', () => {
         const { status, out } = runGate({ alerts: [], ignoredAlerts: [high] });
         expect(status).toBe(1);
         expect(out).toContain('ALLOWLISTED');
+    });
+
+    describe('a "card number" (rule 10062)', () => {
+        const page = 'http://localhost:3006/t/acme/dashboard';
+        const cards = (...evidence: string[]): ZapAlert => ({
+            pluginid: '10062',
+            alert: 'PII Disclosure',
+            riskcode: '3',
+            riskdesc: 'High (Medium)',
+            instances: evidence.map((number) => ({ uri: `${page}?${number}`, evidence: number })),
+        });
+        let build: string;
+        beforeAll(() => {
+            build = path.join(tmpDir, 'static');
+            fs.mkdirSync(path.join(build, 'chunks', 'app'), { recursive: true });
+            fs.writeFileSync(path.join(build, 'chunks', 'app', '46015-502962154287c168.js'), '// 4111111111111111');
+        });
+
+        it('that stands in the name of a file of the build is no finding, and the gate says so', () => {
+            const { status, out } = runGate({ ignoredAlerts: [cards('502962154287', '502962154287')] }, build);
+            expect([status, out.includes('2 "card number(s)"')]).toEqual([0, true]);
+        });
+
+        it('that stands anywhere else is one, and the gate names only its page', () => {
+            const { status, out } = runGate({ ignoredAlerts: [cards('502962154287', '4111111111111111')] }, build);
+            expect(status).toBe(1);
+            expect(out).toContain('PII Disclosure');
+            expect(out).not.toContain(`${page}?502962154287`);
+        });
+
+        it.each([
+            ['without the build', cards('502962154287'), []],
+            ['without what was found', { ...cards(), instances: [{ uri: page }] }, ['build']],
+            ['without any page', cards(), ['build']],
+        ])('%s fails', (_label, alert, folder) => {
+            expect(runGate({ ignoredAlerts: [alert] }, ...folder.map(() => build)).status).toBe(1);
+        });
+
+        it('is the only rule judged so', () => {
+            expect(runGate({ alerts: [{ ...cards('502962154287'), pluginid: '40018' }] }, build).status).toBe(1);
+        });
     });
 
     it('classifies by riskdesc when riskcode is absent', () => {

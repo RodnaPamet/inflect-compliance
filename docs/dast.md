@@ -141,6 +141,16 @@ the report's `ignoredAlerts` as well as its live `alerts`: a High or
 Critical fails the job whether or not a rules.tsv line covers it. A HIGH
 is fixed, not allowlisted.
 
+**One High the gate judges itself: `10062`, card numbers.** The rule goes by
+the digits alone. A script named `46015-502962154287c168.js` begins its hash
+with twelve digits that pass for a card, so every page that loads it was
+reported (first seen on 2026-12-28, in the first signed-in weekly scan of the
+owner's administration). Any build can give a file such a name, or take it
+away. The gate therefore gets the folder of the build's files and lets go of a
+number that stands in the name of one of them. Every other number fails the
+job. The rule is in `rules.tsv` only so that this gate, and not the action,
+has the word.
+
 **One id, several alerts.** A pluginId matches every alert the rule
 emits, including differently-named sub-alerts — `10055` alone covers
 "CSP: Wildcard Directive", "CSP: style-src unsafe-inline" and "CSP:

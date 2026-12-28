@@ -268,7 +268,7 @@ jobs:
       # fixed, not silenced.
       - name: Fail on HIGH+ ZAP alerts
         if: always()
-        run: node .zap/assert-no-high-risk.mjs report_json.json
+        run: node .zap/assert-no-high-risk.mjs report_json.json .next/static
 
       - name: Convert ZAP report to SARIF
         if: always()
