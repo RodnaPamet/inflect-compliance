@@ -300,7 +300,8 @@ describeFn('Slack: creating from a message, and previews', () => {
         }
         slack['conversations.info'] = { ok: true, channel: { is_ext_shared: false } };
         expect(await runChatPreview({ ...job, links: [url.replace(/\d+$/, '9999')] })).toBe('nothing');
-        await prisma.tenantModuleRole.create({ data: { tenantId: a.tenantId, userId: world.users.gus!, module: 'PM', role: 'GUEST' } });
+        // An AI admin has no role in the module (decision 817).
+        await prisma.tenantMembership.updateMany({ where: { tenantId: a.tenantId, userId: world.users.gus! }, data: { role: 'AI_ADMIN' } });
         await prisma.chatIdentity.create({ data: { tenantId: a.tenantId, connectionId, userId: world.users.gus!, providerUserId: slackUser('GUS') } });
         expect(await runChatPreview((await posted('GUS', [url]))!)).toBe('nothing');
         process.env.PM_SLACK = '0';
