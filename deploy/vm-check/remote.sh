@@ -80,8 +80,9 @@
 #                        client files, each reduced to a shape: the audit
 #                        hosts, the senders' DOMAINS only, whether a
 #                        scanner host is set (the project module's), the
-#                        upload size limit and how many file types are
-#                        allowed; plus the scanner container's health
+#                        size a file inside an evidence ZIP may have
+#                        (uploads have no limit) and how many file types
+#                        are allowed; plus the scanner container's health
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are

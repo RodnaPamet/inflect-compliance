@@ -65,7 +65,7 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   open request asked of the Client, so the crawl has the home, its two views
   and a request page to read. Until 2026-12-28 it had no request, and the
   green Client scans before then read no request page. The weekly active
-  scan signs in as OWNER only, so nothing attacks the Client's pages; what
+  scan signs in as OWNER and `pm-owner`, never as a Client, so nothing attacks the Client's pages; what
   a Client can reach is proved by the tests in
   [`docs/security/infleqt-audit-security-review.md`](security/infleqt-audit-security-review.md).
   No distinct ADMIN-role seed user exists, so OWNER covers
