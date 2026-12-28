@@ -40,11 +40,15 @@ import { useTranslations } from 'next-intl';
 import { ArrowRight, TriangleWarning } from '@inflect/ui/components/ui/icons/glyphs';
 
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Sheet } from '@/components/ui/sheet';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { useEnterSubmit } from '@/components/ui/hooks';
+import { useQuestionRefusalText } from '@/components/agentic/question-run';
 import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue-href';
+import { AD_HOC_QUESTION_MAX_CHARS } from '@/lib/agentic/workflows/ad-hoc-question';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { isKnownAssistantRoute } from '@/app-layer/ai/assistant/nav-routes';
@@ -62,12 +66,15 @@ import {
     historyTurnOf,
     isHistoryEligible,
     useAssistantStream,
+    type AskableAgent,
     type AssistantTurn,
     type AssistantTurnState,
 } from './use-assistant-stream';
 import { useAssistantWords } from './use-assistant-words';
 
 interface AssistantSheetProps {
+    /** Does this deployment let a person ask an agent of the register? */
+    agents: boolean;
     open: boolean;
     onClose: () => void;
     /** Where the focus goes once the sheet is gone. */
@@ -75,13 +82,13 @@ interface AssistantSheetProps {
     titleId: string;
 }
 
-/** The counter appears from here on, so a long paste is seen approaching the limit. */
-const COUNTER_FROM = Math.floor(ASSISTANT_QUESTION_MAX_CHARS * 0.8);
+/** The counter appears from this part of the limit on, so a long paste is seen approaching the limit. */
+const COUNTER_FROM = 0.8;
 
 /** The input grows with its text up to this height (`max-h-48`), then scrolls. */
 const INPUT_MAX_HEIGHT_PX = 192;
 
-export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: AssistantSheetProps) {
+export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleId }: AssistantSheetProps) {
     const t = useTranslations('assistant');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
@@ -90,7 +97,19 @@ export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: Ass
     const { assistant } = useTenantContext();
     const description = t(assistant?.proposes ? 'description' : 'descriptionAnswersOnly');
     const pageContext = useAssistantPageContext();
-    const { turns, busy, ask, cancel, reset } = useAssistantStream(apiUrl('assistant/stream'));
+    const { turns, busy, ask, askAgent, cancel, reset } = useAssistantStream(
+        apiUrl('assistant/stream'),
+        apiUrl('agents/questions'),
+    );
+    // Whom the next question goes to. Read once the window opens, and only
+    // where there may be somebody: asking takes `controls.view`, as the
+    // compliance assistant does.
+    const { data: askable } = useTenantSWR<{ agents: readonly AskableAgent[]; truncated: boolean }>(
+        agents && open && assistant?.compliance ? 'assistant/agents' : null,
+        { revalidateOnFocus: false },
+    );
+    const [chosen, setChosen] = useState<AskableAgent | null>(null);
+    const agent = askable?.agents.find((a) => a.id === chosen?.id) ?? null;
     const [question, setQuestion] = useState('');
     const formRef = useRef<HTMLFormElement>(null);
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -127,8 +146,9 @@ export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: Ass
     // with a sentence (#5054). That is also why the textarea has no
     // `maxLength`, which would silently truncate a paste.
     const length = question.trim().length;
-    const tooLong = length > ASSISTANT_QUESTION_MAX_CHARS;
-    const nearLimit = length >= COUNTER_FROM;
+    const maxChars = agent ? AD_HOC_QUESTION_MAX_CHARS : ASSISTANT_QUESTION_MAX_CHARS;
+    const tooLong = length > maxChars;
+    const nearLimit = length >= Math.floor(maxChars * COUNTER_FROM);
 
     // A touch keyboard has no Shift+Enter, so there Enter must stay a new line
     // and the Ask button sends. Read after mount (SSR has no pointer), and kept
@@ -159,12 +179,13 @@ export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: Ass
             e.preventDefault();
             const q = question.trim();
             if (q === '' || tooLong || busy) return;
-            void ask({ question: q, pageContext, history: historyWindow.turns });
+            if (agent) void askAgent(q, agent);
+            else void ask({ question: q, pageContext, history: historyWindow.turns });
             // The question now lives in the transcript, so the box is cleared
             // for the follow-up.
             setQuestion('');
         },
-        [ask, question, pageContext, historyWindow, tooLong, busy],
+        [ask, askAgent, agent, question, pageContext, historyWindow, tooLong, busy],
     );
 
     // Grow with the text, then scroll. Measured on every change of the text,
@@ -211,10 +232,11 @@ export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: Ass
     const close = useCallback(() => {
         // Closing mid-turn stops the stream. Leaving it running would keep
         // spending tokens on an answer nobody will see. The conversation
-        // itself is kept for when it reopens.
-        cancel();
+        // itself is kept for when it reopens. An agent's run goes on at the
+        // server either way, so its answer is still waited for.
+        if (turns.at(-1)?.agent == null) cancel();
         onClose();
-    }, [cancel, onClose]);
+    }, [turns, cancel, onClose]);
 
     return (
         <Sheet
@@ -269,6 +291,9 @@ export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: Ass
 
             <Sheet.Footer>
                 <form ref={formRef} className="flex w-full flex-col gap-tight" onSubmit={submit}>
+                    {askable && askable.agents.length > 0 ? (
+                        <AgentPicker {...askable} agent={agent} onChoose={setChosen} disabled={busy} />
+                    ) : null}
                     {/* Epic 55's Textarea, labelled for screen readers only, as
                         the single-line input was. Its `error` slot is a live
                         role="alert", so the over-limit sentence is announced,
@@ -285,22 +310,22 @@ export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: Ass
                         value={question}
                         onChange={(e) => setQuestion(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder={t('questionPlaceholder')}
+                        placeholder={agent ? t('agent.placeholder', { name: agent.name }) : t('questionPlaceholder')}
                         enterKeyHint={coarsePointer ? 'enter' : 'send'}
                         rows={2}
                         disabled={busy}
                         className="max-h-48 resize-none overflow-y-auto"
-                        error={tooLong ? t('questionTooLong', { max: ASSISTANT_QUESTION_MAX_CHARS }) : undefined}
+                        error={tooLong ? t('questionTooLong', { max: maxChars }) : undefined}
                     />
                     <p id={hintId} className="text-xs text-content-muted" data-testid="assistant-input-hint">
                         {nearLimit
-                            ? t('questionCounter', { count: length, max: ASSISTANT_QUESTION_MAX_CHARS })
+                            ? t('questionCounter', { count: length, max: maxChars })
                             : coarsePointer
                               ? t('questionHintTouch')
                               : t('questionHint')}
                     </p>
                     <div className="flex items-center justify-end gap-tight">
-                        {historyWindow.dropped > 0 ? (
+                        {historyWindow.dropped > 0 && !agent ? (
                             <p
                                 className="mr-auto text-xs text-content-muted"
                                 data-testid="assistant-history-trimmed"
@@ -326,6 +351,63 @@ export function AssistantSheet({ open, onClose, onCloseAutoFocus, titleId }: Ass
                 </form>
             </Sheet.Footer>
         </Sheet>
+    );
+}
+
+/** The assistant's own entry in the list. No agent's id is empty. */
+const ASSISTANT_OPTION = '';
+
+/** Who answers the next question: the assistant, or an agent of the register that takes questions. */
+function AgentPicker({
+    agents,
+    truncated,
+    agent,
+    onChoose,
+    disabled,
+}: {
+    agents: readonly AskableAgent[];
+    /** The workspace has more agents that take questions than the list holds. */
+    truncated: boolean;
+    agent: AskableAgent | null;
+    onChoose: (agent: AskableAgent | null) => void;
+    disabled: boolean;
+}) {
+    const t = useTranslations('assistant');
+    const labelId = useId();
+    const noteId = useId();
+    const options = useMemo(
+        () => [
+            { value: ASSISTANT_OPTION, label: t('title'), first: true, separatorAfter: true },
+            ...agents.map((a) => ({ value: a.id, label: a.name })),
+        ],
+        [agents, t],
+    );
+    return (
+        <div className="flex flex-col gap-1" data-testid="assistant-agent-picker">
+            <div className="flex items-center gap-tight">
+                <span id={labelId} className="shrink-0 text-sm text-content-muted">
+                    {t('agent.label')}
+                </span>
+                <Combobox
+                    id="assistant-agent"
+                    options={options}
+                    selected={options.find((o) => o.value === (agent?.id ?? ASSISTANT_OPTION)) ?? null}
+                    setSelected={(o) => onChoose(agents.find((a) => a.id === o?.value) ?? null)}
+                    buttonProps={{ 'aria-label': `${t('agent.label')} ${agent?.name ?? t('title')}`, className: 'min-w-0 flex-1' }}
+                    searchPlaceholder={t('agent.search')}
+                    disabled={disabled}
+                    aria-describedby={agent ? noteId : undefined}
+                    matchTriggerWidth
+                    caret
+                />
+            </div>
+            {agent ? (
+                <p id={noteId} className="text-xs text-content-muted">
+                    {t('agent.note')}
+                </p>
+            ) : null}
+            {truncated ? <p className="text-xs text-content-muted">{t('agent.truncated', { count: agents.length })}</p> : null}
+        </div>
     );
 }
 
@@ -479,6 +561,7 @@ function AssistantTurnView({
 }) {
     const t = useTranslations('assistant');
     const words = useAssistantWords();
+    const sayRefusal = useQuestionRefusalText();
     const { assistant } = useTenantContext();
     const state = turn.state;
     // Empty for a turn that stopped before it said anything: the line below
@@ -498,7 +581,11 @@ function AssistantTurnView({
                 className="rounded-md border border-border-subtle bg-bg-subtle p-3"
                 data-testid="assistant-question"
             >
-                <p className="sr-only">{t('youAsked')}</p>
+                {turn.agent ? (
+                    <p className="text-xs text-content-muted">{t('agent.asked', { name: turn.agent.name })}</p>
+                ) : (
+                    <p className="sr-only">{t('youAsked')}</p>
+                )}
                 <p className="whitespace-pre-wrap break-words text-sm text-content-emphasis">
                     {turn.question}
                 </p>
@@ -514,7 +601,9 @@ function AssistantTurnView({
                         ? words.calling(state.callingTool)
                         : state.phase === 'answering'
                           ? t('phaseAnswering')
-                          : t('phaseThinking')}
+                          : turn.agent
+                            ? t('agent.working', { name: turn.agent.name })
+                            : t('phaseThinking')}
                 </p>
             ) : null}
 
@@ -650,7 +739,13 @@ function AssistantTurnView({
 
             {state.stopped ? (
                 <p className="text-xs text-content-muted" data-testid="assistant-stopped">
-                    {t('stopped')}
+                    {t(turn.agent ? 'agent.stopped' : 'stopped')}
+                </p>
+            ) : null}
+
+            {state.agentEnd !== null ? (
+                <p className="text-sm text-content-default" data-testid="assistant-agent-end">
+                    {t(`agent.end.${state.agentEnd}`)}
                 </p>
             ) : null}
 
@@ -663,8 +758,10 @@ function AssistantTurnView({
                     className="flex flex-col gap-1 rounded-md border border-border-danger bg-bg-muted p-3"
                     data-testid="assistant-error"
                 >
-                    <p className="text-sm font-medium text-content-emphasis">{t('errorTitle')}</p>
-                    <p className="text-sm text-content-default">{words.refusal(state, state.error)}</p>
+                    <p className="text-sm font-medium text-content-emphasis">{t(turn.agent ? 'agent.refused' : 'errorTitle')}</p>
+                    <p className="text-sm text-content-default">
+                        {turn.agent ? sayRefusal(state.error) : words.refusal(state, state.error)}
+                    </p>
                 </div>
             ) : null}
 

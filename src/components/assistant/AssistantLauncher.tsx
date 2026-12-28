@@ -102,7 +102,10 @@ export function isAssistantSuppressedPath(pathname: string | null): boolean {
     return pathname != null && AUTH_GATE_PATH.test(pathname);
 }
 
-export function AssistantLauncher() {
+export function AssistantLauncher({ agents = false }: {
+    /** Does this deployment let a person ask an agent of the register? The host's to say: it is an env switch. */
+    agents?: boolean;
+} = {}) {
     const t = useTranslations('assistant');
     // WHO HAS IT is the server's answer (Islestone module 6.4d): the tenant
     // layout asks the function the assistant's routes ask and sends what it
@@ -261,7 +264,9 @@ export function AssistantLauncher() {
                 </Button>
             </div>
 
-            {sheetMounted && <AssistantSheet open={open} onClose={close} onCloseAutoFocus={returnFocus} titleId={labelId} />}
+            {sheetMounted && (
+                <AssistantSheet agents={agents} open={open} onClose={close} onCloseAutoFocus={returnFocus} titleId={labelId} />
+            )}
         </>
     );
 }

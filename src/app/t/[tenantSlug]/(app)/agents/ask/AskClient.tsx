@@ -15,6 +15,12 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
+import {
+    LIVE_QUESTION_STATUSES,
+    QUESTION_POLL_MS,
+    useQuestionRefusalText,
+    type AskResult,
+} from '@/components/agentic/question-run';
 import { apiErrorMessage } from '@/lib/api-error';
 
 /**
@@ -48,7 +54,7 @@ import { apiErrorMessage } from '@/lib/api-error';
  * POLLING STOPS ON ANYTHING IT DOES NOT RECOGNISE
  * ═══════════════════════════════════════════════════════════════════════════
  *
- * `LIVE_STATUSES` is an allowlist of the states worth waiting on, not a list of
+ * `LIVE_QUESTION_STATUSES` is an allowlist of the states worth waiting on, not a list of
  * terminal ones — the same shape `run-concurrency.ts` uses server-side, and for
  * the same reason. A status added to the enum that this file has not been
  * taught STOPS the poll and shows what it has, where a terminal-allowlist would
@@ -59,29 +65,6 @@ import { apiErrorMessage } from '@/lib/api-error';
  * executor — ends in a stated timeout rather than an indefinite spinner.
  */
 
-/** What one call the model made looks like on the wire. */
-export interface AskToolCall {
-    readonly seq: number;
-    readonly tool: string | null;
-    readonly outcome: string;
-    readonly refusal: string | null;
-    readonly guardVerdict: string | null;
-}
-
-export interface AskResult {
-    readonly runId: string;
-    readonly status: string;
-    readonly answer: string | null;
-    readonly model: string | null;
-    readonly costTokens: number;
-    readonly catalogueWasEmpty: boolean;
-    readonly toolCalls: readonly AskToolCall[];
-}
-
-/** Worth waiting on. Anything else — known or not — settles the view. */
-const LIVE_STATUSES = new Set(['RUNNING', 'AWAITING_APPROVAL', 'PAUSED']);
-
-const POLL_MS = 1_500;
 /**
  * A run that has not settled in roughly two minutes is reported, not awaited.
  *
@@ -99,12 +82,9 @@ const POLL_MS = 1_500;
  * so exempting a new file was the wrong answer, and counting attempts needs no
  * clock at all.
  */
-const POLL_MAX_ATTEMPTS = Math.ceil(120_000 / POLL_MS);
+const POLL_MAX_ATTEMPTS = Math.ceil(120_000 / QUESTION_POLL_MS);
 
 type Phase = 'idle' | 'running' | 'settled' | 'refused' | 'timedOut';
-
-/** `CODE: detail`, the shape every refusal on this path takes. */
-const REFUSAL_SHAPE = /^([A-Za-z][A-Za-z0-9_]*):\s*([\s\S]*)$/;
 
 export function AskClient({ tenantSlug, maxChars }: { tenantSlug: string; maxChars: number }) {
     const t = useTranslations('agents.ask');
@@ -143,22 +123,10 @@ export function AskClient({ tenantSlug, maxChars }: { tenantSlug: string; maxCha
         [tRuns],
     );
 
-    /**
-     * What a refusal says to the asker. The server's refusals are
-     * `CODE: detail`, written for an operator — one names an environment
-     * variable, another an agent id. A code this page knows is said in words
-     * (#4629); for any other, the detail is shown without its code.
-     */
+    const sayRefusal = useQuestionRefusalText();
     const refusalText = useCallback(
-        (body: unknown): string => {
-            const message = apiErrorMessage(body, t('refusedUnknown'));
-            const m = REFUSAL_SHAPE.exec(message);
-            if (!m) return message;
-            const key = `refusal.${m[1]}`;
-            if (t.has(key as Parameters<typeof t.has>[0])) return t(key as Parameters<typeof t>[0]);
-            return m[2].trim() || t('refusedUnknown');
-        },
-        [t],
+        (body: unknown): string => sayRefusal(apiErrorMessage(body, t('refusedUnknown'))),
+        [sayRefusal, t],
     );
 
     // Cleared on unmount so a pending poll cannot set state on a gone
@@ -194,7 +162,7 @@ export function AskClient({ tenantSlug, maxChars }: { tenantSlug: string; maxCha
             const next = (await res.json()) as AskResult;
             setResult(next);
 
-            if (!LIVE_STATUSES.has(next.status)) {
+            if (!LIVE_QUESTION_STATUSES.has(next.status)) {
                 setPhase('settled');
                 return;
             }
@@ -208,7 +176,7 @@ export function AskClient({ tenantSlug, maxChars }: { tenantSlug: string; maxCha
                 setPhase('timedOut');
                 return;
             }
-            timer.current = setTimeout(() => void pollRef.current?.(runId, attempt + 1), POLL_MS);
+            timer.current = setTimeout(() => void pollRef.current?.(runId, attempt + 1), QUESTION_POLL_MS);
         },
         [tenantSlug, refusalText],
     );

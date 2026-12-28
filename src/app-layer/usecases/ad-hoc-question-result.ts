@@ -21,7 +21,8 @@
  * column:
  *
  *   startedByUserId = ctx.userId     the asker
- *   workflowKey     = 'ad-hoc-question'   this feature only
+ *   workflowKey     = a question run      this feature only: 'ad-hoc-question',
+ *                                         or a chosen agent's `…:question` key
  *   parentExecutionId IS NULL        not started by an automation rule
  *
  * All three matter, and the third is the load-bearing one.
@@ -58,6 +59,7 @@ import { mayReadAgentInventory } from '@/lib/permissions';
 import { runsWithheldFrom } from '../services/personal-run-text';
 import { isRunHidden, RUN_ABOUT } from './module-record-visibility';
 import { settledRunAnswerText } from './a2a-run-answer';
+import { PROFILE_QUESTION_SUFFIX, PROFILE_RUN_KEY_PREFIX } from '@/lib/agentic/agent-profile';
 import { EMPTY_TOOLSET_MESSAGE } from '@/lib/agentic/flue/empty-toolset-message';
 import type { RequestContext } from '../types';
 
@@ -147,7 +149,10 @@ export async function readAdHocQuestionResult(
                     ? {}
                     : {
                           startedByUserId: ctx.userId,
-                          workflowKey: AD_HOC_QUESTION_WORKFLOW_KEY,
+                          OR: [
+                              { workflowKey: AD_HOC_QUESTION_WORKFLOW_KEY },
+                              { workflowKey: { startsWith: PROFILE_RUN_KEY_PREFIX, endsWith: PROFILE_QUESTION_SUFFIX } },
+                          ],
                           parentExecutionId: null,
                       }),
             },

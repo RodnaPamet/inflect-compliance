@@ -610,6 +610,10 @@ services:
       # container start before the app process is spawned, so the
       # operator gets a single clear error instead of a crash loop.
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
+      # People may put a question to an agent of their workspace, on the Ask
+      # page and in the assistant's window (docs/deployment.md, "Asking an
+      # agent"). Only `app` starts such a run; `worker` executes it as any other.
+      AGENT_INTERACTIVE_RUNS: "1"
       # Capacity budget C1 — the V8 heap ceiling, stated, because `mem_limit`
       # moves it. With no flag Node sizes its default old space from the
       # cgroup limit (`uv_get_constrained_memory`): measured, 2096 MiB with
