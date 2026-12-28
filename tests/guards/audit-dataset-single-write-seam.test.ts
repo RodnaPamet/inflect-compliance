@@ -2,14 +2,17 @@
  * IMPORTED CLIENT DATA HAS ONE DOOR, AND WHAT IT HOLDS NEVER LEAVES BY ANOTHER
  * (Infleqt Audit 6a).
  *
- *   1. Only `AuditDatasetRepository` touches the eight tables, through a
- *      delegate, a relation of another model or raw SQL, to read or to write. So a dataset cannot be read
- *      half-loaded, changed after its seal, or written past its lease by a file
- *      that did not know the rule.
+ *   1. Only three repositories touch the tables, through a delegate, a relation
+ *      of another model or raw SQL. Two write: one the imports and their lines,
+ *      the other the summaries. The inventory work (7a) reads and writes nothing.
+ *      So a dataset cannot be read half-loaded, changed after its seal, or
+ *      written past its lease by a file that did not know the rule.
  *   2. Inside it, the statements that name a table of lines are listed, each
  *      with the state it asks for.
  *   3. What a line is worth is spelled in `kinds.ts` alone.
- *   4. No log line, thrown sentence or audit row of the dataset files names a
+ *   4. What the auditor adds to it, the balance in the accounts, is added by one
+ *      repository and never changed.
+ *   5. No log line, thrown sentence or audit row of the dataset files names a
  *      cell, a header, a file or an error's own message: a database error
  *      quotes the row it refused.
  */
@@ -20,22 +23,43 @@ import { codeOf } from '../helpers/source-blocks';
 
 const REPOSITORY = 'src/app-layer/repositories/AuditDatasetRepository.ts';
 const SUMMARIES = 'src/app-layer/repositories/AuditDatasetSummaryRepository.ts';
+const READS = 'src/app-layer/repositories/AuditInventoryReadRepository.ts';
+const LEDGER = 'src/app-layer/repositories/AuditInventoryLedgerRepository.ts';
 const TOUCHES = /\.auditDataset(?:Item|ItemMonth|GroupMonth|StockRow|MovementRow|SalesRow|CostRow|PriceRow|Refusal|Mapping)?\s*\.|\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:ONLY\s+)?(?:public\.)?"AuditDataset\w*"/;
 
 /** The way in from another model: `include: { datasets: … }` on an audit, `salesRows` on a dataset. */
-const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|movementRows|salesRows|costRows|priceRows|summaryItems|summaryItemMonths|summaryGroupMonths)\s*:\s*(?:true\b|\{)/;
+const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|movementRows|salesRows|costRows|priceRows|summaryItems|summaryItemMonths|summaryGroupMonths|ledgerBalanceLists)\s*:\s*(?:true\b|\{)/;
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
-const datasetFiles = sources.filter(({ rel }) => /audit-?dataset|audits\/datasets/i.test(rel));
-const repository = sources.find(({ rel }) => rel === REPOSITORY)!.code;
-const summaries = sources.find(({ rel }) => rel === SUMMARIES)!.code;
+const datasetFiles = sources.filter(({ rel }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(rel));
+const codeOfFile = (path: string) => sources.find(({ rel }) => rel === path)!.code;
+const [repository, summaries, reads, ledger] = [REPOSITORY, SUMMARIES, READS, LEDGER].map(codeOfFile) as [string, string, string, string];
 
 describe('the tables of imported client data', () => {
-    it('are touched by the two repositories and nothing else', () => {
-        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel)).toEqual([REPOSITORY, SUMMARIES]);
+    it('are touched by three repositories and nothing else', () => {
+        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel).sort()).toEqual([REPOSITORY, SUMMARIES, READS].sort());
     });
 
-    it('are shared between them: one writes imports and lines, the other the summaries', () => {
+    it('are only read by the inventory work, which asks each time that the import is complete', () => {
+        expect(reads).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b|\$executeRaw|\.(?:create|update|upsert|delete)(?:Many|ManyAndReturn)?\(/);
+        // Every statement that names items or lines, up to the next method.
+        const naming = reads.split('static async ').slice(1).filter((text) => /"AuditDataset(?:Item|StockRow)"/.test(text));
+        expect(naming.map((text) => /^\w+/.exec(text)![0])).toEqual(['listsWithValue', 'items', 'facets', 'item', 'itemLines', 'itemElsewhere']);
+        expect(naming.filter((text) => !/\$\{itemsOf\(ctx, datasetId\)\}|d\."status" = 'COMPLETE'/.test(text))).toEqual([]);
+        expect(reads).toMatch(/const itemsOf = [^`]*`[^`]*d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/);
+        // A line, only while the lines are there.
+        expect(naming.find((text) => text.startsWith('itemLines'))).toMatch(/d\."linesRemovedAt" IS NULL/);
+    });
+
+    it('have the balance in the accounts beside them, added by one repository and never changed', () => {
+        const TOUCHES_LEDGER = /\.auditInventoryLedgerBalance(?:List)?\s*\.|"AuditInventoryLedgerBalance(?:List)?"|\binventoryLedgerBalances\s*:/;
+        const touching = sources.filter(({ rel, code }) => TOUCHES_LEDGER.test(code) && !/route-permissions|encrypted-fields/.test(rel)).map(({ rel }) => rel);
+        expect(touching.sort()).toEqual([LEDGER].sort());
+        expect(ledger).toMatch(/\.create\(/);
+        expect(ledger).not.toMatch(/\.(?:update|upsert|delete)(?:Many)?\(|\$executeRaw|\$queryRaw/);
+    });
+
+    it('are shared between the two that write: one writes imports and lines, the other the summaries', () => {
         // The first only asks whether a summary is left, before it says a dataset is cleared.
         expect([...repository.matchAll(/(\w+)\s+(?:"AuditDataset(?:Item|ItemMonth|GroupMonth)")/g)].map((match) => match[1])).toEqual(['FROM', 'FROM']);
         expect(repository).not.toMatch(/\.auditDataset(?:Item|ItemMonth|GroupMonth)\b/);
@@ -78,7 +102,7 @@ describe('the tables of imported client data', () => {
     it('are named by nothing a Client or an External auditor reaches', () => {
         const outside = sources.filter(({ rel }) => /\/(?:client|external-audit)(?:\/|[-\w]*\.tsx?$)/.test(rel));
         expect(outside.length).toBeGreaterThan(20);
-        expect(outside.filter(({ code }) => /audit-?dataset|audits\/datasets/i.test(code)).map(({ rel }) => rel)).toEqual([]);
+        expect(outside.filter(({ code }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(code)).map(({ rel }) => rel)).toEqual([]);
     });
 
     it('have their lines named by six statements of it, each asking for a state', () => {

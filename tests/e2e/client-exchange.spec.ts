@@ -39,7 +39,7 @@
 import { readFileSync } from 'node:fs';
 import type { APIResponse, BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { safeGoto, selectComboboxOption } from './e2e-utils';
+import { safeGoto, selectComboboxOption, trackTenantForTeardown } from './e2e-utils';
 import { addTenantMember, created, tenantApi } from './tenant-members';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 
@@ -89,6 +89,9 @@ test.describe('Client exchange', () => {
                     failOnStatusCode: false,
                 });
                 tenantId = (await created<{ tenant: { id: string } }>(res, 'the client workspace')).tenant.id;
+                // Removed when the whole run has ended, never here: removing a workspace signs its
+                // people out everywhere, and the partner is signed in to other specs running now.
+                trackTenantForTeardown({ tenantId, tenantSlug: slug });
             } finally {
                 await ctx.close();
             }
@@ -463,19 +466,6 @@ test.describe('Client exchange', () => {
             });
         } finally {
             for (const ctx of contexts) await ctx.close().catch(() => undefined);
-            if (tenantId) {
-                // The firm's own removal; the workspace is not in the isolated-tenant
-                // tracker, whose teardown would also delete its owner, the seed's partner.
-                const { ctx, page } = await signedInContext(browser, testInfo, PARTNER);
-                try {
-                    await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, {
-                        headers: SAME_ORIGIN,
-                        failOnStatusCode: false,
-                    });
-                } finally {
-                    await ctx.close();
-                }
-            }
         }
     });
 });

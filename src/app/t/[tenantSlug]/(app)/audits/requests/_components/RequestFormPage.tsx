@@ -296,6 +296,7 @@ export function RequestFormPage({
     tenantSlug,
     requestId,
     initialAuditId,
+    initialText,
     back,
 }: {
     tenantSlug: string;
@@ -303,6 +304,8 @@ export function RequestFormPage({
     requestId?: string;
     /** A new request's audit when the person started from one. */
     initialAuditId?: string;
+    /** A new request's title and description when the page it started from knows what to ask for. */
+    initialText?: { title: string; description: string };
     back?: string;
 }) {
     const t = useTranslations('audits');
@@ -338,7 +341,7 @@ export function RequestFormPage({
     );
     const checklistItems = useMemo(() => auditQuery.data?.checklist ?? [], [auditQuery.data]);
 
-    const [form, setForm] = useState<FormState>(EMPTY);
+    const [form, setForm] = useState<FormState>(() => ({ ...EMPTY, ...initialText }));
     // The request the form was filled from: what a save is measured against (4UH).
     const [filledFrom, setFilledFrom] = useState<EvidenceRequestRow | null>(null);
     // The save was refused because somebody changed the request meanwhile.

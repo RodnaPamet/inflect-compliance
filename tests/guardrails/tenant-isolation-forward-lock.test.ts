@@ -249,6 +249,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditDatasetPriceRow: 'tests/integration/audit-datasets.test.ts',
     AuditDatasetRefusal: 'tests/integration/audit-datasets.test.ts',
     AuditDatasetMapping: 'tests/integration/audit-datasets.test.ts',
+    AuditInventoryLedgerBalance: 'tests/integration/audit-inventory.test.ts',
+    AuditInventoryLedgerBalanceList: 'tests/integration/audit-inventory.test.ts',
     AuditDatasetItem: 'tests/integration/audit-dataset-summaries.test.ts',
     AuditDatasetItemMonth: 'tests/integration/audit-dataset-summaries.test.ts',
     AuditDatasetGroupMonth: 'tests/integration/audit-dataset-summaries.test.ts',

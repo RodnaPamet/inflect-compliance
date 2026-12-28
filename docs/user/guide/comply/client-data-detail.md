@@ -21,7 +21,7 @@ Everyone in the firm who can see this client's audits. The list of refused rows,
 **When it is {{ui:auditDatasets.status.COMPLETE}}**:
 
 - **{{ui:auditDatasets.detail.totals}}**: how many rows, and their quantity and value where the file has them. A field the file does not have reads **{{ui:auditDatasets.detail.notInFile}}**. Rows left out are counted, with the reason.
-- Under the totals, whether the data is added up by item and by month. Later audit work reads these summaries instead of every row. They are made by themselves after the import, in a few minutes. They cannot be opened here. If they are late or could not be made, the page says so, and the data itself can still be read. When every try has failed, {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} see **{{ui:auditDatasets.detail.summaryAgain}}**.
+- Under the totals, whether the data is added up by item and by month. Later audit work reads these summaries instead of every row. They are made by themselves after the import, in a few minutes. Those of a stock list are what the [{{ui:auditInventory.title}}](inventory.md) page shows. If they are late or could not be made, the page says so, and the data itself can still be read. When every try has failed, {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} see **{{ui:auditDatasets.detail.summaryAgain}}**.
 - **{{ui:auditDatasets.detail.firstRows}}**: every row, with its number in the file, fifty at a time.
 - **{{ui:auditDatasets.detail.columns}}**: which fields the file has, with how many cells are empty, and which it does not have.
 - **{{ui:auditDatasets.detail.about}}**: the request and the file it came from, who imported it, and a fingerprint. The same data always has the same fingerprint, so it shows that nothing was changed since.
@@ -36,4 +36,4 @@ Everyone in the firm who can see this client's audits. The list of refused rows,
 - **{{ui:auditDatasets.detail.delete}}** deletes the imported rows for good, with the summaries made from them. Only {{ui:roles.audit.OWNER}} and {{ui:roles.audit.ADMIN}} can, and not once the audit is completed. A record of the data stays in the list.
 - **{{ui:auditDatasets.detail.removeRows}}** appears once the audit is completed and the summaries are ready, for the same people. It deletes the rows for good, to make room for new data, and keeps the totals, the summaries and the fingerprint. The question says whether the client's file is still there. The page then says who removed the rows and when, and, once the audit is open again, how to have them back.
 
-An attempt that is on the page because the very same data is in the audit already links to that data instead. If that data has no rows any more, the page says what to do first.
+An attempt that is on the page because the very same data is in the audit already links to that data instead. If the rows of that data were removed since, the page says so and offers **{{ui:auditDatasets.detail.tryAgain}}**.

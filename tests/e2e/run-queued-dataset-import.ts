@@ -2,14 +2,16 @@
  * RUN ONE QUEUED IMPORT of a client's file with the worker's own job body, for
  * an end-to-end spec (Infleqt Audit 6b).
  *
- *     node --import tsx tests/e2e/run-queued-dataset-import.ts <tenantId> <datasetId>
+ *     node --import tsx tests/e2e/run-queued-dataset-import.ts <tenantId> <datasetId> [add-up]
  *
  * The harness runs no BullMQ worker (see `run-queued-agent-run.ts`), so the start
  * leaves its import waiting. The body asks everything again and decides alone.
+ * With `add-up` its items are added up after it, and the outcome is that one's.
  */
 import 'dotenv/config';
 
 import { runAuditDatasetImportJob } from '../../src/app-layer/jobs/audit-dataset-import';
+import { runAuditDatasetSummariseJob } from '../../src/app-layer/jobs/audit-dataset-summarise';
 import { quietUntil } from '../../src/lib/audit-datasets/quiet-hours';
 
 /** The process's own log lines share its stdout. */
@@ -27,13 +29,14 @@ function pastTheQuietHours(): void {
 }
 
 async function main(): Promise<void> {
-    const [tenantId, datasetId] = process.argv.slice(2);
+    const [tenantId, datasetId, addUp] = process.argv.slice(2);
     if (!tenantId || !datasetId) {
-        process.stderr.write('usage: run-queued-dataset-import.ts <tenantId> <datasetId>\n');
+        process.stderr.write('usage: run-queued-dataset-import.ts <tenantId> <datasetId> [add-up]\n');
         process.exit(2);
     }
     pastTheQuietHours();
-    const outcome = await runAuditDatasetImportJob({ tenantId, datasetId });
+    const imported = await runAuditDatasetImportJob({ tenantId, datasetId });
+    const outcome = addUp === 'add-up' && imported.status === 'COMPLETE' ? await runAuditDatasetSummariseJob({ tenantId, datasetId }) : imported;
     process.stdout.write(`${OUTCOME_PREFIX}${JSON.stringify(outcome)}\n`);
     process.exit(0);
 }

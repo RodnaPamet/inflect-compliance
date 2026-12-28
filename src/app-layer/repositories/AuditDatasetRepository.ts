@@ -338,10 +338,14 @@ export class AuditDatasetRepository {
         return found!;
     }
 
-    /** The complete dataset of this audit and kind with the same lines, if there is one. */
+    /**
+     * The complete dataset of this audit and kind with the same lines, if there is
+     * one. One whose lines were removed is none: an audit that was opened again
+     * needs them, and the client's file brings them back beside it (7a).
+     */
     static async findSameContent(db: PrismaTx, ctx: Ctx, dataset: ImportedDataset, contentHash: string): Promise<{ id: string } | null> {
         return db.auditDataset.findFirst({
-            where: { tenantId: ctx.tenantId, auditId: dataset.auditId, datasetKind: dataset.datasetKind, status: 'COMPLETE', contentHash },
+            where: { tenantId: ctx.tenantId, auditId: dataset.auditId, datasetKind: dataset.datasetKind, status: 'COMPLETE', linesRemovedAt: null, contentHash },
             select: { id: true },
         });
     }
@@ -355,6 +359,7 @@ export class AuditDatasetRepository {
                 auditId: dataset.auditId,
                 datasetKind: dataset.datasetKind,
                 status: 'COMPLETE',
+                linesRemovedAt: null,
                 sourceFileSha256: dataset.sourceFileSha256,
                 ...(firstOn && lastOn ? { OR: [{ firstOn: null }, { firstOn: { lte: lastOn }, lastOn: { gte: firstOn } }] } : {}),
             },
@@ -363,10 +368,10 @@ export class AuditDatasetRepository {
         return found !== null;
     }
 
-    /** The complete datasets of an audit made from these files, by the files' hash. */
+    /** The complete datasets of an audit made from these files, by the files' hash. Not those whose lines are gone. */
     static async listCompleteOfFiles(db: PrismaTx, ctx: Ctx, auditId: string, sha256: readonly string[]) {
         return db.auditDataset.findMany({
-            where: { tenantId: ctx.tenantId, auditId, status: 'COMPLETE', sourceFileSha256: { in: [...sha256] } },
+            where: { tenantId: ctx.tenantId, auditId, status: 'COMPLETE', linesRemovedAt: null, sourceFileSha256: { in: [...sha256] } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: DATASETS_PER_AUDIT,
             select: { id: true, datasetKind: true, label: true, sourceFileSha256: true },

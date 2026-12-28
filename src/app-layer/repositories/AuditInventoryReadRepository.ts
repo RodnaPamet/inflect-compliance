@@ -1,0 +1,226 @@
+/**
+ * HOW THE INVENTORY WORK READS THE CLIENT'S DATA (Infleqt Audit 7a). It reads the
+ * tables of Phase 6 and writes nothing: importing is `AuditDatasetRepository`'s
+ * and the summaries are `AuditDatasetSummaryRepository`'s
+ * (`tests/guards/audit-dataset-single-write-seam.test.ts`).
+ *
+ *   - Every statement asks itself that the list is COMPLETE and added up. One
+ *     deleted since the caller looked gives nothing, not what is left of it.
+ *   - `"latestUnitValue" IS NULL` is true of every item of a stock list. It is
+ *     there because the two indexes of the register hold only such rows.
+ *   - Codes are in byte order (`COLLATE "C"`), here and in those indexes.
+ *   - A search by code and one by name are two reads, joined. In one `OR` neither
+ *     would find its index.
+ */
+import { Prisma } from '@prisma/client';
+import type { PrismaTx } from '@/lib/db-context';
+import { DATASET_KIND_SPECS, columnTypeOf, type DatasetColumn } from '@/lib/audit-datasets/kinds';
+import { DATASETS_PER_AUDIT } from '@/lib/audit-datasets/limits';
+import { likeText, type RegisterLook, type RegisterOrder, type RegisterSearch, type StoredItem } from '@/lib/audit-inventory/register';
+import type { RequestContext } from '../types';
+
+type Ctx = Pick<RequestContext, 'tenantId'>;
+const { sql, raw, join, empty } = Prisma;
+
+/** What the inventory work asks of a dataset before it reads it. */
+const FACTS_SELECT = {
+    id: true,
+    auditId: true,
+    datasetKind: true,
+    label: true,
+    status: true,
+    summaryStatus: true,
+    summaryTries: true,
+    summaryCutOffs: true,
+    linesRemovedAt: true,
+    presentColumns: true,
+    blankCells: true,
+    periodStart: true,
+    periodEnd: true,
+    currency: true,
+    valueTotal: true,
+    valueMissingRows: true,
+    rowsTotal: true,
+    contentHash: true,
+    sourceItemId: true,
+    createdAt: true,
+    sourceItem: { select: { fileRecordId: true, fileDeletedAt: true } },
+} as const satisfies Prisma.AuditDatasetSelect;
+export type DatasetForInventory = Prisma.AuditDatasetGetPayload<{ select: typeof FACTS_SELECT }>;
+
+const amount = (column: string) => `trim_scale(i."${column}")::text AS "${column}"`;
+const day = (column: string) => `to_char(i."${column}", 'YYYY-MM-DD') AS "${column}"`;
+const ITEM = raw(['i."itemCode"', 'i."itemName"', 'i."productGroup"', 'i."unit"', 'i."unitVariants"', 'i."rowCount"', amount('quantity'), 'i."quantityRows"', amount('value'), 'i."valueRows"'].join(', '));
+
+const LOOK: Record<RegisterLook, string> = {
+    COST_MISSING: 'i."valueRows" IS DISTINCT FROM i."rowCount"',
+    ZERO_QUANTITY: 'i."quantity" = 0',
+    BELOW_ZERO: '(i."quantity" < 0 OR i."value" < 0)',
+    SEVERAL_UNITS: 'i."unitVariants" > 1',
+};
+
+const BY_CODE = raw('i."itemCode" COLLATE "C"');
+const BY_VALUE = raw('i."value" DESC NULLS LAST, i."itemCode" COLLATE "C"');
+
+/** The items of a stock list that may be read. */
+const itemsOf = (ctx: Ctx, datasetId: string) => sql`
+    i."tenantId" = ${ctx.tenantId} AND i."datasetId" = ${datasetId} AND i."latestUnitValue" IS NULL
+    AND EXISTS (SELECT 1 FROM "AuditDataset" d WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = ${datasetId}
+                   AND d."datasetKind" = 'STOCK_LIST' AND d."status" = 'COMPLETE' AND d."summaryStatus" = 'READY')`;
+
+export interface RegisterQuery {
+    datasetId: string;
+    search: RegisterSearch | null;
+    /** Undefined: every group. Null: the items without one. */
+    group: string | null | undefined;
+    look: RegisterLook | undefined;
+    order: RegisterOrder;
+    /** By code: the last code shown. */
+    afterCode: string | null;
+    /** By value: how many were shown. */
+    skip: number;
+    take: number;
+}
+
+export type StoredItemDetail = StoredItem & { lastMovementOn: string | null; lastMovementRows: number | null; nameVariants: number; groupVariants: number };
+
+/** What another dataset says of the same code. */
+export interface ItemElsewhere {
+    datasetId: string;
+    datasetKind: string;
+    label: string;
+    periodStart: string | null;
+    periodEnd: string;
+    currency: string | null;
+    vatBasis: string | null;
+    linesRemoved: boolean;
+    unit: string | null;
+    unitVariants: number;
+    lastInOn: string | null;
+    lastOutOn: string | null;
+    latestUnitValue: string | null;
+    latestUnitValueOn: string | null;
+}
+
+/** Until the transaction ends. Off for what an index holds in the order asked: until the statistics know a new list the planner would read it all and sort it. */
+async function setSorting(db: PrismaTx, on: boolean): Promise<void> {
+    await db.$queryRaw`SELECT set_config('enable_sort', ${on ? 'on' : 'off'}, true)`;
+}
+
+export class AuditInventoryReadRepository {
+    /** Before a read of the register: how long a statement may take, and no compiling, which takes longer than the read. Until the transaction ends. */
+    static async prepare(db: PrismaTx, timeoutMs: number): Promise<void> {
+        await db.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('jit', 'off', true)`;
+    }
+
+    /** What an audit holds, newest first, without what was deleted. An audit takes no more of them than this reads. */
+    static async listForAudit(db: PrismaTx, ctx: Ctx, auditId: string): Promise<DatasetForInventory[]> {
+        return db.auditDataset.findMany({
+            where: { tenantId: ctx.tenantId, auditId, status: { not: 'DELETED' }, audit: { deletedAt: null } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: DATASETS_PER_AUDIT,
+            select: FACTS_SELECT,
+        });
+    }
+
+    static async get(db: PrismaTx, ctx: Ctx, datasetId: string): Promise<DatasetForInventory | null> {
+        return db.auditDataset.findFirst({ where: { id: datasetId, tenantId: ctx.tenantId, audit: { deletedAt: null } }, select: FACTS_SELECT });
+    }
+
+    /** What these are called and whether they are still there, deleted ones too: a record of the work names them. */
+    static async namesOf(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Map<string, { label: string; deleted: boolean }>> {
+        const found = await db.auditDataset.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...datasetIds] } }, select: { id: true, label: true, status: true }, take: datasetIds.length });
+        return new Map(found.map(({ id, label, status }) => [id, { label, deleted: status === 'DELETED' }]));
+    }
+
+    /** Which of these stock lists hold an item worth more than zero: of each its largest value, which the index has first. */
+    static async listsWithValue(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Set<string>> {
+        if (datasetIds.length === 0) return new Set();
+        await setSorting(db, false);
+        const found = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT w."id" FROM unnest(${[...datasetIds]}::text[]) AS w("id")
+             CROSS JOIN LATERAL (SELECT i."value" FROM "AuditDatasetItem" i WHERE i."tenantId" = ${ctx.tenantId} AND i."datasetId" = w."id" AND i."latestUnitValue" IS NULL
+                                  AND EXISTS (SELECT 1 FROM "AuditDataset" d WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = w."id" AND d."status" = 'COMPLETE' AND d."summaryStatus" = 'READY')
+                                  ORDER BY ${BY_VALUE} LIMIT 1) largest
+             WHERE largest."value" > 0`;
+        return new Set(found.map(({ id }) => id));
+    }
+
+    /** A page of the register. */
+    static async items(db: PrismaTx, ctx: Ctx, query: RegisterQuery): Promise<StoredItem[]> {
+        const { datasetId, search, group, look, skip, take } = query;
+        const byCode = query.order === 'code';
+        const order = byCode ? BY_CODE : BY_VALUE;
+        // Where an index holds what is asked in the order asked, no sorting: until the
+        // statistics know a new list the planner expects one row of it, and would read
+        // them all for each page. For anything else it chooses well enough by itself.
+        const inIndexOrder = group === undefined && !look && (search === null || (search.name === null && byCode));
+        await setSorting(db, !inIndexOrder);
+        const asked = sql`${itemsOf(ctx, datasetId)}
+            ${group === undefined ? empty : group === null ? sql`AND i."productGroup" IS NULL` : sql`AND i."productGroup" = ${group}`}
+            ${look ? sql`AND ${raw(LOOK[look])}` : empty}
+            ${query.afterCode === null ? empty : sql`AND i."itemCode" COLLATE "C" > ${query.afterCode}`}`;
+        if (search === null) return db.$queryRaw<StoredItem[]>`SELECT ${ITEM} FROM "AuditDatasetItem" i WHERE ${asked} ORDER BY ${order} OFFSET ${skip} LIMIT ${take}`;
+        // Each reads as far as the page reaches, so that the page is right whatever the others find.
+        const found = (what: Prisma.Sql) => sql`(SELECT ${ITEM}, i."value" AS "worth" FROM "AuditDatasetItem" i WHERE ${asked} AND ${what} ORDER BY ${order} LIMIT ${skip + take})`;
+        const codes = search.codes.map(({ from, below }) => found(sql`i."itemCode" COLLATE "C" >= ${from} AND i."itemCode" COLLATE "C" < ${below}`));
+        const names = search.name === null ? [] : [found(sql`i."itemName" ILIKE ${likeText(search.name)}`)];
+        // An item two of them found is one: `UNION` keeps it once.
+        return db.$queryRaw<StoredItem[]>`
+            SELECT * FROM (${join([...codes, ...names], ' UNION ')}) f
+             ORDER BY ${byCode ? empty : sql`f."worth" DESC NULLS LAST,`} f."itemCode" COLLATE "C" OFFSET ${skip} LIMIT ${take}`;
+    }
+
+    /** How many items there are, how many each look finds, and the product groups, the largest first. One pass over the list. */
+    static async facets(db: PrismaTx, ctx: Ctx, datasetId: string, groupsShown: number): Promise<{ items: number; looks: Record<RegisterLook, number>; groups: Array<{ name: string | null; items: number }>; cut: boolean }> {
+        const looks = raw((Object.keys(LOOK) as RegisterLook[]).map((look) => `count(*) FILTER (WHERE ${LOOK[look]})::int AS "${look}"`).join(', '));
+        const rows = await db.$queryRaw<Array<Record<RegisterLook, number> & { whole: boolean; name: string | null; items: number }>>`
+            SELECT GROUPING(i."productGroup") = 1 AS "whole", i."productGroup" AS "name", count(*)::int AS "items", ${looks}
+              FROM "AuditDatasetItem" i WHERE ${itemsOf(ctx, datasetId)}
+             GROUP BY GROUPING SETS ((), (i."productGroup"))
+             ORDER BY 1 DESC, 3 DESC, i."productGroup" COLLATE "C" LIMIT ${groupsShown + 2}`;
+        const [whole, ...groups] = rows;
+        const { COST_MISSING, ZERO_QUANTITY, BELOW_ZERO, SEVERAL_UNITS } = whole!;
+        return {
+            items: whole!.items,
+            looks: { COST_MISSING, ZERO_QUANTITY, BELOW_ZERO, SEVERAL_UNITS },
+            groups: groups.slice(0, groupsShown).map(({ name, items }) => ({ name, items })),
+            cut: groups.length > groupsShown,
+        };
+    }
+
+    static async item(db: PrismaTx, ctx: Ctx, datasetId: string, code: string): Promise<StoredItemDetail | null> {
+        const [found] = await db.$queryRaw<StoredItemDetail[]>`
+            SELECT ${ITEM}, ${raw(day('lastMovementOn'))}, i."lastMovementRows", i."nameVariants", i."groupVariants"
+              FROM "AuditDatasetItem" i JOIN "AuditDataset" d ON d."tenantId" = i."tenantId" AND d."id" = i."datasetId"
+             WHERE i."tenantId" = ${ctx.tenantId} AND i."datasetId" = ${datasetId} AND i."itemCode" = ${code}
+               AND d."datasetKind" = 'STOCK_LIST' AND d."status" = 'COMPLETE' AND d."summaryStatus" = 'READY'`;
+        return found ?? null;
+    }
+
+    /** The item's lines in the list, in the file's order. None once they were removed. */
+    static async itemLines(db: PrismaTx, ctx: Ctx, datasetId: string, code: string, take: number): Promise<Array<{ lineNo: number; values: (string | null)[] }>> {
+        const cell = (column: DatasetColumn) => {
+            const type = columnTypeOf(column);
+            return type === 'numeric' ? `trim_scale(l."${column}")::text` : type === 'date' ? `to_char(l."${column}", 'YYYY-MM-DD')` : `l."${column}"`;
+        };
+        return db.$queryRaw<Array<{ lineNo: number; values: (string | null)[] }>>`
+            SELECT l."lineNo", ARRAY[${raw(DATASET_KIND_SPECS.STOCK_LIST.columns.map(cell).join(', '))}]::text[] AS "values"
+              FROM "AuditDatasetStockRow" l
+             WHERE l."tenantId" = ${ctx.tenantId} AND l."datasetId" = ${datasetId} AND l."itemCode" = ${code}
+               AND EXISTS (SELECT 1 FROM "AuditDataset" d WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = ${datasetId} AND d."status" = 'COMPLETE' AND d."linesRemovedAt" IS NULL)
+             ORDER BY l."lineNo" LIMIT ${take}`;
+    }
+
+    /** What the audit's other data says of a code, by its key in each. */
+    static async itemElsewhere(db: PrismaTx, ctx: Ctx, auditId: string, datasetId: string, code: string): Promise<ItemElsewhere[]> {
+        return db.$queryRaw<ItemElsewhere[]>`
+            SELECT d."id" AS "datasetId", d."datasetKind", d."label", to_char(d."periodStart", 'YYYY-MM-DD') AS "periodStart", to_char(d."periodEnd", 'YYYY-MM-DD') AS "periodEnd",
+                   d."currency", d."vatBasis", d."linesRemovedAt" IS NOT NULL AS "linesRemoved", i."unit", i."unitVariants",
+                   ${raw([day('lastInOn'), day('lastOutOn'), amount('latestUnitValue'), day('latestUnitValueOn')].join(', '))}
+              FROM "AuditDataset" d JOIN "AuditDatasetItem" i ON i."tenantId" = d."tenantId" AND i."datasetId" = d."id" AND i."itemCode" = ${code}
+             WHERE d."tenantId" = ${ctx.tenantId} AND d."auditId" = ${auditId} AND d."id" <> ${datasetId}
+               AND d."datasetKind" <> 'STOCK_LIST' AND d."status" = 'COMPLETE' AND d."summaryStatus" IN ('READY', 'PARTIAL')
+             ORDER BY d."datasetKind", d."periodEnd" DESC, d."id" LIMIT ${DATASETS_PER_AUDIT}`;
+    }
+}

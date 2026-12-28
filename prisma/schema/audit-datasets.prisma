@@ -126,6 +126,7 @@ model AuditDataset {
   summaryItems       AuditDatasetItem[]
   summaryItemMonths  AuditDatasetItemMonth[]
   summaryGroupMonths AuditDatasetGroupMonth[]
+  ledgerBalanceLists AuditInventoryLedgerBalanceList[]
 
   /// The lines' key, tenant first, so deleting a dataset finds them by index.
   @@unique([tenantId, id])
@@ -284,7 +285,10 @@ model AuditDatasetRefusal {
 // kind does not have is NULL, its count too; a sum over nothing is NULL, never
 // zero. Compare each `...Rows` with `rowCount`: a sum alone hides the blanks.
 
-/// One item over the whole dataset.
+/// One item over the whole dataset. Of a stock list the inventory register (7a)
+/// reads it by code in byte order and by value, through two indexes the schema
+/// cannot write, on rows without `latestUnitValue`, which is every stock list's:
+/// `AuditDatasetItem_listed_by_code` and `AuditDatasetItem_listed_by_value`.
 model AuditDatasetItem {
   tenantId          String
   datasetId         String
