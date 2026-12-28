@@ -46,7 +46,7 @@ interface Import {
 
 const importsOf = (src: string): Import[] => [
     ...[...src.matchAll(/^(?:import|export)\s+(type\s+)?[^;'"]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => ({ spec: m[2]!, types: m[1] !== undefined })),
-    ...[...src.matchAll(/^import\s+['"]([^'"]+)['"]|(?:import|require)\s*\(\s*['"]([^'"]+)['"]/gm)].map((m) => ({ spec: (m[1] ?? m[2])!, types: false })),
+    ...[...src.matchAll(/^import\s+['"]([^'"]+)['"]/gm), ...src.matchAll(/(?:import|require)\s*\(\s*['"]([^'"]+)['"]/g)].map((m) => ({ spec: m[1]!, types: false })),
 ];
 
 function violations(sources: readonly Source[]): string[] {
