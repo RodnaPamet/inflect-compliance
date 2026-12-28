@@ -36,6 +36,13 @@
         },
         {
             "group": "Page guides",
+            "label": "{{ui:modules.names.CRM}}",
+            "docs": [
+                "docs/user/guide/crm/"
+            ]
+        },
+        {
+            "group": "Page guides",
             "label": "{{ui:nav.admin}}",
             "docs": [
                 "docs/user/guide/admin/members.md",

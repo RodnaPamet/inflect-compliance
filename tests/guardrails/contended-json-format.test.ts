@@ -499,7 +499,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // docs/security/infleqt-audit-security-review.md (#6249), after
         // `docs/security/aisvs-self-assessment.md`: +3/-0, recomputed with the
         // guard's own `keyOrderSha`.
-        keyOrderSha: 'b26ded65939b16e8b3460354f5f46c762b52329ba80eea58260ea71ce56fa966',
+        //
+        //
+        // Moved again 2026-12-25 by four sorted ADDITIONS, one block after
+        // `docs/reasoning/ROADMAP.md`: docs/reasoning/f2-study/ README.md,
+        // cases.md, expected-answers.md and moderator-script.md (the F2 study
+        // kit), 'RO' < 'f2' < 'req', +12/-0; recomputed
+        // with the guard's own `keyOrderSha`.
+        keyOrderSha: 'c1c8a222b655f51cb8bf6d862f10c7c6f589df7f08bb83ece7284e879acd54af',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
