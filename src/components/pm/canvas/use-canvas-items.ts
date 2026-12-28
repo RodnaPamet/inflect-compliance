@@ -40,8 +40,7 @@ export function useCanvasItems(pageId: string) {
                 return items;
             },
             /** Record that the drawing is about to be made a file of; answers the file's name (A30c). */
-            recordExport: ({ format, scope }: CanvasExport) =>
-                apiGet<{ filename: string }>(apiUrl(`/pm/pages/${encodeURIComponent(pageId)}/canvas/export?${new URLSearchParams({ format, scope })}`)),
+            recordExport: (made: CanvasExport) => pmSend<{ filename: string }>('POST', apiUrl(`/pm/pages/${encodeURIComponent(pageId)}/canvas/export`), made),
         }),
         [apiUrl, cache, pageId],
     );

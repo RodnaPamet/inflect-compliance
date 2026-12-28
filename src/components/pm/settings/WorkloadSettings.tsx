@@ -36,7 +36,6 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { SettingsFormModal } from './SettingsFormModal';
-import { WhoMayChange } from './WhoMayChange';
 
 /** Weekly minutes from what was typed, or `null` when they are not 0 to 100 hours. */
 function weeklyOf(text: string): number | null {
@@ -50,7 +49,7 @@ export function WorkloadSettings({ affordances, today, back }: { affordances: Wo
     const { data: members, error } = useWorkloadMembers(manage);
     return (
         <DashboardLayout header={{ title: t('title'), description: t('description'), back }} data-testid="pm-workload-settings">
-            {!manage && <WhoMayChange>{t('readOnly')}</WhoMayChange>}
+            {!manage && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
             <DefaultCapacity canManage={manage} />
             {error && (
                 <p role="alert" className="text-sm text-content-error">

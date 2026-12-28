@@ -81,10 +81,8 @@ describe('Modal — structured header / body / footer', () => {
         }
     });
 
-    it('Header makes its visible heading the name of the dialog', () => {
-        // `overlay-name.tsx` renders the Dialog.Title; `tests/rendered/modal.test.tsx` has what is announced.
-        const headerBlock = MODAL_SRC.split(/function Header/)[1]?.split(/function Body/)[0] ?? '';
-        expect(headerBlock).toMatch(/<OverlayTitle asChild/);
+    it('Header renders Dialog.Title inside the visible heading for a11y', () => {
+        expect(MODAL_SRC).toMatch(/<Dialog\.Title asChild/);
     });
 
     it('Header is shrink-0 so it stays pinned while body scrolls', () => {
@@ -229,16 +227,12 @@ describe('Modal — focus + dismissal', () => {
         // `tests/rendered/modal-focus-return.test.tsx`; what is asserted here
         // is that what the dialog was opened from is CAPTURED as it opens and
         // USED as it closes, because a render test cannot tell a deleted
-        // handler from an unreachable one. The capture is shared with <Sheet>.
+        // handler from an unreachable one.
         const body = functionBodyOf(MODAL_SRC, 'ModalRoot');
-        expect(body).toMatch(/useOverlayOpener\(open\)/);
-        expect(body).toMatch(/event\.preventDefault\(\);\s*if \(!preventAutoFocus\) returnToOpener\(\)/);
+        expect(body).toMatch(/if \(open\) setFrom\(openers\(\)\)/);
+        expect(body).toMatch(/event\.preventDefault\(\);\s*if \(!preventAutoFocus\) returnFocus\(from\)/);
         expect(body).toMatch(/onCloseAutoFocus=\{restoreOpener\}/);
-        const FOCUS_SRC = read('src/components/ui/overlay-focus.ts');
-        const opener = functionBodyOf(FOCUS_SRC, 'useOverlayOpener');
-        expect(opener).toMatch(/if \(open\) setFrom\(openers\(\)\)/);
-        expect(opener).toMatch(/returnToOpener: \(\) => returnFocus\(from\)/);
-        expect(functionBodyOf(FOCUS_SRC, 'returnFocus')).toMatch(/opener\.focus\(\);\s*if \(holdsFocus\(opener\)\)/);
+        expect(functionBodyOf(MODAL_SRC, 'returnFocus')).toMatch(/opener\.focus\(\);\s*if \(holdsFocus\(opener\)\)/);
     });
 
     it('preventDefaultClose suppresses backdrop + Escape (unsaved-state pattern)', () => {

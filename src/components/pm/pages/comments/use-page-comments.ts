@@ -64,11 +64,13 @@ export function usePageComments(pageId: string) {
             resolve: (id: string, resolved: boolean) => send(() => pmSend('PUT', `${one(id)}/resolution`, { resolved })),
             /** One of a comment's files (A32c), through the undo toast too. */
             removeFile: (commentId: string, file: AttachmentData) => {
+                void mutate((d) => d && { ...d, comments: d.comments.map((c) => (c.id === commentId ? { ...c, attachments: c.attachments.filter((a) => a.id !== file.id) } : c)) }, { revalidate: false });
                 triggerUndo({
                     message: tFiles('fileRemoved', { name: file.fileName }),
                     undoMessage: t('undo'),
-                    removedFrom: [{ key: list, without: (d: PageCommentsData) => ({ ...d, comments: d.comments.map((c) => (c.id === commentId ? { ...c, attachments: c.attachments.filter((a) => a.id !== file.id) } : c)) }) }],
                     action: () => pmSend('DELETE', `${one(commentId)}/attachments/${encodeURIComponent(file.id)}`),
+                    undoAction: () => void mutate(),
+                    onCommit: () => void mutate(),
                     onError: (err) => {
                         void mutate();
                         toast.error(pageRefusal(err, tFiles('failed')));
@@ -79,11 +81,13 @@ export function usePageComments(pageId: string) {
             reread: () => void mutate(),
             /** A comment, or a root with its replies. */
             remove: (comment: Pick<PageCommentData, 'id' | 'parentCommentId'>) => {
+                void mutate((c) => c && { ...c, comments: c.comments.filter((x) => x.id !== comment.id && x.parentCommentId !== comment.id) }, { revalidate: false });
                 triggerUndo({
                     message: comment.parentCommentId ? t('replyDeleted') : t('deleted'),
                     undoMessage: t('undo'),
-                    removedFrom: [{ key: list, without: (d: PageCommentsData) => ({ ...d, comments: d.comments.filter((x) => x.id !== comment.id && x.parentCommentId !== comment.id) }) }],
                     action: () => pmSend('DELETE', one(comment.id)),
+                    undoAction: () => void mutate(),
+                    onCommit: () => void mutate(),
                     onError: (err) => {
                         void mutate();
                         toast.error(pageRefusal(err, t('failed')));

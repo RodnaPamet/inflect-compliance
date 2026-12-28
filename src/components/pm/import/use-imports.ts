@@ -13,7 +13,6 @@
 import { useCallback, useEffect } from 'react';
 import { useSWRConfig } from 'swr';
 
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend, pmSendFile } from '@/lib/pm/data/api-client';
 import type { CsvMapping } from '@/lib/pm/import/csv-mapping';
@@ -127,8 +126,6 @@ export function useSourceWrites() {
     const connect = useCallback(
         async (input: ConnectInput) => {
             const made = await pmSend<ImportSourceDto>('POST', apiUrl(IMPORT_PATHS.sources), input);
-            // Removed a moment ago: the server put the credential on that source, and a removal sent now would destroy it.
-            takeBackRemoval(IMPORT_PATHS.source(made.id));
             await mutate(apiUrl(IMPORT_PATHS.sources));
             return made;
         },

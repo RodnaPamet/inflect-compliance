@@ -85,14 +85,20 @@ export function useTimeOffWrites(userId?: string) {
             removeDays: (rows: readonly { day: string; version: number }[]) => {
                 if (rows.length === 0) return;
                 const gone = new Set(rows.map((d) => d.day));
-                const theirs = (key: string) => key.includes('/pm/time-off?') && (userId ? key.endsWith(`&userId=${encodeURIComponent(userId)}`) : !key.includes('&userId='));
+                void mutate(
+                    (key) => typeof key === 'string' && key.includes('/pm/time-off?') && (userId ? key.endsWith(`&userId=${encodeURIComponent(userId)}`) : !key.includes('&userId=')),
+                    (read: TimeOffWindow | undefined) => (read ? { ...read, days: read.days.filter((d) => !gone.has(d.day)) } : read),
+                    { revalidate: false },
+                );
                 triggerUndo({
                     message: t('timeOffRemoved', { count: rows.length }),
                     undoMessage: t('undo'),
-                    removedFrom: [{ key: theirs, without: (read: TimeOffWindow) => ({ ...read, days: read.days.filter((d) => !gone.has(d.day)) }) }],
                     action: () => pmSend('POST', apiUrl(TIME_OFF_PATHS.remove), { ...whose, days: rows.map((d) => ({ day: d.day, version: d.version })) }),
+                    undoAction: () => {
+                        void revalidate();
+                    },
                     onCommit: () => {
-                        void mutate((key) => isWorkloadKey(key) && !(typeof key === 'string' && theirs(key)));
+                        void revalidate();
                     },
                     onError: (err) => {
                         void revalidate();

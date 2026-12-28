@@ -49,7 +49,7 @@ import { approveAgentProfileVersion, createAgentProfile, submitAgentProfileVersi
 import { getRegisteredAgent, setAgentMonthlyTokenBudget } from '@/app-layer/usecases/agent-registry';
 import { deliverModuleAgentRunResults } from '@/app-layer/usecases/module-agent-run-results';
 import { readModuleGroupRunUse, readModuleSubjectRunTokens, startModuleAgentRun } from '@/app-layer/usecases/module-agent-runs';
-import { delegateWorkItem, getWorkItemDelegate, listDelegateOptions, promptDelegate } from '@/app-layer/usecases/pm/delegate';
+import { delegateWorkItem, getWorkItemDelegate, promptDelegate } from '@/app-layer/usecases/pm/delegate';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { getProjectTokenBudget, setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -441,28 +441,15 @@ describeFn('the monthly budgets of an agent and of a project', () => {
                 const atWork = await newest();
                 await settle(atWork.id, 20_001, 'RUNNING');
 
-                // Who would hand it an item is told before, and the start says the same.
-                const offered = async () => (await listDelegateOptions(as('max'))).find((o) => o.id === agents.one);
-                expect(await offered()).toMatchObject({ runsHere: true, monthUsedUp: true });
                 const late = await newItem();
                 expect(await hand(late.id)).toMatchObject({ status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: 'MODULE_ALLOWANCE', run: null });
                 expect(await prisma.workflowRun.findUniqueOrThrow({ where: { id: atWork.id } })).toMatchObject({ status: 'RUNNING' });
                 expect(await session(goesOn.id)).toMatchObject({ status: 'ACTIVE' });
-                // An answer would start it too, so who may answer is told; words for a run at work start nothing now, and a reader alone is told nothing.
-                const answers = async (over: Partial<RequestContext> = {}) => (await getWorkItemDelegate(as('max', over), goesOn.id)).monthUsedUp;
-                const live = await prisma.delegateSession.findFirstOrThrow({ where: { workItemId: goesOn.id, endedAt: null } });
-                const setLive = (data: Prisma.DelegateSessionUncheckedUpdateInput) => prisma.delegateSession.update({ where: { id: live.id }, data });
-                expect(await answers()).toBeUndefined();
-                await setLive({ status: 'AWAITING_INPUT', runRequestId: null });
-                expect(await answers()).toBe(true);
-                expect(await answers({ appPermissions: withModuleRoles(getPermissionsForRole('READER'), { PM: 'VIEWER' }) })).toBeUndefined();
-                await setLive({ status: 'ACTIVE', runRequestId: live.runRequestId });
                 // Nothing is left of the refused start, so the item can be handed over again.
                 expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(2);
 
                 // The amount is reached by one token, and one token less is not.
                 await prisma.workflowRun.update({ where: { id: atWork.id }, data: { costTokens: 20_000 } });
-                expect(await offered()).not.toHaveProperty('monthUsedUp');
                 const last = await newItem();
                 expect((await hand(last.id)).run).not.toBeNull();
 

@@ -17,8 +17,6 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
-import { MAIN_CONTENT } from '@/components/layout/main-content';
-import { SkipToContent } from '@/components/layout/SkipToContent';
 import { useRailCount } from '@/components/modules/use-rail-count';
 import { NavigationTracker } from '@/components/nav/NavigationTracker';
 import { Button } from '@/components/ui/button';
@@ -30,13 +28,13 @@ import { cn } from '@inflect/ui/lib/cn';
 import { GuestView } from './guest-view';
 
 function Unread({ url }: { url: string }) {
-    const tUnread = useTranslations('guestArea');
+    const t = useTranslations('guestArea');
     const count = useRailCount(url);
     if (count === undefined) return null;
     return (
         <span className="ml-1 rounded-full bg-bg-muted px-1.5 text-xs tabular-nums text-content-emphasis" data-testid="guest-unread">
             {count}
-            <span className="sr-only"> {tUnread('unread')}</span>
+            <span className="sr-only"> {t('unread')}</span>
         </span>
     );
 }
@@ -53,7 +51,6 @@ export function GuestFrame({
     children: ReactNode;
 }) {
     const t = useTranslations('guestArea');
-    const tCommon = useTranslations('common');
     const pathname = usePathname() ?? '';
     const { tenantName, tenantSlug } = useTenantContext();
     const tenantHref = useTenantHref();
@@ -61,7 +58,6 @@ export function GuestFrame({
     return (
         <GuestView>
             <div className="flex min-h-screen flex-col bg-bg-page text-content-default">
-                <SkipToContent label={tCommon('skipToContent')} />
                 <header className="no-print border-b border-border-subtle bg-bg-default">
                     <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-section gap-y-tight px-4 py-3">
                         <div className="min-w-0">
@@ -106,7 +102,7 @@ export function GuestFrame({
                     </div>
                 </header>
                 {/* The page's main content is a landmark, as in the product's frame. */}
-                <main {...MAIN_CONTENT} className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 outline-none">
+                <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6">
                     <NavigationTracker />
                     {children}
                 </main>

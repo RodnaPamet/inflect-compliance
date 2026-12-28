@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { assertNoRunningSubscription, findOrCreateCustomer, createCheckoutSession } from '@/lib/stripe';
+import { findOrCreateCustomer, createCheckoutSession } from '@/lib/stripe';
 import { env } from '@/env';
 import { z } from 'zod';
 import { jsonResponse } from '@/lib/api-response';
@@ -15,8 +15,7 @@ const CheckoutBody = z.object({
 /**
  * POST /api/t/[tenantSlug]/billing/checkout
  * Creates a Stripe Checkout Session for the given plan.
- * Gated by `admin.manage` (Epic D.3). 409 while the workspace's subscription
- * runs: its plan is changed in the customer portal.
+ * Gated by `admin.manage` (Epic D.3).
  *
  * Self-hosted mode (no STRIPE_SECRET_KEY) returns a structured 403
  * "billing_unavailable" instead of the bare 500 the underlying
@@ -32,7 +31,6 @@ export const POST = withApiErrorHandling(
             );
         }
         const body = CheckoutBody.parse(await req.json());
-        await assertNoRunningSubscription(ctx.tenantId);
         const appUrl = env.APP_URL || `https://${req.headers.get('host') || 'localhost:3000'}`;
 
         // Find or create Stripe customer + BillingAccount

@@ -76,13 +76,9 @@ export const CONTENT_WIDTH = PAGE_WIDTH - MARGINS.left - MARGINS.right;
 
 /**
  * Create a new PDFKit document with branding defaults.
- *
- * `madeWith` is what the file's properties name as its creator. `null` names
- * nothing: a quote or a delivery note is its seller's, and goes to a customer
- * who has never heard of this product (#6859).
  */
 export function createPdfDocument(
-    meta: Pick<ReportMeta, 'reportTitle' | 'reportSubtitle' | 'tenantName' | 'generatedAt'> & { madeWith?: string | null },
+    meta: Pick<ReportMeta, 'reportTitle' | 'reportSubtitle' | 'tenantName' | 'generatedAt' | 'madeWith'>,
 ): PDFKit.PDFDocument {
     const doc = new PDFDocument({
         size: 'A4',
@@ -97,8 +93,6 @@ export function createPdfDocument(
             CreationDate: new Date(meta.generatedAt),
         },
     });
-
-    if (meta.madeWith === null) delete doc.info.Creator;
 
     for (const [name, bytes] of fontsOnDisk()) doc.registerFont(name, bytes);
     // Text drawn before any section picks a face would otherwise fall back to

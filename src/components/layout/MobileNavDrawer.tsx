@@ -28,8 +28,14 @@
  *     scope works unchanged because Sheet's own backdrop already carries
  *     the `data-sheet-overlay` marker the scope reads.
  *
- *   FOCUS RETURN is Sheet's own (#6670): it goes back to whatever opened
- *     the drawer, which is why nothing here holds the opener.
+ *   FOCUS RETURN is explicit, not inherited. A probe of a controlled
+ *     Sheet (open from a button, Escape to close) left focus on neither
+ *     the opener nor `<body>`, so the primitive cannot be relied on for
+ *     it here. Note this is VAUL, not a Radix Dialog — the Radix
+ *     `onCloseAutoFocus` mechanism that T03 fixed for Modal does not
+ *     apply, and should not be assumed to. The opener is captured at
+ *     open time and restored on close, guarded so focus is only reclaimed
+ *     when the drawer is the thing that lost it.
  *
  *   ROUTE-CHANGE CLOSE moved UP to `AppShellFrame`, which owns the open
  *     state. It is not missing; it is one level out, where the state it
@@ -40,7 +46,7 @@
  * off-screen, so there is nothing closed to make inert.
  */
 
-import { type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Sheet } from '@/components/ui/sheet';
 import { useKeyboardShortcut } from '@/lib/hooks/use-keyboard-shortcut';
@@ -76,6 +82,47 @@ export function MobileNavDrawer({ open, onClose, title, children }: MobileNavDra
         description: tNav('closeNavigationDrawer'),
     });
 
+    // Return focus to whatever opened the drawer.
+    //
+    // The opener is captured rather than passed in: the trigger lives in a
+    // sibling component (the top bar's hamburger), and threading a ref from
+    // there to here would couple two components that otherwise share only
+    // `open` and `onClose`. `document.activeElement` at the moment of opening
+    // is the same element on every path that can open this.
+    const openerRef = useRef<HTMLElement | null>(null);
+    useEffect(() => {
+        if (open) {
+            openerRef.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            return;
+        }
+        const opener = openerRef.current;
+        // Only reclaim focus the drawer is actually losing. On first mount —
+        // and on any close the user did not trigger from inside the panel —
+        // focus is somewhere legitimate and stealing it would be its own bug.
+        if (opener && opener.isConnected && document.activeElement === document.body) {
+            openerRef.current = null;
+            opener.focus();
+        }
+        // Otherwise focus is still INSIDE the closing panel (it went in on
+        // open, `autoFocus` below), and the panel is still mounted while it
+        // animates out. The opener is kept for `onCloseAutoFocus`, which fires
+        // as the panel actually unmounts.
+    }, [open]);
+
+    // Where focus goes as the panel unmounts. Radix's modal content would
+    // focus its Trigger here, and this drawer has none (the hamburger lives in
+    // the top bar), so without this focus fell to <body>: measured in
+    // Chromium at 393 px, Escape left `document.activeElement` on <body>.
+    const onCloseAutoFocus = (event: Event) => {
+        const opener = openerRef.current;
+        openerRef.current = null;
+        if (opener && opener.isConnected) {
+            event.preventDefault();
+            opener.focus();
+        }
+    };
+
     return (
         <Sheet
             open={open}
@@ -104,6 +151,7 @@ export function MobileNavDrawer({ open, onClose, title, children }: MobileNavDra
                 // (they agree), but it puts a second, precedence-blind closer
                 // on a key the app arbitrates centrally.
                 onEscapeKeyDown: (event) => event.preventDefault(),
+                onCloseAutoFocus,
             }}
         >
             {/* The header is here for the CLOSE BUTTON, not the heading.

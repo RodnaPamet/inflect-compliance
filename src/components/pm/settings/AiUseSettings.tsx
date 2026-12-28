@@ -22,8 +22,6 @@ import { AI_USE_PROJECTS, type AiUseData, type AiUseLimit, type AiUseMonth } fro
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 const startOf = (month: string) => `${month}-01T00:00:00.000Z`;
-/** A month inside a sentence: Bulgarian writes its name in lower case there. */
-const monthInText = (month: string) => formatMonthYear(startOf(month)).replace(/^[А-Я]/, (first) => first.toLowerCase());
 
 export function AiUseSettings({ back }: { back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.aiUse');
@@ -48,7 +46,7 @@ export function AiUseSettings({ back }: { back?: PageHeaderBack }) {
                         <ul className="list-disc space-y-tight pl-5 text-sm text-content-muted">
                             <li>{t('leftOut.assistant')}</li>
                             <li>{t('leftOut.otherRuns')}</li>
-                            <li>{t('leftOut.earlier', { month: monthInText(data.months.at(-1)!.month) })}</li>
+                            <li>{t('leftOut.earlier', { month: formatMonthYear(startOf(data.months.at(-1)!.month)) })}</li>
                         </ul>
                     </Card>
                 </>

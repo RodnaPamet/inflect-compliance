@@ -17,8 +17,6 @@ The browser connects to its own origin's `/collab`; `NEXT_PUBLIC_COLLAB_URL` nam
 
 Without the server a page opens read-only with its last stored content and a sentence, and opens for writing by itself when the server answers. Nobody is shown as here, and everything else works.
 
-While the workspace may only read the module (its plan has run out), neither token is given and none is asked for: a page is shown as it was last stored, a canvas as its text, with its drawing under Versions. A page that was open when it happened stays in view and closes for writing.
-
 ## The token
 
 `POST /pm/pages/:pageId/collaboration-token` (`pm_pages.view`; `src/app-layer/usecases/pm/page-collaboration.ts`) mints it: the workspace, the page, the person, their sign-in session and its version, and `write` or `read`, signed under a derived key (`src/lib/pm/collab/token.ts`). It lives 60 seconds and is refreshed every 45. An API key cannot mint one. `write` needs `pm_pages.edit` and a tree that takes writes (not an archived project's). A page the caller cannot read is a 404. The document's name is `<tenantId>/page/<pageId>`; a name alone grants nothing.

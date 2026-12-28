@@ -117,7 +117,7 @@ Before the call nothing is counted or paid for, and down to the limits no fact i
 | `AI_DAILY_LIMIT_REACHED`, `AI_TOO_MANY_REQUESTS` | The workspace's day (`ANSWERS_A_DAY`) or the person's minute is used up |
 | `AI_NO_FACTS`, `AI_TOO_MANY_FACTS` | Nothing to rest on, or more than one draft takes in |
 | `AI_FACT_READS_AS_ORDER` | A text reads like an instruction. `details.facts` lists your `ref`s of the ones the patterns found |
-| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password. `details.facts` lists your `ref`s of the ones that do |
+| `AI_FACT_HOLDS_SECRET` | A text looks like a key or a password |
 
 After the call, which is counted and has a row in the decision log whatever comes of it:
 

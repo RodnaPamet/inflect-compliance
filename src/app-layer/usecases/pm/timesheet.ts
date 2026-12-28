@@ -40,7 +40,6 @@ import {
     assertCanManageTimeSettings,
     assertCanReadTimeSettings,
     assertCanRecordTime,
-    assertCanReadOwnTime,
     assertCanTrackTime,
     mayApproveTime,
     mayDecideTime,
@@ -380,14 +379,14 @@ export function reopenTimesheet(ctx: RequestContext, id: string, input: Timeshee
 /**
  * A person's week as My time's status line reads it: the settings' switch,
  * the row (none: not submitted), the sums and whether a timer counts in it,
- * and what the caller may do. Who reads whose is asked as for the week's entries
- * (`getTimeWeek`).
+ * and what the caller may do. One's own under `pm_time.track`; another member's
+ * with `pm_time.approve` (decision 266, as the week's read).
  */
 export async function getTimesheetWeek(ctx: RequestContext, input: { week: string; userId?: string }): Promise<TimesheetWeekData> {
     const userId = input.userId ?? ctx.userId;
     const own = userId === ctx.userId;
     if (own) {
-        await assertCanReadOwnTime(ctx);
+        await assertCanTrackTime(ctx);
     } else {
         await pmGate(ctx);
         if (!mayApproveTime(ctx)) await refusePm(ctx, 'Timesheet', userId, 'TIME_APPROVE_REQUIRED', "Another member's week is read by whoever approves weeks.");

@@ -235,17 +235,16 @@ export function admitsAdminPage(
     requirement: AdminPageRequirement,
 ): boolean {
     if (requirement.keys.length === 0 && requirement.tier === undefined) return false;
-    if (!admitsRole(ctx, requirement)) return false;
+    const membershipRole = ctx.membershipRole;
+    if (membershipRole == null) return false;
+    const roleAdmitted = requirement.roles
+        ? requirement.roles.includes(membershipRole)
+        : EDGE_ADMIN_ROLES.has(membershipRole);
+    if (!roleAdmitted) return false;
     if (requirement.tier !== undefined && ctx.permissions?.[requirement.tier] !== true) return false;
     const granted = ctx.appPermissions;
     if (!granted) return false;
     return requirement.keys.every((key) => hasPermission(granted, key));
-}
-
-/** Whether the caller's own membership role is one the page is for, whatever they hold. */
-function admitsRole({ membershipRole }: Pick<RequestContext, 'membershipRole'>, { roles }: AdminPageRequirement): boolean {
-    if (membershipRole == null) return false;
-    return roles ? roles.includes(membershipRole) : EDGE_ADMIN_ROLES.has(membershipRole);
 }
 
 const ROUTE_PARAM = /^\[[^\]/]+\]$/;

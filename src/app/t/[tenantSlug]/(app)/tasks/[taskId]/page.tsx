@@ -21,7 +21,6 @@ import {
     type EntityPickerKind,
 } from '@/components/ui/entity-picker';
 import { useToastWithUndo, useToast } from '@/components/ui/hooks';
-import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { SkeletonLine } from '@/components/ui/skeleton';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { UserCombobox } from '@/components/ui/user-combobox';
@@ -755,8 +754,6 @@ export default function TaskDetailPage() {
     // drives the list). Failures surface via toast; no fire-and-forget.
     const isWatching = !!task?.watchers?.some((w) => w.userId === userId);
     const toggleWatch = async () => {
-        // Removed from the list a moment ago: the server still has them.
-        if (!isWatching && takeBackRemoval(`/tasks/${taskId}/watchers/${userId}`)) return;
         setWatchPending(true);
         try {
             await watchMutation.trigger({ watching: isWatching });
@@ -773,14 +770,24 @@ export default function TaskDetailPage() {
     // though the undo-toast hook was already imported and used by the two
     // sibling remove flows on this very page.
     const removeWatcher = (watcherUserId: string) => {
+        const previous = taskQuery.data;
+        // Optimistic drop so the row disappears on click; the undo path
+        // and the failure path both restore this snapshot.
+        void taskQuery.mutate(
+            (cur: TaskDetail | undefined) =>
+                cur
+                    ? {
+                          ...cur,
+                          watchers: (cur.watchers ?? []).filter(
+                              (w) => w.userId !== watcherUserId,
+                          ),
+                      }
+                    : cur,
+            { revalidate: false },
+        );
         triggerUndoToast({
             message: t('detail.watcherRemoved'),
-            subject: `/tasks/${taskId}/watchers/${watcherUserId}`,
             undoMessage: t('detail.undo'),
-            removedFrom: [{
-                key: apiUrl(`/tasks/${taskId}`),
-                without: (a: TaskDetail) => ({ ...a, watchers: (a.watchers ?? []).filter((w) => w.userId !== watcherUserId) }),
-            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(
@@ -789,6 +796,13 @@ export default function TaskDetailPage() {
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(t('detail.watchFailed'));
+                await taskQuery.mutate();
+            },
+            undoAction: () => {
+                void taskQuery.mutate(previous, { revalidate: false });
+            },
+            onError: () => {
+                void taskQuery.mutate(previous, { revalidate: false });
             },
         });
     };
@@ -829,14 +843,11 @@ export default function TaskDetailPage() {
         if (!linkEntityId.trim()) return;
         setSavingLink(true);
         try {
-            // The same link may still wait to be removed; the server has it and refuses it twice.
-            if (!takeBackRemoval(`/tasks/${taskId}/links/${linkEntityType}/${linkEntityId}/${linkRelation}`)) {
-                await addLinkMutation.trigger({
-                    entityType: linkEntityType,
-                    entityId: linkEntityId,
-                    relation: linkRelation,
-                });
-            }
+            await addLinkMutation.trigger({
+                entityType: linkEntityType,
+                entityId: linkEntityId,
+                relation: linkRelation,
+            });
             setLinkEntityId('');
             setShowLinkForm(false);
         } catch (e) {
@@ -848,20 +859,21 @@ export default function TaskDetailPage() {
         }
     };
 
-    // Epic 67 — delayed-commit link removal. The row is left out of the
-    // list at once; undo and a refusal show it again.
-    const removeLink = (link: TaskLinkRow) => {
+    // Epic 67 — delayed-commit link removal. Optimistic SWR cache
+    // filter so the row disappears immediately; undo restores it,
+    // commit-failure rolls back.
+    const removeLink = (linkId: string) => {
+        const previous = linksQuery.data ?? [];
+        void linksQuery.mutate(
+            previous.filter((l) => l.id !== linkId),
+            { revalidate: false },
+        );
         triggerUndoToast({
             message: t('detail.linkRemoved'),
-            subject: `/tasks/${taskId}/links/${link.entityType}/${link.entityId}/${link.relation}`,
             undoMessage: t('detail.undo'),
-            removedFrom: [{
-                key: apiUrl(`/tasks/${taskId}/links`),
-                without: (a: TaskLinkRow[]) => a.filter((l) => l.id !== link.id),
-            }],
             action: async () => {
                 const res = await fetch(
-                    apiUrl(`/tasks/${taskId}/links/${link.id}`),
+                    apiUrl(`/tasks/${taskId}/links/${linkId}`),
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(t('detail.removeLinkFailed'));
@@ -869,7 +881,13 @@ export default function TaskDetailPage() {
                 // lives on the TASK payload — not on `linksQuery`. Without
                 // this the row vanished but the badge kept the old count
                 // until a full reload. Mirrors `removeEvidence`.
-                await taskQuery.mutate();
+                await Promise.all([linksQuery.mutate(), taskQuery.mutate()]);
+            },
+            undoAction: () => {
+                void linksQuery.mutate(previous, { revalidate: false });
+            },
+            onError: () => {
+                void linksQuery.mutate(previous, { revalidate: false });
             },
         });
     };
@@ -931,23 +949,32 @@ export default function TaskDetailPage() {
     };
 
     // Epic 67 — delayed-commit evidence removal (detach Evidence.taskId).
-    // The row is left out of the list at once; undo and a refusal show it
-    // again.
+    // Optimistic SWR filter so the row disappears immediately; undo
+    // restores it, commit-failure rolls back.
     const removeEvidence = (evidenceId: string) => {
+        const previous = evidenceQuery.data;
+        void evidenceQuery.mutate(
+            previous
+                ? { ...previous, evidence: (previous.evidence ?? []).filter((ev) => ev.id !== evidenceId) }
+                : previous,
+            { revalidate: false },
+        );
         triggerUndoToast({
             message: t('detail.evidenceRemoved'),
             undoMessage: t('detail.undo'),
-            removedFrom: [{
-                key: apiUrl(`/tasks/${taskId}/evidence`),
-                without: (a: EvidenceTabData) => ({ ...a, evidence: (a.evidence ?? []).filter((ev) => ev.id !== evidenceId) }),
-            }],
             action: async () => {
                 const res = await fetch(
                     apiUrl(`/tasks/${taskId}/evidence/${evidenceId}`),
                     { method: 'DELETE' },
                 );
                 if (!res.ok) throw new Error(t('detail.removeEvidenceFailed'));
-                await taskQuery.mutate();
+                await Promise.all([evidenceQuery.mutate(), taskQuery.mutate()]);
+            },
+            undoAction: () => {
+                void evidenceQuery.mutate(previous, { revalidate: false });
+            },
+            onError: () => {
+                void evidenceQuery.mutate(previous, { revalidate: false });
             },
         });
     };
@@ -1843,7 +1870,7 @@ function TaskLinksTable({
     links: TaskLinkRow[];
     loading: boolean;
     canWrite: boolean;
-    onRemove: (link: TaskLinkRow) => void;
+    onRemove: (id: string) => void;
     tenantHref: (path: string) => string;
 }) {
     const t = useTranslations('tasks');
@@ -1929,7 +1956,7 @@ function TaskLinksTable({
                                       className="text-content-error"
                                       icon={<Xmark className="size-3.5" aria-hidden="true" />}
                                       id={`remove-link-${row.original.id}`}
-                                      onClick={() => onRemove(row.original)}
+                                      onClick={() => onRemove(row.original.id)}
                                   >
                                       {t('detail.removeLink')}
                                   </Button>

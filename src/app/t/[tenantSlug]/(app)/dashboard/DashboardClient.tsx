@@ -76,7 +76,6 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 
-import { ModuleClosedNotice } from '@/components/modules/ModuleClosedNotice';
 import OnboardingBanner from '@/components/onboarding/OnboardingBanner';
 import { Skeleton } from '@/components/ui/skeleton';
 import KpiCard from '@/components/ui/KpiCard';
@@ -363,7 +362,6 @@ export default function DashboardClient({
                 actions: headerActions,
             }}
         >
-            <ModuleClosedNotice />
             <OnboardingBanner />
 
             {/* ─── Masthead — AI compliance-posture summary (cached daily) ───

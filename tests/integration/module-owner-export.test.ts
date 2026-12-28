@@ -331,9 +331,7 @@ describe('after the organization’s right to CRM ends', () => {
         const crmRes = await (accountsRoute.GET as unknown as Handler)(req, { params: Promise.resolve({ tenantSlug: A }) });
         expect(crmRes.status).toBe(403);
 
-        const { exportUntil } = await prisma.organizationModuleSubscription.findFirstOrThrow({ where: { offer: 'CRM', organizationId: orgIds[ORG] } });
-        // With the day it closes, where the owner has to act on it.
-        expect(await readModuleExportStatus(owner, 'crm')).toMatchObject({ open: true, phase: 'ENDED_EXIT_WINDOW', until: exportUntil!.toISOString() });
+        expect(await readModuleExportStatus(owner, 'crm')).toMatchObject({ open: true, phase: 'ENDED_EXIT_WINDOW' });
         expect(idsOf(await exportAll('accounts'))).toEqual([ids.team, ids.ownerPrivate].sort());
         expect(idsOf(await exportAll('deals'))).toEqual([ids.teamDeal]);
         // The export held CRM for its own read transaction only.

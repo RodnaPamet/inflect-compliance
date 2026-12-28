@@ -258,13 +258,6 @@ describe('refused', () => {
         expect((await says(refusal(403, 'AI_FACT_READS_AS_ORDER', { items: ['PLT-3', 'PLT-4'] }))).getByText(/reads like an instruction to the AI model: PLT-3, PLT-4\./)).toBeInTheDocument();
     });
 
-    it.each([
-        ['names the items whose titles seem to hold a key', ['PLT-3'], /hold a password or a key: PLT-3\./],
-        ['says so without a name where there is none to give', [], /one of the texts seems to hold a password or a key\./],
-    ])('%s', async (_what, items, sentence) => {
-        expect((await says(refusal(403, 'AI_FACT_HOLDS_SECRET', { items }))).getByText(sentence)).toBeInTheDocument();
-    });
-
     it('for another reason says what the server says, and reads the report again after somebody else’s change', async () => {
         const said = await says(refusal(409, 'VERSION_CONFLICT', { currentVersion: 4 }));
         expect(said.getByText('What the server says')).toBeInTheDocument();

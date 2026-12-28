@@ -87,22 +87,29 @@ export function useSavedViews(projectId: string | null | undefined, enabled = tr
 
     const remove = useCallback(
         (view: SavedViewData) => {
+            let before: SavedViewsList | undefined;
+            void mutate(
+                (current) => {
+                    before = current;
+                    return current ? { ...current, views: current.views.filter((v) => v.id !== view.id) } : current;
+                },
+                { revalidate: false },
+            );
             triggerUndo({
                 message: t('deleted', { name: view.name }),
                 undoMessage: t('undo'),
-                // The Views page lists every scope, so the view is off that one too.
-                removedFrom: [savedViewsPath(projectId), savedViewsPath(undefined)].map((read) => ({
-                    key: apiUrl(read),
-                    without: (list: SavedViewsList) => ({ ...list, views: list.views.filter((v) => v.id !== view.id) }),
-                })),
                 action: () => pmSend('DELETE', apiUrl(`/pm/views/${encodeURIComponent(view.id)}`)),
+                undoAction: () => {
+                    void mutate(before, { revalidate: false });
+                },
+                onCommit: () => revalidateAll(),
                 onError: (err) => {
-                    void mutate();
+                    void mutate(before, { revalidate: true });
                     toast.error(refusal(err));
                 },
             });
         },
-        [mutate, triggerUndo, t, apiUrl, projectId, toast, refusal],
+        [mutate, triggerUndo, t, apiUrl, revalidateAll, toast, refusal],
     );
 
     return useMemo(

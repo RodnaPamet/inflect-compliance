@@ -190,11 +190,9 @@ describe('5 — destructive vendor actions are undoable', () => {
             // added inside it.
             const fn = declarationOf(src, fnName);
             expect(fn).toMatch(/triggerUndoToast\(\{/);
-            // Left out while the toast is open, shown again on undo AND on
-            // failure (`removal-taken-back-on-pages.test.tsx` runs both), and
-            // a failure is said.
-            expect(fn).toMatch(/removedFrom: \[\{ key: listUrl\('/);
-            expect(fn).toMatch(/onError: \(\) => toast\.error\(/);
+            // Optimistic remove + restore on undo AND on failure.
+            expect(fn).toMatch(/undoAction:/);
+            expect(fn).toMatch(/onError:/);
         },
     );
 

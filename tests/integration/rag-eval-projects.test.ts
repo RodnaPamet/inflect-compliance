@@ -57,7 +57,7 @@ import { withRagEvaluationMount } from '@/app-layer/services/rag-evaluation-moun
 import { findRelatedPassages, PASSAGES_MAX } from '@/app-layer/usecases/pm/related-passages';
 import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { StubEmbeddingProvider, stubVector, type EmbeddingResult } from '@/lib/ai/embeddings';
-import { ragSetHash, RagEvaluationRecordSchema } from '@/lib/ai/evals/rag-record';
+import { ragSetHash, recallAgainstExact, RagEvaluationRecordSchema } from '@/lib/ai/evals/rag-record';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { listReadToolDescriptors } from '@/lib/mcp/tools/registry';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -234,7 +234,8 @@ describeFn('the evaluation of the module’s search by meaning', () => {
             const probed = await runRetrievalProbe({ set: SET, manifest, host: 'integration-test', deps: deps() });
             expect(probed.annPlans).toEqual({ hnsw: 0, other: SET.cases.length });
             expect(probed.retrieverRevision.indexParams).toEqual({ method: 'exact', distance: 'cosine' });
-            const missed = probed.cases.filter(({ retrievalProbe: { ann, exact } }) => !exact.every((e) => ann.some((a) => a.sourceKey === e.sourceKey && a.chunkIndex === e.chunkIndex)));
+            // Two passages as near as each other may each be the tenth: the measure a record is read with knows that.
+            const missed = probed.cases.filter(({ retrievalProbe: { ann, exact } }) => recallAgainstExact(ann, exact) !== 1);
             expect(missed.map((c) => c.caseId)).toEqual([]);
         });
     });

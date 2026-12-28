@@ -76,6 +76,15 @@ export const test = base.extend<{ pmWorkspace: PmWorkspace; pmPage: Page }>({
 
 export { expect } from '@playwright/test';
 
+/**
+ * The chrome's account button, left out of the module's axe scans: it shows a
+ * person's initials and is named "Account menu for <name>", which does not hold
+ * them (WCAG 2.5.3). That is the Platform's to settle, for every page (H's note
+ * in `islestone-module.md` lists it). The scans over `acme-corp` do not see it:
+ * axe takes its owner's initials, "AA", for a text-size symbol.
+ */
+export const ACCOUNT_BUTTON = 'button[aria-label^="Account menu for"]';
+
 /** The module's own API as the signed-in page: `(method, path, body)`, refusing any answer but the one expected. */
 export function pmApi(page: Page, slug: string) {
     return async function call<T = { id: string }>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, data?: unknown, expected = method === 'POST' ? 201 : 200): Promise<T> {

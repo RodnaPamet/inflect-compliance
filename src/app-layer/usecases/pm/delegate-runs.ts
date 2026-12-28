@@ -42,7 +42,7 @@ import { DELEGATE_LIMITS, DELEGATE_SILENCE } from '@/lib/pm/delegate/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { tellOfAiUse } from './ai-use';
-import { ringDelegateHeld, ringDelegateQuestion } from './bells';
+import { ringDelegateQuestion } from './bells';
 import { followAgentEnd, starterContext } from './delegate-shared';
 import { keyOf } from './work-item-shared';
 
@@ -199,14 +199,7 @@ export async function tendDelegateRuns(ctx: RequestContext, sessions: readonly D
         }
         if (run) {
             // Also where the process that started it died before it said so: the session is picked up now.
-            if (run.state !== 'STARTING') {
-                await runInPmContext(ctx, async (db) => {
-                    const works = await DelegateRepository.runStarted(db, ctx, session, requestId, now);
-                    // Stopped by the content guard since the job last looked, which is when it last signed the session: told once.
-                    const news = run.heldAt !== undefined && run.heldAt > (session.lastSignAt ?? session.createdAt);
-                    if (works && news) ringDelegateHeld(db, ctx, session, requestId);
-                });
-            }
+            if (run.state !== 'STARTING') await runInPmContext(ctx, (db) => DelegateRepository.runStarted(db, ctx, session, requestId, now));
             continue;
         }
         if (full) continue;

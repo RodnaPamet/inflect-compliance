@@ -25,6 +25,7 @@ import {
     removeRowFromTimeline,
     scheduleInputOf,
     scheduleTimeline,
+    withEdge,
     withoutEdge,
     withRowDates,
     type TimelineCalendar,
@@ -293,6 +294,9 @@ describe('a write placed in a cached read', () => {
         expect(moved.rows[1]).toEqual(t.rows[1]);
         expect(removeRowFromTimeline(t, 'w0')).toMatchObject({ rows: [{ id: 'w1' }], edges: [] });
         expect(removeRowFromTimeline(t, 'unknown')).toBeNull();
-        expect(withoutEdge(t, 'e').edges).toEqual([]);
+        const without = withoutEdge(t, 'e');
+        expect(without.edges).toEqual([]);
+        expect(withEdge(without, t.edges[0]!).edges).toEqual(t.edges);
+        expect(withEdge(t, t.edges[0]!)).toBe(t);
     });
 });

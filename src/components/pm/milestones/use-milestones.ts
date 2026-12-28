@@ -55,19 +55,35 @@ export function useMilestoneWrites(projectId: string) {
     const revalidate = useCallback(() => mutate(listUrl), [listUrl, mutate]);
 
     const remove = useCallback(
-        (milestone: MilestoneData) => {
+        (milestone: MilestoneData, shown?: MilestoneData[]) => {
+            let before: MilestoneData[] | undefined;
+            void mutate<MilestoneData[]>(
+                listUrl,
+                (current) => {
+                    // Before the first read the page shows the server's list (`shown`).
+                    before = current ?? shown;
+                    return before?.filter((m) => m.id !== milestone.id);
+                },
+                { revalidate: false },
+            );
+            const putBack = () => mutate<MilestoneData[]>(listUrl, () => before, { revalidate: false });
             triggerUndo({
                 message: t('deleted'),
                 undoMessage: t('undo'),
-                removedFrom: [{ key: listUrl, without: (rows: MilestoneData[]) => rows.filter((m) => m.id !== milestone.id) }],
                 action: () => pmSend('DELETE', apiUrl(MILESTONE_PATHS.one(projectId, milestone.id))),
-                onError: (err) => {
+                undoAction: () => {
+                    void putBack();
+                },
+                onCommit: () => {
                     void revalidate();
+                },
+                onError: (err) => {
+                    void putBack().then(() => revalidate());
                     toast.error(milestoneRefusal(err, t('failed')));
                 },
             });
         },
-        [apiUrl, listUrl, projectId, triggerUndo, toast, t, revalidate],
+        [apiUrl, listUrl, mutate, projectId, triggerUndo, toast, t, revalidate],
     );
 
     return useMemo(

@@ -21,7 +21,6 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { PROFILE_DELEGATION_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent-profile';
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
-import { stoppedAtGuard } from '@/lib/agentic/drivers/run-settlement';
 import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
 import { moduleAiStanding } from '@/lib/agentic/module-ai-use';
@@ -256,40 +255,22 @@ const STATE_OF_RUN: Readonly<Record<string, ModuleRunState>> = {
 };
 
 /**
- * AWAITING_APPROVAL says two things: a step waits for a person's yes, or the content
- * guard stopped the run. A run that went on after such a stop keeps its message, so a
- * deferral that waits now is asked first.
- */
-function stateOf({ status, errorMessage, deferrals }: { status: string; errorMessage: string | null; deferrals: readonly unknown[] }): ModuleRunState {
-    if (status === 'AWAITING_APPROVAL' && deferrals.length === 0 && stoppedAtGuard(errorMessage)) return 'HELD_BY_GUARD';
-    return STATE_OF_RUN[status] ?? 'ENDED';
-}
-
-/**
  * Where these requests' runs stand, by the request's id. One never started is
  * absent: refused, or closed before it had a run. `untold` says that a run is over
- * and its result is still to be brought, `heldAt` when the guard stopped one. In the
- * caller's transaction.
+ * and its result is still to be brought. In the caller's transaction.
  */
 export async function readModuleAgentRuns(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<Map<string, ModuleRunStanding>> {
     const wanted = [...new Set(ids)];
     if (wanted.length === 0) return new Map();
     const rows = await db.moduleAgentRun.findMany({
         where: { tenantId: ctx.tenantId, id: { in: wanted }, OR: [{ runId: { not: null } }, { runEndedAt: null }] },
-        select: {
-            id: true, runId: true, closedAt: true,
-            run: { select: { status: true, errorMessage: true, updatedAt: true, deferrals: { where: { status: 'WAITING' }, select: { id: true }, take: 1 } } },
-        },
+        select: { id: true, runId: true, closedAt: true, run: { select: { status: true } } },
         take: wanted.length,
     });
     return new Map(
         rows.map((r) => {
-            const state = r.run === null ? 'STARTING' : stateOf(r.run);
-            return [r.id, {
-                runId: r.runId, state,
-                ...(state === 'ENDED' && r.closedAt === null ? { untold: true as const } : {}),
-                ...(state === 'HELD_BY_GUARD' && r.run ? { heldAt: r.run.updatedAt } : {}),
-            }];
+            const state = r.run === null ? 'STARTING' : (STATE_OF_RUN[r.run.status] ?? 'ENDED');
+            return [r.id, { runId: r.runId, state, ...(state === 'ENDED' && r.closedAt === null ? { untold: true as const } : {}) }];
         }),
     );
 }

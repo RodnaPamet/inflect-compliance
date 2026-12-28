@@ -186,8 +186,7 @@ describe('Avatar in the chrome (avatar roadmap P4)', () => {
             /<InitialsAvatar[\s\S]*?imageUrl=\{displayImage\}/,
         );
         // The per-component `<span>{getInitials(...)}</span>` is gone.
-        // (The button's name says the initials, which is no second rendering.)
-        expect(src).not.toMatch(/>\s*\{getInitials\(/);
+        expect(src).not.toMatch(/getInitials\(effectiveName\)/);
     });
 
     it('TopChrome carries `image` on its user prop and threads it to UserMenu', () => {

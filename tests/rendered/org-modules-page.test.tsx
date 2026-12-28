@@ -183,14 +183,6 @@ describe('plans', () => {
         expect(screen.getByTestId('org-module-plan-PM-refusal')).toHaveTextContent(EN.plans.trialRefusal.HELD_WITHOUT_PLAN);
     });
 
-    it('says that such a module needs no plan, not that there is none to buy, beside its plan on the same page', () => {
-        const term: OrganizationModulePlansView['terms'][number] = { module: 'PM', access: 'FULL', phase: 'NOT_GOVERNED', seats: null, decidedBy: [], exportOpen: false };
-        render(<ModulePlansSection plans={plans({ offers: [offer('PM', { trialRefusal: 'HELD_WITHOUT_PLAN' })], terms: [term] })} />);
-        expect(screen.getByTestId('org-module-plans')).toHaveTextContent('Islestone');
-        expect(screen.getByTestId('org-module-term-PM')).toHaveTextContent('No plan needed');
-        expect(screen.getByTestId('org-module-plans')).not.toHaveTextContent(/not sold/i);
-    });
-
     it('tells an admin only an owner starts a trial, and offers none', () => {
         render(<ModulePlansSection plans={plans({ canStartTrials: false })} />);
         expect(document.getElementById('org-module-plan-CRM-trial')).toBeNull();

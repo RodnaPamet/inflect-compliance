@@ -57,8 +57,9 @@ jest.mock('@/components/pm/item-text/ItemTextEditor', () => ({
 jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: () => <div data-testid="body" /> }));
 
 const mockToast = { error: jest.fn(), success: jest.fn() };
-jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => mockToast }));
-jest.mock('sonner', () => jest.requireActual('../helpers/undo-toasts').sonnerDouble);
+interface Undoable { message: string; action: () => Promise<unknown> }
+const mockUndo = jest.fn<void, [Undoable]>();
+jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => mockToast, useToastWithUndo: () => mockUndo }));
 const mockReads: Record<string, unknown> = {};
 const mockAsked: string[] = [];
 jest.mock('@/lib/api-client', () => ({
@@ -111,7 +112,6 @@ import { PageView } from '@/components/pm/pages/PageView';
 import { uploadPageImage } from '@/components/pm/work-items/data/use-uploads';
 import { ATTACHMENT_ID_HEADER, type AttachmentData } from '@/lib/pm/files/attachments';
 import type { PageDetail } from '@/lib/pm/pages/types';
-import { closeUndoWindows, undoToasts } from '../helpers/undo-toasts';
 
 const PAGE = '/api/t/acme/pm/pages/pg-1';
 const at = '2026-12-01T10:00:00.000Z';
@@ -228,8 +228,9 @@ describe("a page's files", () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Remove plan.pdf' }));
         await waitFor(() => expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull());
         expect(mockSend).not.toHaveBeenCalled();
-        expect(undoToasts.at(-1)!.message).toBe('Removed plan.pdf');
-        await closeUndoWindows();
+        const undoable = mockUndo.mock.calls[0]![0];
+        expect(undoable.message).toBe('Removed plan.pdf');
+        await undoable.action();
         expect(mockSend).toHaveBeenCalledWith('DELETE', `${PAGE}/attachments/plan`);
     });
 });
@@ -242,7 +243,7 @@ describe("a page comment's files", () => {
         expect(within(files).getByRole('link', { name: 'Download drawing.pdf' })).toHaveAttribute('href', `${PAGE}/files/drawing?as=download`);
         fireEvent.click(within(files).getByRole('button', { name: 'Remove drawing.pdf' }));
         await waitFor(() => expect(screen.queryByRole('list', { name: "Files attached to Bob's comment" })).toBeNull());
-        await closeUndoWindows();
+        await mockUndo.mock.calls[0]![0].action();
         expect(mockSend).toHaveBeenCalledWith('DELETE', `${PAGE}/comments/c-1/attachments/drawing`);
     });
 
