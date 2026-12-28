@@ -64,6 +64,12 @@ export async function hasRoomForUpload(store: Pick<StorageProvider, 'diskSpace'>
     return disk.freeBytes - (await expectedBytes(personId, now)) - sizeBytes >= diskReserveBytes(disk.totalBytes);
 }
 
+/** Whether a disk with nothing else on it would have the room. */
+export async function couldEverFit(store: Pick<StorageProvider, 'diskSpace'>, sizeBytes: number): Promise<boolean> {
+    const disk = await store.diskSpace();
+    return !disk || disk.totalBytes - sizeBytes >= diskReserveBytes(disk.totalBytes);
+}
+
 /** Whether the next piece still fits: the disk also fills from elsewhere. */
 export async function hasRoomForPart(store: Pick<StorageProvider, 'diskSpace'>, partBytes: number): Promise<boolean> {
     const disk = await store.diskSpace();

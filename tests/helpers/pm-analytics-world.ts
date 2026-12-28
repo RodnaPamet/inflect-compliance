@@ -21,8 +21,8 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from './audit-cleanup';
 import { makeRequestContext } from './make-context';
 
-/** The module roles, each with the inflect role that maps to it (owner decision 817); a guest is a reader whose module role says so. */
-const INFLECT_ROLE: Record<string, Role> = { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'EDITOR', VIEWER: 'READER', GUEST: 'READER' };
+/** The module roles, each with the inflect role that maps to it (owner decision 817); a guest of a project has one of their own (8.4f). */
+const INFLECT_ROLE: Record<string, Role> = { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'EDITOR', VIEWER: 'READER', GUEST: 'PROJECT_GUEST' };
 export type PmRoleName = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER' | 'GUEST';
 export const PM_ROLES: readonly PmRoleName[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'];
 

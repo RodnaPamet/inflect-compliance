@@ -336,9 +336,11 @@ describe('an executor that computes a refusal must report one', () => {
             // 6b). The first carries one: an import that FAILED is an error no
             // retry changes, a client's file that was REFUSED is the job done, and
             // one that waits its turn is put back. The second refuses nothing.
-            callSites: 141,
+            // One fewer on 2026-12-26: `evidence-import` and `nis2-external-unpack` report
+            // through one call, which says ERROR on a FAILED import.
+            callSites: 140,
             carryingASignal: 32,
-            withoutASignal: 109,
+            withoutASignal: 108,
         });
     });
 

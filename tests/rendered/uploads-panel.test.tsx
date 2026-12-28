@@ -50,6 +50,20 @@ it('shows nothing and asks the server nothing while there is no upload', async (
     expect(server.asked).toEqual([]);
 });
 
+it.each([
+    ['en', 'EVIDENCE_ARCHIVE', 'The whole archive has arrived and is being unpacked.'],
+    ['bg', 'NIS2_EXTERNAL_ARCHIVE', 'Целият архив е получен и се разархивира.'],
+    ['en', 'NIS2_EXTERNAL_FILE', 'Saved'],
+] as const)('in %s a finished %s reads "%s"', async (locale, purpose, words) => {
+    mockLocale = locale;
+    const upload = server.open({ purpose, targetId: purpose === 'EVIDENCE_ARCHIVE' ? null : 'a1', fileName: 'pack.zip', status: 'RECEIVED' });
+    rememberUploads(UPLOADS, [upload.id]);
+    render(<UploadsHost uploadsPaths={[UPLOADS]} />);
+    await screen.findByTestId('uploads-panel');
+    server.finish(upload.id);
+    await waitFor(() => expect(row()).toHaveTextContent(words), { timeout: 8000 });
+}, 15_000);
+
 it('opens by itself when a file starts, wherever it was started', async () => {
     server.partMs = 60_000;
     render(<UploadsHost uploadsPaths={[UPLOADS]} />);

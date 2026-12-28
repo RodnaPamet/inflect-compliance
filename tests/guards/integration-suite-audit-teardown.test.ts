@@ -166,7 +166,6 @@ const GRANDFATHERED: ReadonlySet<string> = new Set([
     'epic-a-security.test.ts',
     'epic-b-encryption.test.ts',
     'evidence-file-access.test.ts',
-    'evidence-import.test.ts',
     'evidence-lifecycle.test.ts',
     'external-write-policy.test.ts',
     'fair-recompute.test.ts',

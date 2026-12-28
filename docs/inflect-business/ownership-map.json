@@ -375,7 +375,8 @@
     "AUDITOR": {"owner": "GRC", "shared": ["AUDIT"]},
     "AI_ADMIN": {"owner": "GRC"},
     "EXTERNAL_AUDITOR": {"owner": "GRC", "shared": ["AUDIT"], "note": "Reaches only /external-audit through its grant; exists in both editions."},
-    "CLIENT": {"owner": "AUDIT", "note": "Reaches only /client; audit edition only."}
+    "CLIENT": {"owner": "AUDIT", "note": "Reaches only /client; audit edition only."},
+    "PROJECT_GUEST": {"owner": "PM", "note": "Reaches only the pages of the projects they are in (contract/guest-routes.ts); no key of its own."}
   },
   "jobs": {
     "a2a-push-delivery": {"owner": "GRC"},
@@ -652,6 +653,7 @@
     "ExternalAuditorGrantArea": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
     "ExternalAuditorGrantCycle": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
     "ExternalAuditorGrantTemplate": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
+    "ArchiveImport": {"owner": "PLATFORM", "note": "A ZIP being unpacked; the records it makes belong to their module."},
     "StoredUpload": {"owner": "PLATFORM", "note": "A file being sent in pieces; the record it becomes belongs to its module."},
     "FileRecord": {"owner": "PLATFORM", "note": "Stored file; the record pointing at it belongs to its module."},
     "IdentityDepartmentGroupRule": {"owner": "GRC"},

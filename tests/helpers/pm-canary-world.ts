@@ -67,6 +67,7 @@ import { createWorkItemTemplate, deleteWorkItemTemplate, updateWorkItemTemplate 
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
 import { PM_API_KEY_SCOPES } from '@/lib/modules/pm/contract/api-keys';
+import { pmGuestPermissions } from '@/lib/modules/pm/contract/guest-routes';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { replaceDocContent } from '@/lib/pm/pages/projection';
@@ -120,7 +121,8 @@ const PEOPLE: Readonly<Record<CanaryPerson, { role: Role; module: string }>> = {
     admin: { role: 'ADMIN', module: 'ADMIN' },
     member: { role: 'EDITOR', module: 'MEMBER' },
     viewer: { role: 'READER', module: 'VIEWER' },
-    guest: { role: 'EDITOR', module: 'GUEST' },
+    // A guest of the open project, and of no other (8.4f): the workspace role is what makes them one.
+    guest: { role: 'PROJECT_GUEST', module: 'GUEST' },
     // A Member like the other, and in the marked project once it is private.
     insider: { role: 'EDITOR', module: 'MEMBER' },
 };
@@ -155,6 +157,9 @@ export class PmCanaryWorld {
     as(who: CanaryPerson, role: Role = PEOPLE[who].role): RequestContext {
         const { module } = PEOPLE[who];
         const moduleRoles = { PM: module };
+        // The most that a listed request of a guest holds, asking the least of a project: it sees every one that names them.
+        const guest = who === 'guest' ? { projectGuest: { needs: 'READ' as const } } : {};
+        const appPermissions = who === 'guest' ? { ...getPermissionsForRole(role), ...pmGuestPermissions({ needs: 'CONTRIBUTE' }) } : withModuleRoles(getPermissionsForRole(role), moduleRoles as never);
         return makeRequestContext(role, {
             requestId: randomUUID(),
             tenantId: this.tenantId,
@@ -162,7 +167,8 @@ export class PmCanaryWorld {
             userId: this.users[who],
             heldModules: ['PM'],
             moduleRoles,
-            appPermissions: withModuleRoles(getPermissionsForRole(role), moduleRoles as never),
+            appPermissions,
+            ...guest,
         });
     }
 
@@ -176,8 +182,7 @@ export class PmCanaryWorld {
             const email = `${who}-${tenantId}@example.com`;
             this.users[who] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: `The ${who}` } })).id;
             await prisma.tenantMembership.create({ data: { tenantId, userId: this.users[who], role } });
-            // Written past the usecase, which gives nobody GUEST before Islestone's 8.4 (decision 820).
-            await prisma.tenantModuleRole.create({ data: { tenantId, userId: this.users[who], module: 'PM', role: module } });
+            if (who !== 'guest') await prisma.tenantModuleRole.create({ data: { tenantId, userId: this.users[who], module: 'PM', role: module } });
         }
         const owner = this.as('owner');
         this.teamId = (await createTeam(owner, { name: 'Site' })).id;
@@ -216,6 +221,8 @@ export class PmCanaryWorld {
         for (const who of ['admin', 'member', 'viewer', 'owner'] as const) await takeOutOfProject(this.as('owner'), this.marked.projectId!, users[who]);
         // The open project has its people written too, as rows, which no act leaves: they say nothing while it is open.
         await prisma.projectMember.create({ data: { tenantId, projectId: this.open.projectId!, userId: users.insider, addedById: users.owner } });
+        // The guest's one project. Written past the use cases: nothing writes a level before 8.4g.
+        await prisma.projectMember.create({ data: { tenantId, projectId: this.open.projectId!, userId: users.guest, addedById: users.owner, guestLevel: 'CONTRIBUTE' } });
     }
 
     /** A deleted project of each word, the marked one private with nobody in it (f5): what is listed as deleted is asked too. */

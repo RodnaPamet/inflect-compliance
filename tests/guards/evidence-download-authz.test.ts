@@ -131,8 +131,8 @@ describe('R5-P1 (4) one infected-file predicate on every serving path', () => {
  * actually true about them instead.
  */
 const NON_SERVING_READS: Record<string, string> = {
-    'src/app-layer/jobs/evidence-import.ts':
-        'Reads back its OWN staging upload to parse it — this runs BEFORE any of it becomes servable evidence.',
+    'src/app-layer/services/archive-import.ts':
+        'Reads a person\'s own archive a range at a time to unpack it, before any of it is evidence. Nothing is served.',
     'src/app-layer/services/stored-upload-finish.ts':
         'Reads a file sent in pieces once to compute its SHA-256, before any record names it; the hash consumes the bytes and nothing is served.',
     'src/app-layer/services/import-snapshot.ts':

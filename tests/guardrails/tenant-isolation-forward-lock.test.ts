@@ -347,6 +347,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // cannot list, delete or wipe A's memories, and inside one tenant one
     // agent's memories are never another's.
     AgentMemory: "tests/integration/agent-memory-isolation.test.ts",
+    // Another workspace's editor gets a 404 for A's import and reads no row of it.
+    ArchiveImport: 'tests/integration/archive-import.test.ts',
     // A file sent in pieces, on both stores: another workspace's member gets a 404 from every act on A's upload and reads no row of it.
     StoredUpload: 'tests/integration/uploads-in-pieces.test.ts',
     // #6287 — external NIS2 assessment intake: through the real usecases and

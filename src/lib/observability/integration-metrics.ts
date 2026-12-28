@@ -1073,7 +1073,7 @@ export function recordDeviceReport(): void {
  * visibility). `feature` is a low-cardinality label; token counts feed a
  * histogram when the provider reports usage.
  */
-export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant'; tokens?: number }): void {
+export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant' | 'module-answer'; tokens?: number }): void {
     if (!_aiGeneration) _aiGeneration = getMeter().createCounter('ai.generation.count', { description: 'AI generations by feature', unit: '1' });
     _aiGeneration.add(1, { feature: attrs.feature });
     if (typeof attrs.tokens === 'number' && attrs.tokens > 0) {
@@ -2499,7 +2499,7 @@ export function recordNis2ExternalUnpack(attrs: {
         unit: '1',
     });
     _nis2ExternalUnpackDuration ??= meter.createHistogram('nis2_external.unpack.duration', {
-        description: 'Time to unpack one external NIS2 assessment archive',
+        description: 'Time from queueing one external NIS2 assessment archive to its end, waits included',
         unit: 'ms',
     });
     const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };

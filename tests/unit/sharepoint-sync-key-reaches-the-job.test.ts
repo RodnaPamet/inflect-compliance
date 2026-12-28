@@ -10,7 +10,7 @@
  * The worker's half is in `sharepoint-delta-sync-initiator-custom-role`. This
  * is the other half, and the one that cannot be seen from there: whether the
  * route hands the job the id at all. Mirrors
- * `evidence-import-metadata-reaches-job`, the same seam for #4369.
+ * `evidence-import-route`, the same seam for #4369.
  */
 // Typed with the parameters the route passes, so `calls[0][1]` below is the
 // payload and not an element of an empty tuple.
