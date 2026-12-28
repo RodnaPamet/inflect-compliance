@@ -148,9 +148,11 @@ it('is sealed whole by the next worker when one dies at the seal', async () => {
 });
 
 it('has all of its summaries or none when a worker dies while it makes them', async () => {
-    const { tenantId, id, left } = await killedWhileItWaitsFor('LOCK TABLE "AuditDatasetItemMonth" IN SHARE MODE', async (at) => (await datasetOf(at)).rowsStored > 0);
+    // The last of the three it writes: what stands before it is written by then.
+    const { tenantId, id, left } = await killedWhileItWaitsFor('LOCK TABLE "AuditDatasetItem" IN SHARE MODE', async (at) => (await datasetOf(at)).rowsStored > 0);
     expect(left).toMatchObject({ status: 'COMPLETE', summaryStatus: 'PENDING' });
-    expect(await prisma.auditDatasetItem.count({ where: { datasetId: id } })).toBe(0);
+    const where = { datasetId: id };
+    expect([await prisma.auditDatasetItemMonth.count({ where }), await prisma.auditDatasetGroupMonth.count({ where }), await prisma.auditDatasetItem.count({ where })]).toEqual([0, 0, 0]);
     await finish(tenantId, id);
 });
 

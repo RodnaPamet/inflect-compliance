@@ -17,6 +17,7 @@ import { prismaTestClient } from '../helpers/db';
 import { SALES, clientDataWorld, csvOf, type ClientDataWorld, type StatedImport } from '../helpers/client-data-world';
 import { makeZip } from '../helpers/make-zip';
 import { sheetXml, textRow, workbook, workbookEntries, type WorkbookParts } from '../helpers/xlsx-parts';
+import { DATASET_CELL_TEXT_MAX } from '@/lib/audit-datasets/limits';
 import { runDatasetImport } from '@/app-layer/services/audit-dataset-run';
 import { exportDatasetRefusals, listDatasetRefusals, previewImport } from '@/app-layer/usecases/audit-dataset-import';
 import { deleteAuditDataset } from '@/app-layer/usecases/audit-datasets';
@@ -27,7 +28,7 @@ import { getProviderByName } from '@/lib/storage';
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(240_000);
 
-/** In every hostile file, so that a log or a trail that quotes one is caught. */
+/** In every hostile file, in cells that are taken and in cells that are refused, so that a log or a trail that quotes one is caught. */
 const WORD = 'тайна-дума';
 const GOOD: (string | number)[] = [WORD, '14.03.2025', 1, 5];
 const SHEET = 'xl/worksheets/sheet1.xml';
@@ -121,13 +122,19 @@ describe('a file made to break the reader', () => {
         expect([code, SALES.length, 500]).toContain(shown);
     });
 
-    it('refuses one line of 40 million characters in little memory, wherever it stands', async () => {
-        const long = 'я'.repeat(20_000_000);
-        const before = process.memoryUsage.rss();
-        expect(await refusedAs(`${SALES.join(';')}\r\n${WORD};14.03.2025;1;1;${long}\r\n`)).toEqual({ by: 'job', code: 'HAS_REFUSED_ROWS' });
+    // The memory it takes is measured where nothing else is: tests/unit/tabular/memory.test.ts.
+    it.each<[string, (long: string) => string, { by: string; code: string }, unknown[]]>([
+        ['a column that is not mapped', (long) => csvOf(SALES, [...GOOD, long]), { by: 'job', code: 'HAS_REFUSED_ROWS' }, [[2, 'ROW_TOO_LONG']]],
+        ['a column that is mapped', (long) => csvOf(SALES, [WORD, '14.03.2025', 1, long]), { by: 'job', code: 'HAS_REFUSED_ROWS' }, [[2, 'CELL_TOO_LONG']]],
+        // The auditor is not told to try another encoding: the first 4 MB end inside a letter.
+        ['the line of headers', (long) => csvOf([...SALES.slice(0, 3), long], GOOD), { by: 'start', code: 'TABULAR_NOT_A_TABLE' }, []],
+    ])('refuses a text of 20 million characters in %s', async (_where, file, how, refused) => {
+        expect(await refusedAs(file('я'.repeat(20_000_000)))).toEqual(how);
+        if (how.by === 'start') return;
         const { id } = await prisma.auditDataset.findFirstOrThrow({ where: { tenantId: A } });
-        expect((await listDatasetRefusals(world.ctxOf(A), id, { after: 0 })).refusals.map(({ lineNo, code }) => [lineNo, code])).toEqual([[2, expect.stringMatching(/^(CELL|ROW)_TOO_L/)]]);
-        expect((process.memoryUsage.rss() - before) / 1024 ** 2).toBeLessThan(400);
+        const { refusals } = await listDatasetRefusals(world.ctxOf(A), id, { after: 0 });
+        expect(refusals.map(({ lineNo, code }) => [lineNo, code])).toEqual(refused);
+        for (const { cellText } of refusals) expect(cellText?.length ?? 0).toBeLessThanOrEqual(DATASET_CELL_TEXT_MAX);
     });
 
     it('reads the sheets of a workbook with macros, and never what it runs', async () => {
@@ -167,9 +174,11 @@ describe('a file that is not the one that was accepted', () => {
         ['has its last two lines the other way round', (path) => writeFileSync(path, FILE.replace(/(.*5998;.*\r\n)(.*5999;.*\r\n)$/, '$2$1'))],
     ])('stores nothing of one that %s, between the check and the storing or before both', async (_what, change) => {
         for (const nth of [1, 2]) {
-            const { outcome, dataset } = await changedAtRead(nth, change);
+            const { outcome, dataset, stored } = await changedAtRead(nth, change);
             expect([nth, outcome]).toEqual([nth, { status: 'FAILED', code: 'SOURCE_CHANGED' }]);
             expect([nth, dataset.contentHash, dataset.sealedAt]).toEqual([nth, null, null]);
+            // The second time, lines were stored before the end of the file showed the change.
+            expect([nth, stored, dataset.rowsClearedAt]).toEqual([nth, [], expect.any(Date)]);
         }
     });
 
@@ -198,11 +207,20 @@ describe('what a cell holds', () => {
         expect(toCsv(rows).split(/[\n,]/).filter((cell) => /^"[=+\-@]/.test(cell))).toEqual([]);
     });
 
-    it('knows one item by its code, whatever marks nobody sees stand in it', async () => {
-        const codes = ['A-1', '\u200eA-1', 'A-1\u200f', 'A\u200b-1', '\u202dA-1\u202c', 'A-1\u00a0', '\ufeffA-1'];
-        const { outcome, stored } = await imported(csvOf(SALES, ...codes.map((code) => [code, '14.03.2025', 1, 5])));
+    it('says what a refused cell holds to the auditor and to nobody else', async () => {
+        // The text most likely to be quoted. What it says elsewhere is asked after every test.
+        const { id, outcome } = await imported(csvOf(SALES, [`${WORD}\u200d1`, '14.03.2025', 1, 5], ['A', WORD, WORD, WORD], [WORD.repeat(20), '14.03.2025', 1, 5]));
+        expect(outcome).toEqual({ status: 'REFUSED', code: 'HAS_REFUSED_ROWS' });
+        const { refusals } = await listDatasetRefusals(world.ctxOf(A), id, { after: 0 });
+        expect(refusals.map(({ lineNo, columnNo, code }) => [lineNo, columnNo, code])).toEqual([[2, 1, 'TEXT_HAS_CONTROL_CHARACTERS'], [3, 2, 'NOT_A_DATE'], [3, 3, 'NOT_A_NUMBER'], [3, 4, 'NOT_A_NUMBER'], [4, 1, 'TEXT_TOO_LONG']]);
+        for (const { cellText } of refusals) expect(cellText).toContain(WORD);
+    });
+
+    it('knows one item by its code, whatever marks nobody sees and whatever blanks stand in it', async () => {
+        const codes = ['A-1 b', '\u200eA-1 b', 'A-1 b\u200f', 'A\u200b-1 b', '\u202dA-1 b\u202c', 'A-1\u00a0b', '\ufeffA-1 b', 'A-1\u2009b', 'A-1\u3000b', 'A-1  b', 'A-1\u2800b', 'A-1 b\ufe0f', 'A\u034f-1 b', 'A\u3164-1 b', 'A-1 b\u{e0041}'];
+        const { outcome, stored } = await imported(csvOf(SALES, ...codes.map((code, i) => [code, `${i % 2 ? '\u200e' : ''}14.03.2025`, `${i % 3 ? '\u200b' : ''}1`, 5])));
         expect(outcome).toEqual({ status: 'COMPLETE' });
-        expect(new Set(stored.map(({ itemCode }) => itemCode))).toEqual(new Set(['A-1']));
+        expect([stored.length, new Set(stored.map(({ itemCode }) => itemCode))]).toEqual([codes.length, new Set(['A-1 b'])]);
         const joined = await imported(csvOf(SALES, ['A\u200d1', '14.03.2025', 1, 5]));
         expect((await listDatasetRefusals(world.ctxOf(A), joined.id, { after: 0 })).refusals.map(({ columnNo, code }) => [columnNo, code])).toEqual([[1, 'TEXT_HAS_CONTROL_CHARACTERS']]);
     });

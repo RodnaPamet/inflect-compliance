@@ -117,13 +117,23 @@ describe('what a source must give', () => {
     it.each([
         ['a right-to-left mark', 'A-1\u200f'], ['a zero-width space inside', 'A\u200b-1'], ['a direction laid over it', '\u202eA-1\u202c'], ['a byte-order mark', '\ufeffA-1'],
         ['a soft hyphen', 'A\u00ad-1'], ['an isolate', '\u2066A-1\u2069'], ['a mark before a blank at its end', 'A-1 \u200e'],
+        ['a variation selector', 'A-1\ufe0f'], ['a grapheme joiner', 'A\u034f-1'], ['a Hangul filler', 'A\u3164-1'], ['a tag', 'A-1\u{e0041}'],
     ])('is the same code without %s', (_what, written) => {
         expect(canonicalText(written)).toBe('A-1');
         expect(given({ itemCode: written })).toBe(false);
     });
 
-    it('has one kind of space, and joins letters only in a name', () => {
-        expect(canonicalText('Кран\u00a015\u202fмм')).toBe('Кран 15 мм');
+    it('has one blank where the file has any number of any kind, as a page shows it', () => {
+        for (const blank of ['\u00a0', '\u2002', '\u2009', '\u202f', '\u3000', '\u2028', '\u2800', '  ', ' \u00a0\u200b ']) expect([blank, canonicalText(`Кран${blank}15 мм${blank}`)]).toEqual([blank, 'Кран 15 мм']);
+        // Refused as a control character, not made a blank.
+        expect(canonicalText('A\t1')).toBe('A\t1');
+    });
+
+    it('is another code with a letter of another alphabet that looks the same', () => {
+        expect(canonicalText('А-1')).not.toBe(canonicalText('A-1'));
+    });
+
+    it('joins letters only in a name', () => {
         const joined = 'می\u200cخواهم';
         expect(canonicalText(joined)).toBe(joined);
         const codesOf = (cells: Record<string, string>) => lineProblems('SALES_LINES', line('SALES_LINES', { ...SALE, ...cells }), { start: '2025-01-01', end: '2025-12-31' });
