@@ -47,15 +47,12 @@ import * as shapes from '@/lib/pm/export/shapes';
 export const DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 /**
- * The projects in an export: every live one, archived ones too.
- *
- * Private projects come with 8.4b, and this function is what must learn of them.
- * Question 36 of the plan (who sees a private project besides its people) is not
- * answered; the recommended answer is the module's Owners and nobody else. Both doors
- * serve only them: the module's own asks `pm.export`, and the Platform's asks for the
- * workspace's OWNER, who is always the module's (`resolvePmRole`). So an export holds
- * private projects too, unless the question is answered otherwise: then this is where
- * `scope.userId`, the person it is read for, is asked about.
+ * The projects in an export: every live one, archived and private ones too, each
+ * private one with its people. Both doors serve only those who see every private
+ * project (8.4b, `PRIVATE_PROJECT_ROLES` of the visibility policy): the module's own
+ * asks `pm.export`, and the Platform's asks for the workspace's OWNER, who is always the
+ * module's (`resolvePmRole`). Were question 36 of the plan answered "nobody but its
+ * people", this is where `scope.userId`, the person it is read for, is asked about.
  */
 export function exportedProject(_scope: ModuleExportScope): Prisma.ProjectWhereInput {
     return projectRowVisibilityWhere({ kind: 'ALL' }, { includeArchived: true });
@@ -168,6 +165,10 @@ const READS: Readonly<Record<PmExportKind, Read>> = {
             rows: rows.map((r) => ({ id: r.userId, name: r.user.name, email: r.user.email, status: r.status, workspaceRole: r.role, moduleRole: r.moduleRoles[0]?.role ?? defaultPmRole(r.role), joinedAt: r.createdAt })),
             cursorAt: (i) => rows[i]!.id,
         };
+    },
+    firms: async (db, _scope, { tenantId, after, take }) => {
+        const rows = await db.firm.findMany({ where: { tenantId, ...after }, select: shapes.FIRM, orderBy: BY_ID, take });
+        return { rows: rows.map(({ firmName, people, ...firm }) => ({ ...firm, name: firmName, people: people.map((p) => ({ userId: p.userId, name: p.member.user.name })) })) };
     },
     settings: (db, _scope, asked) => readSettings(db, asked),
     teams: (db, _scope, { tenantId, after, take }) => rowsOf(db.team.findMany({ where: { tenantId, ...after }, select: shapes.TEAM, orderBy: BY_ID, take })),

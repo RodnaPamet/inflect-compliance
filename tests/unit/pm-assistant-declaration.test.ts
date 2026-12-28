@@ -82,6 +82,16 @@ describe('the names it uses are the module\'s own', () => {
         expect(open).toContain('ask that and propose nothing yet');
     });
 
+    it('it speaks of new dates only where this turn may propose them, reads first, and leaves dates and people alone (7.5c)', () => {
+        const rules = (offers?: (tool: string) => boolean): string => PM_ASSISTANT.guidance('m', true, all, offers).join(' ').replace(/\s+/g, ' ');
+        expect([rules(), rules((tool) => tool === 'pm_propose_plan')].filter((said) => said.includes('pm_propose_schedule_change'))).toEqual([]);
+        const open = rules((tool) => tool === 'pm_propose_schedule_change');
+        for (const said of ['gets it with pm_propose_schedule_change', 'with pm_get_work_item first, and pm_explain_dates where something is late', 'never write one of your own', 'never give the work to somebody else', 'ask and propose nothing yet', 'correct every fault the refusal names']) {
+            expect(open).toContain(said);
+        }
+        expect(open).not.toContain('pm_propose_plan');
+    });
+
     it('its rules keep figures about the work, whatever the person may do (6.4e)', () => {
         for (const holds of [all, () => false]) {
             const rules = PM_ASSISTANT.guidance('m', true, holds).join(' ').replace(/\s+/g, ' ');

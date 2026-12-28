@@ -59,18 +59,22 @@
  * `sourceModule` and `moduleScopeId`, copied by `writeBatch` (Islestone module
  * 6.5a). Every search says whose rows it means: a module's, in the scopes the caller
  * may see, or, by default, those of no module. That one predicate is in the
- * search, in the count that picks its path and in the dimension check, for two
- * reasons:
+ * search, in the count that picks its path and in the dimension check, because
+ * the HNSW index holds the rows of no module alone, and Postgres uses a partial
+ * index only for a query that states its predicate. So a workspace's hundred
+ * policy passages are never looked for among a module's hundred thousand
+ * comments.
  *
- *   - each kind has its own HNSW index, `"sourceModule" IS NULL` and `IS NOT
- *     NULL`, and Postgres uses a partial index only for a query that states its
- *     predicate. So a workspace's hundred policy passages are never looked for
- *     among a module's hundred thousand comments, or the other way round;
- *   - a caller who may see one small project counts that project's rows, and so
- *     keeps the exact scan, whatever else the workspace holds.
- *
- * The module's name is a parameter, not a constant: the index asks only for
- * `IS NOT NULL`, which the statement writes out.
+ * A MODULE'S ROWS ARE READ EXACTLY, HOWEVER MANY (6.5e). They had an HNSW index
+ * of their own, shared by every workspace. The first measurement with the real
+ * model found 66 in 100 of the ten nearest through it: texts that resemble no
+ * others, as one team's Bulgarian ones among thousands of English ones, keep
+ * their links to each other and lose every link that leads to them, and no
+ * setting of the index brings those back
+ * (docs/implementation-notes/2026-12-27-module-search-reads-every-passage.md).
+ * The exact scan takes about as long up to some 30,000 rows, a caller may see
+ * less than the workspace holds, and `statementTimeoutMs` ends one that is too
+ * large.
  *
  * ── Filtered search over a shared index ────────────────────────────
  *
@@ -78,7 +82,7 @@
  * applies a WHERE clause AFTER the approximate scan: with the defaults it
  * returns `hnsw.ef_search` (40) candidates across ALL tenants and then
  * filters, so a tenant holding 2% of a model's rows would get about one hit.
- * Three measures, in the order a search meets them (vector store Phase 3.2):
+ * Two measures for the rows of no module (vector store Phase 3.2):
  *
  *   1. A search that may read at most `EXACT_SCAN_MAX_ROWS` vectors of the
  *      revision runs EXACTLY — a sequential read of those rows through a
@@ -90,10 +94,9 @@
  *      `hnsw.max_scan_tuples` is reached; the probe refuses an older
  *      extension. Relaxed order may hand rows back slightly out of distance
  *      order; the outer query sorts the `k` it kept.
- *   3. If the index still returned fewer than `k` rows of more that the search
- *      may read (it hit `max_scan_tuples` first), the search is repeated
- *      exactly, over at most `EXACT_FALLBACK_MAX_ROWS` such rows; a larger
- *      search keeps what the index found, and the shortfall is logged.
+ *
+ * An index that still returned fewer than `k` rows (it hit `max_scan_tuples`
+ * first) is logged: a search that large is not read exactly.
  *
  * A caller may pin the path (`strategy: 'index' | 'exact'`); the floor probe
  * does, to measure the index against exact search on the same rows.
@@ -171,15 +174,13 @@ function vectorLiteral(embedding: readonly number[]): string {
 
 /**
  * The rows of `module`, or of no module, as a condition on `e`: the embedding
- * table's own columns. `IS NULL` and `IS NOT NULL` are written out because they
- * are the partial indexes' predicates; the comparison with the module's name
- * cannot be an index condition under row-level security (an enum's equality is
- * not leakproof), and is a filter on what the index returned.
+ * table's own columns. `IS NULL` is written out because it is the partial
+ * index's predicate.
  */
 function rowsOfModule(module: GrantedModuleId | null): Prisma.Sql {
     return module === null
         ? Prisma.sql`AND e."sourceModule" IS NULL`
-        : Prisma.sql`AND e."sourceModule" IS NOT NULL AND e."sourceModule" = ${module}::"GrantedModule"`;
+        : Prisma.sql`AND e."sourceModule" = ${module}::"GrantedModule"`;
 }
 
 /** The rows a search may read: of no module, or a module's in the scopes the caller sees. */
@@ -286,14 +287,6 @@ export function buildStoredHashLookup(ctx: RequestContext, embeddingRevision: st
           AND e."embeddingModel" = ${embeddingRevision}
           AND e."chunkId" = ANY(${[...chunkIds]}::text[])`;
 }
-
-/**
- * Past this many vectors that a search may read, one whose indexed answer came
- * back short is NOT repeated exactly: the index's answer stands and the
- * shortfall is logged. Bounds the fallback's cost, so one search can never
- * become a full read of a very large tenant.
- */
-export const EXACT_FALLBACK_MAX_ROWS = 50_000;
 
 /** SQLSTATE of a statement the database stopped at its `statement_timeout`. */
 const QUERY_CANCELED = '57014';
@@ -524,10 +517,11 @@ export function createPgvectorStore(): VectorStoreBackend {
                 }
                 const strategy = query.strategy ?? 'auto';
                 const exact = () => tx.$queryRaw<SearchRow[]>(buildSearchQuery(ctx, query, stored, 'exact'));
-                if (strategy === 'exact') return toMatches(await exact());
+                // A module's rows have no index (see the header).
+                if (strategy === 'exact' || (strategy === 'auto' && query.moduleRows)) return toMatches(await exact());
 
                 // How many vectors of this revision the search may read, counted no
-                // further than the fallback's ceiling (the btree answers it).
+                // further than the exact scan's ceiling (the btree answers it).
                 const admittedCount =
                     strategy === 'auto'
                         ? Number(
@@ -537,7 +531,7 @@ export function createPgvectorStore(): VectorStoreBackend {
                                           SELECT 1 FROM ${TABLE} e
                                           WHERE e."tenantId" = ${ctx.tenantId} AND e."embeddingModel" = ${query.embeddingRevision}
                                             ${admitted}
-                                          LIMIT ${EXACT_FALLBACK_MAX_ROWS + 1}) s`)
+                                          LIMIT ${EXACT_SCAN_MAX_ROWS + 1}) s`)
                               )[0]?.n ?? 0,
                           )
                         : null;
@@ -552,11 +546,9 @@ export function createPgvectorStore(): VectorStoreBackend {
                            set_config('hnsw.ef_search', ${String(Math.max(HNSW_SEARCH.efSearch, query.k))}, true)`);
                 const indexed = await tx.$queryRaw<SearchRow[]>(buildSearchQuery(ctx, query, stored, 'index'));
                 if (admittedCount === null || indexed.length >= query.k) return toMatches(indexed);
-                if (admittedCount <= EXACT_FALLBACK_MAX_ROWS) return toMatches(await exact());
                 logger.warn('vector_index.search_short', {
                     component: 'vector-index',
                     tenantId: ctx.tenantId,
-                    module: query.moduleRows?.module ?? null,
                     k: query.k,
                     returned: indexed.length,
                 });

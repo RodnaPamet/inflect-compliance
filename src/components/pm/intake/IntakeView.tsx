@@ -13,7 +13,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
@@ -23,13 +23,16 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextLink } from '@/components/ui/text-link';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
 import { INTAKE_VIEWS, type IntakeAffordances, type IntakeRequestDetail, type IntakeRequestRow, type IntakeView as View, type SimilarToRequest } from '@/lib/pm/intake/types';
+import type { QuestionOffer } from '@/lib/pm/question-offer';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { INTAKE_PATHS, intakeRefusal, useIntakeApi, useIntakeRequest, useIntakeRequests } from './data/intake-data';
 import { IntakeDialog, type IntakeDialogKind } from './IntakeDialogs';
+import { SuggestAccept, useFilledSuggestion } from './SuggestAccept';
 
 /** Read after the request, and shown only when something looks like it (7.2a). */
 const SimilarRequests = dynamic(() => import('./SimilarRequests').then((m) => m.SimilarRequests), { ssr: false });
@@ -39,12 +42,14 @@ const workItemHref = (key: string) => `/pm/work-items/${encodeURIComponent(key)}
 function RequestDetail({
     request,
     affordances,
+    suggestionOffer,
     openRequests,
     onDecided,
     onOpen,
 }: {
     request: IntakeRequestDetail;
     affordances: IntakeAffordances;
+    suggestionOffer: QuestionOffer;
     openRequests: IntakeRequestRow[];
     onDecided: (next: IntakeRequestDetail) => void;
     /** Show another request. */
@@ -62,6 +67,7 @@ function RequestDetail({
         setMergeInto(into);
         setDialog('merge');
     };
+    const { filled, fill, leave } = useFilledSuggestion(request.id);
     const project = config.projectById.get(request.projectId);
     const open = request.status === 'PENDING' || request.status === 'SNOOZED';
     const reopenable = request.status === 'SNOOZED' || request.status === 'DECLINED' || request.status === 'MERGED';
@@ -92,7 +98,7 @@ function RequestDetail({
                     </div>
                     <div>
                         <dt className="text-xs text-content-muted">{t('detail.project')}</dt>
-                        <dd className="text-content-emphasis">{project ? `${project.name} (${project.keyPrefix})` : '—'}</dd>
+                        <dd className="text-content-emphasis">{project ? <ProjectName isPrivate={project.isPrivate}>{`${project.name} (${project.keyPrefix})`}</ProjectName> : '—'}</dd>
                     </div>
                     <div>
                         <dt className="text-xs text-content-muted">{t('detail.from')}</dt>
@@ -202,17 +208,35 @@ function RequestDetail({
                     {reopenable && <Button variant="secondary" text={t('actions.reopen')} onClick={() => void reopen()} />}
                 </div>
             )}
-            {affordances.triage && open && <SimilarRequests key={request.id} requestId={request.id} onOpen={onOpen} onMerge={openMerge} />}
+            {suggestionOffer && affordances.triage && affordances.createItems && open && (
+                <SuggestAccept
+                    requestId={request.id}
+                    offer={suggestionOffer}
+                    dialogOpen={dialog !== null}
+                    onFill={(suggestion) => {
+                        fill(suggestion);
+                        setDialog('accept');
+                    }}
+                />
+            )}
+            {affordances.triage && open && <SimilarRequests requestId={request.id} onOpen={onOpen} onMerge={openMerge} />}
             {dialog && (
                 <IntakeDialog
                     kind={dialog}
                     request={request}
                     open
-                    onOpenChange={(v) => !v && setDialog(null)}
+                    onOpenChange={(v) => {
+                        if (v) return;
+                        leave(false);
+                        setDialog(null);
+                    }}
                     openRequests={openRequests}
                     mergeInto={mergeInto}
+                    suggestion={filled}
                     mayBlockSender={affordances.manage}
                     onDone={(next) => {
+                        // The dialog closes itself after this, and finds nothing left to decide.
+                        leave(true);
                         setDialog(null);
                         toast.success(t(`toast.${dialog}`));
                         onDecided(next);
@@ -228,13 +252,16 @@ export function IntakeView({
     description,
     projectId,
     affordances,
+    suggestion = null,
     back,
 }: {
     title: string;
-    description?: string;
+    description?: ReactNode;
     /** One project's intake; absent is every visible project's. */
     projectId?: string;
     affordances: IntakeAffordances;
+    /** Whether an AI model may fill the "Accept" dialog (7.2b), decided on the server. */
+    suggestion?: QuestionOffer;
     back?: PageHeaderBack;
 }) {
     const t = useTranslations('modules.pm.intake');
@@ -325,9 +352,12 @@ export function IntakeView({
                 </section>
                 <section aria-label={t('detail.label')} className="min-w-0">
                     {selected.data ? (
+                        // By its request: a dialog, and an answer that is waited for, belong to one.
                         <RequestDetail
+                            key={selected.data.id}
                             request={selected.data}
                             affordances={affordances}
+                            suggestionOffer={suggestion}
                             openRequests={rows.filter((r) => r.status === 'PENDING' || r.status === 'SNOOZED')}
                             onDecided={onDecided}
                             onOpen={select}

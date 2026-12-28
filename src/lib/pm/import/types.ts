@@ -31,8 +31,23 @@ export interface ImportDryRunSummary {
     changes?: number;
     /** The bytes of the attachments the import would bring. */
     attachmentBytes?: number;
-    /** What the source holds that an import does not bring, counted (Jira's worklogs and votes, Linear's reactions and links, comments past the bound). */
+    /**
+     * What the source holds that this import does not bring, counted, whichever the
+     * source is (f4): Jira's worklogs and reporters, Linear's reactions, a file's
+     * estimates in a unit the team has not. The page words each it knows.
+     */
     notImported?: Record<string, number>;
+    /** The columns and custom fields left, with how many rows or issues hold a value there, most first (f4). */
+    leftFields?: ImportLeftField[];
+    /** The project this import makes is private, as the one an earlier import of the source made (8.4d): how many people are in it. */
+    privateTo?: number;
+}
+
+/** A column left at "Do not import" (its place in the file, from 1), or a custom field an import does not read. */
+export interface ImportLeftField {
+    name: string | null;
+    column: number | null;
+    count: number;
 }
 
 export interface ImportOutcomeSummary {
@@ -154,7 +169,7 @@ export interface WorkImportDto {
     actingUser: { id: string; name: string | null };
     previousImportId: string | null;
     /** The project the import wrote into, once known. */
-    project: { id: string; keyPrefix: string; name: string } | null;
+    project: { id: string; keyPrefix: string; name: string; isPrivate: boolean } | null;
     /** What "Undo import" asks the person to type: the project's key prefix. */
     undoConfirmation: string | null;
     viewer: WorkImportViewer;

@@ -14,7 +14,8 @@
  *
  * Every row comes from the server's cursor pages through `useWorkItemList`,
  * and every mutation is optimistic with rollback (`useWorkItemMutations`).
- * What the page offers comes from the server (`WorkItemAffordances`).
+ * What the page offers comes from the server (`WorkItemAffordances`). Writing on many
+ * items at once is no guest's (8.4g): they change an item where it opens.
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -23,6 +24,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { useIsGuest } from '@/components/guest/guest-view';
 import { ForecastAction } from '@/components/pm/analytics/forecast';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -72,7 +74,7 @@ export interface WorkItemsViewProps {
     /** The view's fixed scope: a project (and its team), a cycle (and its team, A6c), or none (every visible item). */
     scope: { projectId?: string; teamId?: string; cycleId?: string; milestoneId?: string };
     title: string;
-    description?: string;
+    description?: ReactNode;
     /** Per-view key for the remembered columns, layout and swimlanes. */
     viewKey: string;
     /** The filters the server page read from the address, so the first render reads the page it lands on. */
@@ -124,6 +126,7 @@ function BulkBar({ table, teamId }: { table: TableInstance<WorkItemRow>; teamId:
             )}
             {can.assign && (
                 <AssigneePicker
+                    projectId={rows.map((r) => r.projectId)}
                     trigger={<BatchActionButton aria-label={tBulk('bulk.assign')}>{tBulk('bulk.assign')}</BatchActionButton>}
                     value={null}
                     onChange={(assigneeId) => {
@@ -212,6 +215,8 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const tBody = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const can = config.affordances;
+    const guest = useIsGuest();
+    const editsHere = can.edit && !guest;
     const [creating, setCreating] = useState<{ stateId?: string } | null>(null);
     const [sheetId, setSheetId] = useState<string | null>(null);
     const [showDeleted, setShowDeleted] = useState(false);
@@ -450,7 +455,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                         onModeChange={setTimelineMode}
                         onOpen={setSheetId}
                         highlightRange={cycleRange}
-                        canEdit={can.edit}
+                        canEdit={editsHere}
                     />
                 }
             >
@@ -464,7 +469,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 header={header}
                 kpis={summary}
                 filters={filterBar}
-                body={<CalendarView filters={filters} settings={calendarSettings} onSettingsChange={setCalendarSettings} onOpen={setSheetId} canEdit={can.edit} />}
+                body={<CalendarView filters={filters} settings={calendarSettings} onSettingsChange={setCalendarSettings} onOpen={setSheetId} canEdit={editsHere} />}
             >
                 {overlays}
             </EntityListPage>
@@ -483,8 +488,8 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                         laneBy={laneBy}
                         onOpen={(row) => setSheetId(row.id)}
                         onCreate={can.create ? (stateId) => setCreating({ stateId }) : undefined}
-                        canEdit={can.edit}
-                        canAssign={can.assign}
+                        canEdit={editsHere}
+                        canAssign={can.assign && !guest}
                     />
                 }
             >
@@ -507,7 +512,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 getRowId: (r) => r.id,
                 onRowClick: (row) => setSheetId(row.original.id),
                 onReachEnd: list.hasMore ? list.loadMore : undefined,
-                selectionEnabled: can.edit || can.assign || can.delete,
+                selectionEnabled: !guest && (can.edit || can.assign || can.delete),
                 selectionControls: (table) => <BulkBar table={table} teamId={scope.teamId} />,
                 emptyState: search ? tBody('list.noMatches') : tBody('list.empty'),
                 resourceName: (plural) => (plural ? tBody('list.resourcePlural') : tBody('list.resource')),

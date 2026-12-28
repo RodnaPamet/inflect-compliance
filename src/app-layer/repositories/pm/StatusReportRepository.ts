@@ -194,10 +194,10 @@ export class StatusReportRepository {
         if (count !== 1) throw new Error('status report definition update matched no row');
     }
 
-    /** Take a person's name off the definitions they write (their removal), each version increased; the definitions it was on. */
-    static async clearOwner(db: PrismaTx, ctx: Ctx, userId: string): Promise<Array<{ id: string; projectId: string }>> {
+    /** Take a person's name off the definitions they write (their removal), or several people's off a project's (8.4d), each version increased; the definitions it was on. */
+    static async clearOwner(db: PrismaTx, ctx: Ctx, who: string | readonly string[], projectId?: string): Promise<Array<{ id: string; projectId: string }>> {
         return db.statusReportDefinition.updateManyAndReturn({
-            where: { tenantId: ctx.tenantId, ownerUserId: userId },
+            where: { tenantId: ctx.tenantId, ownerUserId: typeof who === 'string' ? who : { in: [...who] }, ...(projectId === undefined ? {} : { projectId }) },
             data: { ownerUserId: null, version: { increment: 1 } },
             select: { id: true, projectId: true },
         });
@@ -219,12 +219,13 @@ export class StatusReportRepository {
         return new Set(rows.map((r) => r.definitionId));
     }
 
-    /** One page of a project's reports, the last drafted first. */
-    static async page(db: PrismaTx, ctx: Ctx, projectId: string, after: StatusReportCursor | undefined, take: number): Promise<StatusReportHeaderRow[]> {
+    /** One page of a project's reports, or of its filed ones, the last drafted first. */
+    static async page(db: PrismaTx, ctx: Ctx, projectId: string, after: StatusReportCursor | undefined, take: number, { filedOnly = false }: { filedOnly?: boolean } = {}): Promise<StatusReportHeaderRow[]> {
         return db.statusReport.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 projectId,
+                ...(filedOnly ? { filedAt: { not: null } } : {}),
                 ...(after ? { OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] } : {}),
             },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

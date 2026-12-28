@@ -642,6 +642,7 @@ model Tenant {
   pmTeams               Team[]
   pmWorkflowStates      WorkflowState[]
   pmProjects            Project[]
+  pmProjectMembers      ProjectMember[]
   pmProjectKeyPrefixes  ProjectKeyPrefix[]
   pmProjectKeySequences ProjectKeySequence[]
   pmWorkItemTypes       WorkItemType[]
@@ -736,6 +737,14 @@ model Tenant {
   pmStatusReportSends       StatusReportSend[]
   // 8.3a: exports of the whole workspace.
   pmWorkspaceExports        WorkspaceExport[]
+  // 8.4e: roadmaps and pages shown to anyone with a link.
+  pmPublicLinks             PublicLink[]
+  pmPublicLinkSettings      TenantPublicLinkSettings?
+  pmGuestSettings           TenantGuestSettings?
+  pmProjectGuestInvites     ProjectGuestInvite[]
+  // 8.4h: the firms people of a workspace come from.
+  pmFirms                   Firm[]
+  pmFirmMembers             FirmMember[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
@@ -1474,6 +1483,10 @@ model TenantMembership {
   // A10a: the work items that wait on this member.
   pmWaitingWorkItems  WorkItem[]         @relation("PmWorkItemWaitingOn")
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
+  // 8.4b: the PM projects this member is in.
+  pmProjects          ProjectMember[]      @relation("PmProjectMembership")
+  // 8.4h: the firm this member comes from (at most one).
+  pmFirm              FirmMember?          @relation("PmFirmMembership")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.
@@ -2996,6 +3009,9 @@ model TenantInvite {
   /// after they accept, whoever sent the invitation in force. Written only by
   /// the SCIM writers in `tenant-invites.ts`.
   scimProvisionedAt    DateTime?
+  /// The projects of the Islestone module a guest's invitation opens (8.4g). Set only
+  /// beside `role` PROJECT_GUEST, which only `writeProjectGuestInviteInTx` writes.
+  pmGuestProjects      ProjectGuestInvite[]
 
   @@unique([tenantId, email])
   /// #6042 — the composite target of `ExternalAuditorGrant.inviteId`, so a

@@ -46,7 +46,7 @@ jest.mock('@/lib/db/rls-middleware', () => ({
 }));
 
 import { createHash } from 'node:crypto';
-import { createPgvectorStore, EXACT_FALLBACK_MAX_ROWS } from '@/app-layer/repositories/vector/pgvector-store';
+import { createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
 import {
     EXACT_SCAN_MAX_ROWS,
     HNSW_SEARCH,
@@ -197,17 +197,14 @@ describe('a filtered search over the shared per-revision index still finds the t
         expect(statements.some((s) => s.sql.includes('set_config'))).toBe(false);
     });
 
-    it('searches a larger tenant through the index, and exactly when the index came back short of k', async () => {
+    it('searches a larger tenant through the index, and keeps its answer when it is short of k', async () => {
         searchTx(EXACT_SCAN_MAX_ROWS + 1, [{ sourceModel: 'M', sourceId: 's', chunkIndex: 0, contentHash: 'h', score: 1 }]);
-        await createPgvectorStore().search(CTX, QUERY);
-        const order = statements.filter((s) => indexScan(s) || exactScan(s)).map((s) => (indexScan(s) ? 'index' : 'exact'));
-        expect(order).toEqual(['index', 'exact']);
+        await expect(createPgvectorStore().search(CTX, QUERY)).resolves.toHaveLength(1);
+        expect([statements.some(indexScan), statements.some(exactScan)]).toEqual([true, false]);
     });
 
-    it('keeps the index’s answer, short or not, for a tenant past the fallback ceiling', async () => {
-        searchTx(EXACT_FALLBACK_MAX_ROWS + 1);
-        await createPgvectorStore().search(CTX, QUERY);
-        expect([statements.some(indexScan), statements.some(exactScan)]).toEqual([true, false]);
+    it('takes the index only past a size no usual workspace reaches (#6883: it loses texts that resemble no others)', () => {
+        expect(EXACT_SCAN_MAX_ROWS).toBeGreaterThanOrEqual(50_000);
     });
 
     it('a search with a time of its own sets it first, in its own transaction, and one without sets none (6.5c)', async () => {
@@ -222,7 +219,7 @@ describe('a filtered search over the shared per-revision index still finds the t
 
 describe('whose rows a statement reads (Islestone module 6.5a)', () => {
     const NO_MODULE = 'AND e."sourceModule" IS NULL';
-    const PM = 'AND e."sourceModule" IS NOT NULL AND e."sourceModule" = ?::"GrantedModule"';
+    const PM = 'AND e."sourceModule" = ?::"GrantedModule"';
     const SCOPED = 'e."moduleScopeId" = ANY(?::text[])';
     const QUERY = { embeddingRevision: 'test-embed@3', embedding: [1, 0, 0], k: 5 };
 
@@ -244,15 +241,21 @@ describe('whose rows a statement reads (Islestone module 6.5a)', () => {
         return statements.filter((s) => s.sql.includes('"KnowledgeChunkEmbedding" e'));
     }
 
-    it.each<[string, VectorModuleRows | undefined, string]>([
-        ['of no module when none is named', undefined, NO_MODULE],
-        ['of the module in the scopes named', { module: 'PM', scopes: ['p1', 'p2'], unscoped: false }, `${PM} AND ${SCOPED}`],
-        ['of the module in no scope', { module: 'PM', scopes: [], unscoped: true }, `${PM} AND e."moduleScopeId" IS NULL`],
-        ['of the module in the scopes named and in none', { module: 'PM', scopes: ['p1'], unscoped: true }, `${PM} AND (${SCOPED} OR e."moduleScopeId" IS NULL)`],
-    ])('the dimension check, the count, the indexed and the exact search all read the rows %s', async (_label, rows, condition) => {
+    /** What a statement does: reads the dimension count, counts, or searches by one of the two ways. */
+    const does = ({ sql }: Statement) =>
+        sql.includes('SELECT e."dimensions"') ? 'dimensions' : sql.includes('count(*)') ? 'count' : sql.includes('ORDER BY (e."embedding" <=>') ? 'exact' : 'index';
+    const BY_SIZE = ['dimensions', 'count', 'index'];
+    // A module's rows have no index: read exactly, however many there are.
+    const EXACTLY = ['dimensions', 'exact'];
+
+    it.each<[string, VectorModuleRows | undefined, string, string[]]>([
+        ['of no module when none is named', undefined, NO_MODULE, BY_SIZE],
+        ['of the module in the scopes named', { module: 'PM', scopes: ['p1', 'p2'], unscoped: false }, `${PM} AND ${SCOPED}`, EXACTLY],
+        ['of the module in no scope', { module: 'PM', scopes: [], unscoped: true }, `${PM} AND e."moduleScopeId" IS NULL`, EXACTLY],
+        ['of the module in the scopes named and in none', { module: 'PM', scopes: ['p1'], unscoped: true }, `${PM} AND (${SCOPED} OR e."moduleScopeId" IS NULL)`, EXACTLY],
+    ])('every statement of a search reads the rows %s, and no other', async (_label, rows, condition, steps) => {
         const sent = await searchStatements(rows);
-        // The dimensions, the count, the index and, since it came back empty, the exact scan.
-        expect(sent).toHaveLength(4);
+        expect(sent.map(does)).toEqual(steps);
         for (const s of sent) expect(s.sql.replace(/\$\d+/g, '?')).toContain(condition);
         // Bound, never spelled into the text.
         for (const s of sent) for (const id of rows?.scopes ?? []) expect([s.sql.includes(id), s.values.some((v) => Array.isArray(v) && v.includes(id))]).toEqual([false, true]);

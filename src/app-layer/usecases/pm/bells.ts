@@ -75,7 +75,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import type { DelegateEndReason } from '@/lib/pm/delegate/types';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
-import { statusReportPath, type StatusReportPeriod } from '@/lib/pm/status/report-types';
+import { statusReportPath, type StatusReportPeriod, type StatusReportSectionKey } from '@/lib/pm/status/report-types';
 import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
 
 import { commentMailInTx, type CommentMail } from './comment-mail';
@@ -330,7 +330,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const by: string | null = contacts.get(ctx.userId)?.name ?? null;
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
-        const rules = await AutomationRuleRepository.namesByIds(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
+        const rules = await AutomationRuleRepository.namesByIds(db, ctx, { kind: 'ALL' }, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reaches, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -1019,6 +1019,8 @@ export interface StatusReportNotice {
     period: StatusReportPeriod;
     /** `DRAFTED`: it waits for its writer. `CORRECTED`: it replaces the one filed on this day. */
     what: 'DRAFTED' | 'FILED' | { correctedOf: string };
+    /** The sections whose text a model drafted (7.4d); the email names them. */
+    draftedByModel?: readonly StatusReportSectionKey[];
 }
 
 /**
@@ -1038,7 +1040,7 @@ export async function tellStatusReport(db: PrismaTx, ctx: RequestContext, report
     const mailed = people.filter((id) => deliveryOf(id, type).email === 'IMMEDIATE');
     if (path === null || mailed.length === 0) return 0;
     const contacts = await PmMemberRepository.contactsOf(db, ctx, mailed);
-    const said = { label: `${report.name} (${report.project.name})`, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, params), path };
+    const said = { label: `${report.name} (${report.project.name})`, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, params), path, draftedByModel: report.draftedByModel ?? [] };
     let emails = 0;
     for (const userId of mailed) {
         const to = contacts.get(userId);

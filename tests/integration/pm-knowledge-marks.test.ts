@@ -298,10 +298,8 @@ describeFn('what the module’s writes tell the knowledge index', () => {
             await movePage(w.owner(), moved, { projectId: gone, parentId: null });
             expect((await w.stored(moved)).map((r) => r.scope)).toEqual([w.one]);
 
-            for (const id of [gone, back]) {
-                await deleteProject(w.owner(), id);
-                await prisma.project.update({ where: { id }, data: { deletedAt: aged } });
-            }
+            for (const id of [gone, back]) await deleteProject(w.owner(), id);
+            await prisma.project.update({ where: { id: gone }, data: { deletedAt: aged } });
             await restoreProject(w.owner(), back);
             const outcome = await purgeWorkspaceWorkItems(w.owner());
             expect(outcome.projects).toBe(1);

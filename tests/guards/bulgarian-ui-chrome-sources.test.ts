@@ -710,6 +710,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
         why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
     },
+    'src/app-layer/usecases/pm/firms.ts': {
+        sites: 1,
+        codes: ['FIRM_CREATED', 'FIRM_RENAMED', 'FIRM_RETIRED', 'FIRM_BROUGHT_BACK', 'FIRM_PERSON_CHANGED'],
+        why: 'record(<action>), the one audit site of the acts on the firms of a workspace (8.4h)',
+    },
     'src/app-layer/usecases/pm/import-source.ts': {
         sites: 1,
         codes: ['IMPORT_SOURCE_CONNECTED', 'IMPORT_SOURCE_REMOVED'],
@@ -719,6 +724,16 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         sites: 1,
         codes: ['INTAKE_FORM_CREATED', 'INTAKE_FORM_UPDATED', 'INTAKE_FORM_PUBLISHED', 'INTAKE_FORM_UNPUBLISHED', 'INTAKE_FORM_ARCHIVED', 'INTAKE_FORM_RESTORED'],
         why: 'auditForm(<action>), the intake form usecases\' one audit helper (A8a)',
+    },
+    'src/app-layer/usecases/pm/project-access.ts': {
+        sites: 1,
+        codes: ['PROJECT_MADE_PRIVATE', 'PROJECT_OPENED', 'PROJECT_PEOPLE_ADDED', 'PROJECT_PERSON_TAKEN_OUT'],
+        why: 'act(<write>), the one audit site of the four acts on who sees a project (8.4d); each write returns its code',
+    },
+    'src/app-layer/usecases/pm/project-guests.ts': {
+        sites: 1,
+        codes: ['PROJECT_GUEST_INVITED', 'PROJECT_GUEST_INVITE_WITHDRAWN', 'PROJECT_GUEST_ADDED', 'PROJECT_GUEST_LEVEL_CHANGED', 'PROJECT_GUEST_ENDED'],
+        why: 'record(<action>), the one audit site of the acts on the guests of a project (8.4g)',
     },
     'src/app-layer/usecases/pm/project-template.ts': {
         sites: 1,

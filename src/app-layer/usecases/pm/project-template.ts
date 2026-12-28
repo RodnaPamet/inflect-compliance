@@ -34,7 +34,7 @@ import { labelsByName } from '@/app-layer/domain/pm/by-name';
 import { addDays, daysBetween } from '@/app-layer/domain/pm/cycle';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { templateToCreateInput } from '@/app-layer/domain/pm/work-item-template';
-import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { isOpenProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanManageProjectTemplates, assertCanUseProjectTemplates, mayManageProjectTemplates } from '@/app-layer/policies/pm/template';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { FieldSetRepository } from '@/app-layer/repositories/pm/FieldSetRepository';
@@ -54,6 +54,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { countedEstimate, estimateColumnOf, type EstimateColumns } from '@/lib/pm/work-items/estimate';
 import { PROJECT_TEMPLATE_CONTENT_VERSION, TEMPLATE_LIMITS, type ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { applyTemplateChecklistsInTx, captureProjectChecklists, sanitizedTemplateChecklist } from './checklist';
 import { cycleToday } from './cycle';
 import { loadFieldSets } from './field-set';
@@ -255,13 +256,17 @@ async function captureProject(
 
 export async function saveProjectAsTemplate(
     ctx: RequestContext,
-    input: { fromProjectId: string; name: string; includeItems?: boolean },
+    input: { fromProjectId: string; name: string; includeItems?: boolean; confirmPrivate?: boolean },
 ): Promise<ProjectTemplateSummary> {
     await assertCanManageProjectTemplates(ctx);
     const name = cleanName(input.name);
     return runInPmContext(ctx, async (db) => {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), input.fromProjectId);
         if (!project) throw notFound('Project not found');
+        // 8.4d: a template is the workspace's, and so is what it carries out of a private project: its structure, and its items' titles and texts when they are asked for. Whoever saves it says so once more.
+        if (!input.confirmPrivate && !(await isOpenProject(db, ctx.tenantId, project.id))) {
+            throw new ConflictError('This project is private. Everybody who can make a project will see what the template holds. Confirm it to go on.', { reason: 'TEMPLATE_OF_PRIVATE_PROJECT' });
+        }
         // Saves and renames take turns (the name and the order).
         await ProjectTemplateRepository.lockSaves(db, ctx);
         if (await ProjectTemplateRepository.nameTaken(db, ctx, name)) nameTaken(name);
@@ -367,6 +372,7 @@ export async function applyProjectTemplateInTx(
     const content = parseContent(template.contentJson);
     const on = cycleToday();
     const skipped: string[] = [];
+    const say = await auditWords(db, ctx, project.id);
     const audit = (action: string, entityType: string, entityId: string, details: string) =>
         logEvent(db, ctx, {
             action,
@@ -426,7 +432,7 @@ export async function applyProjectTemplateInTx(
         // guardrail-allow: n+1 — a template's fields, at most TEMPLATE_LIMITS.fields (50).
         const field = await CustomFieldRepository.createField(db, ctx, { projectId: project.id, name: f.name, type: f.type, sortKey: fieldKey, options });
         fieldIdByName.set(f.name, field.id);
-        await audit('CUSTOM_FIELD_CREATED', 'CustomField', field.id, `Created field ${f.name} in ${project.keyPrefix} from a template`);
+        await audit('CUSTOM_FIELD_CREATED', 'CustomField', field.id, `Created field ${say(f.name)} in ${project.keyPrefix} from a template`);
         counts.customFields++;
     }
 
@@ -473,7 +479,7 @@ export async function applyProjectTemplateInTx(
         const dueDate = m.dueInDays !== null ? addDays(on, m.dueInDays) : null;
         // guardrail-allow: n+1 — a template's milestones, at most TEMPLATE_LIMITS.milestones (50).
         const row = await MilestoneRepository.create(db, ctx, { projectId: project.id, name: m.name, dueDate, sortKey: milestoneKey });
-        await audit('MILESTONE_CREATED', 'Milestone', row.id, `Created milestone ${m.name} in ${project.keyPrefix} from a template`);
+        await audit('MILESTONE_CREATED', 'Milestone', row.id, `Created milestone ${say(m.name)} in ${project.keyPrefix} from a template`);
         milestoneByName.set(m.name, row.id);
         milestoneIds.push(row.id);
         counts.milestones++;
@@ -513,7 +519,7 @@ export async function applyProjectTemplateInTx(
             sortKey: templateKey,
             labelIds: labelsOf(t.labelNames),
         });
-        await audit('ITEM_TEMPLATE_CREATED', 'WorkItemTemplate', row.id, `Created item template ${t.name} in ${project.keyPrefix} from a template`);
+        await audit('ITEM_TEMPLATE_CREATED', 'WorkItemTemplate', row.id, `Created item template ${say(t.name)} in ${project.keyPrefix} from a template`);
         counts.itemTemplates++;
     }
 
