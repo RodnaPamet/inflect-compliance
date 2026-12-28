@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useIsGuest } from '@/components/guest/guest-view';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
+import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
@@ -162,7 +163,7 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
             header={{ title: t('title'), description: <ProjectName isPrivate={project.isPrivate}>{t('description', { project: project.name })}</ProjectName>, ...(back ? { back } : {}), ...(canWrite ? { actions: create } : {}) }}
             data-testid="pm-status-reports-page"
         >
-            {!canWrite && !guest && <p className="text-sm text-content-muted">{project.archived ? t('archivedProject') : t('readOnly')}</p>}
+            {!canWrite && !guest && (project.archived ? <p className="text-sm text-content-muted">{t('archivedProject')}</p> : <WhoMayChange>{t('readOnly')}</WhoMayChange>)}
             {(error || list.error) && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}

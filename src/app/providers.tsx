@@ -20,7 +20,6 @@ import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { ShortcutHelpOverlay } from '@/components/app-shell/shortcut-help-overlay';
 import { registerFormTelemetrySink } from '@/lib/telemetry/form-telemetry';
 import { useBindDateLocale } from '@/lib/i18n/use-bind-date-locale';
-import { playEarlyInput } from '@/lib/early-input';
 
 /**
  * Epic 54 — bootstrap the global form-telemetry sink once at mount.
@@ -141,9 +140,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
     // written in the reader's UI language (format-date.ts, "FIX").
     useBindDateLocale();
     const swrSeam = useSwrSessionSeam();
-    // What was tapped and typed before the page was React's is done again (the head of
-    // `layout.tsx` kept it).
-    useEffect(playEarlyInput, []);
 
     // No <SessionProvider>. The tenant layout resolves the session
     // server-side via `auth()`, nothing calls `useSession`, and

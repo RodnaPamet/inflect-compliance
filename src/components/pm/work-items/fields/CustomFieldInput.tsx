@@ -27,10 +27,13 @@ export interface CustomFieldInputProps {
     field: ViewCustomField;
     value: CustomFieldValueData | undefined;
     disabled?: boolean;
+    /** Both put here by a `FormField`, for whichever control the field's type has. */
+    'aria-describedby'?: string;
+    'aria-required'?: boolean;
     onChange: (value: CustomFieldValueData | null) => void;
 }
 
-function TextLikeInput({ id, field, value, disabled, onChange }: CustomFieldInputProps) {
+function TextLikeInput({ id, field, value, disabled, onChange, ...aria }: CustomFieldInputProps) {
     const tInput = useTranslations('modules.pm.workItems.customFields');
     const current = value === undefined ? '' : String(value);
     const [draft, setDraft] = useState(current);
@@ -57,6 +60,7 @@ function TextLikeInput({ id, field, value, disabled, onChange }: CustomFieldInpu
             id={id}
             value={draft}
             disabled={disabled}
+            {...aria}
             inputMode={field.type === 'NUMBER' ? 'decimal' : undefined}
             type={field.type === 'URL' ? 'url' : 'text'}
             maxLength={500}
@@ -75,7 +79,7 @@ function TextLikeInput({ id, field, value, disabled, onChange }: CustomFieldInpu
 
 export function CustomFieldInput(props: CustomFieldInputProps) {
     const tField = useTranslations('modules.pm.workItems.customFields');
-    const { id, field, value, disabled, onChange } = props;
+    const { id, field, value, disabled, onChange, ...aria } = props;
     const held = useMemo(() => new Set(Array.isArray(value) ? value : value === undefined ? [] : [String(value)]), [value]);
     const options = useMemo<ComboboxOption[]>(
         () => field.options.filter((o) => !o.archived || held.has(o.id)).map((o) => ({ value: o.id, label: o.name })),
@@ -89,6 +93,7 @@ export function CustomFieldInput(props: CustomFieldInputProps) {
                 <Combobox
                     id={id}
                     disabled={disabled}
+                    {...aria}
                     selected={withClear.find((o) => o.value === (value ?? '')) ?? null}
                     setSelected={(o) => o && (o.value || null) !== (value ?? null) && onChange(o.value || null)}
                     options={withClear}
@@ -102,6 +107,7 @@ export function CustomFieldInput(props: CustomFieldInputProps) {
                 <Combobox
                     id={id}
                     disabled={disabled}
+                    {...aria}
                     multiple
                     selected={options.filter((o) => held.has(o.value))}
                     setSelected={(opts) => onChange(opts.map((o) => o.value))}
@@ -112,11 +118,11 @@ export function CustomFieldInput(props: CustomFieldInputProps) {
                 />
             );
         case 'PERSON':
-            return <AssigneePicker id={id} projectId={field.projectId} label={field.name} disabled={disabled} value={typeof value === 'string' ? value : null} onChange={(userId) => onChange(userId)} />;
+            return <AssigneePicker id={id} projectId={field.projectId} label={field.name} disabled={disabled} {...aria} value={typeof value === 'string' ? value : null} onChange={(userId) => onChange(userId)} />;
         case 'DATE':
-            return <DatePicker id={id} value={parseYMD(typeof value === 'string' ? value : null)} disabled={disabled} clearable onChange={(d) => onChange(toYMD(d))} />;
+            return <DatePicker id={id} value={parseYMD(typeof value === 'string' ? value : null)} disabled={disabled} {...aria} clearable onChange={(d) => onChange(toYMD(d))} />;
         case 'CHECKBOX':
-            return <Checkbox id={id} aria-label={field.name} disabled={disabled} checked={value === true} onCheckedChange={(c) => onChange(c === true)} />;
+            return <Checkbox id={id} aria-label={field.name} disabled={disabled} {...aria} checked={value === true} onCheckedChange={(c) => onChange(c === true)} />;
         default:
             return <TextLikeInput {...props} />;
     }

@@ -34,6 +34,7 @@ function read(rel: string): string {
 }
 
 const SHEET_SRC = read('src/components/ui/sheet.tsx');
+const NAME_SRC = read('src/components/ui/overlay-name.tsx');
 const POPOVER_SRC = read('src/components/ui/popover.tsx');
 const EN = JSON.parse(readRaw('messages/en.json'));
 
@@ -103,17 +104,21 @@ describe('Sheet — responsive direction', () => {
 // ─── Sheet — a11y ────────────────────────────────────────────────
 
 describe('Sheet — accessibility', () => {
-    it('always renders a Drawer.Title (visually-hidden fallback keeps SR anchored)', () => {
-        expect(SHEET_SRC).toMatch(/from ["']@radix-ui\/react-visually-hidden["']/);
-        expect(SHEET_SRC).toMatch(/<Drawer\.Title\b/);
+    it('is always named (a visually-hidden fallback keeps SR anchored)', () => {
+        // `overlay-name.tsx` renders the title that is seen, or the hidden one where none is.
+        expect(NAME_SRC).toMatch(/from ["']@radix-ui\/react-visually-hidden["']/);
+        expect(NAME_SRC).toMatch(/<Dialog\.Title>\{title \?\? fallback\}/);
+        expect(SHEET_SRC).toMatch(/\{hiddenName\}/);
         // Post-i18n: the fallback title resolves through next-intl
         // (`common.ui.sheet`); the English catalog keeps the "Sheet" text.
-        expect(SHEET_SRC).toMatch(/\?\?\s*t\(["']ui\.sheet["']\)/);
+        expect(SHEET_SRC).toMatch(/fallback:\s*t\(["']ui\.sheet["']\)/);
         expect(EN.common.ui.sheet).toBe('Sheet');
     });
 
-    it('wires the optional description through Drawer.Description', () => {
-        expect(SHEET_SRC).toMatch(/<Drawer\.Description\b/);
+    it('wires the optional description through to the surface', () => {
+        expect(SHEET_SRC).toMatch(/<OverlayDescription\b/);
+        expect(SHEET_SRC).toMatch(/useOverlayName\(\{ title, description, /);
+        expect(NAME_SRC).toMatch(/<Dialog\.Description>\{description \?\? ""\}/);
         expect(SHEET_SRC).toMatch(/description\?\:\s*string/);
     });
 
