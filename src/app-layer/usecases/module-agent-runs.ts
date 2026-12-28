@@ -21,8 +21,10 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { PROFILE_DELEGATION_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent-profile';
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
+import { stoppedAtGuard } from '@/lib/agentic/drivers/run-settlement';
 import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
+import { moduleAiStanding } from '@/lib/agentic/module-ai-use';
 import { assertSettableRunBudget, assertWithinGroupBudget, groupMonthlyUse } from '@/lib/agentic/run-budgets-policy';
 import { AppError, badRequest } from '@/lib/errors/types';
 import {
@@ -163,6 +165,8 @@ export async function startModuleAgentRun(ctx: RequestContext, request: ModuleRu
     if (await keepsItsAiInside(ctx)) return release('NOT_RUNNABLE', 'WORKSPACE_KEEPS_ITS_AI_INSIDE');
     const key = await delegationKeyOf(ctx, agentId);
     if (key === null) return release('NOT_RUNNABLE', 'AGENT_OR_VERSION_NOT_RUNNABLE');
+    // After what would refuse it next month too. A run at work is never asked: only a start is (8.1c).
+    if ((await moduleAiStanding(tenantId, module))?.standing === 'USED_UP') return release('MODULE_ALLOWANCE', 'MODULE_AI_USED_UP');
 
     const now = new Date();
     const written = await runInTenantContext(ctx, (db) =>
@@ -252,19 +256,41 @@ const STATE_OF_RUN: Readonly<Record<string, ModuleRunState>> = {
 };
 
 /**
+ * AWAITING_APPROVAL says two things: a step waits for a person's yes, or the content
+ * guard stopped the run. A run that went on after such a stop keeps its message, so a
+ * deferral that waits now is asked first.
+ */
+function stateOf({ status, errorMessage, deferrals }: { status: string; errorMessage: string | null; deferrals: readonly unknown[] }): ModuleRunState {
+    if (status === 'AWAITING_APPROVAL' && deferrals.length === 0 && stoppedAtGuard(errorMessage)) return 'HELD_BY_GUARD';
+    return STATE_OF_RUN[status] ?? 'ENDED';
+}
+
+/**
  * Where these requests' runs stand, by the request's id. One never started is
- * absent: refused, or closed before it had a run. In the caller's transaction.
+ * absent: refused, or closed before it had a run. `untold` says that a run is over
+ * and its result is still to be brought, `heldAt` when the guard stopped one. In the
+ * caller's transaction.
  */
 export async function readModuleAgentRuns(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<Map<string, ModuleRunStanding>> {
     const wanted = [...new Set(ids)];
     if (wanted.length === 0) return new Map();
     const rows = await db.moduleAgentRun.findMany({
         where: { tenantId: ctx.tenantId, id: { in: wanted }, OR: [{ runId: { not: null } }, { runEndedAt: null }] },
-        select: { id: true, runId: true, run: { select: { status: true } } },
+        select: {
+            id: true, runId: true, closedAt: true,
+            run: { select: { status: true, errorMessage: true, updatedAt: true, deferrals: { where: { status: 'WAITING' }, select: { id: true }, take: 1 } } },
+        },
         take: wanted.length,
     });
     return new Map(
-        rows.map((r) => [r.id, { runId: r.runId, state: r.run === null ? 'STARTING' : (STATE_OF_RUN[r.run.status] ?? 'ENDED') }]),
+        rows.map((r) => {
+            const state = r.run === null ? 'STARTING' : stateOf(r.run);
+            return [r.id, {
+                runId: r.runId, state,
+                ...(state === 'ENDED' && r.closedAt === null ? { untold: true as const } : {}),
+                ...(state === 'HELD_BY_GUARD' && r.run ? { heldAt: r.run.updatedAt } : {}),
+            }];
+        }),
     );
 }
 

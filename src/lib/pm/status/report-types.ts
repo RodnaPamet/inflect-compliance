@@ -9,6 +9,8 @@
  *
  * Dates are `YYYY-MM-DD`, instants ISO 8601.
  */
+import type { QuestionOffer } from '@/lib/pm/question-offer';
+
 import type { CriticalBlockersSignal, LongStartedSignal, ProjectStatusFacts, ScopeGrowthSignal } from './types';
 
 /** How often a report is due: it only proposes the next one's dates. */
@@ -76,10 +78,22 @@ export interface StatusReportPeriod {
     to: string;
 }
 
+/** That a model drafted a section's text (7.4d), as a reader is told it. */
+export interface StatusReportDrafted {
+    /** The model that wrote it. */
+    by: string;
+    /** Whether a person changed the text after. */
+    changed: boolean;
+    /** The report's figures were read again since the text was drafted or last changed. */
+    olderFigures: boolean;
+}
+
 export interface StatusReportSectionData {
     key: StatusReportSectionKey;
-    /** What a person wrote; plain text, line breaks kept. */
+    /** The section's text, plain, line breaks kept. */
     text: string | null;
+    /** Absent from a text that a person wrote alone. */
+    drafted?: StatusReportDrafted;
 }
 
 /** A recipient list as a reader of the reports is shown it (7.4c): its name, never who is on it. */
@@ -126,6 +140,38 @@ export interface StatusReportDefinitionList {
     sending: boolean;
 }
 
+/** The sections a model may draft (7.4d). The figures speak for themselves, and what comes next is a person's to say. */
+export const STATUS_REPORT_DRAFTED_SECTIONS = ['SUMMARY', 'DONE', 'ADDED', 'LEFT', 'SLIPPED', 'BLOCKED', 'RISKS'] as const satisfies readonly StatusReportSectionKey[];
+
+/** A drafted text for one section, not saved yet. */
+export interface StatusReportDraftedText {
+    key: StatusReportSectionKey;
+    text: string;
+}
+
+/** What the model wrote for a draft (7.4d): kept nowhere until the person saves the sections. */
+export interface StatusReportTextDraft {
+    /** Names the answer when the draft is taken back. */
+    answerId: string;
+    /** What the server says of these texts, sent back beside each that is saved (`./draft-seal.ts`). */
+    seal: string;
+    model: string;
+    /** When the figures it was written from were read. */
+    figuresReadAt: string;
+    /** At least one, in the report's order. */
+    texts: StatusReportDraftedText[];
+}
+
+/** Of a section that is saved: the draft its text comes from. Which answer that is, and whether the person changed the text, the server reads from its own seal. */
+export interface StatusReportDraftedFrom {
+    seal: string;
+}
+
+/** Whether the page offers "Draft the text" (7.4d). */
+export interface StatusReportTextOffer {
+    offer: QuestionOffer;
+}
+
 /** `FILED` is read-only; `REPLACED` was filed and a filed correction followed it. */
 export type StatusReportState = 'DRAFT' | 'FILED' | 'REPLACED';
 
@@ -166,6 +212,8 @@ export interface StatusReportListRow {
 
 export interface StatusReportPage {
     reports: StatusReportListRow[];
+    /** The zone of the project's calendar, whose days the list writes. */
+    timeZone: string;
     nextCursor: string | null;
 }
 

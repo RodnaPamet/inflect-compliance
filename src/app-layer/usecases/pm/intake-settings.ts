@@ -46,11 +46,12 @@ export async function listProjectIntakeSettings(ctx: RequestContext): Promise<Pr
         ]);
         const emailBy = new Map(emails.map((e) => [e.projectId, e]));
         const intakeBy = new Map(intakes.map((i) => [i.projectId, i]));
-        const pendingBy = new Map(pending.map((p) => [p.projectId, p._count._all]));
+        const pendingBy = new Map(pending.map((p) => [p.projectId, p.count]));
         return projects.map((p) => ({
             projectId: p.id,
             projectName: p.name,
             keyPrefix: p.keyPrefix,
+            isPrivate: p.isPrivate,
             enabled: intakeBy.get(p.id)?.enabled ?? false,
             notifyUserIds: notify.filter((n) => n.projectId === p.id).map((n) => n.userId),
             recipientListId: intakeBy.get(p.id)?.recipientListId ?? null,
@@ -91,7 +92,7 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
         if (input.notifyUserIds) {
             const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, notify);
             const missing = notify.filter((id) => !active.has(id));
-            if (missing.length > 0) throw badRequest('Only active members who use Islestone can be on the notify list.');
+            if (missing.length > 0) throw badRequest('Only active members who can see this project can be on its notify list.');
         } else if (!before && input.enabled && current.length === 0) {
             notify = (await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [ctx.userId])).has(ctx.userId) ? [ctx.userId] : [];
         }
@@ -138,10 +139,11 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
             projectId: project.id,
             projectName: project.name,
             keyPrefix: project.keyPrefix,
+            isPrivate: project.isPrivate,
             enabled: after.enabled,
             notifyUserIds: notify,
             recipientListId: listAfter,
-            pendingCount: pending?._count._all ?? 0,
+            pendingCount: pending?.count ?? 0,
             ...emailView(mailbox),
         };
     });

@@ -23,7 +23,9 @@
  *                      `EXACT_SCAN_MAX_ROWS` vectors and falls back to one when
  *                      the index comes up short, either of which would make
  *                      recall 1 by construction. Pinned to the index, the arm
- *                      measures the index and nothing else.
+ *                      measures the index and nothing else. A module's search has
+ *                      no index (6.5e): there the arm is the product's call as it
+ *                      is, and what it can still fail is the latency.
  *   searchSettings     the per-transaction HNSW settings the store's indexed
  *                      search runs under at depth `k`: `HNSW_SEARCH`
  *                      (`vector-search-params.ts`), with `ef_search` at least
@@ -101,9 +103,9 @@ export function productQuery(
     return knowledgeVectorQuery(ctx, embeddingRevision, embedding, rerankModel, KNOWLEDGE_SOURCE_MODELS);
 }
 
-/** The ANN arm's query: the product's, on the index path, never an exact shortcut. */
+/** The ANN arm's query: the product's, on the index path, never an exact shortcut. A module's rows have no index, so theirs is the product's own. */
 export function annQuery(q: VectorSearchQuery): VectorSearchQuery {
-    return { ...q, strategy: 'index' };
+    return q.moduleRows ? q : { ...q, strategy: 'index' };
 }
 
 /** The settings `VectorRepository.search` applies to an indexed search at depth `k`. */

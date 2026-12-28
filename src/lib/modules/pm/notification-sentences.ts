@@ -86,6 +86,9 @@ export const PM_BELLS = sentences({
     PM_DELEGATE_STARTED_UNNAMED: { type: 'PM_DELEGATE_STARTED', title: 'Your work item was handed to an agent', body: '{who} handed {label} to an agent.' },
     PM_DELEGATE_QUESTION: { type: 'PM_DELEGATE_QUESTION', title: 'An agent has a question', body: 'The agent {agent} asks something about {label}.' },
     PM_DELEGATE_QUESTION_UNNAMED: { type: 'PM_DELEGATE_QUESTION', title: 'An agent has a question', body: 'An agent asks something about {label}.' },
+    // Of the same type as a question: the agent waits for a person here too.
+    PM_DELEGATE_HELD: { type: 'PM_DELEGATE_QUESTION', title: 'An agent was stopped', body: 'The agent {agent} was stopped by the AI safety check while working on {label}. Open the item to see what you can do.' },
+    PM_DELEGATE_HELD_UNNAMED: { type: 'PM_DELEGATE_QUESTION', title: 'An agent was stopped', body: 'An agent was stopped by the AI safety check while working on {label}. Open the item to see what you can do.' },
     // Its end: one title, so one switch; the words say why. Agent and item stand apart by more than "on", which a title may hold itself.
     PM_DELEGATE_ENDED_FINISHED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'The agent {agent} finished its work on {label}.' },
     PM_DELEGATE_ENDED_FINISHED_UNNAMED: { type: 'PM_DELEGATE_ENDED', title: 'Agent session ended', body: 'An agent finished its work on {label}.' },

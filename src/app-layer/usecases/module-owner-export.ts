@@ -43,6 +43,14 @@
  * Every page read writes one `MODULE_RECORDS_EXPORTED` row naming the module,
  * the contract, the kind, how many rows and whether more follow; never a
  * record's content.
+ *
+ * ═══ FILES (Islestone module 8.1b) ═══
+ *
+ * A module that keeps files names them in its export, and their own routes close
+ * with the module. `exportModuleFile` hands out the bytes of one of them, by the id
+ * the export gave it, to the same person, on the same terms and through the same
+ * transaction, asked again for each file. Each is one `MODULE_FILE_EXPORTED` row
+ * with the file's id, written before the bytes leave.
  */
 import type { RequestContext } from '@/app-layer/types';
 import type { PermissionSet } from '@/lib/permissions';
@@ -51,7 +59,8 @@ import { ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/typ
 import { appendAuditEntry } from '@/lib/audit';
 import { GRANTED_MODULES, GRANTED_MODULE_ROOTS, MODULE_TASK_READ_KEY, type GrantedModuleId } from '@/lib/modules/gate';
 import { moduleExporter } from '@/lib/modules/exports';
-import type { ModuleExporter } from '@/lib/modules/export-types';
+import type { ModuleExportedBytes, ModuleExporter } from '@/lib/modules/export-types';
+import type { PrismaTx } from '@/lib/db-context';
 import { readModuleExportStanding, type ModuleExportRefusal, type ModuleExportStanding } from '@/lib/server/module-grants.server';
 import type { CommercialPhase } from '@/lib/billing/module-plans';
 import { logEvent } from '../events/audit';
@@ -68,8 +77,12 @@ export type ModuleExportStatus =
           readonly module: GrantedModuleId;
           readonly open: true;
           readonly phase: CommercialPhase;
+          /** In the exit window after a plan's end: when it closes. */
+          readonly until?: string;
           readonly contract: string | null;
           readonly kinds: readonly string[];
+          /** The kind whose files can be fetched too, each by its row's id; `null` when the module keeps none. */
+          readonly filesKind: string | null;
       }
     | { readonly module: GrantedModuleId; readonly open: false; readonly reason: ModuleExportRefusal };
 
@@ -130,6 +143,11 @@ function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): Requ
     return { ...ctx, heldModules: [moduleId], readOnlyModules: [moduleId], appPermissions };
 }
 
+/** The one place that context is used: a READ ONLY transaction, handed to the module's own exporter. */
+function inExport<T>(ctx: RequestContext, moduleId: GrantedModuleId, work: (db: PrismaTx) => Promise<T>): Promise<T> {
+    return runInTenantReadContext(exportReadContext(ctx, moduleId), work);
+}
+
 /** The standing of the module, and the switch its own exporter waits for. */
 async function standingOf(tenantId: string, moduleId: GrantedModuleId, exporter: ModuleExporter | null): Promise<ModuleExportStanding> {
     if (exporter?.isOpen && !(await exporter.isOpen())) return { open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' };
@@ -147,9 +165,21 @@ export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue:
         module: moduleId,
         open: true,
         phase: standing.phase,
+        ...(standing.until ? { until: standing.until.toISOString() } : {}),
         contract: exporter?.contract ?? null,
         kinds: exporter?.kinds ?? [],
+        filesKind: exporter?.files && (await exporter.files.isOpen()) ? exporter.files.kind : null,
     };
+}
+
+/** The phase of an open export, or the 409 that says why it is closed. */
+async function assertExportOpen(tenantId: string, moduleId: GrantedModuleId, exporter: ModuleExporter): Promise<CommercialPhase> {
+    const standing = await standingOf(tenantId, moduleId, exporter);
+    if (standing.open) return standing.phase;
+    throw new ConflictError('This module’s records cannot be exported now.', {
+        reason: MODULE_EXPORT_CLOSED,
+        standing: standing.reason,
+    });
 }
 
 function assertCursor(cursor: string | null): void {
@@ -175,17 +205,11 @@ export async function exportModuleRecordsPage(
     if (!exporter.kinds.includes(kind)) {
         throw badRequest('Name one of the kinds this export holds.', { reason: 'MODULE_EXPORT_UNKNOWN_KIND', kinds: exporter.kinds });
     }
-    const standing = await standingOf(ctx.tenantId, moduleId, exporter);
-    if (!standing.open) {
-        throw new ConflictError('This module’s records cannot be exported now.', {
-            reason: MODULE_EXPORT_CLOSED,
-            standing: standing.reason,
-        });
-    }
+    const phase = await assertExportOpen(ctx.tenantId, moduleId, exporter);
 
     // The audit row is written on its own connection (`appendAuditEntry`), so
     // the READ ONLY transaction does not stop it; it names the page, never a row.
-    const page = await runInTenantReadContext(exportReadContext(ctx, moduleId), async (db) => {
+    const page = await inExport(ctx, moduleId, async (db) => {
         const read = await exporter.readPage(db, { tenantId: ctx.tenantId, userId: ctx.userId }, kind, cursor, MODULE_EXPORT_PAGE_SIZE);
         await logEvent(db, ctx, {
             action: 'MODULE_RECORDS_EXPORTED',
@@ -200,7 +224,7 @@ export async function exportModuleRecordsPage(
                 kind,
                 rows: read.rows.length,
                 more: read.nextCursor !== null,
-                phase: standing.phase,
+                phase,
             },
         });
         return read;
@@ -210,9 +234,43 @@ export async function exportModuleRecordsPage(
         contract: exporter.contract,
         module: moduleId,
         kind,
-        phase: standing.phase,
+        phase,
         exportedAt: new Date().toISOString(),
         rows: page.rows,
         nextCursor: page.nextCursor,
     };
 }
+
+/** The bytes of one file the module's export names, for the owner to take away. */
+export async function exportModuleFile(ctx: RequestContext, moduleIdValue: string, fileId: string): Promise<ModuleExportedBytes> {
+    const moduleId = parseExportModule(moduleIdValue);
+    await assertExportingPerson(ctx, moduleId);
+    const exporter = moduleExporter(moduleId);
+    const files = exporter?.files;
+    if (!exporter || !files || !(await files.isOpen())) throw noSuchFile();
+    const phase = await assertExportOpen(ctx.tenantId, moduleId, exporter);
+
+    const file = await inExport(ctx, moduleId, async (db) => {
+        const found = await files.find(db, { tenantId: ctx.tenantId, userId: ctx.userId }, fileId);
+        if (!found) throw noSuchFile();
+        await logEvent(db, ctx, {
+            action: 'MODULE_FILE_EXPORTED',
+            entityType: 'Tenant',
+            entityId: ctx.tenantId,
+            details: 'A file of a module was exported',
+            detailsJson: {
+                category: 'data_lifecycle',
+                event: 'module_file_exported',
+                module: moduleId,
+                contract: exporter.contract,
+                kind: files.kind,
+                fileId,
+                phase,
+            },
+        });
+        return found;
+    });
+    return file.read();
+}
+
+const noSuchFile = () => notFound('This export names no such file.', { reason: 'MODULE_EXPORT_NO_SUCH_FILE' });

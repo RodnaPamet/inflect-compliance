@@ -41,7 +41,8 @@ import { composeRunText, cutText, readRunAnswer } from '@/lib/pm/delegate/run-te
 import { DELEGATE_LIMITS, DELEGATE_SILENCE } from '@/lib/pm/delegate/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
-import { ringDelegateQuestion } from './bells';
+import { tellOfAiUse } from './ai-use';
+import { ringDelegateHeld, ringDelegateQuestion } from './bells';
 import { followAgentEnd, starterContext } from './delegate-shared';
 import { keyOf } from './work-item-shared';
 
@@ -165,7 +166,9 @@ export async function stopEndedRuns(ctx: RequestContext, sessionId?: string): Pr
  * End a session whose run is over and whose result never came: the Platform
  * tells it within minutes, tries for about a day, and tells nothing while the
  * workspace is without the module. Nothing else would end such a session. One
- * whose run was seen at work since is left to its result.
+ * whose run was seen at work since is left to its result, and so is one whose
+ * result the Platform still means to bring (`untold`): it waited while the
+ * module could only be read (8.1b).
  */
 async function endUntold(ctx: RequestContext, session: DelegateSessionRow, requestId: string, now: Date): Promise<boolean> {
     if ((session.lastSignAt ?? session.createdAt).getTime() > now.getTime() - DELEGATE_SILENCE.untoldMinutes * 60_000) return false;
@@ -191,12 +194,19 @@ export async function tendDelegateRuns(ctx: RequestContext, sessions: readonly D
     for (const { session, requestId } of waiting) {
         const run = known.get(requestId);
         if (run?.state === 'ENDED') {
-            if (await endUntold(ctx, session, requestId, now)) ended += 1;
+            if (!run.untold && (await endUntold(ctx, session, requestId, now))) ended += 1;
             continue;
         }
         if (run) {
             // Also where the process that started it died before it said so: the session is picked up now.
-            if (run.state !== 'STARTING') await runInPmContext(ctx, (db) => DelegateRepository.runStarted(db, ctx, session, requestId, now));
+            if (run.state !== 'STARTING') {
+                await runInPmContext(ctx, async (db) => {
+                    const works = await DelegateRepository.runStarted(db, ctx, session, requestId, now);
+                    // Stopped by the content guard since the job last looked, which is when it last signed the session: told once.
+                    const news = run.heldAt !== undefined && run.heldAt > (session.lastSignAt ?? session.createdAt);
+                    if (works && news) ringDelegateHeld(db, ctx, session, requestId);
+                });
+            }
             continue;
         }
         if (full) continue;
@@ -260,7 +270,9 @@ async function followRun(db: PrismaTx, ctx: RequestContext, session: DelegateSes
  * `src/lib/modules/pm/agent-runs.ts`), in the workspace's own context. A result
  * is acted on once: by the live session that still waits on it, which stops
  * waiting in the same transaction. One that comes again, or late, changes
- * nothing but that an ended session keeps its run's request no longer.
+ * nothing but that an ended session keeps its run's request no longer. What the run
+ * used is known now, so those who look after the module are told of a month that is
+ * nearly used up (8.1c).
  */
 export async function settleDelegateRun(ctx: RequestContext, result: ModuleRunResult): Promise<void> {
     const next = await runInPmContext(ctx, async (db) => {
@@ -271,4 +283,5 @@ export async function settleDelegateRun(ctx: RequestContext, result: ModuleRunRe
         return null;
     });
     if (next) await startDelegateRun(ctx, next);
+    await tellOfAiUse(ctx);
 }

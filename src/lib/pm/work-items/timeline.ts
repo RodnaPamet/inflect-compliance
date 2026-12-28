@@ -193,11 +193,11 @@ export function computeTimelineSchedule(data: TimelineData): ScheduleResult {
     return computeSchedule(scheduleInputOf(data));
 }
 
-/** The day the scope is done by the engine's word: the last day of its last item that has dates; `null` when none has. What the timeline's summary line says, and "Why late" (7.5a). */
-export function scopeFinishOf(data: TimelineData, items: readonly ItemSchedule[]): string | null {
-    const context = new Set(data.rows.filter((r) => r.context).map((r) => r.id));
+/** The day the scope is done by the engine's word: the last day of its last item that has dates; `null` when none has. What the timeline's summary line says, and "Why late" (7.5a). `milestoneId`: of that milestone's items alone. */
+export function scopeFinishOf(data: TimelineData, items: readonly ItemSchedule[], milestoneId?: string): string | null {
+    const leftOut = new Set(data.rows.filter((r) => r.context || (milestoneId !== undefined && r.milestoneId !== milestoneId)).map((r) => r.id));
     let finish: number | null = null;
-    for (const i of items) if (!context.has(i.id) && !i.unscheduled && (finish === null || i.earliestFinish > finish)) finish = i.earliestFinish;
+    for (const i of items) if (!leftOut.has(i.id) && !i.unscheduled && (finish === null || i.earliestFinish > finish)) finish = i.earliestFinish;
     return finish === null ? null : fromEpochDay(finish);
 }
 
@@ -332,10 +332,4 @@ export function withRowDates(current: TimelineData, changes: readonly TimelineDa
 /** A relation taken out of a cached timeline (its removal behind the undo toast, A15). */
 export function withoutEdge(current: TimelineData, edgeId: string): TimelineData {
     return { ...timelineDataOf(current), edges: current.edges.filter((e) => e.id !== edgeId) };
-}
-
-/** A relation put back into a cached timeline (an undone removal). */
-export function withEdge(current: TimelineData, edge: TimelineEdge): TimelineData {
-    if (current.edges.some((e) => e.id === edge.id)) return current;
-    return { ...timelineDataOf(current), edges: [...current.edges, edge] };
 }

@@ -57,6 +57,17 @@ An item can stand in several lists. The number beside a list's name counts the i
 - **See closed work.** Choose {{ui:modules.pm.workItems.category.DONE}} or {{ui:modules.pm.workItems.category.CANCELLED}} in the {{ui:modules.pm.workItems.filters.category}} filter.
 - **Open the module's settings.** Click **{{ui:modules.pm.workItems.myWork.settings}}**. Only Owners and Admins of the module see it.
 
+## On your phone
+
+Put the app on your phone's home screen, and it opens like any other app, without the browser's address bar. Do it from any page you are signed in to:
+
+- **Android, in Chrome.** Open the browser's menu and choose the entry that adds the page to the home screen.
+- **iPhone, in Safari.** Tap the share button, then **Add to Home Screen**. The app may ask you to sign in once more when you first open it from there.
+
+On Android, press and hold the app's icon and choose **{{ui:modules.pm.workItems.new.title}}**. This page opens with the form for a new item. If several of your workspaces have {{ui:modules.names.PM}}, you [choose one](../account/workspaces.md) first. An iPhone shows no such entry.
+
+The app keeps nothing of your work on the phone. Without a network it opens no page.
+
 ## What happens next
 
 The page follows changes by itself. When a colleague assigns an item to you or closes one, your lists change without a reload.
@@ -67,6 +78,7 @@ The page follows changes by itself. When a colleague assigns an item to you or c
 | --- | --- | --- |
 | {{ui:modules.pm.workItems.myWork.sections.assigned.empty}} | No open item is assigned to you, or a filter hides it | Clear the filters. If the list stays empty, you have nothing assigned |
 | {{ui:modules.pm.workItems.list.loadFailed}} | The list could not be read | Reload the page |
+| A line above every page that the module can be read but not changed for now | The plan or trial of your organization has run out or is on hold. Nothing is lost: everybody reads what they read before, and the buttons that change something are gone, whatever your role | Tell an owner of your organization. They see the plan under **{{ui:org.modules.heading}}**. Everything can be changed again once the plan is in order |
 | Only the module's name and a sentence | Your role does not let you see work items | Ask an Owner or Admin of the workspace for a role in the module |
 
 ## Related

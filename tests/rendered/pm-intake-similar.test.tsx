@@ -130,7 +130,7 @@ function page({ hits = [], request = REQUEST, affordances = TRIAGE }: { hits?: S
 
 const WORDS = {
     en: { similar: 'Similar', dialog: 'Merge the request', key: 'Work item key', other: 'Or another open request', submit: 'Merge', into: 'Merge into this' },
-    bg: { similar: 'Подобни', dialog: 'Обединяване на заявката', key: 'Ключ на работната задача', other: 'Или друга отворена заявка', submit: 'Обединяване', into: 'Обединяване в тази' },
+    bg: { similar: 'Подобни', dialog: 'Обединяване на заявката', key: 'Ключ на работния елемент', other: 'Или друга отворена заявка', submit: 'Обединяване', into: 'Обединяване в тази' },
 } as const;
 
 const asked = () => mockRead.mock.calls.filter(([path]) => path === SIMILAR).length;

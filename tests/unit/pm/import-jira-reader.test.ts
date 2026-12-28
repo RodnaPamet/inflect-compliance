@@ -36,8 +36,9 @@ import {
     searchJiraIssues,
     type JiraConnection,
 } from '@/app-layer/integrations/providers/pm-import/jira';
+import { JIRA_SOURCE } from '@/app-layer/usecases/pm/import-jira-run';
 
-import { buildJiraSite, EMBEDDED_COMMENTS, FIELD } from '../../fixtures/pm-import/jira-site';
+import { buildJiraSite, EMBEDDED_COMMENTS, FIELD, LEFT_FIELD } from '../../fixtures/pm-import/jira-site';
 import { FakeJiraSite } from '../../helpers/pm-fake-jira';
 
 const SIZE = 250;
@@ -85,6 +86,8 @@ describe('reading a project', () => {
         expect(catalogue.types.map((t) => t.id)).toEqual(fixture.issueTypes.map((t) => t.id));
         expect(catalogue.linkTypes).toHaveLength(fixture.linkTypes.length);
         expect(catalogue.fields).toEqual({ sprint: FIELD.sprint, storyPoints: FIELD.storyPoints, startDate: FIELD.startDate });
+        // The custom fields the import leaves, by name; not the rank, which Jira fills in itself.
+        expect(catalogue.customFields).toEqual([{ id: LEFT_FIELD.severity, name: 'Severity' }, { id: LEFT_FIELD.customer, name: 'Customer' }]);
     });
 
     it('reads every issue once across the pages of the search', async () => {
@@ -99,6 +102,22 @@ describe('reading a project', () => {
         } while (token);
         expect(keys).toHaveLength(SIZE);
         expect(new Set(keys).size).toBe(SIZE);
+    });
+
+    it('counts what a page holds in the custom fields it leaves, and says of a site with more of them than it asks for that not all were counted', async () => {
+        const { customFields, ...catalogue } = await readJiraCatalogue(conn, fixture.project.key);
+        const scope = { kind: 'jira' as const, version: 1 as const, site: fixture.site, cloudId: fixture.cloudId, jql: null, catalogue, customFields };
+        const page = await JIRA_SOURCE.readPage(conn, scope, null);
+        const first = fixture.issues.slice(0, page.staged.length);
+        const holding = (id: string) => first.filter((i) => i.fields[id]).length;
+        expect(page.held).toEqual({ [LEFT_FIELD.severity]: holding(LEFT_FIELD.severity), [LEFT_FIELD.customer]: holding(LEFT_FIELD.customer) });
+        expect(page.counted.customUnread).toBe(0);
+        // Their values are counted, never kept.
+        expect(JSON.stringify(page.staged)).not.toMatch(/Major|Harbour Ltd/);
+        const beyond = await JIRA_SOURCE.readPage(conn, { ...scope, customFieldsBeyond: true }, null);
+        expect(beyond).toMatchObject({ held: page.held, counted: { customUnread: page.staged.length } });
+        // An import made before the custom fields were read holds none of them.
+        expect((await JIRA_SOURCE.readPage(conn, { ...scope, customFields: undefined }, null)).held).toEqual({});
     });
 
     it('reads the comments past those the search carries, and the changelogs of the issues asked', async () => {

@@ -6,30 +6,34 @@
  * workspace-wide or one project's: the requests of a view (New, Snoozed, Spam, Decided) on
  * the left and the selected request on the right, with the triage actions the
  * server offers (`IntakeAffordances`). The selection is in the URL
- * (`?request=<id>`) and moves to the next request after a decision. "Intake"
+ * (`?request=<id>`) and moves to the next request after a decision. On a phone
+ * the request stands below the whole list, so choosing one goes there. "Intake"
  * is not the notification inbox.
  */
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/hooks';
+import { useIsBelowMd, useToast } from '@/components/ui/hooks';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextLink } from '@/components/ui/text-link';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
 import { INTAKE_VIEWS, type IntakeAffordances, type IntakeRequestDetail, type IntakeRequestRow, type IntakeView as View, type SimilarToRequest } from '@/lib/pm/intake/types';
+import type { QuestionOffer } from '@/lib/pm/question-offer';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { INTAKE_PATHS, intakeRefusal, useIntakeApi, useIntakeRequest, useIntakeRequests } from './data/intake-data';
 import { IntakeDialog, type IntakeDialogKind } from './IntakeDialogs';
+import { SuggestAccept, useFilledSuggestion } from './SuggestAccept';
 
 /** Read after the request, and shown only when something looks like it (7.2a). */
 const SimilarRequests = dynamic(() => import('./SimilarRequests').then((m) => m.SimilarRequests), { ssr: false });
@@ -39,12 +43,14 @@ const workItemHref = (key: string) => `/pm/work-items/${encodeURIComponent(key)}
 function RequestDetail({
     request,
     affordances,
+    suggestionOffer,
     openRequests,
     onDecided,
     onOpen,
 }: {
     request: IntakeRequestDetail;
     affordances: IntakeAffordances;
+    suggestionOffer: QuestionOffer;
     openRequests: IntakeRequestRow[];
     onDecided: (next: IntakeRequestDetail) => void;
     /** Show another request. */
@@ -62,6 +68,7 @@ function RequestDetail({
         setMergeInto(into);
         setDialog('merge');
     };
+    const { filled, fill, leave } = useFilledSuggestion(request.id);
     const project = config.projectById.get(request.projectId);
     const open = request.status === 'PENDING' || request.status === 'SNOOZED';
     const reopenable = request.status === 'SNOOZED' || request.status === 'DECLINED' || request.status === 'MERGED';
@@ -82,7 +89,8 @@ function RequestDetail({
     return (
         <article aria-labelledby="pm-intake-request-title" className="space-y-default" data-testid="pm-intake-request-detail">
             <div className="space-y-tight">
-                <Heading level={2} id="pm-intake-request-title">
+                {/* Focused when it was chosen on a phone; below the top bar, which stays. */}
+                <Heading level={2} id="pm-intake-request-title" tabIndex={-1} className="scroll-mt-20 outline-none">
                     {request.title}
                 </Heading>
                 <dl className="grid grid-cols-2 gap-x-default gap-y-tight text-sm sm:grid-cols-4">
@@ -92,7 +100,7 @@ function RequestDetail({
                     </div>
                     <div>
                         <dt className="text-xs text-content-muted">{t('detail.project')}</dt>
-                        <dd className="text-content-emphasis">{project ? `${project.name} (${project.keyPrefix})` : '—'}</dd>
+                        <dd className="text-content-emphasis">{project ? <ProjectName isPrivate={project.isPrivate}>{`${project.name} (${project.keyPrefix})`}</ProjectName> : '—'}</dd>
                     </div>
                     <div>
                         <dt className="text-xs text-content-muted">{t('detail.from')}</dt>
@@ -202,17 +210,35 @@ function RequestDetail({
                     {reopenable && <Button variant="secondary" text={t('actions.reopen')} onClick={() => void reopen()} />}
                 </div>
             )}
-            {affordances.triage && open && <SimilarRequests key={request.id} requestId={request.id} onOpen={onOpen} onMerge={openMerge} />}
+            {suggestionOffer && affordances.triage && affordances.createItems && open && (
+                <SuggestAccept
+                    requestId={request.id}
+                    offer={suggestionOffer}
+                    dialogOpen={dialog !== null}
+                    onFill={(suggestion) => {
+                        fill(suggestion);
+                        setDialog('accept');
+                    }}
+                />
+            )}
+            {affordances.triage && open && <SimilarRequests requestId={request.id} onOpen={onOpen} onMerge={openMerge} />}
             {dialog && (
                 <IntakeDialog
                     kind={dialog}
                     request={request}
                     open
-                    onOpenChange={(v) => !v && setDialog(null)}
+                    onOpenChange={(v) => {
+                        if (v) return;
+                        leave(false);
+                        setDialog(null);
+                    }}
                     openRequests={openRequests}
                     mergeInto={mergeInto}
+                    suggestion={filled}
                     mayBlockSender={affordances.manage}
                     onDone={(next) => {
+                        // The dialog closes itself after this, and finds nothing left to decide.
+                        leave(true);
                         setDialog(null);
                         toast.success(t(`toast.${dialog}`));
                         onDecided(next);
@@ -228,13 +254,16 @@ export function IntakeView({
     description,
     projectId,
     affordances,
+    suggestion = null,
     back,
 }: {
     title: string;
-    description?: string;
+    description?: ReactNode;
     /** One project's intake; absent is every visible project's. */
     projectId?: string;
     affordances: IntakeAffordances;
+    /** Whether an AI model may fill the "Accept" dialog (7.2b), decided on the server. */
+    suggestion?: QuestionOffer;
     back?: PageHeaderBack;
 }) {
     const t = useTranslations('modules.pm.intake');
@@ -258,6 +287,26 @@ export function IntakeView({
         },
         [pathname, router, search],
     );
+
+    const belowMd = useIsBelowMd();
+    const shownId = selected.data?.id ?? null;
+    /** The request somebody chose, until it is on the page. */
+    const chosen = useRef<string | null>(null);
+    const goToChosen = useCallback(() => {
+        if (chosen.current === null || chosen.current !== shownId) return;
+        chosen.current = null;
+        if (!belowMd) return;
+        const heading = document.getElementById('pm-intake-request-title');
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ block: 'start' });
+    }, [belowMd, shownId]);
+    useEffect(goToChosen, [goToChosen]);
+    const choose = (id: string) => {
+        chosen.current = id;
+        select(id);
+        // The one that is shown already: nothing is read, so nothing comes.
+        goToChosen();
+    };
 
     const onDecided = (next: IntakeRequestDetail) => {
         // A decision leaves the New tab: select the next request there.
@@ -313,7 +362,7 @@ export function IntakeView({
                                         type="button"
                                         className={`w-full px-default py-tight text-left ${active ? 'bg-bg-muted' : ''}`}
                                         aria-current={active ? 'true' : undefined}
-                                        onClick={() => select(r.id)}
+                                        onClick={() => choose(r.id)}
                                     >
                                         <span className="block truncate text-sm font-medium text-content-emphasis">{r.title}</span>
                                         <span className="block text-xs text-content-muted">{[p?.keyPrefix, r.formName, formatDate(r.createdAt)].filter(Boolean).join(' · ')}</span>
@@ -325,12 +374,15 @@ export function IntakeView({
                 </section>
                 <section aria-label={t('detail.label')} className="min-w-0">
                     {selected.data ? (
+                        // By its request: a dialog, and an answer that is waited for, belong to one.
                         <RequestDetail
+                            key={selected.data.id}
                             request={selected.data}
                             affordances={affordances}
+                            suggestionOffer={suggestion}
                             openRequests={rows.filter((r) => r.status === 'PENDING' || r.status === 'SNOOZED')}
                             onDecided={onDecided}
-                            onOpen={select}
+                            onOpen={choose}
                         />
                     ) : (
                         <p className="text-sm text-content-muted">{selectedId ? t('detail.loading') : t('detail.none')}</p>

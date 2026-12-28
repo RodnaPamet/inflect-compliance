@@ -138,8 +138,7 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
     const save = useCallback(
         (next: readonly DashboardWidgetData[]): Promise<string | null> => {
             if (!dashboardId) return Promise.resolve(null);
-            pendingRef.current += 1;
-            const run = chainRef.current.then(async () => {
+            const send = async () => {
                 try {
                     const answer = await writes.setWidgets(dashboardId, versionRef.current, next);
                     savesRef.current += 1;
@@ -152,7 +151,11 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
                 } finally {
                     pendingRef.current -= 1;
                 }
-            });
+            };
+            // With nothing before it, sent at once: a removal that is sent as the page is left has no later turn (#6731).
+            const first = pendingRef.current === 0;
+            pendingRef.current += 1;
+            const run = first ? send() : chainRef.current.then(send);
             chainRef.current = run;
             return run;
         },

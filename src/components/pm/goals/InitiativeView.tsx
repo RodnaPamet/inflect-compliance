@@ -19,10 +19,10 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
-import { useSWRConfig } from 'swr';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
+import { ProjectName, useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
@@ -37,13 +37,13 @@ import { TextLink } from '@/components/ui/text-link';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { RoadmapFilters } from '@/lib/pm/goals/roadmap';
 import type { InitiativeDetail, InitiativeProjectRow, LinkableProject, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';
-import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { InitiativeDialog } from './GoalDialogs';
 import { HealthControl, HealthHistory, ProgressCell, StatusAndHealth } from './goal-parts';
-import { GOAL_PATHS, goalRefusal, useGoalWrites, useInitiativeDetail } from './use-goals';
+import { goalRefusal, useGoalWrites, useInitiativeDetail } from './use-goals';
 import { useRoadmap } from './use-roadmap';
 
 // Loaded where the page offers the roadmap (A16e).
@@ -71,7 +71,8 @@ function LinkProjectDialog({
         setWasOpen(open);
         if (open) setProjectId('');
     }
-    const options: ComboboxOption[] = projects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix}${p.archived ? `, ${tLink('detail.projectArchived')}` : ''})` }));
+    const labelOf = useProjectLabel();
+    const options: ComboboxOption[] = projects.map((p) => ({ value: p.id, label: labelOf(p.archived ? { ...p, keyPrefix: `${p.keyPrefix}, ${tLink('detail.projectArchived')}` } : p) }));
     const submit = async (): Promise<string | null> => {
         const chosen = projects.find((p) => p.id === projectId);
         if (!chosen) return tLink('detail.linkProject');
@@ -131,8 +132,6 @@ export function InitiativeView({
     const tRoadmap = useTranslations('modules.pm.roadmap');
     const router = useRouter();
     const tenantHref = useTenantHref();
-    const apiUrl = useTenantApiUrl();
-    const { mutate } = useSWRConfig();
     const { byId: members } = useMembers();
     const writes = useGoalWrites();
     const { data } = useInitiativeDetail(initialDetail.initiative.id, initialDetail);
@@ -148,7 +147,6 @@ export function InitiativeView({
         const mine = new Set(detail.projects.map((p) => p.id));
         return projects.filter((p) => !mine.has(p.id));
     }, [detail.projects, projects]);
-    const detailUrl = apiUrl(GOAL_PATHS.initiative(initiative.id));
     const breadcrumbs = useMemo(
         () => [
             { label: t('title'), href: tenantHref(ROADMAP_PAGES.initiatives) },
@@ -159,24 +157,7 @@ export function InitiativeView({
     );
     const lead = initiative.leadUserId ? memberLabel(members.get(initiative.leadUserId)) : null;
 
-    const unlink = useCallback((row: InitiativeProjectRow) => {
-        let before: InitiativeDetail | undefined;
-        writes.unlinkProject(row, {
-            onLeave: () => {
-                void mutate<InitiativeDetail>(
-                    detailUrl,
-                    (current) => {
-                        before = current ?? detail;
-                        return before ? { ...before, projects: before.projects.filter((p) => p.id !== row.id) } : before;
-                    },
-                    { revalidate: false },
-                );
-            },
-            onUndo: () => {
-                void mutate<InitiativeDetail>(detailUrl, () => before, { revalidate: false });
-            },
-        });
-    }, [detail, detailUrl, mutate, writes]);
+    const unlink = useCallback((row: InitiativeProjectRow) => writes.unlinkProject(row, initiative.id), [initiative.id, writes]);
 
     // The projects' planned dates come from the roadmap's answer, the one the chart draws.
     const sliceFilters = useMemo<RoadmapFilters>(() => ({ initiativeId: initiative.id, archived: 'true' }), [initiative.id]);
@@ -192,7 +173,7 @@ export function InitiativeView({
                     cell: ({ row }) => (
                         <span className={row.original.archived ? 'text-content-muted' : undefined}>
                             <TableTitleCell href={tenantHref(`/pm/projects/${encodeURIComponent(row.original.keyPrefix)}`)}>
-                                {row.original.name}
+                                <ProjectName isPrivate={row.original.isPrivate}>{row.original.name}</ProjectName>
                             </TableTitleCell>
                             {row.original.archived && <span className="ml-2 text-xs">{t('detail.projectArchived')}</span>}
                         </span>

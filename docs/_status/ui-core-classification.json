@@ -94,6 +94,11 @@
   "derivation": "audited",
   "reason": "The tenant GRC nav register plus the product's identity block. Coupling is the whole point: `useNavSections()` enumerates assets/risks/controls/audits/tasks/calendar/tests/evidence/policies/vendors/agents/processes/reports with their permission and module gates, and the brand mark is spelled inline. It reads `useTenantContext/useTenantHref/usePermissions/useModules` and the command-palette provider. Only one of those is an `@/lib` path — `@/lib/tenant-context-provider` (line 7), which this audit reads as an app/infra seam rather than a domain module, the same call it recorded on `src/lib/hooks/use-tenant-mutation.ts`; `@/components/command-palette/command-palette-provider` (line 11) is a sibling component namespace the mechanical detector does not count either way. Nothing else trips: labels and accessible names all route through the `nav` and `common` catalogs (lines 98-191, 238, 249, 259, 266, 323, 339, 374-390), the only hardcoded text is the `IC` monogram at line 256 — a brand mark, not translatable copy — the brand tokens at line 255 are a gradient BACKGROUND, with the comment at lines 364-368 recording the contrast reason the role line declined `brand-default` for text, and there is no storage key. COUPLED is right: this file IS the register, so the GRC vocabulary is its content rather than a leak."
  },
+ "src/components/layout/SkipToContent.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The link that jumps over the navigation to the main content, first in every frame. Its one string is the REQUIRED `label` prop, so there is no copy default; it imports the sibling `main-content.ts` only."
+ },
  "src/components/layout/TopChrome.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -113,6 +118,11 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Clean on all five. Copy is translated — `t('staging')`, `t('dev')`, `t('stagingAria')`, `t('devAria')` — the uppercase \"STAGING\"/\"DEV\" strings appear only in the header prose describing the states (lines 15-16), not in the render. Tones are deliberately status, not brand (`bg-bg-warning-emphasis`, `bg-bg-error-emphasis`, `text-content-inverted`), and the header says so. Detection is hostname-pattern matching in the file's own `useAppEnv` hook (lines 86-115) — `window.location.hostname` only, no storage key, and `react` plus `next-intl` the only imports. The rendered copy is the catalogue's \"Staging\"/\"Dev\"; the all-caps look is the `uppercase` class at :58, not a literal. The tokens recur as state names at :40-47, still comment-side, and Vercel at :77 is a deploy aside, not a tenant brand."
+ },
+ "src/components/layout/main-content.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The id and tabIndex of a frame's main content region, shared by the skip link and the frames. No copy, no imports."
  },
  "src/components/layout/nav-bar.tsx": {
   "classification": "MIXED",
@@ -1007,7 +1017,7 @@
  "src/components/ui/hooks/use-toast-with-undo.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Delayed-commit + undo registry over sonner. `message` and `undoMessage` are REQUIRED props with no defaults, so the English strings ('Item deleted', 'Undo') appear only as JSDoc `e.g.` illustrations, not as a copy default — not rule-1 coupling. pendingId is an in-memory Map key, never storage. Imports only @/components/ui/undo-toast, which is allowed."
+  "reason": "Delayed-commit + undo registry over sonner. `message` and `undoMessage` are REQUIRED props with no defaults, so the English strings ('Item deleted', 'Undo') appear only as JSDoc `e.g.` illustrations, not as a copy default — not rule-1 coupling. pendingId is an in-memory Map key, never storage. Imports @/components/ui/undo-toast, which is allowed, SWR's `mutate`, and @/lib/hooks/pending-removals, a registry of functions by cache key that names no entity."
  },
  "packages/ui/src/components/ui/hooks/use-toast.ts": {
   "classification": "GENERIC",
@@ -1994,6 +2004,16 @@
   "derivation": "audited",
   "reason": "A React context counting drawer nesting depth, plus two read hooks. Zero copy, zero imports beyond react. The docblock talks only about Popover/Modal/Sheet/Combobox — UI primitives, not domain."
  },
+ "src/components/ui/overlay-focus.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Where the focus goes when a dialog or a sheet opens and closes: on the surface itself, and back to the control that opened it. Imports react only; no copy, no storage key."
+ },
+ "src/components/ui/overlay-name.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The accessible name and description of a dialog or a sheet: the visible title, or a hidden stand-in whose text the surface passes. Imports react and Radix only; no copy, no storage key."
+ },
  "src/components/ui/popover.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -2294,6 +2314,11 @@
   "derivation": "audited",
   "reason": "Pure shortcut parser + event matcher (incl. the physical-code fix for non-Latin layouts). Every `control` occurrence here is the keyboard modifier alias — `control: 'ctrl'` at line 50 — not the GRC noun. Error strings are developer-facing throws at registration time, not UI copy."
  },
+ "src/lib/hooks/pending-removals.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "A registry of the rows that wait behind an undo toast: functions held by cache key, and a hook that takes those rows out of an SWR answer while it is shown. Imports react and SWR's types; names no entity, holds no copy, stores nothing."
+ },
  "src/lib/hooks/use-api.ts": {
   "classification": "MIXED",
   "derivation": "audited",
@@ -2308,6 +2333,11 @@
   "classification": "MIXED",
   "derivation": "audited",
   "reason": "The publish/read displayed-order mechanism is generic over T with a pluggable getId; nothing in the runtime code names an entity. But the docblock is the densest domain prose in the slice, and the `CacheKey` type binds it to this app's cache-key registry. Also carries non-rule app coupling: `useParams().tenantSlug` hard-codes the route param name (line 139)."
+ },
+ "src/lib/hooks/use-followed-address.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "State that a page keeps in its address, changed also by a link to the same page (#6857). Takes a text and a callback and gives back the function that names what the page writes itself; it does not read the router. Imports only react: no entity, no copy, no storage."
  },
  "src/lib/hooks/use-hydrated-now.ts": {
   "classification": "GENERIC",

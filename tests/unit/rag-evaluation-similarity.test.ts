@@ -59,11 +59,14 @@ describe('the rule: the highest floor that keeps 95 in 100 of what should be nea
 });
 
 describe('the report', () => {
+    /** So far under today's floor that the tool hands nothing over at it, whatever the floor is. */
+    const under = (by: number) => Number((MIN_SIMILARITY - by).toFixed(2));
+
     it('says the floor read, what it loses by name, and that another number needs another judged run', () => {
-        const readings = [...Array.from({ length: 24 }, () => reading('question', [0.8], [0.7])), { ...reading('question', [0.72], []), id: 'the-lost-one', near: [near(0.72, { key: 'wi-lost' })] }];
+        const readings = [...Array.from({ length: 24 }, () => reading('question', [under(0.02)], [under(0.05)])), { ...reading('question', [under(0.04)], []), id: 'the-lost-one', near: [near(under(0.04), { key: 'wi-lost' })] }];
         const md = similarityMarkdown(figures(readings));
-        expect(md).toContain('**Read: 0.80**');
-        expect(md).toContain('Lost at the floor read: the-lost-one (wi-lost, 0.720).');
+        expect(md).toContain(`**Read: ${under(0.02).toFixed(2)}**`);
+        expect(md).toContain(`Lost at the floor read: the-lost-one (wi-lost, ${under(0.04).toFixed(3)}).`);
         expect(md).toContain('judge the search only after it');
         // At today's floor none of these would be handed over; at the one read, all but the lost one.
         expect(md).toContain('with today’s floor: 0 of 25 are among the first 5 passages');
@@ -71,7 +74,7 @@ describe('the report', () => {
     });
 
     it('does not count a passage behind twenty others, or one below the floor, as handed over', () => {
-        const md = similarityMarkdown(figures([{ ...reading('question', [], []), near: [near(0.9), near(0.8), near(0.9, { rank: 21 }), near(0.9, { rank: 6 })] }]));
+        const md = similarityMarkdown(figures([{ ...reading('question', [], []), near: [near(0.9), near(under(0.01)), near(0.9, { rank: 21 }), near(0.9, { rank: 6 })] }]));
         expect(md).toContain('with today’s floor: 1 of 4 are among the first 5 passages, 2 among the first 20');
     });
 });

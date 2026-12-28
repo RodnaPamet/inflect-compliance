@@ -13,6 +13,7 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { DeletedProjects } from '@/lib/pm/work-items/deleted-projects';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { BuiltInField, FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 import type { TeamWorkingCalendarData, WorkingCalendarsOverview } from '@/lib/pm/scheduling/working-calendar';
@@ -64,6 +65,8 @@ export interface SettingsProject {
     dueDate?: string | null;
     /** The initiative the project serves (A16d). */
     initiativeId?: string | null;
+    /** Only its people and the Owners see it (8.4d); absent on an answer that does not say. */
+    isPrivate?: boolean;
     version: number;
     archivedAt: string | null;
 }
@@ -100,6 +103,8 @@ export const SETTINGS_PATHS = {
     typeReviewSteps: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/review-steps`,
     projects: '/pm/projects?includeArchived=true',
     project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
+    /** The deleted projects the reader may restore (f5; `pm_projects.archive`). */
+    deletedProjects: '/pm/projects/deleted',
     /** What agents may use on the project's items in a month, with what they used (6.3f). */
     projectTokenBudget: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}/token-budget`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
@@ -132,6 +137,10 @@ export const PM_SETTINGS_PAGES = {
     chat: '/admin/pm/chat',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
+    aiUse: '/admin/pm/ai-use',
+    publicLinks: '/admin/pm/public-links',
+    guests: '/admin/pm/guests',
+    firms: '/admin/pm/firms',
     webhooks: '/admin/pm/webhooks',
     webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
     import: '/admin/pm/import',
@@ -150,12 +159,14 @@ export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(team
 export const useWorkItemTypes = (enabled = true) => useTenantSWR<SettingsType[]>(enabled ? SETTINGS_PATHS.types : null);
 export const useTypeFields = (typeId: string) => useTenantSWR<SettingsTypeFields>(SETTINGS_PATHS.typeFields(typeId));
 export const useProjects = () => useTenantSWR<SettingsProject[]>(SETTINGS_PATHS.projects);
+export const useDeletedProjects = () => useTenantSWR<DeletedProjects>(SETTINGS_PATHS.deletedProjects);
 export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
 /** The live project templates, read only while `enabled` (a dialog that is open). */
 export const useProjectTemplates = (enabled = true) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplates : null);
 /** The live, unarchived initiatives, read only where the page offers them (`pm_goals.view`, A16d). */
 export const useInitiatives = (enabled: boolean) => useTenantSWR<{ initiatives: Array<{ id: string; name: string }> }>(enabled ? SETTINGS_PATHS.initiatives : null);
-export const useAllProjectTemplates = () => useTenantSWR<ProjectTemplateSummary[]>(SETTINGS_PATHS.projectTemplatesAll);
+/** Read under `pm_projects.create`: asked only for a person who has it. */
+export const useAllProjectTemplates = (enabled: boolean) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplatesAll : null);
 export const useWorkingCalendars = () => useTenantSWR<WorkingCalendarsOverview>(SETTINGS_PATHS.workingCalendars);
 export const useTeamWorkingCalendar = (teamId: string) => useTenantSWR<TeamWorkingCalendarData>(SETTINGS_PATHS.teamWorkingCalendar(teamId));
 

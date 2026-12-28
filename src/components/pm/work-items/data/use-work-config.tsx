@@ -14,6 +14,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 
 import { useChangeNotices } from '@/components/pm/live/live-updates';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { withFirm } from '@/lib/pm/firms/firm';
+import { PEOPLE_OF_MANY_MAX } from '@/lib/pm/projects/access';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { statesByTeam } from '@/lib/pm/work-items/list-choices';
 import { type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
@@ -123,23 +125,60 @@ export function WorkConfigProvider({
     );
 }
 
+/**
+ * What is offered on something of one project. For everybody but a guest that is what the
+ * page offers; a guest's differs from project to project (`ViewProject.offers`, 8.4g), and
+ * a list, or an item opened from one, may stand among several.
+ */
+export function OffersInProject({ projectId, children }: { projectId: string | undefined; children: ReactNode }) {
+    const config = useWorkConfig();
+    const offers = projectId === undefined ? undefined : config.projectById.get(projectId)?.offers;
+    const value = useMemo(() => (offers ? { ...config, affordances: offers } : config), [config, offers]);
+    return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
+}
+
 export function useWorkConfig(): WorkConfigIndex {
     const ctx = useContext(ConfigContext);
     return useMemo(() => ctx ?? indexConfig(EMPTY), [ctx]);
 }
 
-/** The members a picker offers (`GET /pm/members`); `enabled` false reads nothing. */
+/** Whose people a picker offers: a project's, those of every one of several, or the workspace's, for what belongs to no project. */
+export type PeopleOf = string | readonly string[] | null;
+
+/**
+ * The members somebody is chosen from (8.4d): those who see the project, which for a
+ * project everybody sees is the list the page holds already. A project this page's
+ * configuration does not name is asked about by its id.
+ */
+export function useMembersOf(of: PeopleOf, enabled = true) {
+    const { projectById } = useWorkConfig();
+    const named = typeof of === 'string' ? [of] : (of ?? []);
+    const asked = [...new Set(named)].filter((id) => id !== '' && (projectById.get(id)?.isPrivate ?? !projectById.has(id))).sort();
+    return usePeople(enabled ? (asked.length === 0 ? '/pm/members' : `/pm/members?projectId=${asked.slice(0, PEOPLE_OF_MANY_MAX).map(encodeURIComponent).join(',')}`) : null);
+}
+
+/** The workspace's members in the module (`GET /pm/members`), for a name or a filter; whoever is chosen for a project comes from {@link useMembersOf}. `enabled` false reads nothing. */
 export function useMembers(enabled = true) {
-    const { data, error, isLoading } = useTenantSWR<Member[]>(enabled ? '/pm/members' : null);
+    return usePeople(enabled ? '/pm/members' : null);
+}
+
+function usePeople(path: string | null) {
+    const { data, error, isLoading } = useTenantSWR<Member[]>(path);
     const members = useMemo(() => data ?? [], [data]);
     const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
     return { members, byId, error, isLoading };
 }
 
-/** A member's display name: the name, else the email, never a ciphertext envelope. */
+/** A member where one is chosen: their name with their firm beside it (8.4h), so that two people of one name are told apart. */
+export function memberChoice(member: Pick<Member, 'name' | 'email' | 'firm'> | undefined): string | null {
+    const name = memberLabel(member);
+    return name === null ? null : withFirm(name, member?.firm);
+}
+
+/** A member's display name: the name, else the email, never a ciphertext envelope. A guest is answered no email (8.4f), so whoever has no name has none here. */
 export function memberLabel(member: Pick<Member, 'name' | 'email'> | undefined): string | null {
     if (!member) return null;
     const name = member.name?.trim();
     if (name && !/^v[12]:/.test(name)) return name;
-    return /^v[12]:/.test(member.email) ? null : member.email;
+    return member.email === '' || /^v[12]:/.test(member.email) ? null : member.email;
 }

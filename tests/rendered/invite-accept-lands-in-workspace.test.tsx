@@ -82,7 +82,7 @@ const calls = () =>
         body: (init as RequestInit | undefined)?.body,
     }));
 
-async function renderSignedInInvitee() {
+async function renderSignedInInvitee(more: { role?: string; projects?: string[] | null } = {}) {
     authMock.mockResolvedValue({ user: { id: 'u-1', email: 'invitee@example.com' } });
     previewMock.mockResolvedValue({
         tenantName: 'Acme',
@@ -90,6 +90,8 @@ async function renderSignedInInvitee() {
         role: 'EDITOR',
         expiresAt: new Date('2026-11-01T00:00:00Z'),
         matchesSession: true,
+        projects: null,
+        ...more,
     });
     const ui = await InvitePage({
         params: Promise.resolve({ token: 'tok-abc' }),
@@ -173,6 +175,7 @@ describe('/invite/[token] — accepting as the signed-in invitee', () => {
             role: 'EDITOR',
             expiresAt: new Date('2026-11-01T00:00:00Z'),
             matchesSession: true,
+            projects: null,
         });
         // A link once could put any sentence here, beside the workspace's name.
         const ui = await (InvitePage as unknown as (p: unknown) => ReturnType<typeof InvitePage>)({
@@ -186,6 +189,25 @@ describe('/invite/[token] — accepting as the signed-in invitee', () => {
     });
 });
 
+describe('/invite/[token] — a guest of a project (module map, 8.4g)', () => {
+    it('says which projects it opens, and lands them where the edge sends a guest on', async () => {
+        stubFetch({ status: 200, body: { tenantId: 't-1', slug: 'acme', role: 'PROJECT_GUEST' } });
+        const accept = await renderSignedInInvitee({ role: 'PROJECT_GUEST', projects: ['Bridge', 'Quay'] });
+        // The names go into a counted sentence, which this suite's plain translator leaves as it is.
+        expect(document.getElementById('invite-guest-projects')).toHaveTextContent('{projects}');
+        fireEvent.click(accept);
+        // The workspace's own first page sends a guest on to their projects (the edge).
+        await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/t/acme/dashboard'));
+    });
+
+    it('offers no acceptance of one that opens nothing now, which would only use it up', async () => {
+        stubFetch({ status: 200, body: {} });
+        await expect(renderSignedInInvitee({ role: 'PROJECT_GUEST', projects: [] })).rejects.toThrow(/Accept invitation/);
+        expect(screen.getByText(/This invitation opens no project now/)).toBeInTheDocument();
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+});
+
 describe('/invite/[token] — signed in as a different account (#4853)', () => {
     it('offers a sign-out that returns here, and no sign-in that would use up the invite', async () => {
         authMock.mockResolvedValue({ user: { id: 'u-2', email: 'someone-else@example.com' } });
@@ -195,6 +217,7 @@ describe('/invite/[token] — signed in as a different account (#4853)', () => {
             role: 'EDITOR',
             expiresAt: new Date('2026-11-01T00:00:00Z'),
             matchesSession: false,
+            projects: null,
         });
         render(await InvitePage({ params: Promise.resolve({ token: 'tok-abc' }) }));
 

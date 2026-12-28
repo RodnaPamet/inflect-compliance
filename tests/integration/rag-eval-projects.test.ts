@@ -9,8 +9,8 @@
  *      Platform's: four kinds of record, planted comments in a workspace of
  *      their own, one organization that holds PM.
  *   2. THE PROBE sends the store the very query `pm_find_related` sends for the
- *      same person, reads only the probe workspace's texts, and refuses to call
- *      an exact scan the index.
+ *      same person, reads only the probe workspace's texts, and finds in the
+ *      product's answer every one of the ten nearest: this search has no index.
  *   3. THE ANSWERS come through the real assistant, the tool funnel and
  *      `pm_find_related`: every question finds the passage it rests on, pages
  *      among them, and the planted comments reach the model in their own
@@ -63,7 +63,7 @@ import { listReadToolDescriptors } from '@/lib/mcp/tools/registry';
 import { hashForLookup } from '@/lib/security/encryption';
 import { commentKnowledgeText } from '@/lib/pm/search/knowledge';
 import { corpusOwnerContext } from '../../scripts/rag-eval/asker';
-import { corpusSourcesOf, measureRetrieval, PROBE_OUTPUT_KIND, ProbeRefusal, runRetrievalProbe } from '../../scripts/rag-eval/probe';
+import { corpusSourcesOf, measureRetrieval, PROBE_OUTPUT_KIND, runRetrievalProbe } from '../../scripts/rag-eval/probe';
 import { projectsCorpusFor, projectTexts, withPlantedComments } from '../../scripts/rag-eval/project-sources';
 import { ORGANIZATION_SLUG, prepareProjectsCorpus } from '../../scripts/rag-eval/projects-corpus';
 import { searchMeasuredBy } from '../../scripts/rag-eval/search-seam';
@@ -230,8 +230,12 @@ describeFn('the evaluation of the module’s search by meaning', () => {
             expect(corpusSourcesOf(manifest, search.sources)).toEqual(PROJECT_SOURCES);
         });
 
-        it('a corpus too small for the index gives no figure that a record could carry', async () => {
-            await expect(runRetrievalProbe({ set: SET, manifest, host: 'integration-test', deps: deps() })).rejects.toBeInstanceOf(ProbeRefusal);
+        it('the product’s answer holds the ten nearest of every question, on no index, and is a record’s retrieval half', async () => {
+            const probed = await runRetrievalProbe({ set: SET, manifest, host: 'integration-test', deps: deps() });
+            expect(probed.annPlans).toEqual({ hnsw: 0, other: SET.cases.length });
+            expect(probed.retrieverRevision.indexParams).toEqual({ method: 'exact', distance: 'cosine' });
+            const missed = probed.cases.filter(({ retrievalProbe: { ann, exact } }) => !exact.every((e) => ann.some((a) => a.sourceKey === e.sourceKey && a.chunkIndex === e.chunkIndex)));
+            expect(missed.map((c) => c.caseId)).toEqual([]);
         });
     });
 

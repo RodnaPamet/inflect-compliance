@@ -27,6 +27,7 @@ import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey, recentsStorageKey } from '@/lib/palette/recents';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 import { makeRequestContext } from '../helpers/make-context';
 
@@ -118,6 +119,25 @@ describe('the scope bridge', () => {
             modules: { processCanvas: false, ...modules },
         };
     }
+
+    function press(membershipRole: TenantContextValue['membershipRole']) {
+        render(
+            <TenantProvider value={{ ...tenant({}), membershipRole }}>
+                <PaletteScopeBridge />
+            </TenantProvider>,
+        );
+        openPalette();
+    }
+
+    it.each(CONFINED_ROLES)('does not open for %s, who has no page of the workspace (issue 6845)', (role) => {
+        press(role);
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('opens for everybody else', () => {
+        press('READER');
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
 
     it('publishes the workspace, person and held modules, and withdraws them on unmount', () => {
         const { unmount } = render(

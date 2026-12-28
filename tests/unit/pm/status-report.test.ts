@@ -4,7 +4,7 @@
  * people write in it, its hash, the document both the page and the PDF draw, and
  * who may read and write one.
  */
-import { emptyContent, isAboutNow, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withTexts } from '@/app-layer/domain/pm/status/report-content';
+import { emptyContent, isAboutNow, itemsNamedIn, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withItemsUnnamed, withTexts } from '@/app-layer/domain/pm/status/report-content';
 import { mayReadStatusReports, mayWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import { statusReportEmailOf } from '@/app-layer/notifications/pm/mail';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
@@ -105,6 +105,22 @@ describe('the figures a report holds', () => {
         } as unknown as ProjectStatusFacts;
         expect(JSON.stringify(reportFactsOf(planted, all))).not.toMatch(/zlatka/i);
         expect(reportFactsOf(planted, all)).toEqual(reportFactsOf(status, all));
+    });
+
+    it('count an item a reader may not see where they named it, and change no total (8.4b)', () => {
+        const facts = reportFactsOf(statusFacts(), all);
+        expect(itemsNamedIn(facts).sort()).toEqual(['wi-1', 'wi-2', 'wi-3', 'wi-4', 'wi-5', 'wi-6', 'wi-7', 'wi-8', 'wi-9']);
+        expect(withItemsUnnamed(facts, new Set())).toBe(facts);
+        const seen = withItemsUnnamed(facts, new Set(['wi-3', 'wi-4', 'wi-7', 'wi-8']));
+        expect(itemsNamedIn(seen).sort()).toEqual(['wi-1', 'wi-2', 'wi-5', 'wi-6', 'wi-9']);
+        expect(seen).toMatchObject({ left: { total: 1, items: [], more: 1 }, slipped: { total: 1, items: [], more: 1, undated: { total: 1, items: [], more: 1 } }, risks: { criticalBlockers: { raised: true, items: { total: 1, items: [], more: 1 } } } });
+        // What blocks an item that stays is one more it is not told of, and what an item holds up the same.
+        expect(withItemsUnnamed(facts, new Set(['wi-4'])).blocked!.items[0]).toMatchObject({ workItemId: 'wi-3', blockers: [], hiddenBlockers: 3 });
+        expect(withItemsUnnamed(facts, new Set(['wi-3'])).risks!.criticalBlockers!.items.items[0]).toMatchObject({ workItemId: 'wi-4', holdsUp: [], moreHeldUp: 2 });
+        // It is a report still, whatever it holds.
+        expect(parseReportFacts(JSON.stringify(seen))).toEqual(seen);
+        const some = reportFactsOf(statusFacts(), ['DONE']);
+        expect(withItemsUnnamed(some, new Set(['wi-1']))).toEqual({ ...some, done: { total: 2, items: [], more: 2 } });
     });
 
     it('leave out what is only known of today once the period is long past', () => {

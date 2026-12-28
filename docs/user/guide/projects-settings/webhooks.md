@@ -24,7 +24,7 @@ Use it when another system must react to a change at once, such as a document st
 
 ## What you see
 
-Each webhook with its address, the project or workspace whose events it sends, its state, and when it last delivered something.
+Each webhook with its address, the project or workspace whose events it sends, its state, and when it last delivered something. A webhook of the whole workspace sends nothing about private projects. Such a project needs a webhook of its own.
 
 | State | What it means |
 | --- | --- |
