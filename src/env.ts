@@ -534,6 +534,11 @@ export const env = createEnv({
         // of a workspace that has the compliance product. More people share
         // the same AI_RISK_DAILY_QUOTA.
         AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
+        // Whether a module may put its declared questions to the model
+        // (Islestone module 7.9, docs/module-questions.md). '1' opens them;
+        // anything else, and each is refused before a fact is read. They have
+        // a daily number of their own, apart from AI_RISK_DAILY_QUOTA.
+        AI_MODULE_QUESTIONS: z.enum(['0', '1']).optional(),
         AI_QUESTIONNAIRE_ENABLED: z.string().default('true'),
 
         // ─── Sandbox runtime (#3995) ───────────────────────────────────────
@@ -1014,6 +1019,12 @@ export const env = createEnv({
         // one answers, no link can be made, and no page speaks of them.
         PM_PUBLIC_LINKS: z.enum(['0', '1']).optional(),
 
+        // Guests of the PM module's projects (Islestone module 8.4g): '1' opens
+        // them, '0' closes them, unset closes them in production and opens them
+        // elsewhere. Closed, nobody can be invited, no invitation of a guest
+        // can be used, and a guest who is there sees no project.
+        PM_PROJECT_GUESTS: z.enum(['0', '1']).optional(),
+
         // The PM module's inbound email (Islestone module A9c; its decisions
         // 120 to 123): '1' opens it, '0' closes it, unset closes it in
         // production and opens it elsewhere. Closed, the webhook answers 200
@@ -1308,6 +1319,7 @@ export const env = createEnv({
         AI_RISK_SUGGESTIONS_ENABLED: process.env.AI_RISK_SUGGESTIONS_ENABLED,
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
         AI_ASSISTANT_MODULE_ACCESS: process.env.AI_ASSISTANT_MODULE_ACCESS,
+        AI_MODULE_QUESTIONS: process.env.AI_MODULE_QUESTIONS,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
@@ -1367,6 +1379,7 @@ export const env = createEnv({
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
         PM_PUBLIC_LINKS: process.env.PM_PUBLIC_LINKS,
+        PM_PROJECT_GUESTS: process.env.PM_PROJECT_GUESTS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
         PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,

@@ -46,10 +46,4 @@ test('a page comes without the texts of the whole product, which the app fetches
     const [texts] = await textScripts(page);
     await safeGoto(page, `/t/${slug}/dashboard`);
     await expect.poll(() => textScripts(page)).toEqual([{ name: texts!.name, transferred: 0 }]);
-
-    // The page names that file itself (`TextsScript`). Asked for by the code that reads
-    // the texts, it came after every other script, and a tap before it did nothing.
-    const html = await (await page.request.get(`/t/${slug}/dashboard`)).text();
-    const tag = (html.match(/<script [^>]*>/g) ?? []).find((script) => script.includes(new URL(texts!.name).pathname));
-    expect(tag).toMatch(/ async="" .*nonce="[^"]+"/);
 });

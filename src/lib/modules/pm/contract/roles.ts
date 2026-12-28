@@ -48,9 +48,11 @@ export const PM_PERMISSION_SCHEMA = {
      * `admin.tenant_lifecycle` as used by that one act), which only the
      * module's OWNER holds. `public_links`: whether the workspace lets a
      * roadmap or a page be shown to anyone with a link (8.4e), the OWNER's
-     * alone too.
+     * alone too. `guests`: whether projects may let in people of other companies,
+     * and with which levels (8.4g), the OWNER's alone as well; who invites them to a
+     * project is `pm_projects.manage_members`.
      */
-    pm_admin: ['view', 'manage', 'allow_files', 'public_links'],
+    pm_admin: ['view', 'manage', 'allow_files', 'public_links', 'guests'],
 } as const;
 
 type Schema = typeof PM_PERMISSION_SCHEMA;
@@ -66,12 +68,16 @@ export const PM_MODULE_ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'] a
 
 export type PmModuleRole = (typeof PM_MODULE_ROLES)[number];
 
-/** The roles a person may be given: every role but GUEST, which waits for 8.4 (decision 820). */
+/**
+ * The roles a person may be given: every role but GUEST. A guest is a person of
+ * another company, in the workspace through a confined membership of their own
+ * (`Role.PROJECT_GUEST`, 8.4f), never a member whose role somebody changes.
+ */
 export const PM_ASSIGNABLE_MODULE_ROLES: readonly PmModuleRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
 /**
  * The roles a directory group may give (part 8.3b), most senior first. OWNER is
- * a person's to give; GUEST waits for 8.4. Each holds every key of the next, so
+ * a person's to give, and GUEST comes with a project's invitation (8.4g). Each holds every key of the next, so
  * a tie between two groups takes nothing from anybody by going to the first.
  */
 export const PM_GROUP_MODULE_ROLES = ['ADMIN', 'MEMBER', 'VIEWER'] as const satisfies readonly PmModuleRole[];
@@ -109,7 +115,7 @@ const EVERY_DOMAIN: Grants = Object.fromEntries(
  *   ADMIN   every key but `pm_admin.allow_files` (Islestone's ADMIN holds no
  *           `admin.tenant_lifecycle`, which "Allow this file" asked),
  *           `pm_admin.public_links` (8.4e; question 40 on its recommended
- *           answer) and
+ *           answer), `pm_admin.guests` (8.4g) and
  *           `pm.export` (8.3a): an export holds every project, and private ones are
  *           coming. Question 36 of the plan, on its recommended answer: the module's
  *           Owners see a private project besides its people, its Admins do not.
@@ -117,8 +123,10 @@ const EVERY_DOMAIN: Grants = Object.fromEntries(
  *           329, 339, 467); no module configuration.
  *   VIEWER  reads every project, records its own time off, saves personal
  *           views (decision 60), reads analytics.
- *   GUEST   nothing (decision 204), until 8.4 scopes guests to projects; no
- *           writer accepts it before then (decision 820).
+ *   GUEST   nothing (decision 204), here and wherever only a role is known: a job,
+ *           a bell, a digest, an agent, a key. What a guest may do is a list of
+ *           requests, each with the keys it holds (`./guest-routes.ts`), which the
+ *           gate of a request gives and nothing else does.
  */
 export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet {
     switch (role) {
@@ -128,6 +136,7 @@ export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet
             const set = setOf(EVERY_DOMAIN);
             set.pm_admin.allow_files = false;
             set.pm_admin.public_links = false;
+            set.pm_admin.guests = false;
             set.pm.export = false;
             return set;
         }
@@ -178,7 +187,7 @@ export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet
  * OWNER → OWNER, ADMIN → ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER;
  * AI_ADMIN (it runs the agent register, not projects), EXTERNAL_AUDITOR and
  * CLIENT (the confined roles) → none. A workspace that takes the module works
- * at once, and an admin narrows or widens per person.
+ * at once, and an admin narrows or widens per person. PROJECT_GUEST → GUEST (8.4f).
  *
  * `inflectRole` is the role the membership's permissions resolve from: the
  * custom role's base when it carries one, else the built-in role.
@@ -194,6 +203,8 @@ export function defaultPmRole(inflectRole: Role): PmModuleRole | null {
         case 'READER':
         case 'AUDITOR':
             return 'VIEWER';
+        case 'PROJECT_GUEST':
+            return 'GUEST';
         case 'AI_ADMIN':
         case 'EXTERNAL_AUDITOR':
         case 'CLIENT':
@@ -215,14 +226,18 @@ export function defaultPmRole(inflectRole: Role): PmModuleRole | null {
  *     workspace holds and the module needs no last-owner rule of its own;
  *   - the confined roles (EXTERNAL_AUDITOR, CLIENT) hold none, whatever a
  *     row says (the database refuses such a row; this is the reader's half);
+ *   - PROJECT_GUEST is the module's GUEST, whatever a row says, and nobody else is:
+ *     a row that says GUEST of another role resolves to none (8.4f; the database
+ *     refuses it too), so that every guest is somebody the gates hold to their list;
  *   - otherwise the row's role, else the default. A row naming a role this
  *     build does not know resolves to none, never to a guess.
  */
 export function resolvePmRole(stored: string | null, inflectRole: Role): PmModuleRole | null {
     if (inflectRole === 'OWNER') return 'OWNER';
     if (inflectRole === 'EXTERNAL_AUDITOR' || inflectRole === 'CLIENT') return null;
+    if (inflectRole === 'PROJECT_GUEST') return 'GUEST';
     if (stored === null) return defaultPmRole(inflectRole);
-    return isPmModuleRole(stored) ? stored : null;
+    return isPmModuleRole(stored) && stored !== 'GUEST' ? stored : null;
 }
 
 /** What a job's system context holds in the module (`buildTenantSystemJobContext`). */

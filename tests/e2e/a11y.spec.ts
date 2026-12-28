@@ -20,9 +20,11 @@
  *   • /t/{slug}/dashboard    — landing page, dense KPI grid
  *   • /t/{slug}/controls     — list page (DataTable + filter shell)
  *   • /t/{slug}/risks        — list page (filter + heatmap)
- *   • /t/{slug}/evidence     — list page + uploads
  *   • /t/{slug}/tasks        — list page (work items)
  *   • /t/{slug}/coverage     — dashboard-style page
+ *
+ * Authenticated, in a workspace the test makes:
+ *   • /t/{slug}/evidence     — list page + uploads, with a row in the list
  *
  * Modal / interactive surfaces:
  *   • Create-control modal opened from /controls
@@ -65,8 +67,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signIn } from './audit-firm-session';
-import { safeGoto, loginAndGetTenant } from './e2e-utils';
-import { ACCOUNT_BUTTON, PM_OWNER, PM_SEED_WORKSPACE, pmApi } from './pm-workspace';
+import { createIsolatedTenant, loginAndGetTenant, reloadUntilVisible, safeGoto, signInAs } from './e2e-utils';
+import { PM_OWNER, PM_SEED_WORKSPACE, pmApi } from './pm-workspace';
 
 // ─── Helpers ─────────────────────────────────────────────────────
 
@@ -92,9 +94,8 @@ const SEVERITY_GATE: Array<NonNullable<AxeViolation['impact']>> = [
 /**
  * Run axe against the current page. Logs all violations grouped by
  * impact, then asserts no `serious` or `critical` issues remain.
- * `exclude` is one element's selector, with its reason where it is declared.
  */
-async function runA11yScan(page: Page, surfaceLabel: string, exclude?: string) {
+async function runA11yScan(page: Page, surfaceLabel: string) {
     // ThemeProvider mounts after hydration: SSR seeds `data-theme="dark"`,
     // then a useEffect flips to whichever palette `prefers-color-scheme`
     // resolves to (Playwright's default is `light`). If axe runs during
@@ -152,7 +153,7 @@ async function runA11yScan(page: Page, surfaceLabel: string, exclude?: string) {
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         // See the docblock for why these are disabled.
         .disableRules(['region']);
-    const results = await (exclude ? builder.exclude(exclude) : builder).analyze();
+    const results = await builder.analyze();
 
     const violations = results.violations as unknown as AxeViolation[];
 
@@ -253,12 +254,6 @@ test.describe('a11y — authenticated tenant pages', () => {
         await runA11yScan(page, 'risks list');
     });
 
-    test('evidence list has no critical/serious WCAG violations', async ({ page }) => {
-        await safeGoto(page, `/t/${tenantSlug}/evidence`);
-        await page.waitForSelector('table, h1', { timeout: 30_000 });
-        await runA11yScan(page, 'evidence list');
-    });
-
     test('tasks list has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `/t/${tenantSlug}/tasks`);
         await page.waitForSelector('table, [data-testid="tasks-table"], h1', { timeout: 30_000 });
@@ -269,6 +264,30 @@ test.describe('a11y — authenticated tenant pages', () => {
         await safeGoto(page, `/t/${tenantSlug}/coverage`);
         await page.waitForSelector('h1', { timeout: 30_000 });
         await runA11yScan(page, 'coverage');
+    });
+});
+
+// ─── A list that the seed leaves empty ───────────────────────────
+
+test.describe('a11y — the evidence list', () => {
+    /**
+     * The seed makes no evidence, and an empty list draws no table: for as long
+     * as this scan ran on the seeded workspace it met a heading and a drawing,
+     * while every list with one row had sort buttons without a name. The row is
+     * made in a workspace of its own, because this file only reads the shared one.
+     */
+    test('evidence list has no critical/serious WCAG violations', async ({ page }) => {
+        const workspace = await createIsolatedTenant({ namePrefix: 'a11y-evidence' });
+        const tenantSlug = await signInAs(page, workspace);
+        const title = 'A note that the list shows';
+        const made = await page.request.post(`/api/t/${tenantSlug}/evidence`, {
+            data: { title, type: 'TEXT', content: 'What the note says.' },
+        });
+        expect(made.status(), await made.text()).toBe(201);
+
+        await safeGoto(page, `/t/${tenantSlug}/evidence`);
+        await reloadUntilVisible(page, page.locator('#evidence-table tbody').getByText(title));
+        await runA11yScan(page, 'evidence list');
     });
 });
 
@@ -315,25 +334,25 @@ test.describe('a11y — PM module', () => {
     test('My Work has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, base);
         await expect(page.getByTestId('pm-my-work').getByText(FIRST_ITEM).first()).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM My Work', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM My Work');
     });
 
     test('project list has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `${base}/projects/SITE?layout=list`);
         await expect(page.getByTestId('pm-work-items-table').getByText(FIRST_ITEM)).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM project list', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM project list');
     });
 
     test('project board has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `${base}/projects/SITE?layout=board`);
         await expect(page.getByTestId('pm-work-item-board').getByText(FIRST_ITEM)).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM project board', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM project board');
     });
 
     test('project timeline has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `${base}/projects/SITE?layout=timeline`);
         await expect(page.getByRole('main').getByText(FIRST_ITEM).first()).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM project timeline', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM project timeline');
     });
 
     test('page has no critical/serious WCAG violations', async ({ page }) => {
@@ -341,7 +360,7 @@ test.describe('a11y — PM module', () => {
         const handbook = pages.find((p) => p.title === 'Team handbook')!;
         await safeGoto(page, `${base}/pages/${handbook.id}`);
         await expect(page.getByRole('heading', { name: 'Team handbook' })).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM page', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM page');
     });
 
     test('dashboard has no critical/serious WCAG violations', async ({ page }) => {
@@ -349,6 +368,6 @@ test.describe('a11y — PM module', () => {
         const relaunch = dashboards.find((d) => d.name === 'Relaunch')!;
         await safeGoto(page, `${base}/analytics/dashboards/${relaunch.id}`);
         await expect(page.getByRole('main').getByText('Open work').first()).toBeVisible({ timeout: 30_000 });
-        await runA11yScan(page, 'PM dashboard', ACCOUNT_BUTTON);
+        await runA11yScan(page, 'PM dashboard');
     });
 });

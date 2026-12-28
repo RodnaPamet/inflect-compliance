@@ -183,7 +183,7 @@ describe('opening and closing', () => {
         expect(screen.getByTestId('underlying-page')).toBeInTheDocument();
     });
 
-    it('returns focus to the launcher on close', () => {
+    it('returns focus to the launcher on close', async () => {
         stubStream([]);
         mount();
         const btn = screen.getByTestId('assistant-launcher');
@@ -191,7 +191,7 @@ describe('opening and closing', () => {
         fireEvent.click(screen.getByTestId('assistant-launcher'));
         // Without this a keyboard user lands at the top of the document and
         // has to traverse the page to get back to where they were.
-        expect(document.activeElement).toBe(screen.getByTestId('assistant-launcher'));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('assistant-launcher')));
     });
 
     it('opens from the keyboard shortcut, through the shared registry', () => {
@@ -257,6 +257,35 @@ describe('what the turn shows honestly', () => {
         const link = screen.getByTestId('assistant-links').querySelector('a');
         // Built through `tenantHref`, so the slug is never hand-assembled.
         expect(link).toHaveAttribute('href', '/t/acme/controls');
+    });
+});
+
+describe('an answer is plain text, whatever its model wrote', () => {
+    const WROTE = '## Evidence\n\n**Three** controls have none, see [Controls](/controls) and [this](https://example.com/?q=1):\n\n* `A.5.15` <b>access</b>';
+
+    it('shows its words without the marks, with no markup and no link of the model\'s own', async () => {
+        stubStream(ANSWER(WROTE));
+        mount();
+        await ask();
+
+        const answer = await screen.findByTestId('assistant-answer');
+        const shown = answer.querySelector('p')!;
+        expect(shown.textContent).toBe('Evidence\n\nThree controls have none, see Controls and this:\n\n- A.5.15 <b>access</b>');
+        expect(shown.querySelector('a, b, strong, h2, li, code')).toBeNull();
+        // The page the product vouches for is still found in what the model wrote.
+        expect(within(answer).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme/controls']);
+    });
+
+    it('sends the answer back as it came, which is what its seal is for', async () => {
+        const seal = 'b'.repeat(64);
+        stubStreams([{ type: 'answer', text: WROTE, seal }, { type: 'done', truncatedAny: false }], ANSWER('ok'));
+        mount();
+        fireEvent.click(screen.getByTestId('assistant-launcher'));
+        send('first');
+        await settled();
+        send('second');
+        await settled();
+        expect(sentBodies()[1].history).toEqual([{ question: 'first', answer: WROTE, answerSeal: seal }]);
     });
 });
 

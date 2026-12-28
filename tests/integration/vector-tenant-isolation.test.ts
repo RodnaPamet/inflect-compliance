@@ -142,8 +142,7 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
 
     it('the fixture is what it claims: the extension is loaded and both tenants hold rows', async () => {
         const [ext] = await prisma.$queryRaw<Array<{ v: string }>>`SELECT extversion AS v FROM pg_extension WHERE extname = 'vector'`;
-        const [major, minor] = (ext?.v ?? '0.0').split('.').map(Number);
-        expect(major > 0 || minor >= 8).toBe(true); // 0.8 or later: that release brought the iterative scan
+        expect(ext?.v).toMatch(/^0\.(8|9|\d{2,})\./);
         expect(await rowCounts(A)).toEqual({ chunks: 2, embeddings: 2 });
         expect(await rowCounts(B)).toEqual({ chunks: 1, embeddings: 1 });
     });

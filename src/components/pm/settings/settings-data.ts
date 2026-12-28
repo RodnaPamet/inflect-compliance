@@ -137,7 +137,10 @@ export const PM_SETTINGS_PAGES = {
     chat: '/admin/pm/chat',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
+    aiUse: '/admin/pm/ai-use',
     publicLinks: '/admin/pm/public-links',
+    guests: '/admin/pm/guests',
+    firms: '/admin/pm/firms',
     webhooks: '/admin/pm/webhooks',
     webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
     import: '/admin/pm/import',
@@ -162,7 +165,8 @@ export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labe
 export const useProjectTemplates = (enabled = true) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplates : null);
 /** The live, unarchived initiatives, read only where the page offers them (`pm_goals.view`, A16d). */
 export const useInitiatives = (enabled: boolean) => useTenantSWR<{ initiatives: Array<{ id: string; name: string }> }>(enabled ? SETTINGS_PATHS.initiatives : null);
-export const useAllProjectTemplates = () => useTenantSWR<ProjectTemplateSummary[]>(SETTINGS_PATHS.projectTemplatesAll);
+/** Read under `pm_projects.create`: asked only for a person who has it. */
+export const useAllProjectTemplates = (enabled: boolean) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplatesAll : null);
 export const useWorkingCalendars = () => useTenantSWR<WorkingCalendarsOverview>(SETTINGS_PATHS.workingCalendars);
 export const useTeamWorkingCalendar = (teamId: string) => useTenantSWR<TeamWorkingCalendarData>(SETTINGS_PATHS.teamWorkingCalendar(teamId));
 

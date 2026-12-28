@@ -794,7 +794,7 @@ export function RiskAssessmentPanel({
                         hint={t('assessment.reviewCadenceHelp')}
                     >
                         <div className="flex items-center gap-tight">
-                            <DatePicker value={reviewDate} onChange={setReviewDate} disabled={!canEditRisk} />
+                            <DatePicker aria-label={t('assessment.reviewCadenceLabel')} value={reviewDate} onChange={setReviewDate} disabled={!canEditRisk} />
                             {canEditRisk && (
                                 <Button
                                     variant="secondary"

@@ -117,7 +117,7 @@
   /* ── Status: Success ───────────────────────────────────────────── */
   --bg-success:          rgba(16, 185, 129, 0.15);  /* emerald-500 @ 15% — badge tint */
   --bg-success-emphasis: #059669;                    /* emerald-600 — solid actionable surface (success buttons, indicator dots) */
-  --content-success:     #34d399;                    /* emerald-400 */
+  --content-success:     #6ee7b7;                    /* emerald-300: emerald-400 is 4.46:1 on --bg-elevated, 3.72:1 in its own tint there */
   --border-success:      rgba(16, 185, 129, 0.30);  /* emerald-500 @ 30% */
 
   /* ── Status: Warning ───────────────────────────────────────────── */
@@ -129,14 +129,14 @@
   /* ── Status: Error / Danger ────────────────────────────────────── */
   --bg-error:          rgba(239, 68, 68, 0.15);     /* red-500 @ 15% — badge tint */
   --bg-error-emphasis: #DC2626;                      /* red-600 — solid actionable surface (danger buttons, indicator dots) */
-  --content-error:     #f87171;                      /* red-400 */
+  --content-error:     #fca5a5;                      /* red-300: red-400 is 3.94:1 on --bg-default, under the 4.5:1 of text */
   --border-error:      rgba(239, 68, 68, 0.30);      /* red-500 @ 30% */
 
   /* ── Status: Info ──────────────────────────────────────────────── */
   --bg-info:          rgba(59, 130, 246, 0.15);      /* blue-500 @ 15% — badge tint */
   --bg-shaded:        var(--bg-info);                /* shaded band/row — the detail-page tab bar and every boxed list row (ShadedRow); cool blue tint, sets off the yellow tab underline */
   --bg-info-emphasis: #2563EB;                       /* blue-600 — solid actionable surface */
-  --content-info:     #60a5fa;                       /* blue-400 */
+  --content-info:     #93c5fd;                       /* blue-300: blue-400 is 4.29:1 on --bg-default, 3.62:1 in its own badge */
   --border-info:      rgba(59, 130, 246, 0.30);      /* blue-500 @ 30% */
 
   /* ── Status: Attention (pending / needs-action) ────────────────── */
@@ -252,7 +252,7 @@
   --btn-still-press: inset 0 2px 5px rgba(0, 0, 0, 0.42);
   /* Danger stops. The Still Surface proposal specified #F87171 / #E14A4A
    * / #FF8B8B here — the red-400 family. Those are TEXT colours for a
-   * dark ground (that is exactly what `--content-error: #f87171` is), and
+   * dark ground (`--content-error` is the next lighter stop of it), and
    * used as a FILL behind a white label they fail WCAG AA outright:
    * white on #E14A4A is 3.98:1 and on #F87171 is 2.77:1, against a 4.5:1
    * floor.

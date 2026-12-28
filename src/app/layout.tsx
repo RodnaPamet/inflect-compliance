@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import { headers, cookies } from 'next/headers';
 import { getLocale, getMessages, getNow, getTimeZone } from 'next-intl/server';
 import { MessagesProvider } from '@/components/i18n/MessagesProvider';
-import { TextsScript } from '@/components/i18n/TextsScript';
 import { resolveLocale } from '@/lib/locale-constants';
 import { Providers } from './providers';
 import { CatalogueScope } from '@/components/i18n/full-catalogue';
@@ -10,8 +9,6 @@ import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { needsFullCatalogue, PUBLIC_PAGE_MESSAGE_PATHS } from '@/lib/i18n/page-catalogue';
 import { pickMessages } from '@/lib/i18n/pick-messages';
 import { CSP_NONCE_HEADER } from '@/lib/security/csp';
-import { KEEP_EARLY_INPUT } from '@/lib/early-input';
-import { DROP_FAILED_SCRIPTS } from '@/lib/failed-scripts';
 // Import the theme constants from the SERVER-SAFE module — NOT from
 // ThemeProvider ('use client'), whose exports resolve to client-reference
 // proxies (not their string values) on the server. That proxy bug is exactly
@@ -145,11 +142,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                         }}
                     />
                 )}
-                <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: KEEP_EARLY_INPUT }} />
-                <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: DROP_FAILED_SCRIPTS }} />
-                {/* The app's texts load beside the page's other scripts: React takes no
-                    tap before it has them. A public page has its few in the HTML. */}
-                {!partial && <TextsScript locale={locale} nonce={nonce} />}
             </head>
             <body suppressHydrationWarning nonce={nonce}>
                 {/* MessagesProvider (next-intl's provider, with its texts in a

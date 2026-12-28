@@ -360,7 +360,7 @@ describe('E2E test isolation — no cross-test `let` cascade', () => {
 // the invite form but never submits it.)
 const SHARED_SEED_ALLOWLIST: ReadonlyArray<{ file: string; reason: string }> = [
     // ── Read-only: navigate + assert chrome/role-gates, no DB writes ──
-    { file: 'a11y.spec.ts', reason: 'read-only accessibility scan over seeded pages' },
+    { file: 'a11y.spec.ts', reason: 'read-only accessibility scan over seeded pages; the evidence list, which the seed leaves empty, is scanned in a workspace the test makes itself' },
     { file: 'synthetic-cwv-baseline.spec.ts', reason: 'read-only: navigates to the three routes #3547 observed in production (dashboard, processes, admin/integrations) and reads LCP / FCP / TTFB / CLS out of the browser\'s own performance APIs. Measures and writes a JSON artifact; no DB writes. Needs the shared seed rather than an empty tenant — an empty dashboard paints almost nothing, so the baseline would be of three empty pages and would read as the app being fast. It asserts no budget, only that each route PAINTED, because a page that never rendered reports no LCP and absence is indistinguishable from speed in a file of numbers' },
     { file: 'csp-nonce-coverage.spec.ts', reason: 'read-only: loads dashboard + controls and asserts every executable <script> carries a nonce; no DB writes. Replaced tests/guards/csp-nonce-component-scripts-patch.test.ts, a source-scanning ratchet that passed against a stock npm bundle.' },
     { file: 'assets-create-modal.spec.ts', reason: 'read-only: navigates to /assets/new and asserts the create modal opens; never submits the form' },
@@ -377,7 +377,6 @@ const SHARED_SEED_ALLOWLIST: ReadonlyArray<{ file: string; reason: string }> = [
     { file: 'filters.spec.ts', reason: 'read-only: FilterToolbar URL-param chrome (static enum-derived options)' },
     { file: 'filter-toolbar-coverage.spec.ts', reason: 'read-only filter-toolbar chrome coverage' },
     { file: 'frameworks.spec.ts', reason: 'read-only: reads the GLOBAL framework catalog; the lone install test idempotent-early-returns on the pre-installed seed' },
-    { file: 'early-input.spec.ts', reason: 'read-only: taps two controls of the risks page before its scripts have arrived and sees what opens; never submits anything' },
     { file: 'page-load-budget.spec.ts', reason: 'read-only navigation-timing budget' },
     { file: 'page-weight.spec.ts', reason: 'read-only: signs in, loads three pages and measures the size of their HTML and scripts; no write' },
     { file: 'rbac-access.spec.ts', reason: 'read-only RBAC role-gate navigations' },

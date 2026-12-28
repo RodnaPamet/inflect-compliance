@@ -131,9 +131,6 @@ describe('root layout wraps the whole app in next-intl', () => {
         const provider = read('src/components/i18n/MessagesProvider.tsx');
         expect(provider).toMatch(/^'use client';/);
         for (const locale of SUPPORTED_LOCALES) expect(provider).toContain(`import('../../../messages/${locale}.json')`);
-        // Named in the page too: found by the code that reads it, the file comes last
-        // of all, and the page takes no tap before it.
-        expect(src).toContain('{!partial && <TextsScript locale={locale} nonce={nonce} />}');
     });
 });
 

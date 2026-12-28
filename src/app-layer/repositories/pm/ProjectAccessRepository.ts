@@ -24,6 +24,8 @@ import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
+import { isPmGuestLevel, type PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
+import { isPmGuestsOpen } from '@/lib/pm/guests/switch';
 import { recordNotice } from '@/lib/pm/live/collector';
 
 import { projectNotices } from './work-item-notices';
@@ -42,6 +44,14 @@ export interface ProjectAccess {
 }
 
 type Tenant = Pick<RequestContext, 'tenantId'>;
+
+/** One guest's place in one project. */
+export interface GuestPlace {
+    readonly userId: string;
+    readonly level: PmGuestLevel;
+    readonly addedById: string;
+    readonly createdAt: Date;
+}
 
 /** More than one project may hold (`PROJECT_PEOPLE_MAX`), so that a list is never cut in silence. */
 const PEOPLE_TAKE = 1_000;
@@ -71,7 +81,40 @@ export class ProjectAccessRepository {
         return { privateIds, peopleIn, allIds };
     }
 
-    /** Take a leaving member out of every project, private or not. How many. */
+    /**
+     * Which projects name these people as guests, at one of these levels (8.4f);
+     * private or not. With `among`, of those projects alone. Asked only when one of
+     * them is a guest.
+     *
+     * AND WHETHER THE WORKSPACE HAS GUESTS AT ALL (8.4g): the deployment's switch and
+     * the workspace's own are part of this one read, so while either is off a guest is
+     * in no project, to themselves and to everybody who asks about them. A workspace
+     * with no row has not turned them on.
+     */
+    static async guestsIn(db: PrismaTx, tenantId: string, userIds: readonly string[], levels: readonly PmGuestLevel[], among?: readonly string[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+        const projectsOf = new Map<string, Set<string>>();
+        if (!isPmGuestsOpen()) return projectsOf;
+        const asked = among === undefined ? Prisma.empty : Prisma.sql`AND m."projectId" = ANY(${[...among]}::text[])`;
+        const rows = await db.$queryRaw<Array<{ projectId: string; userId: string }>>`
+            SELECT m."projectId", m."userId"
+              FROM "pm"."ProjectMember" m
+              JOIN "pm"."TenantGuestSettings" s ON s."tenantId" = m."tenantId" AND s."guestsOn"
+             WHERE m."tenantId" = ${tenantId} AND m."userId" = ANY(${[...new Set(userIds)]}::text[]) AND m."guestLevel" = ANY(${[...levels]}::text[]) ${asked}`;
+        for (const { projectId, userId } of rows) projectsOf.set(userId, (projectsOf.get(userId) ?? new Set()).add(projectId));
+        return projectsOf;
+    }
+
+    /** Whether the workspace has a guest at all, whatever becomes of their switch. Without one an open project shuts out nobody. */
+    static async anyGuest(db: PrismaTx, tenantId: string): Promise<boolean> {
+        return (await db.tenantMembership.findFirst({ where: { tenantId, role: { equals: 'PROJECT_GUEST' } }, select: { id: true } })) !== null;
+    }
+
+    /** The ids of the workspace's projects but these, archived and deleted ones too: what is hidden from a guest. */
+    static async idsBut(db: PrismaTx, tenantId: string, projectIds: readonly string[]): Promise<string[]> {
+        return (await db.$queryRaw<Array<{ id: string }>>`SELECT p."id" FROM "pm"."Project" p WHERE p."tenantId" = ${tenantId} AND NOT p."id" = ANY(${[...projectIds]}::text[]) ORDER BY p."id"`).map((p) => p.id);
+    }
+
+    /** Take a leaving member out of every project, private or not, a guest too. How many. */
     static async takeOutOfAll(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
         return (await db.projectMember.deleteMany({ where: { tenantId, userId } })).count;
     }
@@ -118,10 +161,10 @@ export class ProjectAccessRepository {
         recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
     }
 
-    /** Who is in a project, whoever asks; the caller has asked whether they may know. */
+    /** Who is in a private project, whoever asks; the caller has asked whether they may know. Never its guests, who are in it whether it is private or not. */
     static async peopleOf(db: PrismaTx, ctx: Tenant, projectId: string): Promise<Array<{ userId: string; addedById: string; createdAt: Date }>> {
         return db.projectMember.findMany({
-            where: { tenantId: ctx.tenantId, projectId },
+            where: { tenantId: ctx.tenantId, projectId, guestLevel: null },
             orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
             take: PEOPLE_TAKE,
             select: { userId: true, addedById: true, createdAt: true },
@@ -135,11 +178,91 @@ export class ProjectAccessRepository {
         recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
     }
 
-    /** Take people out of a held project, or everybody. How many. */
+    /** Take people out of a held project, or everybody; its guests stay, for whoever opens or closes a project says nothing of them. How many. */
     static async takeOut(db: PrismaTx, ctx: Tenant, projectId: string, userIds?: readonly string[]): Promise<number> {
-        const { count } = await db.projectMember.deleteMany({ where: { tenantId: ctx.tenantId, projectId, ...(userIds ? { userId: { in: [...userIds] } } : {}) } });
+        const { count } = await db.projectMember.deleteMany({ where: { tenantId: ctx.tenantId, projectId, guestLevel: null, ...(userIds ? { userId: { in: [...userIds] } } : {}) } });
         if (count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
         return count;
+    }
+
+    // ─── 8.4g: the guests ─────────────────────────────────────────────────
+
+    /** The guests of a project, oldest first; the caller has asked whether they may know. */
+    static async guestsOf(db: PrismaTx, ctx: Tenant, projectId: string): Promise<GuestPlace[]> {
+        const rows = await db.projectMember.findMany({
+            where: { tenantId: ctx.tenantId, projectId, guestLevel: { not: null } },
+            orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+            take: PEOPLE_TAKE,
+            select: { userId: true, guestLevel: true, addedById: true, createdAt: true },
+        });
+        return rows.flatMap((r) => (isPmGuestLevel(r.guestLevel) ? [{ ...r, level: r.guestLevel }] : []));
+    }
+
+    /** Whoever is a guest of one of these projects, or of any (8.4h: which guests a page of the workspace may name, asked with the projects its reader sees). */
+    static async guestsAmong(db: PrismaTx, ctx: Tenant, among?: readonly string[]): Promise<Set<string>> {
+        const rows = await db.projectMember.findMany({
+            where: { tenantId: ctx.tenantId, guestLevel: { not: null }, ...(among ? { projectId: { in: [...among] } } : {}) },
+            distinct: ['userId'],
+            orderBy: { userId: 'asc' },
+            take: PEOPLE_TAKE,
+            select: { userId: true },
+        });
+        return new Set(rows.map((r) => r.userId));
+    }
+
+    /** The projects one person is a guest of, by id: archived and deleted ones too, since a place in one keeps them in the workspace. */
+    static async placesOf(db: PrismaTx, ctx: Tenant, userId: string): Promise<string[]> {
+        return (await db.projectMember.findMany({ where: { tenantId: ctx.tenantId, userId, guestLevel: { not: null } }, orderBy: { projectId: 'asc' }, take: PEOPLE_TAKE, select: { projectId: true } })).map((r) => r.projectId);
+    }
+
+    /** The level one guest has in each of their projects. Whether they see one is `guestsIn`'s to say, which asks the switches too. */
+    static async levelsOf(db: PrismaTx, ctx: Tenant, userId: string): Promise<Map<string, PmGuestLevel>> {
+        const rows = await db.projectMember.findMany({ where: { tenantId: ctx.tenantId, userId, guestLevel: { not: null } }, orderBy: { projectId: 'asc' }, take: PEOPLE_TAKE, select: { projectId: true, guestLevel: true } });
+        return new Map(rows.flatMap((r) => (isPmGuestLevel(r.guestLevel) ? [[r.projectId, r.guestLevel] as const] : [])));
+    }
+
+    /** How many projects each of these people is a guest of. */
+    static async countPlaces(db: PrismaTx, ctx: Tenant, userIds: readonly string[]): Promise<Map<string, number>> {
+        if (userIds.length === 0) return new Map();
+        const rows = await db.projectMember.groupBy({ by: ['userId'], where: { tenantId: ctx.tenantId, userId: { in: [...userIds] }, guestLevel: { not: null } }, _count: { projectId: true } });
+        return new Map(rows.map((r) => [r.userId, r._count.projectId]));
+    }
+
+    /**
+     * Take turns with whoever else changes who is a guest of the workspace: two
+     * invitations to one address, one to the last free place, and an end beside a new
+     * place each read what the other left. Taken before a project's row ({@link hold}).
+     */
+    static async holdGuests(db: PrismaTx, tenantId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pm-project-guests:${tenantId}`}))`;
+    }
+
+    /**
+     * Put a guest in a held project at a level: the row of `ProjectMember` that lets them
+     * see it. Their membership stands already, as PROJECT_GUEST: a trigger refuses the row
+     * of anybody else (`project_member_level_is_a_guests`).
+     */
+    static async putGuestIn(db: PrismaTx, ctx: Tenant, projectId: string, guest: { userId: string; level: PmGuestLevel; addedById: string; since?: Date }): Promise<void> {
+        const { userId, level: guestLevel, addedById, since } = guest;
+        await db.projectMember.create({ data: { tenantId: ctx.tenantId, projectId, userId, addedById, guestLevel, ...(since ? { createdAt: since } : {}) } });
+        recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
+    }
+
+    /** Take a guest out of a held project. False when they were not in it. */
+    static async takeGuestOut(db: PrismaTx, ctx: Tenant, projectId: string, userId: string): Promise<boolean> {
+        const { count } = await db.projectMember.deleteMany({ where: { tenantId: ctx.tenantId, projectId, userId, guestLevel: { not: null } } });
+        if (count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([projectId]));
+        return count > 0;
+    }
+
+    /**
+     * Give a guest another level: their row deleted and written again in one transaction,
+     * because nobody may update one (the grants of `20270302140000`), which keeps who let
+     * them in and when as they were. Who changed the level is in the audit log.
+     */
+    static async changeGuestLevel(db: PrismaTx, ctx: Tenant, projectId: string, place: GuestPlace, level: PmGuestLevel): Promise<void> {
+        await ProjectAccessRepository.takeGuestOut(db, ctx, projectId, place.userId);
+        await ProjectAccessRepository.putGuestIn(db, ctx, projectId, { userId: place.userId, level, addedById: place.addedById, since: place.createdAt });
     }
 
     // ─── 8.4d: what the clean-up owes ─────────────────────────────────────

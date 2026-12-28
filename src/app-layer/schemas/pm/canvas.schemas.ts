@@ -45,7 +45,7 @@ export const CreateCanvasWorkItemsSchema = z
 
 export type CreateCanvasWorkItemsInput = z.infer<typeof CreateCanvasWorkItemsSchema>;
 
-/** `POST /pm/pages/:pageId/canvas/export` (A30c, A34e): what the browser is about to make a file of, the drawing or one of an electrical design's tables. */
+/** `GET /pm/pages/:pageId/canvas/export?format=&scope=` (A30c, A34e): what the browser is about to make a file of, the drawing or one of an electrical design's tables. */
 export const CanvasExportSchema = z.discriminatedUnion('format', [
     z.object({ format: z.enum(CANVAS_EXPORT_FORMATS), scope: z.enum(CANVAS_EXPORT_SCOPES) }).strict(),
     z.object({ format: z.literal('csv'), scope: z.enum(CANVAS_EXPORT_TABLES) }).strict(),

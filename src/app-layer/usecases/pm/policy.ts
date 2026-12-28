@@ -14,7 +14,7 @@
 import { withAutomationStamp } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { assertCanRead } from '@/app-layer/policies/common';
-import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
+import { assertTenantHoldsModule, MODULE_READ_ONLY } from '@/lib/server/module-grants.server';
 import { appendAuditEntry } from '@/lib/audit';
 import { forbidden } from '@/lib/errors/types';
 import type { PmPermissionDomain, PmPermissionSet } from '@/lib/modules/pm/contract/roles';
@@ -22,10 +22,32 @@ import type { PmPermissionDomain, PmPermissionSet } from '@/lib/modules/pm/contr
 /** A key of the module: one of its domains and one of that domain's actions. */
 export type PmKey = { [D in PmPermissionDomain]: [D, keyof PmPermissionSet[D] & string] }[PmPermissionDomain];
 
-/** The caller can read and the workspace holds PM. */
+/**
+ * The caller can read and the workspace holds PM. A project's guest reads nothing of
+ * the workspace (rung 0), so the coarse question would refuse them everywhere; the
+ * gate of their request has asked a narrower one, the list of what a guest may open
+ * (8.4f), and only it sets `projectGuest`. The key below still decides.
+ */
 export async function pmGate(ctx: RequestContext): Promise<void> {
-    assertCanRead(ctx);
+    if (!ctx.projectGuest) assertCanRead(ctx);
     await assertTenantHoldsModule(ctx, 'PM');
+}
+
+/** Whether the workspace may only read the module now: its plan lapsed (8.1b). */
+export function mayOnlyReadPm(ctx: Pick<RequestContext, 'readOnlyModules'>): boolean {
+    return ctx.readOnlyModules?.includes('PM') === true;
+}
+
+/**
+ * Refuse a write that a key to READ admits, while the module may only be read: an
+ * agent writing its own session, or a person whom a provider sent back to finish
+ * what they began (their calendar, their Slack account). The door that refuses a
+ * write (`assertModuleAdmitsRequest`) stands before the module's own paths, and the
+ * addresses that providers return to are outside them. Every other write comes
+ * through that door or asks a key that is off then.
+ */
+export function assertPmTakesWrites(ctx: Pick<RequestContext, 'readOnlyModules'>): void {
+    if (mayOnlyReadPm(ctx)) throw forbidden('This module is read-only for this workspace.', { reason: MODULE_READ_ONLY });
 }
 
 /** Whether the context holds the module key `domain.action`. */

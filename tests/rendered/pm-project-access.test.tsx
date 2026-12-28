@@ -30,7 +30,7 @@ import { HELD_AS, STOPS, TAKEN_OFF, type ProjectAccessData, type ProjectAccessEn
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const ROOF = { id: 'p-1', name: 'Roof', keyPrefix: 'ROOF' };
-const person = (userId: string, name: string | null, more: Partial<ProjectPersonData> = {}): ProjectPersonData => ({ userId, name, email: `${userId}@example.com`, image: null, isIn: true, isOwner: false, isAway: false, ...more });
+const person = (userId: string, name: string | null, more: Partial<ProjectPersonData> = {}): ProjectPersonData => ({ userId, name, email: `${userId}@example.com`, image: null, isIn: true, isOwner: false, isAway: false, firm: null, ...more });
 const access = (more: Partial<ProjectAccessData> = {}): ProjectAccessData => ({
     projectId: 'p-1',
     isPrivate: true,
@@ -91,7 +91,7 @@ function show(ui: React.ReactElement, userId = 'u-ana') {
         </SWRConfig>,
     );
 }
-const page = (data: ProjectAccessData, over: { userId?: string; isOwner?: boolean } = {}) => show(<ProjectPeopleView project={ROOF} access={data} isOwner={over.isOwner ?? false} />, over.userId);
+const page = (data: ProjectAccessData, over: { userId?: string; isOwner?: boolean } = {}) => show(<ProjectPeopleView project={ROOF} access={data} isOwner={over.isOwner ?? false} guests={null} guestsOpen />, over.userId);
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
@@ -105,7 +105,7 @@ describe('the page of a project\'s people', () => {
         installFetch({ ...READS, 'GET /pm/projects/p-1/access': ok(OPEN) });
         const { container, unmount } = page(OPEN);
         expect(screen.getByRole('heading', { level: 1, name: 'Who can see this project' })).toBeInTheDocument();
-        expect(screen.getByText('Everybody with a role in Islestone can see this project, except guests.')).toBeInTheDocument();
+        expect(screen.getByText('Everybody with a role in Islestone can see this project. A guest sees it only when invited to it.')).toBeInTheDocument();
         expect(screen.queryByTestId('pm-private-mark')).toBeNull();
         expect(screen.getByRole('button', { name: 'Make private' })).toBeInTheDocument();
         expect(screen.queryByRole('list', { name: 'People who can see this project' })).toBeNull();
@@ -261,7 +261,7 @@ describe('the other acts', () => {
         expect(within(ends).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Rules of the whole workspace: 3 (Greets, Files and 1 more)', 'Webhooks of the whole workspace: 2', 'API keys that name no project: 5']);
         await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open to everybody' }));
         await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ isPrivate: false }));
-        expect(await screen.findByText('Everybody with a role in Islestone can see this project, except guests.')).toBeInTheDocument();
+        expect(await screen.findByText('Everybody with a role in Islestone can see this project. A guest sees it only when invited to it.')).toBeInTheDocument();
     });
 
     it('taking somebody out says what they hold; leaving takes the person off the page', async () => {
