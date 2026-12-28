@@ -22,7 +22,7 @@ export function ReadinessPanel({ tenantSlug, auditId, readiness, mayRequest }: {
     return (
         <Accordion type="single" collapsible className="rounded-lg border border-border-subtle px-4" id="inventory-readiness">
             <AccordionItem value="readiness" density="compact">
-                <AccordionTrigger size="sm" id="inventory-readiness-open">
+                <AccordionTrigger size="sm" id="inventory-readiness-open" className="min-h-11">
                     <span className="text-left">{t('readiness.title', { enough, all: readiness.length })}</span>
                 </AccordionTrigger>
                 <AccordionContent size="sm">
@@ -45,7 +45,7 @@ export function ReadinessPanel({ tenantSlug, auditId, readiness, mayRequest }: {
                                         </p>
                                     ))}
                                     {ask && (
-                                        <TextLink href={askHref(tenantSlug, auditId, ask)} id={`inventory-ask-${procedure}`} className="inline-flex items-center gap-1 text-sm">
+                                        <TextLink href={askHref(tenantSlug, auditId, ask)} id={`inventory-ask-${procedure}`} className="inline-flex min-h-11 items-center gap-1 text-sm">
                                             {t(`askAction.${ask}`)}
                                             <ArrowUpRight className="size-3.5" aria-hidden="true" />
                                         </TextLink>

@@ -20,7 +20,7 @@ import { runA11yScan } from './a11y-scan';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 import { created, expectThumbSized, holdScreen, onPhone, tenantApi } from './mobile-journey-support';
 import { INVENTORY_BASELINE, INVENTORY_ROUTES, MOBILE_E2E_CONFIGS, fixedRouteKey } from './mobile-ratchet';
-import { failingRoutes, holdInvariants, holdRatchet, measureRoute } from './mobile-support';
+import { failingRoutes, holdInvariants, holdRatchet, measureShown } from './mobile-support';
 import { runQueuedImport } from './queued-dataset-import';
 
 const USER_MENU = '[data-testid="top-chrome-user-menu"]';
@@ -144,11 +144,18 @@ test('a client’s stock list is compared to the accounts and read item by item 
         for (const config of MOBILE_E2E_CONFIGS) {
             await test.step(`the page holds — ${config}`, async () => {
                 await onPhone(firm, config, testInfo);
-                const [r] = INVENTORY_ROUTES;
-                const m = await measureRoute(firm, `/t/${slug}/audits/inventory?audit=${audit.id}`, r!.state, new Set());
-                await expect(on(firm, '#inventory-table')).toBeVisible();
-                holdInvariants(fixedRouteKey(r!), config, m.raw);
-                holdRatchet('inventory', config, failingRoutes([m.counts]), INVENTORY_BASELINE[config]);
+                const key = fixedRouteKey(INVENTORY_ROUTES[0]!);
+                await go(firm, `/t/${slug}/audits/inventory?audit=${audit.id}`);
+                // The page's own data, or the measurement is of a page still loading.
+                await expect(on(firm, '#inventory-readiness-open')).toBeVisible({ timeout: 60_000 });
+                await expect(on(firm, '#inventory-table [data-row-id]').first()).toBeVisible({ timeout: 60_000 });
+                const closed = await measureShown(firm);
+                holdInvariants(key, config, closed.raw);
+                await on(firm, '#inventory-readiness-open').click();
+                await expect(on(firm, '#inventory-ask-VALUATION')).toBeVisible();
+                const opened = await measureShown(firm);
+                holdInvariants(key, config, opened.raw);
+                holdRatchet('inventory', config, failingRoutes([closed.counts, opened.counts]), INVENTORY_BASELINE[config]);
             });
         }
 
