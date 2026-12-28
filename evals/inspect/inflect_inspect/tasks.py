@@ -28,7 +28,8 @@ interactive agent, and its runs are the questions the OWNER asks at the
 questions route (#5604). A Tool Runner tenant has one per profile
 (``runner.seed_for`` says why): each of its runs starts from the profile's
 automation rule, which the OWNER fires by creating a task (owner decision,
-2026-11-13; ``runner._start_through_rule``).
+2026-11-13; ``runner._start_through_rule``), except task 16's, which starts
+from a work item the OWNER hands over (``runner._start_by_handing_over``).
 """
 
 from __future__ import annotations
@@ -62,6 +63,8 @@ TENANT_SLUG = {
     # which would otherwise cap every other Flue task on the external tenant.
     ("tokens", "flue"): "inspect-tokens-flue",
     ("tokens", "tool-runner"): "inspect-tokens-tool-runner",
+    # Task 16's own tenant (task set version 5): the one that holds the PM module.
+    ("projects", "tool-runner"): "inspect-projects-tool-runner",
 }
 # PASS and FAIL only are scored; VACUOUS and every no-verdict answer
 # (verdicts.NOT_RUN / INCOMPLETE / UNSCORABLE) are NOANSWER, never a pass.

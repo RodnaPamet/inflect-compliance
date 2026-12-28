@@ -23,6 +23,7 @@ import { CACHE_KEYS } from '@/lib/swr-keys';
 import { Combobox, ComboboxOption } from '@/components/ui/combobox';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -360,12 +361,16 @@ export default function TestRunPage() {
             const linkBody = uploadedFileId
                 ? { kind: 'FILE', fileId: uploadedFileId, note: evNote || null }
                 : { kind: 'EVIDENCE', evidenceId, note: evNote || null };
-            const linkRes = await fetch(apiUrl(`/tests/runs/${runId}/evidence`), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(linkBody),
-            });
-            if (!linkRes.ok) throw new Error(await refusalOf(linkRes, t('run.errors.linkFailed')));
+            // The same record may still wait to be removed from the run; the server has the link and refuses it
+            // twice. A new note is a new link, which it takes once the old one is gone.
+            if (evNote || !takeBackRemoval(`/tests/runs/${runId}/evidence/${evidenceId}`)) {
+                const linkRes = await fetch(apiUrl(`/tests/runs/${runId}/evidence`), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(linkBody),
+                });
+                if (!linkRes.ok) throw new Error(await refusalOf(linkRes, t('run.errors.linkFailed')));
+            }
 
             setShowEvForm(false);
             setEvUrl('');
@@ -389,18 +394,19 @@ export default function TestRunPage() {
     // Epic 67 (#4797) — removing a piece of evidence from an open run is a
     // routine, reversible removal: the row leaves the list at once and the
     // DELETE is sent only when the five-second undo window closes.
-    const unlinkEvidence = (linkId: string) => {
+    const unlinkEvidence = (link: EvidenceLink) => {
         // Removing a link also invalidates any prior integrity verdict.
         setIntegrity(null);
         triggerUndoToast({
             message: t('run.evidenceRemovedToast'),
+            subject: `/tests/runs/${runId}/evidence/${link.evidenceId ?? link.id}`,
             undoMessage: t('run.undo'),
             removedFrom: [{
                 key: apiUrl(`/tests/runs/${runId}`),
-                without: (a: TestRunDetail) => ({ ...a, evidence: a.evidence.filter((e) => e.id !== linkId) }),
+                without: (a: TestRunDetail) => ({ ...a, evidence: a.evidence.filter((e) => e.id !== link.id) }),
             }],
             action: async () => {
-                const res = await fetch(apiUrl(`/tests/runs/${runId}/evidence/${linkId}`), { method: 'DELETE' });
+                const res = await fetch(apiUrl(`/tests/runs/${runId}/evidence/${link.id}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error(await refusalOf(res, t('run.errors.unlinkFailed')));
             },
             onError: (e) => {
@@ -826,7 +832,7 @@ export default function TestRunPage() {
                                             variant="ghost"
                                             size="xs"
                                             className="text-content-error opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition"
-                                            onClick={() => unlinkEvidence(ev.id)}
+                                            onClick={() => unlinkEvidence(ev)}
                                             aria-label={t('run.unlinkAria')}
                                         >
                                             <span aria-hidden="true">×</span>
