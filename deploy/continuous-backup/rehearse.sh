@@ -102,12 +102,14 @@ cat >"$R/bin/gcloud" <<'SH'
 shift
 verb="$1"; shift
 [ "$verb" != objects ] && [ "$verb" != buckets ] || { verb="$verb-$1"; shift; }
-create=0 paths=0 args=()
+create=0 paths=0 exclude= args=()
 for a in "$@"; do
     case "$a" in
         --if-generation-match=0) create=1 ;;
         --read-paths-from-stdin) paths=1 ;;
-        --quiet | --format=* | --content-type=* | --recursive | --no-clobber | --exclude=*) ;;
+        --quiet | --format=* | --content-type=* | --recursive | --no-clobber) ;;
+        # From the start of the path under the source, as gcloud matches it.
+        --exclude=*) exclude="^(${a#--exclude=})" ;;
         --*) echo "gcloud flag $a is not stood in for" >&2; exit 97 ;;
         *) args+=("${a/#gs:\/\/test-bucket/$R/bucket}") ;;
     esac
@@ -134,7 +136,7 @@ case "$verb" in
     buckets-describe) echo '{"lifecycle_config": {"rule": [{"action": {"type": "Delete"}, "condition": {"age": 30}}]}}' ;;
     rsync)
         mkdir -p "$2"
-        (cd "$1" && find . -type f ! -name '*.tmp.*') | while read -r f; do [ -e "$2/$f" ] || { mkdir -p "$2/$(dirname "$f")"; cp "$1/$f" "$2/$f"; }; done ;;
+        find "$1" -type f -printf '%P\n' | { if [ -n "$exclude" ]; then grep -vE "$exclude" || true; else cat; fi; } | while read -r f; do [ -e "$2/$f" ] || { mkdir -p "$2/$(dirname "$f")"; cp "$1/$f" "$2/$f"; }; done ;;
     *) echo "gcloud storage $verb is not stood in for" >&2; exit 97 ;;
 esac
 SH
@@ -240,7 +242,13 @@ q 'CREATE DATABASE app' postgres
 q 'CREATE TABLE entry (id bigserial PRIMARY KEY, note text, at timestamptz DEFAULT clock_timestamp())'
 write before 200
 echo one >"$R/uploads/t1/a.pdf"
-echo half >"$R/uploads/t1/b.pdf.tmp.1234"
+echo half >"$R/uploads/t1/b.pdf.tmp.5f0c2f0e-7a53-4a53-9d5e-2f7d0a4b9c11"
+# A finished file whose own name looks like one still being written.
+echo mine >"$R/uploads/t1/report.tmp.xlsx"
+# A file above the size one request can carry, and one still coming in pieces.
+head -c 30000000 /dev/urandom >"$R/uploads/t1/large.pdf"
+mkdir "$R/uploads/t1/.parts-1b4e28ba-2fa1-41d2-883f-0016d3cca427"
+for p in 1 2 whole; do echo piece >"$(echo "$R"/uploads/t1/.parts-*)/$p"; done
 STARTED="$(q 'SELECT pg_postmaster_start_time()')"
 [ "$(q "SELECT string_agg(name || '=' || setting, ' ' ORDER BY name) FROM pg_settings WHERE name IN ('archive_mode', 'archive_timeout', 'wal_level', 'max_slot_wal_keep_size')")" = 'archive_mode=off archive_timeout=0 max_slot_wal_keep_size=-1 wal_level=replica' ] || bad "not the defaults"
 
@@ -278,8 +286,9 @@ restore "$T1" --files-to "$R/files"
 [ "$(restored "$digest")" = "$AT1" ] || bad "the restored rows are not the rows at the chosen time"
 [ "$(restored "SELECT count(*) FROM entry WHERE note = 'damaged'")" = 0 ] || bad "a later change is in the copy"
 ok "every row is as it was at $(clean_time "$T1"), and none of the later damage"
-[ "$(cd "$R/files" && find . -type f | sort | tr '\n' ' ')" = './t1/a.pdf ./t1/c.pdf ' ] || bad "the files are not the finished uploads"
-ok "the uploaded files came back, without the half-written one"
+[ "$(cd "$R/files" && find . -type f | sort | tr '\n' ' ')" = './t1/a.pdf ./t1/c.pdf ./t1/large.pdf ./t1/report.tmp.xlsx ' ] || bad "the files are not the finished uploads"
+cmp -s "$R/uploads/t1/large.pdf" "$R/files/t1/large.pdf" || bad "the large file did not come back whole"
+ok "the uploaded files came back, a 30 MB one byte for byte, one called report.tmp.xlsx too, without the half-written one or the pieces of one still coming"
 docker rm -f box
 
 step "the receiver is stopped, the database works on, the receiver resumes: no hole"

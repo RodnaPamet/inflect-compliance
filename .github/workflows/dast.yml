@@ -69,8 +69,10 @@ jobs:
           # A Client (Infleqt Audit 2H, #6235), in the seed's audit firm's
           # client workspace. A Client always owes an MFA code (2d), so its
           # login step passes the challenge in `mfaSlug` (.zap/pass-mfa.mjs);
-          # otherwise its scan would reach nothing but the MFA pages.
-          - { role: client, email: 'client@acme.com', mfaSlug: 'acme-client' }
+          # otherwise its scan would reach nothing but the MFA pages. It starts at
+          # the client home, which links the request the seed made
+          # (prisma/client-request-seed.ts).
+          - { role: client, email: 'client@acme.com', mfaSlug: 'acme-client', home: '/t/acme-client/client' }
           # The PM module (Islestone module HM), in the seed's own PM workspace
           # (prisma/pm-workspace-seed.ts): the module's widest role and its
           # narrowest. `home` is where the scan starts, and the login step fails

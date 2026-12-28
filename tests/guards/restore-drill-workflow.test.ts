@@ -341,6 +341,51 @@ esac`,
     });
 });
 
+/**
+ * The `continuous` drill's check of the uploaded files, run on two lists: what
+ * the restored database records, and what the bucket holds. The database half
+ * runs for real in `tests/integration/restore-drill-uploaded-files.test.ts`.
+ */
+describe('the uploaded files', () => {
+    const lines = read(REMOTE).split('\n');
+    const fn = lines.slice(lines.indexOf('check_files() {'), lines.findIndex((l) => l.startsWith('restored_id() {'))).join('\n');
+    function check(recorded: string[], held: string[]) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drill-files-'));
+        try {
+            fs.writeFileSync(path.join(dir, 'recorded'), recorded.map((l) => `${l}\n`).join(''));
+            fs.writeFileSync(path.join(dir, 'bucket'), held.map((l) => `${l}\n`).join(''));
+            const program = `set -euo pipefail; WORK=${dir}; BUCKET=b
+                pass() { echo "PASS $*"; }; info() { echo "INFO $*"; }; fail() { echo "FAIL $*"; }
+                restored_id() { echo 7; }; restored() { cat >/dev/null; cat "$WORK/recorded"; }; gcloud() { cat "$WORK/bucket"; }
+                ${fn}
+                check_files`;
+            const p = spawnSync('bash', ['-c', program], { encoding: 'utf8' });
+            return p.stdout + p.stderr;
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+    const LARGE = 'tenants/t/evidence/large.pdf\t31457280';
+    const at = (period: number, line: string) => `continuous/7/files/${period}/${line}`;
+
+    it('pass when every one is there at its full size, in whichever copy, a large one included', () => {
+        expect(check([LARGE, 'tenants/t/a.pdf\t3'], [at(1, LARGE), at(2, 'tenants/t/a.pdf\t3'), at(2, 'tenants/t/other.pdf\t9')])).toMatch(/^PASS uploaded files: .*at its full size\n$/);
+    });
+
+    it.each([
+        ['is missing', [at(2, 'tenants/t/other.pdf\t9')]],
+        ['is there but cut short', [at(2, 'tenants/t/evidence/large.pdf\t26214400')]],
+    ])('fail when one %s, and never name it', (_case, held) => {
+        const out = check([LARGE], held);
+        expect(out).toMatch(/^FAIL uploaded files: 1 /);
+        expect(out).not.toContain('large.pdf');
+    });
+
+    it('say there is nothing to compare when the copy lists none, never that all are there', () => {
+        expect(check([], [])).toMatch(/^INFO uploaded files: the restored copy lists none/);
+    });
+});
+
 describe('the runner half', () => {
     function vm(mode: string, o: { preflight?: number; drill?: number; continuous?: number; snapshots?: string } = {}) {
         const s = sandbox({

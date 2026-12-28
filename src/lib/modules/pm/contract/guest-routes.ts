@@ -171,8 +171,16 @@ export const PM_GUEST_PAGES: Readonly<Record<string, PmGuestAccess>> = {
     'checklists/records/[recordId]': READ,
 };
 
-/** The menu of a guest's frame: pages of the list above, and what counts the unread of one. */
-export const PM_GUEST_MENU: ReadonlyArray<{ page: 'projects' | 'work-items' | 'inbox'; unread?: string }> = [{ page: 'projects' }, { page: 'work-items' }, { page: 'inbox', unread: 'inbox/unread-count' }];
+/**
+ * The menu of a guest's frame: pages of the list above, what counts the unread of one, and
+ * the folders that belong to one though their addresses do not begin with it: a page and a
+ * checklist record are a project's, at an address of their own.
+ */
+export const PM_GUEST_MENU: ReadonlyArray<{ page: 'projects' | 'work-items' | 'inbox'; unread?: string; holds?: readonly string[] }> = [
+    { page: 'projects', holds: ['pages', 'checklists'] },
+    { page: 'work-items' },
+    { page: 'inbox', unread: 'inbox/unread-count' },
+];
 
 /** The page a guest is sent to who opens anything else: the projects that name them. */
 export function pmGuestHome(tenantSlug: string): string {

@@ -26,9 +26,10 @@
  * they hold from then on.
  *
  * A WRITE THAT WAS UNDER WAY as the project was closed (somebody assigned, a closed item
- * opened again) may have read it open and commit after the job has passed. So a run in
- * the first minute after the act leaves the mark, and the next quarter hour goes through
- * the project once more: no transaction of the module lives as long as a minute.
+ * opened again) may have read it open and commit after the job has passed. So a run soon
+ * after the act leaves the mark, and the next quarter hour goes through the project once
+ * more: {@link SETTLED_AFTER_MS} is longer than any transaction of the module may live, an
+ * import's too (`tests/unit/pm/access-cleanup-outlives-writes.test.ts`).
  *
  * It tells the workspace's rules, webhooks and watchers nothing, as a member's removal
  * tells them nothing: nobody decided anything about the work.
@@ -72,7 +73,7 @@ const WATCHERS_PER_PAGE = 1_000;
 /** Projects one run of the sweep tidies; the next quarter hour takes the rest. */
 const PROJECTS_PER_SWEEP = 50;
 /** How long after the act a run may be the last: longer than any transaction that began before it. */
-const SETTLED_AFTER_MS = 60_000;
+export const SETTLED_AFTER_MS = 180_000;
 /** People one publish of `access` notices names. */
 const NOTICES_PER_PUBLISH = 1_000;
 
@@ -205,7 +206,7 @@ export async function askCleanupAfterRoleChange(ctx: RequestContext, userIds: re
 export interface AccessCleanupOutcome {
     /** Projects gone through to the end. */
     projects: number;
-    /** Projects that are due again: one that failed, that somebody lost while the run was at it, or whose act is less than a minute old. */
+    /** Projects that are due again: one that failed, that somebody lost while the run was at it, or whose act is less than three minutes old. */
     left: number;
     items: number;
     bells: number;

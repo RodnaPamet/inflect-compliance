@@ -38,7 +38,7 @@ the defect fixed, and measures both.
 ## The mobile E2E project
 
 `playwright.config.ts` defines a `mobile` project with the iPhone 14 profile
-(touch, so `pointer: coarse` matches) on Chromium. It runs these specs, among others for single features (`mobile-bulk-apply`, `mobile-safe-area`, `mobile-template-install`):
+(touch, so `pointer: coarse` matches) on Chromium. It runs these specs, among others for single features (`mobile-bulk-apply`, `mobile-keyboard`, `mobile-safe-area`, `mobile-template-install`):
 
 - `mobile-layout.spec.ts` loads the routes in `SEED_ROUTES` (in
   `tests/e2e/mobile-ratchet.ts`) against the shared seeded tenant, read-only.

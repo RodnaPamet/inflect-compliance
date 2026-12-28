@@ -70,7 +70,9 @@ describe('Combobox — the option list is the scroller', () => {
 
         const listbox = await screen.findByRole('listbox');
         expect(listbox.className).toMatch(/\boverflow-y-scroll\b/);
-        expect(listbox.className).toMatch(/max-h-\[min\(50vh,250px\)\]/);
+        expect(listbox.className).toMatch(/max-h-\[min\(50vh,250px,/);
+        // And never more than there is room for, as with a phone's keyboard open.
+        expect(listbox.className).toMatch(/max-h-\S*--radix-popper-available-height/);
 
         // The search box is the combobox that controls this listbox — the
         // relationship axe's exemption checks.

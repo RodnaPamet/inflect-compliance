@@ -4,7 +4,8 @@
  * The guests of one project, on its page about people (Islestone module 8.4g): who they
  * are and what they may do, to everybody who sees the project; and to whoever may let
  * people in, the invitations that wait and the acts. While guests are off, the list says
- * so and can still be made shorter: ending access waits for no switch.
+ * so, and who can turn them on: an Owner, or whoever runs a deployment that has none. It
+ * can still be made shorter: ending access waits for no switch.
  */
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -22,13 +23,15 @@ import { ChangeLevelDialog, InviteGuestDialog } from './GuestDialogs';
 
 type Asking = { kind: 'invite' } | { kind: 'change' | 'end'; guest: ProjectGuestData } | { kind: 'withdraw'; invite: WaitingGuestData };
 
-export function ProjectGuests({ project, initial }: { project: { id: string; name: string }; initial: ProjectGuestsData }) {
+export function ProjectGuests({ project, initial, open }: { project: { id: string; name: string }; initial: ProjectGuestsData; /** Whether this deployment has guests. */ open: boolean }) {
     const t = useTranslations('modules.pm.guests');
     const { data } = useProjectGuests(project.id, initial);
     const { on, guests, waiting, canManage, levels, firms } = data ?? initial;
     const [asking, setAsking] = useState<Asking | null>(null);
     const nameOf = (g: ProjectGuestData) => g.name ?? g.email ?? t('list.someone');
     const dialog = { project, onClose: () => setAsking(null) };
+    const listed = guests.length + waiting.length > 0;
+    const off = open ? (listed ? 'list.offWorkspace' : 'list.offNobody') : listed ? 'list.closedListed' : 'list.closedNobody';
     // Nobody is one, and the reader could change nothing about it.
     if (guests.length === 0 && waiting.length === 0 && !canManage) return null;
 
@@ -43,7 +46,7 @@ export function ProjectGuests({ project, initial }: { project: { id: string; nam
                 </div>
                 {levels.length > 0 && <Button variant="secondary" text={t('invite.action')} onClick={() => setAsking({ kind: 'invite' })} />}
             </div>
-            {!on && <InlineNotice variant="info">{t(guests.length + waiting.length > 0 ? 'list.offWorkspace' : 'list.offNobody')}</InlineNotice>}
+            {!on && <InlineNotice variant="info">{t(off)}</InlineNotice>}
             {on && guests.length === 0 && <p className="text-sm text-content-muted">{t('list.empty')}</p>}
             {guests.length > 0 && (
                 <ul aria-label={t('list.label')} className="divide-y divide-border-subtle rounded-md border border-border-subtle">
