@@ -1370,7 +1370,9 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 141;
 // route that served a file by its storage key, and three in
 // `evidence-review-authz` became `functionBodyOf` reads. Measured.
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
-const UNANALYSABLE_READ_BASELINE = 1355;
+// 1355 -> 1354 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
+// unlinking of evidence in its own handler's block. Measured.
+const UNANALYSABLE_READ_BASELINE = 1354;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

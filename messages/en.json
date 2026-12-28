@@ -418,7 +418,6 @@
       "settings": "Loading settings"
     },
     "upload": {
-      "dropzone": "Upload files",
       "promptMany": "Drag and drop files or click to browse",
       "promptOne": "Drag and drop a file or click to browse",
       "typeRejected": "{name}: file type not accepted",
@@ -592,7 +591,7 @@
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
-    "accountMenuFor": "Account menu for {name}",
+    "accountMenuFor": "{initials}: account menu for {name}",
     "account": "Account",
     "multiFactorAuth": "Multi-factor authentication",
     "signOut": "Sign out",
@@ -10491,9 +10490,12 @@
         "retry": "Try again",
         "closed": "Export closed",
         "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "until": "You can take these records away until {date}.",
         "nothingYet": "This module has no records to export yet.",
         "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "runningEverything": "Collecting everything: {count, plural, one {# record} other {# records}} so far.",
         "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "doneEverything": "Everything is saved in one file: {count, plural, one {# record} other {# records}}.",
         "failedHeading": "The file was not made",
         "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
         "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
@@ -10578,7 +10580,7 @@
           "importedRecords": "Imported records"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -19844,7 +19846,7 @@
           "NONE": "Closed"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted: open in full",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -19861,10 +19863,11 @@
       },
       "seats": {
         "title": "Seats",
-        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "description": "Where a plan counts seats, each person who uses the module needs one. A person without a seat keeps the rest of the product, but not the module.",
         "assign": "Seat",
         "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
-        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}. The plan does not count them, so nobody needs one for now. Held for invitations: {reserved}.",
+        "countOnly": "Seats taken: {claimed}. Held for invitations: {reserved}.",
         "notHeldInFull": "Seats can be given while {module} is in full use.",
         "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
         "empty": "No seats taken yet",
@@ -19877,6 +19880,8 @@
         "releaseConfirm": {
           "title": "Release a seat of {module}?",
           "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyUncounted": "{holder} keeps {module} for now, because the plan does not count seats. Once it counts them, {holder} needs a seat again.",
+          "bodyNotInFull": "{module} is not in full use now, so nothing changes for {holder} yet. When it is again, {holder} needs a seat if the plan counts them.",
           "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
           "confirm": "Release seat"
         },
@@ -26738,7 +26743,9 @@
       "unconfirmedTitle": "Couldn't confirm access",
       "unconfirmedBody": "The module's content stays hidden until access is confirmed.",
       "retry": "Try again",
-      "backHome": "Go to the dashboard"
+      "backHome": "Go to the dashboard",
+      "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more."
     },
     "crm": {
       "nav": {
@@ -41999,6 +42006,7 @@
         "title": "Islestone settings",
         "description": "How this workspace organises its project work: teams and their workflows, work item types and labels.",
         "readOnly": "You can read these settings. Changing them needs Islestone's admin role.",
+        "unseenWhileReadOnly": "What is on this page cannot be seen while the module may only be read. It is kept, and is here again afterwards.",
         "sections": {
           "label": "Settings sections",
           "count": "{count} in this workspace",
@@ -42366,6 +42374,7 @@
         "projectTemplates": {
           "title": "Project templates",
           "description": "A new project can start from one of these: its custom fields, milestones, item templates and starter work items. Save a project as a template in settings → Projects.",
+          "creatorsOnly": "Whoever may create projects in Islestone sees the project templates.",
           "col": {
             "name": "Name",
             "holds": "Holds",
@@ -43953,6 +43962,7 @@
             "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
             "unavailable": "The canvas cannot be reached right now. This is its text as it was last saved. It opens here when the connection returns.",
             "readOnly": "Read only: you can see this canvas, not change it.",
+            "moduleReadOnly": "You can read this canvas but not change it for now. This is its text as it was last saved; the drawing is under Versions.",
             "forbidden": "You can no longer open this canvas. It may have been deleted, or your access changed.",
             "tooLarge": "This canvas is too large. Changes after this point were not saved.",
             "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
@@ -44044,6 +44054,7 @@
             "newerVersion": "This page was saved by a newer version of the app. Reload the page to keep editing. What you see here is the page as it was last saved.",
             "updating": "The page editor is being updated. This is the page as it was last saved: you can read it, not change it. It opens for editing here in a moment.",
             "readOnly": "Read only: you can read this page, not change it.",
+            "moduleReadOnly": "You can read this page but not change it for now. This is the page as it was last saved.",
             "forbidden": "You can no longer open this page in the editor. It may have been deleted, or your access changed.",
             "tooLarge": "This page is too large. Changes after this point were not saved."
           },
