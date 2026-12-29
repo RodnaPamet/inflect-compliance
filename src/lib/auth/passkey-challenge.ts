@@ -16,7 +16,8 @@ const PREFIX = 'passkey:';
 const TTL_MS = 5 * 60 * 1000;
 
 export interface PasskeyChallengeBinding {
-    purpose: 'enroll' | 'challenge';
+    /** The `phone-` ones are answered on the person's phone (`passkey-phone.ts`). */
+    purpose: 'enroll' | 'challenge' | 'phone-enroll' | 'phone-challenge';
     userId: string;
     tenantId: string;
     sessionId: string;

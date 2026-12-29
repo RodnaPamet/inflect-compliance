@@ -21,7 +21,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 import UserMfaPage from '@/app/t/[tenantSlug]/(app)/security/mfa/page';
-import { TOTP_QR_OPTIONS } from '@/app/t/[tenantSlug]/(app)/security/mfa/TotpQrCode';
+import { TOTP_QR_OPTIONS } from '@/components/auth/TotpQrCode';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getPermissionsForRole } from '@/lib/permissions';

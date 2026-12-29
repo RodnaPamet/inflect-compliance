@@ -455,6 +455,22 @@ const EXCLUDED_ROUTES: ReadonlyArray<{ relPath: string; reason: string }> = [
         reason: 'Self-service: add a passkey of MY OWN.',
     },
     {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/phone/start/route.ts',
+        reason: 'Self-service: show a QR code to add a passkey of MY OWN on my phone.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/phone/verify/route.ts',
+        reason: 'Self-service: add the passkey MY phone made, for the number it shows.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/phone/start/route.ts',
+        reason: 'Self-service: show a QR code to answer MY challenge on my phone.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/phone/verify/route.ts',
+        reason: 'Self-service: complete MY MFA challenge for the number my phone shows.',
+    },
+    {
         relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkeys/[passkeyId]/route.ts',
         reason: 'Self-service: remove one of MY OWN passkeys (scoped to ctx.userId).',
     },

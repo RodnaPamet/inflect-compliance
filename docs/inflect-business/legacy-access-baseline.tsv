@@ -2550,11 +2550,15 @@ api	security-testing/findings	GET	ADMIT	ADMIT	REFUSE
 api	security-testing/findings/[id]	PATCH	ADMIT	ADMIT	REFUSE
 api	security-testing/ingest	POST	ADMIT	ADMIT	REFUSE
 api	security-testing/runs	GET	ADMIT	ADMIT	REFUSE
+api	security/mfa/challenge/passkey/phone/start	POST	ADMIT	ADMIT	ADMIT
+api	security/mfa/challenge/passkey/phone/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/challenge/passkey/start	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/challenge/passkey/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/challenge/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll	GET	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll	DELETE	ADMIT	ADMIT	ADMIT
+api	security/mfa/enroll/passkey/phone/start	POST	ADMIT	ADMIT	ADMIT
+api	security/mfa/enroll/passkey/phone/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll/passkey/start	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll/passkey/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll/passkeys/[passkeyId]	DELETE	ADMIT	ADMIT	ADMIT
@@ -2747,6 +2751,8 @@ flat	auth/change-password	POST	UNGATED	UNGATED	UNGATED
 flat	auth/forgot-password	POST	UNGATED	UNGATED	UNGATED
 flat	auth/logout	POST	UNGATED	UNGATED	UNGATED
 flat	auth/me	GET	UNGATED	UNGATED	UNGATED
+flat	auth/passkey-phone/answer	POST	UNGATED	UNGATED	UNGATED
+flat	auth/passkey-phone/open	POST	UNGATED	UNGATED	UNGATED
 flat	auth/register	POST	UNGATED	UNGATED	UNGATED
 flat	auth/reset-password	POST	UNGATED	UNGATED	UNGATED
 flat	auth/sso/discover	GET	UNGATED	UNGATED	UNGATED
@@ -2936,6 +2942,7 @@ public	login	-	UNGATED	UNGATED	UNGATED
 public	login/sso-complete	-	UNGATED	UNGATED	UNGATED
 public	manifest.webmanifest	GET	UNGATED	UNGATED	UNGATED
 public	no-tenant	-	UNGATED	UNGATED	UNGATED
+public	passkey	-	UNGATED	UNGATED	UNGATED
 public	pm-forms/[publicId]	-	REFUSE	REFUSE	REFUSE
 public	pm-forms/confirm/[token]	-	REFUSE	REFUSE	REFUSE
 public	pm-share/[token]	-	REFUSE	REFUSE	REFUSE

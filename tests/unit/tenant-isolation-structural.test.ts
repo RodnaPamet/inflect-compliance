@@ -70,6 +70,7 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             'register',          // Public register page
             'forgot-password',   // Public password-reset request page (credentials flow)
             'reset-password',    // Public password-reset confirm page (emailed token link)
+            'passkey',           // The phone's side of a passkey by QR code; nobody is signed in there
             'account',           // Identity-level account settings (e.g. /account/security
                                  // change-password). Not tenant-scoped — a user's
                                  // password is one identity, shared across every tenant.

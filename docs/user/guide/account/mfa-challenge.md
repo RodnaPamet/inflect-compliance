@@ -33,6 +33,14 @@ If you have not set up MFA for this workspace yet, the page shows **{{ui:mfa.enr
 1. Click **{{ui:mfa.usePasskey}}**.
 2. Confirm with your fingerprint, face, screen lock or security key when your browser asks. The page you were going to opens.
 
+### Use a passkey on your phone
+
+1. Click **{{ui:mfa.phonePasskey.use}}** and scan the QR code with your phone's camera.
+2. On the phone, check that the email address and workspace are yours, click **{{ui:mfa.phonePasskey.challengeGo}}** and confirm.
+3. Type the six-digit number the phone shows under **{{ui:mfa.phonePasskey.numberLabel}}**, and click **{{ui:mfa.phonePasskey.confirm}}**. The page you were going to opens.
+
+Scan only a code on your own screen, and never give the number to anybody. Somebody who has your password could send you their code.
+
 ### Set up MFA first
 
 When the page shows **{{ui:mfa.enrollRequiredTitle}}**, click **{{ui:mfa.setUpMfa}}**. The [{{ui:mfa.pageTitle}}](mfa.md) page walks you through it, and then opens the page you were going to.
@@ -46,6 +54,9 @@ When the page shows **{{ui:mfa.enrollRequiredTitle}}**, click **{{ui:mfa.setUpMf
 | "Too many attempts. Try again in …" with a number of seconds | After five tries for this workspace in 15 minutes, or ten failed ones in an hour across all your workspaces, codes and passkeys are refused for up to 30 minutes. The wait comes from the server, so reloading the page does not shorten it | Wait for the time shown, then try again |
 | {{ui:mfa.verifyFailed}} | Your answer could not be checked | Try again |
 | {{ui:mfa.passkeyCancelled}} | The browser's window was closed, or it timed out | Try again and confirm on your device |
+| {{ui:mfa.phonePasskey.refused.NOT_YET}} | You typed a number before the phone finished | Use the passkey on the phone, then type the number it shows |
+| {{ui:mfa.phonePasskey.refused.WRONG_NUMBER}} | The number differs from the one on your phone | Type it again. After five tries you need a new code |
+| {{ui:mfa.phonePasskey.refused.START_AGAIN}} | Five minutes or five tries have passed, or a newer code was shown elsewhere | Click **{{ui:mfa.phonePasskey.newCode}}** and scan it |
 | {{ui:mfa.passkeyFailed}} | The passkey was not accepted | Try again, or enter a code if you also have an authenticator app |
 | {{ui:mfa.passkeyElsewhereTitle}} | You signed in on another address than the one where you made your passkey, and have no authenticator app | Click the button to go to that address, and sign in there |
 | A note that the page could not check whether you have set up MFA | The check failed, so the code box is shown in case you have | Enter your code, or follow the link to set up MFA first |

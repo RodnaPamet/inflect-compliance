@@ -732,6 +732,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/workflow-runs.ts': reader('DOOR', 'agent-run'),
     'src/app/api/admin/organizations/[slug]/edition/route.ts': reader('RULE', "The platform operator's route to the edition writer"),
     'src/app/api/auth/forgot-password/route.ts': reader('BEHAVIOUR', 'Email branding by host'),
+    'src/app/api/auth/passkey-phone/open/route.ts': reader('BEHAVIOUR', 'The product name the phone shows beside a new passkey'),
     'src/app/api/auth/register/route.ts': reader('BEHAVIOUR', 'Email branding by host'),
     'src/app/api/auth/ui-config/route.ts': reader('BEHAVIOUR', 'Sign-in branding by host'),
     'src/app/api/auth/verify-email/resend/route.ts': reader('BEHAVIOUR', 'Email branding by host'),

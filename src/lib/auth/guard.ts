@@ -97,6 +97,11 @@ const PUBLIC_PATH_EXACT = new Set([
     // no database row, no tenant. EXACT paths: nothing under them is opened.
     '/about',
     '/privacy',
+    // The phone's side of a passkey by QR code (`usecases/passkey-phone.ts`).
+    // Nobody is signed in on the phone: the secret is in the fragment, which no
+    // server sees, and the page hands it to `/api/auth/passkey-phone/`. The page
+    // reads no row. EXACT path.
+    '/passkey',
 ]);
 
 const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|ttf|eot|map|json)$/;

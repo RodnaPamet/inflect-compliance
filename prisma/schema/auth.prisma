@@ -347,6 +347,7 @@ model Tenant {
   identityLinks                        UserIdentityLink[]
   mfaEnrollments                       UserMfaEnrollment[]
   passkeys                             UserPasskey[]
+  passkeyPhoneLinks                    PasskeyPhoneLink[]
   userNotificationPrefs                UserNotificationPreference[]
   vendors                              Vendor[]
   vendorAssessments                    VendorAssessment[]
@@ -1843,6 +1844,7 @@ model User {
   identityLinks                 UserIdentityLink[]
   mfaEnrollments                UserMfaEnrollment[]
   passkeys                      UserPasskey[]
+  passkeyPhoneLinks             PasskeyPhoneLink[]
   notificationPreferences       UserNotificationPreference[]
   ownedVendors                  Vendor[]                        @relation("VendorOwner")
   assessmentsDecided            VendorAssessment[]              @relation("AssessmentDecider")
@@ -2845,6 +2847,43 @@ model UserPasskey {
 
   @@index([userId, tenantId])
   @@index([tenantId])
+  @@schema("public")
+}
+
+/// An open QR code through which a person's phone adds a passkey, or answers the
+/// sign-in challenge with one (`src/app-layer/usecases/passkey-phone.ts`). It
+/// lives five minutes, for one answer; the next start by anybody deletes the
+/// expired ones. At most one per person, workspace and use.
+model PasskeyPhoneLink {
+  id         String   @id @default(cuid())
+  userId     String
+  tenantId   String
+  /// `enroll` or `challenge` (a CHECK holds it to these).
+  ///
+  /// Not called `purpose`: a column of that name is encrypted
+  /// (`encryptedColumns()`).
+  use        String
+  /// The sign-in that asked, the only one the answer counts for.
+  sessionId  String
+  /// The host it was asked on.
+  rpId       String
+  /// SHA-256 of the secret in the QR code.
+  tokenHash  String   @unique
+  /// Set once the phone's passkey was accepted: a hash of that secret and the
+  /// number the phone shows, which the person types on the computer.
+  numberHash String?
+  tries      Int      @default(0)
+  /// `enroll`: the public half of the passkey the phone made, kept as a
+  /// `UserPasskey` only when the number is right.
+  newPasskey Json?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, use])
+  @@index([userId])
+  @@index([expiresAt])
   @@schema("public")
 }
 

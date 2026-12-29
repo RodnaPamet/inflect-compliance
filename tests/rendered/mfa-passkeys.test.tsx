@@ -42,6 +42,7 @@ jest.mock('next-intl', () => {
 
 import UserMfaPage from '@/app/t/[tenantSlug]/(app)/security/mfa/page';
 import MfaChallengePage from '@/app/t/[tenantSlug]/(app)/auth/mfa/page';
+import PhonePasskeyPage from '@/app/passkey/page';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -244,5 +245,116 @@ describe('the sign-in challenge', () => {
             'https://audit.example.com/login',
         );
         expect(document.getElementById('mfa-go-enroll-btn')).toBeNull();
+    });
+});
+
+describe('a passkey on the phone, by our own QR code', () => {
+    const text = mfa.phonePasskey;
+    const started = { body: { token: 'T'.repeat(43) } };
+    const type = async (number: string) => {
+        await act(async () => void fireEvent.change(await screen.findByLabelText(text.numberLabel), { target: { value: number } }));
+        await press(await button(text.confirm));
+    };
+
+    it('is added when the number is right, and says why when it is not', async () => {
+        const verify: Reply = { body: { success: false, reason: 'WRONG_NUMBER' } };
+        let mine: unknown[] = [];
+        const calls = server(() => ({ passkeys: mine }), {
+            'POST enroll/passkey/phone/start': started,
+            'POST enroll/passkey/phone/verify': verify,
+        });
+        show(<UserMfaPage />);
+        await press(await button(text.use));
+        expect(await screen.findByAltText(text.qrAlt)).toBeInTheDocument();
+
+        await type('111111');
+        expect(await screen.findByTestId('mfa-phone-passkey-error')).toHaveTextContent(text.refused.WRONG_NUMBER);
+
+        verify.body = { success: true };
+        mine = [passkey()];
+        await type('123456');
+        expect(await screen.findByText(mfa.passkeyAdded)).toBeInTheDocument();
+        expect(await screen.findByTestId('mfa-passkeys')).toBeInTheDocument();
+        expect(screen.queryByAltText(text.qrAlt)).toBeNull();
+        expect(calls.filter((call) => call === 'POST enroll/passkey/phone/verify')).toHaveLength(2);
+    });
+
+    it('is offered where the browser itself has no passkeys', async () => {
+        delete (window as unknown as { PublicKeyCredential?: unknown }).PublicKeyCredential;
+        server(() => ({}));
+        show(<UserMfaPage />);
+        expect(await button(text.use)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: mfa.addPasskey })).toBeNull();
+    });
+
+    it('finishes a sign-in', async () => {
+        search = 'next=%2Ft%2Facme%2Fauth%2Fmfa%23by-phone';
+        const calls = server(() => ({ passkeys: [passkey()] }), {
+            'POST challenge/passkey/phone/start': started,
+            'POST challenge/passkey/phone/verify': { body: { success: true } },
+        });
+        show(<MfaChallengePage />);
+        await press(await button(text.use));
+        await type('123456');
+        await waitFor(() => expect(window.location.hash).toBe('#by-phone'));
+        expect(calls).toContain('GET /api/auth/session');
+    });
+
+    it('offers a new code when the old one is over', async () => {
+        server(() => ({ passkeys: [passkey()] }), {
+            'POST challenge/passkey/phone/start': started,
+            'POST challenge/passkey/phone/verify': { body: { success: false, reason: 'START_AGAIN' } },
+        });
+        show(<MfaChallengePage />);
+        await press(await button(text.use));
+        await type('123456');
+        expect(await screen.findByTestId('mfa-phone-passkey-error')).toHaveTextContent(text.refused.START_AGAIN);
+        await press(await button(text.newCode));
+        expect(await screen.findByAltText(text.qrAlt)).toBeInTheDocument();
+    });
+
+    describe('on the phone', () => {
+        const link = { purpose: 'challenge', email: 'pat@example.com', workspace: 'Acme', options: { challenge: 'c' } };
+        const open = 'POST /api/auth/passkey-phone/open';
+        const answer = 'POST /api/auth/passkey-phone/answer';
+        const load = () => render(<PhonePasskeyPage />);
+
+        it('names the account, uses the passkey and shows the number', async () => {
+            server(() => ({}), { [open]: { body: { link } }, [answer]: { body: { number: '012345' } } });
+            load();
+            expect(await screen.findByText(/pat@example\.com to Acme/)).toBeInTheDocument();
+            await press(await button(text.challengeGo));
+            expect(startAuthentication).toHaveBeenCalledWith({ optionsJSON: { challenge: 'c' } });
+            expect(await screen.findByTestId('phone-passkey-number')).toHaveTextContent('012345');
+        });
+
+        it('adds one for a code that adds', async () => {
+            server(() => ({}), {
+                [open]: { body: { link: { ...link, purpose: 'enroll' } } },
+                [answer]: { body: { number: '012345' } },
+            });
+            load();
+            await press(await button(text.enrollGo));
+            expect(startRegistration).toHaveBeenCalled();
+            expect(await screen.findByTestId('phone-passkey-number')).toBeInTheDocument();
+        });
+
+        it('lets a refused passkey be tried again', async () => {
+            server(() => ({}), { [open]: { body: { link } }, [answer]: { body: { number: null } } });
+            load();
+            await press(await button(text.challengeGo));
+            expect(await screen.findByText(mfa.passkeyFailed)).toBeInTheDocument();
+            expect(await button(text.challengeGo)).toBeEnabled();
+        });
+
+        it.each([
+            ['over', { body: { link: null } }, text.overTitle],
+            ['no code at all', { status: 400, body: null }, text.overTitle],
+            ['not to be had just now', { status: 500, body: null }, text.openFailed],
+        ])('says so when the code is %s', async (_what, reply, message) => {
+            server(() => ({}), { [open]: reply });
+            load();
+            expect(await screen.findByText(message)).toBeInTheDocument();
+        });
     });
 });

@@ -89,3 +89,54 @@ test('a passkey is added, and the next sign-in is held until it is used', async 
         await expect(passkeys.getByRole('button')).toHaveCount(0);
     });
 });
+
+/** Show a QR code on the computer, use it on the phone, and type the phone's number on the computer. */
+async function byPhone(page: Page, phone: Page) {
+    const main = page.getByRole('main');
+    const answer = page.waitForResponse((res) => res.url().endsWith('/passkey/phone/start'));
+    await main.locator('#mfa-phone-passkey-btn').click();
+    const { token } = (await (await answer).json()) as { token: string };
+    await expect(main.locator('#mfa-qr-code')).toBeVisible();
+
+    await phone.goto('about:blank'); // only the fragment differs from the last one
+    await safeGoto(phone, `/passkey#${token}`, { waitUntil: 'domcontentloaded' });
+    await phone.locator('#phone-passkey-go').click({ timeout: 30_000 });
+    const number = await phone.getByTestId('phone-passkey-number').innerText({ timeout: 30_000 });
+    expect(number).toMatch(/^\d{6}$/);
+    await main.locator('#mfa-phone-passkey-number').fill(number);
+    await main.locator('#mfa-phone-passkey-confirm').click();
+}
+
+test('a passkey on a phone is added and used by a QR code, from a computer that has none', async ({
+    authedPage: page,
+    browser,
+    baseURL,
+    isolatedTenant: { tenantSlug: slug, ownerEmail, ownerPassword },
+}) => {
+    const phoneContext = await browser.newContext({ baseURL });
+    try {
+        const phone = await phoneContext.newPage();
+        await plugInAuthenticator(phone);
+        const main = page.getByRole('main');
+
+        await test.step('add it', async () => {
+            await safeGoto(page, `/t/${slug}/security/mfa`, { waitUntil: 'domcontentloaded' });
+            await expect(main.locator('#mfa-phone-passkey-btn')).toBeEnabled({ timeout: 30_000 });
+            await byPhone(page, phone);
+            await expect(main.getByText('Passkey added.')).toBeVisible({ timeout: 30_000 });
+        });
+
+        await test.step('sign in with it', async () => {
+            await signInToTheChallenge(page, slug, ownerEmail, ownerPassword);
+            await byPhone(page, phone);
+            await page.waitForURL((url) => !url.pathname.includes('/auth/mfa'), {
+                waitUntil: 'domcontentloaded',
+                timeout: 30_000,
+            });
+            await safeGoto(page, `/t/${slug}/controls`, { waitUntil: 'domcontentloaded' });
+            await expect(page).toHaveURL(new RegExp(`/t/${slug}/controls`));
+        });
+    } finally {
+        await phoneContext.close();
+    }
+});

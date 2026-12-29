@@ -48,6 +48,17 @@ The QR code and key are shown only while you set up. **{{ui:mfa.cancelEnrollment
 
 Click **{{ui:mfa.addPasskey}}**, choose where your browser should keep it, and confirm with your fingerprint, face, screen lock or security key. The message **{{ui:mfa.passkeyAdded}}** confirms it. You can have up to ten in a workspace, beside an authenticator app or instead of one, and any of them signs you in.
 
+### Add a passkey on your phone
+
+This works in every browser, also where the browser itself asks for a security key.
+
+1. Click **{{ui:mfa.phonePasskey.use}}**. A QR code appears.
+2. Open your phone's camera, point it at the code and follow the link.
+3. On the phone, click **{{ui:mfa.phonePasskey.enrollGo}}** and confirm with your fingerprint, face or screen lock. The phone shows a six-digit number.
+4. Type it under **{{ui:mfa.phonePasskey.numberLabel}}** on the computer and click **{{ui:mfa.phonePasskey.confirm}}**. The passkey is added only now.
+
+Never give the number to anybody else.
+
 ### Remove an authenticator app or a passkey
 
 Click **{{ui:mfa.removeApp}}** and confirm **{{ui:mfa.removeAppConfirmTitle}}**, or click **{{ui:mfa.removePasskey}}** beside a passkey and confirm **{{ui:mfa.removePasskeyConfirmTitle}}** Delete the passkey from your device or password manager as well: removing it here does not.
@@ -73,6 +84,9 @@ Once you have an authenticator app or a passkey here, adding or removing one nee
 | **{{ui:mfa.startFailed}}** | Setup could not start | Try again |
 | **{{ui:mfa.enterCodeFirst}}** beside a message | You already have a second step here and have not used it since you signed in | Click it, enter the code or use your passkey, and try again |
 | **{{ui:mfa.passkeyCancelled}}** | The browser's window was closed, or it timed out | Try again and confirm on your device |
+| {{ui:mfa.phonePasskey.refused.NOT_YET}} | You typed a number before the phone finished | Use the passkey on the phone, then type the number it shows |
+| {{ui:mfa.phonePasskey.refused.WRONG_NUMBER}} | The number differs from the one on your phone | Type it again. After five tries you need a new code |
+| {{ui:mfa.phonePasskey.refused.START_AGAIN}} | Five minutes or five tries have passed, or a newer code was shown elsewhere | Click **{{ui:mfa.phonePasskey.newCode}}** and scan it |
 | **{{ui:mfa.passkeyAlreadyAdded}}** | You added a passkey on this device before | Use that one, or add one on another device |
 | **{{ui:mfa.passkeyFailed}}** | The passkey could not be confirmed | Try again |
 | **{{ui:mfa.passkeyRemoveFailed}}**, or the reason the server gave | The passkey was not removed | Follow the reason given |

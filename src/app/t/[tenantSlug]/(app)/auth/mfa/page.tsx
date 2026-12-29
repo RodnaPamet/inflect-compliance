@@ -19,6 +19,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { SkeletonCard } from '@/components/ui/skeleton';
+import { PhonePasskey } from '@/components/auth/PhonePasskey';
 import { answerWithPasskey } from '@/lib/auth/passkey-client';
 import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
 import { sanitizeRedirectPath } from '@/lib/auth/redirect-path';
@@ -284,6 +285,18 @@ export default function MfaChallengePage() {
                     >
                         {t('usePasskey')}
                     </Button>
+                )}
+
+                {factors.passkey && (
+                    <PhonePasskey
+                        use="challenge"
+                        disabled={submitting}
+                        onDone={carryOn}
+                        onRefused={(body, status) => {
+                            if (status === 429) showLockout(body as { retryAfterMs?: unknown } | null);
+                            else setError(t('passkeyFailed'));
+                        }}
+                    />
                 )}
 
                 {factors.passkey && factors.app && (

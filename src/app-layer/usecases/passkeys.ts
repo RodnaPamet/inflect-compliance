@@ -4,6 +4,7 @@
  * - startPasskeyEnrollment / finishPasskeyEnrollment: add one
  * - startPasskeyChallenge / verifyPasskeyChallenge: answer the sign-in
  *   challenge with one
+ * - passkey-phone.ts: both of these on the person's phone, by a QR code
  * - listPasskeys / removePasskey: one's own, on the MFA page
  *
  * A passkey belongs to one person in one workspace, as the authenticator app
@@ -72,7 +73,7 @@ export interface PasskeySummary {
     usableHere: boolean;
 }
 
-function assertAvailable(host: PasskeyHost | null): asserts host is PasskeyHost {
+export function assertPasskeysAvailable(host: PasskeyHost | null): asserts host is PasskeyHost {
     if (!host) {
         throw badRequest('Passkeys cannot be used on this address. Use an authenticator app.', {
             reason: PASSKEYS_NOT_AVAILABLE_HERE,
@@ -91,20 +92,17 @@ function deviceUserId(userId: string, tenantId: string): Uint8Array<ArrayBuffer>
 
 // ─── Add ────────────────────────────────────────────────────────────
 
-/** What the browser needs to make a passkey. */
-export async function startPasskeyEnrollment(
-    ctx: RequestContext,
-    args: { host: PasskeyHost | null; sessionId: string | null; productName: string },
+/** The options for making one, for a browser here or on the person's phone (`passkey-phone.ts`). */
+export async function passkeyCreationOptions(
+    person: { userId: string; tenantId: string },
+    rpId: string,
+    productName: string,
 ): Promise<PublicKeyCredentialCreationOptionsJSON> {
-    await assertMayAddSecondFactor(ctx);
-    assertAvailable(args.host);
-    const sessionId = await assertLiveSession(ctx.userId, args.sessionId);
-
     const [user, tenant, existing] = await Promise.all([
-        prisma.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { email: true } }),
-        prisma.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true } }),
+        prisma.user.findUniqueOrThrow({ where: { id: person.userId }, select: { email: true } }),
+        prisma.tenant.findUniqueOrThrow({ where: { id: person.tenantId }, select: { name: true } }),
         prisma.userPasskey.findMany({
-            where: { userId: ctx.userId, tenantId: ctx.tenantId },
+            where: { userId: person.userId, tenantId: person.tenantId },
             select: { credentialId: true, transports: true, rpId: true },
             take: MAX_PASSKEYS_PER_WORKSPACE,
         }),
@@ -114,16 +112,28 @@ export async function startPasskeyEnrollment(
     }
 
     const label = `${user.email} (${tenant.name})`;
-    const options = await generateRegistrationOptions({
-        rpName: args.productName,
-        rpID: args.host.rpId,
+    return generateRegistrationOptions({
+        rpName: productName,
+        rpID: rpId,
         userName: label,
         userDisplayName: label,
-        userID: deviceUserId(ctx.userId, ctx.tenantId),
+        userID: deviceUserId(person.userId, person.tenantId),
         attestationType: 'none',
-        excludeCredentials: existing.filter((p) => p.rpId === args.host!.rpId).map(descriptorOf),
+        excludeCredentials: existing.filter((p) => p.rpId === rpId).map(descriptorOf),
         authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
     });
+}
+
+/** What the browser needs to make a passkey. */
+export async function startPasskeyEnrollment(
+    ctx: RequestContext,
+    args: { host: PasskeyHost | null; sessionId: string | null; productName: string },
+): Promise<PublicKeyCredentialCreationOptionsJSON> {
+    await assertMayAddSecondFactor(ctx);
+    assertPasskeysAvailable(args.host);
+    const sessionId = await assertLiveSession(ctx.userId, args.sessionId);
+
+    const options = await passkeyCreationOptions(ctx, args.host.rpId, args.productName);
     await keepPasskeyChallenge(
         { purpose: 'enroll', userId: ctx.userId, tenantId: ctx.tenantId, sessionId, rpId: args.host.rpId },
         options.challenge,
@@ -140,38 +150,61 @@ export async function finishPasskeyEnrollment(
     args: { host: PasskeyHost | null; sessionId: string | null; response: PasskeyAttestation },
 ): Promise<{ success: boolean; passkeyId?: string }> {
     await assertMayAddSecondFactor(ctx);
-    assertAvailable(args.host);
+    assertPasskeysAvailable(args.host);
     const host = args.host;
     const sessionId = await assertLiveSession(ctx.userId, args.sessionId);
 
-    const made = await verified(ctx.userId, () =>
+    const made = await checkNewPasskey(ctx.userId, host, args.response, (challenge) =>
+        spendPasskeyChallenge(
+            { purpose: 'enroll', userId: ctx.userId, tenantId: ctx.tenantId, sessionId, rpId: host.rpId },
+            challenge,
+        ),
+    );
+    if (!made) return { success: false };
+    return { success: true, passkeyId: await keepNewPasskey(ctx, host.rpId, made) };
+}
+
+/** The public half of a passkey just made: what `UserPasskey` keeps of it. */
+export interface NewPasskey {
+    credentialId: string;
+    publicKey: string;
+    signCount: number;
+    transports: string[];
+    synced: boolean;
+}
+
+/** Check what a browser made. Null when it is refused. */
+export async function checkNewPasskey(
+    userId: string,
+    host: PasskeyHost,
+    response: PasskeyAttestation,
+    expectedChallenge: (challenge: string) => Promise<boolean>,
+): Promise<NewPasskey | null> {
+    const made = await verified(userId, () =>
         verifyRegistrationResponse({
-            response: withTransports(args.response),
-            expectedChallenge: (challenge) =>
-                spendPasskeyChallenge(
-                    { purpose: 'enroll', userId: ctx.userId, tenantId: ctx.tenantId, sessionId, rpId: host.rpId },
-                    challenge,
-                ),
+            response: withTransports(response),
+            expectedChallenge,
             expectedOrigin: host.origins,
             expectedRPID: host.rpId,
             requireUserVerification: true,
         }),
     );
-    if (!made?.verified || !made.registrationInfo) return { success: false };
-
+    if (!made?.verified || !made.registrationInfo) return null;
     const { credential, credentialBackedUp } = made.registrationInfo;
+    return {
+        credentialId: credential.id,
+        publicKey: Buffer.from(credential.publicKey).toString('base64url'),
+        signCount: Math.min(credential.counter, MAX_SIGN_COUNT),
+        transports: credential.transports ?? [],
+        synced: credentialBackedUp,
+    };
+}
+
+/** Add a checked passkey to the caller's account; it counts as this session's pass. */
+export async function keepNewPasskey(ctx: RequestContext, rpId: string, made: NewPasskey): Promise<string> {
     const passkey = await prisma.userPasskey
         .create({
-            data: {
-                userId: ctx.userId,
-                tenantId: ctx.tenantId,
-                rpId: host.rpId,
-                credentialId: credential.id,
-                publicKey: Buffer.from(credential.publicKey).toString('base64url'),
-                signCount: Math.min(credential.counter, MAX_SIGN_COUNT),
-                transports: credential.transports ?? [],
-                synced: credentialBackedUp,
-            },
+            data: { userId: ctx.userId, tenantId: ctx.tenantId, rpId, ...made },
             select: { id: true },
         })
         .catch((err: unknown) => {
@@ -190,24 +223,18 @@ export async function finishPasskeyEnrollment(
         details: 'Added a passkey for MFA',
         detailsJson: mfaAccessDetails(ctx.userId, 'passkey_added'),
     });
-    return { success: true, passkeyId: passkey.id };
+    return passkey.id;
 }
 
 // ─── Answer the challenge ───────────────────────────────────────────
 
-/** What the browser needs to ask for one of the person's passkeys. */
-export async function startPasskeyChallenge(args: {
-    userId: string;
-    tenantId: string;
-    sessionId: string | null;
-    host: PasskeyHost | null;
-}): Promise<PublicKeyCredentialRequestOptionsJSON> {
-    assertAvailable(args.host);
-    const { rpId } = args.host;
-    const sessionId = await assertLiveSession(args.userId, args.sessionId);
-
+/** The options for using one, for a browser here or on the person's phone (`passkey-phone.ts`). */
+export async function passkeyRequestOptions(
+    person: { userId: string; tenantId: string },
+    rpId: string,
+): Promise<PublicKeyCredentialRequestOptionsJSON> {
     const passkeys = await prisma.userPasskey.findMany({
-        where: { userId: args.userId, tenantId: args.tenantId, rpId },
+        where: { userId: person.userId, tenantId: person.tenantId, rpId },
         select: { credentialId: true, transports: true },
         take: MAX_PASSKEYS_PER_WORKSPACE,
     });
@@ -217,11 +244,25 @@ export async function startPasskeyChallenge(args: {
         });
     }
 
-    const options = await generateAuthenticationOptions({
+    return generateAuthenticationOptions({
         rpID: rpId,
         allowCredentials: passkeys.map(descriptorOf),
         userVerification: 'required',
     });
+}
+
+/** What the browser needs to ask for one of the person's passkeys. */
+export async function startPasskeyChallenge(args: {
+    userId: string;
+    tenantId: string;
+    sessionId: string | null;
+    host: PasskeyHost | null;
+}): Promise<PublicKeyCredentialRequestOptionsJSON> {
+    assertPasskeysAvailable(args.host);
+    const { rpId } = args.host;
+    const sessionId = await assertLiveSession(args.userId, args.sessionId);
+
+    const options = await passkeyRequestOptions(args, rpId);
     await keepPasskeyChallenge(
         { purpose: 'challenge', userId: args.userId, tenantId: args.tenantId, sessionId, rpId },
         options.challenge,
@@ -241,7 +282,7 @@ export async function verifyPasskeyChallenge(args: {
     response: PasskeyAssertion;
     remaining: number;
 }): Promise<MfaChallengeResult> {
-    assertAvailable(args.host);
+    assertPasskeysAvailable(args.host);
     const host = args.host;
     const { userId, tenantId, sessionId, remaining } = args;
     if (!sessionId || !(await isLiveSessionOf(userId, sessionId))) {
@@ -249,36 +290,47 @@ export async function verifyPasskeyChallenge(args: {
         return { success: false, message: NO_LIVE_SESSION_MESSAGE, remaining };
     }
 
-    // Only one of this person's own passkeys, in this workspace, made here.
-    const passkey = await prisma.userPasskey.findFirst({
-        where: { credentialId: args.response.id, userId, tenantId, rpId: host.rpId },
-        select: { id: true, credentialId: true, publicKey: true, signCount: true, transports: true },
-    });
-    const answer =
-        passkey &&
-        (await verified(userId, () =>
-            verifyAuthenticationResponse({
-                response: { ...args.response, clientExtensionResults: {} },
-                expectedChallenge: (challenge) =>
-                    spendPasskeyChallenge(
-                        { purpose: 'challenge', userId, tenantId, sessionId, rpId: host.rpId },
-                        challenge,
-                    ),
-                expectedOrigin: host.origins,
-                expectedRPID: host.rpId,
-                requireUserVerification: true,
-                credential: {
-                    id: passkey.credentialId,
-                    publicKey: new Uint8Array(Buffer.from(passkey.publicKey, 'base64url')),
-                    counter: passkey.signCount,
-                    transports: passkey.transports as AuthenticatorTransport[],
-                },
-            }),
-        ));
-    if (!passkey || !answer?.verified) {
+    const passkeyId = await checkPasskeyAnswer(args, host, args.response, (challenge) =>
+        spendPasskeyChallenge({ purpose: 'challenge', userId, tenantId, sessionId, rpId: host.rpId }, challenge),
+    );
+    if (!passkeyId) {
         await recordChallengeFailed(userId, tenantId, `MFA passkey challenge failed. ${remaining} attempts remaining.`);
         return { success: false, message: 'That passkey was not accepted. Please try again.', remaining };
     }
+    await recordChallengePassed(userId, tenantId, sessionId, 'MFA challenge passed with a passkey.');
+    return { success: true, message: 'MFA verification successful' };
+}
+
+/** Check a passkey's answer and record its use. The passkey's id, or null when it is refused. */
+export async function checkPasskeyAnswer(
+    person: { userId: string; tenantId: string },
+    host: PasskeyHost,
+    response: PasskeyAssertion,
+    expectedChallenge: (challenge: string) => Promise<boolean>,
+): Promise<string | null> {
+    const { userId, tenantId } = person;
+    // Only one of this person's own passkeys, in this workspace, made here.
+    const passkey = await prisma.userPasskey.findFirst({
+        where: { credentialId: response.id, userId, tenantId, rpId: host.rpId },
+        select: { id: true, credentialId: true, publicKey: true, signCount: true, transports: true },
+    });
+    if (!passkey) return null;
+    const answer = await verified(userId, () =>
+        verifyAuthenticationResponse({
+            response: { ...response, clientExtensionResults: {} },
+            expectedChallenge,
+            expectedOrigin: host.origins,
+            expectedRPID: host.rpId,
+            requireUserVerification: true,
+            credential: {
+                id: passkey.credentialId,
+                publicKey: new Uint8Array(Buffer.from(passkey.publicKey, 'base64url')),
+                counter: passkey.signCount,
+                transports: passkey.transports as AuthenticatorTransport[],
+            },
+        }),
+    );
+    if (!answer?.verified) return null;
 
     // `updateMany`, so a passkey removed since the read above passes nothing.
     const used = await prisma.userPasskey.updateMany({
@@ -289,12 +341,7 @@ export async function verifyPasskeyChallenge(args: {
             lastUsedAt: new Date(),
         },
     });
-    if (used.count !== 1) {
-        await recordChallengeFailed(userId, tenantId, 'MFA passkey challenge failed: the passkey was removed.');
-        return { success: false, message: 'That passkey was not accepted. Please try again.', remaining };
-    }
-    await recordChallengePassed(userId, tenantId, sessionId, 'MFA challenge passed with a passkey.');
-    return { success: true, message: 'MFA verification successful' };
+    return used.count === 1 ? passkey.id : null;
 }
 
 // ─── List and remove ────────────────────────────────────────────────
@@ -327,7 +374,7 @@ export async function removePasskey(ctx: RequestContext, passkeyId: string): Pro
 // ─── Helpers ────────────────────────────────────────────────────────
 
 /** A challenge belongs to a sign-in, so a request that names no live one gets none. */
-async function assertLiveSession(userId: string, sessionId: string | null): Promise<string> {
+export async function assertLiveSession(userId: string, sessionId: string | null): Promise<string> {
     if (!sessionId || !(await isLiveSessionOf(userId, sessionId))) {
         throw forbidden('Your sign-in could not be confirmed. Sign out, then sign in again.');
     }

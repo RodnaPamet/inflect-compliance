@@ -146,6 +146,7 @@ describeFn('the tenant SYSTEM user (#4400)', () => {
             ['PasswordResetToken', 'PasswordResetToken_not_system_user'],
             ['UserMfaEnrollment', 'UserMfaEnrollment_not_system_user'],
             ['UserPasskey', 'UserPasskey_not_system_user'],
+            ['PasskeyPhoneLink', 'PasskeyPhoneLink_not_system_user'],
             ['UserSession', 'UserSession_not_system_user'],
             ['Session', 'Session_not_system_user'],
             ['TenantApiKey', 'TenantApiKey_not_system_user'],
