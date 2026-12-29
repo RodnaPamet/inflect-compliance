@@ -594,7 +594,8 @@ describe('Projects', () => {
         fireEvent.click(confirm);
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects/p-1/archive', { archived: true }));
 
-        fireEvent.click(screen.getByRole('button', { name: 'Unarchive Old' }));
+        // The page behind an open dialog is out of reach, so this waits for the dialog to close.
+        fireEvent.click(await screen.findByRole('button', { name: 'Unarchive Old' }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects/p-2/archive', { archived: false }));
     });
 

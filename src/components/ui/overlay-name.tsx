@@ -4,14 +4,17 @@
  * What a dialog or a sheet is called, and what describes it.
  *
  * Radix gives every `Dialog.Title` of one surface the same id, and a screen
- * reader reads the first one in the document; a `Dialog.Description` likewise.
+ * reader reads the first one in the document. A `Dialog.Description` has an id
+ * of its own, and a surface is described by all of them, one after the other.
  * `<Modal>` and `<Sheet>` each rendered a hidden title of their own above the
  * one their header shows, so a surface that was named in its header alone was
  * announced as "Dialog" (#6855).
  *
  * So the hidden title stands where the surface was given a `title` prop, or
  * where nothing else names it. A visible title says that it is there
- * (`OverlayTitle`), and the stand-in goes. Vaul's Title and Description are Radix's own, so one pair
+ * (`OverlayTitle`), and the stand-in goes. The hidden description goes wherever
+ * a visible one is shown, `description` prop or not, or the same sentence would
+ * be read twice. Vaul's Title and Description are Radix's own, so one pair
  * serves a dialog and a drawer.
  */
 import * as Dialog from "@radix-ui/react-dialog";
@@ -64,7 +67,7 @@ export function useOverlayName({ title, description, fallback }: { title?: strin
         hiddenName: (
             <VisuallyHidden.Root>
                 {title === undefined && shown.title > 0 ? null : <Dialog.Title>{title ?? fallback}</Dialog.Title>}
-                {description === undefined && shown.description > 0 ? null : <Dialog.Description>{description ?? ""}</Dialog.Description>}
+                {shown.description > 0 ? null : <Dialog.Description>{description ?? ""}</Dialog.Description>}
             </VisuallyHidden.Root>
         ),
         named: (children: ReactNode) => <Shows.Provider value={shows}>{children}</Shows.Provider>,
