@@ -1,6 +1,8 @@
 /**
- * One person's calendar, end to end: the nightly push, the nightly retry of an
- * unfinished disconnect, and the disconnect itself (#5937 step 2).
+ * One person's compliance deadlines in their calendar, end to end: the nightly
+ * push, the nightly retry of an unfinished disconnect, and the disconnect
+ * itself (#5937 step 2; one connection for the whole product since owner
+ * decisions 825 and 856).
  *
  * The pieces already existed and are not rebuilt here: what to push is
  * `generatePushableEvents` (the calendar's own aggregation, under the person's
@@ -9,56 +11,79 @@
  * `runUserPushGuarded`. This module supplies what they were waiting for: a
  * token, a provider writer and a database-backed mapping store.
  *
- * ═══ THE TOKEN ═══
+ * ═══ THE TOKEN AND THE CALENDAR ═══
  *
- * Read under a NON-bypass tenant context (`calendarJobRun` in the job,
- * `calendarRequestRun` on a disconnect), because the token column is sealed
- * under the workspace's DEK and a bypass label would hand back ciphertext. It
- * is refreshed through `resolveCalendarAccessToken`, which PERSISTS a rotated
- * token before it is used — Microsoft invalidates the refresh token it
- * replaces, so a crash after the refresh must not lose the new one.
+ * `calendar-connection-session.ts`: read under a NON-bypass tenant context
+ * (`calendarJobRun` in the job, `calendarRequestRun` on a request), because the
+ * token column is sealed under the workspace's DEK and a bypass label would
+ * hand back ciphertext; shared with the modules' feeds, whose events are in the
+ * same calendar and are never this module's to count or remove.
+ *
+ * ═══ OUT OF THE PERSON'S FIRST CALENDAR ═══
+ *
+ * Until owner decision 856 the push wrote into the person's first calendar. The
+ * records of those events name no calendar, and the first run after it takes
+ * them out there. An Outlook connection then goes on in the calendar "Inflect".
+ * A Google connection from that time cannot: its permission makes no calendar.
+ * It ends (`MOVED_REASON`), and the page asks the person to connect again.
+ * An event that cannot be removed there does not hold up the rest: its deadline
+ * is not written a second time while the old event stands, every night tries
+ * again, and a Google connection waits for it at most `DISCONNECT_RETRY_DAYS`.
  *
  * ═══ DISCONNECT: EVENTS FIRST, TOKEN AFTER ═══
  *
  * The pushed events are removed while there is still a token to reach them,
  * and only then is the token destroyed. Reversed, they would be stranded in the
- * person's calendar with nothing left to remove them. When some removals do
- * not succeed — a provider outage, a throttle, more events than one request
- * removes — the connection is marked as disconnecting and KEEPS its token; the
- * nightly run retries only the removals, and revokes when they are done or
- * after `DISCONNECT_RETRY_DAYS`, whichever is first. What could not be removed
- * stays recorded in the mapping table, and the connection read reports how
- * many (`undeletedEventCount`).
+ * person's calendar with nothing left to remove them. The connection is marked
+ * as disconnecting first, every module's feed on it is told to take its events
+ * out, and the deadlines are removed in the request. What is left (a provider
+ * outage, a throttle, more events than one request removes, a feed still at
+ * it) KEEPS the token; the nightly run retries the removals, and ends the
+ * connection when they are done or after `DISCONNECT_RETRY_DAYS`, whichever is
+ * first. What could not be removed stays recorded in the mapping table, and the
+ * connection read reports how many (`undeletedEventCount`).
  *
  * @module usecases/calendar-push-person
  */
 import type { RequestContext } from '../types';
 import { logger } from '@/lib/observability/logger';
+import { ConflictError, notFound } from '@/lib/errors/types';
+import { isCalendarFeedId, loadCalendarFeed } from '@/lib/modules/calendar-feeds';
 import { logEvent } from '../events/audit';
 import type { Locale } from '@/lib/locale-constants';
-import {
-    resolveCalendarAccessToken,
-    revokeGoogleCalendarToken,
-} from '../integrations/providers/calendar/token';
-import type { CalendarAccessTokens, CalendarHttpDeps } from '../integrations/providers/calendar/calendar-http';
+import { CalendarGoneError, type CalendarAccessTokens } from '../integrations/providers/calendar/calendar-http';
 import { createGoogleCalendarWriter } from '../integrations/providers/calendar/google-writer';
 import { createGraphCalendarWriter } from '../integrations/providers/calendar/graph-writer';
-import { IntegrationAuthError, IntegrationRateLimitedError } from '../integrations/http-resilience';
-import { sweepUserCalendar, removeAllPushedEvents, type CalendarWriter } from './calendar-reconcile-sweep';
+import { IntegrationAuthError } from '../integrations/http-resilience';
+import { deadlineKey, sweepUserCalendar, removeAllPushedEvents, type CalendarWriter } from './calendar-reconcile-sweep';
 import { createPrismaMappingStore } from './calendar-mapping-store';
 import type { generatePushableEvents } from './calendar-push-generate';
 import {
+    endConnectionIfUnused,
+    ensureOwnCalendar,
+    openCalendarConnection,
+    ownCalendarFor,
+    type CalendarConnectionInUse,
+    type CalendarSessionDeps,
+} from './calendar-connection-session';
+import {
     calendarRequestRun,
+    clearOwnCalendarRemoved,
+    countRecordedDeadlines,
+    DISCONNECTED_REASON,
+    DISCONNECTED_WITH_REMAINDER_REASON,
+    hasLeftWorkspace,
     markCalendarDisconnecting,
-    persistCalendarTokenForPush,
-    readCalendarConnectionForPush,
+    mayHaveOwnCalendar,
+    MOVED_REASON,
+    recordOwnCalendarRemoved,
     revokeCalendarConnection,
     revokeCalendarConnectionForPush,
+    setDeadlinesWanted,
     stampCalendarPushed,
     type CalendarConnectionIdentity,
     type CalendarProviderId,
     type CalendarTenantRun,
-    type CalendarTokenPayload,
 } from './user-calendar-connection';
 
 /**
@@ -85,69 +110,25 @@ export const DISCONNECT_RETRY_DAYS = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The revoke reasons the settings surface shows. Fixed phrases, never a provider body. */
-export const DISCONNECTED_REASON = 'disconnected by user';
-export const DISCONNECTED_WITH_REMAINDER_REASON =
-    'disconnected by user; some events could not be removed from the calendar';
-
 /** Test seams for the provider writers. Production passes none. */
-export interface CalendarPushDeps {
-    http?: CalendarHttpDeps;
+export interface CalendarPushDeps extends CalendarSessionDeps {
     /** Replace the provider writer outright (unit tests of the orchestration). */
-    writerFor?: (provider: CalendarProviderId, tokens: CalendarAccessTokens) => CalendarWriter;
-    refresh?: (provider: CalendarProviderId, refreshToken: string) => Promise<CalendarTokenPayload>;
-    revokeGoogle?: typeof revokeGoogleCalendarToken;
+    writerFor?: (provider: CalendarProviderId, tokens: CalendarAccessTokens, calendarId: string | null) => CalendarWriter;
     /** Replace the generation (unit tests; production runs the real aggregation). */
     generate?: typeof generatePushableEvents;
-    now?: () => Date;
 }
 
-/** The provider writer for a connection. */
+/** The provider writer for a connection's calendar; null is the person's first one. */
 export function buildCalendarWriter(
     provider: CalendarProviderId,
     tokens: CalendarAccessTokens,
+    calendarId: string | null,
     deps: CalendarPushDeps = {},
 ): CalendarWriter {
-    if (deps.writerFor) return deps.writerFor(provider, tokens);
+    if (deps.writerFor) return deps.writerFor(provider, tokens, calendarId);
     return provider === 'google-calendar'
-        ? createGoogleCalendarWriter({ tokens, deps: deps.http })
-        : createGraphCalendarWriter({ tokens, deps: deps.http });
-}
-
-/**
- * The token a writer uses: valid now, refreshed when inside the skew, and
- * refreshed on demand after a 401. Every rotation is persisted BEFORE the new
- * token is handed out, and the supplier keeps the newest pair so a run that
- * refreshes twice never refreshes from a token the provider has retired.
- */
-export function calendarAccessTokens(
-    run: CalendarTenantRun,
-    identity: CalendarConnectionIdentity,
-    initial: CalendarTokenPayload,
-    entraTenantId: string | undefined,
-    deps: CalendarPushDeps = {},
-): CalendarAccessTokens {
-    let token = initial;
-    const resolve = async (current: CalendarTokenPayload) => {
-        const { accessToken, rotated } = await resolveCalendarAccessToken(
-            current,
-            { provider: identity.provider, entraTenantId },
-            {
-                refresh: deps.refresh ? (rt) => deps.refresh!(identity.provider, rt) : undefined,
-                persist: async (next) => {
-                    await persistCalendarTokenForPush(run, identity, next);
-                    token = next;
-                },
-            },
-        );
-        if (rotated) token = rotated;
-        return accessToken;
-    };
-    return {
-        current: () => resolve(token),
-        // An expiry in the past forces the refresh, whatever was recorded.
-        refresh: () => resolve({ ...token, expiresAt: 0 }),
-    };
+        ? createGoogleCalendarWriter({ tokens, calendarId, deps: deps.http })
+        : createGraphCalendarWriter({ tokens, calendarId, deps: deps.http });
 }
 
 /** What a person's nightly run did. */
@@ -159,6 +140,12 @@ export type PersonPushResult =
      * resumes it.
      */
     | { kind: 'consent-withdrawn' }
+    /** The person deleted the calendar "Inflect": nothing is pushed until they ask for it again. */
+    | { kind: 'calendar-removed' }
+    /** Events were taken out of the person's first calendar; `finished` when none is left there. */
+    | { kind: 'moving'; changed: boolean; deleted: number; remaining: number; finished: boolean }
+    /** The deadlines are off: what was pushed is taken out, and nothing is added. */
+    | { kind: 'deadlines-off'; changed: boolean; deleted: number; remaining: number }
     | {
           kind: 'pushed';
           changed: boolean;
@@ -169,6 +156,27 @@ export type PersonPushResult =
           failures: number;
       }
     | { kind: 'disconnect'; changed: boolean; deleted: number; remaining: number; finished: boolean };
+
+/** Remove the deadlines recorded in the calendars this connection wrote to: the person's first one, then its own. */
+async function removeDeadlines(
+    connection: CalendarConnectionInUse,
+    maxActions: number,
+    deps: CalendarPushDeps,
+): Promise<{ deleted: number; remaining: number }> {
+    const { run, identity, tokens, calendarId } = connection;
+    let deleted = 0;
+    let remaining = 0;
+    for (const place of calendarId === null ? [null] : [null, calendarId]) {
+        const r = await removeAllPushedEvents({
+            store: createPrismaMappingStore(run, identity, place, deps.now),
+            writer: buildCalendarWriter(identity.provider, tokens, place, deps),
+            maxActions: maxActions - deleted,
+        });
+        deleted += r.deleted;
+        remaining += r.remaining;
+    }
+    return { deleted, remaining };
+}
 
 /**
  * One connection's nightly run, under the job's tenant context.
@@ -185,7 +193,8 @@ export async function pushOneConnection(
     deps: CalendarPushDeps = {},
 ): Promise<PersonPushResult> {
     const now = deps.now ?? (() => new Date());
-    const conn = await readCalendarConnectionForPush(run, identity);
+    if (await hasLeftWorkspace(run, identity)) await markCalendarDisconnecting(run, identity, now());
+    const conn = await openCalendarConnection(run, identity, deps);
     if (!conn) return { kind: 'skipped' };
 
     // A disconnect's removals still run: they take the person's own events OUT
@@ -201,119 +210,137 @@ export async function pushOneConnection(
         return { kind: 'consent-withdrawn' };
     }
 
-    const tokens = calendarAccessTokens(run, identity, conn.token, conn.entraTenantId, deps);
-    const writer = buildCalendarWriter(identity.provider, tokens, deps);
-    const store = createPrismaMappingStore(run, identity, now);
+    if (conn.disconnectRequestedAt) return continueDisconnect(conn, conn.disconnectRequestedAt, now(), deps);
 
-    if (conn.disconnectRequestedAt) {
-        return continueDisconnect(run, identity, {
-            store,
-            writer,
-            // Google's refresh token does not rotate, and only Google's is
-            // revoked at the provider.
-            refreshToken: conn.token.refreshToken,
-            requestedAt: conn.disconnectRequestedAt,
-            now: now(),
-            deps,
+    // What the push wrote into the person's first calendar, before it had one of its own.
+    const firstStore = createPrismaMappingStore(run, identity, null, now);
+    const first = await removeAllPushedEvents({
+        store: firstStore,
+        writer: buildCalendarWriter(identity.provider, conn.tokens, null, deps),
+        maxActions: PUSH_ACTIONS_PER_PERSON_PER_RUN,
+    });
+    const moving = { kind: 'moving', changed: first.deleted > 0, deleted: first.deleted, remaining: first.remaining, finished: false } as const;
+    if (first.deferred > 0) return moving;
+    if (!mayHaveOwnCalendar(identity.provider, conn)) {
+        // Nothing has been pushed since the calendar moved, so the last push says since when it is tried.
+        const since = conn.lastPushedAt?.getTime() ?? 0;
+        if (first.remaining > 0 && now().getTime() - since < DISCONNECT_RETRY_DAYS * DAY_MS) return moving;
+        await revokeCalendarConnectionForPush(run, identity, MOVED_REASON);
+        logger.info('calendar connection ended: it has to be made again, for a calendar of its own', {
+            component: 'calendar-push',
+            tenantId: identity.tenantId,
+            provider: identity.provider,
         });
+        return { ...moving, changed: true, finished: true };
     }
+    const elsewhere = new Set(first.remaining > 0 ? (await firstStore.list()).filter((m) => m.remoteEventId).map(deadlineKey) : []);
 
-    const result = await sweepUserCalendar(
-        { ...identity, locale: opts.locale, publicOrigin: opts.publicOrigin },
-        { store, writer, now, maxActions: PUSH_ACTIONS_PER_PERSON_PER_RUN, generate: deps.generate },
-    );
-    await stampCalendarPushed(run, identity, now());
-    return {
-        kind: 'pushed',
-        changed: result.changed,
-        inserted: result.inserted,
-        patched: result.patched,
-        deleted: result.deleted,
-        deferred: result.deferred,
-        failures: result.pushFailures + result.deleteFailures,
-    };
+    if (conn.calendarRemovedAt && conn.deadlinesEnabled) return { kind: 'calendar-removed' };
+
+    let calendarId = conn.calendarId;
+    try {
+        if (!conn.deadlinesEnabled) {
+            const off = await removeDeadlines(conn, PUSH_ACTIONS_PER_PERSON_PER_RUN, deps);
+            const end = await endConnectionIfUnused(run, identity, {}, deps);
+            return { kind: 'deadlines-off', changed: off.deleted > 0 || end === 'ended', deleted: off.deleted, remaining: off.remaining };
+        }
+
+        // Asked every night: with nothing to write, no write would find out that the person deleted it.
+        if (calendarId !== null && !(await ownCalendarFor(identity.provider, conn.tokens, deps).exists(calendarId))) throw new CalendarGoneError();
+        calendarId = await ensureOwnCalendar(conn, deps);
+        if (calendarId === null) return { kind: 'skipped' };
+        const result = await sweepUserCalendar(
+            { ...identity, locale: opts.locale, publicOrigin: opts.publicOrigin },
+            {
+                store: createPrismaMappingStore(run, identity, calendarId, now),
+                writer: buildCalendarWriter(identity.provider, conn.tokens, calendarId, deps),
+                now,
+                maxActions: PUSH_ACTIONS_PER_PERSON_PER_RUN - first.deleted,
+                elsewhere,
+                generate: deps.generate,
+            },
+        );
+        await stampCalendarPushed(run, identity, now());
+        return {
+            kind: 'pushed',
+            changed: result.changed || first.deleted > 0,
+            inserted: result.inserted,
+            patched: result.patched,
+            deleted: result.deleted + first.deleted,
+            deferred: result.deferred,
+            failures: result.pushFailures + result.deleteFailures + first.deleteFailures,
+        };
+    } catch (err) {
+        if (!(err instanceof CalendarGoneError) || calendarId === null) throw err;
+        // The provider said that the calendar is gone: the person deleted it.
+        await recordOwnCalendarRemoved(run, identity, calendarId, now());
+        logger.info('the calendar Inflect made was deleted at the provider', {
+            component: 'calendar-push',
+            tenantId: identity.tenantId,
+            provider: identity.provider,
+        });
+        return { kind: 'calendar-removed' };
+    }
 }
 
-/** The nightly retry of a disconnect: removals only, then the token goes. */
+/** The nightly retry of a disconnect: removals only, then the connection goes. */
 async function continueDisconnect(
-    run: CalendarTenantRun,
-    identity: CalendarConnectionIdentity,
-    args: {
-        store: ReturnType<typeof createPrismaMappingStore>;
-        writer: CalendarWriter;
-        refreshToken: string;
-        requestedAt: Date;
-        now: Date;
-        deps: CalendarPushDeps;
-    },
+    conn: CalendarConnectionInUse,
+    requestedAt: Date,
+    now: Date,
+    deps: CalendarPushDeps,
 ): Promise<PersonPushResult> {
-    const expired = args.now.getTime() - args.requestedAt.getTime() >= DISCONNECT_RETRY_DAYS * DAY_MS;
+    const { run, identity } = conn;
+    const expired = now.getTime() - requestedAt.getTime() >= DISCONNECT_RETRY_DAYS * DAY_MS;
     let removal: { deleted: number; remaining: number };
     try {
-        removal = await removeAllPushedEvents({
-            store: args.store,
-            writer: args.writer,
-            maxActions: PUSH_ACTIONS_PER_PERSON_PER_RUN,
-        });
+        removal = await removeDeadlines(conn, PUSH_ACTIONS_PER_PERSON_PER_RUN, deps);
     } catch (err) {
         // A throttle or a refused token: the window decides. Inside it, try
         // again tomorrow (a refused token still revokes, via the guard).
         if (!expired) throw err;
         removal = { deleted: 0, remaining: -1 };
     }
-    const finished = removal.remaining === 0;
-    if (finished || expired) {
-        await revokeCalendarConnectionForPush(
-            run,
-            identity,
-            finished ? DISCONNECTED_REASON : DISCONNECTED_WITH_REMAINDER_REASON,
-        );
-        await revokeAtProvider(identity, args.refreshToken, args.deps);
+    let finished = removal.remaining === 0 && (await endConnectionIfUnused(run, identity, { giveUp: expired }, deps)) === 'ended';
+    if (!finished && expired) {
+        // A removal that keeps failing, or a module's feed that never finished.
+        finished = await revokeCalendarConnectionForPush(run, identity, DISCONNECTED_WITH_REMAINDER_REASON, { asked: true });
+    }
+    if (finished) {
         logger.info('calendar disconnect finished', {
             component: 'calendar-push',
             tenantId: identity.tenantId,
             provider: identity.provider,
-            outcome: finished ? 'all-removed' : 'window-closed',
+            outcome: expired ? 'window-closed' : 'all-removed',
         });
     }
     return {
         kind: 'disconnect',
-        changed: removal.deleted > 0 || finished || expired,
+        changed: removal.deleted > 0 || finished,
         deleted: removal.deleted,
         remaining: Math.max(0, removal.remaining),
-        finished: finished || expired,
+        finished,
     };
-}
-
-/** Google only; Microsoft has no per-token revocation for a delegated grant. */
-async function revokeAtProvider(
-    identity: CalendarConnectionIdentity,
-    refreshToken: string,
-    deps: CalendarPushDeps,
-): Promise<void> {
-    if (identity.provider !== 'google-calendar') return;
-    const outcome = await (deps.revokeGoogle ?? revokeGoogleCalendarToken)(refreshToken);
-    logger.info('calendar token revoked at the provider', {
-        component: 'calendar-push',
-        tenantId: identity.tenantId,
-        provider: identity.provider,
-        outcome,
-    });
 }
 
 /** What a disconnect request answered. */
 export type CalendarDisconnectResult =
-    | { status: 'disconnected'; removed: number }
+    /** `left`: events of a module that this workspace has no more, which stay until the person deletes the calendar. */
+    | { status: 'disconnected'; removed: number; left: number }
     | { status: 'disconnecting'; removed: number; remaining: number };
 
 /**
- * A person disconnects their calendar.
+ * A person disconnects their calendar: everything Inflect put there, the
+ * modules' feeds included.
  *
- * Removes the pushed events FIRST (up to `DISCONNECT_INLINE_REMOVALS` in the
- * request), and destroys the token only when none is left. Otherwise the
- * connection is marked as disconnecting and the nightly run finishes the job.
- * A refused token cannot remove anything, so it ends the connection at once
- * and the events stay recorded as not removed. Audited either way.
+ * Marked as disconnecting first; every module's feed on it is told to take its
+ * events out; then the deadlines are removed, up to `DISCONNECT_INLINE_REMOVALS`
+ * in the request. The connection ends at once when nothing is left, and
+ * otherwise when the last removal is done: the module's own teardown, or the
+ * nightly run. A refused token cannot remove anything, so it ends the
+ * connection at once and the events stay recorded as not removed. A module the
+ * workspace has no more cannot take its events out: they stay, and the person is
+ * told (`left`). Audited either way.
  */
 export async function disconnectCalendar(
     ctx: RequestContext,
@@ -324,23 +351,30 @@ export async function disconnectCalendar(
     const run = calendarRequestRun(ctx);
     const identity: CalendarConnectionIdentity = { tenantId: ctx.tenantId, userId: ctx.userId, provider };
 
-    const conn = await readCalendarConnectionForPush(run, identity);
+    const conn = await openCalendarConnection(run, identity, deps);
     if (!conn) {
         // Already revoked (nothing can be removed without a token), or never
         // connected — the latter is the usecase's 404.
         await revokeCalendarConnection(ctx, provider, DISCONNECTED_REASON);
         await auditDisconnect(ctx, provider, { outcome: 'disconnected', removed: 0, remaining: 0 });
-        return { status: 'disconnected', removed: 0 };
+        return { status: 'disconnected', removed: 0, left: 0 };
     }
 
-    const tokens = calendarAccessTokens(run, identity, conn.token, conn.entraTenantId, deps);
-    const writer = buildCalendarWriter(provider, tokens, deps);
-    const store = createPrismaMappingStore(run, identity, now);
+    await markCalendarDisconnecting(run, identity, now());
+    let ofModules = 0;
+    let left = 0;
+    // Read after the mark: from then on no feed can be turned on.
+    for (const feed of (await openCalendarConnection(run, identity, deps))?.moduleFeeds ?? []) {
+        if (!isCalendarFeedId(feed)) continue;
+        const stopped = await (await loadCalendarFeed(feed)).stop(ctx, provider);
+        ofModules += stopped.removing;
+        left += stopped.left;
+    }
 
     let removed = 0;
     let remaining: number;
     try {
-        const r = await removeAllPushedEvents({ store, writer, maxActions: DISCONNECT_INLINE_REMOVALS });
+        const r = await removeDeadlines(conn, DISCONNECT_INLINE_REMOVALS, deps);
         removed = r.deleted;
         remaining = r.remaining;
     } catch (err) {
@@ -349,36 +383,84 @@ export async function disconnectCalendar(
             // later. End the connection; the events stay recorded.
             await revokeCalendarConnection(ctx, provider, DISCONNECTED_WITH_REMAINDER_REASON);
             await auditDisconnect(ctx, provider, { outcome: 'token-refused', removed: 0, remaining: -1 });
-            return { status: 'disconnected', removed: 0 };
+            return { status: 'disconnected', removed: 0, left };
         }
-        if (!(err instanceof IntegrationRateLimitedError)) throw err;
+        // A throttle or an outage: marked, so the nightly run goes on.
+        logger.warn('a disconnect left its removals for the nightly run', {
+            component: 'calendar-push',
+            tenantId: identity.tenantId,
+            provider,
+            err: err instanceof Error ? err : new Error(String(err)),
+        });
         remaining = -1;
     }
 
-    if (remaining === 0) {
-        await revokeCalendarConnection(ctx, provider, DISCONNECTED_REASON);
-        await revokeAtProvider(identity, conn.token.refreshToken, deps);
-        await auditDisconnect(ctx, provider, { outcome: 'disconnected', removed, remaining: 0 });
-        return { status: 'disconnected', removed };
+    if (remaining === 0 && (await endConnectionIfUnused(run, identity, { leftBehind: left > 0 }, deps)) === 'ended') {
+        await auditDisconnect(ctx, provider, { outcome: 'disconnected', removed, remaining: left });
+        return { status: 'disconnected', removed, left };
     }
 
-    await markCalendarDisconnecting(run, identity, now());
-    const left = remaining < 0 ? await countRecorded(run, identity) : remaining;
-    await auditDisconnect(ctx, provider, { outcome: 'disconnecting', removed, remaining: left });
-    return { status: 'disconnecting', removed, remaining: left };
+    const stillThere = (remaining < 0 ? await countRecordedDeadlines(run, identity) : remaining) + ofModules;
+    await auditDisconnect(ctx, provider, { outcome: 'disconnecting', removed, remaining: stillThere });
+    return { status: 'disconnecting', removed, remaining: stillThere };
 }
 
-async function countRecorded(run: CalendarTenantRun, identity: CalendarConnectionIdentity): Promise<number> {
-    return run((db) =>
-        db.userCalendarEventMapping.count({
-            where: {
-                tenantId: identity.tenantId,
-                userId: identity.userId,
-                provider: identity.provider,
-                NOT: { remoteEventId: '' },
-            },
-        }),
-    );
+/** What a person asks of their deadlines, or of the calendar, on a connection they have. */
+export const CALENDAR_CONNECTION_CHANGES = ['deadlines_on', 'deadlines_off', 'recreate'] as const;
+export type CalendarConnectionChange = (typeof CALENDAR_CONNECTION_CHANGES)[number];
+
+/**
+ * Change a live connection without signing in again:
+ *
+ *   - `deadlines_on`   the person connected for a module's feed and wants their
+ *                      deadlines in the calendar too; the next nightly run pushes them;
+ *   - `deadlines_off`  they go out of it, as many as a request removes now and the
+ *                      rest in the nightly run; what a module put there stays, and
+ *                      with nothing else on it the connection ends;
+ *   - `recreate`       the person deleted the calendar and wants it back.
+ */
+export async function changeCalendarConnection(
+    ctx: RequestContext,
+    provider: CalendarProviderId,
+    change: CalendarConnectionChange,
+    deps: CalendarPushDeps = {},
+): Promise<{ removed: number; remaining: number }> {
+    const run = calendarRequestRun(ctx);
+    const identity: CalendarConnectionIdentity = { tenantId: ctx.tenantId, userId: ctx.userId, provider };
+    const conn = await openCalendarConnection(run, identity, deps);
+    if (!conn) throw notFound('No calendar is connected for this provider.');
+
+    const done = change === 'recreate' ? await clearOwnCalendarRemoved(run, identity) : await setDeadlinesWanted(run, identity, change === 'deadlines_on');
+    if (!done) {
+        throw new ConflictError(
+            change === 'recreate' ? 'The calendar was not deleted; there is nothing to make again.' : 'This calendar is being disconnected.',
+            { reason: 'CALENDAR_CONNECTION_STATE' },
+        );
+    }
+    let result = { removed: 0, remaining: 0 };
+    if (change === 'deadlines_off') {
+        try {
+            const r = await removeDeadlines(conn, DISCONNECT_INLINE_REMOVALS, deps);
+            result = { removed: r.deleted, remaining: r.remaining };
+            if (r.remaining === 0) await endConnectionIfUnused(run, identity, {}, deps);
+        } catch (err) {
+            // Off is off: the nightly run removes what is left, or ends a connection whose token is refused.
+            logger.warn('turning the deadlines off left removals for the nightly run', { component: 'calendar-push', tenantId: ctx.tenantId, provider, err: err instanceof Error ? err : new Error(String(err)) });
+            result = { removed: 0, remaining: await countRecordedDeadlines(run, identity) };
+        }
+    }
+    await run(async (db) => {
+        const summary = { deadlines_on: 'Compliance deadlines added to a calendar', deadlines_off: 'Compliance deadlines taken out of a calendar', recreate: 'Asked for the calendar at the provider again' }[change];
+        await logEvent(db, ctx, {
+            action: 'CALENDAR_CONNECTION_CHANGED',
+            entityType: 'UserCalendarConnection',
+            entityId: conn.connectionId,
+            details: `${summary} (${provider})`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'UserCalendarConnection', operation: 'updated', summary: change },
+            metadata: { provider, change, ...result },
+        });
+    });
+    return result;
 }
 
 async function auditDisconnect(

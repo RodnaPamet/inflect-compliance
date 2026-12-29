@@ -72,7 +72,7 @@ Not decided yet. Selling cannot be finished without the first.
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | The use of AI in a month is counted, and a limit holds it | `tests/integration/module-ai-use.test.ts`, `tests/integration/pm-ai-use.test.ts` | Built (8.1c). Owners and Admins read it in Settings, AI use. There is no limit until its size is decided (part 2) and entered |
-| One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
+| One calendar connection for the whole product, not one of the module's own | `tests/integration/pm-calendar-sync.test.ts`, "one connection for the whole product" | Built (decisions 825 and 856) |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes, and `docs/user/guide/organization/modules.md` for the organization's page "Modules and plans" |
 | Guides for moving here from Jira, Linear and Asana | `docs/user/how-to/projects/` | Written |
 

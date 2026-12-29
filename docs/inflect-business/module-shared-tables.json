@@ -124,6 +124,12 @@
         "read"
       ],
       "reason": "The names of the people behind Time totals' groups (TimeEntryRepository.peopleOf, A20b), those who left the workspace included: at most the 2,000 ids of an answer, only of people with time recorded in this workspace, and only the name. As a service, PM would ask the identity service for names by id."
+    },
+    "UserCalendarConnection": {
+      "kinds": [
+        "raw"
+      ],
+      "reason": "A person's calendar connection is Platform's (owner decisions 825 and 856), and the module's feed names it. Whose calendar shows an item that just changed is asked in one statement, the items by key joined to their assignee's feeds and, by its key, the connection each runs on: only whether it still runs, no token and no calendar (CalendarSyncRepository.connectedOfAssignees). As a service, PM would ask the calendar service which of the named connections run."
     }
   }
 }

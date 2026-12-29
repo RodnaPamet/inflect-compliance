@@ -548,12 +548,14 @@ and a reply that arrives meanwhile is not posted later. The members' choices are
 ### Calendar sync (`PM_CALENDAR_SYNC`)
 
 Open, a member can have their own open items, and the milestones of their
-projects, in a calendar of its own in their Google or Outlook account. It uses the
-sign-in apps this deployment already has; one of the two is enough.
+projects, in the calendar "Inflect" in their Google or Outlook account, beside
+their compliance deadlines. It is the same calendar connection, on the sign-in
+apps this deployment already has; one of the two is enough. Where the calendar
+push is set up already, steps 1 and 2 are done.
 
 1. **Google**, in the Cloud project of `GOOGLE_CLIENT_ID`: enable the Google
    Calendar API, add the redirect URI
-   `https://<the app's host>/api/pm-calendar/callback` to the client, and add the
+   `https://<the app's host>/api/integrations/calendar/callback` to the client, and add the
    scope `https://www.googleapis.com/auth/calendar.app.created` to the consent
    screen. Google may want to review the app before people outside your
    organization can use it.

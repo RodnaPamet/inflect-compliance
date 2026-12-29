@@ -943,6 +943,7 @@ api	business-continuity/dependency-options	GET	ADMIT	ADMIT	REFUSE
 api	calendar	GET	ADMIT	ADMIT	ADMIT
 api	calendar/connect	POST	ADMIT	ADMIT	ADMIT
 api	calendar/connections	GET	ADMIT	ADMIT	ADMIT
+api	calendar/connections	POST	ADMIT	ADMIT	ADMIT
 api	calendar/connections	DELETE	ADMIT	ADMIT	ADMIT
 api	calendar/upcoming-count	GET	ADMIT	ADMIT	ADMIT
 api	clauses	GET	ADMIT	ADMIT	ADMIT
@@ -2780,7 +2781,6 @@ flat	org	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
-flat	pm-calendar/callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/commands	POST	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/events	POST	REFUSE	REFUSE	REFUSE
