@@ -11,12 +11,14 @@
  *     longer registered, hold the rule at once; an agent that is stopped does not;
  *   - an event handled twice, two rules at once and a process that dies after the
  *     commit start one session and one run;
- *   - a run the engine refuses is no success.
+ *   - a run the engine refuses is no success;
+ *   - of an hour, a rule hands over 20 and the workspace's rules 60 together, also
+ *     where a request from outside is what set them off (launch gate H7).
  *
  * Runs are admitted and queued, never executed. The queue is an array the tests
  * drain through the module's own job body.
  */
-const envOverride: Record<string, string | undefined> = { AGENT_PROFILES: '1', AGENT_DRIVER_TOOL_RUNNER: '1' };
+const envOverride: Record<string, string | undefined> = { AGENT_PROFILES: '1', AGENT_DRIVER_TOOL_RUNNER: '1', PM_INTAKE_PUBLIC_FORMS: '1' };
 jest.mock('@/env', () => {
     const actual = jest.requireActual('@/env') as { env: Record<string, unknown> };
     return {
@@ -60,7 +62,7 @@ jest.mock('@/lib/billing/billing-mode', () => {
 });
 
 import type { Prisma, PrismaClient, Role } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
@@ -73,6 +75,9 @@ import { delegateWorkItem, getWorkItemDelegate, stopDelegate } from '@/app-layer
 import { askAgentInTx, cleanPrompt } from '@/app-layer/usecases/pm/delegate-ask';
 import { starterContext } from '@/app-layer/usecases/pm/delegate-shared';
 import { sweepDelegateSessions } from '@/app-layer/usecases/pm/delegated-work';
+import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
+import { submitPublicIntakeRequest } from '@/app-layer/usecases/pm/intake-public';
+import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
@@ -83,6 +88,8 @@ import { runPmAutomationEventDispatch } from '@/lib/modules/pm/jobs';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { DELEGATE_TOOL_NAMES } from '@/lib/pm/delegate/types';
+import { solveProofOfWork } from '@/lib/pm/intake/pow';
+import { issueFormToken } from '@/lib/pm/intake/public/form-token';
 import { encryptField, hashForLookup } from '@/lib/security/encryption';
 import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 
@@ -487,6 +494,89 @@ describeFn('a rule that hands its item to an agent', () => {
         await prisma.tenantSecuritySettings.update({ where: { tenantId: A }, data: { agentMaxConcurrentRuns: MANY } });
         const waited = (await executions(r.id)).slice(1);
         expect(waited.map((e) => [e.status, (e.outcomeJson as { waitsForPlace?: boolean }).waitsForPlace ?? false])).toEqual([['SUCCEEDED', false], ['SUCCEEDED', true]]);
+    });
+
+    describe('of one hour', () => {
+        const hourStart = () => new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+        /** As if so many had been handed over this hour already. */
+        const used = (scope: string, executionCount: number) => prisma.tenantAutomationUsage.create({ data: { tenantId: A, scope, hourStart: hourStart(), executionCount } });
+        const counts = async () => Object.fromEntries((await prisma.tenantAutomationUsage.findMany({ where: { tenantId: A, scope: { startsWith: 'agents:' } } })).map((u) => [u.scope, u.executionCount]));
+        const handedOver = (ruleId: string) => prisma.delegateSession.count({ where: { tenantId: A, startedByRuleId: ruleId } });
+        const told = async () => (await prisma.notification.findMany({ where: { tenantId: A, type: 'PM_AUTOMATION_LIMIT_REACHED' } })).map((b) => `${nameOf(b.userId)}: ${b.message}`).sort();
+        const LEFT = ['SKIPPED', 'AGENT_LIMIT_REACHED'];
+
+        it('one rule hands over 20; what is over is recorded, is no failure, and is told once to those who manage rules', async () => {
+            const r = await rule('distant');
+            // guardrail-allow: n+1 — each item is one event of its own.
+            for (let i = 0; i < 22; i++) await item();
+            await drain();
+            const all = await ends(r.id);
+            expect(all.slice(0, 20)).toEqual(Array.from({ length: 20 }, () => ['SUCCEEDED', null]));
+            expect(all.slice(20)).toEqual([LEFT, LEFT]);
+            expect(await handedOver(r.id)).toBe(20);
+            expect(await counts()).toEqual({ [`agents:rule:${r.id}`]: 20, 'agents:workspace': 20 });
+            const words = 'The rule "Late items to Helper" has handed 20 work items to an agent within an hour, which is the most a rule may. Until the next hour it hands over no more.';
+            expect(await told()).toEqual([`adam: ${words}`, `olive: ${words}`]);
+            expect(await prisma.pmAutomationRule.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ holdReason: null, consecutiveFailures: 0 });
+        });
+
+        it('all rules together hand over 60, and one that the workspace refuses gives its own place back', async () => {
+            const r = await rule('distant');
+            await used('agents:workspace', 59);
+            for (let i = 0; i < 3; i++) await item();
+            await drain();
+            expect(await ends(r.id)).toEqual([['SUCCEEDED', null], LEFT, LEFT]);
+            expect(await counts()).toEqual({ [`agents:rule:${r.id}`]: 1, 'agents:workspace': 60 });
+            const words = 'Automation rules have handed 60 work items to agents within an hour, which is the most they may together. Until the next hour they hand over no more.';
+            expect(await told()).toEqual([`adam: ${words}`, `olive: ${words}`]);
+        });
+
+        it('of several items at the same moment with one place left, one is handed over', async () => {
+            const r = await rule('distant');
+            await used(`agents:rule:${r.id}`, 19);
+            const made = [];
+            for (let i = 0; i < 5; i++) made.push(await item());
+            const events = await prisma.automationEvent.findMany({ where: { tenantId: A, event: 'WORK_ITEM_CREATED', entityId: { in: made.map((m) => m.id) } } });
+            await Promise.all(events.map((e) => handleAutomationEvent(A, e.id)));
+            expect((await ends(r.id)).sort()).toEqual([...Array.from({ length: 4 }, () => LEFT), ['SUCCEEDED', null]]);
+            expect(await handedOver(r.id)).toBe(1);
+            expect(await counts()).toEqual({ [`agents:rule:${r.id}`]: 20, 'agents:workspace': 1 });
+        });
+
+        it('an item that is left alone takes no place', async () => {
+            const r = await rule('distant');
+            await item({ assigneeId: undefined });
+            await drain();
+            expect(await ends(r.id)).toEqual([['SKIPPED', 'DELEGATE_NEEDS_ASSIGNEE']]);
+            expect(await counts()).toEqual({});
+        });
+
+        it('holds two rules that a request from outside sets off: every request becomes an item, and no more than the limit reach an agent', async () => {
+            await setProjectIntake(as('olive'), projectId, { enabled: true });
+            const definition = { intro: 'Tell us.', confirmation: 'We read it.', fields: [], requester: { name: 'OPTIONAL', email: 'OPTIONAL' } };
+            const { publicId } = await createIntakeForm(as('olive'), { projectId, name: 'Report', access: 'PUBLIC', definition } as never);
+            const makes = await rule('distant', {
+                name: 'Requests become items',
+                triggerEvent: 'INTAKE_REQUEST_RECEIVED',
+                actionType: 'CREATE_WORK_ITEM',
+                actionConfigJson: encryptField(JSON.stringify({ projectId, typeId, title: 'From a request', assigneeId: users.ana })),
+                asksAsUserId: null,
+            });
+            const hands = await rule('distant');
+            await used(`agents:rule:${hands.id}`, 18);
+            const digest = async (s: string) => new Uint8Array(createHash('sha256').update(s).digest());
+            for (let i = 0; i < 4; i++) {
+                const token = issueFormToken(publicId!, 1, Date.now() - 10_000);
+                const proof = await solveProofOfWork(token, digest, { batch: 1 << 30, yieldNow: async () => undefined });
+                await submitPublicIntakeRequest(publicId!, { token, proof, request: { title: `Request ${i}` } });
+            }
+            await drain();
+            expect(await ends(makes.id)).toEqual(Array.from({ length: 4 }, () => ['SUCCEEDED', null]));
+            expect(await ends(hands.id)).toEqual([['SUCCEEDED', null], ['SUCCEEDED', null], LEFT, LEFT]);
+            expect((await executions(hands.id)).map((e) => [e.depth, e.triggeredBy])).toEqual(Array.from({ length: 4 }, () => [1, 'EVENT']));
+            expect(await handedOver(hands.id)).toBe(2);
+            expect(await told()).toHaveLength(2);
+        });
     });
 
     describe('saved', () => {

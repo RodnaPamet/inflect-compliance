@@ -25,7 +25,8 @@
  *   4. the item gone, a rule of the whole workspace on a private project's record
  *      (`OUT_OF_SCOPE`, 8.4b), or its conditions not met (`CONDITIONS_NOT_MET`,
  *      then the Otherwise rule);
- *   5. the action, with its own keys alone (`automation-context.ts`);
+ *   5. the action, with its own keys alone (`automation-context.ts`). One that hands
+ *      an item to an agent has a smaller limit an hour of its own (`AGENT_LIMIT_REACHED`);
  *   6. ten failures in a row put the rule on hold (`REPEATED_FAILURES`), and
  *      something it names being gone does at once (`SETTING_GONE`).
  *
@@ -57,7 +58,7 @@ import { recordAutomationExecution } from '@/lib/pm/automation/metrics';
 import { RECURRING_TRIGGER } from '@/lib/pm/automation/schedule';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
-import { runRuleAction, needsItem, readItemSnapshot, refused, type ActionResult } from './automation-actions';
+import { hourOf, runRuleAction, needsItem, readItemSnapshot, refused, type ActionResult } from './automation-actions';
 import { conditionsOf, itemMeetsConditions } from './automation-conditions';
 import { automationContext, automationEngineContext } from './automation-context';
 import { enqueueChainedRule, type ChainBranch } from './automation-enqueue';
@@ -76,8 +77,6 @@ export const AUTOMATION_HOLD_AFTER_FAILURES = 10;
 const LEASE_MS = 15 * 60_000;
 export const AUTOMATION_EVENT_ATTEMPTS = 10;
 export const AUTOMATION_EVENT_MAX_AGE_MS = 24 * 3_600_000;
-
-const HOUR_MS = 3_600_000;
 
 /** How one rule's execution ended; `duplicate`: this event ran it before. */
 export type RunOutcome = { kind: 'duplicate' } | { kind: 'recorded'; executionId: string; status: 'SUCCEEDED' | 'FAILED' | 'SKIPPED' | 'TIMED_OUT' | 'CANCELLED'; reason: string | null };
@@ -276,11 +275,11 @@ async function recordSkip(engine: RequestContext, rule: EngineRule, event: RunEv
 
 /** Count a pending execution against the hour and begin it. `LIMIT_REACHED`: there was no room. `TAKEN`: something else began or ended it. */
 async function begin(db: PrismaTx, engine: RequestContext, rule: EngineRule, id: string, at: Date): Promise<'LIMIT_REACHED' | 'TAKEN' | null> {
-    const hourStart = new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS);
-    const refusedBy = await AutomationUsageRepository.count(db, engine, rule.id, hourStart, await AutomationUsageRepository.limits(db, engine));
+    const hourStart = hourOf(at);
+    const refusedBy = await AutomationUsageRepository.count(db, engine, 'executions', rule.id, hourStart, await AutomationUsageRepository.limits(db, engine));
     if (!refusedBy) return (await AutomationExecutionRepository.claim(db, engine, id, at)) ? null : 'TAKEN';
     await AutomationExecutionRepository.endPending(db, engine, id, 'SKIPPED', 'LIMIT_REACHED', at);
-    if (await AutomationUsageRepository.claimLimitBell(db, engine, refusedBy, rule.id, hourStart, at)) ringLimitReached(db, engine, refusedBy === 'rule' ? rule : null, hourStart);
+    if (await AutomationUsageRepository.claimLimitBell(db, engine, 'executions', refusedBy, rule.id, hourStart, at)) ringLimitReached(db, engine, refusedBy === 'rule' ? rule : null, hourStart);
     return 'LIMIT_REACHED';
 }
 
@@ -333,7 +332,7 @@ async function act(engine: RequestContext, rule: EngineRule, event: RunEvent, li
         }
         const result = await runRuleAction(
             ctx,
-            { ruleId: rule.id, ruleName: rule.name, executionId, action, asksAsUserId: rule.asksAsUserId, event: { ...event, at: new Date(event.at) } },
+            { ruleId: rule.id, ruleName: rule.name, ruleProjectId: rule.projectId, executionId, action, asksAsUserId: rule.asksAsUserId, event: { ...event, at: new Date(event.at) } },
             item,
         );
         return result.status === 'FAILED' && result.hold ? { ...result, ruleHold: result.hold } : result;

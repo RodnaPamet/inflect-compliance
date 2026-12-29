@@ -9524,6 +9524,11 @@ As built (H7, B: limits on what agents may use), 2026-12-29:
   reaper leaves it, and its hour does not run.
 - **A refused start says what is used up and what to do,** in both languages and without a code in front, on the Runs and the
   Ask page too. The code travels as the error's `reason`.
+- **Rules hand at most 20 items an hour to an agent each, and 60 together** (`AUTOMATION_AGENT_LIMITS`), within the 500 and
+  5,000 for executions. What is over is skipped as `AGENT_LIMIT_REACHED`, with a bell of its own once an hour. That bounds a
+  request from outside that becomes an item, which goes to an agent.
+- **The assistant and the module's questions take their place before the call,** in the step that compares
+  (`takeGeneration`). With Redis down each process counts for itself; it used to let everything through.
 
 ### Retirement of Islestone
 
