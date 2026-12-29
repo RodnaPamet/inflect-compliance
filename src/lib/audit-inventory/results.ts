@@ -1,0 +1,318 @@
+/**
+ * WHAT A TEST COUNT FOUND (Infleqt Audit 7b-2): the difference of each line from the
+ * book, what it says of everything the lines were drawn from, and how that stands to
+ * the largest error the audit can live with.
+ *
+ *   - One sign everywhere: a correction to the books. Minus is a shortage, or books
+ *     that are too high.
+ *   - What the auditor explained of a difference is no error. Each figure is given
+ *     before and after that.
+ *   - A line taken for certain stands for itself. A drawn one stands for a whole step
+ *     of the draw, in the proportion it was wrong; at random the errors found are
+ *     carried to the whole by value.
+ *   - Too high and too low are never set against each other when the sample is judged.
+ *   - Nothing is said of the whole while a line it needs has no answer, or was counted
+ *     at a moment that is not the list's.
+ *   - Whole numbers all the way: multiplied first, divided last, rounded once to 6
+ *     places, half away from zero.
+ *
+ * Pure. The program works this out and concludes nothing; the auditor does.
+ */
+import { dayBefore, fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import { dayOf, standingOf, type CountEntry, type CountMoment, type LineState } from './count';
+import { restNotDrawnFrom, type Certainty, type CountMethod, type DrawRound } from './draw';
+import { ERRORS_JUDGED_MAX, FACTORS } from './factors';
+
+/** Of the rules below. A conclusion stands on them too, so a change of one makes it older than the results. */
+export const RESULTS_VERSION = 1;
+
+const ZERO = BigInt(0);
+const TWO = BigInt(2);
+const HUNDRED = BigInt(100);
+const sizeOf = (amount: bigint) => (amount < ZERO ? -amount : amount);
+const sumOf = (amounts: readonly bigint[]) => amounts.reduce((sum, amount) => sum + amount, ZERO);
+/** A fraction of whole numbers, rounded once, half away from zero. `by` is above zero. */
+function rounded(of: bigint, by: bigint): bigint {
+    const size = (sizeOf(of) * TWO + by) / (by * TWO);
+    return of < ZERO ? -size : size;
+}
+
+// ─── What the auditor decides of a difference ───
+
+export const DECISION_CODES = ['ERROR', 'GOODS_IN_TRANSIT', 'MOVED_DURING_COUNT', 'UNIT_DIFFERENCE', 'CORRECTED_AFTER_COUNT', 'OTHER'] as const;
+export type DecisionCode = (typeof DECISION_CODES)[number];
+export const DECISION_NOTE_MAX = 1_000;
+export const DECISIONS_PER_LINE = 50;
+export const CONCLUSION_MAX = 4_000;
+/** Conclusions and reviews of one count. */
+export const SIGN_OFFS_PER_COUNT = 100;
+export const ATTACHMENTS_PER_COUNT = 200;
+
+// ─── One line ───
+
+export interface CountedEntry extends CountEntry {
+    /** Decimal text, as every quantity here. */
+    quantity: string | null;
+    notClients: string;
+    damaged: string;
+    countedOn: string;
+    cameIn: string;
+    wentOut: string;
+    recordedAt: string;
+}
+
+export interface BookLine {
+    basis: 'CERTAIN' | 'DRAWN' | 'PICKED' | 'FLOOR';
+    bookQuantity: string | null;
+    bookValue: string | null;
+    inList: 'YES' | 'OTHER_PLACE' | 'NO' | 'NO_LIST';
+}
+
+/** Why a line has no difference, the first that is so. */
+export type NotCompared =
+    | 'TO_COUNT'
+    | 'WITHDRAWN'
+    | 'NO_LIST'
+    /** The list does not have it there. */
+    | 'NOT_IN_LIST'
+    /** The list has no one quantity for it, or it was counted in another unit. */
+    | 'NO_BOOK_QUANTITY'
+    /** It was counted at a moment that is not the end of the list's day, or goods moved. */
+    | 'COUNT_NEEDS_COMPARISON';
+
+export interface LineResult {
+    state: LineState;
+    /** Of the client's goods; 0 when it could not be counted. Null: no answer yet, or withdrawn. */
+    counted: string | null;
+    /** What was found there that is not the client's, and is no part of `counted`. */
+    notClients: string;
+    /** Of the client's, damaged or expired. It changes no difference. */
+    damaged: string;
+    why: NotCompared | null;
+    /** Counted less the book. Null exactly when there is a `why`. */
+    difference: string | null;
+    /** In the list's currency. Null also when the book has no quantity above zero or no whole value. */
+    differenceValue: string | null;
+    /** Whether the last decision still speaks of this difference; one that does not explains nothing. */
+    decision: null | 'STANDS' | 'OUT_OF_DATE';
+    /** What is left of the difference after what was explained. */
+    error: string | null;
+    errorValue: string | null;
+}
+
+/** Of the client's goods, in the parts that count. */
+export const countedOf = (parts: ReadonlyArray<Pick<CountedEntry, 'quantity' | 'notClients'>>) =>
+    fromMillionths(sumOf(parts.map(({ quantity, notClients }) => toMillionths(quantity ?? '0') - toMillionths(notClients))));
+
+/** The part of the book's value that goes with a part of its quantity. */
+function worthOf(line: BookLine, quantity: bigint): bigint | null {
+    const pieces = line.bookQuantity === null ? ZERO : toMillionths(line.bookQuantity);
+    const worth = line.bookValue === null ? null : toMillionths(line.bookValue);
+    return pieces <= ZERO || worth === null ? null : rounded(worth * quantity, pieces);
+}
+
+export function judgeLine(
+    line: BookLine,
+    entries: readonly CountedEntry[],
+    count: { countMoment: CountMoment; listDay: string | null },
+    /** Of the line's own place. */
+    placeRecords: ReadonlyArray<{ countedOn: string | null; countMoment: CountMoment | null; recordedAt: string }>,
+    decision: { about: string; explained: string } | null,
+): LineResult {
+    const { state, parts } = standingOf(entries);
+    const total = (field: 'notClients' | 'damaged') => fromMillionths(sumOf(parts.map((part) => toMillionths(part[field]))));
+    const counted = state === 'COUNTED' ? countedOf(parts) : state === 'NOT_COUNTED' ? '0' : null;
+    const isAtTheLists = (part: CountedEntry) => {
+        const { countedOn, countMoment } = dayOf(part, count, placeRecords);
+        return toMillionths(part.cameIn) === ZERO && toMillionths(part.wentOut) === ZERO && (countMoment === 'END_OF_DAY' ? countedOn : dayBefore(countedOn)) === count.listDay;
+    };
+    const why: NotCompared | null =
+        state === 'TO_COUNT' || state === 'WITHDRAWN'
+            ? state
+            : line.inList === 'NO_LIST'
+              ? 'NO_LIST'
+              : line.inList !== 'YES'
+                ? 'NOT_IN_LIST'
+                : line.bookQuantity === null
+                  ? 'NO_BOOK_QUANTITY'
+                  : parts.every(isAtTheLists)
+                    ? null
+                    : 'COUNT_NEEDS_COMPARISON';
+    const said = { state, counted, notClients: total('notClients'), damaged: total('damaged'), why };
+    if (why !== null) return { ...said, difference: null, differenceValue: null, decision: decision && 'OUT_OF_DATE', error: null, errorValue: null };
+
+    const difference = toMillionths(counted!) - toMillionths(line.bookQuantity!);
+    const stands = decision !== null && toMillionths(decision.about) === difference;
+    const error = stands ? difference - toMillionths(decision.explained) : difference;
+    const inMoney = (quantity: bigint) => {
+        const worth = worthOf(line, quantity);
+        return worth === null ? null : fromMillionths(worth);
+    };
+    return {
+        ...said,
+        difference: fromMillionths(difference),
+        differenceValue: inMoney(difference),
+        decision: decision && (stands ? 'STANDS' : 'OUT_OF_DATE'),
+        error: fromMillionths(error),
+        errorValue: inMoney(error),
+    };
+}
+
+// ─── The whole ───
+
+/** How the sample stands to the tolerable misstatement; the first that is so. By value only. */
+export type Verdict =
+    /** The projected error alone, too high or too low, is above it. */
+    | 'PROJECTED_ABOVE'
+    | 'TOO_MANY_ERRORS'
+    /** The books could be too high by more. */
+    | 'NOT_ENOUGH'
+    /** At the chosen certainty they are not. */
+    | 'ENOUGH';
+
+/** Amounts in the list's currency. Minus: the books are too high. */
+export interface ProjectedFigures {
+    /** The errors themselves of what was taken for certain. 0 at random, where nothing is. */
+    certain: string;
+    /** What the drawn lines say of the rest. */
+    drawn: string;
+    /** The projected misstatement: the two together, and also its two directions together. */
+    total: string;
+    tooHigh: string;
+    tooLow: string;
+    /** Lines with an error, whichever way. */
+    errors: number;
+    /** How much too high the books could be, above zero, and what it is made of. By value only; null with too many errors. */
+    limit: null | {
+        amount: string;
+        /** The step of the draw times the factor for no errors. */
+        noErrors: string;
+        /** What the errors found in the drawn lines add. */
+        forErrors: string;
+        certain: string;
+        /** The whole value of what was not drawn from: nothing was looked at there. */
+        notDrawnFrom: string;
+    };
+    verdict: Verdict | null;
+}
+
+export type NoProjection =
+    /** Every line was typed or picked by hand. */
+    | 'NO_LIST'
+    | 'LINES_TO_COUNT'
+    | 'COUNT_NEEDS_COMPARISON'
+    /** At random: an item of the list has no value, so nothing can be carried to the whole by value. */
+    | 'VALUE_MISSING'
+    /** At random: the lines drawn, or the list, are worth nothing or less. */
+    | 'NOTHING_OF_VALUE';
+
+export interface Projection {
+    why: NoProjection | null;
+    /** The lines that were taken for certain or drawn; those added by hand say nothing of the rest. */
+    lines: { all: number; toCount: number; notComparable: number; notCounted: number };
+    /** What was neither taken nor drawn from, because the largest items used up the lines asked for. */
+    notDrawnFrom: { units: number; value: string } | null;
+    /** Null exactly when there is a `why`. */
+    before: ProjectedFigures | null;
+    /** After what the auditor explained. */
+    after: ProjectedFigures | null;
+}
+
+export interface DrawToProject {
+    method: CountMethod;
+    certainty: Certainty | null;
+    tolerable: string | null;
+    interval: string | null;
+    startAt: string | null;
+    populationUnits: number;
+    populationValue: string | null;
+    rounds: readonly DrawRound[];
+}
+
+/** One line of the sample with the error it is taken to have, in whole millionths. */
+interface Wrong {
+    basis: BookLine['basis'];
+    pieces: bigint;
+    /** Null: the list has none for it. */
+    worth: bigint | null;
+    error: bigint;
+}
+
+const hundredths = (factor: string) => BigInt(factor.replace('.', ''));
+
+function byValue(draw: DrawToProject, lines: readonly Wrong[], notDrawnFrom: Projection['notDrawnFrom']): ProjectedFigures {
+    const step = toMillionths(draw.interval!);
+    const certain = lines.filter(({ basis }) => basis === 'CERTAIN').map(({ worth, error, pieces }) => rounded(worth! * error, pieces));
+    const drawn = lines.filter(({ basis }) => basis === 'DRAWN');
+    const carried = drawn.map(({ error, pieces }) => rounded(step * error, pieces));
+    const both = [...certain, ...carried];
+    const [tooHigh, tooLow] = [sumOf(both.filter((amount) => amount < ZERO)), sumOf(both.filter((amount) => amount > ZERO))];
+
+    // The largest share first: the factors grow by less with each error, so this order gives the most.
+    const high = drawn.filter(({ error }) => error < ZERO).sort((a, b) => {
+        const [one, other] = [a.error * b.pieces, b.error * a.pieces];
+        return one < other ? -1 : one > other ? 1 : 0;
+    });
+    const factors = FACTORS[draw.certainty!].map(hundredths);
+    const parts = high.length > ERRORS_JUDGED_MAX ? null : {
+        noErrors: draw.startAt === null ? ZERO : rounded(step * factors[0]!, HUNDRED),
+        forErrors: sumOf(high.map(({ error, pieces }, i) => rounded(step * (factors[i + 1]! - factors[i]!) * -error, HUNDRED * pieces))),
+        certain: -sumOf(certain.filter((amount) => amount < ZERO)),
+        notDrawnFrom: notDrawnFrom === null ? ZERO : toMillionths(notDrawnFrom.value),
+    };
+    const limit = parts && sumOf(Object.values(parts));
+    const tolerable = toMillionths(draw.tolerable!);
+    return {
+        certain: fromMillionths(sumOf(certain)),
+        drawn: fromMillionths(sumOf(carried)),
+        total: fromMillionths(tooHigh + tooLow),
+        tooHigh: fromMillionths(tooHigh),
+        tooLow: fromMillionths(tooLow),
+        errors: lines.filter(({ error }) => error !== ZERO).length,
+        limit: parts && {
+            amount: fromMillionths(limit!),
+            noErrors: fromMillionths(parts.noErrors),
+            forErrors: fromMillionths(parts.forErrors),
+            certain: fromMillionths(parts.certain),
+            notDrawnFrom: fromMillionths(parts.notDrawnFrom),
+        },
+        verdict: -tooHigh > tolerable || tooLow > tolerable ? 'PROJECTED_ABOVE' : limit === null ? 'TOO_MANY_ERRORS' : limit > tolerable ? 'NOT_ENOUGH' : 'ENOUGH',
+    };
+}
+
+function atRandom(draw: DrawToProject, lines: readonly Wrong[]): ProjectedFigures {
+    const sampled = sumOf(lines.map(({ worth }) => worth!));
+    const errors = lines.map(({ worth, error, pieces }) => rounded(worth! * error, pieces));
+    const carry = (amounts: readonly bigint[]) => rounded(sumOf(amounts) * toMillionths(draw.populationValue!), sampled);
+    // Each direction is rounded once, and the whole is the two together, so what is shown adds up.
+    const [tooHigh, tooLow] = [carry(errors.filter((amount) => amount < ZERO)), carry(errors.filter((amount) => amount > ZERO))];
+    const total = fromMillionths(tooHigh + tooLow);
+    return { certain: '0', drawn: total, total, tooHigh: fromMillionths(tooHigh), tooLow: fromMillionths(tooLow), errors: lines.filter(({ error }) => error !== ZERO).length, limit: null, verdict: null };
+}
+
+/** What the lines say of the whole they were drawn from, or why nothing can be said yet. */
+export function projectionOf(draw: DrawToProject | null, all: ReadonlyArray<{ line: BookLine; result: LineResult }>): Projection {
+    const sample = all.filter(({ line }) => line.basis === 'CERTAIN' || line.basis === 'DRAWN');
+    const comparable = sample.filter(({ result }) => result.difference !== null);
+    const lines = {
+        all: sample.length,
+        toCount: sample.filter(({ result }) => result.state === 'TO_COUNT').length,
+        notComparable: sample.filter(({ result }) => result.state !== 'TO_COUNT' && result.difference === null).length,
+        notCounted: sample.filter(({ result }) => result.state === 'NOT_COUNTED').length,
+    };
+    const notDrawnFrom = draw?.method === 'VALUE' ? restNotDrawnFrom(draw) : null;
+    const none = (why: NoProjection): Projection => ({ why, lines, notDrawnFrom, before: null, after: null });
+    if (draw === null || sample.length === 0) return none('NO_LIST');
+    if (lines.toCount > 0) return none('LINES_TO_COUNT');
+    // None is left out in silence: what one of them would say is not known.
+    if (comparable.length < sample.length) return none('COUNT_NEEDS_COMPARISON');
+    const wrong = (of: 'difference' | 'error') =>
+        sample.map(({ line, result }): Wrong => ({ basis: line.basis, pieces: toMillionths(line.bookQuantity!), worth: line.bookValue === null ? null : toMillionths(line.bookValue), error: toMillionths(result[of]!) }));
+    const before = wrong('difference');
+    if (draw.method === 'RANDOM') {
+        if (draw.populationValue === null || before.some(({ worth }) => worth === null)) return none('VALUE_MISSING');
+        if (toMillionths(draw.populationValue) <= ZERO || sumOf(before.map(({ worth }) => worth!)) <= ZERO) return none('NOTHING_OF_VALUE');
+        return { why: null, lines, notDrawnFrom, before: atRandom(draw, before), after: atRandom(draw, wrong('error')) };
+    }
+    return { why: null, lines, notDrawnFrom, before: byValue(draw, before, notDrawnFrom), after: byValue(draw, wrong('error'), notDrawnFrom) };
+}
