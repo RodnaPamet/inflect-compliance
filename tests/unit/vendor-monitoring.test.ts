@@ -130,7 +130,7 @@ describe('planTlsObservation — a fetch that did not grade is recorded, never r
         for (const outcome of ['REFUSED', 'UNREACHABLE', 'BLOCKED'] as const) {
             expect({ outcome, plan: planTlsObservation('B', signal(outcome, null)) }).toEqual({
                 outcome,
-                plan: { tlsGrade: 'B', tlsCheckedAt: null, gradeChanged: false, tlsFetchOutcome: outcome, tlsFetchOutcomeAt: new Date(at) },
+                plan: { tlsGrade: 'B', tlsCheckedAt: null, gradeChanged: false, tlsFetchOutcome: outcome, tlsFetchOutcomeAt: new Date(at), tlsRefusalReason: null },
             });
         }
     });
@@ -138,6 +138,7 @@ describe('planTlsObservation — a fetch that did not grade is recorded, never r
     it('a new grade replaces the old one, moves the check time and records GRADED', () => {
         expect(planTlsObservation('B', signal('GRADED', 'A'))).toEqual({
             tlsGrade: 'A', tlsCheckedAt: new Date(at), gradeChanged: true, tlsFetchOutcome: 'GRADED', tlsFetchOutcomeAt: new Date(at),
+            tlsRefusalReason: null,
         });
         expect(planTlsObservation('A', signal('GRADED', 'A')).gradeChanged).toBe(false);
     });
@@ -146,6 +147,14 @@ describe('planTlsObservation — a fetch that did not grade is recorded, never r
         const plan = planTlsObservation('C', signal('GRADED', null));
         expect(plan.tlsFetchOutcome).toBe('UNREACHABLE');
         expect(plan.tlsGrade).toBe('C');
+    });
+
+    it("keeps the site's stated reason with a refusal, and with nothing else", () => {
+        const optedOut = { ...signal('REFUSED', null), refusalReason: 'ROBOTS' as const };
+        expect(planTlsObservation('A', optedOut).tlsRefusalReason).toBe('ROBOTS');
+        // A refusal at the door states no reason.
+        expect(planTlsObservation('A', signal('REFUSED', null)).tlsRefusalReason).toBeNull();
+        expect(planTlsObservation('A', { ...optedOut, outcome: 'UNREACHABLE' }).tlsRefusalReason).toBeNull();
     });
 });
 
