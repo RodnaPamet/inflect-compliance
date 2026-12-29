@@ -62,7 +62,7 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
         const said = t('item.counted', { counted: tCount.pieces(found!, unit) }) + (bookQuantity === null ? '' : `, ${t('item.ofBook', { book: tCount.pieces(bookQuantity, unit) })}`);
         if (difference === null) return `${said}. ${tCount.t(`results.notCompared.${why ?? 'NO_LIST'}`)}`;
         const way = wayOf(difference);
-        return `${said}. ${way === 'NONE' ? t('item.noDifference') : `${tCount.t(`results.way.${way}`)}: ${tCount.pieces(withoutSign(difference), unit)}${differenceValue === null ? '' : `, ${tCount.cents(withoutSign(differenceValue), currency)}`}`}`;
+        return `${said}; ${tCount.t(`results.way.${way}`)}${way === 'NONE' ? '' : `: ${tCount.pieces(withoutSign(difference), unit)}${differenceValue === null ? '' : `, ${tCount.cents(withoutSign(differenceValue), currency)}`}`}`;
     };
 
     return (

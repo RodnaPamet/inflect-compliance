@@ -71,7 +71,7 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                             ...(aside ? [] : [{ kind: 'status' as const, label: t('conclusion.title'), value: t(`conclusion.state.${concluded!.key}`), variant: concluded!.variant, id: 'count-concluded' }]),
                             { label: t('list.progress'), value: t('list.done', { done: number(count.progress.all - count.progress.toCount), all: number(count.progress.all) }) },
                             { label: t('list.countedOn'), value: words.dayAnd(count) },
-                            { label: t('list.method'), value: count.list ? `${t(`method.${count.method}`)}. ${tInventory('list')}: ${count.list.label}, ${day(count.list.day)}` : t(`method.${count.method}`) },
+                            { label: t('list.method'), value: t(`method.${count.method}`) },
                         ]}
                     />
                 )
@@ -118,6 +118,11 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
             {count && (
                 <div className="space-y-default">
                     <WaitingNotice waiting={waiting} toCards={enterHref(tenantSlug, count.id)} />
+                    {count.list && (
+                        <p className="text-sm text-content-muted wrap-anywhere" id="count-list">
+                            {tInventory('list')}: {count.list.label}, {day(count.list.day)}
+                        </p>
+                    )}
                     {aside && (
                         <InlineNotice variant="info" id="count-aside" title={t('aside.isAside')}>
                             <p>{t('aside.by', { name: aside.by.name ?? tData('someone'), at: moment(aside.at), why: t(`aside.code.${aside.code}`) })}</p>

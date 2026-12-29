@@ -27045,8 +27045,7 @@
         "QUANTITY_NOT_ABOVE_ZERO": "The quantity is not above zero"
       },
       "counted": "Counted {counted}",
-      "ofBook": "book quantity {book}",
-      "noDifference": "No difference"
+      "ofBook": "book quantity {book}"
     },
     "ledger": {
       "title": "The list and the accounts",

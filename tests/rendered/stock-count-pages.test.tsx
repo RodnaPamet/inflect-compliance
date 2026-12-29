@@ -124,6 +124,26 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         noKeys();
     });
 
+    it('says of each count how far its conclusion is, and how many need one', () => {
+        const { lines: _lines, draws: _draws, ...one } = countView();
+        const given = (outOfDate: boolean, reviewed: boolean) => ({ at: one.drawnAt, by: one.drawnBy, outOfDate, reviewed: reviewed ? { at: one.drawnAt, by: one.drawnBy } : null });
+        const states = [null, given(true, true), given(false, false), given(false, true)];
+        answers[COUNTS] = counts({
+            closed: true, can: { start: false }, audit: { id: 'a-1', title: 'FY2025', status: 'COMPLETED' },
+            // The last was set aside: nobody has to conclude it.
+            counts: [...states.map((conclusion, i) => ({ ...one, id: `c-${i}`, number: i + 1, setAside: null, conclusion })), { ...one, id: 'c-9', number: 9, conclusion: null, setAside: { at: one.drawnAt, by: one.drawnBy, code: 'WRONG_LIST', note: null } }],
+        });
+        render(<CountsClient tenantSlug="acme" initialAuditId="a-1" />);
+        const { state } = words().conclusion;
+        for (const key of ['none', 'outOfDate', 'notReviewed', 'reviewed'] as const) expect(said().split(state[key]).length - 1).toBe(1);
+        expect(document.getElementById('counts-to-conclude')!.textContent).toBe(
+            locale === 'en'
+                ? '1 test count has no conclusion. 1 conclusion was given before the last change. 1 conclusion is not reviewed.'
+                : '1 контролно преброяване е без заключение. 1 заключение е дадено преди последната промяна. 1 заключение не е прегледано.',
+        );
+        noKeys();
+    });
+
     it('says what a draw would give before it is made, and warns when it is too few', async () => {
         render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
         noKeys();
