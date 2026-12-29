@@ -592,6 +592,20 @@ describe('templates and the builder', () => {
         await waitFor(() => expect(sent('PATCH').map((c) => c.body)).toEqual([draftToBody(draftFromRule(rule), { includeProject: false })]));
     });
 
+    it('shows whom a rule names already when they have no seat, saves them unchanged, and offers them to no other rule (8.1d)', async () => {
+        const rule = { ...RULE, triggerEvent: 'WORK_ITEM_CREATED', actionType: 'ASSIGN' as const, actionConfig: { assignee: { kind: 'member', userId: 'u-late' } } };
+        const { sent } = server({ 'PATCH /pm/automation-rules/rule-1': rule, 'GET /pm/members': [...MEMBERS, { id: 'u-late', name: 'Late', email: 'late@example.com', away: 'NO_SEAT' }] });
+        const { unmount } = show(builder({ target: { mode: 'edit', rule } }));
+        expect(await screen.findByText('Late (no seat)')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(sent('PATCH')).toMatchObject([{ body: { actionConfig: { assignee: { kind: 'member', userId: 'u-late' } } } }]));
+        unmount();
+        const ada = { ...rule, actionConfig: { assignee: { kind: 'member', userId: 'u-ada' } } };
+        show(builder({ target: { mode: 'edit', rule: ada } }));
+        fireEvent.click((await screen.findByText('Ada')).closest('button')!);
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent).join()).not.toContain('Late');
+    });
+
     it('sets a due date\'s days and a recurring rule\'s days of the week, and is accessible', async () => {
         const due: AutomationRuleData = { ...RULE, triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -3 } };
         const { sent } = server({ 'PATCH /pm/automation-rules/rule-1': due });

@@ -28,6 +28,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { isOwnWork, reviewAffordances, reviewStandingBasis, type ReviewAffordances } from '@/app-layer/policies/pm/review';
 import { assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
 import { ReviewRepository, type NewStep, type ReviewRoundRow, type ReviewStepRow } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -42,6 +43,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { recordAutomationEvent } from './automation-events';
 import { ringReviewRequested, ringWatchers } from './bells';
+import { refuseForSeat } from './person-refusal';
 import { refusePm } from './policy';
 import {
     clearWaitingOnForRound,
@@ -193,8 +195,12 @@ async function stepOf(db: PrismaTx, ctx: RequestContext, workItemId: string, rou
 
 // ─── Edit the steps not yet opened ──────────────────────────────────────────
 
-/** Check and clean the steps a person sends: names, people who may be asked, and live lists of the workspace or the item's project. */
-async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, input: readonly WorkItemReviewStepInput[], firstPosition: number): Promise<NewStep[]> {
+/**
+ * Check and clean the steps a person sends: names, people who may be asked, and live lists of the workspace or the
+ * item's project. Whoever the steps named `before` stays, also when they may not be chosen any more (8.1d): every
+ * save sends all the steps, and each is asked again as its step opens.
+ */
+async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, input: readonly WorkItemReviewStepInput[], firstPosition: number, before: ReadonlySet<string> = new Set()): Promise<NewStep[]> {
     const out: NewStep[] = [];
     const lists = await RecipientListRepository.byIds(db, ctx, [...new Set(input.flatMap((s) => s.recipientListIds))]);
     const allMembers = [...new Set(input.flatMap((s) => s.memberIds))];
@@ -202,8 +208,11 @@ async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, i
         throw badRequest("The work item's assignee cannot review it: a person does not review their own work.", { reason: 'REVIEWER_IS_ASSIGNEE', userId: item.assigneeId });
     }
     const eligible = await eligibleReviewers(db, ctx, item, { memberIds: allMembers, listIds: [] });
-    const notEligible = eligible.dropped.map((d) => d.userId);
+    const dropped = eligible.dropped.map((d) => d.userId);
+    const staying = await PmMemberRepository.lockMembers(db, ctx, dropped.filter((id) => before.has(id)));
+    const notEligible = dropped.filter((id) => !staying.has(id));
     if (notEligible.length > 0) {
+        await refuseForSeat(db, ctx, notEligible, { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: notEligible });
         throw badRequest('A reviewer must be an active member who can see this project.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: notEligible });
     }
     input.forEach((s, i) => {
@@ -248,7 +257,8 @@ export async function setWorkItemReviewSteps(ctx: RequestContext, workItemId: st
         if (kept.length + input.steps.length > REVIEW_LIMITS.maxSteps) {
             throw badRequest(`A round has at most ${REVIEW_LIMITS.maxSteps} steps.`, { reason: 'TOO_MANY_STEPS' });
         }
-        const steps = await cleanSteps(db, ctx, item, input.steps, lastKept + 1);
+        const named = (round?.steps ?? []).filter((s) => s.status === 'PENDING').flatMap((s) => s.reviewers.filter((r) => r.withdrawnAt === null).map((r) => r.userId));
+        const steps = await cleanSteps(db, ctx, item, input.steps, lastKept + 1, new Set(named));
         let target = round;
         if (!target) {
             if (steps.length === 0) return;
@@ -521,6 +531,7 @@ export async function addReviewStepReviewer(ctx: RequestContext, workItemId: str
         if (existing) throw new ConflictError('This person is already a reviewer of this step.', { reason: 'ALREADY_REVIEWER' });
         const eligible = await eligibleReviewers(db, ctx, item, { memberIds: [input.userId], listIds: [] });
         if (eligible.userIds.length === 0) {
+            await refuseForSeat(db, ctx, [input.userId], { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: [input.userId] });
             throw badRequest('A reviewer must be an active member who can see this project.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: [input.userId] });
         }
         await ReviewRepository.addReviewers(db, ctx, step, [{ userId: input.userId, viaRecipientListId: null }]);

@@ -32,7 +32,7 @@ import { HANDS_TO_AGENTS, MANAGES_WEBHOOKS } from '../use-rule-names';
 import { ActionFields } from './ActionFields';
 import { closing } from './closing';
 import { ConditionsFields } from './ConditionsFields';
-import { Choose, ChooseRadio, useBuilderOptions, type Option } from './pickers';
+import { Choose, ChooseRadio, peopleNamedIn, useBuilderOptions, type Option } from './pickers';
 import { TriggerFields } from './TriggerFields';
 
 export interface RuleBuilderModalProps {
@@ -57,9 +57,10 @@ export function RuleBuilderModal({ target, rules, heldKeys, chatChannels, onClos
     const toast = useToast();
     const writes = useAutomationWrites();
     const editing = target.mode === 'edit' ? target.rule : null;
-    const [draft, setDraft] = useState<RuleDraft>(() => (target.mode === 'edit' ? draftFromRule(target.rule) : (target.draft ?? emptyDraft())));
+    const [initial] = useState<RuleDraft>(() => (target.mode === 'edit' ? draftFromRule(target.rule) : (target.draft ?? emptyDraft())));
+    const [draft, setDraft] = useState(initial);
     // Whom it names must see the project it is for, and the one it makes items in.
-    const opts = useBuilderOptions([draft.projectId, draft.actionType === 'CREATE_WORK_ITEM' ? draft.createItem.projectId : null].filter((id) => id !== null));
+    const opts = useBuilderOptions([draft.projectId, draft.actionType === 'CREATE_WORK_ITEM' ? draft.createItem.projectId : null].filter((id) => id !== null), [...peopleNamedIn(initial), ...peopleNamedIn(draft)]);
     const [refusal, setRefusal] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const itemTrigger = triggerHasItem(draft.triggerEvent);

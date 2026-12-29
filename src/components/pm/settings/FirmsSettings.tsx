@@ -13,6 +13,7 @@ import { useSWRConfig } from 'swr';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
+import { AwayBadge } from '@/components/pm/work-items/badges';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -212,7 +213,10 @@ function PeopleDialog({ firm, without, onClose, onPut, onTakeOut }: { firm: Firm
                         <ul aria-label={tPeople('title', { name: firm.name })} className="divide-y divide-border-subtle rounded-md border border-border-subtle">
                             {firm.people.map((p) => (
                                 <li key={p.userId} className="flex items-center justify-between gap-tight p-tight text-sm">
-                                    <span className="min-w-0 wrap-anywhere">{p.isGuest ? tPeople('guest', { name: nameOf(p) }) : nameOf(p)}</span>
+                                    <span className="flex min-w-0 flex-wrap items-center gap-tight wrap-anywhere">
+                                        {p.isGuest ? tPeople('guest', { name: nameOf(p) }) : nameOf(p)}
+                                        <AwayBadge away={p.away} />
+                                    </span>
                                     <Button type="button" variant="ghost" size="sm" text={tPeople('takeOut')} aria-label={tPeople('takeOutNamed', { name: nameOf(p) })} disabled={busy} onClick={() => void during(onTakeOut(p.userId))} />
                                 </li>
                             ))}

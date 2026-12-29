@@ -21,18 +21,19 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonOptions } from '@/components/pm/work-items/data/use-work-config';
 import type { GoalData, GoalStatusValue, InitiativeData, ViewGoal } from '@/lib/pm/goals/types';
 import { GOAL_DESCRIPTION_MAX, GOAL_TITLE_MAX, INITIATIVE_NAME_MAX } from '@/lib/pm/goals/limits';
 
 import { STATUS_OPTIONS } from './goal-parts';
 import { goalRefusal, useGoalWrites } from './use-goals';
 
-function useCommonOptions() {
+/** `leads`: who leads it, as read and as chosen, so that a lead who may not be chosen any more is still named (8.1d). */
+function useCommonOptions(...leads: (string | null | undefined)[]) {
     const tOptions = useTranslations('modules.pm.roadmap');
-    const { members } = useMembers();
+    const { options: people } = usePersonOptions(null, leads);
     const statusOptions: ComboboxOption[] = STATUS_OPTIONS.map((s) => ({ value: s, label: tOptions(`status.${s}`) }));
-    const leadOptions: ComboboxOption[] = [{ value: '', label: tOptions('form.noLead') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }))];
+    const leadOptions: ComboboxOption[] = [{ value: '', label: tOptions('form.noLead') }, ...people];
     return { statusOptions, leadOptions };
 }
 
@@ -70,12 +71,12 @@ export function GoalDialog({
     const tGoals = useTranslations('modules.pm.goals');
     const toast = useToast();
     const writes = useGoalWrites();
-    const { statusOptions, leadOptions } = useCommonOptions();
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [status, setStatus] = useState<GoalStatusValue>('PLANNED');
     const [dueDate, setDueDate] = useState<string | null>(null);
     const [leadUserId, setLeadUserId] = useState('');
+    const { statusOptions, leadOptions } = useCommonOptions(goal?.leadUserId, leadUserId);
     const [parentId, setParentId] = useState('');
 
     const [wasOpen, setWasOpen] = useState(open);
@@ -165,12 +166,12 @@ export function InitiativeDialog({
     const tInitiatives = useTranslations('modules.pm.initiatives');
     const toast = useToast();
     const writes = useGoalWrites();
-    const { statusOptions, leadOptions } = useCommonOptions();
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [status, setStatus] = useState<GoalStatusValue>('PLANNED');
     const [dueDate, setDueDate] = useState<string | null>(null);
     const [leadUserId, setLeadUserId] = useState('');
+    const { statusOptions, leadOptions } = useCommonOptions(initiative?.leadUserId, leadUserId);
     const [goalId, setGoalId] = useState('');
 
     const [wasOpen, setWasOpen] = useState(open);

@@ -11,6 +11,11 @@
  *      active member: the rule goes on hold (`OWNER_NOT_ACTIVE`). No
  *      `pm_work_items.create`, or the item's project out of their sight: on
  *      hold (`OWNER_NOT_PERMITTED`). Never a fallback to the system user.
+ *      Where a seat is all they lack (8.1d), nothing is written: the rule
+ *      waits, each night asks again, and the first one after they have a seat
+ *      makes the copy. Their seat may be back tomorrow, and a hold would then
+ *      stand until somebody came by and resumed it. The item's page says that
+ *      it waits (`RecurrenceData.ownerWithoutSeat`).
  *   2. As the owner, in ONE transaction inside the workspace's graph queue
  *      (the copy may bring sub-items, which are parent links): read the
  *      source (deleted: on hold `SOURCE_DELETED`; archived project:
@@ -68,11 +73,13 @@ export interface RecurrenceRunResult {
     created: number;
     held: number;
     raced: number;
+    /** Due, and left for a later night: the owner has no seat now. */
+    waiting: number;
     skippedOccurrences: number;
     failed: number;
 }
 
-type RuleOutcome = { kind: 'created'; item: CreatedWorkItemDto; skipped: number } | { kind: 'hold'; reason: RecurrenceHold } | { kind: 'none' };
+type RuleOutcome = { kind: 'created'; item: CreatedWorkItemDto; skipped: number } | { kind: 'hold'; reason: RecurrenceHold } | { kind: 'waits' } | { kind: 'none' };
 
 /** A copy and its sub-items (up to 50) are made in the claim's transaction. */
 const OCCURRENCE_TX_TIMEOUT_MS = 20_000;
@@ -227,7 +234,10 @@ export async function runRecurrenceRule(sys: RequestContext, rule: RecurrenceRow
     const owner = await resolveMemberContext({ tenantId: sys.tenantId, userId: rule.ownerUserId, job: 'pm-work-item-recurrence', discriminator: rule.id });
     let outcome: RuleOutcome;
     if (!owner) outcome = { kind: 'hold', reason: 'OWNER_NOT_ACTIVE' };
-    else if (!mayCreateWorkItem(owner)) outcome = { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
+    else if (!mayCreateWorkItem(owner)) {
+        const waits = await runInPmReadContext(sys, async (db) => (await PmMemberRepository.lackOnlyASeat(db, sys, [rule.ownerUserId])).size > 0);
+        outcome = waits ? { kind: 'waits' } : { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
+    }
     else {
         try {
             outcome = await againWithoutWhoLeft(() =>
@@ -249,7 +259,7 @@ export async function runRecurrenceRule(sys: RequestContext, rule: RecurrenceRow
 
 /** Every due rule of one workspace; `sys` is its system user, which only reads and holds. */
 export async function runWorkspaceRecurrences(sys: RequestContext, today: Date): Promise<RecurrenceRunResult> {
-    const result: RecurrenceRunResult = { rules: 0, created: 0, held: 0, raced: 0, skippedOccurrences: 0, failed: 0 };
+    const result: RecurrenceRunResult = { rules: 0, created: 0, held: 0, raced: 0, waiting: 0, skippedOccurrences: 0, failed: 0 };
     const horizon = addDays(today, RECURRENCE_LIMITS.leadDays.max);
     const rules = await runInPmReadContext(sys, (db) => RecurrenceRepository.due(db, sys, horizon));
     for (const rule of rules) {
@@ -274,6 +284,7 @@ export async function runWorkspaceRecurrences(sys: RequestContext, today: Date):
             result.created += 1;
             result.skippedOccurrences += outcome.skipped;
         } else if (outcome.kind === 'hold') result.held += 1;
+        else if (outcome.kind === 'waits') result.waiting += 1;
         else result.raced += 1;
     }
     return result;
