@@ -9,6 +9,9 @@ both writers (`MODULES_NOT_OFFERED_YET`). P3 empties that list, so the platform
 operator's grant and an organization admin's per-workspace opt-out take PM as
 they take CRM and ERP.
 
+**Changed on 2026-12-29:** owner decision 862 lets PM stand beside CRM and ERP, so
+`MODULES_NOT_COMBINED` and its refusal, described below, are gone. The lock stays.
+
 Owner decision 836 settles U16's rows for the module: PM alone in an EXPLICIT
 organization, PM with GRC in a legacy Compliance organization, never in the
 audit edition, and beside CRM or ERP only once U16 is decided for them. The
