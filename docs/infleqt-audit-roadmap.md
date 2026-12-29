@@ -31,8 +31,17 @@ owner is in [Before the first firm](#before-the-first-firm).
   organization": the register route refuses one there
   (`SIGN_UP_BY_INVITATION_ONLY`), and an invitation's account still registers.
   Verification and password-reset emails asked for on that host carry its name
-  and link to it. The host picks wording only; what a signed-in person reaches
-  is the organization's edition.
+  and link to it. What a signed-in person may reach is the organization's
+  edition, never the host.
+- **Only audit firms on the audit address** (decision 202). On an Infleqt Audit
+  host the workspace list offers audit firms and their clients only, and an
+  ordinary workspace or organization opens in the main product, on `APP_URL`,
+  where the person signs in separately
+  (`src/lib/edition/audit-address.ts`, asked by the two layouts, `/tenants` and
+  `/no-tenant`). Somebody with no audit firm is told so, with a link there. The
+  second-factor pages of an ordinary workspace stay for a person who also has an
+  audit firm, because the code can be owed to that workspace. An audit firm
+  still opens on the main address, and the API answers alike on both.
 - **Sign-in on the audit domain** (5a, #6246). A sign-in started on a
   configured audit host ends on it, by every method: NextAuth answers on the
   host the request came in on when that host is EXACTLY one of
@@ -551,6 +560,7 @@ only the requests asked of their company and a dashboard of them.
 | 199 | (7c) A cost in leva and a price in euro, or the other way round, may be compared at the fixed rate of 1.95583. Only this pair, and the page always says so. |
 | 200 | (7d) An item is slow-moving after 180 days without an issue and obsolete after 365. New goods are protected: an item that came in recently and was never issued is neither. The auditor may change the days and switch the protection off. |
 | 201 | (7) A registered auditor confirms the terms and the methods of the inventory work before firms rely on them. The owner has not named one yet, so the help guides do not call the methods confirmed. |
+| 202 | `audit.infleqt.io` shows only audit firms and their clients. An ordinary workspace opens in the main app, with a sign-in there, and somebody with no audit firm sees a page that says so (29 Dec 2026). |
 
 ## Rules every step obeys
 

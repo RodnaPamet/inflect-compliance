@@ -69,6 +69,8 @@ on:
                     - retire-tei-rerank
                     - dsar-erase-preflight
                     - dsar-erase
+                    - audit-firm-preflight
+                    - audit-firm
                     - prune-images
                     - postgres-refresh-preflight
                     - postgres-refresh
