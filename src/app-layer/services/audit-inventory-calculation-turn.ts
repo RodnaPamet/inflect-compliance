@@ -44,7 +44,8 @@ export async function takeCalculationTurn(db: PrismaTx, ctx: RequestContext, row
         return { paused: pausedUntil(CALCULATION_TRANSACTION_MS), working: (await AuditDatasetRepository.countTurns(owner)).working };
     });
     if (paused !== null) {
-        throw new ConflictError('Large calculations do not run between 00:00 and 05:30 UTC. Try again after that.', { reason: 'CALCULATION_WAITS', waitsFor: 'QUIET_HOURS', after: paused.toISOString() });
+        const after = paused.toISOString();
+        throw new ConflictError('Large calculations do not run between 00:00 and 05:30 UTC. Try again after that.', { reason: 'CALCULATION_WAITS', waitsFor: 'QUIET_HOURS', after });
     }
     if (working > 0) {
         throw new ConflictError('Client data is being imported or added up. Your calculation can start when that ends.', { reason: 'CALCULATION_WAITS', waitsFor: 'CLIENT_DATA' });

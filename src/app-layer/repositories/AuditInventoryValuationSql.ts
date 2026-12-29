@@ -72,33 +72,34 @@ function offered(ctx: Ctx, { listDay, parameters: { selling } }: ValuationToRun)
     if (selling === null) return empty;
     if (selling.from === 'PRICE_LIST') {
         const { days } = selling.later;
-        const ofTheDay = `FILTER (WHERE m."day" <= t."on")`;
+        const day = `DATE '${isoDay(listDay)}'`;
         return sql`,
         offered AS (
             SELECT p."code", p."high"[3] AS "price", p."high" IS NOT NULL AS "priced", COALESCE(p."high"[2] = 0, false) AS "otherUnit", p."high"[3] <> -p."low"[3] AS "several",
                    ${raw(dayOf('p."high"[1]'))} AS "on", p."high"[4] = 1 AS "unnamed", 1::numeric AS "pieces", p."after"[1] AS "laterPrice", ${raw(dayOf('p."after"[2]'))} AS "laterOn", COALESCE(p."after"[3] = 1, false) AS "laterUnnamed",
                    NULL::numeric AS "sold", NULL::numeric AS "returned", NULL::numeric AS "low", NULL::numeric AS "high", false AS "incomplete"
               FROM (SELECT m."code",
-                           max(ARRAY[m."day", m."fits", m."price", m."unnamed"]) ${raw(ofTheDay)} AS "high",
-                           max(ARRAY[m."day", m."fits", -m."price"]) ${raw(ofTheDay)} AS "low",
-                           min(ARRAY[m."price", m."day", m."unnamed"]) FILTER (WHERE m."day" > t."on" AND m."day" <= t."on" + ${days}::int AND m."price" > 0 AND m."fits" = 1) AS "after"
-                      FROM ${matched(ctx, 'PRICE_LIST', selling.datasetId, `COALESCE(${dayNumber('"validFrom"')}, ${NO_DAY}) AS "day", "unitPrice" AS "price"`)}
-                     CROSS JOIN (SELECT ${raw(dayNumber(`'${isoDay(listDay)}'::date`))} AS "on") t
+                           max(ARRAY[m."day", m."fits", m."price", m."unnamed"]) FILTER (WHERE m."before") AS "high",
+                           max(ARRAY[m."day", m."fits", -m."price"]) FILTER (WHERE m."before") AS "low",
+                           min(ARRAY[m."price", m."day", m."unnamed"]) FILTER (WHERE m."later" AND m."fits" = 1) AS "after"
+                      FROM ${matched(ctx, 'PRICE_LIST', selling.datasetId, `COALESCE(${dayNumber('"validFrom"')}, ${NO_DAY}) AS "day", "unitPrice" AS "price", COALESCE("validFrom" <= ${day}, true) AS "before",
+                                                 COALESCE("validFrom" > ${day} AND "validFrom" <= ${day} + ${Number(days)} AND "unitPrice" > 0, false) AS "later"`)}
                      GROUP BY m."code") p
             OFFSET 0)`;
     }
     const spec = DATASET_KIND_SPECS.SALES_LINES;
-    const [asked, sold] = [`m."asked" AND m."pieces" >= 0`, `m."asked" AND m."pieces" > 0`];
+    const asked = `"onDate" BETWEEN '${isoDay(selling.firstDay)}' AND '${isoDay(selling.lastDay)}'`;
     return sql`,
         offered AS (
-            SELECT m."code", sum(m."worth") FILTER (WHERE ${raw(asked)}) AS "price", COALESCE(bool_or(${raw(sold)}), false) AS "priced",
-                   COALESCE(bool_or(m."fits" = 0) FILTER (WHERE ${raw(sold)}), false) AS "otherUnit", false AS "several", NULL::date AS "on",
-                   COALESCE(bool_or(m."unnamed" = 1) FILTER (WHERE ${raw(sold)}), false) AS "unnamed", sum(m."pieces") FILTER (WHERE ${raw(sold)}) AS "pieces",
+            SELECT m."code", sum(m."worth") FILTER (WHERE m."asked") AS "price", COALESCE(bool_or(m."isSold"), false) AS "priced",
+                   COALESCE(bool_or(m."fits" = 0) FILTER (WHERE m."isSold"), false) AS "otherUnit", false AS "several", NULL::date AS "on",
+                   COALESCE(bool_or(m."unnamed" = 1) FILTER (WHERE m."isSold"), false) AS "unnamed", sum(m."pieces") FILTER (WHERE m."isSold") AS "pieces",
                    NULL::numeric AS "laterPrice", NULL::date AS "laterOn", false AS "laterUnnamed",
-                   sum(m."pieces") FILTER (WHERE ${raw(sold)}) AS "sold", -sum(m."pieces") FILTER (WHERE m."asked" AND m."pieces" < 0) AS "returned",
-                   min(m."each") FILTER (WHERE ${raw(sold)}) AS "low", max(m."each") FILTER (WHERE ${raw(sold)}) AS "high",
-                   COALESCE(bool_or(m."worth" IS NULL) FILTER (WHERE ${raw(asked)}), false) AS "incomplete"
-              FROM ${matched(ctx, 'SALES_LINES', selling.datasetId, `"quantity" AS "pieces", ${valueSql(spec.value!)} AS "worth", ${unitValueSql('SALES_LINES')} AS "each", "onDate" BETWEEN '${isoDay(selling.firstDay)}' AND '${isoDay(selling.lastDay)}' AS "asked"`)}
+                   sum(m."pieces") FILTER (WHERE m."isSold") AS "sold", -sum(m."pieces") FILTER (WHERE m."isBack") AS "returned",
+                   min(m."each") FILTER (WHERE m."isSold") AS "low", max(m."each") FILTER (WHERE m."isSold") AS "high",
+                   COALESCE(bool_or(m."worth" IS NULL) FILTER (WHERE m."asked"), false) AS "incomplete"
+              FROM ${matched(ctx, 'SALES_LINES', selling.datasetId, `"quantity" AS "pieces", CASE WHEN ${asked} THEN ${valueSql(spec.value!)} END AS "worth", CASE WHEN ${asked} AND "quantity" > 0 THEN ${unitValueSql('SALES_LINES')} END AS "each",
+                                                     ${asked} AND "quantity" >= 0 AS "asked", ${asked} AND "quantity" > 0 AS "isSold", ${asked} AND "quantity" < 0 AS "isBack"`)}
              GROUP BY m."code")`;
 }
 

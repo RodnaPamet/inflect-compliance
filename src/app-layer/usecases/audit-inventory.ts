@@ -40,12 +40,14 @@ import type { DecisionCode, LineResult } from '@/lib/audit-inventory/results';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
-import { AuditInventoryJudgementRepository } from '../repositories/AuditInventoryJudgementRepository';
+import { AuditInventoryJudgementRepository, type SignOffMark } from '../repositories/AuditInventoryJudgementRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
+import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRepository';
 import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
 import { judgeStoredLines } from '../services/audit-inventory-count-results';
 import { factsOf } from '../services/audit-inventory-facts';
-import { signOffStanding, standingOn } from '../services/audit-inventory-sign-off';
+import { runsStandOn } from '../services/audit-inventory-runs';
+import { signOffStanding, standingOn, type SignOffStanding } from '../services/audit-inventory-sign-off';
 import type { RequestContext } from '../types';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -89,6 +91,16 @@ export interface StockListView {
     readiness: Readiness[];
 }
 
+/** What was not set aside, and how far its conclusions are. */
+export interface ToConcludeView {
+    all: number;
+    withoutConclusion: number;
+    /** Of the rest: given before the last change. */
+    conclusionOutOfDate: number;
+    /** Of the rest again: no other person has reviewed it. */
+    notReviewed: number;
+}
+
 export interface InventoryReadinessView {
     audit: { id: string; title: string; status: string };
     /** Completed or cancelled: everything is read and nothing is added. */
@@ -97,15 +109,10 @@ export interface InventoryReadinessView {
     lists: StockListView[];
     /** With no list to work from. */
     withoutList: Readiness[];
-    /** The test counts that were not set aside, also when the audit is completed. */
-    counts: {
-        all: number;
-        withoutConclusion: number;
-        /** Of the rest: given before the last change. */
-        conclusionOutOfDate: number;
-        /** Of the rest again: no other person has reviewed it. */
-        notReviewed: number;
-    };
+    /** The test counts, also when the audit is completed. */
+    counts: ToConcludeView;
+    /** The valuations, the same way. */
+    valuations: ToConcludeView;
     can: {
         /** Record the balance in the accounts. */
         record: boolean;
@@ -116,14 +123,24 @@ export interface InventoryReadinessView {
     };
 }
 
-async function countsToConclude(db: PrismaTx, ctx: RequestContext, auditId: string): Promise<InventoryReadinessView['counts']> {
+function toConclude(standings: ReadonlyArray<SignOffStanding<SignOffMark>>): ToConcludeView {
+    const given = standings.filter(({ conclusion }) => conclusion !== null);
+    const standing = given.filter(({ outOfDate }) => !outOfDate);
+    return { all: standings.length, withoutConclusion: standings.length - given.length, conclusionOutOfDate: given.length - standing.length, notReviewed: standing.filter(({ review }) => review === null).length };
+}
+
+async function countsToConclude(db: PrismaTx, ctx: RequestContext, auditId: string): Promise<ToConcludeView> {
     const ids = (await AuditInventoryCountRepository.listForAudit(db, ctx, auditId)).filter(({ setAsideAt }) => setAsideAt === null).map(({ id }) => id);
     const standsOn = await standingOn(db, ctx, ids);
     const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarks(db, ctx, ids), ({ countId }) => countId!);
-    const standings = ids.map((id) => signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!));
-    const given = standings.filter(({ conclusion }) => conclusion !== null);
-    const standing = given.filter(({ outOfDate }) => !outOfDate);
-    return { all: ids.length, withoutConclusion: ids.length - given.length, conclusionOutOfDate: given.length - standing.length, notReviewed: standing.filter(({ review }) => review === null).length };
+    return toConclude(ids.map((id) => signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!)));
+}
+
+async function valuationsToConclude(db: PrismaTx, ctx: RequestContext, auditId: string): Promise<ToConcludeView> {
+    const runs = (await AuditInventoryRunRepository.listForAudit(db, ctx, auditId, 'VALUATION')).filter(({ setAsideAt }) => setAsideAt === null);
+    const standsOn = await runsStandOn(db, ctx, runs);
+    const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarksOfRuns(db, ctx, runs.map(({ id }) => id)), ({ runId }) => runId!);
+    return toConclude(runs.map(({ id }) => signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!)));
 }
 
 export async function getInventoryReadiness(ctx: RequestContext, query: { auditId: string }): Promise<InventoryReadinessView> {
@@ -164,6 +181,7 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
             }),
             withoutList: inventoryReadiness(null, facts),
             counts: await countsToConclude(db, ctx, audit.id),
+            valuations: await valuationsToConclude(db, ctx, audit.id),
             can: { record: open && mayRecordInventory(ctx), import: open && mayImportDatasets(ctx), request: open && mayRecordInventory(ctx) },
         };
     });

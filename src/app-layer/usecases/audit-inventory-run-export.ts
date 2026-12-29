@@ -290,11 +290,12 @@ export async function exportInventoryRun(ctx: RequestContext, runId: string, loc
             const file = await AuditInventoryReadRepository.fileOf(db, ctx, datasetId);
             files.push({ datasetId, name: file?.sourceFileName ?? null, sha256: file?.sourceFileSha256 ?? null });
         }
+        const lines = Object.values(rows).reduce((sum, its) => sum + its.length, 0);
         await logEvent(db, ctx, {
             action: 'INVENTORY_EXPORTED',
             entityType: 'AuditInventoryRun',
             entityId: run.id,
-            detailsJson: { category: 'custom', event: 'inventory_exported', auditId: run.auditId, what: 'VALUATION_WORKBOOK', number: run.number, lines: Object.values(rows).reduce((sum, its) => sum + its.length, 0) },
+            detailsJson: { category: 'custom', event: 'inventory_exported', auditId: run.auditId, what: 'VALUATION_WORKBOOK', number: run.number, lines },
         });
         return { view, rows, files, madeAt: new Date() };
     });

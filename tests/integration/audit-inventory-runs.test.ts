@@ -557,9 +557,18 @@ describe('the Excel file', () => {
     });
 });
 
-it('the readiness of the audit names what stands on its list', async () => {
-    const { list } = await example();
-    expect(JSON.stringify(await getInventoryReadiness(ann(), { auditId: at[A]!.audit }))).toContain(list);
+it('the audit says how many of its valuations have no conclusion, an old one or no review, those set aside left out', async () => {
+    const { list, priceList, run } = await example();
+    const [second, third] = [await make(list, { selling: fromPrices(priceList) }), await make(list, { selling: fromPrices(priceList) })];
+    const seen = async () => (await getInventoryReadiness(ann(), { auditId: at[A]!.audit })).valuations;
+    expect(await seen()).toEqual({ all: 3, withoutConclusion: 3, conclusionOutOfDate: 0, notReviewed: 0 });
+    await setInventoryRunAside(ann(), third.id, asideFor('WRONG_SETTINGS'));
+    await conclude(run, run);
+    await conclude(second, second);
+    expect(await seen()).toEqual({ all: 2, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 2 });
+    await review(run, 1);
+    await decide(second);
+    expect(await seen()).toEqual({ all: 2, withoutConclusion: 0, conclusionOutOfDate: 1, notReviewed: 0 });
 });
 
 it('the audit trail names no item, amount, person or word', async () => {
