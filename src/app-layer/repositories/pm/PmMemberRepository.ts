@@ -18,11 +18,17 @@
  * item by item. `tests/guards/pm-project-people.test.ts` holds that, and names
  * every caller that says null. The names of people a record names already
  * (`contactsOf`, `partiesOf`) choose nobody, so they take no project.
+ *
+ * Where the organization buys Islestone by the seat, somebody without one can open none
+ * of it (8.1d), so they are chosen nowhere either: neither offered nor accepted as a name,
+ * and neither asked nor told (`seated`). What names them already keeps them, as it keeps
+ * somebody deactivated: a seat is given back in a moment.
  */
 import { Prisma, type Role } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
+import { peopleWithoutSeatInTx } from '@/lib/server/module-grants.server';
 import type { RequestContext } from '@/app-layer/types';
 import { peopleWhoSee, seesProject, sightOf, type OfProjects, type ProjectViewer, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { readsStatusReports, writesStatusReports } from '@/app-layer/policies/pm/status-report';
@@ -35,9 +41,11 @@ export interface WorkloadPersonRecord {
     userId: string;
     name: string | null;
     active: boolean;
+    /** Not `active` for want of a seat, their membership being ACTIVE (8.1d). */
+    withoutSeat?: true;
 }
 
-/** Whom a workload read is about: every ACTIVE member, or these; the DEACTIVATED among `holders`; `anyStatus` whatever their status. */
+/** Whom a workload read is about: every ACTIVE member with a seat, or these; the others among `holders`; `anyStatus` whatever their status. */
 export interface WorkloadPeopleQuery {
     active: 'all' | readonly string[];
     holders?: readonly string[];
@@ -145,16 +153,21 @@ export class PmMemberRepository {
         return [...new Set(userIds)].map((userId) => ({ userId, role: roles.get(userId) ?? null }));
     }
 
+    /** Of these people, named somewhere already, those Islestone is closed to for want of a seat (8.1d). A guest, who needs none, is not asked about. */
+    static async withoutSeat(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+        return peopleWithoutSeatInTx(db, ctx.tenantId, 'PM', userIds);
+    }
+
     /** Of `userIds`, each member's name and address, for a bell or an email to them or about what they did (A12d, A12e). */
-    static async contactsOf(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Map<string, { name: string | null; email: string }>> {
+    static async contactsOf(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Map<string, { name: string | null; email: string; active: boolean }>> {
         const unique = [...new Set(userIds)];
         if (unique.length === 0) return new Map();
         const members = await db.tenantMembership.findMany({
             where: { tenantId: ctx.tenantId, userId: { in: unique } },
             take: unique.length,
-            select: { userId: true, user: { select: { name: true, email: true } } },
+            select: { userId: true, status: true, user: { select: { name: true, email: true } } },
         });
-        return new Map(members.map((m) => [m.userId, { name: m.user.name?.trim() || null, email: m.user.email }]));
+        return new Map(members.map((m) => [m.userId, { name: m.user.name?.trim() || null, email: m.user.email, active: m.status === 'ACTIVE' }]));
     }
 
     /** Of `userIds`, those who hold a membership in the workspace, of any status, with their name (A22b: whom work waited on; a person with none is a former member). */
@@ -189,10 +202,10 @@ export class PmMemberRepository {
             select: { userId: true, role: true },
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-        const people = members.flatMap((m) => {
+        const people = await seated(db, ctx, members.flatMap((m) => {
             const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
             return role === null || role === 'GUEST' ? [] : [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
-        });
+        }));
         const sight = await sightOf(db, ctx.tenantId, people);
         return {
             scanned: members.length,
@@ -206,8 +219,8 @@ export class PmMemberRepository {
      * `WorkloadRepository.people`): members holding a role in the module that
      * sees its projects, never a Guest. A page of the workspace, so whose hours it
      * shows is no project's to say; which work it counts is the reader's
-     * visibility. The DEACTIVATED among `holders` still hold open work, which shows
-     * as over and can be handed on. Oldest membership first, at most `take`; the
+     * visibility. Those among `holders` who are DEACTIVATED, or have no seat (8.1d),
+     * still hold open work, which shows as over and can be handed on. Oldest membership first, at most `take`; the
      * caller reads one past its limit and refuses above.
      */
     static async workloadPeople(db: PrismaTx, ctx: RequestContext, query: WorkloadPeopleQuery, take: number): Promise<WorkloadPersonRecord[]> {
@@ -229,10 +242,13 @@ export class PmMemberRepository {
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
         const nameable = await peopleWhoSee(db, ctx.tenantId, null, members.map((m) => ({ userId: m.userId, role: resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role) })));
-        return members
-            .filter((m) => nameable.has(m.userId))
+        const people = members.filter((m) => nameable.has(m.userId));
+        const unseated = await PmMemberRepository.withoutSeat(db, ctx, people.flatMap((m) => (m.status === 'ACTIVE' ? [m.userId] : [])));
+        const evenSo = new Set([...(query.holders ?? []), ...(query.anyStatus ?? [])]);
+        return people
+            .filter((m) => !unseated.has(m.userId) || evenSo.has(m.userId))
             .slice(0, take)
-            .map((m) => ({ userId: m.userId, name: m.user.name?.trim() || null, active: m.status === 'ACTIVE' }));
+            .map((m) => ({ userId: m.userId, name: m.user.name?.trim() || null, active: m.status === 'ACTIVE' && !unseated.has(m.userId), ...(unseated.has(m.userId) && { withoutSeat: true as const }) }));
     }
 
     /**
@@ -278,7 +294,8 @@ export class PmMemberRepository {
                 UNION ALL SELECT c."recordedByUserId" FROM "pm"."CheckResult" c JOIN record r ON r."id" = c."recordId" WHERE c."tenantId" = ${ctx.tenantId}
                 UNION ALL SELECT "filedByUserId" FROM "pm"."StatusReport" WHERE ${of} AND "filedAt" IS NOT NULL
             ) n WHERE n."userId" IS NOT NULL`;
-        const members = await activeAmong(db, ctx, rows.map((r) => r.userId), false);
+        // Somebody without a seat is named all the same: what they did here stays theirs.
+        const members = await membersAmong(db, ctx, rows.map((r) => r.userId), { lock: false, anyStatus: false });
         const sight = await sightOf(db, ctx.tenantId, members, projectIds);
         const theirs = members.filter((m) => projectIds.some((id) => seesProject(sight.get(m.userId), id))).map((m) => m.userId);
         if (theirs.length === 0) return [];
@@ -327,13 +344,23 @@ export class PmMemberRepository {
             select: { userId: true, role: true },
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-        const members = memberships.flatMap((m) => {
+        const members = await seated(db, ctx, memberships.flatMap((m) => {
             const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
             return role === null ? [] : [{ userId: m.userId, user: m.user, role }];
-        });
+        }));
         const see = await peopleWhoSee(db, ctx.tenantId, projectId, members);
         return members.filter((m) => see.has(m.userId)).map(({ user, role }) => ({ user, role }));
     }
+}
+
+/**
+ * Of these members, those Islestone is open to: where it is bought by the seat, the ones
+ * who hold a seat, and the guests, who need none (8.1d). Read from nothing while Islestone
+ * is not sold by the seat.
+ */
+async function seated<T extends { userId: string; role: PmModuleRole }>(db: PrismaTx, ctx: RequestContext, members: readonly T[]): Promise<T[]> {
+    const without = await PmMemberRepository.withoutSeat(db, ctx, members.flatMap((m) => (m.role === 'GUEST' ? [] : [m.userId])));
+    return members.filter((m) => !without.has(m.userId));
 }
 
 /** The ACTIVE members whose module role holds what `may` asks, Owners before the rest, each group oldest first. */
@@ -349,10 +376,10 @@ async function holdersFirstOwners(db: PrismaTx, ctx: RequestContext, may: (p: Pm
         select: { userId: true, role: true },
     });
     const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-    const holders = members.flatMap((m) => {
+    const holders = await seated(db, ctx, members.flatMap((m) => {
         const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
         return role !== null && may(pmPermissionsForRole(role)) ? [{ userId: m.userId, role }] : [];
-    });
+    }));
     return [...holders.filter((h) => h.role === 'OWNER'), ...holders.filter((h) => h.role !== 'OWNER')];
 }
 
@@ -362,8 +389,8 @@ async function whoSeeAmong(db: PrismaTx, ctx: RequestContext, projectId: OfProje
     return peopleWhoSee(db, ctx.tenantId, projectId, members.filter((m) => may(pmPermissionsForRole(m.role))));
 }
 
-/** The ACTIVE members among `userIds` who hold a role in the module, with it. */
-const activeAmong = (db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean) => membersAmong(db, ctx, userIds, { lock, anyStatus: false });
+/** The ACTIVE members among `userIds` who hold a role in the module, and a seat where it is bought by the seat, with their role. */
+const activeAmong = async (db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean) => seated(db, ctx, await membersAmong(db, ctx, userIds, { lock, anyStatus: false }));
 
 async function membersAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], { lock, anyStatus }: { lock: boolean; anyStatus: boolean }): Promise<Array<ProjectViewer & { role: PmModuleRole }>> {
     const unique = [...new Set(userIds)];

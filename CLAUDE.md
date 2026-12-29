@@ -7872,7 +7872,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   person)`), a module whose seats are finite moves from `full` to `unseated`
   unless they hold a CLAIMED seat ranked (claimedAt, then id, counting only
   seats whose holder still keeps one, `seatHolderMembership`) within the
-  count, so a lowered count takes the module from the latest seats first and
+  count: the SECURITY DEFINER `organization_module_seated_people` says who,
+  asked in that file alone (`seatedAmong`). A module that offers, asks or
+  tells people by itself leaves out those without one, in its own transaction
+  (`peopleWithoutSeatInTx`; Islestone's `PmMemberRepository` does). So a
+  lowered count takes the module from the latest seats first and
   gives it back when raised, with no sweep. A person is named by a session,
   an API key (its creator's seat), a member's or initiator's job, a rule's
   actor, the navigation and the module layouts; a workspace-only question (a
