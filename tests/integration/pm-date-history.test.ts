@@ -159,8 +159,12 @@ describeFn("a work item's dates in the transition record", () => {
             const id = await make('moved, for the index', { dueDate: '2031-04-01' });
             await updateWorkItem(owner, id, { dueDate: '2031-04-03' }, 1);
             const { scans, moves } = await runInPmReadContext(owner, async (db) => {
-                // The table is a few pages long here, which a scan of it would answer as well.
+                // The table is a few pages long here, which a scan of it would answer as well,
+                // or a bitmap of the project's other index: which costs least depends on what
+                // other suites left there. Between plain reads of an index this one wins,
+                // because its rows moved already and need no look at both dates.
                 await db.$executeRaw`SET LOCAL enable_seqscan = off`;
+                await db.$executeRaw`SET LOCAL enable_bitmapscan = off`;
                 const used = async () => Number((await db.$queryRaw<Array<{ n: bigint }>>`SELECT pg_stat_get_xact_numscans('pm."WorkItemTransition_due_date_moves"'::regclass) AS n`)[0]!.n);
                 const before = await used();
                 const to = new Date(Date.now() + 86_400_000);
