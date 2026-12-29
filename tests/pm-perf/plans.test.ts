@@ -615,6 +615,7 @@ const RUNNERS: Record<string, Runner> = {
         await ImportedChangeRepository.forItem(db, c, w.imported.changedItemId, null, 101);
         return ImportedEntityRepository.sourceOfItem(db, c, w.imported.changedItemId);
     },
+    'imports: whether one names an item': (db, c) => ImportedEntityRepository.namesItem(db, c, w.itemId),
     'imports: the files a page of items holds': async (db, c) => {
         const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
         return FileRepository.countOwnOfItems(db, c, [w.attachedItemId, ...ids]);

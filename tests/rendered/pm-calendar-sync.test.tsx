@@ -6,10 +6,11 @@
  * the navigation away are stand-ins):
  *
  *   - the person's section says what leaves, offers a provider only where the
- *     server says so, leaves for the provider's URL on Connect, says a
- *     read-only feed is one, shows how connecting ended and a refused
- *     connection's remedy, sends "Resync" and "Recreate" at once and
- *     Disconnect only when the undo window closes;
+ *     server says so, leaves for the provider's URL on Connect, adds the items
+ *     to a calendar that is connected already without leaving (owner decision
+ *     825), says a read-only feed is one, shows how connecting ended and a
+ *     refused connection's remedy, sends "Resync" and "Recreate" at once and
+ *     takes the items out only when the undo window closes;
  *   - the notification preferences show it only where the server offers it;
  *   - the settings turn it on, show counts and never people, link to Platform's
  *     Integrations for Microsoft 365 only for who may open it, and read nothing
@@ -107,13 +108,13 @@ function show(ui: React.ReactElement) {
 const READ = 'GET /pm/calendar-sync/connections';
 const SETTINGS = 'GET /pm/calendar-sync-settings';
 type Connection = MyCalendarSyncView['connections'][number];
-const connection = (over: Partial<Connection> = {}): Connection => ({ provider: 'GOOGLE', state: 'CONNECTED', connectedAt: '2026-11-20T08:00:00.000Z', lastSyncedAt: null, revokedReason: null, removedInCalendar: 0, ...over });
+const connection = (over: Partial<Connection> = {}): Connection => ({ provider: 'GOOGLE', state: 'CONNECTED', connectedAt: '2026-11-20T08:00:00.000Z', lastSyncedAt: null, removedInCalendar: 0, ...over });
 const mine = (over: Partial<MyCalendarSyncView> = {}): MyCalendarSyncView => ({
     syncEnabled: true,
     readOnly: false,
     providers: [
-        { provider: 'GOOGLE', offered: true, unavailable: null },
-        { provider: 'MICROSOFT', offered: false, unavailable: 'MICROSOFT_NOT_AUTHORISED' },
+        { provider: 'GOOGLE', offered: true, unavailable: null, account: 'NONE' },
+        { provider: 'MICROSOFT', offered: false, unavailable: 'MICROSOFT_NOT_AUTHORISED', account: 'NONE' },
     ],
     connections: [],
     items: { inWindow: 0, limit: 1000 },
@@ -132,9 +133,9 @@ afterEach(() => {
 
 describe("the person's Calendar sync section", () => {
     it('says what leaves, offers only what the server offers, and leaves for the provider on Connect', async () => {
-        const calls = installFetch({ [READ]: mine(), 'POST /pm/calendar-sync/connect?provider=google': { authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=x' } });
+        const calls = installFetch({ [READ]: mine(), 'POST /pm/calendar-sync/connect?provider=google': { connected: false, authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=x' } });
         const { container } = show(<CalendarSyncSection outcome={null} />);
-        expect(await screen.findByText(/^Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Islestone/)).toBeInTheDocument();
+        expect(await screen.findByText(/^Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Inflect/)).toBeInTheDocument();
         fireEvent.click(await screen.findByRole('button', { name: 'Connect Google Calendar' }));
         await waitFor(() => expect(mockLeave).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?state=x'));
         expect(screen.queryByRole('button', { name: 'Connect Outlook Calendar' })).toBeNull();
@@ -142,6 +143,26 @@ describe("the person's Calendar sync section", () => {
         expect(screen.queryByRole('status')).toBeNull();
         expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('a calendar that is connected already, for the deadlines: the items are added to it, and nobody leaves', async () => {
+        const [google, microsoft] = mine().providers;
+        const calls = installFetch({ [READ]: mine({ providers: [{ ...google!, account: 'CONNECTED' }, microsoft!] }), 'POST /pm/calendar-sync/connect?provider=google': { connected: true } });
+        const { container } = show(<CalendarSyncSection outcome={null} />);
+        expect(await screen.findByText(/Inflect already has a calendar here, for your deadlines/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Add my items to Google Calendar' }));
+        expect(await screen.findByText('Your items are being added to your calendar: they appear within a few minutes.')).toBeInTheDocument();
+        expect(mockLeave).not.toHaveBeenCalled();
+        await waitFor(() => expect(calls.filter((c) => c.method === 'GET').length).toBeGreaterThanOrEqual(2));
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('a calendar that is being emptied offers nothing until it is', async () => {
+        const [google, microsoft] = mine().providers;
+        installFetch({ [READ]: mine({ providers: [{ ...google!, account: 'ENDING' }, microsoft!] }) });
+        show(<CalendarSyncSection outcome={null} />);
+        expect(await screen.findByText(/Inflect is still removing its events here/)).toBeInTheDocument();
+        expect(screen.queryByRole('button')).toBeNull();
     });
 
     it("says a refused connect in the server's words, and stays", async () => {
@@ -159,8 +180,8 @@ describe("the person's Calendar sync section", () => {
     });
 
     it("a read-only feed says so; how connecting ended, and a refused connection's remedy", async () => {
-        installFetch({ [READ]: mine({ readOnly: true, connections: [connection({ state: 'REVOKED', revokedReason: 'ACCESS_WITHDRAWN' })], items: { inWindow: 1240, limit: 1000 } }) });
-        show(<CalendarSyncSection outcome="declined" />);
+        installFetch({ [READ]: mine({ readOnly: true, connections: [connection({ state: 'REVOKED' })], items: { inWindow: 1240, limit: 1000 } }) });
+        show(<CalendarSyncSection outcome="connect_declined" />);
         expect(await screen.findByText(/nothing is read back from your calendar/)).toBeInTheDocument();
         expect(screen.queryByText(/changes its due date here, as your own edit/)).toBeNull();
         expect(screen.getByRole('status')).toHaveTextContent('access was declined at the provider');
@@ -172,8 +193,8 @@ describe("the person's Calendar sync section", () => {
 
     it('who came back from the provider while the module may only be read is told so', async () => {
         installFetch({ [READ]: mine() });
-        show(<CalendarSyncSection outcome="read_only" />);
-        expect(await screen.findByRole('status')).toHaveTextContent('The calendar was not connected: this module can be read but not changed for now.');
+        show(<CalendarSyncSection outcome="feed_refused" />);
+        expect(await screen.findByRole('status')).toHaveTextContent('The calendar was not connected: your items may not be synced here now. Calendar sync may have been turned off, or this module can only be read for now.');
     });
 
     it('an outcome that is not one of the list is not shown', async () => {
@@ -195,27 +216,48 @@ describe("the person's Calendar sync section", () => {
         expect(await axe(container)).toHaveNoViolations();
     });
 
-    it('a deleted Islestone calendar offers "Recreate" and Disconnect, not "Resync"', async () => {
+    it('a deleted calendar offers to be made again and to take the items out, not "Resync"', async () => {
         const calls = installFetch({ [READ]: mine({ connections: [connection({ state: 'CALENDAR_REMOVED' })] }), 'POST /pm/calendar-sync/connections?provider=google': { state: 'CONNECTED', resynced: 0 } });
         show(<CalendarSyncSection outcome={null} />);
-        expect(await screen.findByText('The Islestone calendar was deleted from your account.')).toBeInTheDocument();
+        expect(await screen.findByText('The calendar Inflect was deleted from your account.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Resync Google Calendar' })).toBeNull();
-        expect(screen.getByRole('button', { name: 'Disconnect Google Calendar' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Recreate the Islestone calendar in Google Calendar' }));
+        expect(screen.getByRole('button', { name: 'Remove my items from Google Calendar' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Make the calendar again in Google Calendar' }));
         await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ action: 'recreate' }));
     });
 
-    it('sends Disconnect only when the undo window closes; Undo sends nothing', async () => {
+    it('an Outlook calendar that is connected while the organisation has no authorisation says that it is held', async () => {
+        installFetch({ [READ]: mine({ connections: [connection({ provider: 'MICROSOFT' })] }) });
+        const { container } = show(<CalendarSyncSection outcome={null} />);
+        expect(await screen.findByText(/^Your organisation's Microsoft authorisation is not in force, so this calendar is not updated/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Remove my items from Outlook Calendar' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Resync Outlook Calendar' })).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('a refused connection that cannot be made again says so; taking it off the list says that the events stay', async () => {
+        const calls = installFetch({ [READ]: mine({ connections: [connection({ provider: 'MICROSOFT', state: 'REVOKED' })] }) });
+        show(<CalendarSyncSection outcome={null} />);
+        expect(await screen.findByText('It cannot be connected again now. The events stay until you delete the calendar Inflect yourself.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Reconnect/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Remove my items/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Take Outlook Calendar off this list' }));
+        expect(await screen.findByText('Taken off the list. The events stay in your calendar until you delete them.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
+    });
+
+    it('takes the items out only when the undo window closes; Undo sends nothing', async () => {
         const calls = installFetch({ [READ]: mine({ connections: [connection()], items: { inWindow: 1240, limit: 1000 } }), 'DELETE /pm/calendar-sync/connections?provider=google': { state: 'DISCONNECTING' } });
         show(<CalendarSyncSection outcome={null} />);
         expect(await screen.findByText('1,000 of 1,240 items are in your calendar: the nearest ones.')).toBeInTheDocument();
         const deletes = () => calls.filter((c) => c.method === 'DELETE').map((c) => c.path);
-        fireEvent.click(screen.getByRole('button', { name: 'Disconnect Google Calendar' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Remove my items from Google Calendar' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
         expect(deletes()).toEqual([]);
 
         jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick', 'setImmediate'] });
-        fireEvent.click(screen.getByRole('button', { name: 'Disconnect Google Calendar' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Remove my items from Google Calendar' }));
         expect(deletes()).toEqual([]);
         await act(async () => {
             await jest.advanceTimersByTimeAsync(5_100);

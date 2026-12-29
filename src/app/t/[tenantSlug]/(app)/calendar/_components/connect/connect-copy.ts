@@ -14,7 +14,9 @@ import type {
     CalendarConnectRefusal,
     CalendarConnectionState,
 } from '@/app-layer/usecases/calendar-connectability';
+import type { CalendarConnectionChange } from '@/app-layer/usecases/calendar-push-person';
 
+export type { CalendarConnectionChange };
 export type { CalendarConnectOutcome, CalendarProviderId, CalendarConnectRefusal, CalendarConnectionState };
 
 /** What `GET /calendar/connections` answers. Dates arrive as ISO strings. */
@@ -26,6 +28,10 @@ export interface CalendarConnectionView {
     lastPushedAt: string | null;
     disconnectRequestedAt: string | null;
     undeletedEventCount: number;
+    /** The person's deadlines go into this calendar. */
+    deadlinesEnabled: boolean;
+    /** The modules whose items go into the same calendar. */
+    moduleFeeds: string[];
     state: CalendarConnectionState;
 }
 
@@ -61,6 +67,7 @@ export const OUTCOME_COPY = {
     flow_invalid: { key: 'outcome.flow_invalid', tone: 'error' },
     connect_failed: { key: 'outcome.connect_failed', tone: 'error' },
     consent_required: { key: 'outcome.consent_required', tone: 'error' },
+    feed_refused: { key: 'outcome.feed_refused', tone: 'error' },
 } as const satisfies Record<WordedConnectOutcome, { key: `outcome.${WordedConnectOutcome}`; tone: OutcomeTone }>;
 
 export function isConnectOutcome(value: string | null): value is WordedConnectOutcome {
@@ -81,9 +88,11 @@ export function isConnectRefusal(value: unknown): value is CalendarConnectRefusa
 /** The state badge's label per connection state ("not connected" has no row). */
 export const STATE_LABEL_KEY = {
     CONNECTED: 'state.connected',
+    CALENDAR_REMOVED: 'state.calendarRemoved',
     DISCONNECTING: 'state.disconnecting',
     DISCONNECTED: 'state.notConnected',
     STOPPED: 'state.stopped',
+    MOVED: 'state.moved',
 } as const satisfies Record<CalendarConnectionState, string>;
 
 /** The query parameter the callback names its outcome in. */

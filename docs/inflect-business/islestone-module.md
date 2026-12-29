@@ -640,11 +640,13 @@ As built (P8):
 - **Member removal.** `src/app-layer/usecases/member-removal-hooks.ts` holds
   each granted module's hook (`MEMBER_REMOVAL_HOOKS`, exhaustive over the
   gate's modules; PM's is `null` until a module table names a member).
-  `removeTenantMember` runs, after its guards: every hook's
-  `beforeMembershipLock`, the membership row `FOR UPDATE`, every hook's
-  `afterMembershipLock`, then the delete, all in its transaction; a hook that
-  throws rolls the removal back. Each pass may answer work for after the commit,
-  which `runAfterMemberRemoved` runs once the removal stands: PM's passes run
+  `removeTenantMember` runs, after its guards: every hook's `rowsNaming`, which
+  holds the rows that name the person and writes nothing; the membership row
+  `FOR UPDATE`; `rowsNaming` again, and both once more from the start when
+  somebody named the person in between (issue 6908); every hook's
+  `afterMembershipLock`, which clears; then the delete, all in its transaction.
+  A hook that throws rolls the removal back. The clearing may answer work for
+  after the commit, which `runAfterMemberRemoved` runs once the removal stands: PM's part runs
   in `runPmPartOfTransaction` (`src/lib/pm/db-context.ts`), which binds the
   module's collector to Platform's transaction for that part. So a review the
   removal completes is recorded for the automation rules, its people are rung
@@ -1210,8 +1212,8 @@ As built (A1):
   which also holds every table's two-workspace isolation.
 - **A member's removal.** The assignee key is RESTRICT, so PM's hook in
   `MEMBER_REMOVAL_HOOKS` (`src/lib/modules/pm/member-removal.ts`, a SEAM;
-  `src/app-layer/usecases/pm/member-removal.ts`) runs both of P8's passes:
-  the items assigned to the person locked in id order, unassigned, each
+  `src/app-layer/usecases/pm/member-removal.ts`) holds the items assigned to
+  the person in id order before their membership, and then unassigns them, each
   version increased, one `WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL` entry by
   count. It adds `PM` to the transaction's `app.held_modules` for its own
   statements, so the rows are reached when the remover's context does not
@@ -4217,7 +4219,7 @@ browser):
   connections, the dedicated "Islestone" calendar, the writers and the record of
   each event (`pm."CalendarConnection"`, `"CalendarSyncedEvent"`), because
   Platform's push writes compliance deadlines into the person's primary calendar
-  under a wider scope (decision 825.A).
+  under a wider scope (decision 825.A). A18d below made them one.
 - **Connecting** returns to `/api/pm-calendar/callback`, one redirect URI to
   register at each provider. It sits outside the workspace's tree, so explicit
   module mode lists it by name (`MODULE_FLAT_API_PATHS` in
@@ -4288,6 +4290,37 @@ As built (A18c, calendar sync in the browser):
   card on the settings overview stay and say it is not available, as Islestone's do.
 - **Microsoft 365** has no buttons here: the page says whether Platform's consent
   is given and links to Admin, Integrations for whoever may open it.
+
+As built (A18d, one calendar connection for both, decisions 825.A and 856):
+- **`UserCalendarConnection` is the one connection**: the token, the id of the
+  calendar "Inflect" that Inflect makes in the person's account, whether the
+  deadlines go there, and which modules feed it. `pm."CalendarConnection"` is
+  what is left of the module's: a feed, with its switch, cursor and record of
+  each event, that points at the connection it uses. One sign-in serves both, and
+  a person adds or takes out either without a second one.
+- **The module reaches it through one door**, `usecases/module-calendar.ts`: a
+  sign-in, the open connection for a run, joining and leaving. Platform refreshes
+  the token and stores it. `/api/pm-calendar/callback` is gone; one redirect URI
+  is left.
+- **The deadlines moved** out of the primary calendar into "Inflect". Google is
+  asked for `calendar.app.created` alone, so it lets Inflect see no other
+  calendar. Who had connected Google connects once more, and the panel says so;
+  Outlook's move by themselves. Events in the old place are taken out while the
+  old token still can.
+- **The end of a connection takes its calendar along**: its events, then the
+  calendar when nothing else is in it, then the token, within seven days whatever
+  the provider answers. A grant at Google is no longer revoked by anybody, because
+  Google ends it for the whole app, signing in included. A person who left the
+  workspace in any way is disconnected by the nightly run. Where the module is gone
+  from the workspace, its events stay, and the person is told.
+- **A calendar deleted by its owner** stops both and is made again only when they
+  ask. **Microsoft's consent withdrawn** holds both, and they go on when it is back.
+- Graph refuses a `transactionId` it has seen anywhere in the mailbox. The id
+  sent names the calendar, and an event made again after its owner deleted it
+  takes a new one. Outlook also refuses a second calendar of one name: the next is
+  "Inflect 2".
+- Not in it: a CRM or ERP calendar would be a new module feed. The module's own
+  token columns are written no more and go in a later release.
 
 As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
 three parts: a, this; b, the workload read and the ways to rebalance on the
@@ -9259,6 +9292,37 @@ As built (9.2, the launch checklist), 2026-12-26:
 - **`tests/guards/pm-pages-have-guides.test.ts`** holds that every page of the module, and each public form page, has a
   guide that names it. All 76 did.
 
+As built (what stood open in Islestone's own repository, #6902 to #6909 and #6913), 2026-12-28:
+
+- **A member's removal has one order of locks (#6908).** It cleared the rows that name the person, locked the membership and
+  cleared again, so somebody who named the person between the two could wait for the removal and be waited for: the
+  database then refused one of them. Tests on real connections made it happen seven ways. Now every row that names the
+  person is held first (their timer, the items in id order, status reports, item templates, goals, initiatives), then the
+  membership; what was added in between is looked for, and if there is any, all is let go and begun again, at most five
+  times. They are held as the update that clears them holds them, so whoever only links something to a goal passes. An import takes its items before its people. A create from a template, and a repeat's copy, is made once more
+  without somebody it names who left meanwhile; a person the request itself names is still refused.
+- **A repeat can wait because its item's type is archived (#6903),** `SOURCE_TYPE_ARCHIVED`. This release reads the value;
+  the nightly job writes it in the next.
+- **A dashboard widget is moved and resized without a drag (#6905),** through a button of the shared grid, by the grid's own
+  rules, with one write when it is put down and each step announced in both languages. The organization's overview has it
+  too. No step leads past what the server takes (24 rows high, the 48th row to begin in). On a phone the widgets are stacked
+  and there is nothing to place, as before.
+- **Each table on a page has a scroll region with a name of its own (#6907):** the caller's, or one made from what the
+  table calls a row, in the singular, because a Bulgarian plural is often the form that follows a number. My Work names each table for its section, and a public page numbers its tables.
+- **"Contains" on a custom field, and the check whether a form's name is taken,** read a percent sign, an underscore and a
+  backslash as typed (#6902; Prisma asks both with `ILIKE`).
+- **An item's detail says whether an import names it (#6904),** as what it made or in the history it brought, and the
+  Activity asks for imported changes only then.
+- **The quarter-hour file sweep takes the module's temporary files off the staging volume after 24 hours (#6906):**
+  `pdf-<uuid>` and `import-<uuid>.part`, a plain file directly in the folder and nothing else. The imports' watchdog does so
+  too, where only imports are open. A CSV upload has such a name until it is whole.
+- **A live stream that is refused (#6909):** the client asks the same address for its status alone. 403 or 404 refreshes the
+  page once and ends the asking, 401 leaves the page to the app's session notice, anything else is only tried again.
+- **Canvas schema revision 5 (#6913)** lets an array layout keep the id of the library's entry its module was copied from.
+  No stored record changes. A tab opened before the release reads such a canvas and does not write to it until it is
+  loaded again. The buttons that write the id come in the next release: one that does not know it reads the whole drawing
+  as empty in a version, a print or a PDF.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
@@ -9464,7 +9528,7 @@ inflect record (a GRC control, a CRM account) during the move?
   calendar push and the module's.
 - B. Rebuild the module's sync on this repository's connection now.
 - *Decided, as recommended: A.* Both are off in production; unifying them is easier once
-  both are here.
+  both are here. Built as A18d; where the deadlines go is decision 856.
 
 **826. ClamAV.**
 - A. One ClamAV, pinned by digest at 1.4.7, used by both.
@@ -9658,6 +9722,15 @@ and by decision 831 the module calls no provider.
 - C. An address of the module's own, and a status page hosted outside.
 - *Decided, as recommended: A.* Open: the address, and the provider. Nothing is
   bought.
+
+**856. Where compliance deadlines go once a person has one calendar connection
+(825.A).** Asked on 27 December 2026. Until then a deadline went into the person's
+main calendar, under a Google scope that sees every event of every calendar.
+- A. One calendar, "Inflect", for deadlines and work items. Google then lets Inflect
+  see nothing but that calendar. Who has connected Google connects once more. It
+  replaces the choice of 25 November 2026 of Google's `calendar.events`.
+- B. Deadlines stay in the main calendar, work items in one of their own.
+- *Decided on 28 December 2026, as recommended: A.*
 
 **857. What the signed-in security scans may pass over (H8).** The nightly and the
 weekly scan had never been signed in. Signed in, each of them names four things every

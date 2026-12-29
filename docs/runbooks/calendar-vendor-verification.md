@@ -173,8 +173,9 @@ Open items 1 and 2 (the first creates), and 4 (a removed grant).
    consent.
 3. Inflect shows "Your calendar is connected. Your deadlines are added at the
    next nightly update."
-4. Wait for the 03:00 UTC push. In Outlook, the task's deadline is an all-day
-   event titled "Task due: …", private, shown as free.
+4. Wait for the 03:00 UTC push. In Outlook there is a calendar **Inflect** (see
+   scenario f), and in it the task's deadline is an all-day event titled "Task
+   due: …", private, shown as free.
 
 **Read.** `graph.insert` · `201` · `-` · `same_date`, one row per event created.
 A `shifted_back` or `shifted_forward` row is open item 2's answer for a UTC
@@ -207,44 +208,39 @@ a create and before Inflect recorded it; the next run creates again with the
 same `transactionId`. Nothing in Inflect crashes a push on request.
 
 What the product CAN do is repeat a `transactionId`: the id is derived from the
-workspace, the person, the provider and the deadline, so after a disconnect a
-reconnect creates every deadline again under the ids it used before — for events
-the disconnect deleted.
+workspace, the person, the provider, the deadline and the calendar Inflect made,
+so a deadline that leaves that calendar and comes back is created again under
+the id it used before. (A disconnect and a new connection do not repeat it: the
+calendar is a new one, and so is the id.)
 
-1. After b1, as the ordinary user: **Sync to my calendar** → **Disconnect** →
-   **Remove calendar connection**. The panel says the events were removed.
-   Check Outlook: they are gone.
-2. Click **Connect Outlook** again.
-3. Wait for the 03:00 UTC push, then check Outlook: are the events back?
-4. Run `calendar-observations`.
+1. After b1, mark the pushed task done. Wait for the 03:00 UTC push: the event
+   is gone from the calendar **Inflect**.
+2. Reopen the task. Wait for the next push, then check Outlook: is the event
+   back?
+3. Run `calendar-observations`.
 
 | Row | Means |
 | --- | --- |
-| `graph.insert` · `201` · `same_date` | Graph made new events: it does not hold a deleted event's `transactionId` against a new create, at least after this long |
-| `graph.insert_existing` · 2xx | Graph answered with the DELETED event. If the events are missing from Outlook, Inflect is recording ids of deleted events: report it |
-| `graph.insert_duplicate` · 409/400 · code, then `graph.duplicate_not_found`, then `graph.insert` · `201` | Graph remembers the deleted event's id; the writer created the event again under a derived id. Check the events are back in Outlook, once each |
-| `graph.insert` · 4xx · code, with no events back | A refusal the writer does not recognise as a duplicate. Report the code |
+| `graph.insert` · `201` · `same_date` | Graph made a new event: it does not hold a deleted event's `transactionId` against a new create, at least after this long |
+| `graph.insert_existing` · 2xx | Graph answered with the DELETED event. If the event is missing from Outlook, Inflect is recording the id of a deleted event: report it |
+| `graph.insert_duplicate` · 409/400 · code, then `graph.duplicate_not_found`, then `graph.insert` · `201` | Graph remembers the deleted event's id; the writer created the event again under a derived id. Check the event is back in Outlook, once |
+| `graph.insert` · 4xx · code, with no event back | A refusal the writer does not recognise as a duplicate. Report the code |
 
 Repeat the same steps with **Google Calendar** if you can. Google keeps a
-deleted event as cancelled under its id, so a reconnect's create answers
-`google.insert` · `409` · `duplicate`. The writer then writes the event's
-content to that id with `status: confirmed`, which un-cancels it. Check that
-the events come back in Google Calendar, once each, and report what you see.
-
-The same path brings back a deadline that left the calendar and returned
-without a reconnect: a task marked done and then reopened, or reassigned away
-and back. To check it, mark a pushed task done, wait for a push (the event
-goes), reopen it, wait for the next push (the event comes back).
+deleted event as cancelled under its id, so the create answers `google.insert` ·
+`409` · `duplicate`. The writer then writes the event's content to that id with
+`status: confirmed`, which un-cancels it. Check that the event comes back in
+Google Calendar, once, and report what you see.
 
 For the crash form, watch for it instead: a `graph.insert_existing` or
-`graph.insert_duplicate` row in a week with no disconnect is the writer meeting
-it for real. Run the check after any night whose push the worker restarted
-during.
+`graph.insert_duplicate` row in a week in which no deadline was reopened is the
+writer meeting it for real. Run the check after any night whose push the worker
+restarted during.
 
 ## (d) An event deleted by hand in Outlook
 
 Open item 3.
-1. After b1, in Outlook, delete the pushed event. Do NOT empty Deleted Items:
+1. After b1, in Outlook, delete the pushed event from the calendar Inflect. Do NOT empty Deleted Items:
    the question is what a patch does to an event that is still there.
 2. In Inflect, open the task and change its **Due Date** (**Edit task**, then
    **Save**) to another day in the next 90 days.
@@ -283,3 +279,31 @@ sent. Graph answers in UTC (the writer sends no `Prefer: outlook.timezone`), so
 `same_date` does not prove Outlook shows the right day; `shifted_back` or
 `shifted_forward` proves Graph moved it. Report the zone, the date shown and the
 row for each.
+
+## (f) The calendar Inflect makes
+
+Built from both vendors' documentation (decision 856). No row is written for
+these: what you see is the answer. Do them once with Outlook and once with Google
+Calendar, and write both down in #5957.
+
+1. Right after b1's step 3, open the person's calendar. Is there a calendar
+   **Inflect** at once? Is it shown, or does the person have to tick it first?
+2. In Inflect, open **Sync to my calendar** → **Disconnect** → **Remove calendar
+   connection**. The events go, and the calendar with them.
+3. Connect again and wait for a push. Then put an event of your own into the
+   calendar Inflect and disconnect again. The pushed events go; the calendar stays,
+   with your event in it.
+4. Outlook only: connect once more, with the old calendar Inflect still there.
+   Outlook should refuse the name, and the new calendar is called **Inflect 2**. If
+   the connection fails instead, report it with the worker's or the app's log line.
+
+## (g) The person deletes the calendar
+
+1. After a push, delete the calendar **Inflect** in Outlook or Google Calendar.
+2. Wait for the next 03:00 UTC push, then open **Sync to my calendar**. The panel
+   says "Calendar deleted" and offers **Make the calendar again**.
+3. Click it and wait for a push: a new calendar Inflect holds the deadlines.
+
+If the panel goes on saying "Connected" after step 2, the provider answers a
+deleted calendar in another way than its documentation says: report it, with what
+the worker's log says of that night's push for the workspace.

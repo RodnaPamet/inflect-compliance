@@ -72,7 +72,7 @@ Not decided yet. Selling cannot be finished without the first.
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | The use of AI in a month is counted, and a limit holds it | `tests/integration/module-ai-use.test.ts`, `tests/integration/pm-ai-use.test.ts` | Built (8.1c). Owners and Admins read it in Settings, AI use. There is no limit until its size is decided (part 2) and entered |
-| One calendar connection for the whole product, not one of the module's own | [deployment.md](../deployment.md), "Calendar sync" | Not built |
+| One calendar connection for the whole product, not one of the module's own | `tests/integration/pm-calendar-sync.test.ts`, "one connection for the whole product" | Built (decisions 825 and 856) |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes, and `docs/user/guide/organization/modules.md` for the organization's page "Modules and plans" |
 | Guides for moving here from Jira, Linear and Asana | `docs/user/how-to/projects/` | Written |
 
@@ -85,8 +85,8 @@ and "(H8, …)".
 | Gate | Asks | Today |
 |---|---|---|
 | H0 | Licences, and where copied code came from | Held on every pull request. Before the launch somebody other than its writer reads [PROVENANCE.md](../../PROVENANCE.md) and `NOTICE` once: not done |
-| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The first nights of the security scans over the module: not checked. The restore: part 1 |
-| H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2; its last nights: not checked. At 100,000 three more reads are over their limit |
+| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026. Its first nights on `main`: to be read. The restore: part 1 |
+| H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. The night of 28 December 2026 passed; the two before it ran out of time while they made their data. At 100,000 three more reads are over their limit |
 | H3 | The scheduler, forecasts, calendar sync | Proved by tests |
 | H4 | Live editing, uploads | Proved by tests |
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |
@@ -101,7 +101,7 @@ and "(H8, …)".
 | What | Who | How | Today |
 |---|---|---|---|
 | The module with a screen reader, in English and once in Bulgarian | Somebody who uses one, about two hours for each reader | The fifteen steps in the [module map](../inflect-business/islestone-module.md), "The screen-reader pass" | Nobody has done it |
-| A walk in a browser through rules, electrical design, pictures in pages, the import pages, Slack and comments by email | Anybody, half a day | Each page's guide, step by step | Not done for these. The rest was walked on 23 December 2026 |
+| A walk in a browser through rules, electrical design, pictures in pages, the import pages, Slack and comments by email | Anybody, half a day | Each page's guide, step by step | Walked on 28 December 2026 on a production build, and what it found is mended: rules, electrical design with its printed pack and exported pictures, pictures in pages, an import from a file and its undo, and the text of the emails. Left: Slack and a reply by email, which need the real services (below). The rest was walked on 23 December 2026 |
 | An outside penetration test, its findings mended or accepted in writing | A company the owner picks | Its report | Not done |
 | The formulas and limits of electrical design against the standards | A qualified person | A dated note | Recorded as done in Islestone in December 2026. Not repeated here |
 | One real import from Jira and one from Linear | Somebody with an account there | Settings, Import; a small project | No run on a real account is recorded |

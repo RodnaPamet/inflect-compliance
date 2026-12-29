@@ -8,6 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { csvFileExists, csvFilePath, deleteCsvFile, inspectCsvFile, readCsvRecords, saveCsvUpload } from '@/app-layer/usecases/pm/import-csv-source';
+import { isTemporaryStagedName } from '@/lib/pm/files/config';
 
 const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-import-source-'));
 const saved = process.env.PM_FILE_UPLOAD_STAGING_PATH;
@@ -20,7 +21,8 @@ afterAll(() => {
     fs.rmSync(staging, { recursive: true, force: true });
 });
 
-const held = () => (fs.existsSync(path.join(staging, 'imports')) ? fs.readdirSync(path.join(staging, 'imports')) : []);
+/** Every file on the volume, wherever it lies. */
+const held = () => fs.readdirSync(staging, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.relative(staging, path.join(f.parentPath, f.name)));
 async function* pieces(bytes: Uint8Array, size = 7) {
     for (let i = 0; i < bytes.length; i += size) yield bytes.subarray(i, i + size);
 }
@@ -61,6 +63,21 @@ describe('an upload', () => {
         }
         await expect(saveCsvUpload(broken(), 100)).rejects.toThrow('aborted');
         expect(held()).toEqual([]);
+    });
+
+    it('has a temporary name until it is whole, which the file sweep knows if the app stops here (#6906)', async () => {
+        const under: string[][] = [];
+        async function* body() {
+            yield utf8('Title\n');
+            // The first piece is written by the time the second is asked for a little later.
+            while (held().length === 0) await new Promise((r) => setTimeout(r, 5));
+            under.push(held());
+            yield utf8('x\n');
+        }
+        const file = await saveCsvUpload(body(), 8);
+        expect(under.map((names) => names.map(isTemporaryStagedName))).toEqual([[true]]);
+        expect(held()).toEqual([path.join('imports', `${file.fileId}.csv`)]);
+        await deleteCsvFile(file.fileId);
     });
 
     it('that is not text, has no rows or ends inside a quote is refused when it is read', async () => {

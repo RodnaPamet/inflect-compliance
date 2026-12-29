@@ -170,3 +170,20 @@ describe('the surrounding contract still holds', () => {
         expect(caller).toEqual({ tenantId: 'A' });
     });
 });
+
+describe('a second instance of the module', () => {
+    it('reads the context the first one entered, as the client kept by the development server does', async () => {
+        const again: { module?: typeof import('@/lib/audit-context') } = {};
+        jest.isolateModules(() => {
+            again.module = jest.requireActual<typeof import('@/lib/audit-context')>('@/lib/audit-context');
+        });
+        const other = again.module!;
+        expect(other.runWithAuditContext).not.toBe(runWithAuditContext);
+        await runWithAuditContext({ tenantId: 'A' }, async () => {
+            await yieldTurn();
+            expect(other.getAuditContext()?.tenantId).toBe('A');
+        });
+        await other.runWithAuditContext({ tenantId: 'B' }, async () => expect(getAuditContext()?.tenantId).toBe('B'));
+        expect([getAuditContext(), other.getAuditContext()]).toEqual([undefined, undefined]);
+    });
+});

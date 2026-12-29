@@ -436,7 +436,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 return (
                     <div className="space-y-section">
                         <ActivityPanel workItemId={item.id} />
-                        {!guest && <ImportedChanges workItemId={item.id} />}
+                        {!guest && item.imported !== false && <ImportedChanges workItemId={item.id} />}
                     </div>
                 );
         }
