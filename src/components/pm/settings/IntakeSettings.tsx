@@ -27,7 +27,7 @@ import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
 import { TextLink } from '@/components/ui/text-link';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonOptions } from '@/components/pm/work-items/data/use-work-config';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { intakeFormPath, projectIntakePath, publicIntakeFormPath } from '@/lib/pm/intake/paths';
 import type { IntakeAffordances, IntakeFormData, ProjectIntakeSettings } from '@/lib/pm/intake/types';
@@ -60,13 +60,13 @@ function ProjectIntakeCard({
     const toast = useToast();
     const tenantHref = useTenantHref();
     const { send } = useIntakeApi();
-    const { members } = useMembersOf(project.projectId, project.enabled);
+    // Every choice here is a save of the whole list, so whoever is on it is in it, marked, until taken off.
+    const people = usePersonOptions(project.projectId, project.notifyUserIds, project.enabled);
     // A public form's link is this page's own origin; there is none while rendering on the server.
     const origin = useSyncExternalStore(noSubscribe, () => window.location.origin, () => '');
     const [editing, setEditing] = useState<IntakeFormData | 'new' | null>(null);
     const [confirmRotate, setConfirmRotate] = useState(false);
-    const memberOptions = members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }));
-    const notify = memberOptions.filter((o) => project.notifyUserIds.includes(o.value));
+    const notify = people.options.filter((o) => project.notifyUserIds.includes(o.value));
 
     const listOptions = [
         { value: '', label: t('recipientListNone') },
@@ -136,7 +136,7 @@ function ProjectIntakeCard({
                             multiple
                             selected={notify}
                             setSelected={(opts) => canManage && void save({ enabled: true, notifyUserIds: opts.map((o) => o.value) })}
-                            options={memberOptions}
+                            options={people.isLoading ? undefined : people.options}
                             disabled={!canManage}
                             caret
                             placeholder={t('notifyNone')}

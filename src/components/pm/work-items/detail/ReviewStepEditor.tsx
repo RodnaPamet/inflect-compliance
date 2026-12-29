@@ -9,7 +9,8 @@
  * both open it: an item (`projectId`) is offered the workspace's lists and its
  * project's, a type (`projectId` null) only the workspace's, since a type
  * spans every project. A list the step already names and can no longer use
- * stays in the picker, so it can be taken out: the server refuses it.
+ * stays in the picker, so it can be taken out: the server refuses it. So does a
+ * member who may not be chosen any more, whom the server lets stay (8.1d).
  */
 import { useTranslations } from 'next-intl';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -24,7 +25,7 @@ import type { ReviewStepListData, ReviewStepModeValue } from '@/lib/pm/work-item
 
 import { useUsableRecipientLists, useWorkspaceRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import type { ReviewStepDraft, ReviewWriteResult } from '../data/use-review';
-import { memberChoice, useMembersOf } from '../data/use-work-config';
+import { usePersonOptions } from '../data/use-work-config';
 
 export function StepEditorDialog({
     projectId,
@@ -42,12 +43,12 @@ export function StepEditorDialog({
     onSave: (draft: ReviewStepDraft) => Promise<ReviewWriteResult>;
 }) {
     const tEditor = useTranslations('modules.pm.workItems.review');
-    const tItem = useTranslations('modules.pm.workItems');
-    const { members, isLoading: membersLoading } = useMembersOf(projectId);
     const [name, setName] = useState(initial?.name ?? '');
     const [mode, setMode] = useState<ReviewStepModeValue>(initial?.mode ?? 'ALL');
     const [days, setDays] = useState(String(initial?.dueInWorkingDays ?? 3));
     const [memberIds, setMemberIds] = useState<string[]>(initial?.memberIds ?? []);
+    // Whoever the step named when it was opened stays on offer, so that somebody taken off by mistake can be put back.
+    const people = usePersonOptions(projectId, [...(initial?.memberIds ?? []), ...memberIds]);
     const [listIds, setListIds] = useState<string[]>(initial?.recipientListIds ?? []);
     const projectLists = useUsableRecipientLists(projectId);
     const workspaceLists = useWorkspaceRecipientLists(projectId === null);
@@ -56,10 +57,6 @@ export function StepEditorDialog({
     const [saving, setSaving] = useState(false);
 
     const modeOptions: ComboboxOption[] = (['ALL', 'ANY'] as const).map((m) => ({ value: m, label: tEditor(`mode.${m}`) }));
-    const memberOptions = useMemo<ComboboxOption[]>(
-        () => members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tItem('detail.unknownMember') })),
-        [members, tItem],
-    );
     const listOptions = useMemo<ComboboxOption[]>(() => {
         const usable = lists.data ?? [];
         const gone = namedLists.filter((l) => !usable.some((u) => u.id === l.id));
@@ -122,9 +119,9 @@ export function StepEditorDialog({
                             <Combobox
                                 id="pm-review-step-members"
                                 multiple
-                                selected={memberOptions.filter((o) => memberIds.includes(o.value))}
+                                selected={people.options.filter((o) => memberIds.includes(o.value))}
                                 setSelected={(opts) => setMemberIds(opts.map((o) => o.value))}
-                                options={membersLoading ? undefined : memberOptions}
+                                options={people.isLoading ? undefined : people.options}
                                 caret
                                 placeholder={tEditor('editor.nobodyNamed')}
                                 searchPlaceholder={tEditor('editor.searchMembers')}

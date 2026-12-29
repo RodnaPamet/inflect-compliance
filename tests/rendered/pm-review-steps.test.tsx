@@ -326,6 +326,33 @@ describe('editing and sending', () => {
         });
     });
 
+    it('names a reviewer who has no seat, says so, and drops them from a step only when somebody takes them out (8.1d)', async () => {
+        const planned = review([round('r-1', 1, 'PLANNED', [step('st-1', 'Peer review', { reviewers: [reviewer('u-bob'), reviewer('u-cy')] })])], { editSteps: true, send: true });
+        const { calls } = routes(planned, { 'GET /pm/members': { body: PEOPLE.map((p) => (p.id === 'u-cy' ? { ...p, away: 'NO_SEAT' } : p)) }, [`PUT ${BASE}/steps`]: { body: planned } });
+        render();
+        expect(await screen.findByText('Cy Reviewer')).toBeInTheDocument();
+        expect(screen.getAllByText('No seat')).toHaveLength(1);
+        const dialogOf = async () => {
+            fireEvent.click(await screen.findByRole('button', { name: 'Edit the review step Peer review' }));
+            return screen.findByRole('dialog', { name: 'Edit review step' });
+        };
+        const saves = async (dialog: HTMLElement, memberIds: string[]) => {
+            const before = calls.filter((c) => c.method === 'PUT').length;
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
+            await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(before + 1));
+            expect(calls.filter((c) => c.method === 'PUT').at(-1)!.body).toMatchObject({ steps: [{ memberIds }] });
+            await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit review step' })).toBeNull());
+        };
+        let dialog = await dialogOf();
+        await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Reviewers' })).toHaveTextContent('Cy Reviewer (no seat)'));
+        await saves(dialog, ['u-bob', 'u-cy']);
+        dialog = await dialogOf();
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Reviewers' }));
+        fireEvent.click(await screen.findByRole('option', { name: 'Cy Reviewer (no seat)' }));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        await saves(dialog, ['u-bob']);
+    });
+
     it('says through which list each person was asked; a list gone since is "a recipient list"', async () => {
         const via = [reviewer('u-ada', { viaRecipientListId: 'rl-gone' }), reviewer('u-bob'), reviewer('u-cy', { viaRecipientListId: 'rl-legal' })];
         routes(review([round('r-1', 1, 'OPEN', [{ ...openStep(via), lists: [{ id: 'rl-legal', name: 'Legal team', archived: false }] }])]));
