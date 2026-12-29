@@ -6286,7 +6286,7 @@ What this repository already holds for each, from the research:
 | 5.5b Jira | — | Finished in Islestone (decision 801), ported in A39 |
 | 5.5c Linear | — | Built in A40 (A40a, A40b) on the ported framework |
 | 6.1 Engine | High | Not ported: the module runs on this repository's engine (Tool Runner, static driver, Flue, caps, budgets, kill switch, the AI guard, the decision log). Islestone's 6.1 map (`docs/porting/maps/6.1.md`) and its renames (`AgentRun`, `Agent`) are superseded. |
-| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`. **Built (6.2a, the read tools, and 6.2b, proposals; both below)**, on the seam CRM's `crm_propose_task` opened. A proposed plan is Phase 7's (7.1), a proposed schedule 7.5's. |
+| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`. **Built (6.2a, the read tools, 6.2b, proposals, and 6.2c, the rest of an item's fields in one; all below)**, on the seam CRM's `crm_propose_task` opened. A proposed plan is Phase 7's (7.1), a proposed schedule 7.5's. |
 | 6.3 Agents as delegates | Low–medium | Islestone's ADR 0003 (an agent works as a delegate of an accountable person; writes through proposals unless a workspace owner raises a rung and the item's assignee started the session) is module design on Platform proposals and rungs. Waiting on an agent session needs a module key into the engine's run table (decision 831). |
 | 6.4 Assistant | Medium | This repository's assistant surface, given the module's tools and context. |
 | 6.5 Knowledge | Medium | This repository's knowledge store (pgvector, `tei-embed`), with the module's pages and items as sources; its models are GRC's today (decision 831). |
@@ -6358,11 +6358,47 @@ As built (6.2b, proposals; Islestone's ADR 0003 sections 4 and 8, decision 77), 
   And the agent builder saved every version as one that only answers, which withheld from an
   agent's runs the very propose tools it was granted there. A version given one now says it
   proposes; one saved before does when it is saved again.
-- **Not built:** custom fields, estimate, goal, "waiting on", labels, cycle and milestone in a
-  change; a request to the item's assignee rather than the workspace's reviewers; and a canvas
+- **Not built:** a request to the item's assignee rather than the workspace's reviewers; and a canvas
   edit by an agent (decision 397). A stale proposal is made again by the agent, not refreshed
   by its reviewer. The item's Activity shows what was approved as the approver's own act; its
   audit entry names the proposal.
+
+As built (6.2c, the rest of an item's fields in a proposal), 2026-12-29:
+
+- **A change may also name** labels, cycle, milestone, goal, estimate, "waiting on" (a person or a
+  firm) and custom fields; a new item, which had the first three, also a goal, an estimate, "waiting
+  on" and custom fields. Before, an agent could only write such a wish into a comment.
+- **Each field is set by its own write of the module**, whose checks now stand in a function that the
+  proposal asks too (`assertLabelsFit`, `assertCycleFits`, `assertMilestoneFits`, `assertGoalFits`,
+  `assertEstimateFits`, `assertWaitingOnFits`, `assertCustomFieldFits`): a hidden or required field by
+  its name, a cycle or label of another team, a milestone of another project, a number off the
+  team's scale, an open review round, a guest's limits.
+- **Labels are the whole set**, as the item's page and the public API write them: one write, one
+  version, one audit entry, and stale if the set is another by now. Adding and removing would let a
+  proposal be approved onto a set nobody was shown.
+- **An estimate is read as a person types it** in the team's unit (`5`, `2h 30m`) and stored with the
+  unit: a team that estimates otherwise since is refused, never given another number.
+- **All of a proposal is made or none of it.** An approval is spent once, so its fields are written
+  in one transaction with the item's row held, each with its own audit entry. A status stays a
+  proposal of its own, and a type goes without these fields, because it decides which of them the
+  item has.
+- **What the reviewer reads:** a name on each side; a line for each custom field; and two things of
+  one name with their ids, so that no change reads as none. A link holding characters that the queue
+  would store otherwise is refused to the agent (`PM_VALUE_NOT_KEPT`).
+- **Nobody reads more by it.** Naming or clearing a goal takes the right to read goals, which no
+  scope of a key gives: an agent outside cannot, the assistant can for whoever may. The approver is
+  asked for it too where the proposal names one. After an item moved to another project, the
+  milestones and custom fields of a private project it left read as a dash to whoever does not see it.
+- **The ids come from the read tools:** a new one, `pm_list_custom_fields` (a project's fields and
+  their options); `pm_get_setup` lists the firms and, for whoever may read them, the first 200 goals
+  by title, saying how many more there are; and `pm_get_work_item` gives the estimate and the goal.
+- **No migration.** The stored proposal has new optional keys and leaves out those it does not name.
+  A container of the release before says of one that names them that its changes cannot be read, and
+  offers no approval; the rest of its queue is as it was.
+- **To do in a workspace that has used the two tools:** their descriptions changed, so each is refused
+  there until an administrator approves it again, on the Tools tab of any agent's page.
+- **Not built:** an item's parent, project, relations and watchers in a change.
+- Held by `tests/unit/pm-agent-proposals.test.ts` and `tests/integration/pm-agent-proposals.test.ts`.
 
 Plan (6.3, agents as delegates; Islestone's ADR 0003), written 2026-12-25:
 

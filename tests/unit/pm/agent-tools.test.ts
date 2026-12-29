@@ -20,6 +20,7 @@ jest.mock('@/app-layer/usecases/pm/delegated-work', () => ({
 }));
 jest.mock('@/app-layer/usecases/pm/project', () => ({ listProjects: (...a: unknown[]) => calls.projects!(...a) }));
 jest.mock('@/app-layer/usecases/pm/milestone', () => ({ listMilestones: (...a: unknown[]) => calls.milestones!(...a) }));
+jest.mock('@/app-layer/usecases/pm/custom-field', () => ({ listCustomFields: (...a: unknown[]) => calls.customFields!(...a) }));
 jest.mock('@/app-layer/usecases/pm/cycle', () => ({ listCycles: (...a: unknown[]) => calls.cycles!(...a) }));
 jest.mock('@/app-layer/usecases/pm/related-passages', () => ({ PASSAGES_DEFAULT: 5, PASSAGES_MAX: 20, findRelatedPassages: (...a: unknown[]) => calls.related!(...a) }));
 jest.mock('@/app-layer/usecases/pm/search', () => ({ searchWorkspace: (...a: unknown[]) => calls.search!(...a) }));
@@ -52,6 +53,7 @@ const tool = (name: string) => PM_AGENT_TOOLS.find((t) => t.name === name)!;
 /** The least each tool takes. */
 const LEAST: Record<string, Record<string, unknown>> = {
     pm_list_milestones: { projectId: 'p1' },
+    pm_list_custom_fields: { projectId: 'p1' },
     pm_search: { query: 'ledger' },
     pm_find_related: { query: 'billing trouble' },
     pm_get_work_item: { workItem: 'ENG-12' },
@@ -67,6 +69,7 @@ beforeEach(() => {
     mocked('comments', { items: [], pageInfo: { hasNextPage: false } });
     mocked('projects');
     mocked('milestones');
+    mocked('customFields');
     mocked('cycles');
     mocked('search', { hits: [] });
     mocked('related', { available: true, hits: [] });
@@ -156,6 +159,8 @@ describe('the PM module’s agent tools', () => {
         expect(calls.projects).toHaveBeenCalledWith(ctx, { teamId: 'team1' });
         await tool('pm_list_milestones').run(ctx, { projectId: 'p1' });
         expect(calls.milestones).toHaveBeenCalledWith(ctx, 'p1');
+        await tool('pm_list_custom_fields').run(ctx, { projectId: 'p1' });
+        expect(calls.customFields).toHaveBeenCalledWith(ctx, 'p1');
         await tool('pm_list_cycles').run(ctx, { status: 'current' });
         expect(calls.cycles).toHaveBeenCalledWith(ctx, { status: 'current' });
         await tool('pm_search').run(ctx, { query: 'ledger', limit: 3 });

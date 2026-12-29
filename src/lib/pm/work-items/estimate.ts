@@ -85,6 +85,9 @@ export function formatDuration(minutes: number): string {
     return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
+/** An estimate without words: points as a number, hours as {@link formatDuration} writes them. `parseEstimate` reads it back. */
+export const estimateText = (unit: EstimateUnitValue, value: number): string => (unit === 'HOURS' ? formatDuration(value) : String(value));
+
 /** Parse points the person typed: a whole number from 0 to 100, else `null`. */
 export function parsePoints(text: string): number | null {
     const raw = text.trim();
