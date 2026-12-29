@@ -11,10 +11,11 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
-import { memberLabel, useMembersOf, useWorkConfig, type PeopleOf } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonOptions, useWorkConfig, type PeopleOf } from '@/components/pm/work-items/data/use-work-config';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { WORK_ITEM_PRIORITIES } from '@/lib/pm/automation/action-config';
+import type { RuleDraft } from '@/lib/pm/automation/rule-draft';
 import { WORKFLOW_STATE_CATEGORIES } from '@/lib/pm/work-items/types';
 
 import { fieldKind } from '../rule-words';
@@ -57,12 +58,19 @@ export function ChooseRadio<T extends string>({ idPrefix, label, value, options,
     );
 }
 
-/** Every option list the builder offers; `peopleOf`: the projects its people are chosen for. */
-export function useBuilderOptions(peopleOf: PeopleOf) {
+/** Everybody a rule names, in its action and in its trigger's filter. */
+export function peopleNamedIn(d: RuleDraft): string[] {
+    const inFilter = d.filterRows.filter((r) => fieldKind(r.field) === 'person').flatMap((r) => r.value.split(','));
+    const waitingOn = d.setField.field === 'waitingOn' ? [d.setField.targetId] : [];
+    return [...d.notify.userIds, d.createItem.assigneeId, ...waitingOn, d.assign.userId, ...d.reviewStep.memberIds, ...inFilter].map((id) => id.trim()).filter((id) => id !== '');
+}
+
+/** Every option list the builder offers; `peopleOf`: the projects its people are chosen for; `named`: whom the rule names already. */
+export function useBuilderOptions(peopleOf: PeopleOf, named: readonly string[]) {
     const t = useTranslations('modules.pm.automations');
     const tCycle = useTranslations('modules.pm.workItems.cycle');
     const config = useWorkConfig();
-    const { members } = useMembersOf(peopleOf);
+    const { options: people } = usePersonOptions(peopleOf, named);
     const labelOf = useProjectLabel();
     return useMemo(() => {
         const teamName = new Map(config.teams.map((team) => [team.id, team.name]));
@@ -78,7 +86,7 @@ export function useBuilderOptions(peopleOf: PeopleOf) {
             cycle: config.cycles.filter((c) => c.status !== 'completed').map((c) => ({ value: c.id, label: withTeam(c.name?.trim() || tCycle('numbered', { number: c.number }), c.teamId) })),
             milestone: milestones(null),
             goal: (config.goals ?? []).map((g) => ({ value: g.id, label: g.title })),
-            person: members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })),
+            person: people,
             firm: (config.firms ?? []).filter((f) => !f.retired).map((f) => ({ value: f.id, label: f.name })),
             category: WORKFLOW_STATE_CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })),
             priority: WORK_ITEM_PRIORITIES.map((p) => ({ value: p, label: t(`priorities.${p}`) })),
@@ -98,7 +106,7 @@ export function useBuilderOptions(peopleOf: PeopleOf) {
                 return typeof kind === 'string' ? lists[kind] : kind.map((v) => ({ value: v, label: t(`values.${v}`) }));
             },
         };
-    }, [config, labelOf, members, t, tCycle]);
+    }, [config, labelOf, people, t, tCycle]);
 }
 
 export type BuilderOptions = ReturnType<typeof useBuilderOptions>;

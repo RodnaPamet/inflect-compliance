@@ -45,6 +45,7 @@ import { isStatusReportSendingOpen } from '@/lib/pm/status/sending-switch';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { auditWords } from './audit-words';
+import { refuseForSeat } from './person-refusal';
 import { dateOnly, assertProjectWritable, preconditionRequired } from './work-item-shared';
 import { resolveWorkingCalendars } from './working-calendar';
 
@@ -126,6 +127,7 @@ async function assertNameFree(db: PrismaTx, ctx: RequestContext, projectId: stri
 /** Their membership is read FOR KEY SHARE, so a removal in flight is waited for and seen. */
 async function assertWriter(db: PrismaTx, ctx: RequestContext, projectId: string, userId: string | null): Promise<void> {
     if (userId === null || (await PmMemberRepository.statusReportWritersAmong(db, ctx, projectId, [userId], true)).has(userId)) return;
+    await refuseForSeat(db, ctx, [userId], { reason: 'STATUS_REPORT_WRITER' });
     throw badRequest('Only an active member who may edit the project can be named to write its status report.', { reason: 'STATUS_REPORT_WRITER' });
 }
 

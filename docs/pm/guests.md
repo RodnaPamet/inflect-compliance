@@ -118,7 +118,7 @@ They get nothing of workload, analytics, goals, cycles, the time of others, auto
 | It is deleted | They see it no more. A restored one is theirs again. Once it is deleted for good their place goes with it, and a guest it leaves with no project stays a member who sees nothing: the Members page shows "0 projects", and somebody removes them there |
 | A guest of two workspaces | Each has its own membership, levels and end |
 | A link from an email, after the access ended | The page that says it has ended |
-| The inviter loses their role, or their sight of the project, before the invitation is used | It opens nothing of theirs, and the list says so beside it |
+| The inviter loses their role, their seat or their sight of the project before the invitation is used | It opens nothing of theirs, and the list says so beside it. With the seat back it opens the project again, while the invitation lasts |
 | The first sign-in is with Google, Microsoft or a password | The address has to be the invited one, whichever way it was proved |
 | An item moves to another project | Whoever moves it is told first how many guests gain it and lose it |
 

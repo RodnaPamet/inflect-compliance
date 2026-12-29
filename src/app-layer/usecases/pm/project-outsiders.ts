@@ -256,9 +256,14 @@ async function cleanUpProject(ctx: RequestContext, project: { id: string; askedA
     return { items, bells, done: await runInPmContext(ctx, (db) => ProjectAccessRepository.cleanupDone(db, ctx, project)) };
 }
 
-/** Everybody with a role in the module who does not see the project: whose bells may still speak of it. */
+/** Everybody with a role in the module who does not see the project, also without a seat or deactivated (8.1d): whose bells may still speak of it. */
 async function everyOutsider(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<string[]> {
-    const everybody = [...(await PmMemberRepository.roster(db, ctx, null)).map(({ user, role }) => ({ userId: user.id, role })), ...(await PmMemberRepository.guests(db, ctx))];
+    const away = (await PmMemberRepository.listNamed(db, ctx)).flatMap((m) => (m.away ? [m.id] : []));
+    const everybody = [
+        ...(await PmMemberRepository.roster(db, ctx, null)).map(({ user, role }) => ({ userId: user.id, role })),
+        ...(await PmMemberRepository.viewersAmong(db, ctx, away)),
+        ...(await PmMemberRepository.guests(db, ctx)),
+    ];
     const see = await peopleWhoSee(db, ctx.tenantId, projectId, everybody);
     return everybody.flatMap((v) => (see.has(v.userId) ? [] : [v.userId]));
 }
