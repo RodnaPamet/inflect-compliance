@@ -85,10 +85,10 @@ describe('the retriever seed set is seed data, hashed', () => {
         expect(setContentHash({ ...body, cases: body.cases.slice(1) })).not.toBe(contentHash);
     });
 
-    it('holds 250 cases with unique ids and questions, each answered by chunks the corpus holds', () => {
-        expect(set.cases).toHaveLength(250);
-        expect(new Set(set.cases.map((c) => c.id)).size).toBe(250);
-        expect(new Set(set.cases.map((c) => c.question)).size).toBe(250);
+    it('holds 400 cases with unique ids and questions, each answered by chunks the corpus holds', () => {
+        expect(set.cases).toHaveLength(400);
+        expect(new Set(set.cases.map((c) => c.id)).size).toBe(400);
+        expect(new Set(set.cases.map((c) => c.question)).size).toBe(400);
         const ids = new Set(set.corpus.map((c) => c.id));
         expect(ids.size).toBe(set.corpus.length);
         for (const c of set.cases) {
@@ -98,14 +98,15 @@ describe('the retriever seed set is seed data, hashed', () => {
         }
     });
 
-    it('holds a 50-case Bulgarian slice, each a translation that keeps its English case\'s labels', () => {
+    it('holds a 200-case Bulgarian slice, each a translation that keeps its English case\'s labels', () => {
         // D-L4-3 as amended 2026-11-13: the product serves Bulgarian, so the
         // margin is applied to this slice too. The corpus stays English, so a
-        // Bulgarian case measures cross-lingual retrieval.
+        // Bulgarian case measures cross-lingual retrieval. The slice is as large
+        // as the English one (D-L4-10), so the margin means as much on both.
         const english = set.cases.filter((c) => caseLocale(c) === 'en');
         const bulgarian = set.cases.filter((c) => caseLocale(c) === 'bg');
         expect(english).toHaveLength(200);
-        expect(bulgarian).toHaveLength(50);
+        expect(bulgarian).toHaveLength(200);
         const byId = new Map(set.cases.map((c) => [c.id, c]));
         const sources = new Set<string>();
         for (const c of bulgarian) {
@@ -116,8 +117,8 @@ describe('the retriever seed set is seed data, hashed', () => {
             expect(c.relevant).toEqual(src!.relevant);
             sources.add(src!.id);
         }
-        // Fifty different English cases, not one translated many times.
-        expect(sources.size).toBe(50);
+        // Every English case once, not one translated many times.
+        expect(sources.size).toBe(200);
         for (const c of english) expect(c.translationOf).toBeUndefined();
     });
 

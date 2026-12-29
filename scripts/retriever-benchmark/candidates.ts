@@ -207,10 +207,10 @@ export const DEPLOYMENT_PROBE = {
 
 /**
  * D-L4-3's margin, as an absolute drop in recall@10, overall and on the
- * Bulgarian slice (D-L4-10, decided 2026-11-12). On 200 English cases the
- * standard error of a recall near 0.8 is about 0.028, so 0.05 is roughly two
- * standard errors; on the 50-case Bulgarian slice it is nearer one, which is
- * why D-L4-10 leaves growing that slice open.
+ * Bulgarian slice (D-L4-10, decided 2026-11-12). On 200 cases the standard
+ * error of a recall near 0.8 is about 0.028, so 0.05 is roughly two standard
+ * errors, on the English cases and, since the slice grew from 50 to 200 on
+ * 2026-12-29, on the Bulgarian ones too.
  */
 export const D_L4_3_RECALL_MARGIN = 0.05;
 
