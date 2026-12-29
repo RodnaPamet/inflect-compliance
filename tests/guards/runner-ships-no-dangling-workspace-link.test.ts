@@ -21,6 +21,11 @@
  * people route around is worse than no guard. So this accepts either remedy and
  * fails only when NEITHER holds.
  *
+ * The links are read off `packages/`, one per workspace, and each has to be
+ * removed by name. Until 2026-12-29 the guard asked for `@inflect/ui` alone, and
+ * the link of the second workspace, `@inflect/sap-mcp-stub`, was left in the
+ * image with nothing to say so.
+ *
  * It reads the Dockerfile rather than the built image because every check in this
  * repo runs without a Docker build; that is a real limit, stated rather than
  * hidden. The image-level verification is in #3204.
@@ -64,7 +69,27 @@ function beforeRunner(text: string): string {
     return codeOnly((start === -1 ? lines : lines.slice(0, start)).join('\n'));
 }
 
-const WORKSPACE_LINK = /rm\s+(-[a-zA-Z]+\s+)*node_modules\/@inflect(\/ui)?\b/;
+/** The `name` of every workspace, read off `packages/<folder>/package.json`. */
+function workspaceNames(): string[] {
+    const dir = path.join(ROOT, 'packages');
+    return fs
+        .readdirSync(dir)
+        .map((d) => path.join(dir, d, 'package.json'))
+        .filter((p) => fs.existsSync(p))
+        .map((p) => (JSON.parse(fs.readFileSync(p, 'utf8')) as { name: string }).name)
+        .sort();
+}
+
+/** Every `node_modules/<name>` an `rm` removes, `\` continuations joined. */
+function removedLinks(stage: string): string[] {
+    return [...stage.replace(/\\\n/g, ' ').matchAll(/\brm\s+([^&|;\n]+)/g)].flatMap((m) =>
+        m[1]
+            .split(/\s+/)
+            .filter((arg) => arg.startsWith('node_modules/'))
+            .map((arg) => arg.slice('node_modules/'.length)),
+    );
+}
+
 const SHIPS_PACKAGES = /^COPY\s+(?:--chown=\S+\s+)?--from=\w+\s+\/app\/packages\s/m;
 
 describe('the runtime image ships no dangling workspace symlink (#3204)', () => {
@@ -88,16 +113,21 @@ describe('the runtime image ships no dangling workspace symlink (#3204)', () => 
         expect(pkg.workspaces).toEqual(['packages/*']);
     });
 
-    it('either removes the link before the runner stage, or ships packages/ into it', () => {
-        const removesLink = WORKSPACE_LINK.test(beforeRunner(text));
-        const shipsPackages = SHIPS_PACKAGES.test(runnerStage(text));
+    it('finds the workspaces, so the check below is not over an empty list', () => {
+        expect(workspaceNames()).toEqual(
+            expect.arrayContaining(['@inflect/sap-mcp-stub', '@inflect/ui', '@semantic-release/npm']),
+        );
+    });
 
-        // Both remedies are acceptable; neither is not. The message names the
-        // two ways out so whoever hits this does not have to find them.
-        expect({ removesLink, shipsPackages }).not.toEqual({
-            removesLink: false,
-            shipsPackages: false,
-        });
+    it('either removes every link before the runner stage, or ships packages/ into it', () => {
+        // Both remedies are acceptable; neither is not. The failure names the
+        // workspaces whose link would dangle: add each to the `rm -f` line that
+        // follows the prune.
+        const removed = removedLinks(beforeRunner(text));
+        const dangling = SHIPS_PACKAGES.test(runnerStage(text))
+            ? []
+            : workspaceNames().filter((name) => !removed.includes(name));
+        expect(dangling).toEqual([]);
     });
 
     it('the readers discriminate — mutation proof on SYNTHETIC input', () => {
@@ -120,15 +150,16 @@ describe('the runtime image ships no dangling workspace symlink (#3204)', () => 
         // Neither remedy: both readers must read false. This is the fixture that
         // proves the comment-masking works — `base` names both remedies in
         // comments and satisfies neither.
-        expect(WORKSPACE_LINK.test(beforeRunner(base))).toBe(false);
+        expect(removedLinks(beforeRunner(base))).toEqual([]);
         expect(SHIPS_PACKAGES.test(runnerStage(base))).toBe(false);
 
-        // Remedy A: the link is removed before the runner stage.
+        // Remedy A: the links are removed before the runner stage, by name and
+        // across a line continuation.
         const removed = base.replace(
             'RUN npm prune --omit=dev',
-            'RUN npm prune --omit=dev\nRUN rm -f node_modules/@inflect/ui',
+            'RUN npm prune --omit=dev\nRUN rm -f node_modules/@inflect/ui \\\n    node_modules/@inflect/other && true',
         );
-        expect(WORKSPACE_LINK.test(beforeRunner(removed))).toBe(true);
+        expect(removedLinks(beforeRunner(removed))).toEqual(['@inflect/ui', '@inflect/other']);
 
         // Remedy B: `packages/` is shipped into the runner instead.
         const shipped = base.replace(
@@ -143,6 +174,6 @@ describe('the runtime image ships no dangling workspace symlink (#3204)', () => 
             'COPY --from=builder /app/node_modules ./node_modules',
             'COPY --from=builder /app/node_modules ./node_modules\nRUN rm -f node_modules/@inflect/ui',
         );
-        expect(WORKSPACE_LINK.test(beforeRunner(tooLate))).toBe(false);
+        expect(removedLinks(beforeRunner(tooLate))).toEqual([]);
     });
 });
