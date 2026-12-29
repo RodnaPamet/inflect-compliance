@@ -6,7 +6,6 @@ import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { Heading } from '@/components/ui/typography';
@@ -17,6 +16,8 @@ import { wholeChoice } from '../../../../datasets/_components/dataset-ui';
 import { useCountWords } from '../../_components/count-ui';
 
 const SHOWN_AT_ONCE = 100;
+/** Every column is on a screen of 1280 px: what is said wraps, and only a number stands whole. */
+const WRAPS = 'min-w-0 md:block md:max-w-44 md:whitespace-normal';
 
 /** What a line's difference is, or why it has none. */
 export function DifferenceSaid({ line, currency }: { line: Pick<ResultLine, 'state' | 'difference' | 'differenceValue' | 'why' | 'unit'>; currency: string | null }) {
@@ -39,11 +40,7 @@ export function DecisionSaid({ line }: { line: ResultLine }) {
     const { t, decimal } = useCountWords();
     const last = line.decisions.at(-1);
     if (last && line.decision === 'OUT_OF_DATE' && line.state !== 'NOT_COUNTED') {
-        return (
-            <StatusBadge size="sm" variant="warning">
-                {t('results.outOfDate')}
-            </StatusBadge>
-        );
+        return <span className="text-content-warning">{t('results.outOfDate')}</span>;
     }
     if (last && line.decision === 'STANDS') {
         const decision = t(`results.decision.${last.code}`);
@@ -93,7 +90,7 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                     header: words.field('itemName'),
                     accessorFn: (l) => l.name ?? l.code ?? '',
                     cell: ({ row: { original: l } }) => (
-                        <span className="block min-w-0 wrap-anywhere md:min-w-48 md:max-w-80 md:whitespace-normal">
+                        <span className="block min-w-0 wrap-anywhere md:min-w-40 md:max-w-56 md:whitespace-normal md:[&_.truncate]:whitespace-normal">
                             <TableTitleButton onClick={() => onOpen(l.id)}>{l.name ?? l.code}</TableTitleButton>
                             {((l.name && l.code) || l.place) && <span className="block text-xs text-content-muted">{[l.name && l.code, l.place].filter(Boolean).join(', ')}</span>}
                         </span>
@@ -104,14 +101,14 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                     id: 'counted',
                     header: t('results.counted'),
                     accessorFn: (l) => l.counted ?? '',
-                    cell: ({ row: { original: l } }) => <span className="tabular-nums text-content-default">{l.state === 'COUNTED' ? pieces(l.counted!, l.unit) : t(l.state === 'TO_COUNT' && l.askedAgain ? 'results.askedAgain' : `lineState.${l.state}`)}</span>,
+                    cell: ({ row: { original: l } }) => <span className={`${WRAPS} tabular-nums text-content-default`}>{l.state === 'COUNTED' ? pieces(l.counted!, l.unit) : t(l.state === 'TO_COUNT' && l.askedAgain ? 'results.askedAgain' : `lineState.${l.state}`)}</span>,
                 },
-                { id: 'difference', header: t('results.difference'), accessorFn: (l) => l.difference ?? '', cell: ({ row: { original: l } }) => <DifferenceSaid line={l} currency={currency} /> },
+                { id: 'difference', header: t('results.difference'), accessorFn: (l) => l.difference ?? '', cell: ({ row: { original: l } }) => <div className={WRAPS}><DifferenceSaid line={l} currency={currency} /></div> },
                 {
                     id: 'decision',
                     header: t('results.decisionColumn'),
                     accessorFn: (l) => l.decision ?? '',
-                    cell: ({ row: { original: l } }) => <DecisionSaid line={l} />,
+                    cell: ({ row: { original: l } }) => <div className={WRAPS}><DecisionSaid line={l} /></div>,
                 },
             ]),
         [words, t, pieces, currency, hasBook, onOpen],
