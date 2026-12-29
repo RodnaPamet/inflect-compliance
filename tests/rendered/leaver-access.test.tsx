@@ -121,7 +121,7 @@ describe('what stops when somebody leaves', () => {
             await screen.findByTestId('leaver-access');
             const lines = screen.getAllByRole('listitem').map((li) => li.textContent!);
             expect(lines).toHaveLength(STOPPING_KINDS.length + STAYING_KINDS.length);
-            for (const line of lines) expect(line).toMatch(new RegExp(`^${count} \\D`));
+            for (const line of lines) expect([line, Number.parseInt(line, 10)]).toEqual([line, count]);
             unmount();
         }
     });
