@@ -871,7 +871,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // count; "Save" on the one card a number is being typed into (secondary while
 // nothing is); and "Set aside" in the window that commits it. "Count", the act of
 // the count's own page, is a link; everything else is secondary or ghost.
-const MAX_PRIMARY_COUNT = 346;
+// 2026-12-29 — Infleqt Audit 7b-2 results of a count: 346 -> 349. Three are earned,
+// never two on one view: "Save the decision" on the line that is open; and, once
+// nothing is left to count, "Save the conclusion" or, for the person who may review
+// it, "Review". While lines wait, both are secondary to "Count".
+const MAX_PRIMARY_COUNT = 349;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

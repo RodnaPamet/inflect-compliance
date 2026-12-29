@@ -250,6 +250,10 @@ const EXEMPTIONS: Record<string, string> = {
         "One test count (Infleqt Audit 7b) — its own lines, at most a thousand, with the ones to count or all of them as two tabs above the table.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/DrawPanel.tsx":
         "One test count (Infleqt Audit 7b) — the lines its draw took, in the order it took them, as evidence of the draw.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/results/ResultLines.tsx":
+        "One test count (Infleqt Audit 7b-2) — its own lines, at most a thousand, with one choice above the table: which of them ask for something.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/results/SampleSays.tsx":
+        "One test count (Infleqt Audit 7b-2) — five fixed figures, before and after the auditor's decisions.",
     "src/app/t/[tenantSlug]/(app)/risks/import/page.tsx":
         "Risk import wizard — staged workflow, each step has its own controls; not an ongoing browse surface.",
     "src/app/t/[tenantSlug]/(app)/assets/import/page.tsx":

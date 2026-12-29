@@ -45,7 +45,6 @@ export function ConclusionSection({ at, counted }: { at: ResultsAt; counted: boo
     const { act, busy, error, clear } = useAct(at);
     const [last, ...earlier] = results.conclusions;
     const outOfDate = results.conclusionOutOfDate;
-    const next = counted && (last === undefined || outOfDate) ? 'primary' : 'secondary';
     const [writing, setWriting] = useState(false);
     const [text, setText] = useState('');
     const [missing, setMissing] = useState(false);
@@ -112,7 +111,7 @@ export function ConclusionSection({ at, counted }: { at: ResultsAt; counted: boo
                         </Button>
                     )}
                     {mayWrite && (
-                        <Button variant={next} onClick={() => (clear(), setWriting(true))} id="count-conclude-again">
+                        <Button variant="secondary" onClick={() => (clear(), setWriting(true))} id="count-conclude-again">
                             {t('conclusion.again')}
                         </Button>
                     )}
@@ -153,7 +152,7 @@ export function ConclusionSection({ at, counted }: { at: ResultsAt; counted: boo
                         </InlineNotice>
                     )}
                     <div className="flex flex-wrap gap-tight">
-                        <Button type="submit" variant={next} loading={busy} disabled={busy} id="count-conclude">
+                        <Button type="submit" variant={counted ? 'primary' : 'secondary'} loading={busy} disabled={busy} id="count-conclude">
                             {t('conclusion.save')}
                         </Button>
                         {last && (

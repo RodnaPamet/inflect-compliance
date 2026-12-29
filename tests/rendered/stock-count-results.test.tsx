@@ -87,7 +87,9 @@ let reply: (url: string) => { status: number; json: unknown };
 
 function Page() {
     const [, paint] = React.useReducer((n: number) => n + 1, 0);
-    mockPaint = paint;
+    React.useEffect(() => {
+        mockPaint = paint;
+    }, [paint]);
     return <CountDetailClient tenantSlug="acme" countId="c-1" initialTab="results" />;
 }
 function open(results: Partial<CountResultsView> = {}, count: Partial<CountView> = DONE) {
@@ -327,7 +329,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         open({ conclusions: [{ ...conclusion, review: { by: { id: 'u-1', name: 'Ana' }, at: '2026-01-04T09:00:00.000Z' } }], conclusionOutOfDate: true });
         expect(textOf(byId('count-conclusion-last'))).toContain(words().conclusion.outOfDate);
         expect(textOf(byId('count-conclusion-last'))).toContain(words().conclusion.outOfDateReviewedText);
-        expect(primaries()).toEqual(['count-conclude-again']);
+        expect(primaries()).toEqual([]);
         press('count-conclude-again');
         expect(primaries()).toEqual(['count-conclude']);
         noKeys();

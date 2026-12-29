@@ -27827,7 +27827,7 @@
       "decisionColumn": "Decision",
       "undecided": "Not decided",
       "outOfDate": "Decision out of date",
-      "noDifference": "No line has a difference.",
+      "allTheSame": "No line has a difference.",
       "nothingHere": "There are no such lines.",
       "damaged": "Damaged or expired",
       "damagedNote": "Part of what was counted. It changes no difference.",

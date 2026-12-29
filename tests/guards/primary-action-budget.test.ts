@@ -146,6 +146,10 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // the cycle's name and audit period are now editable, in a dialog region
     // of their own.
     "src/app/t/[tenantSlug]/(app)/audits/cycles/[cycleId]/page.tsx": 2,
+    // Infleqt Audit 7b-2 — the conclusion's save and its review, each secondary
+    // while lines wait to be counted. The form and the review button never show
+    // together.
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/results/ConclusionSection.tsx": 2,
 
     // R3-P2 — 3 primaries, but two are runtime-mutually-exclusive: the
     // "Start test" CTA (PLANNED-state guided-run region) and the

@@ -199,6 +199,10 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) one test count (Infleqt Audit 7b) — a section of its page; which columns there are follows from how it was drawn and from who reads it.',
     'audits/inventory/counts/[countId]/DrawPanel.tsx':
         '(b) one test count (Infleqt Audit 7b) — the lines its draw took; every column is part of how it was drawn.',
+    'audits/inventory/counts/[countId]/results/ResultLines.tsx':
+        '(b) one test count (Infleqt Audit 7b-2) — a section of its page; book, counted, difference and decision are read together or not at all.',
+    'audits/inventory/counts/[countId]/results/SampleSays.tsx':
+        '(b) one test count (Infleqt Audit 7b-2) — five figures before and after decisions.',
     'risks/import/page.tsx':
         '(b) risk import wizard — staged workflow, each step has its own controls.',
     'assets/import/page.tsx':

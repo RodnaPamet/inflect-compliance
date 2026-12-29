@@ -101,7 +101,7 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                 onRowClick={(row) => onOpen(row.original.id)}
                 selectionEnabled={false}
                 resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')}
-                emptyState={<p className="p-default text-center text-sm text-content-muted">{t(lines.length === 0 ? 'lines.none' : group === 'DIFFERENCE' ? 'results.noDifference' : 'results.nothingHere')}</p>}
+                emptyState={<p className="p-default text-center text-sm text-content-muted">{t(lines.length === 0 ? 'lines.none' : group === 'DIFFERENCE' ? 'results.allTheSame' : 'results.nothingHere')}</p>}
             />
             {its.length > shown * SHOWN_AT_ONCE && (
                 <Button variant="secondary" size="sm" onClick={onMore}>
