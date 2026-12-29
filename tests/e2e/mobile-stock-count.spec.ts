@@ -240,7 +240,7 @@ test('a stock count is drawn, made on a phone without a signal, written up at th
             }
             resultsPath = `/t/${slug}${at}/${count.id}?tab=results`;
             await go(firm, resultsPath);
-            await expect(on(firm, '#count-verdict')).toContainText('Не е достатъчно', { timeout: 60_000 });
+            await expect(on(firm, '#count-verdict')).toContainText('Извадката не е достатъчна', { timeout: 60_000 });
             await expect(on(firm, '#count-figures')).toContainText(/завишени с 200,00 EUR/);
             await holdScreen(firm, 'the results of a count');
             await runA11yScan(firm, 'the results of a count', USER_MENU);
@@ -256,7 +256,7 @@ test('a stock count is drawn, made on a phone without a signal, written up at th
             await expect(firm.locator('#count-line-decision')).toContainText('разписка 41', { timeout: 30_000 });
             await firm.keyboard.press('Escape');
             await expect(firm.getByRole('dialog')).toHaveCount(0);
-            await expect(on(firm, '#count-verdict')).toContainText('Извадката е достатъчна');
+            await expect(on(firm, '#count-verdict')).toContainText('извадката е достатъчна');
             await expect(on(firm, '#count-figures')).toContainText(/Преди вашите решения: .*200,00 EUR/);
             await firm.fill('#count-conclusion-text', 'Наличностите са верни в рамките на приетото.');
             await expectThumbSized(on(firm, '#count-conclude'), 'concluding');
