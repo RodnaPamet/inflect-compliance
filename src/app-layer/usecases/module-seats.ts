@@ -4,12 +4,13 @@
  *
  * ═══ WHAT A SEAT IS ═══
  *
- * Each person using CRM or ERP holds a seat of their ORGANIZATION
+ * Each person using CRM, ERP or PM holds a seat of their ORGANIZATION
  * (`OrganizationModuleSeat`). An invitation that asks for a seat RESERVES
  * one; redeeming it CLAIMS it for the person; an organization owner or admin
  * assigns and releases seats. A member without a seat keeps GRC and Audit but
  * not the module (`module-grants.server.ts` is the reader, and the only one
- * that decides access). PM is not sold by the seat.
+ * that decides access). PM is sold by the seat since Islestone 8.1d, and asks
+ * for none where it is held without a plan.
  *
  * How many seats there are is the organization's subscriptions' to say
  * (`commercialTermsOf`'s `seats`, the sum over the deciding FULL
@@ -87,7 +88,7 @@ export const MODULE_SEAT_RELEASE_CODES = [
 ] as const;
 export type ModuleSeatReleaseCode = (typeof MODULE_SEAT_RELEASE_CODES)[number];
 
-/** The modules sold by the seat: the commercially governed ones (CRM, ERP). */
+/** The modules sold by the seat: the commercially governed ones (CRM, ERP, PM). */
 export const SEAT_MODULES: readonly GrantedModuleId[] = GRANTED_MODULES.filter(isCommerciallyGoverned);
 
 /** More live seats than one organization's console lists at once. */

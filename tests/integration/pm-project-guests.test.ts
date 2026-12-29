@@ -20,7 +20,6 @@ import * as moduleGuests from '@/app-layer/usecases/module-guests';
 import { pmGuestInviteHook } from '@/app-layer/usecases/pm/guest-invitation';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { createInviteToken, previewInviteByToken, redeemInvite, redeemPendingInvitesByEmail } from '@/app-layer/usecases/tenant-invites';
-import { COMMERCIALLY_GOVERNED_MODULES } from '@/lib/billing/module-plans';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
 import { runInPmReadContext } from '@/lib/pm/db-context';
@@ -480,15 +479,12 @@ describeFn('the guests of a project', () => {
             await invited('waits', {});
             await invited('late', { expiresAt: new Date(Date.now() - 1_000) });
             await invited('colleague', { role: 'EDITOR' });
-            // As it will be once the module is sold (`billing/module-plans.ts`): today no subscription decides over it.
-            const sold = COMMERCIALLY_GOVERNED_MODULES as GrantedModuleId[];
-            await prisma.organizationModuleSubscription.create({ data: { organizationId: organizationId!, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 3, lastEventAt: new Date() } });
             try {
+                // Held without a plan, it counts no seats (`awaitsSubscription`).
                 expect(await moduleGuests.readGuestTerms(owner)).toEqual({ seats: null, elsewhere: 0 });
-                sold.push('PM');
+                await prisma.organizationModuleSubscription.create({ data: { organizationId: organizationId!, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 3, lastEventAt: new Date() } });
                 expect(await moduleGuests.readGuestTerms(owner)).toEqual({ seats: 3, elsewhere: 2 });
             } finally {
-                if (sold.includes('PM')) sold.splice(sold.indexOf('PM'), 1);
                 await prisma.organizationModuleSubscription.deleteMany({ where: { organizationId: organizationId! } });
                 await prisma.tenantInvite.deleteMany({ where: { tenantId: sister } });
                 await deleteAuditRowsForTenants(prisma, [sister]);

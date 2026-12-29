@@ -26,7 +26,7 @@ A Reader who opens the page's address gets **{{ui:org.forbidden.title}}**, sayin
 Three things have to be true before a person can work in a module, and this page shows all three:
 
 1. **The organization holds the module.** Whoever runs your Inflect installation gives it to the organization. Nobody can do that here.
-2. **Its plan is in full use.** A self-hosted installation needs no plan: every module the organization holds is open in full.
+2. **Its plan is in full use.** A self-hosted installation needs no plan: every module the organization holds is open in full. An organization that had {{ui:modules.names.PM}} before it was sold needs none for it either: it keeps {{ui:modules.names.PM}} in full, and nobody needs a seat, until its first plan of it begins.
 3. **The module is on in the workspace,** and, where the plan counts seats, the person has one.
 
 What a person may do inside the module is another question. For {{ui:modules.names.PM}} it is set on each workspace's [{{ui:admin.members.title}}](../admin/members.md) page.

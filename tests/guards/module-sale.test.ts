@@ -10,10 +10,10 @@
  *   - every module organizations held before it was sold keeps its protection
  *     (`MODULES_HELD_BEFORE_SALE`), asked of the real rule and not of the list: put on sale,
  *     it stays in full where no subscription covers it;
- *   - PM is known and not sold. Selling it is the owner's to decide (decision 836 and the open
- *     question on price), and the order of the releases is written down in
- *     `docs/inflect-business/islestone-module.md`, "How the module goes on sale". Whoever
- *     follows it changes this test in the same diff;
+ *   - the two lists of a sale move together: a module is governed by a subscription exactly
+ *     while an offer that covers it is sold. One without the other either closes a module that
+ *     nobody can buy, or sells what everybody has. The order of the releases is written down in
+ *     `docs/inflect-business/islestone-module.md`, "How the module goes on sale";
  *   - what comes from outside, and what a page lists, asks the offers that are SOLD, and the one
  *     writer refuses any other before it reads or stores a thing;
  *   - nothing beside that writer gives an organization a subscription: no migration, seed or
@@ -23,7 +23,7 @@
  */
 import * as fs from 'node:fs';
 
-import { COMMERCIALLY_GOVERNED_MODULES, MODULE_OFFERS, SOLD_OFFERS, commercialTermsOf } from '@/lib/billing/module-plans';
+import { COMMERCIALLY_GOVERNED_MODULES, MODULE_OFFERS, SOLD_OFFERS, commercialTermsOf, isSoldOffer, offersCovering } from '@/lib/billing/module-plans';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
 
 import { withModuleOnSale } from '../helpers/module-on-sale';
@@ -56,10 +56,12 @@ describe('the sale of a module', () => {
         expect(commercialTermsOf([], new Date(), 'SAAS', ['CRM'])[0].access).toBe('NONE');
     });
 
-    it('has not begun for PM: the offer is known and on neither list', () => {
-        expect(MODULE_OFFERS).toContain('PM');
-        expect(SOLD_OFFERS).not.toContain('PM');
-        expect(COMMERCIALLY_GOVERNED_MODULES).not.toContain('PM');
+    it('is on both lists or on neither', () => {
+        const covered = GRANTED_MODULES.filter((m) => offersCovering(m).some(isSoldOffer));
+        expect([...COMMERCIALLY_GOVERNED_MODULES].sort()).toEqual([...covered].sort());
+        expect(covered).toEqual(expect.arrayContaining(['CRM', 'ERP', 'PM']));
+        // Whatever is sold is known, so that its rows are read.
+        for (const offer of SOLD_OFFERS) expect(MODULE_OFFERS).toContain(offer);
     });
 
     it('is asked wherever an offer comes from outside or is listed on a page', () => {

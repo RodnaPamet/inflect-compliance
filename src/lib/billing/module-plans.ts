@@ -1,6 +1,6 @@
 /**
- * The module plans: what an organization's commercial right to CRM and ERP
- * is worth on a given day (Inflect Business P12.1a; evidence E31, decision
+ * The module plans: what an organization's commercial right to CRM, ERP and
+ * the project module is worth on a given day (Inflect Business P12.1a; evidence E31, decision
  * U26).
  *
  * ═══ THREE DECISIONS, NEVER ONE ═══
@@ -18,26 +18,26 @@
  *
  * CRM and ERP are sold separately or together as Inflect Business. An offer
  * covers modules (`OFFER_MODULES`); an organization may hold several offers,
- * and a module's term is the best term of every offer covering it. GRC and
- * Audit keep the workspace plans of `entitlements.ts`, untouched.
+ * and a module's term is the best term of every offer covering it. The
+ * project module, Islestone (`PM`), is an offer of its own. GRC and Audit keep
+ * the workspace plans of `entitlements.ts`, untouched.
  *
- * ═══ PM IS KNOWN AND NOT SOLD (Islestone 8.1a) ═══
+ * ═══ HOW FAR A SALE HAS COME (Islestone 8.1a) ═══
  *
- * The offer `PM` covers Islestone's module. Every reader knows it, and nobody
- * writes it: a container whose Prisma client was generated without the value
- * fails the whole read of a row that carries it, so the readers ship a release
- * before the first writer. Three lists say how far the sale has come. The
- * first two move together, in one reviewed diff (`module-sale.test.ts`):
+ * An offer is known a release before it is sold: a container whose Prisma
+ * client was generated without the value fails the whole read of a row that
+ * carries it, so the readers ship first. `PM` was known from 8.1a on and is
+ * sold since 8.1d. Three lists say it. The first two move together, in one
+ * reviewed diff (`module-sale.test.ts`):
  *
  *   - `SOLD_OFFERS`: the offers a page lists, a route takes and the one writer
- *     records. `PM` is not on it, so no organization can be given, try or be
- *     charged for it.
+ *     records.
  *   - `COMMERCIALLY_GOVERNED_MODULES`: the modules whose use a subscription
- *     decides. PM is not on it, so its term is always FULL and an
- *     organization's grant alone decides.
+ *     decides.
  *   - `MODULES_HELD_BEFORE_SALE`: the modules organizations were already using
- *     before anybody could buy them. Being governed takes such a module from
- *     no organization that has no subscription for it (`awaitsSubscription`).
+ *     before anybody could buy them, `PM` alone. Being governed takes such a
+ *     module from no organization that has no subscription for it
+ *     (`awaitsSubscription`): it goes on by its grant, in full.
  *
  * The last one is the guard on the switch. A list in the source cannot know
  * who holds the module in production, no test can see it, and a migration or a
@@ -68,14 +68,14 @@ import type { BillingMode } from './billing-mode';
  * The offers that are sold: what the plans page lists, what the two routes
  * take and what the one writer records.
  */
-export const SOLD_OFFERS = ['CRM', 'ERP', 'BUSINESS'] as const;
+export const SOLD_OFFERS = ['CRM', 'ERP', 'BUSINESS', 'PM'] as const;
 
 /**
- * Every offer a stored row may name (the Prisma enum `ModuleOffer`), the ones
- * nobody may write yet included. What reads a row asks this list; what offers
- * or records one asks `SOLD_OFFERS`.
+ * Every offer a stored row may name (the Prisma enum `ModuleOffer`). What reads
+ * a row asks this list; what offers or records one asks `SOLD_OFFERS`. They hold
+ * the same today. The next offer is known here for a release before it is sold.
  */
-export const MODULE_OFFERS = [...SOLD_OFFERS, 'PM'] as const;
+export const MODULE_OFFERS = [...SOLD_OFFERS] as const;
 export type ModuleOfferId = (typeof MODULE_OFFERS)[number];
 
 /** Whether this build knows the offer a stored row names. */
@@ -97,7 +97,7 @@ export const OFFER_MODULES: Readonly<Record<ModuleOfferId, readonly GrantedModul
 };
 
 /** The modules whose use is subject to an organization's subscription. */
-export const COMMERCIALLY_GOVERNED_MODULES: readonly GrantedModuleId[] = ['CRM', 'ERP'];
+export const COMMERCIALLY_GOVERNED_MODULES: readonly GrantedModuleId[] = ['CRM', 'ERP', 'PM'];
 
 export function isCommerciallyGoverned(moduleId: GrantedModuleId): boolean {
     return COMMERCIALLY_GOVERNED_MODULES.includes(moduleId);
@@ -105,7 +105,7 @@ export function isCommerciallyGoverned(moduleId: GrantedModuleId): boolean {
 
 /**
  * The modules organizations held before they were sold: the platform operator
- * granted PM from the start, and nobody holds a subscription for it.
+ * granted PM from the start, and whoever had it then holds no subscription for it.
  */
 export const MODULES_HELD_BEFORE_SALE: readonly GrantedModuleId[] = ['PM'];
 
@@ -171,7 +171,7 @@ const ACCESS_RANK: Readonly<Record<CommercialAccess, number>> = { NONE: 0, READ_
 
 /** Why a term is what it is, for the console and the audit trail. */
 export type CommercialPhase =
-    /** Not sold, or not sold to this organization yet (PM). */
+    /** Not sold, or held by this organization from before it was sold (`awaitsSubscription`). */
     | 'NOT_GOVERNED'
     /** Self-hosted, and no subscription covers the module. */
     | 'SELF_HOSTED_DEFAULT'

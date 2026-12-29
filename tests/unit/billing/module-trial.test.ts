@@ -4,7 +4,6 @@
  */
 import { MODULE_TRIAL_REFUSALS, moduleTrialRefusal, type ModuleTrialFacts } from '@/lib/billing/module-trial';
 import { SOLD_OFFERS } from '@/lib/billing/module-plans';
-import { withModuleOnSale } from '../../helpers/module-on-sale';
 
 import bg from '../../../messages/bg.json';
 import en from '../../../messages/en.json';
@@ -16,9 +15,12 @@ const open: Omit<ModuleTrialFacts, 'offer'> = {
     subscribedOffers: [],
 };
 
+/** The offers whose modules were sold from their first grant. */
+const OF_BUSINESS = ['CRM', 'ERP', 'BUSINESS'] as const;
+
 describe('moduleTrialRefusal', () => {
-    it('admits a trial of every sold offer in a SaaS organization granted both modules and holding no subscription', () => {
-        for (const offer of SOLD_OFFERS) expect(moduleTrialRefusal({ ...open, offer })).toBeNull();
+    it('admits a trial of CRM, ERP and both in a SaaS organization granted both modules and holding no subscription', () => {
+        for (const offer of OF_BUSINESS) expect(moduleTrialRefusal({ ...open, offer })).toBeNull();
     });
 
     it('refuses an audit-edition organization first, whatever else holds', () => {
@@ -46,42 +48,31 @@ describe('moduleTrialRefusal', () => {
         expect(moduleTrialRefusal({ ...afterCrm, offer: 'ERP' })).toBeNull();
 
         const afterBusiness = { ...open, subscribedOffers: ['BUSINESS'] as const };
-        for (const offer of SOLD_OFFERS) expect(moduleTrialRefusal({ ...afterBusiness, offer })).toBe('ALREADY_SUBSCRIBED');
-    });
-
-    it('offers PM to nobody while it is not sold, whatever the organization holds', () => {
-        for (const billingMode of ['SAAS', 'SELFHOSTED'] as const) {
-            for (const granted of [[], ['PM'], ['CRM', 'ERP', 'PM']] as const) {
-                expect(moduleTrialRefusal({ ...open, billingMode, granted, offer: 'PM' })).toBe('NOT_OFFERED');
-            }
-        }
+        for (const offer of OF_BUSINESS) expect(moduleTrialRefusal({ ...afterBusiness, offer })).toBe('ALREADY_SUBSCRIBED');
     });
 
     it('refuses while a subscription names an offer this build does not know, which may cover the module', () => {
         for (const offer of SOLD_OFFERS) {
-            expect(moduleTrialRefusal({ ...open, subscribedOffers: ['EVERYTHING'], offer })).toBe('ALREADY_SUBSCRIBED');
+            expect(moduleTrialRefusal({ ...open, granted: ['CRM', 'ERP', 'PM'], subscribedOffers: ['EVERYTHING'], offer })).toBe('ALREADY_SUBSCRIBED');
         }
         // One it does know, which covers neither module, is no reason.
         expect(moduleTrialRefusal({ ...open, subscribedOffers: ['PM'], offer: 'BUSINESS' })).toBeNull();
     });
 
-    // Islestone 8.1b: what the change that puts PM on sale needs.
-    it('refuses, once PM is sold, a trial of it to an organization that holds it with no plan', async () => {
+    // Islestone 8.1b: a trial would be the first subscription, and end what is held without an end.
+    it('refuses a trial of PM to an organization that holds it with no plan', () => {
         const holds = { ...open, granted: ['CRM', 'ERP', 'PM'] as const, offer: 'PM' as const };
-        await withModuleOnSale('PM', () => {
-            expect(moduleTrialRefusal(holds)).toBe('HELD_WITHOUT_PLAN');
-            // Its plans of CRM and ERP say nothing about PM, and PM nothing about theirs.
-            expect(moduleTrialRefusal({ ...holds, subscribedOffers: ['CRM', 'ERP', 'BUSINESS'] })).toBe('HELD_WITHOUT_PLAN');
-            for (const offer of ['CRM', 'ERP', 'BUSINESS'] as const) expect(moduleTrialRefusal({ ...holds, offer })).toBeNull();
-            // The refusals before it stand.
-            expect(moduleTrialRefusal({ ...holds, granted: ['CRM'] })).toBe('NOT_GRANTED');
-            expect(moduleTrialRefusal({ ...holds, billingMode: 'SELFHOSTED' })).toBe('SELF_HOSTED');
-            expect(moduleTrialRefusal({ ...holds, edition: 'AUDIT' })).toBe('NOT_OFFERED');
-            for (const offer of ['PM', 'EVERYTHING']) {
-                expect(moduleTrialRefusal({ ...holds, subscribedOffers: [offer] })).toBe('ALREADY_SUBSCRIBED');
-            }
-        });
-        expect(moduleTrialRefusal(holds)).toBe('NOT_OFFERED');
+        expect(moduleTrialRefusal(holds)).toBe('HELD_WITHOUT_PLAN');
+        // Its plans of CRM and ERP say nothing about PM, and PM nothing about theirs.
+        expect(moduleTrialRefusal({ ...holds, subscribedOffers: ['CRM', 'ERP', 'BUSINESS'] })).toBe('HELD_WITHOUT_PLAN');
+        for (const offer of OF_BUSINESS) expect(moduleTrialRefusal({ ...holds, offer })).toBeNull();
+        // The refusals before it stand.
+        expect(moduleTrialRefusal({ ...holds, granted: ['CRM'] })).toBe('NOT_GRANTED');
+        expect(moduleTrialRefusal({ ...holds, billingMode: 'SELFHOSTED' })).toBe('SELF_HOSTED');
+        expect(moduleTrialRefusal({ ...holds, edition: 'AUDIT' })).toBe('NOT_OFFERED');
+        for (const offer of ['PM', 'EVERYTHING']) {
+            expect(moduleTrialRefusal({ ...holds, subscribedOffers: [offer] })).toBe('ALREADY_SUBSCRIBED');
+        }
     });
 
     it.each([['en', en], ['bg', bg]] as const)('has a sentence for every refusal in %s', (_lang, words) => {

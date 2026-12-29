@@ -8411,6 +8411,19 @@ As built (8.1d, the rest: names, forms and what waits), 2026-12-29:
 - **Tests.** `tests/integration/pm-people-without-seat.test.ts` (names, forms, repeats, rules, emails),
   `tests/integration/module-seats.test.ts` (who is told), and the rendered tests of the forms.
 
+As built (8.1d, second half: the module is sold), @@DAY@@:
+
+- **The switch.** `PM` is in `SOLD_OFFERS` and in `COMMERCIALLY_GOVERNED_MODULES`, and stays in
+  `MODULES_HELD_BEFORE_SALE`. No migration. `tests/guards/module-sale.test.ts` holds the first two together: a module is
+  governed by a subscription exactly while an offer that covers it is sold.
+- **Nobody loses anything on the day.** An organization that holds the module by its grant keeps it in full, with no
+  plan and no seat. The plans page lists the plan and says why no trial of it can be started.
+- **The operator gives the first plan** (step 5 above). Without a number of seats nothing changes for anybody. From a
+  number on, whoever has no seat is outside the module everywhere (8.1d, first half).
+- **The amount of AI for a seat and a month**: @@AMOUNT@@.
+- **Tests.** `tests/integration/pm-module-offer.test.ts` was the proof that nothing was sold yet. It is now the proof of
+  the sale: held from before, given a plan by the route, seats counted, every state of a plan, the daily pass.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

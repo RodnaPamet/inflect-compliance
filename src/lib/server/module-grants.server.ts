@@ -200,7 +200,7 @@ function readOrganizationSubscriptions(organizationId: string, db: Pick<PrismaTx
 /**
  * The organization's commercial access to each of `modules` now (P12.1b): one
  * bounded read of its subscriptions, and none when no module is commercially
- * governed (PM is not). The deployment's billing mode decides an organization
+ * governed. The deployment's billing mode decides an organization
  * with no subscription row.
  */
 async function commercialAccessOf(
@@ -489,8 +489,9 @@ export type ModuleExportStanding =
  * the exit window (`exportOpen`). A revoked grant closes it at once: the
  * export follows a commercial end, never a withdrawal. A workspace's own
  * opt-out does not close it: the records are the workspace's, and switching a
- * module off is not giving them up. A module not sold by the module (PM) has no
- * term, so its grant alone decides, and once it is sold its term does.
+ * module off is not giving them up. A module held
+ * without a plan from before it was sold (`awaitsSubscription`) is open by its
+ * grant alone.
  */
 export async function readModuleExportStanding(
     tenantId: string,

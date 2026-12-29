@@ -161,6 +161,7 @@ describe('the organization’s module plans', () => {
             ['CRM', ['CRM'], null, null],
             ['ERP', ['ERP'], null, null],
             ['BUSINESS', ['CRM', 'ERP'], null, null],
+            ['PM', ['PM'], null, 'NOT_GRANTED'],
         ]);
         expect(plans.terms.map((t) => [t.module, t.access])).toEqual([
             ['CRM', 'NONE'],
@@ -169,13 +170,13 @@ describe('the organization’s module plans', () => {
         expect((await readModulePlansForOrganization(ctxOf(ORGS.TRY, `admin-${ORGS.TRY}`, 'ORG_ADMIN'))).canStartTrials).toBe(false);
 
         const crmOnly = await readModulePlansForOrganization(owner(ORGS.CRM_ONLY));
-        expect(crmOnly.offers.map((o) => o.trialRefusal)).toEqual([null, 'NOT_GRANTED', 'NOT_GRANTED']);
+        expect(crmOnly.offers.map((o) => o.trialRefusal)).toEqual([null, 'NOT_GRANTED', 'NOT_GRANTED', 'NOT_GRANTED']);
         const audit = await readModulePlansForOrganization(owner(ORGS.AUDIT));
-        expect(audit.offers.map((o) => o.trialRefusal)).toEqual(['NOT_OFFERED', 'NOT_OFFERED', 'NOT_OFFERED']);
+        expect(audit.offers.map((o) => o.trialRefusal)).toEqual(['NOT_OFFERED', 'NOT_OFFERED', 'NOT_OFFERED', 'NOT_OFFERED']);
         mockBillingMode = 'SELFHOSTED';
         try {
             const selfHosted = await readModulePlansForOrganization(owner(ORGS.TRY));
-            expect(selfHosted.offers.map((o) => o.trialRefusal)).toEqual(['SELF_HOSTED', 'SELF_HOSTED', 'SELF_HOSTED']);
+            expect(selfHosted.offers.map((o) => o.trialRefusal)).toEqual(['SELF_HOSTED', 'SELF_HOSTED', 'SELF_HOSTED', 'SELF_HOSTED']);
         } finally {
             mockBillingMode = 'SAAS';
         }
@@ -255,7 +256,7 @@ describe('an owner’s trial', () => {
 
     it('tries a module once: CRM and Inflect Business are refused after CRM, and ERP may still be tried', async () => {
         const plans = await readModulePlansForOrganization(owner(ORGS.TRY));
-        expect(plans.offers.map((o) => o.trialRefusal)).toEqual(['ALREADY_SUBSCRIBED', null, 'ALREADY_SUBSCRIBED']);
+        expect(plans.offers.map((o) => o.trialRefusal)).toEqual(['ALREADY_SUBSCRIBED', null, 'ALREADY_SUBSCRIBED', 'NOT_GRANTED']);
         for (const offer of ['CRM', 'BUSINESS'] as const) {
             expect(await refusalOf(startModuleTrialAsOwner(owner(ORGS.TRY), { offer, commandId: command() }))).toMatchObject({
                 status: 409,

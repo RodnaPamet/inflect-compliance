@@ -17,7 +17,6 @@ import {
     type ModuleSubscriptionFacts,
 } from '@/lib/billing/module-plans';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
-import { withModuleOnSale } from '../../helpers/module-on-sale';
 
 const NOW = new Date('2026-12-20T12:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -44,7 +43,7 @@ function termFor(moduleId: 'CRM' | 'ERP' | 'PM', subs: ModuleSubscriptionFacts[]
 }
 
 describe('the offer catalogue', () => {
-    it('sells CRM and ERP apart, and together as Inflect Business', () => {
+    it('sells CRM and ERP apart and together as Inflect Business, and PM by itself', () => {
         expect(OFFER_MODULES).toEqual({ CRM: ['CRM'], ERP: ['ERP'], BUSINESS: ['CRM', 'ERP'], PM: ['PM'] });
         expect(offersCovering('CRM')).toEqual(['CRM', 'BUSINESS']);
         expect(offersCovering('ERP')).toEqual(['ERP', 'BUSINESS']);
@@ -64,8 +63,8 @@ describe('the offer catalogue', () => {
         }
     });
 
-    it('knows the offer PM and does not sell it', () => {
-        expect(MODULE_OFFERS.filter((o) => !isSoldOffer(o))).toEqual(['PM']);
+    it('sells every offer it knows', () => {
+        expect(MODULE_OFFERS.filter((o) => !isSoldOffer(o))).toEqual([]);
     });
 });
 
@@ -170,25 +169,6 @@ describe('a module’s commercial term', () => {
         expect(termFor('CRM', [sub({ offer: 'EVERYTHING' })])).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION' });
     });
 
-    it('does not govern PM', () => {
-        expect(termFor('PM', [], 'SAAS')).toMatchObject({ access: 'FULL', phase: 'NOT_GOVERNED' });
-    });
-
-    it('leaves PM as it is whatever subscription a later release wrote for it', () => {
-        for (const status of ['TRIALING', 'ACTIVE', 'PAST_DUE', 'SUSPENDED', 'ENDED', 'PAUSED_FOREVER']) {
-            for (const mode of ['SAAS', 'SELFHOSTED'] as const) {
-                expect(termFor('PM', [sub({ offer: 'PM', status, seats: 1 })], mode)).toEqual({
-                    module: 'PM',
-                    access: 'FULL',
-                    phase: 'NOT_GOVERNED',
-                    seats: null,
-                    decidedBy: [],
-                    exportOpen: false,
-                });
-            }
-        }
-    });
-
     it('gives CRM and ERP nothing for the offer PM', () => {
         const pm = [sub({ offer: 'PM', status: 'ACTIVE' })];
         for (const m of ['CRM', 'ERP'] as const) {
@@ -197,45 +177,42 @@ describe('a module’s commercial term', () => {
     });
 });
 
-/** The day PM is put on the list of sold modules, on a hosted server. */
-describe('a module held before it was sold, once it is governed', () => {
-    const onSale = (subs: ModuleSubscriptionFacts[], mode: 'SAAS' | 'SELFHOSTED' = 'SAAS') =>
-        withModuleOnSale('PM', () => termFor('PM', subs, mode));
+/** PM, which organizations were granted before it was sold (Islestone 8.1d). */
+describe('a module held before it was sold', () => {
+    const pm = (subs: ModuleSubscriptionFacts[], mode: 'SAAS' | 'SELFHOSTED' = 'SAAS') => termFor('PM', subs, mode);
 
-    it('stays in full, and asks for no seat, while no subscription covers it', async () => {
+    it('stays in full, and asks for no seat, while no subscription covers it', () => {
         const unsold = { access: 'FULL', phase: 'NOT_GOVERNED', seats: null, decidedBy: [], exportOpen: false };
-        expect(await onSale([])).toMatchObject(unsold);
+        expect(pm([])).toMatchObject(unsold);
         // What the organization had of CRM and ERP says nothing about PM.
         const others = [
             sub({ offer: 'CRM', status: 'SUSPENDED' }),
             sub({ offer: 'ERP', seats: 3 }),
             sub({ offer: 'BUSINESS', status: 'ENDED', endedAt: at(-90), exportUntil: at(-60) }),
         ];
-        expect(await onSale(others)).toMatchObject(unsold);
+        expect(pm(others)).toMatchObject(unsold);
     });
 
-    it('is decided by its subscription from the first one on, in any status', async () => {
-        expect(await onSale([sub({ offer: 'PM', seats: 4 })])).toMatchObject({ access: 'FULL', phase: 'ACTIVE', seats: 4 });
-        expect(await onSale([sub({ offer: 'PM', status: 'SUSPENDED' })])).toMatchObject({ access: 'READ_ONLY', phase: 'SUSPENDED' });
+    it('is decided by its subscription from the first one on, in any status', () => {
+        expect(pm([sub({ offer: 'PM', seats: 4 })])).toMatchObject({ access: 'FULL', phase: 'ACTIVE', seats: 4 });
+        expect(pm([sub({ offer: 'PM', status: 'SUSPENDED' })])).toMatchObject({ access: 'READ_ONLY', phase: 'SUSPENDED' });
         const ended = sub({ offer: 'PM', status: 'ENDED', endedAt: at(-90), exportUntil: at(-60) });
-        expect(await onSale([ended])).toMatchObject({ access: 'NONE', phase: 'ENDED' });
-        expect(await onSale([sub({ offer: 'PM', status: 'PAUSED_FOREVER' })])).toMatchObject({ access: 'NONE', phase: 'UNKNOWN' });
+        expect(pm([ended])).toMatchObject({ access: 'NONE', phase: 'ENDED' });
+        expect(pm([sub({ offer: 'PM', status: 'PAUSED_FOREVER' })])).toMatchObject({ access: 'NONE', phase: 'UNKNOWN' });
     });
 
-    it('is closed while a subscription names an offer this build does not know', async () => {
-        expect(await onSale([sub({ offer: 'EVERYTHING' })])).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION' });
-        expect(await onSale([sub({ offer: 'CRM' }), sub({ offer: 'EVERYTHING' })])).toMatchObject({ access: 'NONE' });
+    it('is closed while a subscription names an offer this build does not know', () => {
+        expect(pm([sub({ offer: 'EVERYTHING' })])).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION' });
+        expect(pm([sub({ offer: 'CRM' }), sub({ offer: 'EVERYTHING' })])).toMatchObject({ access: 'NONE' });
     });
 
-    it('does not reach CRM and ERP, which were sold from their first grant', async () => {
-        await withModuleOnSale('PM', () => {
-            for (const m of ['CRM', 'ERP'] as const) {
-                expect(termFor(m, [])).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION' });
-            }
-        });
+    it('is no rule for CRM and ERP, which were sold from their first grant', () => {
+        for (const m of ['CRM', 'ERP'] as const) {
+            expect(termFor(m, [])).toMatchObject({ access: 'NONE', phase: 'NO_SUBSCRIPTION' });
+        }
     });
 
-    it('is the self-hosted default on a self-hosted server, as any other module', async () => {
-        expect(await onSale([], 'SELFHOSTED')).toMatchObject({ access: 'FULL', phase: 'SELF_HOSTED_DEFAULT', seats: null });
+    it('is the self-hosted default on a self-hosted server, as any other module', () => {
+        expect(pm([], 'SELFHOSTED')).toMatchObject({ access: 'FULL', phase: 'SELF_HOSTED_DEFAULT', seats: null });
     });
 });
