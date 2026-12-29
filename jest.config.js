@@ -201,6 +201,7 @@ const nodeProject = {
     setupFilesAfterEnv: [
         '<rootDir>/tests/setup/jsdom-shims.ts',
         '<rootDir>/tests/setup/disconnect-after-suite.ts',
+        '<rootDir>/tests/setup/exit-code.ts',
     ],
     globalSetup: '<rootDir>/tests/setup/globalSetup.ts',
     globalTeardown: '<rootDir>/tests/setup/teardown.ts',
@@ -420,7 +421,7 @@ const jsdomProject = {
     // Default test timeout set via `jest.setTimeout()` in
     // tests/rendered/setup.ts (project-level testTimeout is ignored).
     setupFiles: ['<rootDir>/jest.setup.js'],
-    setupFilesAfterEnv: ['<rootDir>/tests/rendered/setup.ts'],
+    setupFilesAfterEnv: ['<rootDir>/tests/rendered/setup.ts', '<rootDir>/tests/setup/exit-code.ts'],
     moduleNameMapper: {
         '^@/env$': '<rootDir>/tests/mocks/env.ts',
         // Both env modules take the same mock (#4764). `@t3-oss/env-nextjs`
@@ -689,6 +690,7 @@ const flueProject = {
     testEnvironmentOptions: { customExportConditions: ['node', 'import'] },
     // Refuses a Node older than 24.9 by name; see the docblock above.
     globalSetup: '<rootDir>/tests/setup/flue-node-gate.js',
+    setupFilesAfterEnv: ['<rootDir>/tests/setup/exit-code.ts'],
     transform: {
         '^.+\\.tsx?$': ['ts-jest', { useESM: true }],
     },
@@ -744,10 +746,11 @@ const scanProject = {
     ...nodeWithoutDbHooks,
     displayName: 'scan',
     // Narrowed from node's pair: `disconnect-after-suite` closes the prisma
-    // test client, and nothing here opens one, so only the shims remain. They
-    // ARE still needed — `structuredClone` and friends are absent from this
-    // Node's test environment and ratchets that parse fixtures use them.
-    setupFilesAfterEnv: ['<rootDir>/tests/setup/jsdom-shims.ts'],
+    // test client, and nothing here opens one, so the shims remain, and the look
+    // at what a file leaves behind (`exit-code`). The shims ARE still needed:
+    // `structuredClone` and friends are absent from this Node's test environment
+    // and ratchets that parse fixtures use them.
+    setupFilesAfterEnv: ['<rootDir>/tests/setup/jsdom-shims.ts', '<rootDir>/tests/setup/exit-code.ts'],
     testMatch: [
         '<rootDir>/tests/guards/**/*.test.ts',
         '<rootDir>/tests/guardrails/**/*.test.ts',

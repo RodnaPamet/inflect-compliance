@@ -32,7 +32,7 @@ Use it for work that not everybody should read: a reorganisation, a negotiation,
 
 For an open project, one sentence. For a private one, the word **{{ui:modules.pm.projectAccess.private}}** with a lock, and the list of who sees it: its people first, then the Owners who are not in it.
 
-A deactivated person stays in the list, marked **{{ui:modules.pm.projectAccess.away}}**, and sees the project again once they are reactivated. Somebody removed from the workspace leaves the list for good.
+A deactivated person stays in the list, marked **{{ui:modules.pm.projectAccess.away}}**, and sees the project again once they are reactivated. Where your organization's plan counts seats, somebody without one is marked **{{ui:modules.pm.projectAccess.noSeat}}** in the same way. Somebody removed from the workspace leaves the list for good.
 
 Below stand the project's **{{ui:modules.pm.guests.list.heading}}**, if it has any or you may invite one: each with what they may do, since when, and who let them in. Whoever may invite also sees the guests' addresses and the invitations that wait.
 
