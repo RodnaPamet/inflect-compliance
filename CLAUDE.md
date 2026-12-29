@@ -443,11 +443,12 @@ existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
 A wrapped DEK has two forms and `unwrapDek` reads both: `v1:`, and `dk1:`
-under a derivation of its own (`wrapKeyMaterial`). Which one is WRITTEN is
-the constant `DEK_WRAPPED_UNDER_OWN_KEY` in
-`src/lib/security/dek-wrap-activation.ts`, `false` until every container
-reads the new form; turning it on is a one-line change of its own, and the
-next master-key rotation then re-wraps every existing DEK.
+under a derivation of its own (`wrapKeyMaterial`). `dk1:` is the one WRITTEN,
+for a new tenant and a rotated DEK, while `DEK_WRAPPED_UNDER_OWN_KEY` in
+`src/lib/security/dek-wrap-activation.ts` is `true`; an existing DEK keeps its
+`v1:` wrap until the next master-key rotation re-wraps it. Setting the
+constant to `false` rolls the writer back; never deploy a build from before
+that file, because its `unwrapDek` refuses `dk1:`.
 
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod

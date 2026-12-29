@@ -5,7 +5,7 @@
  *   - `generateDek()` produces a 32-byte buffer and never the same
  *     value twice (randomness invariant).
  *   - `wrapDek(generateDek())` → a string that `isWrappedDek()`
- *     accepts and starts with the envelope's `v1:` prefix.
+ *     accepts, in the `dk1:` form, which no field read takes for its own.
  *   - `unwrapDek(wrapDek(dek))` === dek (round-trip).
  *   - Two wraps of the same DEK produce DIFFERENT ciphertexts (IV
  *     randomization working).
@@ -57,12 +57,12 @@ describe('generateDek', () => {
 });
 
 describe('wrapDek', () => {
-    it('produces a string in the encrypted-value envelope', () => {
+    it('produces a wrapped key, in a form no field read takes for its own', () => {
         const wrapped = wrapDek(generateDek());
         expect(typeof wrapped).toBe('string');
-        expect(wrapped.startsWith('v1:')).toBe(true);
+        expect(wrapped.startsWith('dk1:')).toBe(true);
         expect(isWrappedDek(wrapped)).toBe(true);
-        expect(isEncryptedValue(wrapped)).toBe(true);
+        expect(isEncryptedValue(wrapped)).toBe(false);
     });
 
     it('re-wrapping the SAME DEK produces DIFFERENT ciphertexts (random IV)', () => {
@@ -188,7 +188,7 @@ describe('Key hierarchy integrity', () => {
     it('envelope is larger than the raw DEK (ciphertext has IV + tag)', () => {
         const dek = generateDek();
         const wrapped = wrapDek(dek);
-        // v1: prefix + base64(iv:12 + ct:~44 + tag:16) >> base64(DEK:32)
+        // dk1: prefix + base64(iv:12 + ct:~44 + tag:16) >> base64(DEK:32)
         expect(wrapped.length).toBeGreaterThan(dek.toString('base64').length);
     });
 
