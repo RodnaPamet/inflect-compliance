@@ -2,8 +2,8 @@
 
 /**
  * One item of the stock list, beside the list (Infleqt Audit 7a): its figures, its
- * rows in the client's file with their places, and what the audit's other data
- * says of the same code. Two files agree on an item only where its code is written
+ * rows in the client's file with their places, what the audit's test counts found of
+ * it, and what its other data says of the same code. Two files agree on an item only where its code is written
  * the same in both, so one that is not found is said to be not found by its code.
  */
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -15,15 +15,17 @@ import { Heading } from '@/components/ui/typography';
 import type { InventoryItemView } from '@/app-layer/usecases/audit-inventory';
 import type { DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { REGISTER_ITEM_LINES, whyNoUnitCost } from '@/lib/audit-inventory/register';
+import { wayOf, withoutSign } from '@/lib/audit-inventory/result-groups';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 
 import { useDatasetCell } from '../../datasets/_components/dataset-cell';
 import { datasetHref } from '../../datasets/_components/dataset-ui';
-import { countHref } from '../counts/_components/count-ui';
+import { countHref, useCountWords } from '../counts/_components/count-ui';
 import { itemPath, useInventoryWords, type InventoryWords } from './inventory-ui';
 
 type Item = InventoryItemView['item'];
 type Elsewhere = InventoryItemView['elsewhere'][number];
+type CountedLine = InventoryItemView['counts'][number]['lines'][number];
 
 export function quantityText({ t, decimal }: Pick<InventoryWords, 't' | 'decimal'>, { quantity, unit, severalUnits }: Pick<Item, 'quantity' | 'unit' | 'severalUnits'>): string {
     if (severalUnits) return t('item.severalUnits');
@@ -35,6 +37,7 @@ const SAID_ABOVE: readonly DatasetColumn[] = ['itemCode', 'itemName', 'productGr
 
 export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug: string; datasetId: string; code: string; onClose: () => void }) {
     const words = useInventoryWords();
+    const tCount = useCountWords();
     const { t, tData, money, number, day, field, kind } = words;
     const cellText = useDatasetCell();
     const { data, error } = useTenantSWR<InventoryItemView>(itemPath(datasetId, code), { revalidateOnFocus: false });
@@ -51,6 +54,15 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
             [of.datasetKind === 'SALES_LINES' || of.datasetKind === 'PRICE_LIST' ? t('item.lastPrice') : t('item.lastCost'), price && price + vat],
         ];
         return facts.flatMap(([label, value]) => (value === null ? [] : [{ label, value }]));
+    };
+
+    /** What a test count found of the item in one place. */
+    const counted = ({ state, counted: found, unit, bookQuantity, why, difference, differenceValue }: CountedLine, currency: string | null): string => {
+        if (state !== 'COUNTED') return tCount.t(`lineState.${state}`);
+        const said = t('item.counted', { counted: tCount.pieces(found!, unit) }) + (bookQuantity === null ? '' : `, ${t('item.ofBook', { book: tCount.pieces(bookQuantity, unit) })}`);
+        if (difference === null) return `${said}. ${tCount.t(`results.notCompared.${why ?? 'NO_LIST'}`)}`;
+        const way = wayOf(difference);
+        return `${said}. ${way === 'NONE' ? t('item.noDifference') : `${tCount.t(`results.way.${way}`)}: ${tCount.pieces(withoutSign(difference), unit)}${differenceValue === null ? '' : `, ${tCount.cents(withoutSign(differenceValue), currency)}`}`}`;
     };
 
     return (
@@ -119,14 +131,20 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
                                     <Heading level={3} id="inventory-item-counts-heading">
                                         {t('testCounts')}
                                     </Heading>
-                                    <ul className="space-y-1 text-sm wrap-anywhere" id="inventory-item-counts">
+                                    <ul className="space-y-tight" id="inventory-item-counts">
                                         {data.counts.map((count) => (
-                                            <li key={count.id}>
-                                                <TextLink href={countHref(tenantSlug, count.id)}>{`${number(count.number)}. ${count.label}`}</TextLink>
-                                                <span className="text-content-muted">
-                                                    {[...count.places.filter(Boolean), ...(count.setAside ? [t('item.countSetAside')] : [])].map((said) => `, ${said}`).join('')}
-                                                </span>
-                                            </li>
+                                            <ShadedRow as="li" key={count.id} className="space-y-1 text-sm wrap-anywhere">
+                                                <p>
+                                                    <TextLink href={countHref(tenantSlug, count.id, 'results')}>{`${number(count.number)}. ${count.label}`}</TextLink>
+                                                    {count.setAside && <span className="text-content-muted">, {t('item.countSetAside')}</span>}
+                                                </p>
+                                                {count.lines.map((line, i) => (
+                                                    <p key={i} className="text-content-default">
+                                                        {line.place && <span className="text-content-muted">{line.place}: </span>}
+                                                        {counted(line, count.currency)}
+                                                    </p>
+                                                ))}
+                                            </ShadedRow>
                                         ))}
                                     </ul>
                                 </section>

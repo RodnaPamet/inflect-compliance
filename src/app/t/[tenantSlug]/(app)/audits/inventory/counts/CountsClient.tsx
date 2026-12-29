@@ -17,7 +17,15 @@ import { extractMutationError } from '@/lib/mutations';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 
 import { AuditPicker, useAuditChoice } from '../../datasets/_components/AuditPicker';
-import { countHref, countsHref, countsPath, newCountHref, standingOfCount, useCountCrumbs, useCountWords } from './_components/count-ui';
+import { ToConclude } from './_components/ToConclude';
+import { countHref, countsHref, countsPath, newCountHref, standingOfConclusion, standingOfCount, useCountCrumbs, useCountWords } from './_components/count-ui';
+
+/** How far those are that were not set aside. */
+function toConclude(counts: readonly CountSummary[]) {
+    const its = counts.filter(({ setAside }) => setAside === null).map(({ conclusion }) => standingOfConclusion(conclusion).key);
+    const of = (key: (typeof its)[number]) => its.filter((one) => one === key).length;
+    return { all: its.length, withoutConclusion: of('none'), conclusionOutOfDate: of('outOfDate'), notReviewed: of('notReviewed') };
+}
 
 export function CountsClient({ tenantSlug, initialAuditId }: { tenantSlug: string; initialAuditId?: string }) {
     const words = useCountWords();
@@ -54,6 +62,20 @@ export function CountsClient({ tenantSlug, initialAuditId }: { tenantSlug: strin
                     accessorFn: (c) => c.progress.all - c.progress.toCount,
                     cell: ({ row: { original: { progress } } }) => <span className="tabular-nums text-content-default">{t('list.done', { done: number(progress.all - progress.toCount), all: number(progress.all) })}</span>,
                 },
+                {
+                    id: 'conclusion',
+                    header: t('conclusion.title'),
+                    accessorFn: (c) => standingOfConclusion(c.conclusion).key,
+                    cell: ({ row: { original: c } }) => {
+                        if (c.setAside) return <span className="text-content-muted">—</span>;
+                        const { key, variant } = standingOfConclusion(c.conclusion);
+                        return (
+                            <StatusBadge size="sm" variant={variant}>
+                                {t(`conclusion.state.${key}`)}
+                            </StatusBadge>
+                        );
+                    },
+                },
                 { id: 'method', header: t('list.method'), meta: { cardHidden: true }, accessorFn: (c) => c.method, cell: ({ row: { original: c } }) => <span className="text-content-muted">{t(`method.${c.method}`)}</span> },
                 { id: 'list', header: tInventory('list'), meta: { cardHidden: true }, accessorFn: (c) => c.list?.label ?? '', cell: ({ row: { original: c } }) => <span className="wrap-anywhere text-content-muted">{c.list ? `${c.list.label}, ${day(c.list.day)}` : t('withoutList')}</span> },
                 { id: 'countedOn', header: t('list.countedOn'), accessorFn: (c) => c.countedOn, cell: ({ row: { original: c } }) => <span className="tabular-nums text-content-default">{day(c.countedOn)}</span> },
@@ -86,6 +108,7 @@ export function CountsClient({ tenantSlug, initialAuditId }: { tenantSlug: strin
                                 {t(data.audit.status === 'CANCELLED' ? 'closed.CANCELLED' : 'closed.COMPLETED')}
                             </p>
                         )}
+                        {counts && <ToConclude counts={toConclude(counts)} />}
                     </div>
                 )
             }

@@ -171,12 +171,10 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         ];
         for (const one of shown) {
             answers['/audits/inventory/counts/c-1'] = one;
-            for (const tab of ['lines', 'places', 'draw']) {
+            for (const tab of ['lines', 'results', 'places', 'draw']) {
                 render(<CountDetailClient tenantSlug="acme" countId="c-1" initialTab={tab} />);
                 noKeys();
                 expect(primaries()).toEqual(one.can.count ? ['count-enter'] : []);
-                // That the results are still to come is said wherever they would be looked for.
-                expect(said().includes(words().resultsLater)).toBe(one.setAside === null);
                 cleanup();
             }
         }

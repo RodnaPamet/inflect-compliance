@@ -1,0 +1,107 @@
+'use client';
+
+/**
+ * WHAT A TEST COUNT FOUND (Infleqt Audit 7b-2): what the sample says, the lines with
+ * their differences, the auditor's conclusion with its review, and the evidence. For
+ * the desk: whoever counts reads the other page, which knows none of it.
+ */
+import { useCallback, useState } from 'react';
+
+import { InlineNotice } from '@/components/ui/inline-notice';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Heading } from '@/components/ui/typography';
+import type { AttachmentView, CountResultsView } from '@/app-layer/usecases/audit-inventory-count-results';
+import type { CountView } from '@/app-layer/usecases/audit-inventory-counts';
+import type { ResultGroup } from '@/lib/audit-inventory/result-groups';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { extractMutationError } from '@/lib/mutations';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
+
+import { resultsPath, useCountWords } from '../../_components/count-ui';
+import { AttachEvidence, AttachmentList } from './Attachments';
+import { ConclusionSection } from './ConclusionSection';
+import { ExportCount } from './ExportCount';
+import { LineSheet } from './LineSheet';
+import { ResultLines } from './ResultLines';
+import { SampleSays } from './SampleSays';
+
+export function ResultsPanel({ tenantSlug, count, onChanged }: { tenantSlug: string; count: CountView; onChanged: () => void }) {
+    const words = useCountWords();
+    const { t, tData } = words;
+    const { data: results, error, mutate } = useTenantSWR<CountResultsView>(resultsPath(count.id), { keepPreviousData: false });
+    const [group, setGroup] = useState<ResultGroup>('DIFFERENCE');
+    const [shown, setShown] = useState(1);
+    const [openLine, setOpenLine] = useState<string | null>(null);
+    const onResults = useCallback(
+        (next: CountResultsView) => {
+            void mutate(next, { revalidate: false });
+            onChanged();
+        },
+        [mutate, onChanged],
+    );
+    const readAgain = useCallback(() => {
+        void mutate();
+        onChanged();
+    }, [mutate, onChanged]);
+    useUploadSaved((upload) => {
+        if (upload.purpose === 'INVENTORY_COUNT_EVIDENCE' && upload.targetId === count.id) readAgain();
+    });
+    const show = (next: ResultGroup) => {
+        setGroup(next);
+        setShown(1);
+    };
+    if (error && !results) {
+        return (
+            <InlineNotice variant="error" id="count-results-failed">
+                {extractMutationError(error, tData('loadFailed'))}
+            </InlineNotice>
+        );
+    }
+    if (!results) return <Skeleton className="h-48" />;
+    const at = { results, onResults, readAgain };
+    const currency = count.list?.currency ?? null;
+    const line = results.lines.find(({ id }) => id === openLine);
+    const of = ({ entryId }: AttachmentView) => {
+        const its = entryId === null ? undefined : results.lines.find(({ entries }) => entries.some(({ id }) => id === entryId));
+        return its ? t('results.evidence.of', { name: its.name ?? its.code ?? '' }) : null;
+    };
+    return (
+        <div className="space-y-section" id="count-results">
+            {results.can.export && (
+                <div className="flex flex-wrap gap-tight">
+                    <ExportCount countId={count.id} />
+                </div>
+            )}
+            <SampleSays
+                results={results}
+                currency={currency}
+                onShow={(next) => {
+                    show(next);
+                    document.getElementById('count-result-lines')?.scrollIntoView({ block: 'start' });
+                }}
+            />
+            <ResultLines lines={results.lines} currency={currency} hasBook={count.list !== null} group={group} shown={shown} onGroup={show} onMore={() => setShown((now) => now + 1)} onOpen={setOpenLine} />
+            <ConclusionSection at={at} counted={results.open.toCount === 0 && results.lines.length > 0} />
+            <section className="space-y-default" aria-labelledby="count-evidence-heading" id="count-evidence">
+                <Heading level={2} id="count-evidence-heading">
+                    {t('results.evidence.title')}
+                </Heading>
+                <p className="text-sm text-content-muted">{t('results.evidence.text')}</p>
+                {results.attachments.length === 0 && <p className="text-sm text-content-muted">{t('results.evidence.none')}</p>}
+                <AttachmentList at={at} attachments={results.attachments} of={of} />
+                <AttachEvidence at={at} entryId={null} id="count-attach" />
+            </section>
+            {line && (
+                <LineSheet
+                    key={line.id}
+                    tenantSlug={tenantSlug}
+                    line={line}
+                    currency={currency}
+                    at={at}
+                    onClose={() => setOpenLine(null)}
+                    onAsked={() => setOpenLine(null)}
+                />
+            )}
+        </div>
+    );
+}

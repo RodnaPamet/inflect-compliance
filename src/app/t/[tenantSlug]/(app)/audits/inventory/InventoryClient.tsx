@@ -25,15 +25,16 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
 import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { Tooltip } from '@/components/ui/tooltip';
-import type { InventoryFacetsView, InventoryReadinessView, StockListView } from '@/app-layer/usecases/audit-inventory';
+import type { InventoryFacetsView, InventoryItemsView, InventoryReadinessView, StockListView } from '@/app-layer/usecases/audit-inventory';
 import type { LedgerBalanceView } from '@/app-layer/usecases/audit-inventory-ledger';
 import { balanceOf } from '@/lib/audit-inventory/ledger';
-import { REGISTER_BY_VALUE_MAX, REGISTER_SEARCH_MAX, type RegisterItem, type RegisterOrder } from '@/lib/audit-inventory/register';
+import { REGISTER_BY_VALUE_MAX, REGISTER_SEARCH_MAX, type RegisterOrder } from '@/lib/audit-inventory/register';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 
@@ -45,6 +46,7 @@ import { ItemSheet, quantityText } from './_components/ItemSheet';
 import { ReadinessPanel } from './_components/ReadinessPanel';
 import { RowsRemovedNotice } from './_components/RowsRemovedNotice';
 import { countsHref } from './counts/_components/count-ui';
+import { ToConclude } from './counts/_components/ToConclude';
 import { askHref, facetsPath, inventoryHref, keepInAddress, ledgerPath, readinessPath, useInventoryWords, type ItemsQuery } from './_components/inventory-ui';
 import { useItems } from './_components/use-items';
 import { INVENTORY_FILTER_KEYS, buildInventoryFilters, isRegisterLook } from './filter-defs';
@@ -56,6 +58,9 @@ interface Props {
     initialItem?: string;
     initialOrder: RegisterOrder;
 }
+
+type RegisterItem = InventoryItemsView['items'][number];
+const TESTED: Record<NonNullable<RegisterItem['tested']>, StatusBadgeVariant> = { DIFFERENCE: 'warning', TO_COUNT: 'neutral', NOT_COMPARED: 'neutral', NO_DIFFERENCE: 'success' };
 
 /** While a list is imported or added up the page asks again by itself. */
 const POLL_MS = 15_000;
@@ -156,6 +161,8 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
     };
 
     const currency = list?.currency ?? null;
+    /** Before the first count the column would be empty. */
+    const tested = view !== undefined && view.counts.all > 0;
     const columns = useMemo(
         () =>
             createColumns<RegisterItem>([
@@ -175,8 +182,25 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                     ),
                 },
                 { id: 'unitCost', header: t('item.unitCost'), meta: { cardHidden: true }, accessorFn: (i) => i.unitCost ?? '', cell: ({ row: { original: i } }) => <span className="tabular-nums text-content-muted">{i.unitCost === null ? '—' : money(i.unitCost, currency)}</span> },
+                ...(tested
+                    ? [
+                          {
+                              id: 'tested',
+                              header: t('testCount'),
+                              accessorFn: (i: RegisterItem) => i.tested ?? '',
+                              cell: ({ row: { original: i } }: { row: { original: RegisterItem } }) =>
+                                  i.tested === null ? (
+                                      <span className="text-content-muted">—</span>
+                                  ) : (
+                                      <StatusBadge size="sm" variant={TESTED[i.tested]}>
+                                          {t(`tested.${i.tested}`)}
+                                      </StatusBadge>
+                                  ),
+                          },
+                      ]
+                    : []),
             ]),
-        [t, words, money, currency, open],
+        [t, words, money, currency, tested, open],
     );
     const getRowId = useCallback((i: RegisterItem) => i.code, []);
 
@@ -275,6 +299,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                                 <AgreementPanel list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} onShowMissing={readable && (() => set('look', 'COST_MISSING'))} />
                             </>
                         )}
+                        {view && <ToConclude counts={view.counts} />}
                         {view && <ReadinessPanel tenantSlug={tenantSlug} auditId={view.audit.id} listId={list?.id} closed={view.closed} readiness={list?.readiness ?? view.withoutList} mayRequest={view.can.request} />}
                     </div>
                 )

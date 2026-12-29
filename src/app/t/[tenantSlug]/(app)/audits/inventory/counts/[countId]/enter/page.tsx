@@ -13,5 +13,5 @@ export default async function InventoryCountEnterPage({ params, searchParams }: 
         const t = await getTranslations('auditInventory');
         return <ForbiddenPage title={t('accessTitle')} message={t('accessMessage')} />;
     }
-    return <CountEnterClient tenantSlug={tenantSlug} countId={countId} fromPaper={sp.from === 'paper'} />;
+    return <CountEnterClient tenantSlug={tenantSlug} countId={countId} fromPaper={sp.from === 'paper'} find={typeof sp.find === 'string' ? sp.find : undefined} />;
 }
