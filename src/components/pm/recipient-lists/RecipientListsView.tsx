@@ -18,6 +18,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { memberLabel, useMembers, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { AwayBadge } from '@/components/pm/work-items/badges';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
@@ -68,7 +69,10 @@ function ListCard({ list, canManage, writes, onEdit }: { list: RecipientListData
                 <ul className="space-y-tight" aria-label={t('membersOf', { name: list.name })}>
                     {list.memberUserIds.map((id) => (
                         <li key={id} className="flex items-center justify-between gap-tight text-sm">
-                            <span>{nameOf(id)}</span>
+                            <span className="flex flex-wrap items-center gap-tight">
+                                {nameOf(id)}
+                                <AwayBadge away={byId.get(id)?.away} />
+                            </span>
                             {canChange && (
                                 <Button variant="ghost" size="sm" text={t('remove')} aria-label={t('removeNamed', { name: nameOf(id), list: list.name })} onClick={() => writes.removeMember(list, id, nameOf(id))} />
                             )}

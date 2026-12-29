@@ -32,7 +32,7 @@ import type { TypeReviewStepData } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import type { ReviewStepDraft } from '../work-items/data/use-review';
-import { memberLabel, useMembers } from '../work-items/data/use-work-config';
+import { memberLabel, useAwayWords, useMembers } from '../work-items/data/use-work-config';
 import { type PmSettingsAffordances, SETTINGS_PATHS, useWorkItemTypes } from './settings-data';
 import { defaultDraftOf, useTypeReviewSteps, useTypeReviewStepWrites } from './use-type-review-steps';
 
@@ -53,6 +53,7 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
     // nothing to bring back, and is undone itself when the removal is sent. All open again when the toast goes.
     const removalWaits = useRemovalWaits(useTenantApiUrl()(SETTINGS_PATHS.typeReviewSteps(typeId)));
     const { byId } = useMembers();
+    const words = useAwayWords();
     const [editing, setEditing] = useState<Editing>(null);
     const canManage = affordances.manageWorkConfig;
     const typeName = types?.find((ty) => ty.id === typeId)?.name ?? '';
@@ -78,7 +79,7 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
                 header: tSteps('col.reviewers'),
                 cell: ({ row }) => {
                     const names = [
-                        ...row.original.memberIds.map((id) => memberLabel(byId.get(id)) ?? tSteps('formerMember')),
+                        ...row.original.memberIds.map((id) => words(memberLabel(byId.get(id)) ?? tSteps('formerMember'), byId.get(id)?.away)),
                         ...row.original.lists.map((l) => tSteps(l.archived ? 'archivedList' : 'list', { name: l.name })),
                     ];
                     return names.length > 0 ? names.join(', ') : <span className="text-content-warning">{tSteps('nobody')}</span>;
@@ -116,7 +117,7 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
                   ]
                 : []),
         ]);
-    }, [t, tSteps, tMode, canManage, steps, data, writes, required, toast, byId, removalWaits]);
+    }, [t, tSteps, tMode, canManage, steps, data, writes, required, toast, byId, words, removalWaits]);
 
     const saveStep = async (draft: ReviewStepDraft) => {
         const drafts = steps.map(defaultDraftOf);
