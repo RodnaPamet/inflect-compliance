@@ -200,7 +200,7 @@ Rules:
 - **Append-only.** A trigger refuses `DELETE` and refuses `UPDATE`, except the key-rotation re-wrap of the encrypted body with every other column unchanged. The application role has no `DELETE` grant. This is the inflect-compliance pattern for write-once tables with encrypted columns. Pattern only.
 - **The body is untrusted content.** It is sanitised to plain text, capped in size (recommended: 16 KB), scanned for secrets before it is stored, encrypted at rest through the manifest, and rendered as text, never as HTML. It is scanned for injection whenever it is given back to a model.
 - Every entry and every tool call stamps the session's heartbeat.
-- Entries appear in the item's Activity, marked as agent-written (H7).
+- Entries appear in the session's panel on the item's page, under the agent's name (H7). The item's Activity shows what the agent changed or wrote there, marked as the agent's where nobody approved it.
 - **Visibility risk.** Everyone who can see the item can see its activity. An agent acting with a person's wider access could quote, in a `THOUGHT`, content from a project that some viewers of this item cannot see. Recommendation: a session on an item reads only that item's project and the projects the workspace marks as shared, unless the owner decides otherwise. See open question 4.
 
 ### 7. Checkout: two agents never hold one item

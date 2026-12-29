@@ -14,8 +14,9 @@
  *
  * The recorder stamps what a usecase must not choose: the workspace, the
  * actor and its kind, and, when a rule's own execution makes the change, the
- * cascade it belongs to (decision 621). Payloads hold ids, enum values, field
- * names and counts only.
+ * cascade it belongs to (decision 621). An agent's change that nobody approved
+ * (6.3e) names the agent beside the person as `viaAgentId`, for a webhook to say.
+ * Payloads hold ids, enum values, field names and counts only.
  *
  * Every change with an event records it: `tests/guards/pm-automation-events.test.ts`
  * reads the audit entries.
@@ -71,7 +72,7 @@ function stamped(ctx: RequestContext, input: Omit<AutomationEventInput, 'stableK
         stableKey: input.stableKey,
         actorUserId: ctx.userId || null,
         actorType: ctx.actorType ?? 'USER',
-        data,
+        data: ctx.pmVia?.via === 'agent-automatic' ? { ...data, viaAgentId: ctx.pmVia.agentId } : data,
         rootExecutionId: ctx.pmAutomation?.rootExecutionId ?? null,
         sourceExecutionId: ctx.pmAutomation?.executionId ?? null,
         depth: ctx.pmAutomation ? ctx.pmAutomation.depth + 1 : 0,
