@@ -88,19 +88,21 @@ export class AuditInventoryCountRepository {
         return count === 1 ? this.get(db, ctx, countId) : null;
     }
 
-    /** How far each count is, by the rule of `standingOf` (`lib/audit-inventory/count.ts`). */
+    /** How far each count is, by the rule of `standingOf` (`lib/audit-inventory/count.ts`). The entries are read once, not once a line. */
     static async progressOf(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<Map<string, CountProgress>> {
         if (countIds.length === 0) return new Map();
         const rows = await db.$queryRaw<Array<CountProgress & { countId: string }>>`
+            WITH e AS MATERIALIZED (
+                    SELECT "id", "lineId", "round", "kind", "quantity", "replacesEntryId", max("round") OVER (PARTITION BY "lineId") AS "last"
+                      FROM "AuditInventoryCountEntry" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${[...countIds]}::text[])),
+                 s AS (
+                    SELECT e."lineId", CASE WHEN bool_or(e."kind" = 'WITHDRAWN') THEN 'WITHDRAWN' WHEN bool_or(e."quantity" IS NOT NULL) THEN 'COUNTED'
+                                            WHEN bool_or(e."kind" = 'NOT_COUNTED') THEN 'NOT_COUNTED' END AS "state"
+                      FROM e WHERE e."round" = e."last" AND e."id" NOT IN (SELECT c."replacesEntryId" FROM e c WHERE c."replacesEntryId" IS NOT NULL)
+                     GROUP BY e."lineId")
             SELECT l."countId", count(*)::int AS "all", count(*) FILTER (WHERE s."state" = 'COUNTED')::int AS "counted", count(*) FILTER (WHERE s."state" = 'NOT_COUNTED')::int AS "notCounted",
-                   count(*) FILTER (WHERE s."state" = 'WITHDRAWN')::int AS "withdrawn", count(*) FILTER (WHERE s."state" = 'TO_COUNT')::int AS "toCount"
-              FROM "AuditInventoryCountLine" l CROSS JOIN LATERAL (
-                    SELECT CASE WHEN bool_or(e."kind" = 'WITHDRAWN') THEN 'WITHDRAWN' WHEN bool_or(e."quantity" IS NOT NULL) THEN 'COUNTED'
-                                WHEN bool_or(e."kind" = 'NOT_COUNTED') THEN 'NOT_COUNTED' ELSE 'TO_COUNT' END AS "state"
-                      FROM "AuditInventoryCountEntry" e
-                     WHERE e."tenantId" = ${ctx.tenantId} AND e."lineId" = l."id"
-                       AND e."round" = (SELECT max(o."round") FROM "AuditInventoryCountEntry" o WHERE o."tenantId" = ${ctx.tenantId} AND o."lineId" = l."id")
-                       AND NOT EXISTS (SELECT 1 FROM "AuditInventoryCountEntry" c WHERE c."tenantId" = ${ctx.tenantId} AND c."replacesEntryId" = e."id")) s
+                   count(*) FILTER (WHERE s."state" = 'WITHDRAWN')::int AS "withdrawn", count(*) FILTER (WHERE s."state" IS NULL)::int AS "toCount"
+              FROM "AuditInventoryCountLine" l LEFT JOIN s ON s."lineId" = l."id"
              WHERE l."tenantId" = ${ctx.tenantId} AND l."countId" = ANY (${[...countIds]}::text[])
              GROUP BY l."countId"`;
         return new Map(rows.map(({ countId, ...progress }) => [countId, progress]));
