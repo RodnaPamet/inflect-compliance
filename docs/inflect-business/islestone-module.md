@@ -9541,6 +9541,26 @@ Left, and not of the combination: ERP has no owner export (#6956) and no search 
 **The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,
 `MODULE_PREVIEW_ERP_TENANTS`, `MODULE_PREVIEW_PM_TENANTS`), so all of the ones granted have to.
 
+As built (H7, S: every change of an agent stands in its session), 2026-12-29:
+
+- **The server names a proposal in its session in the transaction that queues it** (`usecases/pm/delegate-entry.ts`, asked by
+  the Platform's queue through the action's `queued` in `src/lib/modules/agent-proposal-types.ts`), so neither stands
+  without the other. Until now a run's proposals were written down when it ended and only while its session lived: an agent
+  that closed or reassigned its item by itself, or was stopped by a person, left a session that did not tell of it.
+- **Which session:** for a run of ours the one that waits on this run; for an agent with a key of its own its live session on
+  the item, or on the one a new item would stand beneath. Without one nothing is written and nothing fails, and the agent
+  may still name the proposal itself.
+- **What it says:** a run's own reason, by the rules a run's end had. The reason an agent gives through its own key is written
+  for the reviewer, and what it read elsewhere nobody here knows: the entry then says "Proposed a change."
+- **Nothing twice.** The run's result and `pm_report_delegated_work` ask, with the session's row held, what is named already.
+  Words the agent adds to such a proposal are kept once, as an ACTION beside it. No unique index: an agent could name
+  a proposal twice before, those entries are write-once, and a container of the release before may still add one.
+  Every reader counts a proposal once. `DelegateEntry_proposal` finds the session of a proposal.
+- **A write that nobody decides is refused without its entry** (a session that holds its 500 entries), and a person decides.
+- **The mark on the item's audit entries carries `delegateSessionId`,** for an approved proposal too, so the trail leads to the
+  session after the run's rows are deleted.
+- What an agent proposes through its key stands in no session that runs here and waits for a person.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

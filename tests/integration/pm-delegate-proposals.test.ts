@@ -111,9 +111,10 @@ async function proposed(by = ada()) {
 /** A proposal's row as something else would have left it, named by the session. */
 async function withRow(over: Record<string, unknown>) {
     const at = await handed();
-    const first = await prisma.agentProposal.findFirstOrThrow({ where: { id: await propose('pm_propose_comment', { workItem: at.item.key, comment: 'Which floor?' }) } });
+    const { id: itemId, key, title } = at.item;
+    const payloadJson = JSON.stringify({ workItem: { id: itemId, key, title }, comment: 'Which floor?' });
     const { id } = await prisma.agentProposal.create({
-        data: { tenantId: A, agentId, kind: 'MODULE', sourceModule: 'PM', moduleAction: 'comment', payloadJson: first.payloadJson, guardVerdict: 'CLEAN', guardInputDigest: randomUUID(), requiredApprovals: 1, ...over } as Prisma.AgentProposalUncheckedCreateInput,
+        data: { tenantId: A, agentId, kind: 'MODULE', sourceModule: 'PM', moduleAction: 'comment', payloadJson, guardVerdict: 'CLEAN', guardInputDigest: randomUUID(), requiredApprovals: 1, ...over } as Prisma.AgentProposalUncheckedCreateInput,
     });
     await named(at.sessionId, id);
     return { ...at, id };
@@ -408,7 +409,7 @@ describeFn('what a work item’s agent proposes, on its page', () => {
         it('what it wrote names the agent beside the person, on the comment and in Activity; what a person wrote does not', async () => {
             const item = await createWorkItem(olive(), { projectId, typeId, title: 'By itself', assigneeId: users.ada } as never);
             const byAgent = { id: agentId, name: 'Helper' };
-            const acting: RequestContext = { ...ada(), pmVia: { via: 'agent-automatic', agentProposalId: 'pr-x', agentId } };
+            const acting: RequestContext = { ...ada(), pmVia: { via: 'agent-automatic', agentProposalId: 'pr-x', agentId, delegateSessionId: 'se-x' } };
             await updateWorkItem(acting, item.id, { title: 'By itself, now' }, (await getWorkItem(ada(), item.id)).version);
             const theirs = await addComment(ada(), item.id, { body: 'By hand' });
             // Its words are the agent's: a name in them is nobody's mention.
