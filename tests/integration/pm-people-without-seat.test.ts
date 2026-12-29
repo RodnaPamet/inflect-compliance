@@ -7,6 +7,13 @@
  *   - they are told nothing: no bell, no reminder, no digest;
  *   - what names them already keeps them: their open work shows on the Workload page with
  *     no capacity, a private project says they have no seat, a guest still reads their name;
+ *     the members' list names them, marked, as it does somebody deactivated, and nobody
+ *     reads a name by it whom they could not read before;
+ *   - a form that names them is saved again with them, refuses only somebody new, and says
+ *     then that it is a seat they lack;
+ *   - taken out of a private project they are counted, and their work is let go;
+ *   - a repeat of theirs waits and goes on by itself, a rule that names them says why it
+ *     failed, and an email that waited does not leave;
  *   - a seat given, taken back, or pushed out by a lower number answers at once, and as the
  *     module gate answers: the same people, in the same order;
  *   - nobody is singled out while Islestone is not sold by the seat, where the plan counts
@@ -16,19 +23,45 @@
  *     organization's other workspaces.
  */
 import type { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'crypto';
 
+import { buildTenantSystemJobContext } from '@/app-layer/context-system';
+import { addDays, dayKey } from '@/app-layer/domain/pm/cycle';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { getAgentWorkSetup } from '@/app-layer/usecases/pm/agent-reads';
+import { listApiMembers } from '@/app-layer/usecases/pm/api-v1';
+import { handleAutomationEvent } from '@/app-layer/usecases/pm/automation-engine';
+import { ringCommentNotPosted } from '@/app-layer/usecases/pm/bells';
+import { createChecklist, getChecklist, saveChecklistVersion } from '@/app-layer/usecases/pm/checklist';
+import { cycleToday } from '@/app-layer/usecases/pm/cycle';
+import { whyNotToMember } from '@/app-layer/usecases/pm/email-to-member';
+import { createFirm, getFirms, putPersonInFirm, takePersonOutOfFirm } from '@/app-layer/usecases/pm/firms';
 import { saveGuestSettings } from '@/app-layer/usecases/pm/guest-settings';
+import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
 import { mailWorkspaceDigests } from '@/app-layer/usecases/pm/notification-digest';
-import { getProjectAccess, makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
+import { refuseForSeat } from '@/app-layer/usecases/pm/person-refusal';
+import { createProject } from '@/app-layer/usecases/pm/project';
+import { getProjectAccess, makeProjectPrivate, previewProjectAccess, takeOutOfProject } from '@/app-layer/usecases/pm/project-access';
+import { cleanUpAfterLostSight } from '@/app-layer/usecases/pm/project-outsiders';
+import { getWorkItemSeries, setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
+import { runWorkspaceRecurrences } from '@/app-layer/usecases/pm/recurrence-run';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { remindWorkspaceDueItems } from '@/app-layer/usecases/pm/work-item-due';
+import { getWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
+import { getTypeReviewSteps, setTypeReviewSteps } from '@/app-layer/usecases/pm/work-item-review-defaults';
+import { createWorkItemTemplate, updateWorkItemTemplate } from '@/app-layer/usecases/pm/work-item-template';
 import { listPmMembers } from '@/app-layer/usecases/pm/work-item-views';
 import { updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, setWorkItemWaitingOn, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
+import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
-import { runInPmReadContext } from '@/lib/pm/db-context';
+import { finishModuleEmail } from '@/lib/modules/email-templates';
+import { pmGuestPermissions } from '@/lib/modules/pm/contract/guest-routes';
+import { getPermissionsForRole } from '@/lib/permissions';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import type { FirmsData } from '@/lib/pm/firms/firm';
+import { encryptField } from '@/lib/security/encryption';
 import { peopleWithoutSeatInTx, readModuleAccess } from '@/lib/server/module-grants.server';
 
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -38,6 +71,8 @@ import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
 import { DB_AVAILABLE } from './db-helper';
 
 jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => 'SAAS' }));
+// What a write queues is run here by hand, where a test needs it.
+jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: async () => ({ id: '1' }) }));
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -76,6 +111,27 @@ describeFn('somebody without a seat', () => {
         expect([...inTx].sort()).toEqual([...atGate].sort());
         return keys.filter((key) => inTx.has(id(key)));
     }
+
+    /** Run `act` with `key` deactivated. */
+    async function deactivated<T>(key: string, act: () => Promise<T>): Promise<T> {
+        const set = (status: 'ACTIVE' | 'DEACTIVATED') => prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: id(key) }, data: { status } });
+        await set('DEACTIVATED');
+        try {
+            return await act();
+        } finally {
+            await set('ACTIVE');
+        }
+    }
+    /** The one refusal of somebody who only lacks a seat. */
+    const forSeat = (reason?: string) => ({
+        status: 400,
+        message: 'Somebody chosen here has no seat in Islestone. They can be chosen again once they have one.',
+        details: { withoutSeat: true, ...(reason && { reason }) },
+    });
+    /** The guest of the project, as a request that asks to comment there. */
+    const guest = () => ({ ...w.as('guest'), projectGuest: { needs: 'COMMENT' as const }, appPermissions: { ...getPermissionsForRole('PROJECT_GUEST'), ...pmGuestPermissions({ needs: 'COMMENT' }) } }) as RequestContext;
+    const system = () => buildTenantSystemJobContext({ tenantId: w.tenantId, job: 'pm-seat-test' });
+
 
     beforeAll(async () => {
         await other.open();
@@ -165,7 +221,7 @@ describeFn('somebody without a seat', () => {
             expect(await getWorkloadCell(owner(), { userId: id('late'), week: weeks[0]! })).toMatchObject({ active: false, withoutSeat: true });
 
             const named = await runInPmReadContext(owner(), (db) => PmMemberRepository.namedIn(db, owner(), [w.projectId]));
-            expect(named).toContainEqual({ id: id('late'), name: 'Late' });
+            expect(named).toContainEqual({ id: id('late'), name: 'Late', away: true });
         });
 
         await makeProjectPrivate(owner(), w.otherProjectId, { userIds: [id('late'), id('member')] });
@@ -183,6 +239,236 @@ describeFn('somebody without a seat', () => {
                 await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: id('late') }, data: { status: 'ACTIVE' } });
             }
         });
+    });
+
+    describe('named, marked and offered nowhere', () => {
+        it('tells the workspace’s own people who is away and why, and everybody else what they were told before', async () => {
+            await deactivated('viewer', () =>
+                onSale(async () => {
+                    const all = await listPmMembers(owner());
+                    // Last in the list, and of somebody deactivated the name alone.
+                    expect(all.slice(-2)).toEqual([
+                        expect.objectContaining({ id: id('late'), name: 'Late', away: 'NO_SEAT' }),
+                        expect.objectContaining({ id: id('viewer'), name: 'viewer', email: '', image: null, away: 'DEACTIVATED' }),
+                    ]);
+                    const chosen = ['owner', 'admin', 'member'].map(id).sort();
+                    expect(all.filter((m) => !m.away).map((m) => m.id).sort()).toEqual(chosen);
+
+                    // Whoever may be chosen in a project, and what a key and an agent read, hold nobody marked.
+                    expect((await listPmMembers(owner(), { projectId: [w.projectId] })).filter((m) => m.away)).toEqual([]);
+                    const key = { ...owner(), apiKeyId: 'key' };
+                    const agent = { ...owner(), agentId: 'agent' };
+                    for (const list of [await listPmMembers(key), await listPmMembers(agent), await listApiMembers(key), (await getAgentWorkSetup(agent)).members]) {
+                        expect(list.filter((m) => m.id !== id('guest')).map((m) => m.id).sort()).toEqual(chosen);
+                    }
+                }),
+            );
+        });
+
+        it('tells a guest who is not offered, and never why', async () => {
+            const late = async () => (await listPmMembers(guest())).find((m) => m.id === id('late'));
+            expect(await late()).not.toHaveProperty('away');
+            await onSale(async () => {
+                expect(await late()).toMatchObject({ name: 'Late', email: '', away: 'NOT_SAID' });
+                expect((await listPmMembers(guest())).map((m) => m.id)).not.toContain(id('viewer'));
+            });
+            // A guest was never told the name of somebody deactivated.
+            await deactivated('late', async () => expect(await late()).toBeUndefined());
+        });
+
+        it('keeps them on the Firms page, from where they can be taken out and not put in', async () => {
+            const { firmId } = await createFirm(owner(), { name: 'Brick and Beam' });
+            const peopleOf = (data: FirmsData) => data.firms.find((f) => f.id === firmId)!.people;
+            await putPersonInFirm(owner(), firmId, id('late'));
+            const stays = async (away: string) => {
+                const data = await getFirms(owner());
+                expect(peopleOf(data)).toEqual([{ userId: id('late'), name: 'Late', isGuest: false, away }]);
+                expect(data.without.map((p) => p.userId)).not.toContain(id('late'));
+            };
+            await deactivated('late', () => stays('DEACTIVATED'));
+            await onSale(async () => {
+                await stays('NO_SEAT');
+                expect(peopleOf(await takePersonOutOfFirm(owner(), firmId, id('late')))).toEqual([]);
+                await expect(putPersonInFirm(owner(), firmId, id('late'))).rejects.toMatchObject(forSeat());
+            });
+        });
+    });
+
+    describe('a form that is saved again', () => {
+        /** `save` puts these people into the form, whole, and answers whom it then names. */
+        async function keepsWhoIsThere(save: (people: string[]) => Promise<string[]>, reason?: string) {
+            const [late, member, viewer] = [id('late'), id('member'), id('viewer')];
+            const both = [late, member].sort();
+            expect((await save(both)).sort()).toEqual(both);
+            await deactivated('late', async () => expect((await save(both)).sort()).toEqual(both));
+            await onSale(async () => {
+                expect((await save(both)).sort()).toEqual(both);
+                // Somebody new is asked about, and the refusal says what is missing.
+                await expect(save([...both, viewer])).rejects.toMatchObject(forSeat(reason));
+                // Taken out on purpose, they are gone, and are new when somebody puts them back.
+                expect(await save([member])).toEqual([member]);
+                await expect(save(both)).rejects.toMatchObject(forSeat(reason));
+            });
+        }
+        const step = (memberIds: string[]) => ({ name: 'Check', mode: 'ALL' as const, dueInWorkingDays: 2, memberIds, recipientListIds: [] });
+
+        it('keeps them on the notify list of a project’s intake', () =>
+            keepsWhoIsThere(async (people) => (await setProjectIntake(owner(), w.projectId, { enabled: true, notifyUserIds: people })).notifyUserIds));
+
+        it('keeps them in the review steps of a type', () =>
+            keepsWhoIsThere(async (people) => {
+                await setTypeReviewSteps(owner(), w.typeId, { reviewRequiredForDone: false, steps: [step(people)] });
+                return (await getTypeReviewSteps(owner(), w.typeId)).steps.flatMap((s) => s.memberIds);
+            }));
+
+        it('keeps them in the review steps of an item', async () => {
+            const { id: item } = await createWorkItem(owner(), { projectId: w.projectId, typeId: w.typeId, title: 'To be looked at' });
+            await keepsWhoIsThere(async (people) => {
+                const round = async () => (await getWorkItemReview(owner(), item)).rounds[0];
+                await setWorkItemReviewSteps(owner(), item, { steps: [step(people)] }, (await round())?.version);
+                return (await round())!.steps.flatMap((s) => s.reviewers.map((r) => r.userId));
+            });
+        });
+
+        it('keeps them as the signers of a checklist', async () => {
+            const content = (people: string[]) => ({
+                name: 'Handover',
+                sections: people.map((who, i) => ({ title: `Part ${i} of ${people.length}`, signOffRequired: true, defaultSignerUserId: who, checks: [{ title: 'Seen' }] })),
+            });
+            const { checklist } = await createChecklist(owner(), w.projectId, content([id('member')]));
+            await keepsWhoIsThere(async (people) => {
+                const { currentVersionNumber } = await getChecklist(owner(), checklist.id);
+                const saved = await saveChecklistVersion(owner(), w.projectId, checklist.id, content(people), currentVersionNumber);
+                return saved.checklist.current.sections.map((s) => s.defaultSignerUserId!);
+            }, 'SIGNER_NOT_ELIGIBLE');
+        });
+
+        it('keeps them as whom a template assigns to', async () => {
+            const template = await createWorkItemTemplate(owner(), w.projectId, { name: 'Weekly walk', title: 'Walk the site', assigneeId: id('late') });
+            const save = (assigneeId: string | null) => updateWorkItemTemplate(owner(), w.projectId, template.id, { title: 'Walk the whole site', assigneeId });
+            await deactivated('late', async () => expect(await save(id('late'))).toMatchObject({ assigneeId: id('late') }));
+            await onSale(async () => {
+                expect(await save(id('late'))).toMatchObject({ assigneeId: id('late') });
+                await expect(save(id('viewer'))).rejects.toMatchObject(forSeat());
+                await save(null);
+                await expect(save(id('late'))).rejects.toMatchObject(forSeat());
+            });
+        });
+    });
+
+    it('is said to lack a seat only to somebody who may know, and only when that is all they lack', async () => {
+        const refused = (ctx: RequestContext, key: string) => runInPmReadContext(ctx, (db) => refuseForSeat(db, ctx, [id(key)], { reason: 'OWN' }));
+        await expect(refused(owner(), 'late')).resolves.toBeUndefined();
+        await onSale(async () => {
+            await expect(refused(owner(), 'late')).rejects.toMatchObject(forSeat('OWN'));
+            // The caller goes on to its own words.
+            for (const ctx of [guest(), { ...owner(), apiKeyId: 'key' }, { ...owner(), agentId: 'agent' }]) await expect(refused(ctx, 'late')).resolves.toBeUndefined();
+            for (const key of ['member', 'guest']) await expect(refused(owner(), key)).resolves.toBeUndefined();
+            await deactivated('late', () => expect(refused(owner(), 'late')).resolves.toBeUndefined());
+        });
+    });
+
+    it('is counted, and their work with them, when they are taken out of a private project', async () => {
+        const takenOut = async (name: string, keyPrefix: string, away: (act: () => Promise<void>) => Promise<void>) => {
+            const { id: projectId } = await createProject(owner(), { teamId: w.teamId, name, keyPrefix });
+            const { id: item } = await createWorkItem(owner(), { projectId, typeId: w.typeId, title: 'Theirs', assigneeId: id('late') });
+            await makeProjectPrivate(owner(), projectId, { userIds: [id('late'), id('member')] });
+            await away(async () => {
+                const ends = await previewProjectAccess(owner(), projectId, { to: 'WITHOUT', userId: id('late') });
+                expect(ends).toMatchObject({ losing: { count: 1, people: [{ userId: id('late'), name: 'Late' }] }, heldBy: [{ userId: id('late'), name: 'Late', held: { ASSIGNEE: 1 } }] });
+                await takeOutOfProject(owner(), projectId, id('late'));
+                await cleanUpAfterLostSight(await system(), { projectId });
+                expect(await prisma.workItem.findUniqueOrThrow({ where: { id: item }, select: { assigneeId: true } })).toEqual({ assigneeId: null });
+            });
+        };
+        await takenOut('No seat', 'NOS', onSale);
+        await takenOut('Deactivated', 'DEA', (act) => deactivated('late', act));
+    });
+
+    describe('work that is made in their name', () => {
+        it('waits while a repeat’s owner has no seat, and goes on by itself once they have one', async () => {
+            const { id: source } = await createWorkItem(owner(), { projectId: w.projectId, typeId: w.typeId, title: 'Water the plants', dueDate: dayKey(cycleToday()) });
+            await setWorkItemRecurrence(w.as('late', 'MEMBER'), source, { frequency: 'DAILY', interval: 1, weekdays: [], leadDays: 0 });
+            const night = async (n: number) => runWorkspaceRecurrences(await system(), addDays(cycleToday(), n));
+            const row = () => prisma.workItemRecurrence.findFirstOrThrow({ where: { tenantId: w.tenantId, sourceWorkItemId: source }, select: { heldAt: true, occurrenceCount: true } });
+            const said = async (ctx = owner()) => (await getWorkItemSeries(ctx, source)).rule;
+            await onSale(async () => {
+                expect(await night(1)).toMatchObject({ rules: 1, created: 0, held: 0, waiting: 1, failed: 0 });
+                expect(await row()).toEqual({ heldAt: null, occurrenceCount: 0 });
+                // The item's page says so, to whoever may know of seats.
+                expect(await said()).toMatchObject({ ownerWithoutSeat: true });
+                expect(await said(guest())).not.toHaveProperty('ownerWithoutSeat');
+
+                await plan({ seats: 4 });
+                await seat('late');
+                try {
+                    expect(await said()).not.toHaveProperty('ownerWithoutSeat');
+                    expect(await night(1)).toMatchObject({ rules: 1, created: 1, held: 0, waiting: 0 });
+                    expect(await row()).toEqual({ heldAt: null, occurrenceCount: 1 });
+                } finally {
+                    await giveBack('late');
+                }
+                // Whoever has left is not waited for, also where seats are counted.
+                await deactivated('late', async () => expect(await night(2)).toMatchObject({ created: 0, held: 1, waiting: 0 }));
+            });
+        });
+
+        it('fails with the reason when a rule assigns to them, and the hold after ten in a row says why', async () => {
+            const { id: ruleId } = await prisma.pmAutomationRule.create({
+                data: {
+                    tenantId: w.tenantId,
+                    name: 'To Late',
+                    status: 'ENABLED',
+                    triggerEvent: 'WORK_ITEM_CREATED',
+                    actionType: 'ASSIGN',
+                    actionConfigJson: encryptField(JSON.stringify({ assignee: { kind: 'member', userId: id('late') } })),
+                    createdByUserId: id('owner'),
+                    updatedByUserId: id('owner'),
+                },
+            });
+            const happens = async () => {
+                await createWorkItem(owner(), { projectId: w.projectId, typeId: w.typeId, title: 'New' });
+                const event = await prisma.automationEvent.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } });
+                return handleAutomationEvent(w.tenantId, event.id);
+            };
+            const held = async () => (await prisma.pmAutomationRule.findUniqueOrThrow({ where: { id: ruleId }, select: { holdReason: true } })).holdReason;
+            const failed = { outcome: 'handled', runs: [{ status: 'FAILED', reason: 'PERSON_WITHOUT_SEAT' }] };
+            try {
+                expect(await happens()).toMatchObject({ outcome: 'handled', runs: [{ status: 'SUCCEEDED' }] });
+                await onSale(async () => {
+                    expect(await happens()).toMatchObject(failed);
+                    expect(await held()).toBeNull();
+                    await prisma.pmAutomationRule.update({ where: { id: ruleId }, data: { consecutiveFailures: 9 } });
+                    expect(await happens()).toMatchObject(failed);
+                    expect(await held()).toBe('REPEATED_FAILURES');
+                });
+                const bells = await prisma.notification.findMany({ where: { tenantId: w.tenantId, type: 'PM_AUTOMATION_RULE_HELD' }, select: { userId: true, message: true } });
+                expect(bells.map((b) => b.userId).sort()).toEqual(['owner', 'admin'].map(id).sort());
+                for (const { message } of bells) expect(message).toContain('has no seat');
+            } finally {
+                await prisma.pmAutomationRule.updateMany({ where: { id: ruleId }, data: { status: 'DISABLED' } });
+            }
+        });
+    });
+
+    it('is sent nothing that was queued before they lost their seat, nor rung about a reply they mailed', async () => {
+        const { email } = await prisma.user.findUniqueOrThrow({ where: { id: id('late') }, select: { email: true } });
+        const leaves = async (toEmail: string, type = 'PM_WORK_ITEM_ASSIGNED') => finishModuleEmail({ tenantId: w.tenantId, type, toEmail, dedupeKey: 'k', bodyText: 'Text', bodyHtml: null });
+        const reply = () =>
+            runInPmContext(owner(), async (db) => ringCommentNotPosted(db, owner(), { inboundId: randomUUID(), userId: id('late'), workItemId: theirs, reason: 'NOT_ALLOWED' })).then(() =>
+                prisma.notification.count({ where: { tenantId: w.tenantId, userId: id('late'), type: 'PM_EMAIL_COMMENT_NOT_POSTED' } }),
+            );
+        expect(await leaves(email)).toBeNull();
+        // Not sold by the seat, nothing is read: not even whether there is such a workspace.
+        expect(await whyNotToMember({ tenantId: 'no-such-workspace', toEmail: email })).toBeNull();
+        await onSale(async () => {
+            expect(await reply()).toBe(0);
+            expect(await leaves(email)).toEqual({ refused: 'its reader has no seat in Islestone' });
+            // The receipt of their own request, and whoever needs no seat.
+            expect(await leaves(email, 'PM_INTAKE_ACCEPTED')).toBeNull();
+            for (const other of [`member-${w.tenantId}@example.com`, `guest-${w.tenantId}@example.com`, 'stranger@example.invalid']) expect(await leaves(other)).toBeNull();
+        });
+        expect(await reply()).toBe(1);
     });
 
     it('is whoever the gate refuses, as seats are bought, given and taken back', async () => {

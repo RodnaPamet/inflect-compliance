@@ -28,7 +28,7 @@ jest.mock('@/lib/pm/suggestions/types', () =>
 );
 jest.mock('@/app-layer/usecases/pm/work-item', () => {
     const actual = jest.requireActual('@/app-layer/usecases/pm/work-item');
-    return { ...actual, updateWorkItem: jest.fn(actual.updateWorkItem) };
+    return { ...actual, editWorkItemInTx: jest.fn(actual.editWorkItemInTx) };
 });
 
 import type { ProviderTurn } from '@/app-layer/ai/assistant/tool-loop';
@@ -40,7 +40,7 @@ import { MODULE_PROPOSAL_DECIDED_IN_QUEUE } from '@/app-layer/usecases/module-ag
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { decideSuggestion, getSuggestions } from '@/app-layer/usecases/pm/suggestions';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createWorkItem, deleteWorkItem, getWorkItem, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, editWorkItemInTx, getWorkItem, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { listComments } from '@/app-layer/usecases/pm/work-item-collab';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
@@ -405,7 +405,7 @@ describeFn('what the assistant suggested, decided by the person who asked', () =
     describe('an approval that breaks off', () => {
         it('before its change is made is told as not confirmed, and is not tried again by itself', async () => {
             const { item, id } = await titleSuggested();
-            jest.mocked(updateWorkItem).mockRejectedValueOnce(new Error('the database went away'));
+            jest.mocked(editWorkItemInTx).mockRejectedValueOnce(new Error('the database went away'));
             await expect(decide(id, 'approve')).rejects.toThrow('the database went away');
             expect(await read(id)).toMatchObject({ state: 'APPROVED', made: false, decidedByUserId: users.ada, item: { id: item.id, title: item.title } });
             expect(await audited('AGENT_PROPOSAL_APPROVAL_FAILED', id)).toBe(1);

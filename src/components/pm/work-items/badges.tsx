@@ -13,7 +13,7 @@ import type { ReviewSummary } from '@/app-layer/domain/pm/review-steps';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { DelegateDoing } from '@/lib/pm/delegate/doing';
 import type { DelegateGlance } from '@/lib/pm/delegate/types';
-import type { WorkflowStateCategory, WorkItemPriority } from '@/lib/pm/work-items/types';
+import type { MemberAway, WorkflowStateCategory, WorkItemPriority } from '@/lib/pm/work-items/types';
 
 import { PRIORITY_BADGE, STATE_CATEGORY_BADGE } from './presentation';
 
@@ -23,6 +23,17 @@ export function StateBadge({ name, category }: { name: string | null | undefined
     return (
         <StatusBadge variant={badge.variant} icon={null} size="sm">
             {name ?? tState(badge.labelKey)}
+        </StatusBadge>
+    );
+}
+
+/** Beside a person's name: why nothing new is given to them (8.1d). A guest is told no reason, and sees the name alone. */
+export function AwayBadge({ away }: { away: MemberAway | undefined }) {
+    const tAccess = useTranslations('modules.pm.projectAccess');
+    if (away === undefined || away === 'NOT_SAID') return null;
+    return (
+        <StatusBadge variant="neutral" icon={null} size="sm">
+            {tAccess(away === 'NO_SEAT' ? 'noSeat' : 'away')}
         </StatusBadge>
     );
 }

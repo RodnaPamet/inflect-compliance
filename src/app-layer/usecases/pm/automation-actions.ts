@@ -38,6 +38,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationCreatedWorkItemRepository, AutomationReviewStepAdditionRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
@@ -69,6 +70,7 @@ import { setWorkItemCycle } from './cycle';
 import { askAgentInTx, cleanPrompt, followAsk, type AgentAsked } from './delegate-ask';
 import { starterContext } from './delegate-shared';
 import { setWorkItemMilestone } from './milestone';
+import { isForSeat } from './person-refusal';
 import { queueDeliveryToWebhook, type WebhookRefusal } from './webhook-delivery';
 import { assignWorkItem, createWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem } from './work-item';
 import { addComment } from './work-item-collab';
@@ -110,15 +112,23 @@ export interface ItemSnapshot {
 }
 
 const REASON = /^[A-Z][A-Z_]{1,63}$/;
+/** Somebody the rule names only lacks a seat. */
+const WITHOUT_SEAT = 'PERSON_WITHOUT_SEAT';
 
 const reasonOf = (err: unknown): string | null => {
     const reason = err instanceof AppError ? (err.details as { reason?: unknown } | undefined)?.reason : null;
     return typeof reason === 'string' && REASON.test(reason) ? reason : null;
 };
 
-/** A refusal's code: the usecase's named reason, else one by its status. */
+/**
+ * A refusal's code: the usecase's named reason, else one by its status. Of somebody the
+ * rule names who only lacks a seat it is that cause (8.1d). Such an execution fails, is
+ * recorded, and can be run again; the rule is not put on hold for it at once, since their
+ * seat may be back tomorrow, but it is after ten in a row, as for any failure.
+ */
 export function refusalCode(err: unknown): string {
     if (!(err instanceof AppError)) return 'ACTION_FAILED';
+    if (isForSeat(err)) return WITHOUT_SEAT;
     if (err.status === 404) return 'SETTING_GONE';
     const byStatus: Record<number, string> = { 400: 'REFUSED', 403: 'NOT_ALLOWED_FOR_AUTOMATION', 409: 'CONFLICT' };
     return reasonOf(err) ?? byStatus[err.status] ?? 'ACTION_FAILED';
@@ -431,6 +441,10 @@ async function handToAgent(ctx: RequestContext, run: ActionRun, config: HandToAg
     if (!text) return { status: 'SKIPPED', code: 'NOTHING_TO_SAY' };
     const asker = run.asksAsUserId ? await starterContext(ctx.tenantId, run.asksAsUserId) : null;
     if (!asker) {
+        const asks = run.asksAsUserId;
+        if (asks && (await runInPmReadContext(ctx, (db) => PmMemberRepository.lackOnlyASeat(db, ctx, [asks]))).size > 0) {
+            return { status: 'FAILED', code: WITHOUT_SEAT, detail: 'The person whose rights the agent works with has no seat in Islestone.' };
+        }
         return { status: 'FAILED', code: 'DELEGATE_ASKER_GONE', detail: 'The person whose rights the agent works with left the workspace or may no longer hand work to agents.', hold: 'SETTING_GONE' };
     }
     let asked: AgentAsked | null;

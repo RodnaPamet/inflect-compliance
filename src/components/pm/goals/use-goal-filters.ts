@@ -14,7 +14,7 @@ import { Activity, Archive, CircleDot, Goal, Layers, UserCheck, Users } from 'lu
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonFilterOptions } from '@/components/pm/work-items/data/use-work-config';
 import { createFilterDefs, useFilterContext, useFilters, type FilterDefInput } from '@/components/ui/filter';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 
@@ -26,7 +26,7 @@ export function useRoadmapFilterContext(
     serverFilters?: Record<string, string>,
 ) {
     const tDefs = useTranslations('modules.pm.roadmap');
-    const { members } = useMembers();
+    const people = usePersonFilterOptions();
     const { goals, initiatives, teams } = options;
     const defs = useMemo(() => {
         const input: Record<string, FilterDefInput> = {
@@ -35,11 +35,11 @@ export function useRoadmapFilterContext(
             ...(teams ? { teamId: { label: tDefs('filters.team'), icon: Users, singleSelect: true, options: teams.map((x) => ({ value: x.id, label: x.name })) } } : {}),
             status: { label: tDefs('filters.status'), icon: CircleDot, multiple: true, options: STATUS_OPTIONS.map((s) => ({ value: s, label: tDefs(`status.${s}`) })) },
             health: { label: tDefs('filters.health'), icon: Activity, multiple: true, options: HEALTH_OPTIONS.map((h) => ({ value: h, label: tDefs(`health.${h}`) })) },
-            leadUserId: { label: tDefs('filters.lead'), icon: UserCheck, singleSelect: true, options: members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })) },
+            leadUserId: { label: tDefs('filters.lead'), icon: UserCheck, singleSelect: true, options: people },
             archived: { label: tDefs('filters.archived'), icon: Archive, singleSelect: true, options: [{ value: 'true', label: tDefs('filters.showArchived') }] },
         };
         return createFilterDefs(input);
-    }, [goals, initiatives, teams, members, tDefs]);
+    }, [goals, initiatives, teams, people, tDefs]);
     const filterCtx = useFilterContext(defs.filters, defs.filterKeys, { serverFilters });
     return { filterCtx, filterDefs: defs.filters };
 }

@@ -13,7 +13,7 @@ import type { DelegateInUse } from '@/lib/pm/delegate/types';
 import { firmKey } from '@/lib/pm/firms/firm';
 
 import { customFieldFilterKey, customFieldFilterParam, fieldIdOfFilterKey, NO_VALUE, type CustomFieldType } from './custom-fields';
-import { PRIORITY_ORDER, WORKFLOW_STATE_CATEGORIES, type Member, type ViewState, type WorkItemViewConfig } from './types';
+import { PRIORITY_ORDER, WORKFLOW_STATE_CATEGORIES, type Member, type MemberAway, type ViewState, type WorkItemViewConfig } from './types';
 import type { VIEW_FILTER_KEYS } from './view-keys';
 
 export type ListWords = (key: string, values?: Record<string, string | number>) => string;
@@ -46,6 +46,8 @@ export interface ListChoice {
     /** What tells two records of one name apart: a cycle's or a label's team, a milestone's project, a person's firm. */
     readonly of?: string;
     readonly archived?: true;
+    /** A person nothing new is given to, whose work is still found by their name (8.1d). */
+    readonly away?: MemberAway;
     /** An address may name what was deleted since, or what the reader may not see: both read alike. */
     readonly gone?: true;
 }
@@ -108,7 +110,7 @@ export function filterLabel(t: ListWords, filter: Pick<ListFilter, 'key' | 'fiel
 
 /** What one value is called in the filter bar. */
 export function choiceLabel(t: ListWords, key: string, choice: ListChoice): string {
-    const { value, name, email, number, of } = choice;
+    const { value, name, email, number, of, away } = choice;
     if (key === 'stateCategory') return t(`category.${value}`);
     if (key === 'priority') return t(`priority.${value}`);
     const fixed = fieldIdOfFilterKey(key) ? own(FIELD_WORDS, value) : own(FIXED_WORDS[key as ListFilterKey], value);
@@ -116,10 +118,11 @@ export function choiceLabel(t: ListWords, key: string, choice: ListChoice): stri
     if (key === 'delegate') return name ?? t('delegateList.removedAgent');
     const called = name || (number === undefined ? (email ?? value) : t('cycle.numbered', { number }));
     // A label's team is only asked where two are called the same.
-    return of !== undefined && key !== 'labelId' ? `${called} · ${of}` : called;
+    const apart = of !== undefined && key !== 'labelId' ? `${called} · ${of}` : called;
+    return away === undefined || away === 'NOT_SAID' ? apart : t(`people.${away}`, { name: apart });
 }
 
-const member = (m: Member): ListChoice => ({ value: m.id, name: m.name?.trim() || null, email: m.email, ...(m.firm ? { of: m.firm } : {}) });
+const member = (m: Member): ListChoice => ({ value: m.id, name: m.name?.trim() || null, email: m.email, ...(m.firm ? { of: m.firm } : {}), ...(m.away ? { away: m.away } : {}) });
 const none: ListChoice = { value: 'none' };
 
 /** Each team's states by category, in the category order, keeping the workflow's own order inside a category. */

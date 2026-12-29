@@ -35,7 +35,7 @@ import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-laye
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { MilestoneRepository, type MilestoneRow } from '@/app-layer/repositories/pm/MilestoneRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { MILESTONE_NAME_MAX } from '@/app-layer/schemas/pm/milestone.schemas';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -337,33 +337,41 @@ export async function assertMilestoneOfProject(db: PrismaTx, ctx: RequestContext
     throw badRequest(`The milestone ${m.name} belongs to another project.`);
 }
 
+/** What aiming an item at this milestone, or at none, refuses, read and never written; answers the milestone. Asked by the write, and by an agent's proposal of one (6.2c). */
+export async function assertMilestoneFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, milestoneId: string | null): Promise<MilestoneRow | null> {
+    await assertFieldWrite(db, ctx, item, { milestoneId });
+    return milestoneId ? assertMilestoneOfProject(db, ctx, milestoneId, item.projectId) : null;
+}
+
 /**
  * Aim an item at a milestone of its own project, or clear it (`null`). A
  * single-field change: `If-Match` optional, the version increases.
  */
 export async function setWorkItemMilestone(ctx: RequestContext, id: string, input: { milestoneId: string | null }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
-    await runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, id);
-        await WorkItemRepository.lockForWrite(db, ctx, [id]);
-        const item = await loadWritableItem(db, ctx, v, id);
-        if (item.milestoneId === input.milestoneId) return;
-        await assertFieldWrite(db, ctx, item, { milestoneId: input.milestoneId });
-        const to = input.milestoneId ? await assertMilestoneOfProject(db, ctx, input.milestoneId, item.projectId) : null;
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { milestoneId: to?.id ?? null });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        const say = await auditWords(db, ctx, item.projectId);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_MILESTONE_CHANGED',
-            entityType: 'WorkItem',
-            entityId: id,
-            details: to ? `Aimed ${keyOf(item)} at milestone ${say(to.name)}` : `Took ${keyOf(item)} off its milestone`,
-            detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
-            metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
-        });
-        recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', item, { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null });
-        ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('milestone', { name: to.name }) : watchPhrase('milestoneCleared'));
-    });
+    await runInPmContext(ctx, (db) => setMilestoneInTx(db, ctx, id, input, expectedVersion));
     return getWorkItem(ctx, id);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setMilestoneInTx(db: PrismaTx, ctx: RequestContext, id: string, input: { milestoneId: string | null }, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, id);
+    await WorkItemRepository.lockForWrite(db, ctx, [id]);
+    const item = await loadWritableItem(db, ctx, v, id);
+    if (item.milestoneId === input.milestoneId) return;
+    const to = await assertMilestoneFits(db, ctx, item, input.milestoneId);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { milestoneId: to?.id ?? null });
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    const say = await auditWords(db, ctx, item.projectId);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_MILESTONE_CHANGED',
+        entityType: 'WorkItem',
+        entityId: id,
+        details: to ? `Aimed ${keyOf(item)} at milestone ${say(to.name)}` : `Took ${keyOf(item)} off its milestone`,
+        detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
+        metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
+    });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', item, { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null });
+    ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('milestone', { name: to.name }) : watchPhrase('milestoneCleared'));
 }
