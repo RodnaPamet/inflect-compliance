@@ -874,7 +874,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-28 — My assistant, Memory: 346 -> 348. Two earned, each the one commit
 // of its dialog: "Save memory", and "Check" then "Save" of a list. The page's own
 // buttons that open them are secondary.
-const MAX_PRIMARY_COUNT = 348;
+// 2026-12-29 — a passkey on the phone, by QR code: 348 -> 349. One is earned:
+// "Add the passkey" or "Use the passkey", the only button of the page the phone
+// opens. The button that shows the code and the number's "Confirm" are secondary.
+const MAX_PRIMARY_COUNT = 349;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

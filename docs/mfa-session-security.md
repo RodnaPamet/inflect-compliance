@@ -172,6 +172,17 @@ other.
   production host name orphans every passkey made on the old one: its owner is
   pointed to the old host at sign-in, so keep that host answering until people
   have added another factor.
+- **On a phone, by a QR code of our own** (`usecases/passkey-phone.ts`, owner decision,
+  2026-12-29). The browser's own code needs Bluetooth and is missing in Firefox on
+  Linux; ours shows in every browser. The phone opens `/passkey#<secret>`, signed in
+  to nothing, uses or makes the passkey there and shows a six-digit number. The number
+  is typed on the computer that asked, and only then is a passkey added or a pass
+  recorded. **What it gives up:** Bluetooth proves the phone is beside the computer and
+  a link cannot, so somebody with the password can send their code to the account's
+  owner. They still need the number back, which is what an authenticator code is worth
+  too. A passkey used directly in the browser keeps its full protection. The link is
+  hashed at rest, bound to the session, workspace and host, and good for five minutes,
+  one answer and five tries at the number.
 - **User verification is required** at both ends: the device asks for a
   fingerprint, a face or a PIN each time.
 - **The challenge is single use**, lives five minutes and is stored hashed in
@@ -290,6 +301,9 @@ These are the audit events actually emitted today (via `logEvent`):
 | DELETE | `/security/mfa/enroll` | Remove one's own authenticator, or reset a member's MFA (admin) |
 | POST | `/security/mfa/enroll/passkey/start` | Options for making a passkey |
 | POST | `/security/mfa/enroll/passkey/verify` | Check and keep the passkey |
+| POST | `/security/mfa/{enroll,challenge}/passkey/phone/start` | A QR code's secret, to add or use a passkey on one's phone |
+| POST | `/security/mfa/{enroll,challenge}/passkey/phone/verify` | Hand in the number the phone shows |
+| POST | `/api/auth/passkey-phone/{open,answer}` | The phone's side, by the secret alone (not under the workspace) |
 | DELETE | `/security/mfa/enroll/passkeys/[passkeyId]` | Remove one of one's own passkeys |
 | POST | `/security/mfa/challenge/verify` | Login-time TOTP challenge |
 | POST | `/security/mfa/challenge/passkey/start` | Options for answering with a passkey |
