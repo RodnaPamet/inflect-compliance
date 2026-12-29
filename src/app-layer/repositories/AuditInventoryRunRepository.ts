@@ -132,8 +132,8 @@ export class AuditInventoryRunRepository {
     // ─── What it found ───
 
     /** The rows of one outcome after this one, the largest first. */
-    static async results(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, after: number, take: number = RESULTS_PAGE): Promise<StoredResult[]> {
-        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, outcome, rank: { gt: after } }, orderBy: { rank: 'asc' }, take });
+    static async results(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, after: number, most: number = RESULTS_PAGE): Promise<StoredResult[]> {
+        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, outcome, rank: { gt: after } }, orderBy: { rank: 'asc' }, take: most });
     }
 
     static async result(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, rank: number): Promise<StoredResult | null> {

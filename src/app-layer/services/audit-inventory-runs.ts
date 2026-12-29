@@ -203,20 +203,19 @@ export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'pur
 /** What the test counts of the audit that were drawn from the same rows found damaged, those set aside left out. By code, then by count. */
 export async function readDamaged(db: PrismaTx, ctx: RequestContext, auditId: string, contentHash: string): Promise<DamagedAtCount[]> {
     const counts = (await AuditInventoryCountRepository.drawsOf(db, ctx, auditId)).filter(({ setAsideAt, datasetHash }) => setAsideAt === null && datasetHash === contentHash);
-    const codes = Map.groupBy(await AuditInventoryCountRepository.linesWithDamage(db, ctx, counts.map(({ id }) => id)), ({ countId }) => countId);
-    const found: DamagedAtCount[] = [];
-    for (const count of counts) {
-        const items = [...new Set((codes.get(count.id) ?? []).map(({ itemCode }) => itemCode!))];
-        // The whole of an item, in all its places, is what the damaged part is said of.
-        const judged = await judgeStoredLines(db, ctx, [count], await AuditInventoryCountRepository.linesOfItems(db, ctx, [count.id], items));
-        for (const [code, lines] of Map.groupBy(judged, ({ line }) => line.itemCode!)) {
-            const sum = (of: ReadonlyArray<string | null>) => of.reduce((all, amount) => all + toMillionths(amount ?? '0'), ZERO);
+    const ids = counts.map(({ id }) => id);
+    const codes = [...new Set((await AuditInventoryCountRepository.linesWithDamage(db, ctx, ids)).map(({ itemCode }) => itemCode!))];
+    // The whole of an item, in all its places, is what the damaged part is said of.
+    const judged = Map.groupBy(await judgeStoredLines(db, ctx, counts, await AuditInventoryCountRepository.linesOfItems(db, ctx, ids, codes)), ({ line }) => line.countId);
+    const sum = (amounts: ReadonlyArray<string | null>) => amounts.reduce((all, amount) => all + toMillionths(amount ?? '0'), ZERO);
+    const found = counts.flatMap(({ id, number, label, countedOn }): DamagedAtCount[] =>
+        [...Map.groupBy(judged.get(id) ?? [], ({ line }) => line.itemCode!)].flatMap(([code, lines]) => {
             const damaged = sum(lines.map(({ result }) => result.damaged));
-            if (damaged === ZERO) continue;
+            if (damaged === ZERO) return [];
             const { itemName, productGroup, unit } = lines[0]!.line;
-            found.push({ code, name: itemName, group: productGroup, unit, count: { id: count.id, number: count.number, label: count.label, countedOn: isoDay(count.countedOn)! }, damaged: fromMillionths(damaged), counted: fromMillionths(sum(lines.map(({ result }) => result.counted))) });
-        }
-    }
+            return { code, name: itemName, group: productGroup, unit, count: { id, number, label, countedOn: isoDay(countedOn)! }, damaged: fromMillionths(damaged), counted: fromMillionths(sum(lines.map(({ result }) => result.counted))) };
+        }),
+    );
     return found.sort((a, b) => Buffer.compare(Buffer.from(a.code), Buffer.from(b.code)) || a.count.number - b.count.number);
 }
 
