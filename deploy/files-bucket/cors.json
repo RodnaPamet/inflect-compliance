@@ -1,6 +1,6 @@
 [
     {
-        "origin": ["https://app.inflect.bg", "https://audit.infleqt.io"],
+        "origin": ["https://app.inflect.bg", "https://app.infleqt.io", "https://audit.infleqt.io"],
         "method": ["PUT"],
         "responseHeader": ["Content-Type", "ETag"],
         "maxAgeSeconds": 3600

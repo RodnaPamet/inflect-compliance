@@ -76,15 +76,19 @@ async function googleCallbackFor(hostHeaders: Record<string, string>): Promise<s
 
 const savedUrl = process.env.NEXTAUTH_URL;
 const savedHosts = process.env.AUDIT_EDITION_HOSTS;
+const savedAppHosts = process.env.APP_HOSTS;
 beforeEach(() => {
     process.env.NEXTAUTH_URL = APP;
     delete process.env.AUDIT_EDITION_HOSTS;
+    delete process.env.APP_HOSTS;
 });
 afterAll(() => {
     if (savedUrl === undefined) delete process.env.NEXTAUTH_URL;
     else process.env.NEXTAUTH_URL = savedUrl;
     if (savedHosts === undefined) delete process.env.AUDIT_EDITION_HOSTS;
     else process.env.AUDIT_EDITION_HOSTS = savedHosts;
+    if (savedAppHosts === undefined) delete process.env.APP_HOSTS;
+    else process.env.APP_HOSTS = savedAppHosts;
 });
 
 describe('the next-auth this reasoning was read off', () => {
@@ -108,6 +112,21 @@ describe('NextAuth answers on the host the sign-in started on', () => {
         );
         await expect(googleCallbackFor({ host: 'Audit.Infleqt.io:443' })).resolves.toBe(
             'https://audit.infleqt.io/api/auth/callback/google',
+        );
+    });
+
+    it('answers on both of the product’s own addresses, before and after the switch', async () => {
+        for (const configured of ['https://app.inflect.bg', 'https://app.infleqt.io']) {
+            process.env.NEXTAUTH_URL = configured;
+            for (const host of ['app.inflect.bg', 'app.infleqt.io']) {
+                await expect(googleCallbackFor({ 'x-forwarded-host': host })).resolves.toBe(
+                    `https://${host}/api/auth/callback/google`,
+                );
+            }
+        }
+        process.env.APP_HOSTS = 'old.example.com';
+        await expect(googleCallbackFor({ 'x-forwarded-host': 'app.inflect.bg' })).resolves.toBe(
+            'https://app.infleqt.io/api/auth/callback/google',
         );
     });
 

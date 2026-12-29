@@ -166,7 +166,7 @@ other.
   identity provider can sign somebody in to that workspace alone. At most ten.
 - **Tied to a host.** A browser offers a passkey only on the host it was made on
   (its RP ID). That is the request's host, and only when the deployment itself
-  names it: `NEXTAUTH_URL`, `AUTH_URL`, `APP_URL` or `AUDIT_EDITION_HOSTS`
+  names it: `NEXTAUTH_URL`, `AUTH_URL`, `APP_URL`, `APP_HOSTS` or `AUDIT_EDITION_HOSTS`
   (`src/lib/auth/passkey-host.ts`). Any other host, a plain-http one or an IP
   address gets no passkeys, and the authenticator works there. Changing the
   production host name orphans every passkey made on the old one: its owner is

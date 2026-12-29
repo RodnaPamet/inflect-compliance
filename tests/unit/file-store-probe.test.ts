@@ -11,7 +11,7 @@ import { resetStorageProvider } from '@/lib/storage';
 import { PROBE_PREFIX, run } from '../../scripts/file-store-probe';
 import { startS3StandIn, type S3StandIn } from '../helpers/s3-stand-in';
 
-const NAMES = ['STORAGE_PROVIDER', 'S3_BUCKET', 'S3_ENDPOINT', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'APP_URL', 'AUDIT_EDITION_HOSTS'];
+const NAMES = ['STORAGE_PROVIDER', 'S3_BUCKET', 'S3_ENDPOINT', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'APP_URL', 'APP_HOSTS', 'AUDIT_EDITION_HOSTS'];
 const SITES = ['https://app.inflect.bg', 'https://audit.infleqt.io'];
 const saved = NAMES.map((name) => [name, process.env[name]] as const);
 let store: S3StandIn;
@@ -23,7 +23,7 @@ beforeEach(async () => {
     // Production still writes to its own disk: the check must not care.
     Object.assign(process.env, {
         STORAGE_PROVIDER: 'local', S3_BUCKET: 'files', S3_ENDPOINT: store.url, S3_REGION: 'auto', S3_ACCESS_KEY_ID: 'KEY-ID-VALUE', S3_SECRET_ACCESS_KEY: 'secret',
-        APP_URL: 'https://app.inflect.bg', AUDIT_EDITION_HOSTS: 'audit.infleqt.io',
+        APP_URL: 'https://app.inflect.bg', APP_HOSTS: 'app.inflect.bg', AUDIT_EDITION_HOSTS: 'audit.infleqt.io',
     });
     resetStorageProvider();
 });

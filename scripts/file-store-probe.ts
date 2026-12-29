@@ -36,6 +36,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '@/env';
 import { parseAuditEditionHosts } from '@/lib/edition/brand';
+import { parseAppHosts } from '@/lib/http/own-hosts';
 import { getS3Client, S3StorageProvider } from '@/lib/storage/s3-provider';
 
 /** Outside `tenants/`, `statutory/` and `avatars/`: nothing of the product's can be under it. */
@@ -48,11 +49,12 @@ export function missingSettings(): string[] {
     return (['S3_BUCKET', 'S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const).filter((name) => !env[name]);
 }
 
-/** The sites a browser uploads from: the product's own address, and Infleqt Audit's. */
+/** The sites a browser uploads from: the product's own addresses, and Infleqt Audit's. */
 export function uploadingSites(): string[] {
     const address = env.APP_URL || env.NEXTAUTH_URL || env.AUTH_URL;
     const app = address ? [new URL(address).origin] : [];
-    return [...new Set([...app, ...parseAuditEditionHosts(env.AUDIT_EDITION_HOSTS).map((host) => `https://${host}`)])];
+    const listed = [...parseAppHosts(env.APP_HOSTS), ...parseAuditEditionHosts(env.AUDIT_EDITION_HOSTS)];
+    return [...new Set([...app, ...listed.map((host) => `https://${host}`)])];
 }
 
 /** An error reduced to its class and status: a message can quote an address or a key id. */

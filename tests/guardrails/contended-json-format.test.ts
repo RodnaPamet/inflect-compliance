@@ -506,7 +506,8 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // cases.md, expected-answers.md and moderator-script.md (the F2 study
         // kit), 'RO' < 'f2' < 'req', +12/-0; recomputed
         // with the guard's own `keyOrderSha`.
-        keyOrderSha: 'c1c8a222b655f51cb8bf6d862f10c7c6f589df7f08bb83ece7284e879acd54af',
+        // +docs/runbooks/app-domain-move.md: one entry, inserted in its place.
+        keyOrderSha: 'a61c2c9734112f3d0e9a2b4ee9bab3dddef773a5513d4b67c6f52d1f3423401e',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

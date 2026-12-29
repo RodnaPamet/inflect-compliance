@@ -707,6 +707,9 @@
         "docs/rsc-guidelines.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/app-domain-move.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/calendar-vendor-verification.md": {
             "class": "authoritative"
         },

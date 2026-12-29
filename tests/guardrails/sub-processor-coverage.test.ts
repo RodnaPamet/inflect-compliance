@@ -317,6 +317,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // the sender address its workspaces' email defaults to. Both are sent
     // through the SMTP relay already listed; neither names a new service.
     AUDIT_EDITION_HOSTS: 'own-host list for the Infleqt Audit edition',
+    APP_HOSTS: 'own-host list for the main product',
     AUDIT_EDITION_SMTP_FROM: 'sender address config (same SMTP relay)',
     // Feature flags.
     AUTH_REQUIRE_EMAIL_VERIFICATION: 'feature flag',

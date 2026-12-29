@@ -25,6 +25,8 @@ const APPLY = path.join(REPO_ROOT, 'deploy/apply.sh');
 const REPO_CADDYFILE = fs.readFileSync(path.join(REPO_ROOT, 'deploy/caddy/Caddyfile'), 'utf8');
 const VM_IP = '34.140.180.255';
 const AUDIT = 'audit.infleqt.io';
+/** Listed too, until its record exists. Here it has one, so only AUDIT waits. */
+const NEW_APP = 'app.infleqt.io';
 /** A host the repo serves that is not in DNS_PENDING. */
 const PROVING = 'legacy-mcp-proving.34-140-180-255.sslip.io';
 
@@ -91,7 +93,7 @@ function fakeVm(o: Opts = {}) {
     fs.writeFileSync(at('vm/docker-compose.prod.yml'), `# live\n${compose}`);
     fs.writeFileSync(at('vm/docker-compose.prod.yml.bak.20261201-000000'), compose);
     const setDns = (host: string, dns: Dns) => fs.writeFileSync(at('dns', host), nslookupSays(host, dns));
-    for (const [host, dns] of Object.entries({ [AUDIT]: 'none' as Dns, ...o.dns })) setDns(host, dns);
+    for (const [host, dns] of Object.entries({ [AUDIT]: 'none' as Dns, [NEW_APP]: `addr:${VM_IP}` as Dns, ...o.dns })) setDns(host, dns);
     const services: Record<string, string[]> = { worker: ['running healthy 0'], 'a2a-grpc': ['running healthy 0'], collab: ['running healthy 0'], ...o.services };
     for (const [name, looks] of Object.entries(services)) fs.writeFileSync(at('services', name), looks.map((l) => `${l}\n`).join(''));
 
