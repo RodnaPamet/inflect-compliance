@@ -46,9 +46,9 @@ Add no `AAAA` record for the name.
 **It worked when** `dig +short A audit.infleqt.io` prints that address and
 nothing else.
 
-Until the record exists, `caddy-apply` and the full `apply` say that
-`audit.infleqt.io` waits for its DNS record and was not checked. Everything else
-is applied, but nobody can reach the audit site. Do this step first.
+The record was added on 2026-12-29, and step 1.2 gave the site its certificate.
+If the record is ever removed, nobody can reach the audit site, and `caddy-apply`
+and the full `apply` fail until it is back.
 
 ### 1.2 The web server and its certificate (owner)
 
