@@ -379,7 +379,7 @@ describe('what a draw can say', () => {
         expect(drawTab({ startAt: null, populationUnits: 2, rounds: [round] })).toContain(en.auditInventoryCount.draw.limitAll);
         expect(said()).toContain(en.auditInventoryCount.draw.allCertain);
         cleanup();
-        expect(drawTab({ startAt: null, populationUnits: 5, rounds: [round] })).toContain('3 items worth 0.02 EUR were not drawn from: the largest items used up the lines asked for.');
+        expect(drawTab({ startAt: null, populationUnits: 5, rounds: [round] })).toContain('Not drawn from: 3 items worth 0.02 EUR. The largest items used up the lines asked for.');
         expect(said()).toContain(en.auditInventoryCount.draw.usedUp);
         expect(said()).not.toContain(en.auditInventoryCount.draw.allCertain);
         cleanup();

@@ -140,7 +140,8 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(cards()).toEqual(['l-1', 'l-2', 'l-3']);
         expect(card('l-1').getAllByText(words().enter.waiting).length).toBeGreaterThan(0);
         expect(document.activeElement).toBe(field('l-2'));
-        expect(byId('count-waiting')!.textContent).toMatch(locale === 'en' ? /^No connection\. 1 number waits here and goes by itself\./ : /^Няма връзка\. 1 число чака тук и ще се изпрати само\./);
+        const waits = locale === 'en' ? 'No connection. 1 number waits here and goes by itself.' : 'Няма връзка. 1 число чака тук и ще се изпрати само.';
+        expect(byId('count-waiting')!.textContent!.startsWith(waits)).toBe(true);
         const stored = JSON.stringify(window.localStorage);
         for (const name of ['Copper', 'K-100', 'Main hall', 'Yard', 'pcs']) expect(stored).not.toContain(name);
         noKeys();
