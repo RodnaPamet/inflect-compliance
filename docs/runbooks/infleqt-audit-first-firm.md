@@ -46,9 +46,9 @@ Add no `AAAA` record for the name.
 **It worked when** `dig +short A audit.infleqt.io` prints that address and
 nothing else.
 
-Until the record exists, `caddy-apply` and the full `apply` say that
-`audit.infleqt.io` waits for its DNS record and was not checked. Everything else
-is applied, but nobody can reach the audit site. Do this step first.
+The record was added on 2026-12-29, and step 1.2 gave the site its certificate.
+If the record is ever removed, nobody can reach the audit site, and `caddy-apply`
+and the full `apply` fail until it is back.
 
 ### 1.2 The web server and its certificate (owner)
 
@@ -448,7 +448,7 @@ apart from records kept for good, such as the audit trail.
 
 | What you see | Cause | What to do |
 | --- | --- | --- |
-| `VM apply` fails with `audit.infleqt.io -> 000` | The name has a record, but no certificate was issued or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
+| `VM apply` fails with `audit.infleqt.io -> 000` | The DNS record is gone, or no certificate was issued, or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
 | `/org/<firm>` opens "No access yet" for somebody who belongs to the firm | Their session is older than the membership | Click the firm's name on that page |
 | "Invite not available", or "This invitation has already been used", and the person is in no list | The invitation was accepted with another address, or it was revoked | Invite the same address again. The new link works once |
 | "This invitation was sent to a different email address…" | They were signed in as somebody else. The invitation is used up | They sign out. Invite again. They sign in with the invited address |

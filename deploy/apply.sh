@@ -180,7 +180,6 @@ HEALTH_ORIGINS="${HEALTH_ORIGINS:-https://app.inflect.bg https://app.infleqt.io 
 # the line out when the record exists. Never set from the environment.
 DNS_PENDING=(
     "app.infleqt.io|2026-12-29|the owner adds its A record (docs/runbooks/app-domain-move.md)"
-    "audit.infleqt.io|2026-12-27|the owner adds its A record (Infleqt Audit 5a, decision 180)"
 )
 
 # The two host env files, in interpolation precedence order (later wins).

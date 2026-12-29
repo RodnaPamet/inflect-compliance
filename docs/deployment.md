@@ -1164,7 +1164,8 @@ be looked up. So a record comes first and its site block second.
 
 `DNS_PENDING` in `deploy/apply.sh` is the exception: a short reviewed list of
 hostnames in the Caddyfile whose record does not exist, each with the date and
-the reason. **`audit.infleqt.io` is on it** (2026-12-27). **So is `app.infleqt.io`** (2026-12-29). While the VM's resolver
+the reason. **`app.infleqt.io` is on it** (2026-12-29); `audit.infleqt.io` left it
+that day, when it got its record. While the VM's resolver
 answers that a listed host has no address record at all, the preflight says the
 host is left unchecked, and the apply goes through without asking it. The entry
 excuses nothing else. Once the host has an address it is checked like any other,

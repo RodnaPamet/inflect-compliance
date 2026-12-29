@@ -1,7 +1,7 @@
 /**
  * deploy/apply.sh tells the truth about what it did.
  *
- * `audit.infleqt.io` is in the repo's Caddyfile before its DNS record exists.
+ * `audit.infleqt.io` was in the repo's Caddyfile before its DNS record existed.
  * Until 2026-12-27 that one host put the whole Caddyfile back on every apply,
  * so a security limit merged days earlier never reached production; the run
  * ended in rollback advice that hid every other failure; and a container
@@ -11,6 +11,9 @@
  * fake `gcloud`, `docker`, `caddy`, `curl` and `nslookup` on PATH. The answers
  * the fake `nslookup` gives are busybox 1.36's own, recorded from the real
  * binary against a local DNS server.
+ *
+ * `DNS_PENDING` is empty while every host has its record, so the cases about a
+ * listed host run a copy of the script that lists the audit host.
  */
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
@@ -50,6 +53,14 @@ function withoutHost(host: string): string {
     const end = REPO_CADDYFILE.indexOf(close, start);
     if (start === 0 || end === -1) throw new Error(`the Caddyfile has no block for ${host}`);
     return REPO_CADDYFILE.slice(0, start) + REPO_CADDYFILE.slice(end + close.length);
+}
+
+/** The script with the audit host on its DNS_PENDING list, and nothing else changed. */
+function listingAudit(): string {
+    const src = fs.readFileSync(APPLY, 'utf8');
+    const list = /^DNS_PENDING=\((?:\)|[\s\S]*?\n\))$/m;
+    if (!list.test(src)) throw new Error('deploy/apply.sh has no DNS_PENDING list');
+    return src.replace(list, `DNS_PENDING=(\n    "${AUDIT}|2026-12-27|the owner adds its A record"\n)`);
 }
 
 const roots: string[] = [];
@@ -155,8 +166,11 @@ case " ${(o.broken ?? []).join(' ')} " in *" $host "*) printf 503; exit 22 ;; es
 case " ${(o.needCertificate ?? []).join(' ')} " in *" $host "*) grep -q "/$host$" "$ROOT/certificates" 2>/dev/null || { printf 000; exit 35; } ;; esac
 printf 200`,
     );
+    fs.mkdirSync(at('deploy'));
+    for (const f of ['lib', 'caddy', 'docker-compose.prod.yml']) fs.symlinkSync(path.join(REPO_ROOT, 'deploy', f), at('deploy', f));
+    fs.writeFileSync(at('deploy/apply.sh'), listingAudit());
     const list = (f: string) => (fs.existsSync(at(f)) ? fs.readFileSync(at(f), 'utf8').split('\n').filter(Boolean) : []);
-    const run = (env: Record<string, string>, script = APPLY) => {
+    const run = (env: Record<string, string>, script = at('deploy/apply.sh')) => {
         const p = spawnSync('bash', [script], {
             encoding: 'utf8',
             env: { NODE_ENV: 'test', PATH: `${at('bin')}:/usr/bin:/bin`, HOME: at('home'), ROOT: root, REMOTE_DIR: at('vm'), APPLY_PUBLIC_LOG: '1', IAP_BACKOFF_SECONDS: '0', ...env },
@@ -236,6 +250,15 @@ describe('a hostname listed as waiting for its DNS record', () => {
 });
 
 describe('a hostname that is not on the list', () => {
+    it('is what the audit host is in the real script, now that it has its record', () => {
+        const live = REPO_CADDYFILE.replace('import app_site', 'import app_site # older');
+        const lost = fakeVm({ live, dns: { [AUDIT]: 'none' }, down: [AUDIT] });
+        const r = lost.run(WRITE, APPLY);
+        expect(r.out).toContain(`did not answer after the reload: ${AUDIT}`);
+        expect([r.status, r.caddyfile]).toEqual([1, live]);
+        expect(fakeVm({ live, dns: { [AUDIT]: `addr:${VM_IP}` } }).run(WRITE, APPLY).status).toBe(0);
+    });
+
     it('is refused before the write when the push adds it and it has no record', () => {
         const vm = fakeVm({ live: withoutHost(PROVING), dns: { [PROVING]: 'none' } });
         const r = vm.run(WRITE);
@@ -340,13 +363,11 @@ describe('the closing report of a full apply', () => {
     /** The script's own definitions and its own last part, without the pushes between. */
     function closing(o: Opts, flags: string) {
         const vm = fakeVm(o);
-        const src = fs.readFileSync(APPLY, 'utf8');
+        const src = listingAudit();
         const start = src.indexOf('\n# Every mode below but DRY_RUN reaches the VM');
         const end = src.lastIndexOf('\ncompose_up\nhealth_verify\nservices_verify\n');
         expect(start).toBeGreaterThan(0);
         expect(end).toBeGreaterThan(start);
-        fs.mkdirSync(vm.at('deploy'));
-        for (const f of ['lib', 'docker-compose.prod.yml']) fs.symlinkSync(path.join(REPO_ROOT, 'deploy', f), vm.at('deploy', f));
         fs.writeFileSync(vm.at('deploy/tail.sh'), `${src.slice(0, start)}\n${flags}\n${src.slice(end)}`);
         return vm.run({}, vm.at('deploy/tail.sh'));
     }

@@ -1123,6 +1123,11 @@ describe('apply.sh over an IAP connection that drops', () => {
                 '',
             ].join('\n'),
         );
+        // Without its own, the script asks this machine's nslookup, and the answer
+        // is the real record of a host on DNS_PENDING: green until the day the
+        // owner adds it. busybox 1.36's words for a name that does not exist.
+        const nx = "printf \"** server can't find %s: NXDOMAIN\\n\\n\" \"$1\"";
+        exe('nslookup', `#!/usr/bin/env bash\nprintf 'Server:\\t\\t127.0.0.11\\nAddress:\\t127.0.0.11:53\\n\\n'\n${nx}\n${nx}\n`);
         const run = (mode: Record<string, string>, script?: string) => {
             // Typed with NODE_ENV: the repo's ProcessEnv type requires it.
             const env: NodeJS.ProcessEnv = {
