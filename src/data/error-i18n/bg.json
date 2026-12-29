@@ -4595,6 +4595,7 @@
   "{0} does not take requests.": "{0} не приема заявки.",
   "{0} does not use tenant-wide admin consent": "{0} не използва съгласие от администратор за цялото работно пространство",
   "{0} has more than {1} decimals.": "{0} има повече от {1} знака след десетичната запетая.",
+  "{0} holds characters that a proposal cannot keep. A person can set it.": "{0} съдържа знаци, които предложението не може да запази. Човек може да зададе стойността.",
   "{0} holds only {1} more: a day holds at most 24 hours.": "За {0} има място само за още {1}: един ден побира най-много 24 часа.",
   "{0} is a person's act; an API key or an agent cannot perform it.": "{0} е действие на човек; API ключ или агент не може да го извърши.",
   "{0} is archived and takes no new forms.": "{0} е архивиран и не приема нови формуляри.",
