@@ -15,11 +15,12 @@ alone does not record.
 
 ## How a change reaches production
 
-This is the pipeline as it runs on 2026-10-25:
+This is the pipeline as it runs on 2026-12-29:
 
 1. **Merge.** A pull request reaches `main` only through the merge queue, whose
-   required checks are `Lint`, `Typecheck`, `Test`, `Build`, `Security` and
-   `Ratchets` (`ci.yml`'s required-set notes record why it is that set). This
+   required checks are `Lint`, `Typecheck`, `Test`, `Build`, `Security`,
+   `Ratchets` and `Change class` (`ci.yml`'s required-set notes record why it is
+   that set). This
    is the last gate a person or a check can hold a change at.
 2. **Publish.** `.github/workflows/ghcr-publish.yml` runs on the push to `main`,
    builds the image, Trivy-scans it, and only on a passing scan pushes it to
@@ -37,8 +38,9 @@ by anything above (#4056):
   `npm run smoke:staging` runs against `localhost:3000`.
 - **There is no approval between merge and production.** A `production` GitHub
   Environment with required reviewers was created on 2026-10-24, but no
-  workflow deploys the application through it — the only workflow that names
-  it is `scanner-vm.yml`, which operates the scanner VM. Building that deploy
+  workflow deploys the application through it. The workflows that name it
+  operate the servers: `vm-check.yml`, `vm-apply.yml`, `vm-capacity.yml`,
+  `restore-drill.yml` and `scanner-vm.yml`. Building that deploy
   path needs CI credentials for the production VM, which this repository has
   never had; #4056 tracks it. Until it exists, a merge is a release to
   production within the time it takes to publish the image and for Watchtower
