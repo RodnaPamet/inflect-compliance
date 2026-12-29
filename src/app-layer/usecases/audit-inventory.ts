@@ -36,12 +36,16 @@ import {
     type RegisterLook,
     type RegisterSearch,
 } from '@/lib/audit-inventory/register';
+import type { DecisionCode, LineResult } from '@/lib/audit-inventory/results';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryJudgementRepository } from '../repositories/AuditInventoryJudgementRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
 import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
+import { judgeStoredLines } from '../services/audit-inventory-count-results';
 import { factsOf } from '../services/audit-inventory-facts';
+import { signOffStanding, standingOn } from '../services/audit-inventory-sign-off';
 import type { RequestContext } from '../types';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -93,6 +97,15 @@ export interface InventoryReadinessView {
     lists: StockListView[];
     /** With no list to work from. */
     withoutList: Readiness[];
+    /** The test counts that were not set aside, also when the audit is completed. */
+    counts: {
+        all: number;
+        withoutConclusion: number;
+        /** Of the rest: given before the last change. */
+        conclusionOutOfDate: number;
+        /** Of the rest again: no other person has reviewed it. */
+        notReviewed: number;
+    };
     can: {
         /** Record the balance in the accounts. */
         record: boolean;
@@ -101,6 +114,16 @@ export interface InventoryReadinessView {
         /** Ask the client for a file. */
         request: boolean;
     };
+}
+
+async function countsToConclude(db: PrismaTx, ctx: RequestContext, auditId: string): Promise<InventoryReadinessView['counts']> {
+    const ids = (await AuditInventoryCountRepository.listForAudit(db, ctx, auditId)).filter(({ setAsideAt }) => setAsideAt === null).map(({ id }) => id);
+    const standsOn = await standingOn(db, ctx, ids);
+    const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarks(db, ctx, ids), ({ countId }) => countId!);
+    const standings = ids.map((id) => signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!));
+    const given = standings.filter(({ conclusion }) => conclusion !== null);
+    const standing = given.filter(({ outOfDate }) => !outOfDate);
+    return { all: ids.length, withoutConclusion: ids.length - given.length, conclusionOutOfDate: given.length - standing.length, notReviewed: standing.filter(({ review }) => review === null).length };
 }
 
 export async function getInventoryReadiness(ctx: RequestContext, query: { auditId: string }): Promise<InventoryReadinessView> {
@@ -140,6 +163,7 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
                 };
             }),
             withoutList: inventoryReadiness(null, facts),
+            counts: await countsToConclude(db, ctx, audit.id),
             can: { record: open && mayRecordInventory(ctx), import: open && mayImportDatasets(ctx), request: open && mayRecordInventory(ctx) },
         };
     });
@@ -186,8 +210,21 @@ async function readRegister<T>(ctx: RequestContext, read: (db: PrismaTx) => Prom
     }
 }
 
+/** What the audit's test counts found of an item, those set aside left out; the first that is so of any of its lines. */
+export type ItemTested = 'DIFFERENCE' | 'EXPLAINED' | 'TO_COUNT' | 'NOT_COMPARED' | 'NO_DIFFERENCE';
+
+const isSome = (amount: string | null) => amount !== null && amount !== '0';
+/** Null: it is in no test count. `DIFFERENCE`: some of it is left as an error; `EXPLAINED`: there is one, and nothing of it is. */
+const testedAs = (results: readonly LineResult[]): ItemTested | null =>
+    results.length === 0 ? null
+        : results.some(({ error }) => isSome(error)) ? 'DIFFERENCE'
+          : results.some(({ state }) => state === 'TO_COUNT') ? 'TO_COUNT'
+            : results.some(({ difference }) => difference === null) ? 'NOT_COMPARED'
+              : results.some(({ difference }) => isSome(difference)) ? 'EXPLAINED'
+                : 'NO_DIFFERENCE';
+
 export interface InventoryItemsView {
-    items: RegisterItem[];
+    items: Array<RegisterItem & { tested: ItemTested | null }>;
     /** What `after` is for the next page; null at the end. */
     nextAfter: string | null;
     /** By value: there are more, and they are not read by counting from the top. */
@@ -225,15 +262,24 @@ export async function listInventoryItems(ctx: RequestContext, query: InventoryIt
         const found = others === null ? asTyped : await ask(others);
         const page = found.slice(0, take);
         const more = found.length > page.length;
+        const tested = await testsOf(db, ctx, list.auditId, page.map(({ itemCode }) => itemCode));
         const narrow = more && !byCode && skip + page.length >= REGISTER_BY_VALUE_MAX;
         return {
-            items: page.map(toRegisterItem),
+            items: page.map((item) => ({ ...toRegisterItem(item), tested: testedAs(tested.get(item.itemCode) ?? []) })),
             nextAfter: !more || narrow ? null : byCode ? page[page.length - 1]!.itemCode : String(skip + page.length),
             narrow,
             namesLeftOut,
             lookAlikes: others !== null && page.length > 0,
         };
     });
+}
+
+/** Of each of these codes, what its lines say in the counts that stand. A line somebody withdrew says nothing. */
+async function testsOf(db: PrismaTx, ctx: RequestContext, auditId: string, codes: readonly string[]): Promise<Map<string, LineResult[]>> {
+    const counts = (await AuditInventoryCountRepository.listForAudit(db, ctx, auditId)).filter(({ setAsideAt }) => setAsideAt === null);
+    const judged = await judgeStoredLines(db, ctx, counts, await AuditInventoryCountRepository.linesOfItems(db, ctx, counts.map(({ id }) => id), codes));
+    const byCode = Map.groupBy(judged.filter(({ result }) => result.state !== 'WITHDRAWN'), ({ line }) => line.itemCode!);
+    return new Map([...byCode].map(([code, its]) => [code, its.map(({ result }) => result)]));
 }
 
 export interface InventoryFacetsView {
@@ -268,15 +314,24 @@ export interface InventoryItemView {
     /** What the audit's other data says of this code. */
     elsewhere: ItemElsewhere[];
     /** The audit's test counts that have a line of this code, the newest first. */
-    counts: Array<{ id: string; number: number; label: string; places: string[]; setAside: boolean }>;
+    counts: Array<{
+        id: string;
+        number: number;
+        label: string;
+        setAside: boolean;
+        /** Of the list the count was drawn from, which can be another one of this audit. */
+        currency: string | null;
+        /** By place. */
+        lines: Array<{ place: string; unit: string | null; bookQuantity: string | null } & Pick<LineResult, 'state' | 'counted' | 'why' | 'difference' | 'differenceValue' | 'error'> & { /** The code of the one that stands. */ decision: DecisionCode | null }>;
+    }>;
 }
 
 async function countsOfItem(db: PrismaTx, ctx: RequestContext, auditId: string, code: string): Promise<InventoryItemView['counts']> {
     const counts = await AuditInventoryCountRepository.listForAudit(db, ctx, auditId);
-    const lines = Map.groupBy(await AuditInventoryCountRepository.linesOfItem(db, ctx, counts.map(({ id }) => id), code), ({ countId }) => countId);
-    return counts.flatMap(({ id, number, label, setAsideAt }) => {
-        const its = lines.get(id);
-        return its ? [{ id, number, label, places: its.map(({ place }) => place), setAside: setAsideAt !== null }] : [];
+    const judged = Map.groupBy(await judgeStoredLines(db, ctx, counts, await AuditInventoryCountRepository.linesOfItems(db, ctx, counts.map(({ id }) => id), [code])), ({ line }) => line.countId);
+    return counts.flatMap(({ id, number, label, setAsideAt, currency }) => {
+        const lines = judged.get(id)?.map(({ line: { place, unit, bookQuantity }, decided, result: { state, counted, why, difference, differenceValue, error, decision } }) => ({ place, unit, bookQuantity: bookQuantity && bookQuantity.toFixed(), state, counted, why, difference, differenceValue, error, decision: decision === 'STANDS' ? decided : null }));
+        return lines ? [{ id, number, label, setAside: setAsideAt !== null, currency, lines }] : [];
     });
 }
 

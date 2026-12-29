@@ -122,7 +122,7 @@ export const INVENTORY_ROUTES: readonly FixedRoute[] = [
 export const COUNT_ROUTES: readonly FixedRoute[] = [
     { route: `${T}/audits/inventory/counts`, covers: 'the counts as cards, the audit picker' },
     { route: `${T}/audits/inventory/counts/new`, covers: 'the form of a draw with its estimate' },
-    { route: `${T}/audits/inventory/counts/[countId]`, covers: 'the tabs, the lines as cards, how it was drawn: hashes and the steps to repeat it' },
+    { route: `${T}/audits/inventory/counts/[countId]`, covers: 'the tabs, the lines as cards, the results with their conclusion, how it was drawn: hashes and the steps to repeat it' },
     { route: `${T}/audits/inventory/counts/[countId]/enter`, covers: 'the cards with their number fields, a long item name' },
 ];
 
