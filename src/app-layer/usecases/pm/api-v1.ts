@@ -24,6 +24,7 @@ import { badRequest, notFound } from '@/lib/errors/types';
 import { isPmApiKeyScope } from '@/lib/modules/pm/contract/api-keys';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 
+import { writingAgentsOf } from './comment-agents';
 import { itemTextFromStored } from './item-text';
 import { assertPm } from './policy';
 import { getWorkItemByKey, setWorkItemState, updateWorkItem, type UpdateWorkItemInput } from './work-item';
@@ -96,6 +97,7 @@ export async function getApiComment(ctx: RequestContext, workItemId: string, com
         const c = await CommentRepository.getWithBody(db, ctx, workItemId, commentId);
         if (!c) throw notFound('Comment not found');
         const mentioned = await MentionRepository.listForSource(db, ctx, { workItemId, commentId });
-        return { ...c, body: itemTextFromStored(c.body, c.bodyJson, [...mentioned]) };
+        const byAgent = (await writingAgentsOf(db, ctx, [commentId])).get(commentId) ?? null;
+        return { ...c, byAgent, body: itemTextFromStored(c.body, c.bodyJson, [...mentioned]) };
     });
 }

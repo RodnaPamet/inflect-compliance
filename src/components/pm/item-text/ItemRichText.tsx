@@ -32,6 +32,7 @@ import { segmentKeys } from '@/lib/pm/keys-in-text';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
+import { useAgentName } from '../agent-name';
 import { memberLabel, useMembers, useWorkConfig } from '../work-items/data/use-work-config';
 import { ITEM_TEXT_CLASS, PERSON_CHIP_CLASS } from './item-text-styles';
 
@@ -158,7 +159,7 @@ export function ItemRichText({
     className?: string;
 }) {
     const tText = useTranslations('modules.pm.itemText');
-    const tAgent = useTranslations('modules.pm.workItems.delegateList');
+    const agentName = useAgentName();
     const { byId } = useMembers();
     const { projects } = useWorkConfig();
     const tenantHref = useTenantHref();
@@ -168,12 +169,12 @@ export function ItemRichText({
             nameOf: (id) => memberLabel(byId.get(id)) ?? undefined,
             recorded: new Set(mentions),
             unknownPerson: tText('unknownPerson'),
-            askedAgent: askedAgent && { id: askedAgent.id, name: askedAgent.name ?? tAgent('removedAgent') },
+            askedAgent: askedAgent && { id: askedAgent.id, name: agentName(askedAgent) },
             unknownAgent: tText('unknownAgent'),
             isKnownPrefix: (prefix) => prefixes.has(prefix),
             keyHref: (key) => tenantHref(`/pm/work-items/${encodeURIComponent(key)}`),
         };
-    }, [byId, mentions, askedAgent, projects, tText, tAgent, tenantHref]);
+    }, [byId, mentions, askedAgent, projects, tText, agentName, tenantHref]);
     if (!document) return null;
     return (
         <div className={[ITEM_TEXT_CLASS, className].filter(Boolean).join(' ')}>
