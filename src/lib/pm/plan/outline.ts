@@ -4,7 +4,7 @@
  * The review page, the assistant's card and the lines a screen without the tree
  * falls back to all read this, so they number an item alike. Pure.
  */
-import { estimateColumnOf, formatDuration } from '@/lib/pm/work-items/estimate';
+import { estimateColumnOf, estimateText } from '@/lib/pm/work-items/estimate';
 
 import type { PlanItem, PlanMilestone, PlanProposal, PlanShownTo } from './types';
 
@@ -53,9 +53,9 @@ export function planEstimate(items: readonly Pick<PlanItem, 'estimate'>[]): numb
     return given.length > 0 ? given.reduce((a, b) => a + b, 0) : null;
 }
 
-/** An estimate without words, for the lines below: points as a number, hours as the audit trail writes them. */
-const estimateText = (plan: Pick<PlanProposal, 'estimateUnit'>, value: number | null): string | null =>
-    value === null || plan.estimateUnit === null ? null : plan.estimateUnit === 'HOURS' ? formatDuration(value) : String(value);
+/** An estimate of the plan, for the lines below; null where there is none. */
+const estimateLine = (plan: Pick<PlanProposal, 'estimateUnit'>, value: number | null): string | null =>
+    value === null || plan.estimateUnit === null ? null : estimateText(plan.estimateUnit, value);
 
 /**
  * Every text of the plan in plain lines, one item a line and its description
@@ -73,7 +73,7 @@ export function planLines(plan: PlanShownTo): { milestones: string | null; items
                 const facts = [
                     item.type.name,
                     `${item.startDate} – ${item.dueDate}`,
-                    estimateText(plan, item.estimate),
+                    estimateLine(plan, item.estimate),
                     ...item.labels.map((l) => `#${l.name}`),
                     item.milestone === null ? null : plan.milestones[item.milestone]!.name,
                     item.waitsFor.length > 0 ? `< ${item.waitsFor.map((other) => numbers[other]).join(', ')}` : null,
