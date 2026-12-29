@@ -75,6 +75,22 @@ export interface ProposalCarriedOut {
     readonly automatic?: ModuleProposer;
 }
 
+/** What a module is told of an agent's proposal as it is queued (`ModuleProposalAction.queued`). */
+export interface ProposalQueued {
+    readonly proposalId: string;
+    readonly by: ModuleProposer;
+    /** What that run is about, as the module named it in its request (`ModuleRunRequest.subjectId`); null in no run. */
+    readonly runSubjectId: string | null;
+    /**
+     * The agent's reason, where the module may show it to whoever sees the
+     * record; null where the agent gave none, and where the text may not leave the
+     * review: the content guard refused the proposal, the run read what is a
+     * person's own elsewhere, or the agent worked through a key of its own, whose
+     * other reads nothing here knows.
+     */
+    readonly rationale: string | null;
+}
+
 export interface ModuleProposalAction<Item = unknown, Stored extends Record<string, unknown> = Record<string, unknown>, Shown extends Record<string, unknown> = Stored> {
     /**
      * Unique within its module, lower case (`task`); stored as
@@ -171,6 +187,14 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * caller is not the assistant.
      */
     prepare(ctx: RequestContext, item: Item, by?: McpToolCaller): Promise<Stored>;
+    /**
+     * Set where the module keeps a record of an agent's work and this belongs in
+     * it: write it down, in the transaction that queues the proposal, so that
+     * neither stands without the other. A failure is that transaction's. Asked for
+     * an agent's own work alone, in a run the module asked for or through a key of
+     * the agent's own. Answers what is left for after the commit, which never throws.
+     */
+    queued?(db: PrismaTx, ctx: RequestContext, stored: Stored, at: ProposalQueued): Promise<() => Promise<void>>;
     /**
      * Refuse, as the approver, what `apply` would refuse now: a record since
      * deleted or changed. Runs before the approval is recorded, so a refusal
