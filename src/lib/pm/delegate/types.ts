@@ -64,6 +64,18 @@ export const DELEGATE_LIMITS = {
 } as const;
 
 /**
+ * What the server says of a proposal whose agent gave no reason, or one that may
+ * not be shown: as it is queued, and, for one that is named only by its run's
+ * result, how it stood then. Stored as it reads here; the item's page says it in the
+ * reader's language.
+ */
+export const PROPOSAL_SAID = {
+    proposed: 'Proposed a change.',
+    waits: 'Proposed a change that waits for a person’s approval.',
+    made: 'Made a change by itself, without an approval.',
+} as const;
+
+/**
  * The tools an agent works a session with (`src/lib/modules/pm/agent-tools.ts`).
  * An agent granted all three may be handed an item; without one it could not
  * see it, read it or answer.

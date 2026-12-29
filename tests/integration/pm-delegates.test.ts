@@ -424,7 +424,8 @@ describeFn('an agent as a work item’s delegate', () => {
         // The link of a shared sheet carries an id that looks like a key, and is none (#6809).
         const sheet = 'https://contoso.sharepoint.com/:x:/s/Stock/EdT3kQ9vRb1MnYx7LwZ0aGcBp5HsJf2UeKo8NiVq4XyTgA?e=4Rk2Lm';
         expect(await report(sessionId, 'ACTION', `Proposed a comment, from ${sheet}`, { proposalId })).toMatchObject({ status: 'ACTIVE' });
-        expect((await getWorkItemDelegate(olive(), item.id)).sessions[0]!.entries.at(-1)).toMatchObject({ kind: 'ACTION', proposalId });
+        // The server named it as it was queued, without the reason its key wrote for the reviewer; what the agent says of it stands beside that (H7).
+        expect((await getWorkItemDelegate(olive(), item.id)).sessions[0]!.entries).toMatchObject([{ kind: 'ACTION', text: 'Proposed a change.', proposalId }, { kind: 'ACTION', text: `Proposed a comment, from ${sheet}`, proposalId: null }]);
         expect(await refusedWith(token, REPORT, { sessionId, kind: 'THOUGHT', text: 'x', proposalId })).toContain('Only an action names a proposal.');
         expect(await refusedWith(token, REPORT, { sessionId, kind: 'ACTION', text: 'x', proposalId: 'nobody-s' })).toContain('Proposal not found');
 
@@ -434,7 +435,7 @@ describeFn('an agent as a work item’s delegate', () => {
         // The door's guard refuses it, and so does the use case, whichever door it is reached by.
         await expect(reportDelegatedWork({ ...olive(), agentId: agents.helper }, { sessionId, kind: 'RESPONSE', text: `The key is ${secret}` })).rejects.toMatchObject(reason('DELEGATE_ENTRY_SECRET'));
         await expect(reportDelegatedWork(olive(), { sessionId, kind: 'RESPONSE', text: 'As a person' })).rejects.toMatchObject(reason('AGENT_ONLY'));
-        expect((await liveOf(item.id)).lastSeq).toBe(1);
+        expect((await liveOf(item.id)).lastSeq).toBe(2);
 
         expect(await report(sessionId, 'ERROR', 'The supplier’s page is down.')).toMatchObject({ status: 'ERROR' });
         expect(await lastOf(item.id)).toMatchObject({ status: 'ERROR', endReason: 'AGENT_FAILED' });
