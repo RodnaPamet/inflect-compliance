@@ -43,7 +43,7 @@ import { endPublicLinks } from '@/app-layer/usecases/pm/public-link-end';
 import { endPublicLink, getPublicLinkSettings, getPublicLinkState, makePublicLink, setPublicLinksOn } from '@/app-layer/usecases/pm/public-link';
 import { openPublicLink, openPublicPicture } from '@/app-layer/usecases/pm/public-link-read';
 import { updateWorkItem } from '@/app-layer/usecases/pm/work-item';
-import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
+import { deactivateTenantMember, removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { GET as getPicture } from '@/app/api/pm-share/[token]/pictures/[ref]/route';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { derivedKey, storedFileKey } from '@/lib/pm/files/keys';
@@ -396,6 +396,19 @@ describeFn('public links', () => {
             expect(await shown(kept)).not.toBeNull();
             // Removed a moment ago, with a request still on its way.
             expect(await refusal(makePublicLink(w.as('leaver', 'ADMIN'), { projectId }, { lastDay: day(1) }))).toBe('403');
+        });
+
+        it('its maker being deactivated; back in the workspace, no address of theirs opens again', async () => {
+            const userId = await w.addMember('resting', 'ADMIN');
+            const { id: projectId } = await project();
+            const { id: membershipId } = await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: w.tenantId, userId } });
+            await ends(
+                { projectId },
+                'MAKER_LEFT',
+                () => deactivateTenantMember(owner, { membershipId }),
+                () => prisma.tenantMembership.update({ where: { id: membershipId }, data: { status: 'ACTIVE', deactivatedAt: null } }),
+                w.as('resting', 'ADMIN'),
+            );
         });
 
         it('the module switched off for the workspace, or withdrawn from its organization; given back, no address opens again', async () => {
