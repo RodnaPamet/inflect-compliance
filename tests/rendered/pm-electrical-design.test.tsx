@@ -22,7 +22,10 @@
  *      the canvas's own file, under everything and locked, one step to undo;
  *      they are unlocked and locked together, and taken only where the tools are
  *      offered.
- *   7. A reader has the panel and no way to change the drawing through it.
+ *   7. A string and an array layout take their module from the equipment library
+ *      (decisions 413 and 579, #6913): the entry's values and its id, copied in one
+ *      step to undo and copied again when asked.
+ *   8. A reader has the panel and no way to change the drawing through it.
  */
 import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
 
@@ -279,6 +282,58 @@ describe("an electrical design's panel", () => {
         expect(one(DOCUMENT.id).meta).toMatchObject({ scale: { unitsPerMetre: 100 } });
         expect((one(ARRAY_LAYOUT.id).props as { w: number }).w).not.toBe(before);
         expect(shapes()).toHaveLength(2);
+    });
+
+    describe('the equipment library', () => {
+        const entry = (n: number, values: object, over: object = {}) => ({ id: `cmmodule${n}`, kind: 'pv-module', manufacturer: 'Example', model: `M${n}00`, version: 1, updatedAt: '2026-12-01T00:00:00.000Z', remark: null, values, ...over });
+        const [first, second] = [entry(1, { pmaxWp: 400, moduleWidthMm: 1100 }, { model: 'M400' }), entry(2, { pmaxWp: 500, moduleWidthMm: 1000, moduleHeightMm: 2000 })];
+        const LIBRARY = {
+            'GET /electrical-equipment': { body: { entries: [first, second], limit: 2000 } },
+            'GET /electrical-equipment/cmmodule1': { body: first },
+            'GET /electrical-equipment/cmmodule2': { body: second },
+        };
+        const SCALED = { ...DOCUMENT, meta: { scale: { unitsPerMetre: 50 } } };
+        const pick = async (name: string) => {
+            await act(async () => void fireEvent.click(screen.getByRole('combobox', { name: /from the library/i })));
+            await act(async () => void fireEvent.click(await screen.findByRole('option', { name })));
+        };
+
+        it("gives an array layout its module's names and size, drawn at it, in one step to undo (#6913)", async () => {
+            const { calls, one, undo, select } = await mount([SCALED, PV_STRING, ARRAY_LAYOUT], {}, LIBRARY);
+            await panel();
+            await select(ARRAY_LAYOUT.id);
+            await pick('Example M200');
+            // The module's other values are no layout's; the gaps, the facing and the strings stay.
+            const copied = { ...ARRAY_LAYOUT.props, manufacturer: 'Example', model: 'M200', moduleWidthMm: 1000, moduleHeightMm: 2000, equipmentId: 'cmmodule2', w: 152, h: 201 };
+            await waitFor(() => expect(one(ARRAY_LAYOUT.id).props).toEqual(copied));
+            expect(calls.filter((c) => c.path === '/electrical-equipment').map((c) => c.search.get('kind'))).toEqual(['pv-module']);
+            await undo();
+            expect(one(ARRAY_LAYOUT.id).props).toEqual(ARRAY_LAYOUT.props);
+        });
+
+        it('copies the entry again when asked, and a value the entry lost leaves the layout', async () => {
+            const { one, select } = await mount([SCALED, PV_STRING, ARRAY_LAYOUT], {}, LIBRARY);
+            await panel();
+            await select(ARRAY_LAYOUT.id);
+            expect(await screen.findByText('1 value differs from the library entry.')).toBeInTheDocument();
+            await press('Update from library');
+            await waitFor(() => expect(one(ARRAY_LAYOUT.id).props).not.toHaveProperty('moduleHeightMm'));
+            expect(one(ARRAY_LAYOUT.id).props).toMatchObject({ model: 'M400', moduleWidthMm: 1100, equipmentId: 'cmmodule1', tiltDeg: 30 });
+            await waitFor(() => expect(screen.queryByTestId('electrical-equipment-differs')).toBeNull());
+        });
+
+        it('gives a string its values, and names the entry of each shape by its own, whatever was picked last', async () => {
+            const { one, select } = await mount([PV_STRING, ARRAY_LAYOUT], {}, LIBRARY);
+            await panel();
+            await select(PV_STRING.id);
+            await pick('Example M400');
+            await waitFor(() => expect(one(PV_STRING.id).props).toEqual({ symbol: 'pv-string', designation: 'PV1', modulesInSeries: 12, manufacturer: 'Example', model: 'M400', pmaxWp: 400, equipmentId: 'cmmodule1' }));
+            await select(ARRAY_LAYOUT.id);
+            await pick('Example M200');
+            expect(await screen.findByText('Values copied from Example M200.')).toBeInTheDocument();
+            await select(PV_STRING.id);
+            expect(await screen.findByText(/^Values copied from/)).toHaveTextContent('Values copied from Example M400.');
+        });
     });
 
     describe('the underlay (A34i)', () => {

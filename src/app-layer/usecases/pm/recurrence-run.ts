@@ -14,13 +14,13 @@
  *   2. As the owner, in ONE transaction inside the workspace's graph queue
  *      (the copy may bring sub-items, which are parent links): read the
  *      source (deleted: on hold `SOURCE_DELETED`; archived project:
- *      `PROJECT_ARCHIVED`), plan the run (`planDue`: only the latest due
- *      occurrence, the others counted), claim the stamped date (a
- *      conditional update: a second or concurrent run changes nothing; the
- *      occurrence unique is the backstop), and make the copy through the
- *      request's own create (`createWorkItemInTx`), projected by
- *      `templateToCreateInput`, the one projection from a source to a new
- *      item.
+ *      `PROJECT_ARCHIVED`; archived type: `SOURCE_TYPE_ARCHIVED`, #6903),
+ *      plan the run (`planDue`: only the latest due occurrence, the others
+ *      counted), claim the stamped date (a conditional update: a second or
+ *      concurrent run changes nothing; the occurrence unique is the
+ *      backstop), and make the copy through the request's own create
+ *      (`createWorkItemInTx`), projected by `templateToCreateInput`, the one
+ *      projection from a source to a new item.
  *
  * A copy its type's field set refuses (a required field the source leaves
  * empty) puts the rule on hold (`FIELD_SET_UNMET`; the claim rolled back with
@@ -118,6 +118,8 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
     if (!found) return { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
     if (found.deletedAt) return { kind: 'hold', reason: 'SOURCE_DELETED' };
     if (found.project.archivedAt) return { kind: 'hold', reason: 'PROJECT_ARCHIVED' };
+    // The copy takes its source's type, and the create refuses an archived one.
+    if (found.type.archivedAt) return { kind: 'hold', reason: 'SOURCE_TYPE_ARCHIVED' };
 
     const domainRule = ruleOf(rule);
     const stamped = rule.nextOccurrenceOn!;
