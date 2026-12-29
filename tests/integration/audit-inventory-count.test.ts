@@ -531,6 +531,10 @@ describe('the printed sheet', () => {
         for (const { can } of [await getInventoryCount(ann(), view.id), await getInventoryCountSheet(ann(), view.id)]) expect(can).toMatchObject({ count: false, print: true });
         for (const query of [{}, { empty: '1' as const }, { place: 'Yard' }]) expect((await printInventoryCount(ann(), view.id, query, wording)).pdf.length).toBeGreaterThan(5_000);
         const said = jest.spyOn(PDFDocument.prototype, 'text');
+        // The audit firm is named whoever prints: Ann is no member of its organization.
+        await printInventoryCount(ann(), view.id, { place: 'Yard' }, wording);
+        expect(said.mock.calls.map(([text]) => String(text))).toContainEqual(expect.stringMatching(/^Одиторско предприятие: .*-firm$/));
+        said.mockClear();
         const memo = MEMO_QUESTIONS.map((question) => ({ question, answers: ['Да', 'Не', 'Неприложимо'].map((text) => ({ text, chosen: false })), note: 'Дълга бележка, която минава на още един ред. '.repeat(10) }));
         const pdf = await renderCountSheets(
             { client: 'Клиент ООД', firm: null, memoTitle: 'Записка', audit: 'Одит', number: 1, label: 'Край на годината', day: null, drawsFromList: 5, printedAt: new Date(), sheets: [{ place: 'Склад', lines: Array.from({ length: 120 }, (_, i) => ({ code: `К-${i}`, name: `Артикул с дълго наименование, което минава на втори ред ${i}`, unit: 'бр.' })), lastReceiptNo: null, lastIssueNo: null, countedByNames: null, attendedByNames: null, memo, day: null }] },

@@ -2536,6 +2536,14 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditInventoryCountEntry:
         'read whole for one count by [tenantId, countId, lineId], or for one line by the unique ' +
         '[tenantId, lineId, ordinal]; at most 100 a line (Infleqt Audit 7b).',
+    AuditInventoryDecision:
+        'read whole for one count by @@index([tenantId, countId]), or for one line by the unique [tenantId, countLineId, ' +
+        'source, ordinal]; at most 50 a line, and a few in practice (Infleqt Audit 7b-2).',
+    AuditInventorySignOff:
+        'read for one count, or for the counts of one audit, by the unique [tenantId, countId, ordinal]; at most 100 a ' +
+        'count (Infleqt Audit 7b-2).',
+    AuditInventoryEvidence:
+        'read whole for one count by the unique [tenantId, countId, entryId, evidenceId]; at most 200 a count (Infleqt Audit 7b-2).',
     AuditDataset:
         'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
         'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',

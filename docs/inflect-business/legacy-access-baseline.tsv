@@ -884,10 +884,17 @@ api	audits/inventory/counts	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]	PATCH	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/conclusion	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/decisions	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/entries	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/evidence	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/evidence/[attachmentId]	DELETE	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/export	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/lines	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/places	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/print	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/results	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/counts/[countId]/review	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/sheet	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/facets	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/item	GET	REFUSE	REFUSE	ADMIT

@@ -9,7 +9,7 @@ export const bookLine = (over: Partial<CountLineView> = {}): CountLineView => ({
 export const countView = (over: Partial<CountView> = {}): CountView => ({
     id: 'c-1', number: 2, label: 'Main hall at year end', method: 'VALUE',
     list: { datasetId: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', contentHash: 'c0ffee', deleted: false, fileKey: '["feed01",null]' },
-    places: [], countedOn: '2025-12-30', countMoment: 'END_OF_DAY', progress: { all: 2, toCount: 1, counted: 1, notCounted: 0, withdrawn: 0 }, drawsFromList: 2, setAside: null,
+    places: [], countedOn: '2025-12-30', countMoment: 'END_OF_DAY', progress: { all: 2, toCount: 1, counted: 1, notCounted: 0, withdrawn: 0 }, drawsFromList: 2, conclusion: null, setAside: null,
     drawnAt: '2025-12-30T08:00:00.000Z', drawnBy: { id: 'u-1', name: 'Ana' }, version: 3,
     audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false,
     draw: {

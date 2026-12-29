@@ -449,6 +449,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     AuditInventoryCount: ['sizeReason', 'redrawReason', 'setAsideNote'],
     AuditInventoryCountPlace: ['notBookedYet', 'countedByNames', 'attendedByNames', 'countMemo'],
     AuditInventoryCountEntry: ['stockCountNote'],
+    // Infleqt Audit 7b-2: why the auditor decided so about a difference, and what
+    // they conclude, in their own words. The same trigger.
+    AuditInventoryDecision: ['inventoryDecisionNote'],
+    AuditInventorySignOff: ['inventoryConclusion'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [

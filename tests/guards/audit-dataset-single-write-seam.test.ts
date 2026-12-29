@@ -11,8 +11,9 @@
  *      with the state it asks for.
  *   3. What a line is worth is spelled in `kinds.ts` alone.
  *   4. What the auditor adds to it is added by one repository each and never
- *      changed: the balance in the accounts, and the test counts (7b), of which a
- *      count is set aside once.
+ *      changed: the balance in the accounts, the test counts (7b), of which a count is
+ *      set aside once, and what the auditor makes of them, of which evidence is taken
+ *      off again.
  *   5. No log line, thrown sentence or audit row of the dataset files names a
  *      cell, a header, a file or an error's own message: a database error
  *      quotes the row it refused.
@@ -27,6 +28,7 @@ const SUMMARIES = 'src/app-layer/repositories/AuditDatasetSummaryRepository.ts';
 const READS = 'src/app-layer/repositories/AuditInventoryReadRepository.ts';
 const LEDGER = 'src/app-layer/repositories/AuditInventoryLedgerRepository.ts';
 const COUNTS = 'src/app-layer/repositories/AuditInventoryCountRepository.ts';
+const JUDGEMENT = 'src/app-layer/repositories/AuditInventoryJudgementRepository.ts';
 const TOUCHES = /\.auditDataset(?:Item|ItemMonth|GroupMonth|StockRow|MovementRow|SalesRow|CostRow|PriceRow|Refusal|Mapping)?\s*\.|\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:ONLY\s+)?(?:public\.)?"AuditDataset\w*"/;
 
 /** The way in from another model: `include: { datasets: … }` on an audit, `salesRows` on a dataset. */
@@ -35,7 +37,7 @@ const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
 const datasetFiles = sources.filter(({ rel }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(rel));
 const codeOfFile = (path: string) => sources.find(({ rel }) => rel === path)!.code;
-const [repository, summaries, reads, ledger, counts] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS].map(codeOfFile) as [string, string, string, string, string];
+const [repository, summaries, reads, ledger, counts, judgement] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT].map(codeOfFile) as [string, string, string, string, string, string];
 
 describe('the tables of imported client data', () => {
     it('are touched by three repositories and nothing else', () => {
@@ -76,6 +78,16 @@ describe('the tables of imported client data', () => {
         expect(counts).toMatch(/\.auditInventoryCount\.updateMany\(\{\s*where: \{ id: countId, tenantId: ctx\.tenantId, version, setAsideAt: null \}/);
         expect([...counts.matchAll(/\$executeRaw`([^`]*)/g)].map((match) => match[1])).toEqual([expect.stringMatching(/^SELECT pg_advisory_xact_lock\(/)]);
         expect(counts).not.toMatch(/\b(?:INSERT|UPDATE|DELETE)\b/);
+    });
+
+    it('have what the auditor makes of them beside them, added by one repository, of which only evidence is taken off', () => {
+        const TOUCHES_JUDGEMENT = /\.auditInventory(?:Decision|SignOff|Evidence)\s*\.|"AuditInventory(?:Decision|SignOff|Evidence)"|\b(?:inventoryDecisions|inventorySignOffs|inventoryEvidence|auditInventoryDecisions|auditInventorySignOffs|auditInventoryEvidence|signOffs|inventoryWorkLinks)\s*:\s*(?:true\b|\{)/;
+        const touching = sources.filter(({ rel, code }) => TOUCHES_JUDGEMENT.test(code) && !/route-permissions|encrypted-fields|person-columns/.test(rel)).map(({ rel }) => rel);
+        // The register of evidence asks how often a record is attached, and nothing more.
+        expect(touching.sort()).toEqual([JUDGEMENT, 'src/app-layer/usecases/evidence.ts'].sort());
+        expect(codeOfFile('src/app-layer/usecases/evidence.ts').match(/inventoryWorkLinks\s*:\s*(?:true\b|\{)/g)).toEqual(['inventoryWorkLinks: true']);
+        expect([...judgement.matchAll(/\.(\w+)\.(update|upsert|delete)\w*\(/g)].map((match) => match[1])).toEqual(['auditInventoryEvidence']);
+        expect(judgement).not.toMatch(/\$executeRaw|\b(?:INSERT|UPDATE|DELETE)\b/);
     });
 
     it('are shared between the two that write: one writes imports and lines, the other the summaries', () => {

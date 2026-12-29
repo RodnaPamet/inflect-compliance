@@ -8,6 +8,7 @@
 import { runInTenantContext } from '@/lib/db-context';
 import { forbidden, badRequest } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readPartyNames } from '@/lib/edition/party-names';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { canonicalText } from '@/lib/audit-datasets/kinds';
 import { MEMO_ANSWERS, readMemo } from '@/lib/audit-inventory/count';
@@ -39,16 +40,15 @@ export async function printInventoryCount(ctx: RequestContext, countId: string, 
     const recordOf = new Map(placeRecords.map((record) => [record.place, record]));
 
     const memo = await workspaceTranslator(wording.locale, 'auditInventoryCount.memo');
-    const { client, firm } = await runInTenantContext(ctx, async (db) => {
-        const tenant = await db.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true, organization: { select: { name: true } } } });
-        await logEvent(db, ctx, {
+    const { client, firm } = await readPartyNames(ctx.tenantId);
+    await runInTenantContext(ctx, (db) =>
+        logEvent(db, ctx, {
             action: 'INVENTORY_EXPORTED',
             entityType: 'AuditInventoryCount',
             entityId: count.id,
             detailsJson: { category: 'custom', event: 'inventory_exported', auditId: audit.id, what: 'COUNT_SHEET', number: count.number, sheets: chosen.length, empty: query.empty !== undefined },
-        });
-        return { client: tenant.name, firm: tenant.organization?.name ?? null };
-    });
+        }),
+    );
     const pdf = await renderCountSheets(
         {
             client,

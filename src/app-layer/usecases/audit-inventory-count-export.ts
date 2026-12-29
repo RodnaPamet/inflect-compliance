@@ -16,6 +16,7 @@
 import { runInTenantContext } from '@/lib/db-context';
 import { forbidden } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readPartyNames } from '@/lib/edition/party-names';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { recipeOf } from '@/lib/audit-inventory/draw-recipe';
 import { ERRORS_JUDGED_MAX } from '@/lib/audit-inventory/factors';
@@ -280,16 +281,15 @@ export async function exportInventoryCount(ctx: RequestContext, countId: string,
     const results = await getInventoryCountResults(ctx, countId);
     const [t, tCount, field] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.countWorkbook'), workspaceTranslator(locale, 'auditInventoryCount'), workspaceTranslator(locale, 'auditDatasets.field')]);
     const words: Words = { t, tCount, field, locale };
-    const { client, firm } = await runInTenantContext(ctx, async (db) => {
-        const tenant = await db.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true, organization: { select: { name: true } } } });
-        await logEvent(db, ctx, {
+    const { client, firm } = await readPartyNames(ctx.tenantId);
+    await runInTenantContext(ctx, (db) =>
+        logEvent(db, ctx, {
             action: 'INVENTORY_EXPORTED',
             entityType: 'AuditInventoryCount',
             entityId: view.id,
             detailsJson: { category: 'custom', event: 'inventory_exported', auditId: view.audit.id, what: 'COUNT_WORKBOOK', number: view.number, lines: results.lines.length },
-        });
-        return { client: tenant.name, firm: tenant.organization?.name ?? null };
-    });
+        }),
+    );
     const book: Workbook = { client, firm, view, results, madeAt: new Date() };
     return { bytes: await writeXlsx([recordSheet(book, words), ...sheetsOfLines(book, words)]), fileName: `test-count-${view.number}.xlsx` };
 }
