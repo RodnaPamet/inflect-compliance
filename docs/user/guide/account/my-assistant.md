@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/my-assistant
 
 # {{ui:assistant.mine.title}}
 
-The {{ui:assistant.mine.title}} page holds what the assistant has from you: your saved chats, your instructions about how it should answer you, and what it remembers about you. It has four parts: **{{ui:assistant.mine.tabs.chats}}**, **{{ui:assistant.mine.tabs.instructions}}**, **{{ui:assistant.mine.tabs.memory}}** and **{{ui:assistant.mine.tabs.data}}**.
+The {{ui:assistant.mine.title}} page holds what the assistant has from you: your saved chats, your instructions about how it should answer you, and what it remembers about you. It has three parts: **{{ui:assistant.mine.tabs.chats}}**, **{{ui:assistant.mine.tabs.instructions}}** and **{{ui:assistant.mine.tabs.memory}}**.
 
 ## Where to find it
 
@@ -30,8 +30,6 @@ Each question you ask in the assistant's window is saved with its answer. The wi
 3. Click **{{ui:assistant.mine.chats.open}}**. The chat opens in the assistant's window, and you can ask the next question.
 
 The answers are as they were that day. Ask again for what is true now.
-
-You can also just ask: "What did we say last week about backups?" The assistant looks in your saved chats, and in nobody else's.
 
 A question you asked an agent is there too, with the agent's answer.
 
@@ -92,16 +90,9 @@ There is room for 50 memories of up to 300 characters, and 6,000 characters alto
 3. Click **{{ui:assistant.mine.memory.check}}**. You see which lines can be remembered, and why the others cannot.
 4. Save them.
 
-### Download everything, or delete everything
-
-Open **{{ui:assistant.mine.tabs.data}}**.
-
-- **{{ui:assistant.mine.data.downloadTitle}}:** you get one text file with your instructions, memories and chats. It is made in your browser, so keep it somewhere safe: it is no longer protected by the product. A chat you can no longer open is in it without its answers, and a question to an agent without the agent's answer.
-- **{{ui:assistant.mine.data.deleteTitle}}:** all of it is deleted when you confirm. This cannot be undone. Your switches stay as you set them, so chats are saved again if saving is on.
-
 ## What happens to what you write
 
-- Your instructions and what the assistant remembers about you are sent to the AI model together with your questions. A saved chat is sent when you go on from it. Parts of others are sent when the assistant looks in them for your question.
+- Your instructions and what the assistant remembers about you are sent to the AI model together with your questions. A saved chat is sent only when you go on from it.
 - Everything here is stored encrypted, and is not in the audit log. The AI decision log keeps its own short record of each answer, as it does without saved chats.
 - Each chat is deleted 30, 90 or 365 days after its last question, as the Owner chose. The page says which.
 - All of it is deleted when you leave the workspace or are removed from it.
@@ -123,7 +114,6 @@ Open **{{ui:assistant.mine.tabs.data}}**.
 | **{{ui:assistant.mine.memory.offKept}}** | Your memories are kept but not used now | Ask an Owner, or delete them |
 | **{{ui:assistant.mine.memory.reason.NO_ROOM}}** | You have 50 memories, or 6,000 characters | Delete or shorten some |
 | The assistant refuses a question and names what it remembers | The content guard's rules have changed since it was kept | Delete what it may be, then ask again |
-| **{{ui:assistant.mine.data.downloadFailed}}** | A part could not be read, so no file was saved | Try again |
 | **{{ui:assistant.mine.unavailableTitle}}** | You do not have the assistant in this workspace | Ask an Owner or Admin |
 
 ## Related

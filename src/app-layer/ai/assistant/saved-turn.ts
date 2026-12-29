@@ -92,12 +92,6 @@ export const toolsCalledIn = (events: readonly AssistantStreamEvent[]): string[]
     ...new Set(events.flatMap((e) => (e.type === 'tool_result' ? [e.name] : []))),
 ];
 
-/** What either may repeat. */
-export const joinedCover = (a: ChatCover, b: ChatCover): ChatCover => ({
-    compliance: a.compliance || b.compliance,
-    keys: [...new Set([...a.keys, ...b.keys])],
-});
-
 /** Whether somebody who now has `access`, and the permissions `holds` knows, may open a chat of that cover. Proposing is not asked: a chat only shows. */
 export function mayOpenChat(access: AssistantAccess | null, holds: (key: string) => boolean, cover: ChatCover): boolean {
     return access !== null && (access.compliance || !cover.compliance) && cover.keys.every(holds);
@@ -121,11 +115,11 @@ const EXCERPT_BEFORE = 40;
 const EXCERPT_CHARS = 160;
 
 /** The words around the first match of `query`, or `null`. */
-export function excerptAround(text: string, query: string, chars = EXCERPT_CHARS): string | null {
+export function excerptAround(text: string, query: string): string | null {
     const line = text.replace(/\s+/g, ' ');
     const at = folded(line).indexOf(folded(query.trim().replace(/\s+/g, ' ')));
     if (at === -1) return null;
     const from = Math.max(0, at - EXCERPT_BEFORE);
-    const cut = line.slice(from, from + chars).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
-    return `${from > 0 ? '…' : ''}${cut}${from + chars < line.length ? '…' : ''}`;
+    const cut = line.slice(from, from + EXCERPT_CHARS).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
+    return `${from > 0 ? '…' : ''}${cut}${from + EXCERPT_CHARS < line.length ? '…' : ''}`;
 }

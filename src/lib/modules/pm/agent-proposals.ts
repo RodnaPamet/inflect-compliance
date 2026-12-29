@@ -11,7 +11,8 @@
  * with the key the write asks of anybody (`pm_work_items.create`, `.edit`,
  * `.assign`, `.comment`). A change
  * shows the reviewer what the item holds beside what is proposed, and is
- * refused where that has changed since.
+ * refused where that has changed since. The one exception is the Owner's to
+ * make, for one agent and one tool (6.3e, `automaticWrites` below).
  *
  * A type's field set is asked when the proposal is made (Islestone's owner
  * decision 77): one that leaves a required field empty is refused to the agent,
@@ -34,8 +35,10 @@ import { PLAN_LIMITS, PlanStored, type PlanProposal, type PlanShownTo } from '@/
 import { scheduleChangeLines } from '@/lib/pm/schedule-change/lines';
 import { ScheduleChangeRequest, type ScheduleChangeRequestItem } from '@/lib/pm/schedule-change/request';
 import { SCHEDULE_CHANGE_LIMITS, ScheduleChangeStored, type ScheduleChange, type ScheduleChangeShownTo } from '@/lib/pm/schedule-change/types';
+import { CUSTOM_FIELD_LIMITS } from '@/lib/pm/work-items/custom-fields';
+import { ESTIMATE_UNITS, estimateText } from '@/lib/pm/work-items/estimate';
 
-import type { ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
+import type { ModuleAutomaticWrites, ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
 
 const PRIORITIES = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 const TITLE_MAX = 500;
@@ -44,6 +47,13 @@ const TEXT_MAX = 10_000;
 /** The longest description a proposal may replace: the reviewer reads it whole beside the new one. */
 export const DESCRIPTION_BEFORE_MAX = 20_000;
 const LABELS_MAX = 20;
+/** The labels an item is left with, as the public API takes them; what it holds by hand may be more. */
+const LABEL_SET_MAX = 50;
+const LABELS_HELD_MAX = 200;
+/** The custom fields one proposal sets: each is a write of its own when it is approved. */
+const CUSTOM_FIELDS_MAX = 20;
+/** The longest value a reviewer reads of one field: the names of every option it may have. */
+const SHOWN_MAX = CUSTOM_FIELD_LIMITS.optionsPerField * (CUSTOM_FIELD_LIMITS.nameLength + 2);
 
 const id = z.string().min(1).max(64);
 /** A work item by its id or its key (`ENG-12`). */
@@ -59,6 +69,42 @@ const namedWorkItem = z.object({ id, key: z.string().min(1).max(64), title: name
 export type Named = z.infer<typeof named>;
 export type NamedWorkItem = z.infer<typeof namedWorkItem>;
 
+// What a new item and a change of one both name (6.2c). Each is optional where it is
+// stored too, and left out where it is not named: a release that does not know these
+// fields still reads, and approves, a proposal without them.
+
+/** In the team's unit, as a person types it and as `pm_get_work_item` answers it: points, or hours ("2.5", "2h 30m"). */
+const estimate = z.union([z.number(), z.string().min(1).max(40)]);
+const EstimateStored = z.object({ unit: z.enum(ESTIMATE_UNITS), value: z.number().int().min(0) }).strict();
+export type NamedEstimate = z.infer<typeof EstimateStored>;
+
+/** By field id, each value as the public API takes it; null leaves the field empty. */
+const customFields = z
+    .record(id, z.union([z.null(), z.boolean(), z.number(), z.string().max(2_000), z.array(id).max(CUSTOM_FIELD_LIMITS.optionsPerField)]))
+    .refine((values) => Object.keys(values).length <= CUSTOM_FIELDS_MAX, { message: `At most ${CUSTOM_FIELDS_MAX} custom fields in one proposal.` });
+/** A value as the item holds it, by which it is written and compared, and as a reviewer reads it. */
+const FieldValueStored = z
+    .object({ value: z.union([z.boolean(), z.number(), z.string().max(2_000), z.array(id).max(CUSTOM_FIELD_LIMITS.optionsPerField)]), shown: z.string().max(SHOWN_MAX) })
+    .strict();
+export type NamedFieldValue = z.infer<typeof FieldValueStored>;
+
+const notBoth = { message: 'A work item waits on a person or on a firm: send waitingOnId or waitingOnFirmId, not both.' };
+
+/** Several lines as one value, or an empty line. */
+const lines = (list: readonly string[]): string | null => (list.length > 0 ? list.join('\n') : null);
+/** One text on one line, whatever it holds, so that no value reads as the line of another field. */
+const oneLine = (value: string): string => value.replace(/[\r\n\t\v\f\u0085\u2028\u2029]+/g, ' ');
+const shownEstimate = (e: NamedEstimate | null | undefined): string | null => (e ? estimateText(e.unit, e.value) : null);
+/** By its name, and by its id too where another of these has the same name, so that a change from the one to the other does not read as none. */
+const told = (one: Named, among: readonly Named[]): string => (among.some((other) => other.name === one.name && other.id !== one.id) ? `${one.name} (${one.id})` : one.name);
+const valueNamed = ({ value, shown: name }: NamedFieldValue): Named => ({ id: String(value), name });
+/** A field and its value, told from what stands there now; nothing after the colon where it is empty, which no value reads as. */
+const fieldLine = (field: Named, value: NamedFieldValue | null, other: NamedFieldValue | null = null): string =>
+    `${oneLine(field.name)}:${value ? ` ${oneLine(told(valueNamed(value), other ? [valueNamed(other)] : []))}` : ''}`;
+/** In the order of their names, on both sides of a change. */
+const shownLabels = (labels: readonly Named[], among = labels): string | null =>
+    labels.length > 0 ? labels.map((l) => told(l, among)).sort((a, b) => a.localeCompare(b)).join(', ') : null;
+
 const READ_WORK_ITEMS = { resource: 'pm_work_items', action: 'read' } as const;
 
 const itemName = (w: NamedWorkItem) => `${w.key} ${w.title}`;
@@ -66,6 +112,27 @@ const itemName = (w: NamedWorkItem) => `${w.key} ${w.title}`;
 const about = (w: NamedWorkItem): ModuleProposalReviewField => ({ field: 'workItem', before: itemName(w), value: itemName(w) });
 
 const usecases = () => import('@/app-layer/usecases/pm/agent-proposals');
+
+/**
+ * What an agent may make by itself (6.3e): each of these, on the item it was
+ * handed or beneath it, for the item's assignee who handed it over. Who that is
+ * stands in the item's session (`usecases/pm/delegate-automatic.ts`).
+ */
+const automaticWrites = <Stored extends Record<string, unknown>>(leaves: (stored: Stored) => readonly unknown[]): ModuleAutomaticWrites<Stored> => ({
+    standing: async (ctx, stored, by) => (await import('@/app-layer/usecases/pm/delegate-automatic')).automaticStanding(ctx, proposalSubject(stored), by),
+    // By what each would leave behind, told by ids: the names a proposal carries for its reviewer may have changed
+    // since. A change counts too. The item may read as before because a person undid it, and the agent does not
+    // undo that by itself.
+    repeats: (stored, earlier) => JSON.stringify(leaves(stored)) === JSON.stringify(leaves(earlier)),
+});
+
+/** A value of an item as a change leaves it, told by ids and never by a name; several of them in one order. */
+const leftBehind = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(leftBehind).sort();
+    return typeof value === 'object' && value !== null && 'id' in value ? value.id : (value ?? null);
+};
+const fieldsLeftBehind = (fields: ReadonlyArray<{ field: Named; to: NamedFieldValue | null }> = []) =>
+    fields.map(({ field, to }) => [field.id, to?.value ?? null] as const).sort(([a], [b]) => (a < b ? -1 : 1));
 
 // ─── A new work item ──────────────────────────────────────────────────────
 
@@ -84,8 +151,14 @@ const WorkItemItem = z
         dueDate: day.nullable().optional(),
         cycleId: id.nullable().optional(),
         milestoneId: id.nullable().optional(),
+        goalId: id.nullable().optional(),
+        estimate: estimate.nullable().optional(),
+        waitingOnId: id.nullable().optional(),
+        waitingOnFirmId: id.optional(),
+        customFields: customFields.optional(),
     })
-    .strict();
+    .strict()
+    .refine((item) => !(item.waitingOnId && item.waitingOnFirmId), notBoth);
 export type WorkItemProposalItem = z.infer<typeof WorkItemItem>;
 
 const WorkItemStored = z
@@ -104,9 +177,25 @@ const WorkItemStored = z
         dueDate: day.nullable(),
         cycle: named.nullable(),
         milestone: named.nullable(),
+        goal: named.optional(),
+        estimate: EstimateStored.optional(),
+        /** A person by their id, or a firm as `firm:<id>` (`waitingOnKeyOf`). */
+        waitingOn: named.optional(),
+        customFields: z.array(z.object({ field: named, to: FieldValueStored }).strict()).max(CUSTOM_FIELDS_MAX).optional(),
     })
     .strict();
 export type WorkItemProposal = z.infer<typeof WorkItemStored>;
+
+/** What a proposed work item would be, without the names its reviewer is shown. */
+const idsOf = ({ project, type, status, assignee, parent, labels, cycle, milestone, goal, waitingOn, customFields: fields, ...own }: WorkItemProposal) => [
+    own.title,
+    own.description,
+    own.priority,
+    own.startDate,
+    own.dueDate,
+    ...[project, type, status, assignee, parent, cycle, milestone, goal, waitingOn, own.estimate, labels].map(leftBehind),
+    fieldsLeftBehind(fields),
+];
 
 const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposal> = {
     action: 'work_item',
@@ -117,10 +206,14 @@ const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposa
         'description (plain text, max 10000), statusId (of the project’s team; its ' +
         'default when absent), priority (NONE, URGENT, HIGH, MEDIUM or LOW), assigneeId ' +
         '(a member), parent (a work item of the same project, by id or key), labelIds ' +
-        '(max 20), startDate and dueDate (YYYY-MM-DD), cycleId and milestoneId. Read the ' +
-        'ids with pm_get_setup, pm_list_projects, pm_list_cycles and pm_list_milestones, ' +
-        'and look with pm_search first, so the work is not proposed twice. A type may ' +
-        'require some fields: the refusal names them. Returns pending proposal ids.',
+        '(max 20), startDate and dueDate (YYYY-MM-DD), cycleId, milestoneId, goalId, ' +
+        'estimate (in the team’s estimateUnit: whole points, or hours as 2.5 or 2h 30m), ' +
+        'waitingOnId (the member its next step waits on) or waitingOnFirmId, and ' +
+        'customFields ({ fieldId: value }, as pm_list_custom_fields says). Read the ids with ' +
+        'pm_get_setup, pm_list_projects, pm_list_cycles, pm_list_milestones and ' +
+        'pm_list_custom_fields, and look with pm_search first, so the work is not proposed ' +
+        'twice. A type may require some fields: the refusal names them. Returns pending ' +
+        'proposal ids.',
     itemNoun: 'work item',
     permissionKey: 'pm_work_items.create',
     resourceScope: READ_WORK_ITEMS,
@@ -129,6 +222,7 @@ const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposa
     storedSchema: WorkItemStored,
     prepare: async (ctx, item) => (await usecases()).readWorkItemProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertWorkItemProposalStillStands(ctx, stored),
+    shownTo: async (db, ctx, stored) => (await usecases()).newWorkItemsShown(db, ctx, stored),
     reviewFields: (p) => [
         { field: 'title', value: p.title },
         { field: 'project', value: p.project.name },
@@ -136,18 +230,26 @@ const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposa
         { field: 'status', value: p.status?.name ?? null },
         { field: 'priority', value: shownPriority(p.priority) },
         { field: 'assignee', value: p.assignee?.name ?? null },
+        { field: 'waitingOn', value: p.waitingOn?.name ?? null },
         { field: 'parent', value: p.parent ? itemName(p.parent) : null },
-        { field: 'labels', value: p.labels.length > 0 ? p.labels.map((l) => l.name).join(', ') : null },
+        { field: 'labels', value: shownLabels(p.labels) },
         { field: 'startDate', value: p.startDate },
         { field: 'dueDate', value: p.dueDate },
+        { field: 'estimate', value: shownEstimate(p.estimate) },
         { field: 'cycle', value: p.cycle?.name ?? null },
         { field: 'milestone', value: p.milestone?.name ?? null },
+        { field: 'goal', value: p.goal?.name ?? null },
+        { field: 'customFields', value: lines((p.customFields ?? []).map(({ field, to }) => fieldLine(field, to))) },
         { field: 'description', value: p.description },
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).makeProposedWorkItem(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).makeProposedWorkItem(ctx, stored, at) }),
+    automatic: automaticWrites(idsOf),
 };
 
 // ─── A change of a work item ──────────────────────────────────────────────
+
+/** The fields a person sets one at a time, each by its own write of the module. */
+const SET_ONE_BY_ONE = ['labelIds', 'cycleId', 'milestoneId', 'goalId', 'estimate', 'waitingOnId', 'waitingOnFirmId', 'customFields'] as const;
 
 const WorkItemChangeItem = z
     .object({
@@ -159,12 +261,25 @@ const WorkItemChangeItem = z
         startDate: day.nullable().optional(),
         dueDate: day.nullable().optional(),
         statusId: id.optional(),
+        labelIds: z.array(id).max(LABEL_SET_MAX).optional(),
+        cycleId: id.nullable().optional(),
+        milestoneId: id.nullable().optional(),
+        goalId: id.nullable().optional(),
+        estimate: estimate.nullable().optional(),
+        waitingOnId: id.nullable().optional(),
+        waitingOnFirmId: id.optional(),
+        customFields: customFields.optional(),
     })
     .strict()
     .refine(({ workItem: _item, ...fields }) => Object.values(fields).some((v) => v !== undefined), { message: 'Name at least one field to change.' })
     .refine(({ workItem: _item, statusId, ...fields }) => statusId === undefined || Object.values(fields).every((v) => v === undefined), {
         message: 'A status change is a proposal of its own: send statusId alone, then the other fields.',
-    });
+    })
+    // The type says which of these the item has and which it must have, and each is a write of its own.
+    .refine((item) => item.typeId === undefined || SET_ONE_BY_ONE.every((field) => item[field] === undefined), {
+        message: `A type decides which of these fields an item has: send typeId without ${SET_ONE_BY_ONE.join(', ')}, and those in a proposal of their own.`,
+    })
+    .refine((item) => !(item.waitingOnId && item.waitingOnFirmId), notBoth);
 export type WorkItemChangeProposalItem = z.infer<typeof WorkItemChangeItem>;
 
 const change = <From extends z.ZodType, To extends z.ZodType>(from: From, to: To) => z.object({ from, to }).strict().optional();
@@ -179,13 +294,28 @@ const WorkItemChangeStored = z
         startDate: change(day.nullable(), day.nullable()),
         dueDate: change(day.nullable(), day.nullable()),
         status: change(named, named),
+        /** The whole set on both sides, as the item's own labels are replaced. */
+        labels: change(z.array(named).max(LABELS_HELD_MAX), z.array(named).max(LABEL_SET_MAX)),
+        cycle: change(named.nullable(), named.nullable()),
+        milestone: change(named.nullable(), named.nullable()),
+        goal: change(named.nullable(), named.nullable()),
+        estimate: change(EstimateStored.nullable(), EstimateStored.nullable()),
+        /** A person by their id, or a firm as `firm:<id>` (`waitingOnKeyOf`). */
+        waitingOn: change(named.nullable(), named.nullable()),
+        customFields: z
+            .array(z.object({ field: named, from: FieldValueStored.nullable(), to: FieldValueStored.nullable() }).strict())
+            .max(CUSTOM_FIELDS_MAX)
+            .optional(),
+        /** The item's project when this was proposed, where a milestone or a custom field of it is named: `changesShown`. */
+        project: z.object({ id }).strict().optional(),
     })
     .strict();
 export type WorkItemChangeProposal = z.infer<typeof WorkItemChangeStored>;
 
-const CHANGE_FIELDS = ['status', 'title', 'type', 'priority', 'startDate', 'dueDate', 'description'] as const;
+const CHANGE_FIELDS = ['status', 'title', 'type', 'priority', 'waitingOn', 'labels', 'startDate', 'dueDate', 'estimate', 'cycle', 'milestone', 'goal', 'customFields', 'description'] as const;
 
-const shown = (value: string | Named | null): string | null => (value !== null && typeof value === 'object' ? value.name : value);
+const isNamed = (value: string | Named | null): value is Named => value !== null && typeof value === 'object';
+const shown = (value: string | Named | null): string | null => (isNamed(value) ? value.name : value);
 /** No priority reads as an empty line, on either side. */
 const shownPriority = (value: string): string | null => (value === 'NONE' ? null : value);
 
@@ -196,11 +326,16 @@ const workItemChangeAction: ModuleProposalAction<WorkItemChangeProposalItem, Wor
         'Propose a CHANGE of one or more existing work items for human approval (NOT ' +
         'changed). Each item: workItem (required, an id or a key such as ENG-12) and at ' +
         'least one of title, description (plain text; it replaces the whole text), typeId, ' +
-        'priority (NONE, URGENT, HIGH, MEDIUM or LOW), startDate and dueDate (YYYY-MM-DD, ' +
-        'or null to clear); or statusId, alone. Name only what should change. Read the item ' +
-        'with pm_get_work_item first: a change is refused when what it would replace has ' +
-        'changed since. Who it is assigned to is pm_propose_assignment. Returns pending ' +
-        'proposal ids.',
+        'priority (NONE, URGENT, HIGH, MEDIUM or LOW), startDate and dueDate (YYYY-MM-DD), ' +
+        'labelIds (ALL the labels it should have, max 50: one it has that you leave out is ' +
+        'taken off), cycleId, milestoneId, goalId, estimate (in the team’s estimateUnit: whole ' +
+        'points, or hours as 2.5 or 2h 30m), waitingOnId (the member its next step waits on) ' +
+        'or waitingOnFirmId, and customFields ({ fieldId: value }, as pm_list_custom_fields ' +
+        'says). null clears a date, the description, cycleId, milestoneId, goalId, estimate, ' +
+        'waitingOnId or a custom field. Send statusId alone, and typeId without labelIds or ' +
+        'any field named after it here. Name only what should change. Read the item with ' +
+        'pm_get_work_item first: a change is refused when what it would replace has changed ' +
+        'since. Who it is assigned to is pm_propose_assignment. Returns pending proposal ids.',
     itemNoun: 'work item change',
     permissionKey: 'pm_work_items.edit',
     resourceScope: READ_WORK_ITEMS,
@@ -209,15 +344,28 @@ const workItemChangeAction: ModuleProposalAction<WorkItemChangeProposalItem, Wor
     storedSchema: WorkItemChangeStored,
     prepare: async (ctx, item) => (await usecases()).readWorkItemChangeProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertWorkItemChangeStillStands(ctx, stored),
+    shownTo: async (db, ctx, stored) => (await usecases()).changesShown(db, ctx, stored),
     reviewFields: (p) => [
         about(p.workItem),
         ...CHANGE_FIELDS.flatMap((field): ModuleProposalReviewField[] => {
-            if (field === 'priority') return p.priority ? [{ field, before: shownPriority(p.priority.from), value: shownPriority(p.priority.to) }] : [];
-            const c = p[field];
-            return c ? [{ field, before: shown(c.from), value: shown(c.to) }] : [];
+            const line = <T>(c: { from: T; to: T } | undefined, says: (value: T, both: { from: T; to: T }) => string | null) =>
+                c ? [{ field, before: says(c.from, c), value: says(c.to, c) }] : [];
+            if (field === 'priority') return line(p.priority, shownPriority);
+            if (field === 'labels') return line(p.labels, (labels, both) => shownLabels(labels, [...both.from, ...both.to]));
+            if (field === 'estimate') return line(p.estimate, shownEstimate);
+            if (field === 'customFields') {
+                const sides = p.customFields && { from: p.customFields.map((c) => fieldLine(c.field, c.from, c.to)), to: p.customFields.map((c) => fieldLine(c.field, c.to, c.from)) };
+                return line(sides, lines);
+            }
+            return line<string | Named | null>(p[field], (value, { from, to }) => (isNamed(value) ? told(value, [from, to].filter(isNamed)) : value));
         }),
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).applyProposedWorkItemChange(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).applyProposedWorkItemChange(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [
+        p.workItem.id,
+        ...CHANGE_FIELDS.flatMap((field) => (field !== 'customFields' && p[field] ? [[field, leftBehind(p[field].to)]] : [])),
+        fieldsLeftBehind(p.customFields),
+    ]),
 };
 
 // ─── An assignment ────────────────────────────────────────────────────────
@@ -245,7 +393,8 @@ const assignmentAction: ModuleProposalAction<AssignmentProposalItem, AssignmentP
     prepare: async (ctx, item) => (await usecases()).readAssignmentProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertAssignmentStillStands(ctx, stored),
     reviewFields: (p) => [about(p.workItem), { field: 'assignee', before: shown(p.assignee.from), value: shown(p.assignee.to) }],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).applyProposedAssignment(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).applyProposedAssignment(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [p.workItem.id, leftBehind(p.assignee.to)]),
 };
 
 // ─── A comment ────────────────────────────────────────────────────────────
@@ -277,15 +426,13 @@ const commentAction: ModuleProposalAction<CommentProposalItem, CommentProposal> 
         { field: 'workItem', value: itemName(p.workItem) },
         { field: 'comment', value: p.comment },
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).makeProposedComment(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).makeProposedComment(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [p.workItem.id, p.comment]),
 };
 
 // ─── A plan of a project ──────────────────────────────────────────────────
 
 const plans = () => import('@/app-layer/usecases/pm/plan-proposal');
-
-/** Several lines as one value, or an empty line. */
-const lines = (list: readonly string[]): string | null => (list.length > 0 ? list.join('\n') : null);
 
 const planAction: ModuleProposalAction<PlanRequestItem, PlanProposal, PlanShownTo> = {
     action: 'plan',

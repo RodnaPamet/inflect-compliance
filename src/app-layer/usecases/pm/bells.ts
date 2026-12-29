@@ -61,7 +61,7 @@ import { WorkItemRepository, type DueReminderRow } from '@/app-layer/repositorie
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
-import { readModuleAgents } from '@/app-layer/usecases/module-agents';
+import { readModuleAgentNames, readModuleAgents } from '@/app-layer/usecases/module-agents';
 import { env } from '@/env';
 import type { AutomationRuleHold } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
@@ -291,7 +291,8 @@ function delegatePeople(e: DelegateEvent, item: Pick<DueReminderRow, 'assigneeId
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
  * text. `eventId` names an event of its own (a comment, or one person's files of
  * one hour); every other change
- * is told apart by the item's version. A title or description edit rings
+ * is told apart by the item's version, and by its words among the changes of one
+ * write. A title or description edit rings
  * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
  * people the same write mentions, who hear that instead; a person the same
  * write tells about the item's review hears that instead too. So does one told
@@ -308,6 +309,13 @@ export function ringWatchers(
     { eventId, skip }: { eventId?: string; skip?: readonly string[] } = {},
 ): void {
     gather(db, ctx, { kind: 'PM_WORK_ITEM_WATCH_UPDATE', workItemId, activity, detail, ...(eventId ? { eventId } : {}), ...(skip?.length ? { skip } : {}) });
+}
+
+/** Who did it, as a bell and its mail name them: the person, and before them the agent that did it for them by itself (6.3e). */
+async function whoDidIt(db: PrismaTx, ctx: RequestContext, person: string | null): Promise<string | null> {
+    if (ctx.pmVia?.via !== 'agent-automatic') return person;
+    const agent = (await readModuleAgentNames(db, ctx, [ctx.pmVia.agentId])).get(ctx.pmVia.agentId);
+    return agent && person ? `${agent} (${person})` : (agent ?? person);
 }
 
 async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItemEvent[]): Promise<void> {
@@ -336,10 +344,16 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const comments = await commentsToTell(db, ctx, events.flatMap((e) => (items.has(e.workItemId) ? [{ event: e, item: items.get(e.workItemId)! }] : [])), reaches, watchersOf);
         const mailedWatchers = [...comments.values()].flatMap((c) => c.mailed);
         const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
-        const by: string | null = contacts.get(ctx.userId)?.name ?? null;
+        const by = await whoDidIt(db, ctx, contacts.get(ctx.userId)?.name ?? null);
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
         const rules = await AutomationRuleRepository.namesByIds(db, ctx, { kind: 'ALL' }, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
+        // One write may change several fields, as an approved proposal does (6.2c): one version, and a bell for each.
+        const saidOf = (e: WatchEvent) => [...new Set(events.flatMap((x) => (x.kind === e.kind && x.workItemId === e.workItemId && x.activity === e.activity && !x.eventId ? [x.detail] : [])))];
+        const changeOf = (e: WatchEvent, version: number) => {
+            const at = saidOf(e).indexOf(e.detail);
+            return at > 0 ? `v${version}:${at + 1}` : `v${version}`;
+        };
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reaches, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -402,7 +416,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 if (comment?.told?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED').inApp) {
                     bells.push({ kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) });
                 } else if (!comment || !handedOver.includes(userId)) {
-                    bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? `v${item.version}`) });
+                    bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? changeOf(e, item.version)) });
                 }
                 if (comment?.told?.mailed.includes(userId)) mails.push({ kind: 'PM_WORK_ITEM_COMMENTED', ...mailed, userId, who: by, commentId: comment.id, ...carried(comment.told, userId) });
             }
@@ -467,13 +481,17 @@ export type CommentNotPostedReason = 'UNVERIFIED' | 'NOT_ALLOWED' | 'ITEM_UNAVAI
 /**
  * A member's own emailed reply could not be posted (A38a; Islestone's decision
  * 757): one bell per reply, never the reply's text and never an email. The item
- * is named, and opens, only while it is live and they still see it.
+ * is named, and opens, only while it is live and they still see it. Somebody
+ * Islestone is closed to, for want of a seat (8.1d) or of a role in it, is rung
+ * nothing: there is no page they could open to do anything about it.
  */
 export function ringCommentNotPosted(db: PrismaTx, ctx: RequestContext, reply: { inboundId: string; userId: string; workItemId: string; reason: CommentNotPostedReason }): void {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
+            const sight = (await PmMemberRepository.activeSight(after, ctx, [reply.userId])).get(reply.userId);
+            if (!sight) return;
             const [item] = await WorkItemRepository.listForFanOut(after, ctx, [reply.workItemId]);
-            const sees = item ? (await PmMemberRepository.activeUserIds(after, ctx, item.projectId, [reply.userId])).has(reply.userId) : false;
+            const sees = item !== undefined && seesProject(sight, item.projectId);
             const { label, linkUrl } = item && sees ? itemWords(item, await resolveTenantSlugForLinks(after, ctx)) : { label: A_WORK_ITEM, linkUrl: null };
             await writePmBells(after, ctx.tenantId, [
                 { kind: `PM_EMAIL_COMMENT_NOT_POSTED_${reply.reason}`, userId: reply.userId, params: { label }, linkUrl, dedupeKey: bellKeys.commentNotPosted(ctx.tenantId, reply.inboundId, reply.userId) },
@@ -1069,6 +1087,11 @@ const RULE_HELD_KINDS = {
     PROJECT_ARCHIVED: 'PM_AUTOMATION_RULE_HELD_PROJECT',
     SETTING_GONE: 'PM_AUTOMATION_RULE_HELD_SETTING',
 } as const satisfies Record<AutomationRuleHold, PmBellKind>;
+/** The failures that say more than the hold's own words. */
+const RULE_HELD_FOR: Readonly<Partial<Record<AutomationRuleHold, Readonly<Record<string, PmBellKind>>>>> = {
+    REPEATED_FAILURES: { PERSON_WITHOUT_SEAT: 'PM_AUTOMATION_RULE_HELD_SEAT' },
+    SETTING_GONE: { DELEGATE_ASKER_GONE: 'PM_AUTOMATION_RULE_HELD_ASKER' },
+};
 
 /** The Automations page, open on one rule or not. */
 const rulesLink = (slug: string | null, ruleId: string | null) => tenantPageLink(slug, `/pm/automations${ruleId ? `?rule=${encodeURIComponent(ruleId)}` : ''}`);
@@ -1088,10 +1111,11 @@ async function tellRuleManagers(db: PrismaTx, ctx: RequestContext, rule: RuleRef
  * The engine put a rule on hold (A35c; Islestone's decision 623): why, in the bell alone.
  * `version` is the rule's before the hold, `failure` the code of the execution that held
  * it: of what a rule needs that is gone, a person's right to hand work over is no
- * setting, so it is said as itself (6.3d).
+ * setting, so it is said as itself (6.3d); so is a seat that somebody it names lacks (8.1d).
  */
 export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: RuleRef & { version: number }, reason: AutomationRuleHold, failure: string | null): void {
-    const kind = reason === 'SETTING_GONE' && failure === 'DELEGATE_ASKER_GONE' ? 'PM_AUTOMATION_RULE_HELD_ASKER' : RULE_HELD_KINDS[reason];
+    const said = failure === null ? undefined : RULE_HELD_FOR[reason]?.[failure];
+    const kind = said ?? RULE_HELD_KINDS[reason];
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule, kind, { rule: rule.name }, (userId) => bellKeys.ruleHeld(ctx.tenantId, rule.id, rule.version, userId))).then(() => undefined),
     );

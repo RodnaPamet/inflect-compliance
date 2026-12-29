@@ -11,11 +11,10 @@ import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { ChatsSection } from './ChatsSection';
 import { InstructionsSection } from './InstructionsSection';
 import { MemorySection } from './MemorySection';
-import { MyDataSection } from './MyDataSection';
 
-type Tab = 'chats' | 'instructions' | 'memory' | 'data';
+type Tab = 'chats' | 'instructions' | 'memory';
 
-const SECTION = { chats: ChatsSection, instructions: InstructionsSection, memory: MemorySection, data: MyDataSection } as const satisfies Record<Tab, unknown>;
+const SECTION = { chats: ChatsSection, instructions: InstructionsSection, memory: MemorySection } as const satisfies Record<Tab, unknown>;
 
 /** One person's own page: what the assistant has from them, a part at a time. */
 export function MyAssistantClient({ initial }: { initial: MyAssistant }) {
@@ -57,7 +56,6 @@ export function MyAssistantClient({ initial }: { initial: MyAssistant }) {
                 { key: 'chats', label: t('tabs.chats') },
                 { key: 'instructions', label: t('tabs.instructions') },
                 { key: 'memory', label: t('tabs.memory') },
-                { key: 'data', label: t('tabs.data') },
             ]}
             activeTab={tab}
             onTabChange={setTab}

@@ -27,7 +27,7 @@ On the project's page about its people (`/pm/projects/<key>/people`). The rules 
 - **Who.** An Owner or Admin of the module who sees the project, signed in as a person. Never an API key, an agent or a job. A Member who may add colleagues to a private project lets nobody in from outside.
 - **One invitation for an address.** It is Platform's: bound to the address, used once, good for seven days, counted in the shared budget of invitations an hour. A second project for the same address joins the one that waits, under a new link.
 - **Somebody who is a guest already** gets the project at once, and an email that says so. **Somebody of the workspace** is refused: they are added to the project's people instead. A guest who was deactivated has to be removed on the Members page first: a project does not undo what an administrator of the workspace did.
-- **How many.** 50 in a project and 200 in a workspace, waiting invitations among them; where the module is bought by the seat, five for each paid seat of the organization (question 39). `src/lib/pm/guests/config.ts` holds the numbers.
+- **How many.** 50 in a project and 200 in a workspace, waiting invitations among them; where the module is bought by the seat, five for each paid seat of the organization (decision 860). `src/lib/pm/guests/config.ts` holds the numbers.
 - **Their files** take at most a tenth of the workspace's file space each (`GUEST_FILE_SHARE`, there too), or one guest could fill it for everybody (413 `GUEST_FILE_LIMIT_REACHED`). It is asked as an upload starts, under the counter's lock, and of a guest alone. What they removed counts until its purge, as it does for the workspace.
 - **What it opens is asked when it is used**, not when it was sent (`guest-invitation.ts`): the project is there, the level is still given, and whoever offered it could offer it now. An Admin who left takes the invitations they sent with them. Where nothing opens, nobody becomes a member.
 - **The email** names who invites, the project, the workspace and the level, and nothing of the project itself. When none could be sent, the link is shown to the inviter once.
@@ -118,7 +118,7 @@ They get nothing of workload, analytics, goals, cycles, the time of others, auto
 | It is deleted | They see it no more. A restored one is theirs again. Once it is deleted for good their place goes with it, and a guest it leaves with no project stays a member who sees nothing: the Members page shows "0 projects", and somebody removes them there |
 | A guest of two workspaces | Each has its own membership, levels and end |
 | A link from an email, after the access ended | The page that says it has ended |
-| The inviter loses their role, or their sight of the project, before the invitation is used | It opens nothing of theirs, and the list says so beside it |
+| The inviter loses their role, their seat or their sight of the project before the invitation is used | It opens nothing of theirs, and the list says so beside it. With the seat back it opens the project again, while the invitation lasts |
 | The first sign-in is with Google, Microsoft or a password | The address has to be the invited one, whichever way it was proved |
 | An item moves to another project | Whoever moves it is told first how many guests gain it and lose it |
 

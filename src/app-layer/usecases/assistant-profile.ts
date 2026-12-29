@@ -68,6 +68,9 @@ export interface MyAssistant {
     readonly hasMemories: boolean;
 }
 
+/** What the assistant is and has of a person: something of theirs is kept, whatever is allowed now. */
+export const keepsSomething = (mine: MyAssistant): boolean => mine.instructions !== '' || mine.hasChats || mine.hasMemories;
+
 /** What a turn takes of the workspace's switches and the asker's own text. */
 export interface AssistantStanding {
     readonly settings: AssistantSettings;
@@ -188,19 +191,6 @@ export async function setMySwitch(ctx: RequestContext, change: { readonly savesC
             create: { tenantId: ctx.tenantId, userId: ctx.userId, ...change },
             update: change,
         });
-    });
-    return getMyAssistant(ctx);
-}
-
-/** Everything of the caller's gone at once. Their switches stay as they set them, or saving would begin again. */
-export async function deleteMyAssistantData(ctx: RequestContext): Promise<MyAssistant> {
-    assertCanRead(ctx);
-    assertActingAsPerson(ctx, 'Deleting what the assistant has of yours');
-    await runInTenantContext(ctx, async (db) => {
-        await db.assistantProfile.updateMany({ where: { tenantId: ctx.tenantId, userId: ctx.userId }, data: { personalInstructions: null } });
-        // In the order of the trigger that ends a membership. In any other, the two at once could each wait for the other.
-        await AssistantChatRepository.deleteAll(db, ctx);
-        await AssistantMemoryRepository.deleteAll(db, ctx);
     });
     return getMyAssistant(ctx);
 }

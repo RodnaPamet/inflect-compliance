@@ -131,28 +131,6 @@ describe('what it remembers about me', () => {
         expect(screen.getByText('Not deleted. Try again.')).toBeInTheDocument();
     });
 
-    it('the last one deleted while another part of the page is shown leaves nothing to download there', async () => {
-        holds(fact('a', 'I look after ISO 27001.'));
-        // As SWR does with no reader left: the old list, unless it is told how to read a new one.
-        mutate.mockImplementation(async (read?: () => Promise<unknown>) => (read ? read() : { facts: [fact('a', 'I look after ISO 27001.')] }));
-        show();
-        fireEvent.click(screen.getByRole('button', { name: /^Delete “/ }));
-        fireEvent.click(screen.getByRole('tab', { name: 'My data' }));
-        expect(screen.getByTestId('my-assistant-download-all')).toBeInTheDocument();
-        answers({ facts: [] });
-        await act(async () => mockUndo!.action());
-        expect(screen.getByText('Nothing here')).toBeInTheDocument();
-    });
-
-    it('a deletion is not called failed because the list could not be read after it', async () => {
-        holds(fact('a', 'I look after ISO 27001.'));
-        mutate.mockImplementation(async (read?: () => Promise<unknown>) => read?.());
-        show();
-        fireEvent.click(screen.getByRole('button', { name: /^Delete “/ }));
-        fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ deleted: 1 }) }).mockRejectedValue(new Error('offline'));
-        await act(async () => expect(await mockUndo!.action()).toBeUndefined());
-    });
-
     it('a deletion that ends later changes nothing else that was set meanwhile', async () => {
         holds(fact('a', 'I look after ISO 27001.'));
         show();
@@ -217,73 +195,6 @@ describe('what it remembers about me', () => {
         expect(screen.getByTestId('my-assistant-memory-off')).toHaveTextContent('You can still delete it.');
         expect(screen.getByRole('button', { name: 'Delete “I look after ISO 27001.”' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
-    });
-});
-
-describe('my data', () => {
-    const all: MyAssistant = { ...on, instructions: 'Keep it short.', hasChats: true, hasMemories: true };
-    const turn = (over: object) => ({ chatId: 'c1', chatTitle: 'Backups', askedAt: '2026-12-20T10:00:00.000Z', question: 'Which?', answer: 'Two.', attachments: [], closed: false, byAgent: false, ...over });
-    const reply = (body: unknown, status = 200, retry?: string) => ({ ok: status === 200, status, json: async () => body, headers: new Headers(retry === undefined ? {} : { 'Retry-After': retry }) });
-    let blob: Blob | null;
-    const show = (mine: MyAssistant = all) => {
-        render(<MyAssistantClient initial={mine} />);
-        fireEvent.click(screen.getByRole('tab', { name: 'My data' }));
-    };
-
-    beforeEach(() => {
-        blob = null;
-        URL.createObjectURL = jest.fn((made: Blob) => ((blob = made), 'blob:x'));
-        URL.revokeObjectURL = jest.fn();
-        mockSwr.mockReturnValue({ data: undefined, mutate: jest.fn() });
-    });
-    const textOf = (made: Blob) => new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.readAsText(made);
-    });
-
-    it('is downloaded whole, waiting when the server asks for it', async () => {
-        jest.useFakeTimers();
-        fetchMock
-            .mockResolvedValueOnce(reply({ facts: [{ id: 'm', text: 'I sit in Sofia.' }] }))
-            .mockResolvedValueOnce(reply({ turns: [turn({})], next: '1.c1' }))
-            .mockResolvedValueOnce(reply({}, 429, '7'))
-            .mockResolvedValueOnce(
-                reply({
-                    turns: [
-                        turn({ question: 'And who?', answer: 'Ana.', attachments: [{ type: 'file', title: 'Owners', columns: ['Name', 'Late'], rows: [['Ana', null]] }] }),
-                        turn({ chatId: 'c2', chatTitle: 'Deals', askedAt: '2026-12-22T10:00:00.000Z', answer: null, closed: true }),
-                        turn({ chatId: 'c2', chatTitle: 'Deals', askedAt: '2026-12-22T11:00:00.000Z', answer: null, byAgent: true }),
-                    ],
-                }),
-            );
-        show();
-        fireEvent.click(screen.getByTestId('my-assistant-download-all'));
-        await act(async () => void (await jest.advanceTimersByTimeAsync(7_500)));
-        jest.useRealTimers();
-        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/t/acme/assistant/memories', '/api/t/acme/assistant/export', ...Array(2).fill('/api/t/acme/assistant/export?after=1.c1')]);
-        const text = await textOf(blob!);
-        for (const part of ['Keep it short.', '- I sit in Sofia.', 'Two.', 'And who?', '[Owners]\nName | Late\nAna | ', 'your access here has changed', 'An agent answered this.']) expect(text).toContain(part);
-        expect(text.indexOf('--- Deals ---')).toBeLessThan(text.indexOf('--- Backups ---'));
-        expect(text.match(/--- Backups ---/g)).toHaveLength(1);
-    });
-
-    it('is not saved in part when a page cannot be read', async () => {
-        fetchMock.mockResolvedValueOnce(reply({ facts: [] })).mockResolvedValueOnce(reply({ turns: [turn({})], next: '1.c1' })).mockResolvedValueOnce(reply({}, 500));
-        show();
-        fireEvent.click(screen.getByTestId('my-assistant-download-all'));
-        expect(await screen.findByText('The file was not made. Try again.')).toBeInTheDocument();
-        expect(blob).toBeNull();
-    });
-
-    it('is deleted when I confirm, and then there is nothing left to download', async () => {
-        show();
-        fireEvent.click(screen.getByTestId('my-assistant-delete-everything'));
-        answers({ ...on });
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete everything' }));
-        expect(await screen.findByText('Nothing here')).toBeInTheDocument();
-        expect(fetchMock).toHaveBeenCalledWith('/api/t/acme/assistant/profile', { method: 'DELETE' });
-        expect(screen.queryByTestId('my-assistant-download-all')).toBeNull();
     });
 });
 

@@ -62,12 +62,14 @@ export const USE_WINDOW_DAYS = 90;
  *
  * The worst agent, every section at its cap (the caps are in
  * `agent-recertification-evidence.ts`) and every row at its largest, seals at
- * 115,868 bytes (#5317 and #5333, measured by
+ * 116,785 bytes (#5317 and #5333, measured by
  * `tests/unit/agent-recertification-pack-budget.test.ts`, which states what
  * "largest" assumes of a character's bytes):
  *
- *   grants             100 × ~297 B   ≈  30.3 KB   (GRANTS_PER_AGENT, each name cut at TOOL_NAME_IN_PACK;
- *                                                  counts only on the five propose-tool grants, ~401 B)
+ *   grants             100 × ~297 B   ≈  30.8 KB   (GRANTS_PER_AGENT, each name cut at TOOL_NAME_IN_PACK;
+ *                                                  counts only on the five propose-tool grants, ~401 B,
+ *                                                  and ~108 B more on the four a module may let run
+ *                                                  without an approval)
  *   their narrowings   100 × ~246 B   ≈  24.7 KB   (in the plan, beside the evidence)
  *   time-bounded       100 × ~387 B   ≈  38.8 KB   (TIME_BOUNDED_PER_AGENT, each connection name cut at
  *                                                  CONNECTION_NAME_IN_PACK, two bytes a character)
@@ -77,8 +79,8 @@ export const USE_WINDOW_DAYS = 90;
  *   their withdrawals    3 × ~200 B   ≈   0.6 KB   (in the plan, every ground at once; Agent Pay 1.4)
  *   everything else                   ≈   2.4 KB
  *
- * Two such agents seal at 231,176 bytes: inside the budget the test holds a
- * page to, `MAX_CONTEXT_BYTES` less 10% headroom (235,929), by 4,753. Three
+ * Two such agents seal at 233,010 bytes: inside the budget the test holds a
+ * page to, `MAX_CONTEXT_BYTES` less 10% headroom (235,929), by 2,919. Three
  * are over the cap itself. So a page is TWO agents. It was one while an agent
  * could carry 200 grants with 200-character names (~178 KB of grants and
  * narrowings on its own), and twenty before #5317, which fit only while no
@@ -215,6 +217,13 @@ export const GrantEvidenceSchema = z.object({
      * over. Absent means the name is whole, which every earlier pack's was.
      */
     toolNameTruncated: z.boolean().optional(),
+    /**
+     * The Owner who let the agent use the tool without an approval, and since
+     * when (Islestone module 6.3e). Written only where one did, and OPTIONAL
+     * with no default, for the reason above. Whether anything is written without
+     * one is also up to the policy card, the tier and the autonomy level.
+     */
+    withoutApproval: z.object({ allowedByUserId: z.string(), since: Iso }).optional(),
 });
 
 export const TimeBoundedGrantSchema = z.object({

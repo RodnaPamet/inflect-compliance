@@ -116,6 +116,8 @@ describeFn('v1 writes and idempotent requests', () => {
             expect([first, second].map((r) => r.headers.get('idempotent-replayed'))).toEqual([null, 'true']);
             expect(second.headers.get('etag')).toBe(`"${first.body.version as number}"`);
             expect(await titled('Exactly once')).toBe(1);
+            // A key passes on what its program was given, so no agent writes on it by itself (6.3e2).
+            expect(await prisma.workItem.findUnique({ where: { id: first.body.id as string }, select: { fromOutside: true } })).toEqual({ fromOutside: true });
 
             const stored = await prisma.$queryRaw<{ responseBodyEncrypted: string }[]>`
                 SELECT "idempotencyKeyHash", "requestHash", "responseBodyEncrypted" FROM "pm"."ApiIdempotentRequest"

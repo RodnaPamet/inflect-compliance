@@ -20,9 +20,10 @@
  * (`contactsOf`, `partiesOf`) choose nobody, so they take no project.
  *
  * Where the organization buys Islestone by the seat, somebody without one can open none
- * of it (8.1d), so they are chosen nowhere either: neither offered nor accepted as a name,
- * and neither asked nor told (`seated`). What names them already keeps them, as it keeps
- * somebody deactivated: a seat is given back in a moment.
+ * of it (8.1d), so they are chosen nowhere either: neither offered nor accepted as a new
+ * name, and neither asked nor told (`seated`). What names them already keeps them, and says
+ * who they are, as it does of somebody deactivated (`listNamed`): a seat is given back in a
+ * moment.
  */
 import { Prisma, type Role } from '@prisma/client';
 
@@ -30,6 +31,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import { peopleWithoutSeatInTx } from '@/lib/server/module-grants.server';
 import type { RequestContext } from '@/app-layer/types';
+import type { MemberAway } from '@/lib/pm/work-items/types';
 import { peopleWhoSee, seesProject, sightOf, type OfProjects, type ProjectViewer, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { readsStatusReports, writesStatusReports } from '@/app-layer/policies/pm/status-report';
 
@@ -43,6 +45,15 @@ export interface WorkloadPersonRecord {
     active: boolean;
     /** Not `active` for want of a seat, their membership being ACTIVE (8.1d). */
     withoutSeat?: true;
+}
+
+/** Somebody the module's pages name: `away` says why they are offered for nothing new. */
+export interface NamedMember {
+    id: string;
+    name: string | null;
+    email: string;
+    image: string | null;
+    away?: Exclude<MemberAway, 'NOT_SAID'>;
 }
 
 /** Whom a workload read is about: every ACTIVE member with a seat, or these; the others among `holders`; `anyStatus` whatever their status. */
@@ -158,6 +169,39 @@ export class PmMemberRepository {
         return peopleWithoutSeatInTx(db, ctx.tenantId, 'PM', userIds);
     }
 
+    /** Of `userIds`, the ACTIVE members of the workspace's own whom nothing but a seat keeps out of Islestone (8.1d). */
+    static async lackOnlyASeat(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+        const away = await PmMemberRepository.withoutSeat(db, ctx, userIds);
+        if (away.size === 0) return away;
+        return new Set((await membersAmong(db, ctx, [...away], { lock: false, anyStatus: false })).flatMap((m) => (m.role === 'GUEST' ? [] : [m.userId])));
+    }
+
+    /** The same people, each membership locked `FOR KEY SHARE`: whom a review step goes on naming though they cannot be asked today, since a seat comes back. */
+    static async lockLackingOnlyASeat(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+        return PmMemberRepository.lockMembers(db, ctx, [...(await PmMemberRepository.lackOnlyASeat(db, ctx, userIds))]);
+    }
+
+    /** The same of whoever signs in with the address of this lookup hash (8.1d): an email that waits to leave knows its reader by no more. */
+    static async lacksOnlyASeatAt(db: PrismaTx, ctx: RequestContext, emailHash: string): Promise<boolean> {
+        const member = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, status: 'ACTIVE', user: { emailHash } }, select: { userId: true } });
+        return member !== null && (await PmMemberRepository.lackOnlyASeat(db, ctx, [member.userId])).size > 0;
+    }
+
+    /**
+     * Of `userIds`, those with a membership here, whatever its status, their role or their
+     * seat, each locked `FOR KEY SHARE` (8.1d): whom a form names already, and lets stay when
+     * they may not be chosen any more. A removal in flight is waited for, and seen.
+     */
+    static async lockMembers(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+        const unique = [...new Set(userIds)];
+        if (unique.length === 0) return new Set();
+        const rows = await db.$queryRaw<Array<{ userId: string }>>`
+            SELECT m."userId" FROM "TenantMembership" m
+             WHERE m."tenantId" = ${ctx.tenantId} AND m."userId" = ANY(${unique}::text[])
+             ORDER BY m."userId" FOR KEY SHARE OF m`;
+        return new Set(rows.map((r) => r.userId));
+    }
+
     /** Of `userIds`, each member's name and address, for a bell or an email to them or about what they did (A12d, A12e). */
     static async contactsOf(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Map<string, { name: string | null; email: string; active: boolean }>> {
         const unique = [...new Set(userIds)];
@@ -261,11 +305,32 @@ export class PmMemberRepository {
     }
 
     /**
+     * Whoever the module's pages may name: the members a picker offers when no project is
+     * asked about, then those without a seat, then the deactivated, each marked `away`. A
+     * page names by this list whoever a record names, so nobody who still has work here
+     * reads as nobody, or as a former member. Of somebody deactivated it gives the name
+     * alone. No guest is on it: which project they are in is not everybody's to know.
+     * Who may be chosen is `listNameable`, and the public API's list and an agent's is
+     * `roster`: neither holds anybody who is away.
+     */
+    static async listNamed(db: PrismaTx, ctx: RequestContext): Promise<NamedMember[]> {
+        const here = (await membersOf(db, ctx, 'ACTIVE')).filter((m) => m.role !== 'GUEST');
+        const without = await PmMemberRepository.withoutSeat(db, ctx, here.map((m) => m.userId));
+        const gone = (await membersOf(db, ctx, 'DEACTIVATED')).filter((m) => m.role !== 'GUEST');
+        return [
+            ...here.filter((m) => !without.has(m.userId)).map((m) => m.user),
+            ...here.filter((m) => without.has(m.userId)).map((m) => ({ ...m.user, away: 'NO_SEAT' as const })),
+            ...gone.map((m) => ({ id: m.userId, name: m.user.name, email: '', image: null, away: 'DEACTIVATED' as const })),
+        ];
+    }
+
+    /**
      * The people of these projects as a guest knows them (8.4f): the ACTIVE members who
      * see one and whom something in it names. Never the workspace's other members, and
      * a name with no address and no picture beside it: a guest is of another company.
+     * `away`: they have no seat, so they are named and not offered (8.1d).
      */
-    static async namedIn(db: PrismaTx, ctx: RequestContext, projectIds: readonly string[]): Promise<Array<{ id: string; name: string | null }>> {
+    static async namedIn(db: PrismaTx, ctx: RequestContext, projectIds: readonly string[]): Promise<Array<{ id: string; name: string | null; away: boolean }>> {
         if (projectIds.length === 0) return [];
         const of = Prisma.sql`"tenantId" = ${ctx.tenantId} AND "projectId" = ANY(${[...projectIds]}::text[])`;
         const rows = await db.$queryRaw<Array<{ userId: string }>>`
@@ -299,13 +364,14 @@ export class PmMemberRepository {
         const sight = await sightOf(db, ctx.tenantId, members, projectIds);
         const theirs = members.filter((m) => projectIds.some((id) => seesProject(sight.get(m.userId), id))).map((m) => m.userId);
         if (theirs.length === 0) return [];
+        const without = await PmMemberRepository.withoutSeat(db, ctx, members.flatMap((m) => (m.role === 'GUEST' ? [] : [m.userId])));
         const named = await db.tenantMembership.findMany({
             where: { tenantId: ctx.tenantId, userId: { in: theirs } },
             orderBy: { createdAt: 'asc' },
             take: theirs.length,
             select: { userId: true, user: { select: { name: true } } },
         });
-        return named.map((m) => ({ id: m.userId, name: m.user.name?.trim() || null }));
+        return named.map((m) => ({ id: m.userId, name: m.user.name?.trim() || null, away: without.has(m.userId) }));
     }
 
     /**
@@ -325,32 +391,37 @@ export class PmMemberRepository {
         return new Map(rows.flatMap((r) => (r.user.emailHash && nameable.has(r.userId) ? [[r.user.emailHash, r.userId] as const] : [])));
     }
 
-    /** The same members, each with their resolved role in the module (the public API's roster, A37b). */
+    /** Those same members a picker offers, each with their resolved role in the module (the public API's roster, A37b). */
     static async roster(db: PrismaTx, ctx: RequestContext, projectId: OfProjects) {
-        const memberships = await db.tenantMembership.findMany({
-            where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
-            orderBy: { createdAt: 'asc' },
-            take: NAMEABLE_TAKE,
-            select: {
-                userId: true,
-                role: true,
-                customRole: { select: { baseRole: true } },
-                user: { select: { id: true, name: true, email: true, image: true } },
-            },
-        });
-        if (memberships.length === 0) return [];
-        const stored = await db.tenantModuleRole.findMany({
-            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: memberships.map((m) => m.userId) } },
-            select: { userId: true, role: true },
-        });
-        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-        const members = await seated(db, ctx, memberships.flatMap((m) => {
-            const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-            return role === null ? [] : [{ userId: m.userId, user: m.user, role }];
-        }));
+        const members = await seated(db, ctx, await membersOf(db, ctx, 'ACTIVE'));
         const see = await peopleWhoSee(db, ctx.tenantId, projectId, members);
         return members.filter((m) => see.has(m.userId)).map(({ user, role }) => ({ user, role }));
     }
+}
+
+/** The members of one status who hold a role in the module, oldest first, with what a picker shows. */
+async function membersOf(db: PrismaTx, ctx: RequestContext, status: 'ACTIVE' | 'DEACTIVATED') {
+    const memberships = await db.tenantMembership.findMany({
+        where: { tenantId: ctx.tenantId, status },
+        orderBy: { createdAt: 'asc' },
+        take: NAMEABLE_TAKE,
+        select: {
+            userId: true,
+            role: true,
+            customRole: { select: { baseRole: true } },
+            user: { select: { id: true, name: true, email: true, image: true } },
+        },
+    });
+    if (memberships.length === 0) return [];
+    const stored = await db.tenantModuleRole.findMany({
+        where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: memberships.map((m) => m.userId) } },
+        select: { userId: true, role: true },
+    });
+    const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+    return memberships.flatMap((m) => {
+        const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+        return role === null ? [] : [{ userId: m.userId, user: m.user, role }];
+    });
 }
 
 /**

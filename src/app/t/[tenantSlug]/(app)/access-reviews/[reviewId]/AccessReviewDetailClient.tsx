@@ -298,6 +298,8 @@ const RECERT_DISSENT_CODES = [
 interface PackSummary {
     grants: number;
     unusedGrants: number;
+    /** Tools an Owner lets the agent use without an approval. */
+    withoutApproval: number;
     harnessLevel: string | null;
     harnessDrift: string | null;
     guardFlags: number;
@@ -339,6 +341,7 @@ function readPackSummary(value: unknown): PackSummary {
     return {
         grants: grants.length,
         unusedGrants: grants.filter((g) => g.lastCalledAt === null && g.heldForWholeWindow === true).length,
+        withoutApproval: grants.filter((g) => Boolean(g.withoutApproval)).length,
         harnessLevel: typeof harness.level === 'string' ? harness.level : null,
         harnessDrift: typeof harness.drift === 'string' ? harness.drift : null,
         guardFlags: flags.reduce<number>((n, x) => n + (typeof x === 'number' ? x : 0), 0),
@@ -1091,6 +1094,9 @@ export function AccessReviewDetailClient({
                     return (
                         <div className="text-xs" data-testid={`agent-pack-${row.original.id}`}>
                             <div>{t('agentPackUnused', { unused: sum.unusedGrants, total: sum.grants })}</div>
+                            {sum.withoutApproval > 0 ? (
+                                <div className="text-content-warning">{t('agentPackWithoutApproval', { count: sum.withoutApproval })}</div>
+                            ) : null}
                             <div className="text-content-muted">
                                 {t('agentPackHarness', { level: sum.harnessLevel ?? '—', drift: sum.harnessDrift ?? '—' })}
                                 {sum.guardFlags > 0 ? ` · ${t('agentPackGuardFlags', { count: sum.guardFlags })}` : ''}

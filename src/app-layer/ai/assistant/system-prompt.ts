@@ -5,7 +5,7 @@
  * assistant's rules (`scripts/module-text-evaluation.ts`, Islestone module 6.6b)
  * is made by the function a turn uses, without the turn's database.
  */
-import { EARLIER_CHATS_RULE, MEMORY_RULE, SAVE_MEMORY_RULE, STANDING_TEXT_RULE } from './standing-text';
+import { MEMORY_RULE, SAVE_MEMORY_RULE, STANDING_TEXT_RULE } from './standing-text';
 import { proposalKindNoun } from '@/lib/agentic/proposal-labels';
 
 import { INSTRUCTIONS_MARKER, MESSAGE_AUTHORITY_RULE } from './message-authority';
@@ -95,8 +95,6 @@ export function assistantSystemPrompt(
     standing = false,
     /** Whether that message lists what is remembered about the person, and whether `save_memory` is among this turn's tools. */
     memory: { readonly listed: boolean; readonly saves: boolean } = { listed: false, saves: false },
-    /** Whether `search_my_chats` is among this turn's tools. */
-    earlierChats = false,
 ): string {
     // With no module the text is what it was before modules had a say, to the
     // byte (`tests/unit/ai/assistant-module-scope.test.ts`): a workspace's
@@ -127,7 +125,6 @@ export function assistantSystemPrompt(
         ...proposeCapabilityRule(proposeKinds),
         ...(attachments ? ATTACHMENTS_RULE : []),
         ...(memory.saves ? SAVE_MEMORY_RULE : []),
-        ...(earlierChats ? EARLIER_CHATS_RULE : []),
         '- Be concise. Give the number or the fact first.',
         '',
         'NAVIGATION. You may refer to a page ONLY if its path appears in the list below. If the page',

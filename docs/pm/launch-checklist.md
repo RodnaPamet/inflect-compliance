@@ -16,7 +16,7 @@ into "Today", in the same pull request as the work or in one of its own.
 
 What still stands between today and the launch:
 
-1. What the owner has still to decide in part 2: the price and the monthly limit first.
+1. What the owner has still to decide in part 2: the monthly limit first.
 2. Selling, which is not built (part 3).
 3. Five checks that need a person: a restore, a screen reader, a walk in a browser,
    an outside penetration test, and one real run of each connection (parts 1 and 5).
@@ -40,27 +40,27 @@ What still stands between today and the launch:
 
 ### 2. What the owner decides
 
-Five answers of 26 December 2026 stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, each as
-recommended. What each of them leaves open:
+Eight answers, of 26 and 29 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855 and 858 to 860,
+each as recommended. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
 |---|---|---|
-| Sold by the seat, the use of AI in it up to a monthly limit (853) | The price of a seat, the size of the limit | Selling (part 3), the price page |
+| Sold by the seat, the use of AI in it up to a monthly limit (853); a seat costs EUR 12 a month before VAT (859, 29 December 2026) | The size of the limit | Selling (part 3), the price page |
+| A guest from another company needs no seat, up to five for each paid seat (860, 29 December 2026) | Nothing | Nothing |
+| An agent may write without somebody's approval, off until an Owner allows it for one agent and one tool, and never on an item from outside (858, 29 December 2026) | Nothing | Nothing |
 | One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
 | One support address for the whole product, a status page hosted outside our own server (855) | The address, the provider | Part 7 |
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
 | A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
 
-Not decided yet. Selling cannot be finished without the first.
+Not decided yet:
 
 | Decision | Recommended | What waits for it |
 |---|---|---|
-| Does a guest from another company cost a seat? | No, up to five for each paid seat | Selling. Guests are built on this answer, which stands in one file |
 | May somebody outside start a workspace with it alone? | By invitation until after the first customers | The sign-up page |
 | May a workspace have it beside CRM or ERP? | Not before the launch | Nothing. It is refused today |
 | May a roadmap or a page be shown to anyone with a link? | Yes, off until a workspace's Owner allows it, always with an end date | The switch of that part |
-| May an agent ever write without somebody's approval? | Yes, off until an Owner allows it for one agent and one tool | One pull request. Without it every write waits for a person |
 | Two pages read more of the database than their limit. Raise the limit, or change the reads? | Keep the limit. Change them when a workspace grows past 10,000 items | Nothing. Both are held where they are |
 
 ### 3. What must be built
@@ -71,7 +71,7 @@ Not decided yet. Selling cannot be finished without the first.
 | A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
-| Somebody without a seat is offered no work in the module and hears nothing from it | `tests/integration/pm-people-without-seat.test.ts` | Built (8.1d). It answers from the day a plan counts seats |
+| Somebody without a seat is offered no work in the module and hears nothing from it; what is theirs keeps their name, and a form that names them can be saved | `tests/integration/pm-people-without-seat.test.ts` | Built (8.1d). It answers from the day a plan counts seats |
 | The use of AI in a month is counted, and a limit holds it | `tests/integration/module-ai-use.test.ts`, `tests/integration/pm-ai-use.test.ts` | Built (8.1c). Owners and Admins read it in Settings, AI use. There is no limit until its size is decided (part 2) and entered |
 | One calendar connection for the whole product, not one of the module's own | `tests/integration/pm-calendar-sync.test.ts`, "one connection for the whole product" | Built (decisions 825 and 856) |
 | A guide for every page | `tests/guards/pm-pages-have-guides.test.ts` | Yes, and `docs/user/guide/organization/modules.md` for the organization's page "Modules and plans" |
@@ -86,7 +86,7 @@ and "(H8, …)".
 | Gate | Asks | Today |
 |---|---|---|
 | H0 | Licences, and where copied code came from | Held on every pull request. Before the launch somebody other than its writer reads [PROVENANCE.md](../../PROVENANCE.md) and `NOTICE` once: not done |
-| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026. So did its first night on `main`, 28 December. The restore: part 1 |
+| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026, started by hand. Its first night on `main` is still to come: the one of 28 December ran an hour before the fix, signed out. The restore: part 1 |
 | H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. The night of 28 December 2026 passed; the two before it ran out of time while they made their data. At 100,000 three more reads are over their limit |
 | H3 | The scheduler, forecasts, calendar sync | Proved by tests |
 | H4 | Live editing, uploads | Proved by tests |
@@ -95,7 +95,7 @@ and "(H8, …)".
 | H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The same day it passed those of the skill for new dates, of the module's two questions (`pm-status-report`, `pm-request-triage`) and of its six other texts, the agent templates among them. The weekly run that was agreed to (851) is the one of H6. The limits and the marks are built, and nobody has gone through them as a gate |
 | H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
-| H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | None of them is done; of the SOC 2 pass there is no record |
+| H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | The first three are not done. The SOC 2 pass was made on 29 December 2026 against the 30 controls of our own starter pack; what it found is with the owner, not in this public repository |
 
 ### 5. What only a person can check
 
@@ -163,11 +163,12 @@ runs the one before it.
 Decided for the time our own workspaces use the module here (decision 833), so it may
 come before the launch. The [module map](../inflect-business/islestone-module.md),
 "Retirement of Islestone", has the list. Everything in it is the operator's, and
-none of it is recorded as done.
+little of it is recorded as done.
 
-1. One last backup, then the server's containers, its site file and its volumes go.
+1. One last backup, then the server's containers, its site file and its volumes go. On
+   29 December 2026 the server held nothing of Islestone, so nothing was left to do.
 2. Its Slack app, and its Google and Microsoft redirect addresses, are revoked.
 3. Its route at Resend goes, but **the domain that receives email stays**: this product uses it.
 4. Its container images go once nothing pulls them.
-5. `islestone.cloud` leads to this product's sign-in (decision 834).
+5. `islestone.cloud` stays registered and leads nowhere for now (decision 834, changed on 29 December 2026).
 6. The old repository is archived.

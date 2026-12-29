@@ -195,7 +195,7 @@ export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, s
         version: SAVES,
         updatedAt: SAVES,
     },
-    WorkItem: { priorityRank: 'The priority as a number.', deletedAt: 'A deleted item is not in the export.', deletedByUserId: 'A deleted item is not in the export.', deletionId: 'A deleted item is not in the export.' },
+    WorkItem: { priorityRank: 'The priority as a number.', fromOutside: 'Whether it began as a request or an import, which decides what an agent may do to it by itself.', deletedAt: 'A deleted item is not in the export.', deletedByUserId: 'A deleted item is not in the export.', deletionId: 'A deleted item is not in the export.' },
     WorkItemLabel: { workItemId: PARENT, createdAt: ORDER },
     WorkItemReviewRound: { version: SAVES },
     WorkItemReviewStep: { roundId: PARENT, workItemId: PARENT, createdAt: ORDER },

@@ -20,8 +20,6 @@ export const ASSISTANT_CHAT_MAX_TURNS = 200;
 export const ASSISTANT_CHATS_PAGE = 30;
 /** The turns a chat opens with: the newest. */
 export const ASSISTANT_CHAT_TURNS_SHOWN = 50;
-/** The turns a download reads at a time: one may carry a chart or a file of 300,000 characters. */
-export const ASSISTANT_EXPORT_PAGE = 20;
 /** The turns a search opens at a time. */
 export const ASSISTANT_SEARCH_BATCH = 100;
 
@@ -175,19 +173,6 @@ export class AssistantChatRepository {
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: ASSISTANT_SEARCH_BATCH,
             select: { id: true, chatId: true, chatQuestion: true, chatAnswer: true, createdAt: true },
-        });
-    }
-
-    /** A page of all the caller's turns, chat by chat, and one more where there is another. */
-    static async turnsAfter(db: PrismaTx, ctx: RequestContext, after: { readonly chatId: string; readonly position: number } | null) {
-        return db.assistantChatTurn.findMany({
-            where: {
-                ...mine(ctx),
-                ...(after === null ? {} : { OR: [{ chatId: { gt: after.chatId } }, { chatId: after.chatId, position: { gt: after.position } }] }),
-            },
-            orderBy: [{ chatId: 'asc' }, { position: 'asc' }],
-            take: ASSISTANT_EXPORT_PAGE + 1,
-            select: { chatId: true, position: true, chatQuestion: true, chatAnswer: true, chatReplay: true, agentId: true, createdAt: true, chat: { select: CHAT_SELECT } },
         });
     }
 

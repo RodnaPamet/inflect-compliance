@@ -117,8 +117,13 @@ describeFn('a private project, and who is not in it', () => {
         it('is asked through that index, so that a workspace with none pays for one read of nothing', async () => {
             const owner = w.as('owner');
             const scans = await runInPmReadContext(owner, async (db) => {
-                // The table is a page long here, which a scan of it would answer as well.
+                // The table is a page long here, which a scan of it would answer as well, and
+                // so would a bitmap of any other index that begins with the workspace: which
+                // of them costs least depends on what other suites left in the table. Between
+                // plain reads of an index this one always wins, because its rows are private
+                // already and need no look at `isPrivate`.
                 await db.$executeRaw`SET LOCAL enable_seqscan = off`;
+                await db.$executeRaw`SET LOCAL enable_bitmapscan = off`;
                 const used = async () => Number((await db.$queryRaw<Array<{ n: bigint }>>`SELECT pg_stat_get_xact_numscans('pm."Project_private"'::regclass) AS n`)[0]!.n);
                 const before = await used();
                 await ProjectAccessRepository.accessOf(db, w.tenantId, []);

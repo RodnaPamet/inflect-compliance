@@ -1,10 +1,9 @@
 import { getTranslations } from 'next-intl/server';
 
 import { getTenantCtx } from '@/app-layer/context';
-import { getMyAssistant } from '@/app-layer/usecases/assistant-profile';
+import { getMyAssistant, keepsSomething } from '@/app-layer/usecases/assistant-profile';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 
-import { keepsSomething } from './my-copy';
 import { MyAssistantClient } from './MyAssistantClient';
 
 export const dynamic = 'force-dynamic';

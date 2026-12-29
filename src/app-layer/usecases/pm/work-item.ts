@@ -23,7 +23,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { collidingRestoredRows, isValidSortKey, keyBetween, planRestoredSortKeys, type LiveSortKeyNeighbours, type RestoredSortKeyRow } from '@/app-layer/domain/pm/fractional-index';
 import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-item-graph';
-import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
+import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection, type TemplateSubItem } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { assertCanReadCycles } from '@/app-layer/policies/pm/cycle';
@@ -105,6 +105,7 @@ import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
 import { offeredFirmInTx } from './firms';
 import { noteFirstItemOf } from './first-item';
+import { refuseForSeat } from './person-refusal';
 import { estimateWriteFor } from './work-item-estimate';
 import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
@@ -112,7 +113,7 @@ import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextIn
 import { takeOutsidersOffItems } from './project-outsiders';
 import { refusePm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
-import { recordWaitingOn } from './waiting-on';
+import { recordWaitingOn, type WaitsOn } from './waiting-on';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
@@ -170,6 +171,7 @@ function uniqueIds(ids: readonly string[]): string[] {
 export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, projectId: OfProjects, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [userId]);
     if (active.has(userId)) return;
+    await refuseForSeat(db, ctx, [userId], { reason: 'NOT_A_MEMBER' });
     if (who === 'assignee') throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
     if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
     throw badRequest(`${who.fieldName} must be an active member who can see this project.`, { reason: 'NOT_A_MEMBER' });
@@ -778,7 +780,7 @@ export interface CreateInTxOptions {
     /** The repeat this item is an occurrence of, and its date. */
     recurrence?: { recurrenceId: string; occurrenceOn: string };
     /** Sub-items the caller projected itself (a repeat's copy of its source's). */
-    subItems?: ReadonlyArray<{ title: string }>;
+    subItems?: ReadonlyArray<TemplateSubItem>;
     /** Added to the `WORK_ITEM_CREATED` entry's metadata. */
     metadata?: Readonly<Record<string, unknown>>;
     /**
@@ -792,6 +794,8 @@ export interface CreateInTxOptions {
     import?: ImportCreateOptions;
     /** The input is the caller's own request (A12d): a description it names mentions people. A template's, a repeat's and a requester's text names nobody. */
     ownRequest?: boolean;
+    /** Its words came from outside (6.3e2): a request's, or copied from an item that says so. An import's, and what a key makes, always do. */
+    fromOutside?: boolean;
 }
 
 export interface ImportCreateOptions {
@@ -954,6 +958,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
     const times = createdTimes(opts.import, state.category, stateTransitionEffects('BACKLOG', state.category, {}, now));
 
+    // A key is a program: what it passes on may be anybody's (a form's, a mailbox's).
+    const fromOutside = opts.fromOutside === true || opts.import !== undefined || ctx.apiKeyId !== undefined;
     const row = await WorkItemRepository.create(db, ctx, {
         projectId: project.id,
         teamId: project.teamId,
@@ -980,6 +986,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
         occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
+        fromOutside,
     });
     // The description's search vector, in this transaction (A11a).
     if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
@@ -1036,7 +1043,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const subSkipped = new Set<string>();
     for (const sub of subItems) {
         // guardrail-allow: n+1 — a template's sub-items, at most TEMPLATE_LIMITS.subItems (50), each claiming its number in order.
-        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null }, fieldSet);
+        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null, fromOutside: fromOutside || sub.fromOutside }, fieldSet);
         for (const s of made.skipped) subSkipped.add(s);
     }
     const withLabels = labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row;
@@ -1076,6 +1083,8 @@ export async function insertTemplateItemInTx(
         estimatePoints?: number | null;
         estimateMinutes?: number | null;
         templateId: string | null;
+        /** It copies an item whose words came from outside (6.3e2). */
+        fromOutside?: boolean;
         projectTemplateId?: string;
     },
     /** The type's field set in the project, when the caller has read it. */
@@ -1141,6 +1150,7 @@ export async function insertTemplateItemInTx(
         milestoneId: sub.milestoneId,
         estimatePoints: sub.estimatePoints ?? null,
         estimateMinutes: sub.estimateMinutes ?? null,
+        fromOutside: sub.fromOutside ?? false,
     });
     // The description's search vector, in this transaction (A11a).
     if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
@@ -1181,6 +1191,8 @@ export async function insertTemplateItemInTx(
 export interface CreateWorkItemSteps {
     /** Before anything is read or locked; what it throws ends the create. */
     before(db: PrismaTx): Promise<void>;
+    /** Whether its words came from outside (6.3e2). */
+    fromOutside?(db: PrismaTx): Promise<boolean>;
     after(db: PrismaTx, made: CreatedWorkItemDto): Promise<void>;
 }
 
@@ -1203,7 +1215,7 @@ export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemI
     const make = () =>
         inCreateTurn(ctx, input, async (db) => {
             await steps?.before(db);
-            const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
+            const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true, fromOutside: await steps?.fromOutside?.(db) });
             await steps?.after(db, made);
             return made;
         });
@@ -1255,6 +1267,11 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
 /** An import again's update of an item nobody has changed since its import, in its chunk's transaction (A39a). The caller holds the import's keys. */
 export async function updateImportedWorkItemInTx(db: PrismaTx, ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion: number, origin: ImportUpdateVia) {
     return updateWorkItemInTx(db, ctx, id, input, plannedUpdate(ctx, input, origin), expectedVersion, origin);
+}
+
+/** The same edit in the caller's transaction, which has asked the key and holds the item's row (an approved proposal, 6.2c). */
+export async function editWorkItemInTx(db: PrismaTx, ctx: RequestContext, id: string, input: UpdateWorkItemInput) {
+    return updateWorkItemInTx(db, ctx, id, input, plannedUpdate(ctx, input), undefined, undefined);
 }
 
 /** An edit's values, cleaned before any transaction. An import's text names nobody (Islestone's decision 129): it is not the importer's own. */
@@ -1479,28 +1496,50 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
     await assertCanEditWorkItems(ctx, id);
     if (input.firmId && !namesFirms(ctx)) await refusePm(ctx, 'WorkItem', id, 'FIRM_WAIT_GUEST', refuseFirmWait().message);
     return runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, id);
-        // The item's row first, then the person's membership (a removal's order).
-        await WorkItemRepository.lockForWrite(db, ctx, [id]);
-        const item = await loadWritableItem(db, ctx, v, id);
-        const to = { userId: input.userId ?? null, firmId: input.firmId ?? null };
-        if (item.waitingOnUserId === to.userId && item.waitingOnFirmId === to.firmId) return readWorkItem(db, ctx, v, id);
-        if (item.waitingOnFirmId && !namesFirms(ctx)) throw refuseFirmWait();
-        // Read under the item's lock, which a round's opening takes too.
-        if (await ReviewRepository.hasOpenRound(db, ctx, id)) throw refuseWaitingOnReviewed();
-        await assertFieldWrite(db, ctx, item, { waitingOnUserId: to.firmId ? firmKey(to.firmId) : to.userId });
-        if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
-        if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
-        if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: to.userId, waitingOnFirmId: to.firmId });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await recordWaitingOn(db, ctx, item, to);
-        ringWaitingOn(db, ctx, id, to.userId);
-        if (to.userId) ringDue(db, ctx, id, item.dueDate);
-        ringWatchers(db, ctx, id, 'updated', watchPhrase(to.userId || to.firmId ? 'waitingOnChanged' : 'waitingOnCleared'));
-        return readWorkItem(db, ctx, v, id);
+        await setWaitingOnInTx(db, ctx, id, input, expectedVersion);
+        return readWorkItem(db, ctx, await visibleProjects(ctx, db), id);
     });
+}
+
+/**
+ * What saying that an item waits on somebody, a firm or nobody refuses, read and
+ * never written: what `setWorkItemWaitingOn` says above. Asked by the write, and
+ * by an agent's proposal of one (6.2c).
+ */
+export async function assertWaitingOnFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, to: WaitsOn): Promise<void> {
+    if ((to.firmId || item.waitingOnFirmId) && !namesFirms(ctx)) throw refuseFirmWait();
+    // Read under the item's lock where it is written, which a round's opening takes too.
+    if (await ReviewRepository.hasOpenRound(db, ctx, item.id)) throw refuseWaitingOnReviewed();
+    await assertFieldWrite(db, ctx, item, { waitingOnUserId: to.firmId ? firmKey(to.firmId) : to.userId });
+    if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+    if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
+    if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
+}
+
+/** The same of an item about to be made in this state, beside its field set: what `createWorkItemInTx` refuses of whom it waits on. Asked by an agent's proposal of one (6.2c). */
+export async function assertNewItemMayWaitOn(db: PrismaTx, ctx: RequestContext, item: { projectId: string; stateCategory: WorkflowStateCategory }, to: WaitsOn): Promise<void> {
+    if (to.firmId && !namesFirms(ctx)) throw refuseFirmWait();
+    if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+    if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
+    if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setWaitingOnInTx(db: PrismaTx, ctx: RequestContext, id: string, input: WaitingOnInput, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, id);
+    // The item's row first, then the person's membership (a removal's order).
+    await WorkItemRepository.lockForWrite(db, ctx, [id]);
+    const item = await loadWritableItem(db, ctx, v, id);
+    const to = { userId: input.userId ?? null, firmId: input.firmId ?? null };
+    if (item.waitingOnUserId === to.userId && item.waitingOnFirmId === to.firmId) return;
+    await assertWaitingOnFits(db, ctx, item, to);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: to.userId, waitingOnFirmId: to.firmId });
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    await recordWaitingOn(db, ctx, item, to);
+    ringWaitingOn(db, ctx, id, to.userId);
+    if (to.userId) ringDue(db, ctx, id, item.dueDate);
+    ringWatchers(db, ctx, id, 'updated', watchPhrase(to.userId || to.firmId ? 'waitingOnChanged' : 'waitingOnCleared'));
 }
 
 // ─── Delete / restore ─────────────────────────────────────────────────────
