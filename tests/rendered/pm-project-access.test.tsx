@@ -118,6 +118,17 @@ describe('the page of a project\'s people', () => {
         expect(screen.getByText('An Owner or an Admin of Islestone can make it private.')).toBeInTheDocument();
     });
 
+    it('says of somebody without a seat that they have none, not that they are deactivated', async () => {
+        const people = [person('u-ana', 'Ana'), person('u-dina', 'Dina', { isAway: true, withoutSeat: true })];
+        installFetch({ ...READS, 'GET /pm/projects/p-1/access': ok(access({ people })) });
+        const { container } = page(access({ people }));
+        const [, dina] = within(screen.getByRole('list', { name: 'People who can see this project' })).getAllByRole('listitem');
+        expect(dina).toHaveTextContent('No seat');
+        expect(dina).toHaveTextContent('Will see the project again once they have a seat in Islestone.');
+        expect(dina).not.toHaveTextContent(/deactivated|reactivated/i);
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
     it('lists who is in a private one and who sees it as an Owner, each with what may be done about them', async () => {
         installFetch({ ...READS, 'GET /pm/projects/p-1/access': ok(access()) });
         const { container } = page(access());
