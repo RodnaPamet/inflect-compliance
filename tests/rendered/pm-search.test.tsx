@@ -61,6 +61,12 @@ const PAGES: SearchHit[] = [
     hit({ type: 'page', id: 'g1', title: 'Billing runbook', subtitle: null, href: '/t/acme/pm/pages/g1', matchedIn: 'body', snippet: 'send the invoice on Friday' }),
 ];
 
+/** CRM's answer, where the workspace holds it beside this module. */
+const CUSTOMERS = [
+    { type: 'account', id: 'a1', title: 'Invoice Partners Ltd', subtitle: null, href: '/t/acme/crm/accounts/a1', matchedIn: 'title', snippet: null },
+    { type: 'lead', id: 'l1', title: 'Ina Voice', subtitle: 'Voice AD', href: '/t/acme/crm/leads/l1', matchedIn: 'title', snippet: null },
+];
+
 let calls: string[] = [];
 let moduleAnswer: { status: number; body: unknown };
 let pagesAnswer: { status: number; body: unknown };
@@ -79,6 +85,7 @@ beforeEach(() => {
     window.localStorage.clear();
     (global as unknown as { fetch: unknown }).fetch = jest.fn(async (url: string) => {
         calls.push(url);
+        if (url.includes('/crm/search/palette')) return { ok: true, status: 200, json: async () => ({ hits: CUSTOMERS, meta: {} }) };
         if (!url.includes('/pm/search')) return { ok: true, status: 200, json: async () => ({ hits: [], meta: { query: '', perTypeCounts: {}, truncated: false, perTypeLimit: 5 } }) };
         const { status, body } = url.includes('/pm/search/pages') ? pagesAnswer : url.includes('/pm/search/files') ? filesAnswer : url.includes('/pm/search/page-files') ? pageFilesAnswer : moduleAnswer;
         return { ok: status === 200, status, json: async () => body };
@@ -97,8 +104,8 @@ describe('the command palette', () => {
         React.useEffect(() => open(), [open]);
         return null;
     }
-    async function search(value: string, heldModules: GrantedModuleId[] = ['PM']) {
-        setPaletteScope({ tenantSlug: 'acme', userId: 'u1', heldModules });
+    async function search(value: string, heldModules: GrantedModuleId[] = ['PM'], searchedModules?: GrantedModuleId[]) {
+        setPaletteScope({ tenantSlug: 'acme', userId: 'u1', heldModules, ...(searchedModules ? { searchedModules } : {}) });
         render(
             <KeyboardShortcutProvider>
                 <CommandPaletteProvider>
@@ -168,6 +175,22 @@ describe('the command palette', () => {
         cleanup();
         await search('i');
         expect(asked()).toEqual([]);
+    });
+
+    it("shows CRM's records beside its own, each module's under its own words, and does not ask CRM for somebody it would refuse", async () => {
+        const askedCrm = () => calls.filter((u) => u.includes('/crm/'));
+        await search('invoice', ['CRM', 'PM'], ['CRM', 'PM']);
+        const crm = within(await screen.findByTestId('command-palette-module-CRM'));
+        expect(crm.getAllByRole('option').map((o) => o.getAttribute('data-href'))).toEqual(['/t/acme/crm/accounts/a1', '/t/acme/crm/leads/l1']);
+        expect([crm.getByText('Accounts'), crm.getByText('Leads'), crm.getByText('Voice AD')]).toHaveLength(3);
+        expect(within(screen.getByTestId('command-palette-module-PM')).getAllByRole('option')).toHaveLength(HITS.length);
+        expect(askedCrm()).toEqual(['/api/t/acme/crm/search/palette?q=invoice']);
+        cleanup();
+        calls = [];
+        await search('invoice', ['CRM', 'PM'], ['PM']);
+        expect(await screen.findByTestId('command-palette-module-PM')).toBeInTheDocument();
+        expect(screen.queryByTestId('command-palette-module-CRM')).toBeNull();
+        expect(askedCrm()).toEqual([]);
     });
 
     it('shows nothing from a module that refuses the person, and says so when it failed', async () => {
