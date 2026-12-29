@@ -114,7 +114,7 @@ export function WorkloadCellSheet({ cell, onClose, onOpenItem, onAssign, onMoveD
                                           ? t('summaryOver', { allocated: hours(data.allocatedMinutes), capacity: hours(data.capacityMinutes), over: hours(data.overMinutes) })
                                           : t('summary', { allocated: hours(data.allocatedMinutes), capacity: hours(data.capacityMinutes) })}
                                 </p>
-                                {!data.active && <p className="text-content-muted">{t('inactive')}</p>}
+                                {!data.active && <p className="text-content-muted">{t(data.withoutSeat ? 'noSeat' : 'inactive')}</p>}
                                 {data.timeOff.length > 0 && (
                                     <p className="text-content-muted">
                                         {t('timeOff', {

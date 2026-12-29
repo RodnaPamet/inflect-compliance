@@ -54,6 +54,13 @@ import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 let mockBillingMode: 'SAAS' | 'SELFHOSTED' = 'SAAS';
 jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => mockBillingMode }));
 
+/** Whom the modules were told of: `workspace person`. */
+const mockTold: string[] = [];
+jest.mock('@/lib/modules/access-changes', () => ({
+    ...jest.requireActual('@/lib/modules/access-changes'),
+    announceAccessChange: async (tenantId: string, userIds: readonly string[]) => void mockTold.push(...userIds.map((u) => `${tenantId} ${u}`)),
+}));
+
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
 
@@ -331,6 +338,23 @@ describe('the organization admin gives and takes back seats', () => {
         expect((await prisma.organizationModuleSeat.findUniqueOrThrow({ where: { id: given.seatId } })).releaseCode).toBe(
             'RELEASED_BY_ADMIN',
         );
+    });
+
+    it('tells the modules of each change, in every workspace of the organization the person is in, and of nothing else', async () => {
+        const zoe = await member('zoe', A);
+        await prisma.tenantMembership.create({ data: { tenantId: B, userId: zoe, role: Role.EDITOR } });
+        await prisma.tenantMembership.create({ data: { tenantId: OTHER, userId: zoe, role: Role.EDITOR } });
+        const both = [`${A} ${zoe}`, `${B} ${zoe}`].sort();
+        const toldBy = async (act: () => Promise<{ readonly seatId: string }>) => {
+            mockTold.length = 0;
+            const { seatId } = await act();
+            return { seatId, told: [...mockTold].sort() };
+        };
+        const given = await toldBy(() => assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: zoe }));
+        expect(given.told).toEqual(both);
+        expect((await toldBy(() => assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: zoe }))).told).toEqual([]);
+        expect((await toldBy(() => releaseModuleSeat(orgCtx('ORG_ADMIN'), given))).told).toEqual(both);
+        expect((await toldBy(() => releaseModuleSeat(orgCtx('ORG_ADMIN'), given))).told).toEqual([]);
     });
 
     it('a crowd asking for the last seat leaves exactly one, round after round', async () => {

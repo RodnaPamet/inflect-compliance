@@ -95,7 +95,7 @@ export function WorkloadGrid({ weeks, rows, rangeLabel, shareScope, onOpenCell }
                         <div key={row.userId} role="row" className={cn('flex border-b border-border-subtle', row.unassigned && 'bg-bg-muted')} data-testid={`pm-workload-row-${row.userId}`}>
                             <div role="rowheader" className="w-44 shrink-0 truncate px-2 py-2 text-content-emphasis" title={row.name}>
                                 {row.name}
-                                {!row.active && <span className="block text-xs text-content-muted">{t('inactive')}</span>}
+                                {!row.active && <span className="block text-xs text-content-muted">{t(row.withoutSeat ? 'noSeat' : 'inactive')}</span>}
                                 {row.unassigned && <span className="block text-xs text-content-muted">{t('unassignedNote')}</span>}
                             </div>
                             {row.cells.map((cell, c) => {
