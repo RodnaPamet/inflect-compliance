@@ -213,6 +213,14 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
     },
     {
+        route: 't/[tenantSlug]/assistant/profile/route.ts',
+        disposition: 'exempt',
+        reason:
+            'A person deletes all the assistant has of THEM: instructions, memories and chats. It takes no id, and every delete behind it names ' +
+            'the signed-in person. No permission key says "your own", and somebody who lost the assistant must still be able to delete ' +
+            'theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
         route: 't/[tenantSlug]/client/requests/[requestId]/items/[itemId]/route.ts',
         disposition: 'exempt',
         reason:

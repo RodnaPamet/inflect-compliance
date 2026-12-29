@@ -21753,7 +21753,8 @@
       "propose_process_map": "Proposing a process map",
       "show_chart": "Drawing a chart",
       "offer_file": "Preparing a file",
-      "save_memory": "Remembering what you said"
+      "save_memory": "Remembering what you said",
+      "search_my_chats": "Searching your earlier chats"
     },
     "itemNoun": "Item",
     "untitled": "Untitled",
@@ -21841,7 +21842,8 @@
       "tabs": {
         "chats": "Saved chats",
         "instructions": "My instructions",
-        "memory": "Memory"
+        "memory": "Memory",
+        "data": "My data"
       },
       "chats": {
         "heading": "Saved chats",
@@ -21943,6 +21945,34 @@
           "SOMEBODY_ELSE": "It names somebody else. The assistant remembers only what you say about yourself.",
           "ALREADY_KNOWN": "The assistant already remembers this.",
           "NO_ROOM": "There is no room left. Delete something first."
+        }
+      },
+      "data": {
+        "heading": "My data",
+        "intro": "Everything the assistant has of yours in this workspace: your instructions, what it remembers and your saved chats.",
+        "downloadTitle": "Download everything",
+        "downloadDescription": "One text file you can open anywhere.",
+        "download": "Download",
+        "preparing": "Preparing…",
+        "downloadFailed": "The file was not made. Try again.",
+        "deleteTitle": "Delete everything",
+        "deleteDescription": "Your instructions, memories and saved chats are deleted now. Your own switches stay as you set them.",
+        "delete": "Delete everything",
+        "deleteFailed": "Nothing was deleted. Try again.",
+        "confirmTitle": "Delete everything the assistant has of yours?",
+        "confirmBody": "Your instructions, every memory and every saved chat in this workspace are deleted now. This cannot be undone.",
+        "cancel": "Cancel",
+        "emptyTitle": "Nothing here",
+        "emptyDescription": "The assistant has no instructions, memories or saved chats of yours.",
+        "privacy": "The AI decision log keeps its own short record of each answer. Deleting here does not change it.",
+        "copy": {
+          "title": "My assistant, {date}",
+          "nothing": "Nothing.",
+          "you": "Me",
+          "assistant": "Assistant",
+          "byAgent": "An agent answered this. Its answer is on the page of its run.",
+          "closed": "Left out: your access here has changed since this chat, so it stays closed.",
+          "unnamed": "Not set"
         }
       }
     },
