@@ -227,6 +227,8 @@ export function valuePlainly(run: PlainRun): PlainItem[] {
             }
         }
         if (notNamed) item.signs.push('UNIT_NOT_NAMED');
+        // Of an item that cannot be tested itself no price is shown and nothing is marked.
+        if (itemWhy !== null) Object.assign(item, { netPrice: null, laterPrice: null, purchaseCost: null, signs: [] });
         if ((selling === null ? item.purchaseWhyNot : item.sellingWhyNot) !== null) item.outcomes.push('NOT_TESTED');
         items.push(item);
     }

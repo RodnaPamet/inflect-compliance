@@ -163,7 +163,7 @@ export function valuationSql(ctx: Ctx, run: ValuationToRun): Prisma.Sql {
     const cost = purchaseRate && `${purchaseRate.up} * 100`;
     const costBelow = purchaseRate && `${purchaseRate.down} * ${vat(purchases!.vatRate)}`;
     const counts = (difference: string) => `(${difference} > ${least} AND ${difference} * 100 > ${share} * abs(j."value"))`;
-    const lower = `(o."laterPrice" < o."price" AND NOT o."several" AND NOT o."otherUnit")`;
+    const lower = `(o."laterPrice" < o."price" AND NOT o."several" AND NOT o."otherUnit" AND i."why" IS NULL)`;
     const laterUsed = selling?.from === 'PRICE_LIST' && selling.later.used;
     const price = laterUsed ? `CASE WHEN ${lower} THEN o."laterPrice" ELSE o."price" END` : `o."price"`;
     const fromSales = selling?.from === 'SALES';
@@ -187,6 +187,9 @@ export function valuationSql(ctx: Ctx, run: ValuationToRun): Prisma.Sql {
                                       AND d."datasetKind" = 'STOCK_LIST' AND d."status" = 'COMPLETE' AND d."summaryStatus" = 'READY')
                        ${groups === null ? empty : sql`AND (i."productGroup" = ANY (${named}::text[]) OR (${withoutGroup} AND i."productGroup" IS NULL))`}) f)`;
 
+    // Of an item that cannot be tested itself, as one in two units, no price is shown and nothing is marked.
+    const its = (column: string) => `CASE WHEN i."why" IS NULL THEN ${column} END`;
+
     // Each layer names what the one above it needs, so that no amount is written twice. The rounding
     // of a unit cost is kept as twice what it can come to, so that it is compared without dividing.
     const judged = sql`,
@@ -194,13 +197,13 @@ export function valuationSql(ctx: Ctx, run: ValuationToRun): Prisma.Sql {
             SELECT i.*, ${raw(sellingWhy)} AS "sellingWhy", ${raw(purchaseWhy)} AS "purchaseWhy",
                    ${raw(selling === null ? `false AS "inPrices", NULL::numeric AS "price", NULL::numeric AS "pieces", NULL::numeric AS "netPrice", NULL::date AS "priceOn", NULL::numeric AS "laterPrice", NULL::date AS "laterOn", false AS "lower", false AS "priceUnnamed", NULL::numeric AS "sold", NULL::numeric AS "returned", NULL::numeric AS "low", NULL::numeric AS "high", false AS "few"`
                        : `o."code" IS NOT NULL AS "inPrices", ${price} AS "price", o."pieces",
-                          CASE WHEN o."price" > 0 AND o."pieces" > 0 AND NOT o."several" AND NOT o."otherUnit" THEN ${rounded(`o."price" * ${net}`, `o."pieces" * ${netBelow}`)} END AS "netPrice", o."on" AS "priceOn",
+                          CASE WHEN i."why" IS NULL AND o."price" > 0 AND o."pieces" > 0 AND NOT o."several" AND NOT o."otherUnit" THEN ${rounded(`o."price" * ${net}`, `o."pieces" * ${netBelow}`)} END AS "netPrice", o."on" AS "priceOn",
                           CASE WHEN ${lower} THEN ${rounded(`o."laterPrice" * ${net}`, `${netBelow}`)} END AS "laterPrice", CASE WHEN ${lower} THEN o."laterOn" END AS "laterOn", COALESCE(${lower}, false) AS "lower",
-                          COALESCE(o."unnamed"${laterUsed ? ` OR (${lower} AND o."laterUnnamed")` : ''}, false) AS "priceUnnamed", o."sold", o."returned", o."low", o."high",
-                          ${fromSales ? `COALESCE(o."sold" * 100 < ${decimal(selling.smallestShare)} * i."quantity", false)` : 'false'} AS "few"`)},
+                          COALESCE(o."unnamed"${laterUsed ? ` OR (${lower} AND o."laterUnnamed")` : ''}, false) AS "priceUnnamed", ${its('o."sold"')} AS "sold", ${its('o."returned"')} AS "returned", ${its('o."low"')} AS "low", ${its('o."high"')} AS "high",
+                          ${fromSales ? `COALESCE(i."why" IS NULL AND o."sold" * 100 < ${decimal(selling.smallestShare)} * i."quantity", false)` : 'false'} AS "few"`)},
                    ${raw(purchases === null ? `false AS "inPurchases", NULL::numeric AS "cost", NULL::numeric AS "costPieces", false AS "byUnitCost", NULL::numeric AS "purchaseCost", NULL::date AS "purchaseOn", false AS "free", false AS "costUnnamed", NULL::numeric AS "costHalf"`
                        : `b."code" IS NOT NULL AS "inPurchases", b."cost", b."pieces" AS "costPieces", b."byUnitCost",
-                          CASE WHEN NOT b."otherUnit" THEN ${rounded(`b."cost" * ${cost}`, `b."pieces" * ${costBelow}`)} END AS "purchaseCost", b."on" AS "purchaseOn", COALESCE(b."free", false) AS "free", COALESCE(b."unnamed", false) AS "costUnnamed",
+                          CASE WHEN i."why" IS NULL AND NOT b."otherUnit" THEN ${rounded(`b."cost" * ${cost}`, `b."pieces" * ${costBelow}`)} END AS "purchaseCost", b."on" AS "purchaseOn", COALESCE(i."why" IS NULL AND b."free", false) AS "free", COALESCE(b."unnamed", false) AS "costUnnamed",
                           CASE WHEN b."byUnitCost" THEN i."quantity" * power(10::numeric, -s."decimals") * ${cost} ELSE 0 END AS "costHalf"`)},
                    ${raw(ownArithmetic ? `w."off", w."pieces" * power(10::numeric, -h."decimals") AS "ownHalf", COALESCE(w."lines", 0) AS "ownLines"` : `NULL::numeric AS "off", NULL::numeric AS "ownHalf", 0::bigint AS "ownLines"`)}
               FROM list i
