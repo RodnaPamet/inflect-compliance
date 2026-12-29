@@ -864,7 +864,9 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // earned: "Save" in the window that records the balance in the accounts, its one
 // commit. The page's own button that opens it is secondary, and so is every
 // other act of the page.
-const MAX_PRIMARY_COUNT = 342;
+// 2026-12-28 — My assistant: 342 -> 343. One primary is earned: "Save
+// instructions", the page's one commit. Removing them is secondary.
+const MAX_PRIMARY_COUNT = 343;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

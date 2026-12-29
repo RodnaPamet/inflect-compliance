@@ -1,0 +1,34 @@
+// ─────────────────────────────────────────────────────────────────
+//  What one person gives the in-product assistant (docs/assistant.md,
+//  "What is one person's own").
+//
+//  Each table belongs to one person in one workspace. A RESTRICTIVE row
+//  policy against `app.user_id` lets nobody else see a row, an owner
+//  included, and a trigger on TenantMembership deletes them when the
+//  membership ends. They are in EXCLUDED_MODELS (`src/lib/prisma.ts`): the
+//  audit trail is read by others and forwarded, so it never records them.
+//
+//  What an OWNER allows is on TenantSecuritySettings, written only by
+//  `usecases/assistant-settings.ts`.
+// ─────────────────────────────────────────────────────────────────
+
+/// One person's standing instructions to the assistant in one workspace.
+/// Written only by `usecases/assistant-profile.ts`.
+model AssistantProfile {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  userId               String
+  /// What the person wants the assistant to know and how it should answer.
+  /// ENCRYPTED (Epic B), sanitised as plain text, at most
+  /// `ASSISTANT_INSTRUCTIONS_MAX_CHARS`.
+  personalInstructions String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@schema("public")
+}

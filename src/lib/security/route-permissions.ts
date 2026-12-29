@@ -1226,7 +1226,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.tenant_lifecycle',
         note:
             'Turns AI on or off for the whole workspace — the master switch ' +
-            'plus the three per-feature ones. On the same OWNER key as the ' +
+            'plus the three per-feature ones, and what the assistant may do for ' +
+            'people (`/assistant`: charts and files, personal instructions). On the same OWNER key as the ' +
             'process-canvas module rather than a narrower admin read key, for ' +
             'a reason that is contractual rather than technical: a customer ' +
             'may have undertaken that no model processes their data, and the ' +

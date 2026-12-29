@@ -555,6 +555,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/risks/scenarios': { href: '/risks', labelKey: 'sections.risks' },
 
     // Security (self-service)
+    '/my-assistant': { href: '/dashboard', labelKey: 'sections.dashboard' },
     '/security/mfa': { href: '/dashboard', labelKey: 'sections.dashboard' },
     '/security-testing': { href: '/audits', labelKey: 'sections.audits' },
     '/vulnerabilities': { href: '/risks', labelKey: 'parentLabels.riskRegister' },

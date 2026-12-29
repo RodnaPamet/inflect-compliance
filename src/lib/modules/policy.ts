@@ -54,6 +54,7 @@ export const EXPLICIT_PAGE_ROOTS: readonly string[] = [
     'agent-runs',
     'auth',
     'calendar',
+    'my-assistant',
     'notifications',
     'security',
     'tasks',

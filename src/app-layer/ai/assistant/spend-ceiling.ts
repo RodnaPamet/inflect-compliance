@@ -38,6 +38,7 @@ import { LIMITS } from '@/app-layer/ai/risk-assessment/rate-limiter';
 
 import {
     ASSISTANT_HISTORY_MAX_CHARS,
+    ASSISTANT_INSTRUCTIONS_MAX_CHARS,
     ASSISTANT_QUESTION_MAX_CHARS,
     MAX_UTF8_BYTES_PER_CODE_UNIT,
 } from './limits';
@@ -125,4 +126,20 @@ export const ASSISTANT_USER_INPUT_CEILING = {
         MAX_UTF8_BYTES_PER_CODE_UNIT *
         DEFAULT_LOOP_BOUNDS.iterations *
         LIMITS.TENANT_DAILY_QUOTA,
+} as const;
+
+/**
+ * The worst case of what goes with EVERY question: a person's standing
+ * instructions, re-sent on each round trip as the question is.
+ *
+ * Apart from the figure above, because it is not part of the comparison that
+ * chose the question and the history. Its own bound: never larger than one tool
+ * result (`tests/unit/ai/assistant-spend-ceiling.test.ts`).
+ */
+export const ASSISTANT_STANDING_TEXT_CEILING = {
+    charsPerRequest: ASSISTANT_INSTRUCTIONS_MAX_CHARS,
+    bytesPerRequest: ASSISTANT_INSTRUCTIONS_MAX_CHARS * MAX_UTF8_BYTES_PER_CODE_UNIT,
+    bytesPerTurn: ASSISTANT_INSTRUCTIONS_MAX_CHARS * MAX_UTF8_BYTES_PER_CODE_UNIT * DEFAULT_LOOP_BOUNDS.iterations,
+    bytesPerTenantDay:
+        ASSISTANT_INSTRUCTIONS_MAX_CHARS * MAX_UTF8_BYTES_PER_CODE_UNIT * DEFAULT_LOOP_BOUNDS.iterations * LIMITS.TENANT_DAILY_QUOTA,
 } as const;

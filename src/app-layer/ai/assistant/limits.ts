@@ -44,6 +44,14 @@ export const ASSISTANT_HISTORY_MAX_TURNS = 6;
 /** At most this many characters of earlier questions and answers, summed, go with a request. */
 export const ASSISTANT_HISTORY_MAX_CHARS = 24_000;
 
+/**
+ * The longest standing instructions a person may keep (`usecases/assistant-profile.ts`).
+ *
+ * A quarter of a question. They go with every question, so what they can cost
+ * is counted beside it (`ASSISTANT_STANDING_TEXT_CEILING`).
+ */
+export const ASSISTANT_INSTRUCTIONS_MAX_CHARS = 2_000;
+
 /** One UTF-16 code unit encodes to at most this many UTF-8 bytes. */
 export const MAX_UTF8_BYTES_PER_CODE_UNIT = 3;
 

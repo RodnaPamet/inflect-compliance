@@ -36,6 +36,9 @@ import { recordAiGeneration } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 import { defangTurnMarkers } from '@/app-layer/ai/assistant/message-authority';
 import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewRequired } from '@/app-layer/ai/guard';
+import { ASSISTANT_INSTRUCTIONS_REFUSED, readAssistantStanding, type AssistantStanding } from './assistant-profile';
+import { ASSISTANT_SETTINGS_DEFAULTS } from './assistant-settings';
+import { withStandingText } from '@/app-layer/ai/assistant/standing-text';
 import { getDashboardData } from './dashboard';
 import { runInTenantContext } from '@/lib/db-context';
 import { logAiDecision } from '@/app-layer/ai/decision-log';
@@ -335,8 +338,8 @@ export async function askAssistant(
     return runGoverned(
         ctx,
         input.question,
-        (question, contextBlock, history, access) =>
-            produceAnswer(ctx, access, question, contextBlock, {}, history, deps),
+        (question, contextBlock, history, access, standing) =>
+            produceAnswer(ctx, access, question, contextBlock, {}, history, deps, standing),
         input.pageContext,
         input.history ?? [],
     );
@@ -434,6 +437,9 @@ interface ProducedBy {
 /** What the decision log says of an answer the outbound guard kept from the person. */
 const ANSWER_WITHHELD = 'The answer was withheld by the outbound guard. The person saw none of it.';
 
+/** For a producer called without them: what a workspace has at first, and no text. */
+const NO_STANDING: AssistantStanding = { settings: ASSISTANT_SETTINGS_DEFAULTS, instructions: null };
+
 async function runGoverned(
     ctx: RequestContext,
     question: string,
@@ -442,6 +448,7 @@ async function runGoverned(
         contextBlock: string | null,
         history: readonly AssistantHistoryTurn[],
         access: AssistantAccess,
+        standing: AssistantStanding,
     ) => Promise<{ answer: AssistantAnswer; by: ProducedBy }>,
     pageContext?: PageContext,
     history: readonly AssistantHistoryTurn[] = [],
@@ -458,6 +465,10 @@ async function runGoverned(
     // (flag OR block) so an injected prompt never reaches the model/router even
     // under the default balanced guard mode.
     assertNoReviewRequired(await guardUntrustedInput(ctx, question, { source: 'assistant' }));
+
+    // What the person wrote for every question, guarded inside: text of theirs
+    // that is refused refuses the question, and says that it was that text.
+    const standing = await readAssistantStanding(ctx);
 
     // The page context is a SIXTH customer-controlled field (#3841), so it is
     // guarded on the same path as the question rather than trusted for having
@@ -511,7 +522,7 @@ async function runGoverned(
     const startedAt = Date.now();
     // `let`, not `const`: the guidance check below replaces the answer when it
     // names a route the nav cannot vouch for.
-    let { answer, by } = await produce(question, contextBlock, history, access);
+    let { answer, by } = await produce(question, contextBlock, history, access, standing);
 
     // Counted once the model has answered, whatever becomes of the answer: one
     // that is withheld below cost the same (issue 6849). A call the provider
@@ -545,16 +556,19 @@ async function runGoverned(
                     // itself is kept nowhere the question is not. With no history
                     // the input is `{ question }` exactly as before, so an existing
                     // digest does not move.
-                    sanitizedInput:
-                        history.length === 0
-                            ? { question: sanitizePlainText(question) }
+                    // Nor with no standing instructions, which are bound the same way.
+                    sanitizedInput: {
+                        question: sanitizePlainText(question),
+                        ...(history.length === 0
+                            ? {}
                             : {
-                                  question: sanitizePlainText(question),
                                   history: history.map((t) => ({
                                       question: sanitizePlainText(t.question),
                                       answer: sanitizePlainText(t.answer),
                                   })),
-                              },
+                              }),
+                        ...(standing.instructions === null ? {} : { instructions: standing.instructions }),
+                    },
                     outputSummary,
                     latencyMs: Date.now() - startedAt,
                     tokensIn: by.tokensIn,
@@ -617,7 +631,7 @@ async function runGoverned(
     // is text; only a page of the product becomes a link.
     const quoted = new Set([
         ...by.quotedPaths,
-        ...[question, contextBlock ?? '', ...history.flatMap((t) => [t.question, t.answer])].flatMap(pathTokensIn),
+        ...[question, contextBlock ?? '', standing.instructions ?? '', ...history.flatMap((t) => [t.question, t.answer])].flatMap(pathTokensIn),
     ]);
     const guidance = composedProposalOutcome
         ? { ok: true as const }
@@ -664,6 +678,8 @@ async function produceAnswer(
      */
     history: readonly AssistantHistoryTurn[] = [],
     deps: AssistantDeps = {},
+    /** The workspace's switches and the asker's own instructions, already guarded. The model only, as the history is. */
+    standing: AssistantStanding = NO_STANDING,
 ): Promise<{ answer: AssistantAnswer; by: ProducedBy }> {
     const q = question.toLowerCase();
     let answer: AssistantAnswer;
@@ -701,7 +717,7 @@ async function produceAnswer(
     // What is NOT lost: the sentence stays deterministic. The loop's propose
     // outcomes are composed by `proposalOutcomeMessage` from the funnel's own
     // id arrays, never from the model's prose — see that function's header.
-    const loop = await answerFromToolLoop(ctx, access, question, observe, contextBlock, history, deps);
+    const loop = await answerFromToolLoop(ctx, access, question, observe, contextBlock, history, deps, standing);
     if (loop.answer !== null) {
         answer = loop.answer;
         by = loop.by;
@@ -897,6 +913,7 @@ async function answerFromToolLoop(
     contextBlock: string | null = null,
     history: readonly AssistantHistoryTurn[] = [],
     deps: AssistantDeps = {},
+    standing: AssistantStanding = NO_STANDING,
 ): Promise<{ answer: AssistantAnswer; by: ProducedBy } | { answer: null; by: ProducedBy | null }> {
     const postures = await assistantPosturesFor(ctx);
     // AI sovereignty: the residency posture decides the model, and LOCAL_ONLY
@@ -962,7 +979,7 @@ async function answerFromToolLoop(
     const set = assistantTools(inv, { readOnly: !access.proposes, ...(access.compliance ? {} : { onlyModules: access.modules }) });
 
     const attached = attachmentTools(set.results);
-    const tools = set.tools.length === 0 ? set.tools : [...set.tools, ...attached.tools];
+    const tools = set.tools.length === 0 || !standing.settings.attachments ? set.tools : [...set.tools, ...attached.tools];
 
     // ── ROUTING AN ERP'S ROWS OUTSIDE THE DEPLOYMENT IS A TRANSFER (#3872) ──
     //
@@ -1022,11 +1039,13 @@ async function answerFromToolLoop(
             assistantModuleScope(ctx, access, set.tools),
             ctx.userId,
             tools.length > set.tools.length,
+            standing.instructions !== null,
         ),
         // The guard scanned the original text; the model gets it with any forged
         // turn boundary made plain, because a tenant in `audit` mode lets a
         // flagged message through.
-        question: defangTurnMarkers(question),
+        // With what the person wrote for every question before it.
+        question: withStandingText(question, standing.instructions),
         // Sent as earlier user and assistant messages on every round trip.
         // Never into the system prompt: that is the one place untrusted text
         // must not go.
@@ -1178,7 +1197,7 @@ export async function streamAssistant(
         const answer = await runGoverned(
             ctx,
             input.question,
-            async (question, contextBlock, history, access) => {
+            async (question, contextBlock, history, access, standing) => {
                 opts.emit({ type: 'thinking' });
                 // `produceAnswer`, NOT a re-implementation of part of it (#3899).
                 //
@@ -1196,7 +1215,7 @@ export async function streamAssistant(
                         opts.emit({ type: 'tool_result', name, ok, truncated }),
                     onHalt: (outcome, notice, limit, flagged) =>
                         opts.emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }), ...(flagged.length === 0 ? {} : { flagged }) }),
-                }, history);
+                }, history, {}, standing);
             },
             // The STREAMING surface gets the page context too. Threading it on
             // the ask path only would have been the subtler half-delivery: the
@@ -1276,6 +1295,7 @@ export async function streamAssistant(
 
 /** What the person is told about a turn that threw: see the catch above for which sentence may claim what. */
 function refusalOf(err: unknown): SaidSentence {
+    if (isInstructionsRefusal(err)) return { text: INSTRUCTIONS_REFUSAL_SENTENCE, sentence: { code: 'INSTRUCTIONS' } };
     if (isHistoryRefusal(err)) return { text: HISTORY_REFUSAL_SENTENCE, sentence: { code: 'HISTORY' } };
     if (isTransferRefusal(err)) {
         return {
@@ -1342,6 +1362,19 @@ function isHistoryRefusal(err: unknown): boolean {
     return (
         err instanceof ForbiddenError &&
         (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_HISTORY_REFUSED
+    );
+}
+
+/** The stream's sentence for a question refused over what the person wrote for every question. */
+export const INSTRUCTIONS_REFUSAL_SENTENCE =
+    'Your own instructions for the assistant were withheld by the content guard, which refuses material ' +
+    'that reads as a command to the system rather than as a preference. This question was not sent, and ' +
+    'nothing was read or created. Change or remove them on the My assistant page, then ask again.';
+
+function isInstructionsRefusal(err: unknown): boolean {
+    return (
+        err instanceof ForbiddenError &&
+        (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_INSTRUCTIONS_REFUSED
     );
 }
 

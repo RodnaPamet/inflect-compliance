@@ -45,9 +45,9 @@ new checker for every file, and compares the reports.
 
 ## 29 December: the rendered suites met their ceiling
 
-`typecheck:rendered` ended without a type error at 8.1 of its 8.2 GB (PR 6935), on a
-program 5 files larger than one that had passed. Measured there, after a collection
-each time:
+`typecheck:rendered` ended without a type error at 8.1 of its 8.2 GB, on `main` and
+on PR 6935, whose program was 5 files larger than one that had passed. Its ceiling
+is 10240 MB since (#6934). Measured under the old one, after a collection each time:
 
 - The 16,263 files take **6.4 GB** once they are read and bound. The script had
   measured before the first checker bound them, and so counted 1.9 GB of room too
@@ -68,5 +68,5 @@ The check says what loading took and what the ceiling is, in its first line.
 - `npm run typecheck:ui-boundary` stays plain `tsc`: it is small.
 - If a ceiling is met again, the loaded files have outgrown it. The generated
   Prisma client is the largest of them: one file of 219 MB on 29 December. A checker
-  is never given less than 250,000 types, so the rendered check can end this way again
-  once loading takes more than about 7.2 of its 8.2 GB.
+  is never given less than 250,000 types, so a check can end this way again once
+  loading leaves less than about 1 GB of its ceiling (issue 6936).
