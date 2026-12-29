@@ -107,6 +107,7 @@ describe("Dropdowns never truncate an option name", () => {
         });
     });
 
+    // Both top-bar pills and the phone's account menu draw these rows.
     describe("Tenant / workspace switcher rows", () => {
         const src = read("src/components/layout/tenant-switcher.tsx");
         it("the workspace/org row labels wrap, not truncate", () => {
@@ -118,8 +119,8 @@ describe("Dropdowns never truncate an option name", () => {
     });
 
     // ── Second wave: surfaces the first pass missed (the user still saw
-    // truncated options). Command palettes, the org/workspace switcher, and
-    // the notifications bell are all selectable option lists in a dropdown. ──
+    // truncated options). Command palettes and the notifications
+    // bell are all selectable option lists in a dropdown. ──
 
     describe("Command palette (⌘K) option lists", () => {
         const src = read("src/components/command-palette/command-palette.tsx");
@@ -141,15 +142,6 @@ describe("Dropdowns never truncate an option name", () => {
             expect(src).toMatch(/<span className="break-words">\s*\{cmd\.label\}/);
             expect(src).not.toMatch(/<span className="truncate">\s*\{cmd\.label\}/);
             expect(src).not.toMatch(/truncate text-\[10px\] text-content-subtle">\s*\{cmd\.description\}/);
-        });
-    });
-
-    describe("Org / workspace switcher rows", () => {
-        const src = read("src/components/layout/org-workspace-switcher.tsx");
-        it("org + workspace option rows wrap, not truncate", () => {
-            // The trigger keeps its own `max-w-trunc-tight truncate` (chrome).
-            expect(src).not.toMatch(/truncate text-content-emphasis/);
-            expect(src).not.toMatch(/truncate text-\[10px\] text-content-subtle/);
         });
     });
 
