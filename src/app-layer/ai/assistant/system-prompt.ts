@@ -5,6 +5,7 @@
  * assistant's rules (`scripts/module-text-evaluation.ts`, Islestone module 6.6b)
  * is made by the function a turn uses, without the turn's database.
  */
+import { STANDING_TEXT_RULE } from './standing-text';
 import { proposalKindNoun } from '@/lib/agentic/proposal-labels';
 
 import { INSTRUCTIONS_MARKER, MESSAGE_AUTHORITY_RULE } from './message-authority';
@@ -90,6 +91,8 @@ export function assistantSystemPrompt(
     me = '',
     /** Whether `show_chart` and `offer_file` are among this turn's tools. */
     attachments = false,
+    /** Whether the latest message begins with what the person wrote for every question. */
+    standing = false,
 ): string {
     // With no module the text is what it was before modules had a say, to the
     // byte (`tests/unit/ai/assistant-module-scope.test.ts`): a workspace's
@@ -130,6 +133,7 @@ export function assistantSystemPrompt(
         // Static text, and only when earlier turns were sent, so a first turn's
         // prompt is unchanged. The turns themselves are messages, never here.
         ...(hasHistory ? ['', EARLIER_TURNS_RULE] : []),
+        ...(standing ? ['', STANDING_TEXT_RULE] : []),
         ...(contextBlock === null ? [] : ['', contextBlock]),
     ].join('\n');
 }

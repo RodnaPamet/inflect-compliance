@@ -847,6 +847,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P05.1b — a seller's private note on an account or a deal, which only
     // its author reads.
     CrmPrivateNote: ['body'],
+    // What one person tells the in-product assistant about themselves, which
+    // only they read.
+    AssistantProfile: ['personalInstructions'],
     // P17 — the filer and submitter НАП's files name (a personal number and an
     // address among them), the exact file bytes, and a person's own words on a
     // difference between the VAT accounts and the return.

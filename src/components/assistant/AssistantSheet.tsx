@@ -50,6 +50,7 @@ import { useQuestionRefusalText } from '@/components/agentic/question-run';
 import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue-href';
 import { AD_HOC_QUESTION_MAX_CHARS } from '@/lib/agentic/workflows/ad-hoc-question';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { isKnownAssistantRoute } from '@/app-layer/ai/assistant/nav-routes';
@@ -258,6 +259,9 @@ export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleI
             <Sheet.Header>
                 <Sheet.Title id={titleId}>{t('title')}</Sheet.Title>
                 <Sheet.Description>{description}</Sheet.Description>
+                <TextLink href={tenantHref('/my-assistant')} onClick={close} className="text-sm" data-testid="assistant-mine">
+                    {t('mine.title')}
+                </TextLink>
             </Sheet.Header>
 
             <Sheet.Body>

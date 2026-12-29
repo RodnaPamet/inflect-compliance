@@ -10894,6 +10894,27 @@
       "save": "Save",
       "forbidden": "Only an administrator can change where AI runs."
     },
+    "assistantSettings": {
+      "heading": "What the assistant may do",
+      "intro": "What people may use in the assistant’s window. Each person’s own text stays theirs: nobody else can read it, not even an owner.",
+      "saveFailedHeading": "The setting was not changed",
+      "saveFailedBody": "Try again. If it keeps failing, reload the page.",
+      "loadFailed": "Couldn’t load what the assistant may do.",
+      "on": "On",
+      "off": "Off",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "setting": {
+        "attachments": {
+          "name": "Charts and files in answers",
+          "description": "The assistant can show a chart and offer an Excel or CSV file, made from the records it has just read for that person."
+        },
+        "instructions": {
+          "name": "Personal instructions",
+          "description": "Each person can tell the assistant how to answer them, on their My assistant page. Off, the assistant uses none, and what people have written waits until this is on again."
+        }
+      }
+    },
     "agentOversight": {
       "heading": "Agent oversight",
       "intro": "Who approves agents’ changes to outside systems, who can read the agent assurance pages, and whether agents may use memory and how long replaced memories are kept. Only an owner can change these.",
@@ -21635,6 +21656,7 @@
       "NO_MODEL": "No AI model is available in this workspace, so the assistant cannot answer questions here.{pages, plural, =0 {} other { You can look for yourself:}}",
       "NOTHING_SAID": "The language model gave no answer to this question. Try asking it another way.{pages, plural, =0 {} other { You can also look for yourself:}}",
       "GUARD": "The content guard withheld this request, because it reads as an instruction rather than as a record.{queue, select, open { If you asked for something to be proposed, check the approval queue before you ask again.} ask { If you asked for something to be proposed, ask an administrator to check the approval queue before you ask again.} other {}}",
+      "INSTRUCTIONS": "The content guard withheld your own instructions for the assistant, because they read as a command to the system rather than as a preference. This question was not sent, and nothing was read or created. Change or remove them on the My assistant page, then ask again.",
       "HISTORY": "The content guard withheld something earlier in this conversation, because it reads as an instruction rather than as a record. This question was not sent, and nothing was read or created. Start a new conversation to continue.",
       "EXTERNAL_TRANSFER": "This question was not sent. Answering it would send data marked as third-party business or personal data to an external model provider, and nobody has acknowledged that for this workspace. Connections: {connections}. Nothing was read or created. An administrator can record the acknowledgement in the security settings.",
       "NOT_COMPLETED": "The assistant could not finish this answer.{queue, select, open { If you asked for something to be proposed, check the approval queue before you ask again: it may already be there.} ask { If you asked for something to be proposed, ask an administrator to check the approval queue before you ask again: it may already be there.} other { Ask it again.}}",
@@ -21675,6 +21697,27 @@
       "truncated": "The list shows the first {count} agents."
     },
     "topBarLabel": "Ask",
+    "mine": {
+      "title": "My assistant",
+      "description": "What the assistant in this workspace has from you.",
+      "instructionsHeading": "My instructions",
+      "instructionsIntro": "Tell the assistant how to answer you and what you work on. It reads this before each of your questions. It gives the assistant no extra access and never replaces a look at the records.",
+      "instructionsLabel": "Instructions",
+      "placeholder": "For example: Answer in Bulgarian and keep it short. I look after supplier risk.",
+      "counter": "{count, number} of {max, number} characters",
+      "tooLong": "Instructions can be up to {max, number} characters.",
+      "save": "Save instructions",
+      "remove": "Remove instructions",
+      "saved": "Saved. The assistant uses these from your next question.",
+      "removed": "Removed. The assistant no longer has them.",
+      "refused": "Not saved. The content guard read this as a command to the system rather than as a preference. Say how you want to be answered, in plain words.",
+      "failed": "Not saved. Try again.",
+      "instructionsOff": "Personal instructions are off in this workspace. An owner can turn them on in Administration, under AI features.",
+      "instructionsOffKept": "The assistant is not using these now, because personal instructions are off in this workspace or you no longer have the assistant here. You can still remove them.",
+      "privacy": "Only you can see this page. Not even an owner can. Your instructions are sent to the AI model with your questions, and are deleted when you leave the workspace.",
+      "unavailableTitle": "You do not have the assistant here",
+      "unavailableMessage": "This page is for people who use the assistant in this workspace. Ask an owner or an administrator if you should have it."
+    },
     "attachment": {
       "counted": "Counted from {count, plural, one {# record} other {# records}}.",
       "summed": "Added up from {count, plural, one {# record} other {# records}}.",
@@ -22195,6 +22238,7 @@
       "AGENT_KILL_SANDBOX_SWEEP": "Agent kill sandbox sweep",
       "AGENT_MONTHLY_TOKEN_BUDGET_SET": "Agent monthly token budget set",
       "AGENT_ORPHAN_PASS_MODE_CHANGED": "Agent orphan pass mode changed",
+      "ASSISTANT_SETTINGS_CHANGED": "What the assistant may do changed",
       "AGENT_OVERSIGHT_SETTINGS_CHANGED": "Agent oversight settings changed",
       "AGENT_OWNERSHIP_TRANSFERRED": "Agent ownership transferred",
       "AGENT_OWNERSHIP_TRANSFER_CANCELLED": "Agent ownership transfer cancelled",
@@ -24039,6 +24083,7 @@
       "nis2_external_evaluation_run": "External NIS2 assessment evaluation",
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict",
       "agent_entra_identity": "Agent Entra identity",
+      "assistant_profile": "Assistant profile",
       "agent_memory": "Agent memory",
       "organization_module_grant": "Organization module grant",
       "tenant_module_opt_out": "Tenant module opt-out",
