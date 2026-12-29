@@ -571,6 +571,19 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 25,
         maxBuffers100k: 25,
     },
+    {
+        // Every open item's detail asks it (#6904), so of an item no import names: both halves are probed, and find nothing.
+        // Six pages measured by hand on 200,000 records and 300,000 changes (2026-12-28).
+        name: 'imports: whether one names an item',
+        methods: [],
+        indexes: ['ImportedEntity_tenantId_recordId_idx', 'ImportedChange_tenantId_workItemId_occurredAt_id_idx'],
+        conditions: [
+            { index: 'ImportedEntity_tenantId_recordId_idx', operator: '"recordId"' },
+            { index: 'ImportedChange_tenantId_workItemId_occurredAt_id_idx', operator: '"workItemId"' },
+        ],
+        maxBuffers: 15,
+        maxBuffers100k: 15,
+    },
     // ── Comment by email (A38a): Islestone's entries of its 5.4d. The addresses' table is not guarded, so its two reads
     // name no method; the webhook's address read is one probe of the global unique, before any workspace is known ──
     { name: 'email comments: an address by token hash', methods: [], indexes: ['EmailCommentAddress_tokenHash_key'], maxBuffers: 15, maxBuffers100k: 20 },
@@ -737,6 +750,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemMemberRepository.unassignAll':
         "Not a list read: a removal's write, answering the ids it changed. It finds them by the column \"removal: a member's items\" finds them by just before, under that query's plan check.",
     'WorkItemMemberRepository.clearWaitingOnAll': 'Not a list read: as `unassignAll`, for the items that wait on the person.',
+    'WorkItemMemberRepository.itemsNamingMember': "Not a list read: the ids `lockItemsNamingMember` (checked above) finds, by the same statement and without its lock, once more in a member's removal (#6908).",
     'WorkItemMemberRepository.clearPersonValues': 'Not a list read: as `unassignAll`, for the items with a person value naming them.',
     'AutomationExecutionRepository.insertOnce': "Not a list read: the execution just claimed, by the unique (tenantId, idempotencyKey) (A35b).",
     'AutomationExecutionRepository.ranKeys': "Not a list read: which of one event's rules have run, by the unique (tenantId, idempotencyKey) (A35b).",
@@ -787,6 +801,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'FileRepository.countOwn': "Not a list read: one item's or page's live attachments on Attachment_tenantId_workItemId_createdAt_idx or Attachment_tenantId_pageId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
     'DelegateRepository.holdItem': "Not a list read: one session's item by primary key, held before the session changes twice in one transaction (6.3d).",
     'DelegateRepository.liveOfItem': "Not a list read: one item's live session, at most one, on `DelegateSession_tenantId_workItemId_createdAt_idx` (6.3a).",
+    'DelegateRepository.itemsStartedBy': "Not a list read: the items of one person's live agent sessions, at most 2,000, once in their removal, from the workspace's part of the partial index `DelegateSession_live_agent` (#6908).",
     'DelegateRepository.listOfItem': "One item's agent sessions, newest first, at most DELEGATE_LIMITS.sessionsShown, in the order of `DelegateSession_tenantId_workItemId_createdAt_idx` (6.3a).",
     'DelegateRepository.ofAgent': 'Not a list read: one session by primary key (6.3a).',
     'DelegateRepository.byId': 'Not a list read: one session by primary key, the one a rule began (6.3d).',
@@ -824,7 +839,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'TimeEntryRepository.anyInProject': "Not a list read: an existence probe, one row, on `TimeEntry_tenantId_projectId_workDate_idx` (the purge's choice of a tombstone, A20f).",
     'WorkItemRepository.findDeletedForRestore': 'Not a list read: one item by primary key, before a restore (A2b).',
     'WorkItemRepository.findByNumber': 'Not a list read: one item by the unique (tenantId, projectId, number), a key lookup (A2b).',
-    'WorkItemRepository.lockParentForKeyShare': 'Not a list read: one row by primary key, read FOR KEY SHARE before a create under it (A2b).',
+    'WorkItemRepository.lockForKeyShare': 'Not a list read: rows by primary key, read FOR KEY SHARE before something is written under them (A2b): one, or at most those an import chunk of 100 rows names.',
     'WorkItemRepository.projectIdHeld': 'Not a list read: one row by primary key, read FOR SHARE while a proposal about it is written (8.4c).',
     'WorkItemRepository.sortKeysOf': 'Not a list read: the given ids by primary key, at most the ids a placement names (A2b).',
     'WorkItemRepository.deletedOutside': "Not a list read: the given ids by primary key, a restore's check of its group's parents (A2b).",

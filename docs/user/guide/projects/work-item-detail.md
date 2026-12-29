@@ -101,6 +101,7 @@ The assignee, the people you mention and the watchers are told in their [{{ui:mo
 | {{ui:modules.pm.workItems.detail.archivedProject}} | Its project is archived | Ask an Admin of the module to unarchive the project |
 | {{ui:modules.pm.workItems.toast.conflict}} | A colleague saved a change before you | Look at the item, then make your change again |
 | A line that begins "Required fields not filled yet" | The item's type requires them | Fill them in, or choose another type |
+| {{ui:modules.pm.workItems.repeat.held.SOURCE_TYPE_ARCHIVED}} | An archived type takes no new items, so no copy is made | Do what the line says. **{{ui:modules.pm.workItems.repeat.resume}}** is under it. You become the person the copies are made as |
 | {{ui:modules.pm.workItems.answer.locked}} | The comment is the item's answer | Click **{{ui:modules.pm.workItems.answer.clear}}** first |
 | {{ui:modules.pm.workItems.delegate.run.HELD_BY_GUARD}} | The workspace's check on AI found something in what the agent read or wrote, such as a text that reads like an order to an AI, or a password | Look through the item and what it links to, stop the agent, then hand the item over again. An administrator can open the run. Whoever handed the item over and its assignee get a notification, within a quarter of an hour |
 | {{ui:modules.pm.workItems.delegate.notThisMonth}} | The AI that your plan includes is used up for this month | Hand the item over next month, or do it yourself |

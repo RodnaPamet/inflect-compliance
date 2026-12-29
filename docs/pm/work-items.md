@@ -67,7 +67,7 @@ The page `/pm/projects/<key>/people` ("Who can see this") says whether the proje
 
 Every write that changes more than one work item locks all of them first, in id order, in one statement, and only then reads the rows it plans from (decision 173). The type holds it: such a repository method takes a `LockedWorkItemIds`, which only the lock methods make (`src/app-layer/repositories/pm/work-item-locks.ts`).
 
-- **The order across kinds** is fixed: the workspace's graph lock, then the projects' number sequences, then the items by id.
+- **The order across kinds** is fixed: the workspace's graph lock, then the projects' number sequences, then the items by id, and last the memberships of the people the write names. A member's removal keeps to it: it holds every row that names the person, then their membership, and clears the rows only then (`member-removal-hooks.ts`).
 - **The queues** (decisions 174 and 254): creates and placements in one project, and changes of parents and relations in one workspace, wait their turn in the process before they open a transaction (`write-queue.ts`, `project-sequence-queue.ts`, `work-item-graph-queue.ts`), so that waiting holds no database connection. The queue is per process; the database's own locks stay the guarantee.
 
 ## Delete, restore and the purge

@@ -58,7 +58,7 @@ import { cycleTimeZone, dayIn } from './cycle';
 import { itemTextFromStored } from './item-text';
 import { isFieldSetRefusal } from './field-set';
 import { ruleOf } from './recurrence';
-import { createWorkItemInTx, type CreatedWorkItemDto } from './work-item';
+import { againWithoutWhoLeft, createWorkItemInTx, type CreatedWorkItemDto } from './work-item';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import { toWorkItemDto } from './work-item-shared';
 import { peopleNamedBy, templateUseContextInTx } from './work-item-template';
@@ -228,8 +228,10 @@ export async function runRecurrenceRule(sys: RequestContext, rule: RecurrenceRow
     else if (!mayCreateWorkItem(owner)) outcome = { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
     else {
         try {
-            outcome = await inWorkItemGraphQueue(owner.tenantId, () =>
-                runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
+            outcome = await againWithoutWhoLeft(() =>
+                inWorkItemGraphQueue(owner.tenantId, () =>
+                    runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
+                ),
             );
         } catch (err) {
             // A copy that would break its type's field set holds the repeat

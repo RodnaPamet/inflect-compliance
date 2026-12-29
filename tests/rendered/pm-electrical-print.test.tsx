@@ -106,6 +106,12 @@ it('says what the drawing does not have', async () => {
     expect(screen.queryByRole('table')).toBeNull();
 });
 
+it('names a multi-line drawing as one', async () => {
+    await show([{ typeName: 'document', id: 'document:document', meta: { lineStyle: 'multiLine' } } as unknown as CanvasRecord]);
+    expect(screen.getByRole('heading', { name: 'Multi-line diagram' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Single-line diagram' })).toBeNull();
+});
+
 it('is in Bulgarian, its numbers too', async () => {
     mockLocale = 'bg';
     await show(records(TITLE_BLOCK));

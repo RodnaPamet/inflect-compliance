@@ -316,7 +316,8 @@ export function customFieldValueSortSpec(type: CustomFieldType, direction: SortD
  * A custom-field condition as a relation filter over `CustomFieldValue`
  * (Islestone's 2.4; A5b). `empty` and every "not" read `none` (no value
  * row), so a negative condition includes empty values. Each is served by the
- * value table's `[tenantId, fieldId, <column>]` index.
+ * value table's `[tenantId, fieldId, <column>]` index. `contains` finds the
+ * text as it was typed: Prisma hands it to `ILIKE` without escaping it.
  */
 export function customFieldWhere(
     ctx: Pick<RequestContext, 'tenantId'>,
@@ -351,7 +352,7 @@ export function customFieldWhere(
         const ops = { eq: 'equals', before: 'lt', after: 'gt', onOrBefore: 'lte', onOrAfter: 'gte' } as const;
         return has({ dateValue: { [ops[condition.op]]: d } });
     }
-    return has({ textValue: condition.op === 'contains' ? { contains: condition.text, mode: 'insensitive' } : condition.text });
+    return has({ textValue: condition.op === 'contains' ? { contains: escapeLike(condition.text), mode: 'insensitive' } : condition.text });
 }
 
 export const workItemListSelect = {
@@ -1549,13 +1550,15 @@ export class WorkItemRepository {
     // ── Row locks for multi-item writes (Islestone's decision 173; `work-item-locks.ts`) ──
 
     /**
-     * Read a new item's parent `FOR KEY SHARE` before the create names any
-     * person: the insert's own key check would take the same lock later,
-     * after the people's memberships, and a member's removal holding the
-     * parent while it waits on one of those memberships would be a deadlock.
+     * Read the items something is written under `FOR KEY SHARE`, in id order,
+     * before the write names any person (a new item's parent, a comment's
+     * item): the insert's own key check would take the same lock later, after
+     * the people's memberships, and a member's removal holding the item while
+     * it waits on one of those memberships would be a deadlock.
      */
-    static async lockParentForKeyShare(db: PrismaTx, ctx: RequestContext, id: string): Promise<void> {
-        await db.$queryRaw`SELECT "id" FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} FOR KEY SHARE`;
+    static async lockForKeyShare(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<void> {
+        if (ids.length === 0) return;
+        await db.$queryRaw`SELECT "id" FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ANY(${[...new Set(ids)]}::text[]) ORDER BY "id" FOR KEY SHARE`;
     }
 
     /** Lock the given items in id order, deleted ones included; the ids answered are the rows that exist. */

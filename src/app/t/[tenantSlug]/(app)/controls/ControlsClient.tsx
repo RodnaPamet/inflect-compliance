@@ -2362,7 +2362,7 @@ function ControlsPageInner({
                         }}
                     />
                 ),
-                resourceName: (p) => (p ? 'controls' : 'control'),
+                resourceName: (p) => (p ? t('list.resourcePlural') : t('list.resourceSingular')),
                 columnVisibility,
                 onColumnVisibilityChange: setColumnVisibility,
                 'data-testid': 'controls-table',

@@ -7,18 +7,19 @@
  *
  * It waits under the directory the module's file uploads use
  * (`PM_FILE_UPLOAD_STAGING_PATH`, which the app and the worker share), in a
- * folder of its own. Every read streams: the bytes pass through the encoding
- * guess, a streaming `TextDecoder` and the incremental reader, so a file
- * is never held whole. Server only.
+ * folder of its own. Until it is whole it has a temporary name, so what an app
+ * that stopped left of one is the file sweep's (#6906). Every read streams: the
+ * bytes pass through the encoding guess, a streaming `TextDecoder` and the
+ * incremental reader, so a file is never held whole. Server only.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { internal } from '@/lib/errors/types';
-import { uploadStagingRoot } from '@/lib/pm/files/config';
+import { temporaryStagedPath, uploadStagingRoot } from '@/lib/pm/files/config';
 import {
     CsvRowReader,
     detectDelimiter,
@@ -88,6 +89,7 @@ export async function saveCsvUpload(
     if (declaredBytes > maxBytes) throw new CsvFileRefused('IMPORT_CSV_FILE_TOO_LARGE');
     const fileId = newCsvFileId();
     const target = csvFilePath(fileId);
+    const temporary = temporaryStagedPath('import');
     await mkdir(path.dirname(target), { recursive: true });
     const hash = createHash('sha256');
     const sniffer = new EncodingSniffer();
@@ -103,18 +105,13 @@ export async function saveCsvUpload(
     };
     try {
         // A write that fails (a full volume) rejects here, like a body that breaks off.
-        await pipeline(counted, createWriteStream(target, { flags: 'wx' }));
+        await pipeline(counted, createWriteStream(temporary, { flags: 'wx' }));
+        if (bytes === 0) throw new CsvFileRefused('IMPORT_CSV_FILE_EMPTY');
+        if (bytes !== declaredBytes) throw new CsvFileRefused('IMPORT_CSV_FILE_INCOMPLETE');
+        await rename(temporary, target);
     } catch (err) {
-        await rm(target, { force: true });
+        await rm(temporary, { force: true });
         throw err;
-    }
-    if (bytes === 0) {
-        await rm(target, { force: true });
-        throw new CsvFileRefused('IMPORT_CSV_FILE_EMPTY');
-    }
-    if (bytes !== declaredBytes) {
-        await rm(target, { force: true });
-        throw new CsvFileRefused('IMPORT_CSV_FILE_INCOMPLETE');
     }
     const guess = sniffer.result();
     return { fileId, sha256: hash.digest('hex'), bytes, encoding: guess.encoding, encodingCertain: guess.certain, bomLength: guess.bomLength };
