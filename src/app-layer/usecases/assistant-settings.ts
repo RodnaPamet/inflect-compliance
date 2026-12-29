@@ -1,14 +1,15 @@
 /**
  * WHAT AN OWNER ALLOWS THE ASSISTANT TO DO.
  *
- * Three switches on the workspace: charts and files in answers (on), personal
- * instructions (off) and saved chats (off). They decide only whether a thing is
+ * Four switches on the workspace: charts and files in answers (on), personal
+ * instructions, saved chats and memory (off). They decide only whether a thing is
  * offered. What a person writes stays theirs: the owner turns the feature on or
- * off and never reads it (`usecases/assistant-profile.ts`, `assistant-chats.ts`).
+ * off and never reads it (`usecases/assistant-profile.ts`, `assistant-chats.ts`,
+ * `assistant-memory.ts`).
  *
  * THE ONLY WRITER of these columns on `TenantSecuritySettings`, by an owner in
  * their own session. Off takes effect with the next question, and deletes
- * nothing: instructions already written wait, unsent, until it is on again, and
+ * nothing: instructions and memories wait, unsent, until it is on again, and
  * chats already saved stay with their person until they expire. How long a chat
  * is kept does delete: the daily sweep reads it, so a shorter period removes
  * everybody's older chats the next night.
@@ -26,6 +27,7 @@ export const ASSISTANT_SETTING_COLUMN = {
     instructions: 'assistantInstructionsEnabled',
     chats: 'assistantChatsEnabled',
     chatKeepDays: 'assistantChatKeepDays',
+    memory: 'assistantMemoryEnabled',
 } as const;
 
 export type AssistantSettingKey = keyof typeof ASSISTANT_SETTING_COLUMN;
@@ -35,18 +37,20 @@ export interface AssistantSettings {
     readonly chats: boolean;
     /** Days a saved chat is kept after its last turn. */
     readonly chatKeepDays: ChatKeepDays;
+    readonly memory: boolean;
 }
 
 export const ASSISTANT_SETTING_KEYS = Object.keys(ASSISTANT_SETTING_COLUMN) as AssistantSettingKey[];
 
 /** What a workspace with no settings row has. Equal to the column defaults, which a unit test reads. */
-export const ASSISTANT_SETTINGS_DEFAULTS: AssistantSettings = { attachments: true, instructions: false, chats: false, chatKeepDays: 90 };
+export const ASSISTANT_SETTINGS_DEFAULTS: AssistantSettings = { attachments: true, instructions: false, chats: false, chatKeepDays: 90, memory: false };
 
 export const ASSISTANT_SETTINGS_SELECT = {
     assistantAttachmentsEnabled: true,
     assistantInstructionsEnabled: true,
     assistantChatsEnabled: true,
     assistantChatKeepDays: true,
+    assistantMemoryEnabled: true,
 } as const satisfies Record<(typeof ASSISTANT_SETTING_COLUMN)[AssistantSettingKey], true>;
 
 const isSetting = (key: AssistantSettingKey, value: unknown): boolean =>

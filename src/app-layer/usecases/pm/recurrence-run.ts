@@ -208,6 +208,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             projected: 'all',
             recurrence: { recurrenceId: rule.id, occurrenceOn },
             subItems: projected.subItems,
+            fromOutside: found.fromOutside,
             metadata: {
                 recurrenceId: rule.id,
                 occurrenceOn,

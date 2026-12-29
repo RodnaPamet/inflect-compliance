@@ -99,6 +99,7 @@ function turn(over: { tools?: string[]; answer?: string; quoted?: string[]; prop
         proposals: () => over.proposals ?? [],
         quotedPaths: () => new Set(over.quoted ?? []),
         moduleReads: () => over.reads ?? [],
+        results: () => [],
     });
     (assistantProviderFor as jest.Mock).mockReturnValue({
         complete: async (req: { system: string }) => {

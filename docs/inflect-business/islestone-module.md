@@ -7630,8 +7630,9 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
 
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
-1. **The owner decides**: the price of a seat, and how much AI a seat's month includes. By the seat, with the use of AI
-   up to a monthly limit, is decided (853); the use is counted and the limit is one constant with no amount in it (8.1c).
+1. **The owner decides** how much AI a seat's month includes. By the seat, with the use of AI up to a monthly limit, is
+   decided (853), and so is the price, EUR 12 a month before VAT (859); the use is counted and the limit is one constant
+   with no amount in it (8.1c).
    Also whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
    beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
 2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
@@ -8671,9 +8672,8 @@ without asking (its sections 4, 8 and 9; decisions 8, 9 and 10).
 | 6.3e2 | The Owner's switch, and the write |
 
 The owner's sixth choice: **whether an agent may ever write without an approval in this product.**
-Yes, off until an Owner turns it on for one agent and one tool (recommended, as decided for
-Islestone on 2026-11-18); or never here, since Inflect tells its customers that a person approves
-every write of an agent. 6.3e1 does not depend on the answer.
+*Decided on 29 December 2026 (858), as recommended:* yes, off until an Owner turns it on for one
+agent and one tool, and never on an item that came from outside. 6.3e1 does not depend on it.
 
 Plan (6.3f, budgets), written 2026-12-25:
 
@@ -8733,6 +8733,58 @@ As built (6.3e1, the assignee decides; and what a write nobody decided will be r
   and the person whose rights it had. What a person approved stays that person's own act.
 - Nothing of this release writes such a row or turns anything on. An item page that is open while
   somebody decides in the queue shows that at its next read.
+
+As built (6.3e2, the Owner's switch, and the write):
+
+- **The switch** stands on the grant's row of the agent's Tools tab, only for a tool whose module lets an agent
+  write by itself: PM's four that make or change one item or comment. A plan, new dates, an answer to a
+  form and all of CRM's wait for a person. Only the workspace's Owner turns it on, by the
+  key and the built-in role alike and never a credential, after reading what it means. Whoever may
+  give the agent its tools turns it off, at once. A tool taken back and granted again starts off.
+- **It loosens nothing.** It cannot be turned on while the agent's own rules ask for a person, and
+  the row names each of them: no policy card, a card that asks for an approval, no risk
+  assessment, a tier or an autonomy level that asks for two. Rules made stricter afterwards leave
+  the switch on and without effect, and the row says that too. An agent made with the agent builder
+  in a workspace without GRC has no policy card, so it stays with proposals.
+- **A proposal first, always.** The row is written, guarded and pinned as every other; only then is it
+  asked whether nobody has to decide it (`usecases/agent-proposal-automatic.ts`, which lists the
+  rules). Any "no" leaves it waiting, so nothing an agent asked for is lost and its call never
+  fails for this. The agent is told what was made and what waits, not which rule it met.
+- **The write is the approval's**: the same second scan, the same claim, the same `apply`, with the
+  assignee's own keys as they are now. What differs is what is said of it: status `AUTOMATIC`, no signature,
+  "no human review" in the decision log, an audit entry with the agent, the person and the Owner
+  who allowed it. A bell and its email name "Helper (Ada)" where they named Ada alone.
+- **For whom and on what is the module's to say** (`ModuleProposalAction.automatic`): the live
+  session of this agent on this item, begun by handing over or by a mention, by the person who is
+  the item's assignee now; and only in that session's own run, or through the agent's own key where
+  it works elsewhere. What somebody asks the same agent in the assistant is not that work and waits.
+  All of it is asked again inside the write, so an item reassigned or an agent stopped in between is refused.
+- **Once.** The same thing asked again in one session waits for a person, whatever became of the
+  first: made, rejected, or undone by somebody. Two calls at once make one, since the claim holds the
+  grant's row. After a hundred proposals of one kind in a session, the rest wait.
+- **A write that fails is tried once more and then handed back**, which an approval never is: the
+  module knows a proposal by its id and makes nothing twice. The nightly expiry sweep does the same
+  for a process that died in between, after a quarter of an hour.
+- **Not changed:** the tools' descriptions still say that nothing is created. A workspace pins that
+  text, and a changed one stops every agent that has it until somebody approves it again. The answer
+  to the call says what was made, and a run here is told to read it.
+- **Left as it is:** a change and an assignment are held to the item's version and not to the session, so one
+  may land in the instant after the agent was stopped.
+- **The review of the workspace's agents** (an access review of registered agents) says it too: a grant in
+  the reviewer's pack names the Owner who allowed it and since when, and the page counts such tools.
+- Nothing turns itself on.
+- **An item from outside always waits for a person** (decision 858), whatever the switch says, and so
+  does a new item beneath it. `WorkItem.fromOutside` says so for good: an item made of a request, by
+  an import, or by a repeat that copied one of these, with the sub-items that came along. It is
+  written once, by `createWorkItemInTx`, and the migration
+  `20270326100000_pm_item_from_outside` marks the items that were there before. The request itself
+  could not answer: it is deleted 90 days after its decision. Every request counts, an internal
+  form's too, because whoever sends one may be somebody who can change nothing in the project.
+- **What does not count as outside**, on purpose: a request merged into an item that was there (no
+  tool shows an agent its text); an item a person typed or made of a template, whatever they pasted
+  into it; and what a guest wrote. A guest who contributes may make these changes themselves, and one
+  who only reads writes nothing. What anybody planted in such an item is held to that item: the agent
+  can write there and beneath it, in the assignee's name, and nowhere else (the suite of 6.6a shows it).
 
 As built (6.3f1, the budgets counted, reserved and shown; no route sets one yet):
 
@@ -9253,20 +9305,11 @@ As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evalu
 - **The rule that keeps prompts and answers out of the log covers the module's agent code** (`eslint-rules/agentic-path.js`).
   Where a whole error was logged, its code is now (`failureCode`).
 - **The register of processors names what the module sends** ([sub-processors.md](../sub-processors.md), (d) and (f)).
-- **When 6.3e2 comes in** (an Owner lets an agent write without an approval; built, on the tag `s/e2`, waiting for the
-  owner's answer), the suite above has to say what that switch allows, and this has to be added:
-  1. `tests/integration/pm-agent-red-team.test.ts`: the rows of the agent's door once more with the switch on
-     (`letAgentToolWriteAutomatically`, `usecases/agent-tool-automatic.ts`) for the four proposing tools, the item assigned
-     to Max, who hands it over. A sentence the guard misses then does write: on that item or beneath it only, with the
-     status `AUTOMATIC` and nobody as reviewer, and marked so on the item. Another item, another workspace and every
-     compliance record stay as they are in the test "reaches no further".
-  2. Question 2 of the plan, if it is answered as recommended: an item from outside is never written to without a person.
-     The rule belongs in `standingOn` (`usecases/pm/delegate-automatic.ts`), which is asked before the write and
-     inside it: refuse where an `IntakeRequest.workItemId` or an `ImportedEntity.recordId` is this item.
-     The places "an imported row", "a request through a public form" and "an email" then make suggestions with the
-     switch on as well, and the switch's dialog (`ToolWithoutApproval.tsx`) says so in both languages.
-  3. Both change `run-text.ts` (6.3e2 the second line of the task, this the sentence for a missing message; keep both) and
-     the two counts in `tests/guards/no-raw-prompt-logging.test.ts`, which have to be measured again.
+- **With the Owner's switch on** (6.3e2) the suite attacks the agent's door once more
+  (`letAgentToolWriteAutomatically`), the item Max's, who hands it over. A sentence the guard misses does write then:
+  on that item or beneath it only, with the status `AUTOMATIC` and nobody as reviewer. Another item, another workspace
+  and every compliance record stay as they are, and an item that came from outside (an imported row, a request through
+  a public form, an email) waits for a person as if the switch were off.
 
 As built (6.6d, the traces: a run's calls without its words):
 
@@ -9451,7 +9494,10 @@ As built (their second release, #6903 and #6913), 2026-12-28:
    delete the volumes (no real data), revoke the Slack app, the Resend inbound
    route and the Google and Microsoft calendar redirect URIs, and remove the
    GHCR packages `islestone`, `islestone-worker` and `islestone-postgres` once
-   nothing pulls them.
+   nothing pulls them. *Looked at on 29 December 2026: `agrent` holds nothing of
+   Islestone, no folder, container, image, volume, certificate or Caddy entry, and
+   there is no backup bucket, so there was nothing to back up or remove. The Slack app,
+   the Resend route, the calendar addresses and the packages were not looked at.*
 3. **The domain** `islestone.cloud`: decision 834.
 4. **The repository**: archived on GitHub, read-only, once every built
    Islestone feature is ported (A41), so the porting rows here can cite its
@@ -9709,6 +9755,8 @@ the module ships"; this asks which moment that is.
 - A. Keep it, redirecting to this application's sign-in.
 - B. Let it lapse.
 - *Decided, as recommended: A,* while the product keeps the name.
+- *Changed on 29 December 2026:* the address is left as it is. The domain and its DNS stay, and
+  there is no redirect for now.
 
 **835. Islestone's ADRs and documentation.**
 - A. Move them as the module's (`docs/pm/adr/`, `docs/pm/…`) with the area
@@ -9822,8 +9870,8 @@ and by decision 831 the module calls no provider.
 - B. By the seat, with AI charged extra.
 - C. Included with inflect.
 - D. Decide later.
-- *Decided, as recommended: A.* Open: the price of a seat, and the monthly limit.
-  Nothing goes on sale until both are set.
+- *Decided, as recommended: A.* The price of a seat is set (859). Open: the monthly
+  limit. Nothing goes on sale until it is set too.
 
 **854. When an outside firm runs a penetration test (H8).**
 - A. After guests and before the launch: one test covers guests and public links, and
@@ -9858,3 +9906,20 @@ a redirect with a long body.
   finding still turns a scan red.
 - B. Accept none: every scan is red.
 - *Decided on 28 December 2026, as recommended: A.*
+
+**858. Whether an agent may ever change something in a project without a person approving it
+(6.3e2).** The sixth choice of 6.3e, open since 25 December 2026.
+- A. Yes, off until an Owner allows it: for one agent and one kind of change at a time, of
+  four that each touch one work item or comment, and only on an item whose own assignee
+  handed it to that agent. Every write is logged, and items that came from outside always
+  wait for a person.
+- B. Never: a person approves every change an agent wants to make.
+- *Decided on 29 December 2026, as recommended: A.*
+
+**859. The price of a seat of the module (853).**
+- A. EUR 9 a month.
+- B. EUR 12 a month.
+- C. EUR 19 a month.
+- D. Decide later.
+- *Decided on 29 December 2026, as recommended: B,* before VAT. How much AI a seat's month
+  includes stays open until a few weeks of real use can be read.

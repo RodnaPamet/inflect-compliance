@@ -1723,7 +1723,7 @@ export class WorkItemRepository {
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             take: ids.length,
-            select: { version: true, type: { select: { name: true } }, ...dueReminderSelect },
+            select: { version: true, fromOutside: true, type: { select: { name: true } }, ...dueReminderSelect },
         });
     }
 
@@ -2047,7 +2047,7 @@ export class WorkItemRepository {
         return db.workItem.findFirst({
             // Deliberately not narrowed by `deletedAt`: a deleted source is a finding (it holds the rule).
             where: { id, tenantId: ctx.tenantId, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
-            select: { id: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true, archivedAt: true } }, type: { select: { archivedAt: true } } },
+            select: { id: true, projectId: true, teamId: true, deletedAt: true, fromOutside: true, project: { select: { keyPrefix: true, archivedAt: true } }, type: { select: { archivedAt: true } } },
         });
     }
 
@@ -2348,6 +2348,8 @@ export class WorkItemRepository {
             occurrenceOn?: Date | null;
             /** A39a: when an imported item was made in its source; else now. */
             createdAt?: Date;
+            /** 6.3e2: its first words came from outside. */
+            fromOutside?: boolean;
         },
     ) {
         const row = await db.workItem.create({

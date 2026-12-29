@@ -460,6 +460,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AssistantProfile: 'tests/integration/assistant-profile.test.ts',
     AssistantChat: 'tests/integration/assistant-chats.test.ts',
     AssistantChatTurn: 'tests/integration/assistant-chats.test.ts',
+    AssistantMemory: 'tests/integration/assistant-memory.test.ts',
     // P06.1 — quotes: another workspace holding CRM reads, reprices and
     // borrows none of A's quotes, revisions, lines, products or settings.
     CrmProduct: 'tests/integration/crm-quotes.test.ts',

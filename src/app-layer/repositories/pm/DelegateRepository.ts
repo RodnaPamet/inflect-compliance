@@ -36,6 +36,7 @@ const sessionSelect = {
     workItemId: true,
     agentId: true,
     status: true,
+    invocation: true,
     startedByUserId: true,
     startedByRuleId: true,
     createdAt: true,

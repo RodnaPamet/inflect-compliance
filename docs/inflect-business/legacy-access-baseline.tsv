@@ -461,6 +461,8 @@ api	admin/agents/[agentId]/status	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/tools/automatic	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/tools/automatic	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/a2a-signing-key	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/a2a-signing-key	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/agent-rule-scans	GET	ADMIT	ADMIT	REFUSE
@@ -812,6 +814,11 @@ api	assistant/chats	GET	ADMIT	ADMIT	REFUSE
 api	assistant/chats	DELETE	ADMIT	ADMIT	REFUSE
 api	assistant/chats/[chatId]	GET	ADMIT	ADMIT	REFUSE
 api	assistant/chats/[chatId]	DELETE	ADMIT	ADMIT	REFUSE
+api	assistant/memories	GET	ADMIT	ADMIT	REFUSE
+api	assistant/memories	POST	ADMIT	ADMIT	REFUSE
+api	assistant/memories	DELETE	ADMIT	ADMIT	REFUSE
+api	assistant/memories/[memoryId]	PATCH	ADMIT	ADMIT	REFUSE
+api	assistant/memories/[memoryId]	DELETE	ADMIT	ADMIT	REFUSE
 api	assistant/profile	GET	ADMIT	ADMIT	REFUSE
 api	assistant/profile	PUT	ADMIT	ADMIT	REFUSE
 api	assistant/stream	POST	ADMIT	ADMIT	REFUSE

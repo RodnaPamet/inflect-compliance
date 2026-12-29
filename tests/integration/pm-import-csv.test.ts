@@ -281,6 +281,8 @@ describeFn('CSV imports into the PM module', () => {
             expect(keys.filter((k) => k.length > 6)).toEqual([]);
             const byNumber = new Map(items.map((i) => [i.number, i]));
             expect([byNumber.get(20)!.parentId, byNumber.get(7)!.parentId]).toEqual([byNumber.get(19)!.id, null]);
+            // Each says for good that its words came from outside (6.3e2).
+            expect(await prisma.workItem.count({ where: { tenantId: w.tenantId, projectId: big.project!.id, fromOutside: false } })).toBe(0);
             const comments = await prisma.pmComment.findMany({ where: { tenantId: w.tenantId, workItem: { projectId: big.project!.id } }, select: { authorUserId: true } });
             expect(comments).toHaveLength(COMMENTS);
             // No author named: the workspace's system user wrote it.

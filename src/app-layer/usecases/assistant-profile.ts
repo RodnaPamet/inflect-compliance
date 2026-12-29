@@ -22,7 +22,9 @@
  * read beside the text, and again with each question, because the guard's rules
  * change and a refusal later must not wait for a save.
  *
- * Beside them is the person's own switch for saved chats (`assistant-chats.ts`).
+ * Beside them are the person's own switches for saved chats (`assistant-chats.ts`)
+ * and for memory (`assistant-memory.ts`), whose facts go with a question as the
+ * instructions do and pass the same guard.
  *
  * Taking them away is always possible, also where the feature is off and for
  * somebody who no longer has the assistant.
@@ -30,6 +32,7 @@
 import { assertNoReviewRequired, guardUntrustedInput } from '@/app-layer/ai/guard';
 import { ASSISTANT_INSTRUCTIONS_MAX_CHARS } from '@/app-layer/ai/assistant/limits';
 import { AssistantChatRepository } from '@/app-layer/repositories/AssistantChatRepository';
+import { AssistantMemoryRepository } from '@/app-layer/repositories/AssistantMemoryRepository';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, forbidden, ForbiddenError } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -41,6 +44,8 @@ import { ASSISTANT_SETTINGS_SELECT, assistantSettingsFrom, type AssistantSetting
 
 /** Which text a refusal is about, for the guard's row and for the screen. */
 export const INSTRUCTIONS_GUARD_SOURCE = 'assistant:instructions';
+export const MEMORY_GUARD_SOURCE = 'assistant:memory:recalled';
+export const ASSISTANT_MEMORY_REFUSED = 'ASSISTANT_MEMORY_REFUSED' as const;
 export const ASSISTANT_INSTRUCTIONS_REFUSED = 'ASSISTANT_INSTRUCTIONS_REFUSED' as const;
 export const ASSISTANT_INSTRUCTIONS_OFF = 'ASSISTANT_INSTRUCTIONS_OFF' as const;
 
@@ -56,10 +61,15 @@ export interface MyAssistant {
     /** This person's own switch. Theirs are saved where both are on. */
     readonly savesChats: boolean;
     readonly hasChats: boolean;
+    /** Whether the owner lets the assistant remember what people say about themselves. */
+    readonly memoryAllowed: boolean;
+    /** This person's own switch. It remembers and uses what it remembers where both are on. */
+    readonly usesMemory: boolean;
+    readonly hasMemories: boolean;
 }
 
 /** What the assistant is and has of a person: something of theirs is kept, whatever is allowed now. */
-export const keepsSomething = (mine: MyAssistant): boolean => mine.instructions !== '' || mine.hasChats;
+export const keepsSomething = (mine: MyAssistant): boolean => mine.instructions !== '' || mine.hasChats || mine.hasMemories;
 
 /** What a turn takes of the workspace's switches and the asker's own text. */
 export interface AssistantStanding {
@@ -68,21 +78,27 @@ export interface AssistantStanding {
     readonly instructions: string | null;
     /** Whether what this person asks is saved for them. */
     readonly savesChats: boolean;
+    /** What is remembered about them, oldest first. `null` where memory is off, or no person is asking. */
+    readonly memory: readonly string[] | null;
 }
 
-const PROFILE_SELECT = { personalInstructions: true, savesChats: true } as const;
+const PROFILE_SELECT = { personalInstructions: true, savesChats: true, usesMemory: true } as const;
 
 const own = (ctx: RequestContext) => ({ tenantId_userId: { tenantId: ctx.tenantId, userId: ctx.userId } });
 
-async function assertInstructionsPass(ctx: RequestContext, text: string): Promise<void> {
-    const outcome = await guardUntrustedInput(ctx, text, { source: INSTRUCTIONS_GUARD_SOURCE });
+/** `reason` names which of the person's own text a refusal is about. */
+async function assertOwnTextPasses(ctx: RequestContext, text: string, source: string, reason: string): Promise<void> {
+    const outcome = await guardUntrustedInput(ctx, text, { source });
     try {
         assertNoReviewRequired(outcome);
     } catch (err) {
         // The guard's own message, so that it still reads as a guard refusal, with the text it is about.
-        throw new ForbiddenError(err instanceof Error ? err.message : String(err), { reason: ASSISTANT_INSTRUCTIONS_REFUSED });
+        throw new ForbiddenError(err instanceof Error ? err.message : String(err), { reason });
     }
 }
+
+const assertInstructionsPass = (ctx: RequestContext, text: string): Promise<void> =>
+    assertOwnTextPasses(ctx, text, INSTRUCTIONS_GUARD_SOURCE, ASSISTANT_INSTRUCTIONS_REFUSED);
 
 /** The caller's own page. */
 export async function getMyAssistant(ctx: RequestContext): Promise<MyAssistant> {
@@ -96,6 +112,7 @@ export async function getMyAssistant(ctx: RequestContext): Promise<MyAssistant> 
             ),
             profile: await db.assistantProfile.findUnique({ where: own(ctx), select: PROFILE_SELECT }),
             hasChats: await AssistantChatRepository.hasAny(db, ctx),
+            hasMemories: await AssistantMemoryRepository.hasAny(db, ctx),
         })),
     ]);
     return {
@@ -106,6 +123,9 @@ export async function getMyAssistant(ctx: RequestContext): Promise<MyAssistant> 
         chatKeepDays: stored.settings.chatKeepDays,
         savesChats: stored.profile?.savesChats ?? true,
         hasChats: stored.hasChats,
+        memoryAllowed: stored.settings.memory,
+        usesMemory: stored.profile?.usesMemory ?? true,
+        hasMemories: stored.hasMemories,
     };
 }
 
@@ -132,7 +152,7 @@ export async function setMyInstructions(ctx: RequestContext, text: string): Prom
     }
     await assertInstructionsPass(ctx, clean);
     await runInTenantContext(ctx, async (db) => {
-        if (!(await holdOwnMembership(db, ctx))) throw forbidden(NO_LONGER_HERE);
+        await assertStillMember(db, ctx);
         await db.assistantProfile.upsert({
             where: own(ctx),
             create: { tenantId: ctx.tenantId, userId: ctx.userId, personalInstructions: clean },
@@ -155,24 +175,27 @@ export async function holdOwnMembership(db: PrismaTx, ctx: RequestContext): Prom
     return held.length > 0;
 }
 
-const NO_LONGER_HERE = 'You are no longer a member of this workspace.';
+/** As `holdOwnMembership`, for a write that answers its person. */
+export async function assertStillMember(db: PrismaTx, ctx: RequestContext): Promise<void> {
+    if (!(await holdOwnMembership(db, ctx))) throw forbidden('You are no longer a member of this workspace.');
+}
 
-/** The caller's own switch. Off saves nothing they ask from now on, and deletes nothing. */
-export async function setMySavesChats(ctx: RequestContext, savesChats: boolean): Promise<MyAssistant> {
+/** One of the caller's own switches. Off keeps, and of memory uses, nothing from now on, and deletes nothing. */
+export async function setMySwitch(ctx: RequestContext, change: { readonly savesChats: boolean } | { readonly usesMemory: boolean }): Promise<MyAssistant> {
     assertCanRead(ctx);
-    assertActingAsPerson(ctx, 'Choosing whether your own chats are saved');
+    assertActingAsPerson(ctx, 'Choosing what the assistant keeps of yours');
     await runInTenantContext(ctx, async (db) => {
-        if (!(await holdOwnMembership(db, ctx))) throw forbidden(NO_LONGER_HERE);
+        await assertStillMember(db, ctx);
         await db.assistantProfile.upsert({
             where: own(ctx),
-            create: { tenantId: ctx.tenantId, userId: ctx.userId, savesChats },
-            update: { savesChats },
+            create: { tenantId: ctx.tenantId, userId: ctx.userId, ...change },
+            update: change,
         });
     });
     return getMyAssistant(ctx);
 }
 
-/** The workspace's switches and the caller's own, with nothing guarded: `instructions` as they are stored. */
+/** The workspace's switches and the caller's own, with nothing guarded: their text as it is stored. */
 export async function readAssistantChoices(ctx: RequestContext): Promise<AssistantStanding> {
     const person = !ctx.apiKeyId && !ctx.agentId;
     return runInTenantContext(ctx, async (db) => {
@@ -180,24 +203,29 @@ export async function readAssistantChoices(ctx: RequestContext): Promise<Assista
             await db.tenantSecuritySettings.findUnique({ where: { tenantId: ctx.tenantId }, select: ASSISTANT_SETTINGS_SELECT }),
         );
         const profile =
-            person && (settings.instructions || settings.chats)
+            person && (settings.instructions || settings.chats || settings.memory)
                 ? await db.assistantProfile.findUnique({ where: own(ctx), select: PROFILE_SELECT })
                 : null;
+        const remembers = person && settings.memory && (profile?.usesMemory ?? true);
         return {
             settings,
             instructions: settings.instructions ? profile?.personalInstructions || null : null,
             savesChats: person && settings.chats && (profile?.savesChats ?? true),
+            memory: remembers ? (await AssistantMemoryRepository.list(db, ctx)).map((row) => row.rememberedFact) : null,
         };
     });
 }
 
 /**
- * What goes with this question. Instructions the guard no longer admits refuse
- * the question by name: answering without them would look as though they had been
- * followed.
+ * What goes with this question. Text of the person's that the guard no longer
+ * admits refuses the question by name: answering without it would look as though
+ * it had been read.
  */
 export async function readAssistantStanding(ctx: RequestContext): Promise<AssistantStanding> {
     const standing = await readAssistantChoices(ctx);
     if (standing.instructions !== null) await assertInstructionsPass(ctx, standing.instructions);
+    if (standing.memory !== null && standing.memory.length > 0) {
+        await assertOwnTextPasses(ctx, standing.memory.join('\n'), MEMORY_GUARD_SOURCE, ASSISTANT_MEMORY_REFUSED);
+    }
     return standing;
 }
