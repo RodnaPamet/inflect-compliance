@@ -22,7 +22,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertCanDeleteImported, assertCanImport, mayImport, mayUndoImport } from '@/app-layer/policies/pm/import';
 import { seesProjectOrNone, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { ImportedEntityRepository, ImportPersonMatchRepository, ImportSourceRepository, ImportStagedRepository, WorkImportRepository, type WorkImportRow } from '@/app-layer/repositories/pm/ImportRepository';
+import { ImportPersonMatchRepository, ImportSourceRepository, ImportStagedRepository, WorkImportRepository, type WorkImportRow } from '@/app-layer/repositories/pm/ImportRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';

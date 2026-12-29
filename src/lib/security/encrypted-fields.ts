@@ -380,6 +380,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  folder…), as JSON, until its record is made. Named `uploadDetails`, a
     //  name no other model carries.
     StoredUpload: ['uploadDetails'],
+    //  The same words beside a ZIP (folder, category), as JSON, from its arrival
+    //  until 30 days after its import ended.
+    ArchiveImport: ['importOptions'],
 
     // ─── Policy ────────────────────────────────────────
     //  Policy.description omitted — searched via PolicyRepository.
@@ -434,6 +437,22 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // only, which every ciphertext is. Named `noteText`, a name no other
     // model carries, because the manifest is keyed by field name.
     AuditEvidenceRequestNote: ['noteText'],
+    // Infleqt Audit 7a (#6255): why the stock list and the accounts differ, in
+    // the auditor's words about the client's business. Sanitised, at most
+    // `LEDGER_NOTE_MAX` characters, added once: the trigger
+    // `audit_inventory_added_only` admits only the re-wrap of a key rotation.
+    AuditInventoryLedgerBalance: ['ledgerDifferenceNote'],
+    // Infleqt Audit 7b (#6256): the auditor's words about a test count (why so
+    // many lines, why drawn again, why set aside, a note on a number), who
+    // counted and who stood by for the client, what was not booked yet, and the
+    // answers of the count memo as JSON. Sanitised and bounded; the same trigger.
+    AuditInventoryCount: ['sizeReason', 'redrawReason', 'setAsideNote'],
+    AuditInventoryCountPlace: ['notBookedYet', 'countedByNames', 'attendedByNames', 'countMemo'],
+    AuditInventoryCountEntry: ['stockCountNote'],
+    // Infleqt Audit 7b-2: why the auditor decided so about a difference, and what
+    // they conclude, in their own words. The same trigger.
+    AuditInventoryDecision: ['inventoryDecisionNote'],
+    AuditInventorySignOff: ['inventoryConclusion'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [
@@ -839,6 +858,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P05.1b — a seller's private note on an account or a deal, which only
     // its author reads.
     CrmPrivateNote: ['body'],
+    // What one person tells the in-product assistant about themselves,
+    // what it remembers of them, and their saved chats, which only they read.
+    AssistantProfile: ['personalInstructions'],
+    AssistantChat: ['chatTitle'],
+    AssistantChatTurn: ['chatQuestion', 'chatAnswer', 'chatReplay'],
+    AssistantMemory: ['rememberedFact'],
     // P17 — the filer and submitter НАП's files name (a personal number and an
     // address among them), the exact file bytes, and a person's own words on a
     // difference between the VAT accounts and the return.
@@ -877,6 +902,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // order (the channel, times and reason codes stay plaintext: they are
     // compared). Named apart from every other model's columns.
     CrmSalesOrderEvent: ['orderNote'],
+    // P25.3f: what a person said a supplier bill is for, when it is not for
+    // goods on an order and none of the closed reasons fits (the reason stays
+    // plaintext: it is compared). Named apart from every other model's columns.
+    ErpBillOrderStatement: ['orderStatementNote'],
     // P10.3 — where a delivery went, as its note prints it, and the values a
     // person filled into the template's custom fields (canonical JSON text).
     // The note's number, dates and checksums stay plaintext: they are
@@ -898,6 +927,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // the keyed hash beside it), subject and text (removed with the mailbox's
     // content). Named apart from every other model's columns, as above.
     CrmMailReply: ['replyRecipient', 'replySubject', 'replyBody'],
+    // P25.3e — why an ERP sales order was closed with goods still unsent.
+    // Named apart from every other model's columns, as above.
+    ErpSalesOrder: ['orderClosingNote'],
 
     // ERP's employment records (Inflect Business P22; U03, U20). The columns
     // are named apart from every other model's, because a manifest field NAME
@@ -1012,6 +1044,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // PM 7.4b — a status report whole: what people wrote in it, and its figures, which
     // name the project's items by title.
     StatusReport: ['contentJson', 'factsJson'],
+    // PM 8.4h — the name of a firm the workspace works with: whose customer or supplier
+    // somebody is. Two firms of one name are told apart by `Firm.nameHash`.
+    Firm: ['firmName'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

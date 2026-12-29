@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -19,6 +19,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { SkeletonCard } from '@/components/ui/skeleton';
+import { PhonePasskey } from '@/components/auth/PhonePasskey';
 import { answerWithPasskey } from '@/lib/auth/passkey-client';
 import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
 import { sanitizeRedirectPath } from '@/lib/auth/redirect-path';
@@ -52,6 +53,7 @@ function factorsOf(status: {
  */
 export default function MfaChallengePage() {
     const t = useTranslations('mfa');
+    const signOut = useSignOut();
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
     const searchParams = useSearchParams();
@@ -171,7 +173,7 @@ export default function MfaChallengePage() {
             variant="ghost"
             size="sm"
             className="w-full justify-center"
-            onClick={() => { void signOut({ callbackUrl: '/login' }); }}
+            onClick={() => { void signOut(); }}
             id="mfa-switch-account"
         >
             {t('switchAccount')}
@@ -283,6 +285,18 @@ export default function MfaChallengePage() {
                     >
                         {t('usePasskey')}
                     </Button>
+                )}
+
+                {factors.passkey && (
+                    <PhonePasskey
+                        use="challenge"
+                        disabled={submitting}
+                        onDone={carryOn}
+                        onRefused={(body, status) => {
+                            if (status === 429) showLockout(body as { retryAfterMs?: unknown } | null);
+                            else setError(t('passkeyFailed'));
+                        }}
+                    />
                 )}
 
                 {factors.passkey && factors.app && (

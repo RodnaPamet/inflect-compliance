@@ -401,9 +401,9 @@ export function parseTenantKey(pathKey: string): { tenantId: string; domain: Sto
 // ─── Validation ───
 
 /**
- * What `FILE_MAX_SIZE_BYTES` is when unset: 50 MB. It caps an evidence ZIP's
- * entries, a SharePoint import and a file an agent's code wrote, never a file
- * uploaded from a page.
+ * What `FILE_MAX_SIZE_BYTES` is when unset: 50 MB. It caps a SharePoint import
+ * and a file an agent's code wrote, never a file uploaded from a page or a file
+ * of a ZIP.
  */
 export const FILE_MAX_SIZE_DEFAULT_BYTES = 50 * 1024 * 1024;
 

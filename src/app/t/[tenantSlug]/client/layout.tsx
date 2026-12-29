@@ -14,7 +14,9 @@
  */
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
+import { MAIN_CONTENT } from '@/components/layout/main-content';
 import { NotificationsBell } from '@/components/layout/notifications-bell';
+import { SkipToContent } from '@/components/layout/SkipToContent';
 import { UploadsHost } from '@/components/upload-panel/UploadsHost';
 import { TextLink } from '@/components/ui/text-link';
 import { auditClientHelpUrl } from '@/lib/edition/help-links';
@@ -33,9 +35,11 @@ export default async function ClientLayout({
     const { tenantSlug } = await params;
     const { workspaceName, firmName } = await loadClient(tenantSlug);
     const t = await getTranslations('clientArea');
+    const tCommon = await getTranslations('common');
 
     return (
         <div className="min-h-screen bg-bg-page text-content-default">
+            <SkipToContent label={tCommon('skipToContent')} />
             <header className="border-b border-border-subtle bg-bg-default">
                 <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-default px-4 py-3">
                     <div className="min-w-0">
@@ -78,7 +82,9 @@ export default async function ClientLayout({
             </header>
             {/* The page's main content is a landmark, as the product frame's is
                 (`AppShellFrame`): assistive technology jumps to it (3H). */}
-            <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+            <main {...MAIN_CONTENT} className="mx-auto max-w-6xl px-4 py-6 outline-none">
+                {children}
+            </main>
             {/* A large file goes on while the person looks at another request. */}
             <UploadsHost uploadsPaths={[`/api/t/${tenantSlug}/client/uploads`]} />
         </div>

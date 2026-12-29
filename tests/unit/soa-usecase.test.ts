@@ -23,6 +23,7 @@ jest.mock('@/lib/db-context', () => ({
 import { getSoA, resolveInstalledFrameworkKey } from '@/app-layer/usecases/soa';
 import { makeRequestContext } from '../helpers/make-context';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { toApiErrorResponse } from '@/lib/errors/types';
 
 const ctx = makeRequestContext('ADMIN');
 
@@ -164,7 +165,19 @@ describe('getSoA — guards', () => {
         // Branch: !fw → throw notFound. Also exercises the resolve path
         // (options.framework absent → resolveInstalledFrameworkKey).
         mockDbHolder.db = buildDb({ installedFrameworks: [], framework: undefined });
-        await expect(getSoA(ctx)).rejects.toThrow(/Framework "ISO27001" not found/);
+        await expect(getSoA(ctx)).rejects.toThrow('There is no framework with that key.');
+    });
+
+    it('refuses an unknown framework in the same words, whatever was asked for', async () => {
+        // The weekly security scan asks for two names and compares the answers: under
+        // three quarters alike is a file of the server's to it (rule 43, a High). An
+        // answer may not repeat the name, and has to be long enough beside the number
+        // of the request, which is 36 characters and another one each time.
+        mockDbHolder.db = buildDb({ installedFrameworks: [], framework: undefined });
+        for (const framework of ['export.csv', 'x'.repeat(38)]) {
+            const refusal = await getSoA(ctx, { framework }).then(() => null, (error: unknown) => error);
+            expect(toApiErrorResponse(refusal, '0')).toEqual({ status: 404, payload: { error: { code: 'NOT_FOUND', message: 'There is no framework with that key. Choose one on the Reports page.', requestId: '0' } } });
+        }
     });
 
     it('throws notFound when the framework has no requirements', async () => {

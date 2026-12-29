@@ -78,10 +78,17 @@ for (const site of sites) {
                     name: alert.alert ?? alert.name ?? '(unnamed alert)',
                     risk: alert.riskdesc ?? `riskcode ${alert.riskcode}`,
                     allowlisted,
-                    urls: (Array.isArray(alert.instances) ? alert.instances : [])
-                        .map((i) => i.uri)
-                        .filter(Boolean)
-                        .slice(0, 5),
+                    places: (Array.isArray(alert.instances) ? alert.instances : [])
+                        .filter((i) => i.uri)
+                        .slice(0, 5)
+                        .map((i) => [
+                            i.uri,
+                            // Why the scanner says so: without it a finding that a later
+                            // scan does not repeat cannot be explained from the log.
+                            ...['param', 'attack', 'evidence', 'otherinfo']
+                                .filter((key) => i[key])
+                                .map((key) => `  ${key}: ${String(i[key]).replace(/\s+/g, ' ').slice(0, 300)}`),
+                        ]),
                 });
             }
         }
@@ -95,7 +102,7 @@ if (high.length > 0) {
             `  - [${a.pluginId}] ${a.name} — ${a.risk}` +
                 `${a.allowlisted ? ' (ALLOWLISTED in .zap/rules.tsv — an IGNORE line does NOT clear a HIGH)' : ''}`,
         );
-        for (const url of a.urls) console.error(`      ${url}`);
+        for (const line of a.places.flat()) console.error(`      ${line}`);
     }
     fail(
         `ZAP HIGH+ gate FAILED: ${high.length} High/Critical alert(s) in "${reportPath}". ` +

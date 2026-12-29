@@ -94,6 +94,8 @@ const AI_GUARD_COVERAGE: Readonly<Record<string, readonly GuardFn[]>> = {
     'src/app-layer/usecases/agent-proposals.ts': ['guardUntrustedInput', 'guardEgress'],
     'src/app-layer/usecases/questionnaire.ts': ['guardUntrustedInput', 'guardEgress'],
     'src/app-layer/usecases/assistant.ts': ['guardUntrustedInput', 'guardEgress'],
+    // What a person writes for every question, when it is written and with each question. It generates no text.
+    'src/app-layer/usecases/assistant-profile.ts': ['guardUntrustedInput'],
     // INPUT ONLY, and the asymmetry is the design's rather than an omission:
     // "No output scan. `guardEgress` exists to scan generated text, and nothing
     // but probabilities comes back." A System One model emits no free text, so
@@ -108,6 +110,9 @@ const AI_GUARD_COVERAGE: Readonly<Record<string, readonly GuardFn[]>> = {
     // whatever it generates — so a `guardEgress` here would scan the peer's
     // own bytes a second time and still not cover the answer.
     'src/app-layer/usecases/a2a-reply-delivery.ts': ['guardUntrustedInput'],
+    // The modules' one door to a model (Islestone module 7.9): the facts' own
+    // texts as input, then the whole message and the answer as egress.
+    'src/app-layer/usecases/module-answers.ts': ['guardUntrustedInput', 'guardEgress'],
 };
 
 /**
@@ -158,9 +163,31 @@ const AI_GUARD_ENFORCEMENT: Readonly<Record<string, { symbol: string; why: strin
             + 'INPUT verdict resolves to under the default mode. The refusal is a '
             + 'REFUSED ledger row carrying GUARD_REFUSED.',
     },
+    'src/app-layer/usecases/assistant-profile.ts': {
+        symbol: 'assertNoReviewRequired',
+        why:
+            'The predicate the question itself passes in assistant.ts: a person\'s standing text goes into the same '
+            + 'message, so a flag refuses it too.',
+    },
+    'src/app-layer/usecases/module-answers.ts': {
+        symbol: 'assertNoReviewRequired',
+        why:
+            'A one-shot draft: nobody reviews the texts before the model reads '
+            + 'them, so a flag refuses the call as a block does. The door catches '
+            + 'the throw to say in its own words, with a code of its own, which '
+            + 'of the module\'s records to look at.',
+    },
 };
 
 const AI_GUARD_EXEMPT: Readonly<Record<string, string>> = {
+    'src/app-layer/usecases/assistant-settings.ts':
+        "An owner's switches for the assistant. It takes the list of allowed keep periods from `ai/assistant/limits`, and handles no text.",
+    'src/app-layer/usecases/assistant-chats.ts':
+        'Calls no model. It stores a finished turn, whose question and answer passed both guards in assistant.ts, for the asker alone. ' +
+        'Text goes back to a model only when they go on from a chat, as the history every question carries, which assistant.ts guards.',
+    'src/app-layer/usecases/assistant-memory.ts':
+        'Calls no model. Every fact it keeps passes both guards in `services/agent-memory-fact-checks.ts`, and `assistant-profile.ts` ' +
+        'guards what goes with a question.',
     'src/app-layer/usecases/module-agent-proposals.ts':
         "Imports `ai/guard`'s egress scanner to withhold a proposal that " +
         "seems to carry a secret from the readers of a module's page " +

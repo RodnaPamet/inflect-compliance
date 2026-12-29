@@ -88,7 +88,8 @@ export function ImportView({ importId, open, back }: { importId: string; /** The
                     {(imp.viewer.setMapping || (tracker ? tracker.view.mapping : imp.mapping)) && <MappingCard key={imp.version} imp={imp} />}
                     {imp.dryRun && <ImportPeople imp={imp} />}
                     <CheckCard imp={imp} />
-                    {imp.outcome && <OutcomeCard imp={imp} />}
+                    {/* While it runs, the line of its progress says how far it is; what it did is counted once it stops. */}
+                    {imp.outcome && imp.status !== 'IMPORTING' && <OutcomeCard imp={imp} />}
                 </>
             )}
         </EntityDetailLayout>

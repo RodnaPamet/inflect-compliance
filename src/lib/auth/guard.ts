@@ -97,6 +97,11 @@ const PUBLIC_PATH_EXACT = new Set([
     // no database row, no tenant. EXACT paths: nothing under them is opened.
     '/about',
     '/privacy',
+    // The phone's side of a passkey by QR code (`usecases/passkey-phone.ts`).
+    // Nobody is signed in on the phone: the secret is in the fragment, which no
+    // server sees, and the page hands it to `/api/auth/passkey-phone/`. The page
+    // reads no row. EXACT path.
+    '/passkey',
 ]);
 
 const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|ttf|eot|map|json)$/;
@@ -902,6 +907,62 @@ export function checkClientAccess(
     if (!CLIENT_WRITE_TEMPLATES.some((w) => w.method === m && matchesClientWriteTemplate(template, w.template))) {
         return 'deny';
     }
+    return shouldBlockAdminRequest(secFetchSite, m) ? 'deny' : 'allow';
+}
+
+// ── Project guest gate (module map, 8.4f) ────────────────────────────
+
+/**
+ * What the edge admits a `PROJECT_GUEST` to: the listed routes and pages of the
+ * Islestone module, each by its exact template and method
+ * (`src/lib/modules/pm/contract/guest-routes.ts`), and the MFA challenge and
+ * enrolment paths (`isMfaAllowedPath`), any method, for the reason the External
+ * auditor's gate gives. A write never cross-site (`shouldBlockAdminRequest`), as the
+ * Client's. Everything else refuses, the rest of the module first, and a route or
+ * page added tomorrow with it. A non-canonical path is refused.
+ *
+ * The edge only PRE-FILTERS: `getTenantCtx` reads the same list and gives a listed
+ * request its keys, `getLegacyCtx` refuses the role, and so does the `(app)` layout
+ * but for a listed page. Pinned by `tests/unit/project-guest-edge-allowlist.test.ts`.
+ */
+import { pmGuestAccessTo, type PmGuestAccess } from '@/lib/modules/pm/contract/guest-routes';
+export { projectGuestHome, PROJECT_GUEST_WITHOUT_MODULE } from './project-guest-paths';
+
+/** What a guest's request to `pathname` asks and holds, or null: the list does not name it. */
+export function projectGuestAccess(pathname: string, method: string | null | undefined): PmGuestAccess | null {
+    return pmGuestAccessTo(tenantPathTemplate(pathname), method);
+}
+
+/** Whether the claim names this request's workspace as one where the person is a guest. */
+export function isProjectGuestAt(pathname: string, memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined): boolean {
+    const urlSlug = extractTenantSlugFromPath(pathname);
+    return urlSlug !== null && memberships?.find((m) => m.slug === urlSlug)?.role === 'PROJECT_GUEST';
+}
+
+/**
+ * The tenant to send a refused guest home to, or `null` when this gate has nothing
+ * to say, as `clientRefusalSlug`.
+ */
+export function projectGuestRefusalSlug(
+    pathname: string,
+    method: string | null | undefined,
+    memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined,
+    headers?: Pick<Headers, 'get'> | null,
+): string | null {
+    if (!isProjectGuestAt(pathname, memberships)) return null;
+    return checkProjectGuestAccess(pathname, method, headers?.get('sec-fetch-site') ?? null) === 'deny' ? extractTenantSlugFromPath(pathname) : null;
+}
+
+export function checkProjectGuestAccess(
+    pathname: string,
+    method: string | null | undefined,
+    secFetchSite?: string | null,
+): 'allow' | 'deny' {
+    if (isMfaAllowedPath(pathname)) return 'allow';
+    if (!projectGuestAccess(pathname, method)) return 'deny';
+    const m = (method ?? '').toUpperCase();
+    // A read may come from another site: a link in somebody's webmail is one.
+    if (m === 'GET' || m === 'HEAD') return 'allow';
     return shouldBlockAdminRequest(secFetchSite, m) ? 'deny' : 'allow';
 }
 

@@ -336,9 +336,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 6b). The first carries one: an import that FAILED is an error no
             // retry changes, a client's file that was REFUSED is the job done, and
             // one that waits its turn is put back. The second refuses nothing.
+            // One fewer on 2026-12-26: `evidence-import` and `nis2-external-unpack` report
+            // through one call, which says ERROR on a FAILED import.
+            // 141 since `audit-dataset-summarise` (Infleqt Audit 6d), which carries one:
+            // a summary that FAILED is an error, and the sweep asks for it again.
             callSites: 141,
-            carryingASignal: 32,
-            withoutASignal: 109,
+            carryingASignal: 33,
+            withoutASignal: 108,
         });
     });
 

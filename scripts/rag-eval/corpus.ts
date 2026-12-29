@@ -108,6 +108,7 @@ import { createInviteToken, redeemInvite } from '@/app-layer/usecases/tenant-inv
 import { createPolicy, createPolicyFromTemplate, decidePolicyApproval, publishPolicy, requestPolicyApproval } from '@/app-layer/usecases/policy';
 import { scanEgress } from '@/app-layer/ai/guard/egress-scanner';
 import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
+import { stringEdges } from '@/app-layer/ai/guard/own-texts';
 import { runKnowledgeIndexJob } from '@/app-layer/jobs/knowledge-index';
 import { runNotesIndexJob } from '@/app-layer/jobs/notes-index';
 import { NotesVaultRepository, type NoteUpsert } from '@/app-layer/repositories/NotesVaultRepository';
@@ -383,7 +384,7 @@ export async function indexedChunks(people: People, sourceModel: CorpusSource['s
 /** The content guard's rules a passage breaks, read inside JSON as the search tool returns it. None for ordinary text. */
 export function guardRulesHit(text: string): string[] {
     const asReturned = JSON.stringify({ text }, null, 2);
-    return [...scanInjection(asReturned).ruleIds, ...scanEgress(asReturned).ruleIds];
+    return [...scanInjection(asReturned, stringEdges(asReturned)).ruleIds, ...scanEgress(asReturned).ruleIds];
 }
 
 /** Refuse a tenant holding a passage the content guard would stop the assistant on, naming the source and never the text. */

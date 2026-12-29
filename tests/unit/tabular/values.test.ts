@@ -20,6 +20,8 @@ describe('parseDecimal', () => {
         ['1234', '1234'], ['1 234', '1234'], ['12,5', '12.5'], ['.5', '0.5'], [',5', '0.5'], ['007', '7'], ['1 234,567', '1234.567'], ['0', '0'],
         // Negative
         ['-5', '-5'], ['- 5', '-5'], ['\u22125', '-5'], ['5-', '-5'], ['1 234,56-', '-1234.56'], ['(1 234,56)', '-1234.56'], ['+5', '5'], ['-0,00', '0'], ['(0)', '0'],
+        // With marks that show nothing, and with other blanks between the thousands
+        ['\u200e1', '1'], ['-\u200b5\u200f', '-5'], ['\ufeff1\u00ad2,5\ufe0f', '12.5'], ['1\u2007234\u2007567', '1234567'], ['1\u2009234,5', '1234.5'], ['1\u3000234', '1234'],
         // Exact where a floating point number is not
         ['0,1', '0.1'], ['999999999999999,999999', '999999999999999.999999'], ['12,3400000000', '12.34'],
     ])('reads %j as %s', (text, value) => {
@@ -29,7 +31,9 @@ describe('parseDecimal', () => {
     it.each([
         ['1,234', 'AMBIGUOUS_GROUPING'], ['1.234', 'AMBIGUOUS_GROUPING'], ['-12.345', 'AMBIGUOUS_GROUPING'], ['(123,456)', 'AMBIGUOUS_GROUPING'],
         ['12,34,567', 'BAD_GROUPING'], ['1,2,3.4', 'BAD_GROUPING'], ['1,234.567,8', 'BAD_GROUPING'], ['1 23', 'BAD_GROUPING'], ["1 234'567", 'BAD_GROUPING'], ['1.234.56', 'BAD_GROUPING'],
-        ['', 'EMPTY'], [' \u00a0 ', 'EMPTY'],
+        ['', 'EMPTY'], [' \u00a0 ', 'EMPTY'], ['\u200b', 'EMPTY'],
+        // They show 321 and 456 123.
+        ['\u202e123', 'NOT_A_NUMBER'], ['\u202b123 456\u202c', 'NOT_A_NUMBER'], ['\u2067123 456\u2069', 'NOT_A_NUMBER'],
         ['1,23E+05', 'SCIENTIFIC_NOTATION'], ['1e5', 'SCIENTIFIC_NOTATION'],
         ['12.3456789', 'TOO_MANY_DECIMALS'], ['1234567890123456', 'TOO_LARGE'], ['1234567890123456.1234567', 'TOO_LARGE'],
         ['=1+1', 'NOT_A_NUMBER'], ['-', 'NOT_A_NUMBER'], ['--5', 'NOT_A_NUMBER'], ['-5-', 'NOT_A_NUMBER'], ['(-5)', 'NOT_A_NUMBER'], ['()', 'NOT_A_NUMBER'], ['5,', 'NOT_A_NUMBER'],
@@ -99,6 +103,7 @@ describe('parseDay', () => {
         ['01.03.2026', 'dd.mm.yyyy', '2026-03-01'], ['1.3.2026 г.', 'dd.mm.yyyy', '2026-03-01'], ['29.02.2024', 'dd.mm.yyyy', '2024-02-29'],
         ['2026-03-01', 'yyyy-mm-dd', '2026-03-01'], ['03/04/2026', 'dd/mm/yyyy', '2026-04-03'], ['03/04/2026', 'mm/dd/yyyy', '2026-03-04'],
         ['01.03.2026 14:35', 'dd.mm.yyyy', '2026-03-01'], ['2026-03-01T23:59:59.999', 'yyyy-mm-dd', '2026-03-01'],
+        ['\u200e14.03.2025', 'dd.mm.yyyy', '2025-03-14'], ['2025-\u200b03-14\u200f', 'yyyy-mm-dd', '2025-03-14'],
     ])('reads %j in %s', (text, format, value) => {
         expect(parseDay(text, format)).toEqual({ ok: true, value });
     });
@@ -107,7 +112,8 @@ describe('parseDay', () => {
         ['31.02.2026', 'dd.mm.yyyy', 'IMPOSSIBLE_DAY'], ['29.02.2025', 'dd.mm.yyyy', 'IMPOSSIBLE_DAY'], ['00.01.2026', 'dd.mm.yyyy', 'IMPOSSIBLE_DAY'], ['13/13/2026', 'mm/dd/yyyy', 'IMPOSSIBLE_DAY'],
         ['31/12/2026', 'mm/dd/yyyy', 'IMPOSSIBLE_DAY'], ['01.01.0000', 'dd.mm.yyyy', 'IMPOSSIBLE_DAY'],
         ['01.03.26', 'dd.mm.yyyy', 'NOT_A_DAY'], ['2026-03-01', 'dd.mm.yyyy', 'NOT_A_DAY'], ['01/03/2026', 'dd.mm.yyyy', 'NOT_A_DAY'], ['46022', 'dd.mm.yyyy', 'NOT_A_DAY'],
-        ['2026-03-01T23:30:00Z', 'yyyy-mm-dd', 'NOT_A_DAY'], ['2026-03-01 25:00', 'yyyy-mm-dd', 'NOT_A_DAY'], ['', 'yyyy-mm-dd', 'EMPTY'],
+        ['2026-03-01T23:30:00Z', 'yyyy-mm-dd', 'NOT_A_DAY'], ['2026-03-01 25:00', 'yyyy-mm-dd', 'NOT_A_DAY'], ['', 'yyyy-mm-dd', 'EMPTY'], ['\u200e', 'yyyy-mm-dd', 'EMPTY'],
+        ['\u202e14.03.2025', 'dd.mm.yyyy', 'NOT_A_DAY'],
     ])('refuses %j in %s: %s', (text, format, reason) => {
         expect(parseDay(text, format)).toEqual({ ok: false, reason });
     });

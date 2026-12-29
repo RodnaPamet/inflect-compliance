@@ -10,6 +10,7 @@
  * shrink as pages load. Client-safe.
  */
 import type { DelegateInUse } from '@/lib/pm/delegate/types';
+import { firmKey } from '@/lib/pm/firms/firm';
 
 import { customFieldFilterKey, customFieldFilterParam, fieldIdOfFilterKey, NO_VALUE, type CustomFieldType } from './custom-fields';
 import { PRIORITY_ORDER, WORKFLOW_STATE_CATEGORIES, type Member, type ViewState, type WorkItemViewConfig } from './types';
@@ -42,7 +43,7 @@ export interface ListChoice {
     readonly number?: number;
     /** A project's key. */
     readonly key?: string;
-    /** What tells two records of one name apart: a cycle's or a label's team, a milestone's project. */
+    /** What tells two records of one name apart: a cycle's or a label's team, a milestone's project, a person's firm. */
     readonly of?: string;
     readonly archived?: true;
     /** An address may name what was deleted since, or what the reader may not see: both read alike. */
@@ -118,7 +119,7 @@ export function choiceLabel(t: ListWords, key: string, choice: ListChoice): stri
     return of !== undefined && key !== 'labelId' ? `${called} · ${of}` : called;
 }
 
-const member = (m: Member): ListChoice => ({ value: m.id, name: m.name?.trim() || null, email: m.email });
+const member = (m: Member): ListChoice => ({ value: m.id, name: m.name?.trim() || null, email: m.email, ...(m.firm ? { of: m.firm } : {}) });
 const none: ListChoice = { value: 'none' };
 
 /** Each team's states by category, in the category order, keeping the workflow's own order inside a category. */
@@ -148,8 +149,9 @@ export function listFilters(config: WorkItemViewConfig, members: readonly Member
         },
     );
     if (!scope.fixedAssignee) filters.push({ key: 'assigneeId', options: [none, ...people] });
-    // A10a: whom an item waits on, or nobody.
-    filters.push({ key: 'waitingOnId', options: [none, ...people] });
+    // A10a: whom an item waits on, or nobody; 8.4h: or the firm, a retired one too, which items may still wait on.
+    const firms = (config.firms ?? []).map((f) => ({ value: firmKey(f.id), name: f.name, ...(f.retired ? { archived: true as const } : {}) }));
+    filters.push({ key: 'waitingOnId', options: [none, ...people, ...firms] });
     // A13d: items whose open review step still asks a person.
     filters.push({ key: 'reviewerId', options: people });
     // 6.3b: the agent an item is handed to, from the agents items name now.

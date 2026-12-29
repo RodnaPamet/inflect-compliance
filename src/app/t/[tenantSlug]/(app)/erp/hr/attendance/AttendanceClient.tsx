@@ -31,7 +31,8 @@ function writeLocation(next: Location, today: string, viewChanged: boolean): voi
     else url.searchParams.set('view', next.view);
     if (next.month === today.slice(0, 7)) url.searchParams.delete('month');
     else url.searchParams.set('month', next.month);
-    window.history.replaceState(window.history.state, '', url.toString());
+    // Without the router's own state, so that it hears of it: the next view's filters are read from its address.
+    window.history.replaceState(null, '', url.toString());
 }
 
 interface Props {

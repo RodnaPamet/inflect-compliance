@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/ui/empty-state';
+import { plainAnswer } from '@/components/assistant/plain-answer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatusBadge } from '@/components/ui/status-badge';
 // The sanctioned heading, not an inline <hN className>: `typography-eradication`
@@ -15,7 +16,6 @@ import { Heading } from '@/components/ui/typography';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 import {
-    answerAsText,
     LIVE_QUESTION_STATUSES,
     QUESTION_POLL_MS,
     useQuestionRefusalText,
@@ -317,7 +317,7 @@ export function AskClient({ tenantSlug, maxChars }: { tenantSlug: string; maxCha
                                 id="agent-answer"
                                 className="mt-2 whitespace-pre-wrap text-sm text-content-default"
                             >
-                                {answerAsText(result.answer)}
+                                {plainAnswer(result.answer)}
                             </p>
                         </div>
                     )}

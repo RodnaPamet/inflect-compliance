@@ -1,12 +1,14 @@
 import { getTranslations } from 'next-intl/server';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { editionTenantRoleOptions, tenantRoleLabelKey } from '@/lib/edition/roles';
-import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
+import { layerOfPermissionDomain, moduleRoleLayers } from '@/lib/modules/role-layers';
+import { getPermissionsForRole, moduleOfPermissionDomain, type PermissionSet } from '@/lib/permissions';
 import prisma from '@/lib/prisma';
 import type { Role } from '@prisma/client';
 import { Check } from 'lucide-react';
+import Link from 'next/link';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { Heading } from '@/components/ui/typography';
+import { Heading, textLinkVariants } from '@/components/ui/typography';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { cardVariants } from '@/components/ui/card-variants';
@@ -39,6 +41,7 @@ export default async function RbacPage({
     const { ctx, tenantSlug } = gate;
     const t = await getTranslations('admin');
     const tRoles = await getTranslations('roles');
+    const tModules = await getTranslations('modules');
     // Labels for the matrix, from the catalogues the Custom Roles page uses
     // (#4821: this page printed the PermissionSet keys and role enum values).
     // A key with no catalogue string falls back legibly, never to a dotted path.
@@ -88,7 +91,8 @@ export default async function RbacPage({
     // (#3699) included: the matrix documents what a role grants. EXTERNAL_AUDITOR
     // (#6041) is an all-false column: its reach is its own grant, not a key.
     // CLIENT (Infleqt Audit 2a) is one too, shown only in an audit firm's
-    // workspace, the one place it can be held.
+    // workspace, the one place it can be held. PROJECT_GUEST (module map, 8.4f)
+    // is the third, shown where somebody holds it.
     const roles: Role[] = editionTenantRoleOptions(edition, [
         'OWNER',
         'ADMIN',
@@ -98,6 +102,7 @@ export default async function RbacPage({
         'AI_ADMIN',
         'EXTERNAL_AUDITOR',
         ...(edition === 'AUDIT' ? ['CLIENT'] : []),
+        ...(memberRecords.some((m) => m.role === 'PROJECT_GUEST') ? ['PROJECT_GUEST'] : []),
     ] as Role[]);
     const permissionMatrix: Record<Role, PermissionSet> = {
         OWNER: getPermissionsForRole('OWNER'),
@@ -108,12 +113,26 @@ export default async function RbacPage({
         AI_ADMIN: getPermissionsForRole('AI_ADMIN'),
         EXTERNAL_AUDITOR: getPermissionsForRole('EXTERNAL_AUDITOR'),
         CLIENT: getPermissionsForRole('CLIENT'),
+        PROJECT_GUEST: getPermissionsForRole('PROJECT_GUEST'),
     };
 
-    // Flatten permission keys for the matrix table
+    // Flatten permission keys for the matrix table. A module's rows stand where
+    // the workspace holds the module, as on the Custom Roles page: elsewhere its
+    // keys are switched off (`withHeldModules`). A role-layered module's (`pm`,
+    // `pm_…`) stand nowhere: a built-in role holds none of them, so the matrix
+    // read "Not allowed" for an owner who may do everything there (owner
+    // decision 802). The note below says where that role is given.
+    const heldModules = ctx.heldModules ?? [];
+    const showsDomain = (resource: string) => {
+        if (layerOfPermissionDomain(resource) !== null) return false;
+        const owner = moduleOfPermissionDomain(resource);
+        return owner === null || heldModules.includes(owner);
+    };
+    const heldLayers = moduleRoleLayers().filter((layer) => heldModules.includes(layer.module));
     const permissionRows: { resource: string; action: string }[] = [];
     const sampleSet = permissionMatrix.ADMIN;
     for (const [resource, actions] of Object.entries(sampleSet)) {
+        if (!showsDomain(resource)) continue;
         for (const action of Object.keys(actions as Record<string, boolean>)) {
             permissionRows.push({ resource, action });
         }
@@ -170,6 +189,16 @@ export default async function RbacPage({
             <section>
                 <Heading level={2} className="mb-1">{t('rbac.permissionMatrix')}</Heading>
                 <p className="mb-3 text-sm text-content-muted">{t('rbac.matrixNote')}</p>
+                {heldLayers.map((layer) => (
+                    <p key={layer.module} className="mb-3 text-sm text-content-muted" data-testid={`rbac-module-note-${layer.module}`}>
+                        {t.rich('rbac.moduleNote', {
+                            module: tModules(`names.${layer.module}`),
+                            members: (c) => (
+                                <Link href={`/t/${tenantSlug}/admin/members`} className={textLinkVariants()}>{c}</Link>
+                            ),
+                        })}
+                    </p>
+                ))}
                 {/* A phone: one role at a time (owner decision, 2026-11-23).
                     The table showed one of its six role columns there. */}
                 <div className="md:hidden">

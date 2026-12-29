@@ -14,10 +14,11 @@
  *     any client;
  *   - every write that can add a live seat in that file runs after the
  *     locked count (`lockAndCountLiveSeatsInTx`) in the same transaction;
- *   - the table is read by that usecase and by
- *     `src/lib/server/module-grants.server.ts`, and nothing else;
- *   - no raw SQL in `src/` names the table: the one SQL that does is the
- *     count function, in its migration.
+ *   - the table is read by that usecase and nothing else: who is seated is the
+ *     database's answer (`organization_module_seated_people`), asked by
+ *     `src/lib/server/module-grants.server.ts` alone, in one place;
+ *   - no raw SQL in `src/` names the table: the two functions that do are in
+ *     their migrations.
  *
  * The behaviour is in `tests/integration/module-seats.test.ts`.
  */
@@ -26,7 +27,7 @@ import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 import * as fs from 'node:fs';
 
 const WRITER = 'src/app-layer/usecases/module-seats.ts';
-/** The module gate: the one reader of the seats for access. */
+/** The module gate: the one that asks who is seated. */
 const ACCESS_READER = 'src/lib/server/module-grants.server.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
@@ -78,15 +79,16 @@ describe('the module seat table', () => {
         expect([...writerCode.matchAll(/\$(queryRaw|executeRaw)(Unsafe)?\b/g)]).toHaveLength(1);
     });
 
-    it('is read by the seats usecase and the module gate alone', () => {
+    it('is read by the seats usecase alone', () => {
         const readers = sources.filter((s) => delegateVerbs(s.code).length > 0).map((s) => s.rel);
-        expect(readers.sort()).toEqual([WRITER, ACCESS_READER].sort());
+        expect(readers).toEqual([WRITER]);
     });
 
-    it('the module gate only reads it', () => {
-        const verbs = delegateVerbs(sources.find((s) => s.rel === ACCESS_READER)?.code ?? '');
-        expect(verbs.length).toBeGreaterThan(0);
-        expect(verbs.filter((v) => WRITE_VERBS.has(v))).toEqual([]);
+    it('who is seated is asked by the module gate alone, in one place', () => {
+        const askers = sources.flatMap((s) => [...s.code.matchAll(/organization_module_seated_people/g)].map(() => s.rel));
+        expect(askers).toEqual([ACCESS_READER]);
+        const gate = sources.find((s) => s.rel === ACCESS_READER)!.code;
+        expect(functionBodyOf(gate, 'seatedAmong')).toMatch(/SELECT organization_module_seated_people\(/);
     });
 
     it('no raw SQL in src names the table or calls the count function outside the writer', () => {

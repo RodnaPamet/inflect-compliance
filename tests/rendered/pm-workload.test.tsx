@@ -94,6 +94,7 @@ const workload: WorkloadData = {
         // His day off is a Saturday, so it takes no hours.
         person({ userId: 'u-bob', name: 'Bob', capacity: [1440, 1440], weeklyMinutes: [1440, 1440], timeOffDays: [['2026-11-28'], []] }),
         person({ userId: 'u-cy', name: 'Cy', active: false, capacity: [0, 0], allocated: [60, 0], over: [60, 0] }),
+        person({ userId: 'u-di', name: 'Di', active: false, withoutSeat: true, capacity: [0, 0], allocated: [60, 0], over: [60, 0] }),
     ],
     unassigned: { allocated: [300, 0], share: null, later: 0, noDates: { count: 0, minutes: 0 } },
     calendars: [{ id: 'workspace-default', timeZone: 'Europe/Sofia' }],
@@ -210,6 +211,10 @@ describe('the Workload page', () => {
         // A deactivated member with work, and the work assigned to nobody.
         expect(within(grid).getByRole('gridcell', { name: 'Cy, week of 23 Nov 2026, allocated: 1h of 0h, over by 1h' })).toBeInTheDocument();
         expect(within(grid).getByTestId('pm-workload-row-u-cy')).toHaveTextContent('Deactivated');
+        expect(within(grid).getByTestId('pm-workload-row-u-cy')).not.toHaveTextContent('No seat');
+        // Somebody who has no seat in the module is not said to be deactivated.
+        expect(within(grid).getByTestId('pm-workload-row-u-di')).toHaveTextContent('No seat');
+        expect(within(grid).getByTestId('pm-workload-row-u-di')).not.toHaveTextContent('Deactivated');
         expect(within(grid).getByRole('gridcell', { name: 'Unassigned, week of 23 Nov 2026, allocated: 5h' })).toBeInTheDocument();
         act(() => first.focus());
         fireEvent.keyDown(first, { key: 'ArrowRight' });
@@ -310,7 +315,7 @@ describe('the ways to rebalance', () => {
         expect(first).toHaveTextContent('WEB-12 Launch page 40h this week');
         expect(within(first!).getByRole('button', { name: 'Assign to Bob Builder' })).toBeInTheDocument();
         expect(first).toHaveTextContent('30h free that week');
-        expect(within(first!).getByRole('button', { name: 'Move dates to 7 – 11 Dec 2026' })).toBeInTheDocument();
+        expect(within(first!).getByRole('button', { name: 'Move dates to 07 – 11 Dec 2026' })).toBeInTheDocument();
         expect(second).toHaveTextContent('Nobody else on this project has room in every week it covers.');
         expect(second).toHaveTextContent('No later dates fit within 26 weeks.');
         expect(within(ways).getByTestId('pm-workload-rebalance-time-off')).toHaveTextContent('WEB-4 Copy review is due on 01 Dec 2026, a day Ada is off.');
@@ -326,7 +331,7 @@ describe('the ways to rebalance', () => {
         const ways = await screen.findByRole('region', { name: 'Ways to rebalance' });
         expect(within(ways).queryByRole('button', { name: /^Assign to/ })).toBeNull();
         expect(ways).not.toHaveTextContent('Nobody else on this project');
-        expect(within(ways).getByRole('button', { name: 'Move dates to 7 – 11 Dec 2026' })).toBeInTheDocument();
+        expect(within(ways).getByRole('button', { name: 'Move dates to 07 – 11 Dec 2026' })).toBeInTheDocument();
     });
 
     it('"Assign to Bob" opens the assign picker with Bob chosen and sends the existing assign write with If-Match', async () => {
@@ -376,7 +381,7 @@ describe('the ways to rebalance', () => {
         });
         renderPage(page());
         await openAdasWeek();
-        fireEvent.click(await screen.findByRole('button', { name: 'Move dates to 7 – 11 Dec 2026' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Move dates to 07 – 11 Dec 2026' }));
         await screen.findByTestId('pm-change-dates-dialog');
         expect(Object.fromEntries(calls.find((c) => c.path === '/work-items/timeline')!.search)).toEqual({ projectId: PROJECT });
         expect(document.getElementById('pm-change-dates-start')!.textContent).toMatch(/7/);

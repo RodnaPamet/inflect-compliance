@@ -1,0 +1,378 @@
+// The inventory work of an audit (Infleqt Audit, Phase 7). What the client's
+// data says is read from `audit-datasets.prisma` and never copied into it; here
+// is only what the auditor adds.
+//
+// Records are only added to: `app_user` holds no UPDATE and no DELETE, and the
+// trigger `audit_inventory_added_only` refuses a change for every role, but for
+// the re-wrap a key rotation makes. A correction is a new record.
+//
+// No column here may share a name with an encrypted column of another model: it
+// would be sealed by name.
+
+/// The balance of the inventory accounts in the client's trial balance, as the
+/// auditor read it, beside the total of the stock lists it covers (7a).
+model AuditInventoryLedgerBalance {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  auditId              String
+  /// 1, 2, 3 in the audit. The newest one that names a list counts for it.
+  ordinal              Int
+  /// The day of the balance and of every list it covers.
+  balanceOn            DateTime @db.Date
+  currency             String   @db.Char(3)
+  balance              Decimal  @db.Decimal(30, 6)
+  /// As the auditor writes them: "302, 303, 304".
+  accounts             String   @db.VarChar(200)
+  /// Which trial balance.
+  readFrom             String   @db.VarChar(200)
+  /// Why the two differ. Encrypted.
+  ledgerDifferenceNote String?
+  /// The same request sent twice records once.
+  commandKey           String   @db.VarChar(64)
+  recordedByUserId     String
+  recordedAt           DateTime @default(now())
+
+  tenant Tenant                            @relation(fields: [tenantId], references: [id])
+  audit  Audit                             @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  lists  AuditInventoryLedgerBalanceList[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, auditId, ordinal])
+  @@unique([tenantId, commandKey])
+  @@schema("public")
+}
+
+/// One stock list a balance covers, with its total as it was then. A client may
+/// give one list per warehouse.
+model AuditInventoryLedgerBalanceList {
+  tenantId          String
+  balanceId         String
+  /// A deleted dataset keeps its row, so nothing but the audit's own deletion
+  /// takes both; the migration has this key asked at the end of it.
+  datasetId         String
+  /// The list's content hash. The same file imported again has the same one.
+  datasetHash       String
+  listTotal         Decimal @db.Decimal(30, 6)
+  linesWithoutValue Int
+
+  ledgerBalance AuditInventoryLedgerBalance @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Cascade)
+  dataset       AuditDataset                @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: NoAction)
+
+  @@id([tenantId, balanceId, datasetId])
+  @@index([tenantId, datasetId])
+  @@schema("public")
+}
+
+// The auditor's test count (7b-1), never the client's own count of its stock.
+// A count is updated once in its life, when it is set aside, and its places, lines
+// and entries never; triggers hold that for every role. The app's own role cannot
+// delete them either. Only the owning role can, which removes them with their audit
+// or their workspace. Nothing here is ever written into the client's data.
+
+/// One test count: a sample drawn from a stock list, or a count without a list.
+model AuditInventoryCount {
+  id               String    @id @default(cuid())
+  tenantId         String
+  auditId          String
+  /// 1, 2, 3 in the audit.
+  number           Int
+  /// The auditor's name for it.
+  label            String    @db.VarChar(120)
+  /// The list it was drawn from, copied. NULL for a count without a list.
+  datasetId        String?
+  datasetHash      String?
+  listDay          DateTime? @db.Date
+  currency         String?   @db.Char(3)
+  /// The places chosen; empty is all of them. `''` is what the list gives no place.
+  places           String[]
+  /// The unit of the sample is an item in a place, not an item.
+  byPlace          Boolean
+  /// `VALUE`, `RANDOM` or `NO_LIST`.
+  method           String
+  methodVersion    Int
+  /// `FROM_MISSTATEMENT` or `TYPED`; NULL without a list.
+  sizeBasis        String?
+  /// By value only: the largest error the audit can live with, how sure to be in
+  /// percent, and the factor that goes with it.
+  tolerable        Decimal?  @db.Decimal(30, 6)
+  certainty        Int?
+  factor           Decimal?  @db.Decimal(4, 2)
+  sampleAsked      Int?
+  /// Why that many. Encrypted.
+  sizeReason       String?
+  /// What could be drawn. The value is NULL when one is missing.
+  populationUnits  Int?
+  populationValue  Decimal?  @db.Decimal(30, 6)
+  /// Per reason, what could not; and each round of the interval. Amounts as text.
+  leftOut          Json?
+  steps            Json?
+  /// The last interval and the start in it. No start when everything was certain.
+  interval         Decimal?  @db.Decimal(30, 2)
+  startAt          Decimal?  @db.Decimal(30, 2)
+  /// The random method's; shown, so anybody can repeat it.
+  seed             String?
+  /// Why the same list was drawn from again. Encrypted.
+  redrawReason     String?
+  /// What is proposed for each number counted: the day, and which edge of it.
+  countedOn        DateTime  @db.Date
+  /// `START_OF_DAY` or `END_OF_DAY`.
+  countMoment      String
+  setAsideAt       DateTime?
+  setAsideByUserId String?
+  /// `WRONG_LIST`, `WRONG_SETTINGS`, `COUNT_CANCELLED` or `OTHER_REASON`.
+  setAsideCode     String?
+  /// Encrypted.
+  setAsideNote     String?
+  version          Int       @default(1)
+  commandKey       String    @db.VarChar(64)
+  drawnByUserId    String
+  createdAt        DateTime  @default(now())
+
+  tenant       Tenant                     @relation(fields: [tenantId], references: [id])
+  audit        Audit                      @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  /// Asked at the end of the transaction, as a balance's key to its list is.
+  dataset      AuditDataset?              @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: NoAction)
+  placeRecords AuditInventoryCountPlace[]
+  lines        AuditInventoryCountLine[]
+  signOffs     AuditInventorySignOff[]
+  evidence     AuditInventoryEvidence[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, auditId, number])
+  @@unique([tenantId, commandKey])
+  @@index([tenantId, datasetId])
+  @@index([tenantId, createdAt])
+  @@schema("public")
+}
+
+/// What was recorded of one place. `''` is the whole count where the list names no
+/// places, and what has none where it does. The newest counts, whole.
+model AuditInventoryCountPlace {
+  id               String    @id @default(cuid())
+  tenantId         String
+  countId          String
+  place            String    @db.VarChar(100)
+  ordinal          Int
+  /// Both or neither. They correct the day of everything recorded for this place
+  /// before this record.
+  countedOn        DateTime? @db.Date
+  countMoment      String?
+  /// The last documents before the count, read in the store.
+  lastReceiptNo    String?   @db.VarChar(100)
+  lastIssueNo      String?   @db.VarChar(100)
+  /// Documents seen and not booked. Encrypted.
+  notBookedYet     String?
+  /// Who counted, and who stood there for the client. Encrypted: names of people.
+  countedByNames   String?
+  attendedByNames  String?
+  /// The answers to the eight questions, as JSON. Encrypted.
+  countMemo        String?
+  commandKey       String    @db.VarChar(64)
+  recordedByUserId String
+  recordedAt       DateTime  @default(now())
+
+  count AuditInventoryCount @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, countId, place, ordinal])
+  @@unique([tenantId, commandKey])
+  @@schema("public")
+}
+
+/// One line to count: an item, or an item in a place. What the list said of it is
+/// copied, so removing the client's lines changes nothing here.
+model AuditInventoryCountLine {
+  id            String   @id @default(cuid())
+  tenantId      String
+  countId       String
+  /// `CERTAIN`, `DRAWN`, `PICKED` or `FLOOR`.
+  basis         String
+  /// NULL for something found whose code nobody knew; it then has a name.
+  itemCode      String?
+  /// `''` when the list gives none.
+  place         String
+  itemName      String?
+  productGroup  String?
+  unit          String?
+  /// NULL: not in the list, or no single quantity or no whole value there.
+  bookQuantity  Decimal? @db.Decimal(30, 6)
+  bookValue     Decimal? @db.Decimal(30, 6)
+  /// `YES`, `OTHER_PLACE`, `NO` or `NO_LIST`.
+  inList        String
+  /// Where it first stands in the client's file.
+  listLineNo    Int?
+  /// The hit that drew it, and the running total up to and with it.
+  hitAt         Decimal? @db.Decimal(30, 6)
+  runningTo     Decimal? @db.Decimal(30, 6)
+  /// Both for a line added by hand; a drawn one came with its count.
+  addedByUserId String?
+  commandKey    String?  @db.VarChar(64)
+  createdAt     DateTime @default(now())
+
+  count     AuditInventoryCount        @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  entries   AuditInventoryCountEntry[]
+  decisions AuditInventoryDecision[]
+
+  @@unique([tenantId, countId, id])
+  @@unique([tenantId, countId, itemCode, place])
+  @@unique([tenantId, commandKey])
+  @@schema("public")
+}
+
+/// One part of what was counted of a line, or one thing that happened to it.
+model AuditInventoryCountEntry {
+  id               String    @id @default(cuid())
+  tenantId         String
+  countId          String
+  lineId           String
+  /// 1, 2, 3 on the line.
+  ordinal          Int
+  /// A later round replaces the earlier ones.
+  round            Int
+  /// `COUNTED`, `CHECKED_OTHERWISE`, `NOT_COUNTED`, `ASKED_AGAIN` or `WITHDRAWN`.
+  kind             String
+  /// Of the first two only. Zero is a count.
+  quantity         Decimal?  @db.Decimal(21, 6)
+  /// What was typed, when it was a sum: `12*48+6`.
+  typedAs          String?   @db.VarChar(60)
+  /// Of these, not the client's; and of the client's, damaged or expired.
+  notClients       Decimal   @default(0) @db.Decimal(21, 6)
+  damaged          Decimal   @default(0) @db.Decimal(21, 6)
+  /// Where in the place: "back shelf".
+  spot             String?   @db.VarChar(60)
+  /// The part this one corrects.
+  replacesEntryId  String?
+  countedOn        DateTime  @db.Date
+  /// The phone's clock when it was typed. `recordedAt` is the server's.
+  countedAt        DateTime? @db.Timestamptz(3)
+  /// What moved that day on the wrong side of the count.
+  cameIn           Decimal   @default(0) @db.Decimal(21, 6)
+  wentOut          Decimal   @default(0) @db.Decimal(21, 6)
+  /// Typed from a signed sheet.
+  fromPaper        Boolean   @default(false)
+  remarkCode       String?
+  /// Encrypted.
+  stockCountNote   String?
+  commandKey       String    @db.VarChar(64)
+  recordedByUserId String
+  recordedAt       DateTime  @default(now())
+
+  line     AuditInventoryCountLine  @relation(fields: [tenantId, countId, lineId], references: [tenantId, countId, id], onDelete: Cascade)
+  evidence AuditInventoryEvidence[]
+
+  @@unique([tenantId, countId, id])
+  @@unique([tenantId, lineId, ordinal])
+  @@unique([tenantId, replacesEntryId])
+  @@unique([tenantId, commandKey])
+  @@index([tenantId, countId, lineId])
+  @@schema("public")
+}
+
+// What the auditor makes of the work (7b-2). These three serve the calculations of
+// 7c and the cut-off tests of 7e too: a `source` says what a row is about, and each
+// of them brings its own columns beside `countId`, with its own CHECK.
+
+/// What the auditor decided about one difference: that it is an error, or how much of
+/// it is none, and why. The last one of a line counts, while the difference is still
+/// the one it speaks of. Added and never changed.
+model AuditInventoryDecision {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  auditId               String
+  /// `COUNT_LINE`.
+  source                String
+  countId               String?
+  countLineId           String?
+  /// 1, 2, 3 of what it is about.
+  ordinal               Int
+  /// The difference it speaks of; of a count line, in quantity. Minus: a shortage.
+  about                 Decimal  @db.Decimal(30, 6)
+  /// How much of it is no error, with the same sign: 0 says it is one.
+  explained             Decimal  @db.Decimal(30, 6)
+  /// `ERROR`, or why it is none: `GOODS_IN_TRANSIT`, `MOVED_DURING_COUNT`,
+  /// `UNIT_DIFFERENCE`, `CORRECTED_AFTER_COUNT` or `OTHER`.
+  decisionCode          String
+  /// Encrypted.
+  inventoryDecisionNote String
+  commandKey            String   @db.VarChar(64)
+  decidedByUserId       String
+  decidedAt             DateTime @default(now())
+
+  tenant Tenant                   @relation(fields: [tenantId], references: [id])
+  audit  Audit                    @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  line   AuditInventoryCountLine? @relation(fields: [tenantId, countId, countLineId], references: [tenantId, countId, id], onDelete: Cascade)
+
+  @@unique([tenantId, countLineId, source, ordinal])
+  @@unique([tenantId, commandKey])
+  @@index([tenantId, countId])
+  @@index([tenantId, auditId])
+  @@schema("public")
+}
+
+/// The auditor's conclusion in words, or the stamp of another person who reviewed it.
+/// The last conclusion counts, and a review counts for the conclusion before it.
+/// Added and never changed.
+model AuditInventorySignOff {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  auditId             String
+  /// `COUNT`.
+  source              String
+  countId             String?
+  /// 1, 2, 3 of what it is about, both steps in one row of numbers.
+  ordinal             Int
+  /// `CONCLUDED` or `REVIEWED`.
+  step                String
+  /// Of a conclusion only. Encrypted.
+  inventoryConclusion String?
+  concludedByUserId   String
+  /// Of a review only, and never the one who concluded.
+  reviewedByUserId    String?
+  /// SHA-256 of what it was given on: every record of the work, as it was then.
+  standsOn            String   @db.VarChar(64)
+  /// `RESULTS_VERSION` then. A later one makes no conclusion out of date by itself.
+  rulesVersion        Int
+  /// Of a conclusion: what it was given on, as it read then (`FiguresThen`). Amounts as text.
+  figures             Json?
+  commandKey          String   @db.VarChar(64)
+  signedAt            DateTime @default(now())
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id])
+  audit  Audit                @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  count  AuditInventoryCount? @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, countId, ordinal])
+  @@unique([tenantId, commandKey])
+  @@index([tenantId, auditId])
+  @@schema("public")
+}
+
+/// An Evidence record that belongs to the work: the signed sheet, a photo, a
+/// holder's confirmation. It can be taken off once, and the record of it stays; the
+/// evidence itself stays where it is, under its own keys.
+model AuditInventoryEvidence {
+  id               String   @id @default(cuid())
+  tenantId         String
+  auditId          String
+  countId          String?
+  /// The one number it belongs to; NULL for the count as a whole.
+  entryId          String?
+  evidenceId       String
+  attachedByUserId String
+  attachedAt       DateTime @default(now())
+  takenOffAt       DateTime?
+  takenOffByUserId String?
+
+  tenant   Tenant                    @relation(fields: [tenantId], references: [id])
+  audit    Audit                     @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  count    AuditInventoryCount?      @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  entry    AuditInventoryCountEntry? @relation(fields: [tenantId, countId, entryId], references: [tenantId, countId, id], onDelete: Cascade)
+  evidence Evidence                  @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The same evidence on the same thing once, while it is not taken off: a partial
+  /// unique index of the migration (`AuditInventoryEvidence_attached_once`).
+  @@index([tenantId, countId])
+  @@index([tenantId, evidenceId])
+  @@index([tenantId, entryId])
+  @@index([tenantId, auditId])
+  @@schema("public")
+}

@@ -46,9 +46,9 @@ Add no `AAAA` record for the name.
 **It worked when** `dig +short A audit.infleqt.io` prints that address and
 nothing else.
 
-Until the record exists, `caddy-apply` and the full `apply` say that
-`audit.infleqt.io` waits for its DNS record and was not checked. Everything else
-is applied, but nobody can reach the audit site. Do this step first.
+The record was added on 2026-12-29, and step 1.2 gave the site its certificate.
+If the record is ever removed, nobody can reach the audit site, and `caddy-apply`
+and the full `apply` fail until it is back.
 
 ### 1.2 The web server and its certificate (owner)
 
@@ -143,32 +143,38 @@ key in a chat, an issue or a workflow input: workflow logs are public.
 In the `audit-domain` output, the `FILE_ALLOWED_MIME` row is unset for the
 standard list: PDF, Word, Excel, CSV, text, JSON, ZIP and pictures.
 
-A file can be up to 25 MB. The request page states the limit the running app
-applies, above the file chooser, and step 2.11 reads it there.
+A file of any size is accepted. One above 25 MB is sent in the background, in
+pieces, and the page shows how far it is. A ZIP for the bulk import can be up to
+25 MB. The files bucket is not set up, so files are on the server's disk, and one
+that would leave less than 10 GB free there is refused, with a sentence that says
+so. `VM check` with `disk` shows the room. The bucket is
+[its own runbook](files-bucket.md); do it before a firm sends files of many
+gigabytes.
 
 Files are **not** checked for viruses (owner decision, 26 December 2026). Tell
 the firm: its people open client files on computers with their own protection.
 
 ### 1.8 Continuous backup (owner)
 
-The nightly backup holds the database only. Uploaded files have no copy until
-continuous backup is on. **It is turned on with the first customer, before the
-client uploads anything.**
+The nightly backup holds the database only. Continuous backup is what copies the
+uploaded files. It was turned on on 28 December 2026, and no restore from it has
+been tried. **Do both steps before the client uploads anything.**
 
-1. `VM apply`, `continuous-backup-preflight`. It only reads.
-2. `VM apply`, `continuous-backup-on`. If any step fails, it turns everything
-   off again.
+1. `VM apply`, `continuous-backup-on`. It is safe while it is on, and brings the
+   newest scripts to the server. If continuous backup is off, this turns it on; if
+   a step then fails, it turns everything off again.
+2. Wait 20 minutes. Run the `Restore drill` workflow with `mode: continuous`.
 3. `VM check`, `continuous-backup`.
-4. Wait 20 minutes. Run the `Restore drill` workflow with `mode: continuous`.
 
-**It worked when** the check says it is on and shows recent times for the newest
-change, the whole copy and the file copy, **and** the drill passes. Until the
+**It worked when** the drill passes **and** the check says it is on and shows
+recent times for the newest change, the whole copy and the file copy. Until the
 drill passes, it is on and not proved. To turn it off, run
 `continuous-backup-off`.
 
-No backup holds `DATA_ENCRYPTION_KEY`. Confirm that a second copy of it is kept
-outside the VM: without it, a restored database cannot be read. The details are
-in [disaster-recovery.md](../disaster-recovery.md#continuous-backup-off-by-default).
+No backup holds `DATA_ENCRYPTION_KEY`: without it, a restored database cannot be
+read. A copy has been in Google Secret Manager since 2026-12-29. Confirm that the
+key has not been rotated since the copy was last saved
+([disaster-recovery.md](../disaster-recovery.md#the-copy-of-the-encryption-key)).
 
 ---
 
@@ -184,38 +190,31 @@ changed, and it stays taken even if the firm is abandoned.
 
 ### 2.1 Create the organization (operator)
 
-No page does this, so it is typed into the browser's console.
+1. Open <https://app.inflect.bg/tenants/new-organization>, on a computer or a
+   phone, and sign in with your own account: with a password, Google or
+   Microsoft, not through a workspace's single sign-on. The account needs at
+   least one workspace; without one you land on "No access yet".
+2. Type the firm's name and its short name, and click **Create organization**.
 
-1. Sign in at <https://audit.infleqt.io> with your own account: with a password,
-   Google or Microsoft, not through a workspace's single sign-on. Give your
-   sign-in code when asked.
-2. Open the browser's developer console on that page and run:
+Until step 2.2 this is an ordinary organization: it opens in the main app, and
+its address on `audit.infleqt.io` leads there.
 
-   ```js
-   await (await fetch('/api/org', {
-     method: 'POST',
-     headers: { 'Content-Type': 'application/json' },
-     body: JSON.stringify({ name: 'Example Audit', slug: 'example-audit' }),
-   })).json()
-   ```
+**It worked when** the new organization's page opens. "This short name is taken"
+means that you have to choose another.
 
-3. Open `/org/example-audit`. The first time, it can open "No access yet",
-   because your session does not know the new firm. Click the firm's name on
-   that page: it opens.
-
-**It worked when** the call answers with the organization and
-`role: "ORG_OWNER"`, and <https://audit.infleqt.io/org/example-audit> opens.
-
-| Answer | Meaning |
-| --- | --- |
-| `401` `Unauthorized` | You are signed out |
-| `403` `MFA verification required` | Give your sign-in code, then repeat |
-| `400` "Slug must be lowercase alphanumeric + hyphens" | Correct the short name |
-| `409` "An organization with slug '…' already exists" | The short name is taken. Choose another |
+**When the partner is the operator**, or creates the organization themselves,
+steps 2.3 to 2.7 fall away: they are its owner already.
 
 ### 2.2 Make it an audit firm (operator)
 
-Do this **before you invite anybody**. In a terminal on your own computer:
+Do this **before you invite anybody**. There are two ways.
+
+**With an approval, and no computer.** The short name is written in
+`scripts/audit-firm.ts` (a one-line pull request for each new firm). Once that is
+merged and on the server, run `VM apply` with `audit-firm`. It refuses unless the
+organization has one member, its owner, and no workspace.
+
+**With the platform key**, in a terminal on your own computer:
 
 ```bash
 read -rs PLATFORM_KEY        # paste the key, press Enter; nothing is shown
@@ -227,7 +226,7 @@ unset PLATFORM_KEY
 
 **It worked when** the answer is `200` with `"edition":"AUDIT"` and
 `"changed":true`. Running it again answers `"changed":false`. Sign out and in
-once more: the firm's console then reads **Dashboard**, **Clients** and
+once more and open <https://audit.infleqt.io/org/example-audit>: the console reads **Dashboard**, **Clients** and
 **Members**, and roles read Partner, Manager and Auditor.
 
 | Answer | Meaning |
@@ -358,8 +357,8 @@ describes. Their page is `/t/<client>/client`.
 2. **Partner or staff:** [send a request](../user/how-to/audit-firm/send-evidence-requests.md)
    to the client user. Choose to email them.
 3. **Client user:** [answers it](../user/how-to/audit-client/answer-a-request.md).
-   Before they choose a file, ask them to read you the size limit above the file
-   chooser. See 1.7 if it is not 25 MB.
+   Have one of the files be larger than 25 MB, so the background upload is seen to
+   work too. See 1.7.
 4. **Client user:** submits it.
 5. **Partner or staff:** [reviews it](../user/how-to/audit-firm/review-client-answers.md).
 
@@ -391,7 +390,7 @@ Once per deployment:
 - [ ] The relay shows `infleqt.io` verified, and the sender row names it. Or both are left alone.
 - [ ] The keyless platform call answers `401`.
 - [ ] Continuous backup on, and its `continuous` drill passed.
-- [ ] A second copy of `DATA_ENCRYPTION_KEY` is kept outside the VM.
+- [ ] The copy of `DATA_ENCRYPTION_KEY` outside the VM is of the key in use now.
 
 Per firm:
 
@@ -443,7 +442,7 @@ apart from records kept for good, such as the audit trail.
 
 | What you see | Cause | What to do |
 | --- | --- | --- |
-| `VM apply` fails with `audit.infleqt.io -> 000` | The name has a record, but no certificate was issued or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
+| `VM apply` fails with `audit.infleqt.io -> 000` | The DNS record is gone, or no certificate was issued, or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
 | `/org/<firm>` opens "No access yet" for somebody who belongs to the firm | Their session is older than the membership | Click the firm's name on that page |
 | "Invite not available", or "This invitation has already been used", and the person is in no list | The invitation was accepted with another address, or it was revoked | Invite the same address again. The new link works once |
 | "This invitation was sent to a different email address…" | They were signed in as somebody else. The invitation is used up | They sign out. Invite again. They sign in with the invited address |

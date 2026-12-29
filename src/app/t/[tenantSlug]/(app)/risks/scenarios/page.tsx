@@ -266,24 +266,23 @@ export default function RiskScenariosPage() {
      * refusal puts it back.
      */
     const archiveScenario = (s: Scenario) => {
-        const previous = scenariosQuery.data;
-        void scenariosQuery.mutate(
-            { scenarios: scenarios.map((x) => (x.id === s.id ? { ...x, status: 'ARCHIVED' } : x)) },
-            { revalidate: false },
-        );
         if (cmp?.scenarioId === s.id || compareParam === s.id) closeComparison();
         triggerUndoToast({
             message: t('scenarios.archivedToast', { name: s.name }),
             undoMessage: t('scenarios.undo'),
+            removedFrom: [{
+                key: apiUrl('/risks/scenarios'),
+                without: (a: { scenarios: Scenario[] }) => ({
+                    ...a,
+                    scenarios: a.scenarios.map((x) => (x.id === s.id ? { ...x, status: 'ARCHIVED' } : x)),
+                }),
+            }],
             action: async () => {
                 const res = await fetch(apiUrl(`/risks/scenarios/${s.id}`), { method: 'DELETE' }).catch(() => null);
                 if (!res || !res.ok) throw new Error(await refusalOf(res, t('scenarios.archiveError')));
-                await scenariosQuery.mutate();
             },
-            undoAction: () => { if (previous) void scenariosQuery.mutate(previous, { revalidate: false }); },
             onError: (e) => {
                 toast.error(messageOf(e, t('scenarios.archiveError')));
-                if (previous) void scenariosQuery.mutate(previous, { revalidate: false });
             },
         });
     };

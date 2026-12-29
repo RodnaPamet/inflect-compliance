@@ -65,8 +65,8 @@ export interface CalendarPushPrincipal {
     userId: string;
 }
 
-/** Stops a connection. The push path's revoke, under the job's own tenant context. */
-export type CalendarRevoke = (reason: string) => Promise<void>;
+/** Stops a connection, and says whether this call did. The push path's revoke, under the job's own tenant context. */
+export type CalendarRevoke = (reason: string) => Promise<boolean>;
 
 /** What one user's push run concluded. */
 export type PushOutcome = 'pushed' | 'nothing-to-do' | 'revoked' | 'throttled' | 'failed';
@@ -104,22 +104,27 @@ export function isThrottled(err: unknown): err is IntegrationRateLimitedError {
  * The reason is a FIXED phrase, never the provider's body. A provider error can
  * carry a request id, an email address, or a tenant name, and this string is
  * rendered in the user's settings page.
+ *
+ * Two jobs share a connection (this push and a module's feed) and may both meet
+ * the refusal. The first records it and counts it; the answer says whether this
+ * call was the first.
  */
 export async function markConsentRevoked(
     ctx: CalendarPushPrincipal,
     provider: CalendarProviderId,
     err: unknown,
     revoke?: CalendarRevoke,
-): Promise<void> {
+): Promise<boolean> {
     const detail = err instanceof IntegrationAuthError ? `HTTP ${err.status}` : 'unknown';
     const reason = `Access was withdrawn at the provider (${detail}). Reconnect to resume.`;
-    await (revoke
+    const ended = await (revoke
         ? revoke(reason)
         : revokeCalendarConnectionForPush(
               calendarJobRun(ctx.tenantId),
               { tenantId: ctx.tenantId, userId: ctx.userId, provider },
               reason,
           ));
+    if (!ended) return false;
     recordCalendarConsentRevoked({ provider });
     logger.warn('calendar consent revoked — connection will not be scheduled again until reconnected', {
         component: 'calendar-consent-health',
@@ -127,6 +132,7 @@ export async function markConsentRevoked(
         provider,
         detail,
     });
+    return true;
 }
 
 /**

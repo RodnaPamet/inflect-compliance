@@ -95,8 +95,8 @@ export function useWorkItemColumns({ extended = false, review = false, delegate 
                 header: tCols('col.milestone'),
                 cell: ({ row }) => (row.original.milestoneId ? config.milestoneById.get(row.original.milestoneId)?.name ?? '' : ''),
             },
-            // A10a: whom an open item waits on.
-            { id: 'waitingOn', header: tCols('col.waitingOn'), cell: ({ row }) => (row.original.waitingOnUserId ? (memberName(row.original.waitingOnUserId) ?? tCols('detail.formerMember')) : '') },
+            // A10a: whom an open item waits on, a person or (8.4h) a firm.
+            { id: 'waitingOn', header: tCols('col.waitingOn'), cell: ({ row }) => row.original.waitingOnFirm?.name ?? (row.original.waitingOnUserId ? (memberName(row.original.waitingOnUserId) ?? tCols('detail.formerMember')) : '') },
             {
                 // A19b: the estimate in the item's team's unit; blank for none, or for a team that does not estimate.
                 id: 'estimate',

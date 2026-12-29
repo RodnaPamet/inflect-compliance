@@ -51,7 +51,7 @@ import { syncCalendars } from './calendar-sync-enqueue';
 import { lockLinkableInitiative } from './initiative';
 import { refusePm } from './policy';
 import { holdPeopleOfNewProjectInTx, peopleOfImportedProject } from './project-access';
-import { askCleanupIfPrivate } from './project-outsiders';
+import { askCleanupIfClosed } from './project-outsiders';
 import { applyProjectTemplateInTx } from './project-template';
 import { endPublicLinks } from './public-link-end';
 import { dateOnly } from './work-item-shared';
@@ -60,6 +60,15 @@ import { ensureDefaultWorkItemTypes } from './work-item-type';
 /** A project as the API returns it: the due date as `YYYY-MM-DD` (never through a time zone). */
 function toProjectDto<T extends { dueDate: Date | null }>(row: T): Omit<T, 'dueDate'> & { dueDate: string | null } {
     return { ...row, dueDate: dateOnly(row.dueDate) };
+}
+
+/**
+ * The same for whoever asks. A guest (8.4f) is told neither the initiative a project
+ * stands under nor how its time is billed: goals and time are closed to them.
+ */
+function toProjectDtoFor<T extends { dueDate: Date | null; initiativeId: string | null; timeBillableByDefault: boolean }>(ctx: RequestContext, row: T) {
+    const project = toProjectDto(row);
+    return ctx.projectGuest ? { ...project, initiativeId: null, timeBillableByDefault: undefined } : project;
 }
 
 /** A request's `YYYY-MM-DD` as the date-only column's value; a non-date is a 400. */
@@ -96,7 +105,7 @@ function checkedName(raw: string): string {
 
 export async function listProjects(ctx: RequestContext, opts: { teamId?: string; includeArchived?: boolean } = {}) {
     await assertCanReadWorkConfig(ctx);
-    return runInPmReadContext(ctx, async (db) => (await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts)).map(toProjectDto));
+    return runInPmReadContext(ctx, async (db) => (await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts)).map((p) => toProjectDtoFor(ctx, p)));
 }
 
 export async function getProject(ctx: RequestContext, projectId: string) {
@@ -104,7 +113,7 @@ export async function getProject(ctx: RequestContext, projectId: string) {
     return runInPmReadContext(ctx, async (db) => {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
-        return toProjectDto(project);
+        return toProjectDtoFor(ctx, project);
     });
 }
 
@@ -272,7 +281,7 @@ export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestCo
         await endPublicLinks(db, ctx, { projectId }, 'PROJECT_DELETED');
     } else {
         await ProjectRepository.restore(db, ctx, projectId);
-        await askCleanupIfPrivate(db, ctx, projectId);
+        await askCleanupIfClosed(db, ctx, projectId);
     }
     await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
     const say = await auditWords(db, ctx, projectId);
@@ -423,7 +432,7 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);
-        await askCleanupIfPrivate(db, ctx, projectId);
+        await askCleanupIfClosed(db, ctx, projectId);
         syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         const say = await auditWords(db, ctx, projectId);

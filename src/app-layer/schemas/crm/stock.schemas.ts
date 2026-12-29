@@ -12,7 +12,7 @@ const id = z.string().min(1).max(64);
 const commandKey = z.string().max(200);
 
 /** Spelled out so a request never depends on which build of the client runs; a unit test holds it to the enum. */
-export const CRM_STOCK_PROVIDER_VALUES = ['SYNTHETIC'] as const satisfies readonly CrmStockProvider[];
+export const CRM_STOCK_PROVIDER_VALUES = ['SYNTHETIC', 'ERP_INVENTORY'] as const satisfies readonly CrmStockProvider[];
 
 /** Connect the stock system: a provider and a label. */
 export const CrmStockConnectionCreateBody = z

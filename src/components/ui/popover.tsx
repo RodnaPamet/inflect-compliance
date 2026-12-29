@@ -37,6 +37,7 @@ import { useMediaQuery } from "@inflect/ui/components/ui/hooks/use-media-query";
 import { OverlayDepthProvider, useIsNestedInOverlay } from "./overlay-depth";
 import { Tooltip } from "./tooltip";
 import {
+  KeepFieldInView,
   keyboardAvoidanceStyle,
   useKeyboardInset,
 } from "@/lib/hooks/use-keyboard-inset";
@@ -130,7 +131,8 @@ function PopoverRoot({
 
   if (!forceDropdown && !nested && (mobileOnly || isMobile)) {
     return (
-      <Drawer.Root open={openPopover} onOpenChange={setOpenPopover}>
+      // The keyboard is ours alone: see keyboardAvoidanceStyle.
+      <Drawer.Root open={openPopover} onOpenChange={setOpenPopover} repositionInputs={false}>
         {withTooltip(
           <Drawer.Trigger className="sm:hidden" asChild>
             {children}
@@ -213,6 +215,7 @@ function PopoverRoot({
                   so a Combobox in here must present as a dropdown, not a second
                   sheet. */}
               <OverlayDepthProvider>{content}</OverlayDepthProvider>
+              <KeepFieldInView keyboard={keyboard} />
             </div>
           </Drawer.Content>
         </Drawer.Portal>
@@ -236,10 +239,15 @@ function PopoverRoot({
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
             aria-label={contentLabel}
-          // A forceDropdown popover (a searchable Combobox inside a modal) is
-          // ALSO affected: the list hangs below the input and the keyboard
-          // covers it. Cap it to the visible viewport too.
-          style={keyboardAvoidanceStyle(keyboard)}
+          // It floats, so nothing lifts it: the position is worked out from the
+          // VISIBLE viewport. It is only kept from being taller than the room it
+          // has there, and off the screen's edges.
+          style={
+            keyboard.isOpen
+              ? { maxHeight: "var(--radix-popper-available-height)", overflowY: "auto" }
+              : undefined
+          }
+          collisionPadding={8}
           sideOffset={sideOffset}
           align={align}
           side={side}

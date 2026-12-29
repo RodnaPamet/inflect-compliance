@@ -8,6 +8,7 @@
  */
 
 import {
+    dateFormattersFor,
     formatDate,
     formatDateCompact,
     formatDateRange,
@@ -63,6 +64,13 @@ describe('formatDateRange', () => {
         expect(formatDateRange(d('2025-12-20'), d('2026-01-05'))).toBe(
             '20 Dec 2025 – 05 Jan 2026',
         );
+    });
+
+    it('writes the first nine days of a month alike on both sides (issue 6846)', () => {
+        expect(formatDateRange(d('2027-03-01'), d('2027-03-02'))).toBe('01 – 02 Mar 2027');
+        expect(formatDateRange(d('2027-03-01'), d('2027-04-02'))).toBe('01 Mar – 02 Apr 2027');
+        expect(dateFormattersFor('bg').formatDateRange(d('2027-03-01'), d('2027-03-02'))).toBe('01 – 02 мар 2027');
+        expect(dateFormattersFor('bg').formatDateRange(d('2027-03-01'), d('2027-04-02'))).toBe('01 мар – 02 апр 2027');
     });
 
     it('renders a from-only range as "From …"', () => {

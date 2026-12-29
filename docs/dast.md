@@ -8,6 +8,15 @@ it over HTTP the way an attacker would.
 Workflow: `.github/workflows/dast.yml` — nightly `0 4 * * *` (off-peak,
 after the 03:30 load test) + `workflow_dispatch`.
 
+> **Until 27 December 2026 no scan was signed in (#6879).** The site for the
+> sign-in header was `localhost:3006`, and ZAP compares it with the request's host
+> name, which holds no port. So every scan of every role saw the sign-in page and
+> the pages around it, about 30 addresses, and was green. What this guide says of
+> earlier results ("0 alerts across all roles", the flips to blocking) rests on
+> those scans. Signed in, the same nightly scan reaches 58 addresses
+> for a client, 173 to 288 for the roles of a workspace and 233 and 398 for the two
+> of the PM module.
+
 ## What the Baseline scan is (and isn't)
 
 We run the **ZAP Baseline** scan, which is **passive**: ZAP spiders the
@@ -42,8 +51,13 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   the public surface (login/register/forgot-password/health) AND gated
   `/api/t/<slug>/**` + `/t/<slug>/**` routes as a logged-in OWNER. The
   login step fails loudly if the session cookie can't authenticate
-  `/api/auth/me`, so a broken login never silently degrades to an
-  unauthenticated scan.
+  `/api/auth/me`.
+- **The scanner is asked whether it signs in.** That the cookie is good does not
+  say that ZAP sends it: ZAP leaves the header out without a word where the host
+  name does not contain `ZAP_AUTH_HEADER_SITE`. So a step between the login and the
+  scan (`.zap/assert-scanner-signs-in.mjs`) lets the same image visit a small server
+  of its own with the same variables, and fails unless every request came with the
+  sign-in. It takes about half a minute.
 - **Multi-role matrix.** The scan runs once per seeded role
   (OWNER `admin@acme.com`, EDITOR `editor@acme.com`, READER
   `viewer@acme.com`, AUDITOR `auditor@acme.com`, CLIENT
@@ -61,8 +75,19 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   authenticator and passes the challenge through the app's own MFA APIs
   and returns the refreshed session cookie. The step then fails unless
   `/t/acme-client/client` answers 200, so a Client scan that could see
-  only the MFA pages never goes green. No distinct ADMIN-role seed user exists, so OWNER covers
-  the admin tier. **This is per-role PASSIVE surface coverage, NOT
+  only the MFA pages never goes green. The seed gives that workspace one
+  open request asked of the Client, due in a few days
+  (`prisma/client-request-seed.ts`), and the scan starts at the client home. The
+  due date matters: the spider runs no JavaScript, and the server's HTML links
+  only what the dashboard and My Day list
+  (`tests/integration/client-seeded-request.test.ts` holds that link). Client
+  scans before 2026-12-28 had no request and read no request page; that the crawl
+  now does is to be confirmed from the first report that lists the address.
+  The weekly active scan signs in as OWNER and `pm-owner`, never as a Client, so
+  nothing attacks the Client's pages; what a Client can reach is proved by the
+  tests in
+  [`docs/security/infleqt-audit-security-review.md`](security/infleqt-audit-security-review.md).
+  No distinct ADMIN-role seed user exists, so OWNER covers the admin tier. **This is per-role PASSIVE surface coverage, NOT
   automated broken-access-control detection** — a READER session here
   scans what a READER can reach, but ZAP baseline does not assert "a
   READER must be *denied* a create route." That BAC invariant is
@@ -126,6 +151,15 @@ High. So `.zap/assert-no-high-risk.mjs` runs after every scan and reads
 the report's `ignoredAlerts` as well as its live `alerts`: a High or
 Critical fails the job whether or not a rules.tsv line covers it. A HIGH
 is fixed, not allowlisted.
+
+For each High the job's log names the address, the parameter, what was
+sent and the scanner's own reason, because one scan can find what the next
+does not. Rule 43 (*Source Code Disclosure - File Inclusion*) is an example:
+it asks for a made-up name and for the name of the page, and takes two
+answers that are under three quarters alike for a file of the server's. A
+refusal therefore never repeats what was asked for, and is a full sentence:
+beside the request number, 36 characters that differ in each answer, three
+words are not alike enough.
 
 **One id, several alerts.** A pluginId matches every alert the rule
 emits, including differently-named sub-alerts — `10055` alone covers
@@ -201,6 +235,34 @@ Scan step itself succeeding (the allowlist held), so the flip was made.
 A red Sunday run is therefore not advisory: triage it — fix the app, or
 add a reasoned `.zap/rules.tsv` entry. A High was never deferred.
 
+**What it attacks, and its hour.** Signed in, the scan of the seed
+workspace's owner found 239 addresses, and 146 of them were scripts of
+the build under `/_next/static/chunks/`. Each was attacked with every
+rule, and the rule for scripting in the page opens each address in a
+browser: that scan ran for more than an hour and a half where its job has
+one. `.zap/active-scan-scope.py` leaves those scripts out of the attack.
+They are still crawled and read by the passive rules, and the folders
+above them and the styles are still attacked.
+
+Without the scripts that one rule still needs about 80 minutes for the owner's
+pages. It presses the buttons, fields and boxes of a page one after the other
+and looks all of them up again after each, so its time grows with the square of
+how many a page has: a round over the statement of applicability, 93 rows with
+616 of them, takes six times as long as one over a page with 201. Four jobs
+share the pages (`attacks` in the matrix): the administration, the registers,
+the reports, and the rest, each with about 20 minutes of that rule. Each finds
+every page and attacks its own part, and
+`tests/guardrails/dast-workflow-pinning.test.ts` checks that every page is
+attacked by exactly one. The PM module's scan is one job, `everything`.
+
+**Its browser does not print** (`print.enabled` in the step's `cmd_options`).
+After a page's "Print" Firefox waited for its print window, which nobody closes
+there, and the rule stood still for more than two minutes at a press. The button is still
+pressed, and the page that has it stays in the attack.
+
+At its end the step prints the five rules that took longest. A scan that
+nears its hour again is divided or mended there; the job's limit stays.
+
 **How a deferral works.** A non-blocking scan must carry a
 machine-readable marker in its workflow file:
 
@@ -235,8 +297,8 @@ blocking scan.
 
 1. ✅ **Authenticated-OWNER baseline** — NextAuth CSRF login → session
    cookie via `ZAP_AUTH_HEADER*` (header injection; no context file).
-2. ✅ **Multi-role scan** — OWNER/EDITOR/READER/AUDITOR matrix (per-role
-   surface coverage; BAC itself is enforced + tested at the app layer).
+2. ✅ **Multi-role scan** — OWNER/EDITOR/READER/AUDITOR/CLIENT matrix, and the
+   PM module's two roles (per-role surface coverage; BAC itself is enforced + tested at the app layer).
 3. ✅ **Weekly Full (active) scan** — `.github/workflows/dast-full.yml`.
 4. ✅ **Baseline blocking** — flipped 2026-08-29 on evidence of a
    stable allowlist (0 un-allowlisted alerts, 0 HIGH+ across all four

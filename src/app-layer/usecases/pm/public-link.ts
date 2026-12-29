@@ -105,10 +105,11 @@ async function refusalFor(db: PrismaTx, ctx: RequestContext, subject: Subject): 
 /**
  * What a project's page and a page's own page show of its link: that anyone can open it
  * and until when, to everybody who reads it; and whether the reader may make or end one.
- * Null where the workspace has no public links and this has none.
+ * Null where the workspace has no public links and this has none, and for a guest
+ * (8.4f), who is told nothing of how the workspace shares.
  */
 export async function getPublicLinkState(ctx: RequestContext, of: PublicLinkSubject): Promise<PublicLinkState | null> {
-    if (!isPmPublicLinksOpen()) return null;
+    if (!isPmPublicLinksOpen() || ctx.projectGuest) return null;
     await assertCanReadSubject(ctx, of);
     return runInPmReadContext(ctx, async (db) => {
         if (!(await PublicLinkRepository.settings(db, ctx))?.linksOn) return null;

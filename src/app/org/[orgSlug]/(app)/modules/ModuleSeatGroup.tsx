@@ -58,7 +58,8 @@ export function ModuleSeatGroup({
             </div>
             <p className="text-sm text-content-muted" data-testid={`org-module-seats-${m}-count`}>
                 {summary.seats === null
-                    ? t('countUnlimited', { claimed: summary.claimed, reserved: summary.reserved })
+                    ? // No number is also what a plan that is not in full use has: only one in full use does not count them.
+                      t(full ? 'countUnlimited' : 'countOnly', { claimed: summary.claimed, reserved: summary.reserved })
                     : t('count', { claimed: summary.claimed, reserved: summary.reserved, seats: summary.seats })}
             </p>
             {!full && (

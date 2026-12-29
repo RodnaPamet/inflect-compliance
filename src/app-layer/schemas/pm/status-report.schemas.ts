@@ -40,13 +40,21 @@ export const ListStatusReportsQuerySchema = z
 export const DraftStatusReportSchema = z.object({ definitionId: Id, from: DateOnly, to: DateOnly }).strict();
 export type DraftStatusReportInput = z.infer<typeof DraftStatusReportSchema>;
 
+const AnswerId = z.string().min(1).max(100);
+
+/** Which draft a section's text comes from (7.4d), by the server's own seal; `null` says that the text is the person's own. */
+const DraftedFrom = z.object({ seal: z.string().min(1).max(2000) }).strict();
+
 /** The texts that changed; a section left out keeps its own. */
 export const StatusReportTextsSchema = z
     .object({
         sections: z
-            .array(z.object({ key: Section, text: z.string().max(STATUS_REPORT_TEXT_MAX * 2).nullable() }).strict())
+            .array(z.object({ key: Section, text: z.string().max(STATUS_REPORT_TEXT_MAX * 2).nullable(), drafted: DraftedFrom.nullable().optional() }).strict())
             .min(1)
             .max(STATUS_REPORT_SECTIONS.length),
     })
     .strict();
 export type StatusReportTextsInput = z.infer<typeof StatusReportTextsSchema>;
+
+/** The draft a person takes back (7.4d), in the query: a DELETE carries no body. */
+export const TakeBackTextDraftSchema = z.object({ answer: AnswerId }).strict();

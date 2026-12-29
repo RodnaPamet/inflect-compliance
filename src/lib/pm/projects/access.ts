@@ -54,8 +54,12 @@ export interface ProjectPersonData extends PersonInProject {
     /** They were put in; an Owner who was not sees the project all the same. */
     isIn: boolean;
     isOwner: boolean;
-    /** Their membership is deactivated: they see the project again once they are back. */
+    /** Their membership is deactivated, or they have no seat: they see the project again once they are back. */
     isAway: boolean;
+    /** Away for want of a seat in Islestone (8.1d). */
+    withoutSeat?: true;
+    /** The firm they are from, where they are from one (8.4h). */
+    firm: string | null;
 }
 
 export interface ProjectAccessData {
@@ -122,6 +126,8 @@ export interface MoveChangesSight {
     losing: { count: number; names: string[] };
     /** People who do not see it now and would. */
     gaining: number;
+    /** How many of each are guests, people of other companies (8.4g). */
+    guests?: { losing: number; gaining: number };
     /** What is taken off the people who lose it. */
     held: Held;
 }

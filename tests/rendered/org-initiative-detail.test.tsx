@@ -174,10 +174,11 @@ it('links an item chosen by workspace, type and name', async () => {
     await user.click(await screen.findByRole('option', { name: 'Acme EU' }));
     await user.click(within(form).getByRole('combobox', { name: EN.typeLabel }));
     await user.click(await screen.findByRole('option', { name: EN.typeRisk }));
-    await user.click(within(form).getByRole('combobox', { name: EN.itemPlaceholder }));
+    await user.click(within(form).getByRole('combobox', { name: EN.itemLabel }));
     await user.click(await screen.findByRole('option', { name: 'Phishing of finance staff' }));
 
-    const search = calls.find((c) => c.url.includes('/link-candidates'));
+    // The last one: on a slow machine the workspace is asked about controls first.
+    const search = calls.filter((c) => c.url.includes('/link-candidates')).at(-1);
     expect(search?.url).toContain('tenantId=t-eu');
     expect(search?.url).toContain('type=RISK');
 

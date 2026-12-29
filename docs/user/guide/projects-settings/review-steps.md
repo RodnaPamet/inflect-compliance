@@ -28,7 +28,7 @@ The steps in order, each with its name, who must sign off, the working days they
 
 - **Add a step.** Click **{{ui:modules.pm.settings.typeReviewSteps.add}}**. Name it, choose people or [recipient lists](recipient-lists.md), choose whether everyone or any one of them must sign off, and give the working days.
 - **Change the order** with **{{ui:modules.pm.settings.typeReviewSteps.moveUp}}** and **{{ui:modules.pm.settings.typeReviewSteps.moveDown}}**.
-- **{{ui:modules.pm.settings.typeReviewSteps.edit}}** or **{{ui:modules.pm.settings.typeReviewSteps.remove}}** a step.
+- **{{ui:modules.pm.settings.typeReviewSteps.edit}}** or **{{ui:modules.pm.settings.typeReviewSteps.remove}}** a step. You can undo a removal for a few seconds; until then the page takes no other change.
 - **Hold the item until the review is over.** Turn on **{{ui:modules.pm.settings.typeReviewSteps.required}}**. An item can always be cancelled.
 
 ## What happens next

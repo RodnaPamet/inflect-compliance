@@ -164,13 +164,12 @@ flowchart LR
   (read 2026-11-11).
 - **The query path exists, and its mount gate keeps it closed.**
   `VectorRepository.search` takes a `strategy` (`auto`, the default; `index`;
-  `exact`): a tenant holding at most `EXACT_SCAN_MAX_ROWS` (2,000) vectors of
-  the revision is searched EXACTLY, by an expression the HNSW index does not
-  match; above that the shared index serves, with `hnsw.iterative_scan =
-  relaxed_order`, `hnsw.max_scan_tuples` bounded at 20,000 and `ef_search` at
-  least 40, all set per transaction (`HNSW_SEARCH`); and an indexed search that
-  came back short of `k` is repeated exactly for a tenant of at most
-  `EXACT_FALLBACK_MAX_ROWS` (50,000). `tests/integration/vector-filtered-search-recall.test.ts`
+  `exact`): a tenant holding at most `EXACT_SCAN_MAX_ROWS` (50,000; 2,000 until
+  2026-12-28, #6883) vectors of the revision is searched EXACTLY, by an
+  expression the HNSW index does not match; above that the shared index serves,
+  with `hnsw.iterative_scan = relaxed_order`, `hnsw.max_scan_tuples` bounded at
+  20,000 and `ef_search` at least 40, all set per transaction (`HNSW_SEARCH`).
+  `tests/integration/vector-filtered-search-recall.test.ts`
   shows a 24-vector tenant beside a 2,400-vector one starving without the
   iterative scan and getting `k` with it. The read usecase `searchKnowledge`
   (`usecases/knowledge-search.ts`) embeds the question as a `query`, searches
@@ -625,7 +624,9 @@ all. The same record measures the floors that decide whether Phase 4 ever runs.
       `relaxed_order` with `max_scan_tuples` 20,000 above it; an exact
       fallback when the index returns fewer than `k` for a tenant of at most
       50,000 vectors. The threshold is a tuning value, not a decision, and 3.6's
-      figures are what will move it. `tests/integration/vector-filtered-search-recall.test.ts`
+      figures are what will move it. *2026-12-28 (#6883):* 50,000, because the
+      index loses texts that resemble no others in it; the fallback, whose
+      ceiling that was, is gone. `tests/integration/vector-filtered-search-recall.test.ts`
       is the small-tenant case: it first shows the index starving a 24-vector
       tenant beside a 2,400-vector one with iterative scans off, then `k`
       results on the default path, through the index with them on, and for

@@ -15,6 +15,7 @@ import * as path from 'node:path';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '@/lib/agentic/flue/skills/mount-gate';
 import { resetSkillCache } from '@/lib/agentic/flue/skills/resolve';
+import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { MODULE_SKILL_DIRECTORIES } from '@/lib/modules/agent-skills';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
@@ -27,6 +28,8 @@ export interface ModuleSkillFixture {
     readonly tools?: string;
     /** `none`: no model has answered. `other-text`: a model answered for an earlier text. `short`: it failed a case. */
     readonly record?: 'passes' | 'short' | 'other-text' | 'none';
+    /** The revision the record names; the model a deployment has when it names none. */
+    readonly model?: string;
 }
 
 const directories = MODULE_SKILL_DIRECTORIES as Record<GrantedModuleId, string>;
@@ -40,7 +43,7 @@ export function moduleSkillDirectory(module: GrantedModuleId = 'PM') {
     return {
         dir,
         /** Write one skill as a deployment would carry it; the caches forget what they had read, as a new process would. */
-        write(name: string, { document, text = MODULE_SKILL_TEXT, tools, record = 'passes' }: ModuleSkillFixture = {}): void {
+        write(name: string, { document, text = MODULE_SKILL_TEXT, tools, record = 'passes', model = AGENT_FLUE_MODEL_DEFAULT }: ModuleSkillFixture = {}): void {
             const at = path.join(dir, name);
             fs.rmSync(at, { recursive: true, force: true });
             fs.mkdirSync(at);
@@ -66,7 +69,7 @@ export function moduleSkillDirectory(module: GrantedModuleId = 'PM') {
             if (record !== 'none') {
                 put(EVALUATION_RECORD_FILE, {
                     set: setFor(record === 'other-text' ? 'An earlier text.' : text),
-                    model: { provider: 'anthropic', revision: 'made-up-by-a-test' },
+                    model: { provider: 'anthropic', revision: model },
                     ranAt: '2026-12-25T12:00:00.000Z',
                     answers: [
                         { caseId: 't1', answer: 'It rests on ENG-1.' },
@@ -86,7 +89,7 @@ export function moduleSkillDirectory(module: GrantedModuleId = 'PM') {
             for (const file of ['SKILL.md', 'evaluation-set.json']) fs.copyFileSync(path.join(shipped, name, file), path.join(at, file));
             if (answers) {
                 const set = JSON.parse(fs.readFileSync(path.join(at, 'evaluation-set.json'), 'utf8')) as unknown;
-                const record = { set, model: { provider: 'anthropic', revision: 'made-up-by-a-test' }, ranAt: '2026-12-25T12:00:00.000Z', answers };
+                const record = { set, model: { provider: 'anthropic', revision: AGENT_FLUE_MODEL_DEFAULT }, ranAt: '2026-12-25T12:00:00.000Z', answers };
                 fs.writeFileSync(path.join(at, EVALUATION_RECORD_FILE), JSON.stringify(record));
             }
             resetSkillCache();

@@ -96,7 +96,18 @@ describe('assistant AI — governance + propose-not-commit', () => {
     // reach ONLY these usecase-layer modules; any other app-layer/usecases
     // import is a propose-not-commit escape and fails CI.
     it('imports ONLY the allowlisted usecase-layer modules (read + the propose queue)', () => {
-        const ALLOWED_USECASE_MODULES = new Set(['dashboard', 'agent-proposals']);
+        const ALLOWED_USECASE_MODULES = new Set([
+            'dashboard',
+            'agent-proposals',
+            // What the owner allows and the asker wrote for every question. The turn takes the read alone (below).
+            'assistant-profile',
+            'assistant-settings',
+            // Saves the finished turn for the asker, in rows nobody else reads (below).
+            'assistant-chats',
+            // Keeps what the asker has just said about themselves, for them alone.
+            'assistant-memory',
+        ]);
+        expect(usecase).not.toMatch(/setMyInstructions|setAssistantSettings|deleteMyChat|deleteAllMyChats|openMyChat|(?:add|edit|delete)\w*Memor/);
         // Match every `from './x'` / `from '../x'` / `@/app-layer/usecases/x` import.
         const importRe = /from\s+['"]((?:\.\.?\/|@\/app-layer\/usecases\/)[^'"]+)['"]/g;
         const offenders: string[] = [];

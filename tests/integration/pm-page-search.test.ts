@@ -121,7 +121,7 @@ describeFn('search over PM pages', () => {
         await person('olive', A, 'OWNER', 'OWNER');
         await person('max', A, 'EDITOR', 'MEMBER');
         await person('vic', A, 'READER', 'VIEWER');
-        await person('gus', A, 'READER', 'GUEST');
+        await person('gus', A, 'PROJECT_GUEST', 'GUEST');
         await person('otto', B, 'OWNER', 'OWNER');
         const teamId = (await createTeam(as('olive'), { name: 'Core' })).id;
         projectId = (await createProject(as('olive'), { teamId, name: 'Harbour', keyPrefix: 'HBR' })).id;

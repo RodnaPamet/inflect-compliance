@@ -57,7 +57,8 @@
  * declaration that loaded anyway would be a claim nobody checked:
  *
  *   requiredInput  comma-separated input names the skill cannot work without
- *   output         `proposal` or `report` — what the procedure ends in
+ *   output         `proposal` or `report` — what the procedure ends in; `answer`
+ *                  for a module's question, which is no skill of an agent (below)
  *   controls       comma-separated control identifiers, cited by id only
  *   evaluation     the evaluation set's file name inside the skill directory
  *   tools          comma-separated tool names the skill expects a run to hold
@@ -78,12 +79,22 @@
  * (`src/lib/modules/agent-skills.ts`), and this loader reads that one too. A
  * skill's name says whose it is, so `skillDirectory` finds every skill from its
  * name alone, and one in the wrong directory is a load error.
+ *
+ * ── A MODULE'S QUESTIONS (Islestone module 7.9) ─────────────────────────────
+ *
+ * The fixed text of a question a module may put to a model stands in the same
+ * directory, as a document whose `output` is `answer`. It is scanned, hashed,
+ * evaluated and gated as a skill is, and it is never one: no agent is offered it
+ * or can mount it (`resolve.ts`). Its instructions are the Platform's rules for
+ * every question and then its own, put together here, so that what is evaluated
+ * is what is sent.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { MODULE_SKILL_DIRECTORIES, moduleOfSkill } from '@/lib/modules/agent-skills';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
+import { questionInstructions } from '@/lib/modules/question-message';
 
 import { scanSkillText, type SkillTextRuleId } from './text-scan';
 
@@ -224,12 +235,20 @@ export function parseSkillDocument(name: string, raw: string): LoadedSkill {
     if (metadata !== undefined && typeof metadata !== 'object') {
         throw new SkillLoadError(name, 'metadata must be a map');
     }
-    return validateSkillFields(name, {
-        description: str('description'),
-        instructions: body,
-        license: str('license'),
-        metadata: (metadata as Record<string, string> | undefined) ?? {},
-    });
+    const fields = { description: str('description'), license: str('license'), metadata: metadata ?? {} };
+    if (!isQuestion(fields)) return validateSkillFields(name, { ...fields, instructions: body });
+    if (moduleOfSkill(name) === null) throw new SkillLoadError(name, `metadata.output "${QUESTION_OUTPUT}" is for a module's question`);
+    if (fields.metadata.tools !== undefined) throw new SkillLoadError(name, 'a question has no tools');
+    // An empty text stays empty, for the rule below to refuse.
+    return validateSkillFields(name, { ...fields, instructions: body && questionInstructions(body) }, [QUESTION_OUTPUT]);
+}
+
+/** What a question's document says it ends in. A tenant's skill cannot say it: only `parseSkillDocument` takes it. */
+const QUESTION_OUTPUT = 'answer';
+
+/** Is this document a module's question, and so no skill an agent may be taught? */
+export function isQuestion(skill: Pick<LoadedSkill, 'metadata'>): boolean {
+    return skill.metadata.output === QUESTION_OUTPUT;
 }
 
 /** The fields of one skill, wherever its text is kept. */
@@ -246,7 +265,7 @@ export interface SkillFields {
  * authored (#3680). A structural failure throws `SkillLoadError`; text the scan
  * refuses throws `SkillTextRefusedError`, which names rule ids only.
  */
-export function validateSkillFields(name: string, f: SkillFields): LoadedSkill {
+export function validateSkillFields(name: string, f: SkillFields, outputs: readonly string[] = SKILL_OUTPUTS): LoadedSkill {
     if (!NAME_RE.test(name) || name.length > 64) throw new SkillLoadError(name, 'name is not a valid Agent Skills identifier');
     const { description, instructions } = f;
     if (!description) throw new SkillLoadError(name, 'description is required — it carries the entire routing decision');
@@ -254,7 +273,7 @@ export function validateSkillFields(name: string, f: SkillFields): LoadedSkill {
     if (!instructions) throw new SkillLoadError(name, 'instructions are empty');
     if (Buffer.byteLength(instructions, 'utf8') > MAX_SKILL_BYTES) throw new SkillLoadError(name, `instructions exceed ${MAX_SKILL_BYTES} bytes`);
     if (!f.license) throw new SkillLoadError(name, 'license is required — a skill with no stated licence cannot be audited');
-    validateStandardMetadata(name, f.metadata);
+    validateStandardMetadata(name, f.metadata, outputs);
 
     // Last, so a refusal is only ever about text that was otherwise a valid skill.
     const scan = scanSkillText({
@@ -291,12 +310,12 @@ function listOf(value: string): string[] {
 }
 
 /** The four optional keys `docs/agent-skill-standard.md` defines, checked when present. */
-function validateStandardMetadata(name: string, m: Readonly<Record<string, string>>): void {
+function validateStandardMetadata(name: string, m: Readonly<Record<string, string>>, outputs: readonly string[]): void {
     if (m.requiredInput !== undefined && !listOf(m.requiredInput).every((v) => INPUT_NAME_RE.test(v))) {
         throw new SkillLoadError(name, 'metadata.requiredInput must be comma-separated camelCase input names');
     }
-    if (m.output !== undefined && !(SKILL_OUTPUTS as readonly string[]).includes(m.output)) {
-        throw new SkillLoadError(name, `metadata.output must be one of ${SKILL_OUTPUTS.join(', ')}`);
+    if (m.output !== undefined && !outputs.includes(m.output)) {
+        throw new SkillLoadError(name, `metadata.output must be one of ${outputs.join(', ')}`);
     }
     if (m.controls !== undefined && !listOf(m.controls).every((v) => CONTROL_ID_RE.test(v))) {
         throw new SkillLoadError(name, 'metadata.controls must be comma-separated control identifiers, never standard text');

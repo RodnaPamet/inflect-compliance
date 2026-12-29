@@ -12,11 +12,13 @@
  *    recipients. The token's hash names the address under
  *    `runWithoutRls({ reason: 'webhook-ingest' })`, the surface's one read
  *    before a workspace is known; an unknown or expired address, a deleted
- *    workspace or one that does not hold PM now stores nothing. Then, as the
+ *    workspace or one without the module now stores nothing. Then, as the
  *    workspace's system user, under the address's lock and the workspace's: a
  *    repeat (`svix-id`, `email_id`) is a no-op, the throttles (30 an hour per
  *    address, 300 a day per workspace) record a DROPPED row, anything else a
- *    PENDING row and `pm-comment-email-fetch`. Nothing is fetched inline.
+ *    PENDING row and `pm-comment-email-fetch`. Nothing is fetched inline. While
+ *    the module may only be read (8.1b) the row alone is recorded: the reply
+ *    becomes a comment when the module may be written again, by the sweep.
  * 2. `processCommentEmail`: the job. It claims the row under a lease, reads the
  *    message as intake does, and posts the text above the quoted history as the
  *    member's comment only when every check of decision 715 holds: the `From` is
@@ -32,8 +34,8 @@
  *    email, so no auto-responder can loop with ours. Attachments are dropped and
  *    counted.
  *
- * The sweep queues again the pending replies whose job was lost; the purge
- * removes replies after 30 days, and expired addresses.
+ * The sweep queues again the pending replies whose job was lost, or that waited
+ * while the module could only be read; the purge removes replies after 30 days, and expired addresses.
  *
  * Logs and audit entries carry ids, codes and counts; never an address, a
  * subject or text.
@@ -49,6 +51,7 @@ import { CommentEmailRepository, type CommentEmailOutcome, type InboundCommentRo
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -60,10 +63,11 @@ import type { InboundContent } from '@/lib/pm/intake/email/content';
 import { readInboundContent } from '@/lib/pm/intake/email/read-content';
 import { ResendTerminalError } from '@/lib/pm/intake/email/resend-api';
 import { hashForLookup } from '@/lib/security/encryption';
-import { readHeldModules } from '@/lib/server/module-grants.server';
+import { readableModulesOf, readModuleAccess } from '@/lib/server/module-grants.server';
 
 import { ringCommentNotPosted, type CommentNotPostedReason } from './bells';
 import { inIntakeWriteQueue } from './intake-write-queue';
+import { withPmRowsVisible } from './pm-rows-visible';
 import { addComment } from './work-item-collab';
 
 const HOUR = 60 * 60 * 1000;
@@ -82,7 +86,7 @@ export const COMMENT_EMAIL_STALE_MS = 15 * 60 * 1000;
 
 // ─── The webhook ──────────────────────────────────────────────────────────
 
-export type CommentEmailReceiveOutcome = 'UNKNOWN_ADDRESS' | 'DUPLICATE' | 'REQUEUED' | 'THROTTLED' | 'THROTTLED_WORKSPACE' | 'QUEUED';
+export type CommentEmailReceiveOutcome = 'UNKNOWN_ADDRESS' | 'DUPLICATE' | 'REQUEUED' | 'THROTTLED' | 'THROTTLED_WORKSPACE' | 'WAITING' | 'QUEUED';
 
 interface ResolvedCommentAddress {
     id: string;
@@ -90,14 +94,17 @@ interface ResolvedCommentAddress {
     tenantSlug: string;
     userId: string;
     workItemId: string;
+    /** The workspace may only read the module now. */
+    readsOnly: boolean;
 }
 
-/** The live comment address a token names, in a workspace that holds PM now, or null. */
+/** The live comment address a token names, in a workspace that has PM now, if only to read, or null. */
 async function resolveCommentAddress(token: string, now: Date): Promise<ResolvedCommentAddress | null> {
     const row = await runWithoutRls({ reason: 'webhook-ingest' }, (db) => CommentEmailRepository.addressByTokenHash(db, commentTokenHash(token)));
     if (!row || row.expiresAt <= now || row.tenant.deletedAt) return null;
-    if (!(await readHeldModules(row.tenant)).includes('PM')) return null;
-    return { id: row.id, tenantId: row.tenantId, tenantSlug: row.tenant.slug, userId: row.userId, workItemId: row.workItemId };
+    const access = await readModuleAccess(row.tenant);
+    if (!readableModulesOf(access).includes('PM')) return null;
+    return { id: row.id, tenantId: row.tenantId, tenantSlug: row.tenant.slug, userId: row.userId, workItemId: row.workItemId, readsOnly: !access.full.includes('PM') };
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -124,29 +131,33 @@ export async function receiveCommentEmailEvent(input: { svixId: string; emailId:
         // the address's lock and the workspace's: the repeat check and the
         // throttles count one reply after another, and a waiter holds no
         // connection (`intake-write-queue.ts`).
+        const record = async (db: PrismaTx): Promise<typeof result> => {
+            if (!(await CommentEmailRepository.lockAddress(db, ctx, address.id))) return { outcome: 'UNKNOWN_ADDRESS', enqueue: null };
+            await CommentEmailRepository.lockWorkspaceReplies(db, ctx);
+            const seen = await CommentEmailRepository.findInbound(db, ctx, input.svixId, input.emailId);
+            if (seen && seen.status !== 'PENDING') return { outcome: 'DUPLICATE', enqueue: null };
+            if (seen) return address.readsOnly ? { outcome: 'WAITING', enqueue: null } : { outcome: 'REQUEUED', enqueue: { id: seen.id, attempts: seen.attempts } };
+            let dropped: Extract<CommentEmailOutcome, 'THROTTLED' | 'THROTTLED_WORKSPACE'> | null = null;
+            if ((await CommentEmailRepository.countInboundSince(db, ctx, new Date(now.getTime() - HOUR), address.id)) >= COMMENT_EMAIL_THROTTLE.addressPerHour) {
+                dropped = 'THROTTLED';
+            } else if ((await CommentEmailRepository.countInboundSince(db, ctx, new Date(now.getTime() - DAY))) >= COMMENT_EMAIL_THROTTLE.workspacePerDay) {
+                dropped = 'THROTTLED_WORKSPACE';
+            }
+            const row = await CommentEmailRepository.createInbound(db, ctx, {
+                addressId: address.id,
+                userId: address.userId,
+                workItemId: address.workItemId,
+                svixId: input.svixId,
+                emailId: input.emailId,
+                status: dropped ? 'DROPPED' : 'PENDING',
+                outcomeCode: dropped,
+            });
+            if (dropped) return { outcome: dropped, enqueue: null };
+            return address.readsOnly ? { outcome: 'WAITING', enqueue: null } : { outcome: 'QUEUED', enqueue: { id: row.id, attempts: row.attempts } };
+        };
+        // Past the module's row policy only for a reply that has to wait, as intake's (`./intake-email.ts`).
         result = await inIntakeWriteQueue(`comment-email:${address.tenantId}`, () =>
-            runInPmContext(ctx, async (db) => {
-                if (!(await CommentEmailRepository.lockAddress(db, ctx, address.id))) return { outcome: 'UNKNOWN_ADDRESS' as const, enqueue: null };
-                await CommentEmailRepository.lockWorkspaceReplies(db, ctx);
-                const seen = await CommentEmailRepository.findInbound(db, ctx, input.svixId, input.emailId);
-                if (seen) return seen.status === 'PENDING' ? { outcome: 'REQUEUED' as const, enqueue: { id: seen.id, attempts: seen.attempts } } : { outcome: 'DUPLICATE' as const, enqueue: null };
-                let dropped: Extract<CommentEmailOutcome, 'THROTTLED' | 'THROTTLED_WORKSPACE'> | null = null;
-                if ((await CommentEmailRepository.countInboundSince(db, ctx, new Date(now.getTime() - HOUR), address.id)) >= COMMENT_EMAIL_THROTTLE.addressPerHour) {
-                    dropped = 'THROTTLED';
-                } else if ((await CommentEmailRepository.countInboundSince(db, ctx, new Date(now.getTime() - DAY))) >= COMMENT_EMAIL_THROTTLE.workspacePerDay) {
-                    dropped = 'THROTTLED_WORKSPACE';
-                }
-                const row = await CommentEmailRepository.createInbound(db, ctx, {
-                    addressId: address.id,
-                    userId: address.userId,
-                    workItemId: address.workItemId,
-                    svixId: input.svixId,
-                    emailId: input.emailId,
-                    status: dropped ? 'DROPPED' : 'PENDING',
-                    outcomeCode: dropped,
-                });
-                return { outcome: dropped ?? ('QUEUED' as const), enqueue: dropped ? null : { id: row.id, attempts: row.attempts } };
-            }),
+            runInPmContext(ctx, (db) => (address.readsOnly ? withPmRowsVisible(db, () => record(db)) : record(db))),
         );
     } catch (err) {
         // Two deliveries of one email racing: the other recorded it.
@@ -283,7 +294,7 @@ export async function processCommentEmail(input: { tenantId: string; inboundId: 
 
 // ─── The sweep and the purge ──────────────────────────────────────────────
 
-/** Queue again the pending replies of one workspace whose job was lost (no live lease, older than 15 minutes). */
+/** Queue again the pending replies of one workspace whose job was lost, or that waited while the module could only be read (no live lease, older than 15 minutes). */
 export async function sweepCommentEmails(ctx: RequestContext, now: Date = new Date()): Promise<{ requeued: number }> {
     const stale = await runInPmContext(ctx, (db) => CommentEmailRepository.stalePending(db, ctx, new Date(now.getTime() - COMMENT_EMAIL_STALE_MS), now));
     for (const r of stale) {

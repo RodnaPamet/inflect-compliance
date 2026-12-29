@@ -57,6 +57,8 @@ Colleagues see on the work item how much time it took and who spent it. A submit
 | {{ui:modules.pm.time.stopFull.title}} | A day holds at most 24 hours, and the timer does not fit | {{ui:modules.pm.time.stopFull.nothingLeft}} |
 | {{ui:modules.pm.time.status.frozen}} | The week is submitted or approved | Take it back, or ask an approver to reopen it |
 | {{ui:modules.pm.time.status.timerOn}} | Your timer is on for a day of this week | Stop it, then submit |
+| A line above the page that the module can be read but not changed for now | The plan or trial of your organization has run out or is on hold. Your weeks stay here to read | Tell an owner of your organization |
+| {{ui:modules.pm.time.myTime.emptyToRead}} | You recorded nothing this week, and nothing can be added now | Look at another week |
 | {{ui:modules.pm.time.dialog.invalidDuration}} | The time could not be read | Write it like one of the examples |
 
 ## Related

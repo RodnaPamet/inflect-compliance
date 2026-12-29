@@ -26,12 +26,13 @@ import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { estimatePhrase } from '@/lib/modules/pm/notification-sentences';
-import { estimateColumnOf, formatDuration, isValidEstimate, type EstimateColumns } from '@/lib/pm/work-items/estimate';
+import { estimateColumnOf, formatDuration, isValidEstimate, parseEstimate, type EstimateColumns } from '@/lib/pm/work-items/estimate';
 
 import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
@@ -70,41 +71,63 @@ export function estimateWriteFor(unit: EstimateUnit | null, value: number | null
     return { [estimateColumnOf(unit)]: value };
 }
 
+/** An estimate as an agent writes it, read in the team's unit as a person's is typed (6.2c); refused as {@link estimateWriteFor} refuses one. */
+export function typedEstimate(unit: EstimateUnit | null, typed: number | string): { unit: EstimateUnit; value: number } {
+    if (!unit) throw estimatesOff();
+    const value = parseEstimate(unit, String(typed));
+    if (value === null) throw estimateOutOfRange(unit);
+    return { unit, value };
+}
+
 /** A value for an audit line ("5 points", "2h 30m"). */
 export function describeEstimate(unit: EstimateUnit, value: number | null): string {
     if (value === null) return 'none';
     return unit === 'POINTS' ? `${value} point${value === 1 ? '' : 's'}` : formatDuration(value);
 }
 
+/** An estimate a write names: a value of the team's unit (points, or minutes for hours), or none. */
+export interface EstimateInput {
+    value: number | null;
+    unit?: EstimateUnit;
+}
+
+/**
+ * What setting an item's estimate refuses, read and never written; answers the
+ * team's unit, the column and what the item holds in it. Asked by the write,
+ * and by an agent's proposal of one (6.2c).
+ */
+export async function assertEstimateFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, input: EstimateInput) {
+    const unit = (await TeamRepository.estimateUnitOf(db, ctx, item.teamId)) ?? null;
+    const patch = estimateWriteFor(unit, input.value, input.unit);
+    const column = estimateColumnOf(unit!);
+    const before = item[column];
+    if (before !== input.value) await assertFieldWrite(db, ctx, item, { estimate: input.value }, unit);
+    return { unit: unit!, column, patch, before };
+}
+
 /** Set the item's estimate in its team's current unit, or clear it (`null`). */
-export async function setWorkItemEstimate(
-    ctx: RequestContext,
-    id: string,
-    input: { value: number | null; unit?: EstimateUnit },
-    expectedVersion?: number,
-) {
+export async function setWorkItemEstimate(ctx: RequestContext, id: string, input: EstimateInput, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
-    await runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        const item = await loadWritableItem(db, ctx, v, id);
-        const unit = (await TeamRepository.estimateUnitOf(db, ctx, item.teamId)) ?? null;
-        const patch = estimateWriteFor(unit, input.value, input.unit);
-        const column = estimateColumnOf(unit!);
-        const before = item[column];
-        if (before === input.value) return;
-        await assertFieldWrite(db, ctx, item, { estimate: input.value }, unit);
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_ESTIMATE_CHANGED',
-            entityType: 'WorkItem',
-            entityId: id,
-            details: `Set the estimate of ${keyOf(item)} to ${describeEstimate(unit!, input.value)}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: [column] },
-            metadata: { estimateUnit: unit, from: before, to: input.value },
-        });
-        recordWorkItemEvent(db, ctx, 'WORK_ITEM_ESTIMATE_CHANGED', item, { unit: unit! });
-        ringWatchers(db, ctx, id, 'updated', estimatePhrase(unit!, input.value));
-    });
+    await runInPmContext(ctx, (db) => setEstimateInTx(db, ctx, id, input, expectedVersion));
     return getWorkItem(ctx, id);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setEstimateInTx(db: PrismaTx, ctx: RequestContext, id: string, input: EstimateInput, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    const item = await loadWritableItem(db, ctx, v, id);
+    const { unit, column, patch, before } = await assertEstimateFits(db, ctx, item, input);
+    if (before === input.value) return;
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_ESTIMATE_CHANGED',
+        entityType: 'WorkItem',
+        entityId: id,
+        details: `Set the estimate of ${keyOf(item)} to ${describeEstimate(unit, input.value)}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: [column] },
+        metadata: { estimateUnit: unit, from: before, to: input.value },
+    });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_ESTIMATE_CHANGED', item, { unit });
+    ringWatchers(db, ctx, id, 'updated', estimatePhrase(unit, input.value));
 }

@@ -25,9 +25,10 @@ import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { useCopyToClipboard } from '@/components/ui/hooks';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Heading } from '@/components/ui/typography';
+import { PhonePasskey } from '@/components/auth/PhonePasskey';
+import { TotpQrCode } from '@/components/auth/TotpQrCode';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { PasskeyList, type PasskeyRow } from './PasskeyList';
-import { TotpQrCode } from './TotpQrCode';
 
 /** `MfaPolicy`, each labelled under `admin.security.policy.<value>.label`. */
 const POLICY_VALUES = ['DISABLED', 'OPTIONAL', 'REQUIRED'] as const;
@@ -160,6 +161,14 @@ export default function UserMfaPage() {
         } finally {
             setPasskeyBusy(false);
         }
+    };
+
+    const passkeyOnPhoneAdded = async () => {
+        setError(null);
+        setCodeFirst(false);
+        if (await carryOnSigningIn()) return;
+        setSuccess(t('passkeyAdded'));
+        await fetchStatus();
     };
 
     const removeAPasskey = async (id: string) => {
@@ -395,6 +404,15 @@ export default function UserMfaPage() {
                             </Button>
                         )}
                     </div>
+
+                    {status.passkeysAvailable && (
+                        <PhonePasskey
+                            use="enroll"
+                            disabled={submitting || passkeyBusy}
+                            onDone={passkeyOnPhoneAdded}
+                            onRefused={(body) => showRefusal(body, t('passkeyFailed'))}
+                        />
+                    )}
                 </div>
             )}
 

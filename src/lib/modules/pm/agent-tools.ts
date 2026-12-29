@@ -42,6 +42,7 @@ import { getAgentWorkItem, getAgentWorkSetup, listAgentWorkItemComments } from '
 import { ANALYTICS_QUESTIONS, answerAnalytics, answerCycleProgress, answerForecast } from '@/app-layer/usecases/pm/assistant-analytics';
 import { findPages, readPageText } from '@/app-layer/usecases/pm/assistant-pages';
 import { answerWhyLate } from '@/app-layer/usecases/pm/assistant-why-late';
+import { listCustomFields } from '@/app-layer/usecases/pm/custom-field';
 import { listCycles } from '@/app-layer/usecases/pm/cycle';
 import { getDelegatedWork, listDelegatedWork, reportDelegatedWork } from '@/app-layer/usecases/pm/delegated-work';
 import { listMilestones } from '@/app-layer/usecases/pm/milestone';
@@ -52,7 +53,7 @@ import { showList } from '@/app-layer/usecases/pm/shown-list';
 import { listWorkItems } from '@/app-layer/usecases/pm/work-item';
 import type { McpReadTool } from '@/lib/mcp/tools/types';
 import { AGENT_ENTRY_KINDS, DELEGATE_LIMITS } from '@/lib/pm/delegate/types';
-import { serializeCycle, serializeMilestone, serializeProject, serializeWorkItemSummary, toListQuery } from '@/lib/pm/api/v1/serialize';
+import { serializeCustomField, serializeCycle, serializeMilestone, serializeProject, serializeWorkItemSummary, toListQuery } from '@/lib/pm/api/v1/serialize';
 import { MAX_PER_TYPE_LIMIT } from '@/lib/pm/search/types';
 import { listCursorOf, toolPageInfo } from '@/lib/pm/tool-cursor';
 import { LIST_LAYOUTS } from '@/lib/pm/work-items/list-address';
@@ -108,9 +109,9 @@ export const pmListProjectsTool: McpReadTool<z.infer<typeof projectsArgs>> = {
     run: async (ctx, args) => ({ items: (await listProjects(ctx, args)).map(serializeProject) }),
 };
 
-const milestonesArgs = z.object({ projectId: id }).strict();
+const oneProjectArgs = z.object({ projectId: id }).strict();
 
-export const pmListMilestonesTool: McpReadTool<z.infer<typeof milestonesArgs>> = {
+export const pmListMilestonesTool: McpReadTool<z.infer<typeof oneProjectArgs>> = {
     name: 'pm_list_milestones',
     description: "One project's milestones in their order, each with its due date and progress. Read-only.",
     inputSchema: {
@@ -119,10 +120,29 @@ export const pmListMilestonesTool: McpReadTool<z.infer<typeof milestonesArgs>> =
         required: ['projectId'],
         additionalProperties: false,
     },
-    argsSchema: milestonesArgs,
+    argsSchema: oneProjectArgs,
     resourceScope: CONFIGURATION,
     authorize: { keys: ['pm_projects.view'], basis: 'effective', mirrors: 'GET /api/t/:slug/pm/v1/projects/:projectId/milestones' },
     run: async (ctx, args) => ({ items: (await listMilestones(ctx, args.projectId)).map(serializeMilestone) }),
+};
+
+export const pmListCustomFieldsTool: McpReadTool<z.infer<typeof oneProjectArgs>> = {
+    name: 'pm_list_custom_fields',
+    description:
+        "One project's custom fields in their order, by which the customFields of its work items are read and " +
+        'proposed: each with its type and options. A value is a text (TEXT), a link (URL), a number (NUMBER), ' +
+        'a date as YYYY-MM-DD (DATE), true (CHECKBOX), the id of an option that is not archived (SELECT), a list ' +
+        "of such ids (MULTI_SELECT) or a member's id (PERSON). Read-only.",
+    inputSchema: {
+        type: 'object',
+        properties: { projectId: { type: 'string' } },
+        required: ['projectId'],
+        additionalProperties: false,
+    },
+    argsSchema: oneProjectArgs,
+    resourceScope: CONFIGURATION,
+    authorize: { keys: ['pm_projects.view'], basis: 'effective', mirrors: 'GET /api/t/:slug/pm/v1/projects/:projectId/custom-fields' },
+    run: async (ctx, args) => ({ items: (await listCustomFields(ctx, args.projectId)).map(serializeCustomField) }),
 };
 
 const cyclesArgs = z.object({ teamId: id.optional(), status: z.enum(CYCLE_STATUSES).optional() }).strict();
@@ -396,6 +416,7 @@ export const PM_AGENT_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [
     pmGetSetupTool,
     pmListProjectsTool,
     pmListMilestonesTool,
+    pmListCustomFieldsTool,
     pmListCyclesTool,
     pmSearchTool,
     pmFindRelatedTool,

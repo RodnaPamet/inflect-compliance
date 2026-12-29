@@ -43,6 +43,8 @@ function wordsFor(view: TransferView, t: T): string {
     if (view.message) return view.message;
     if (view.problem) return t(`problem.${view.problem}`, { mb: MAX_UPLOAD_FILE_MB });
     if (view.phase === 'saved' && view.result === 'DUPLICATE') return t('duplicate');
+    // Its files are not records yet.
+    if (view.phase === 'saved' && view.isArchive) return t('archiveArrived');
     return t(`phase.${view.phase}`);
 }
 

@@ -348,8 +348,8 @@ const moduleRule = require('../../eslint-rules/module-boundaries') as {
     moduleOfPath(rel: string): GrantedModuleId | null;
 };
 
-/** A module usecase asking the workspace it acts in whether it holds the module. */
-const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule)\(/;
+/** A module usecase asking the workspace it acts in whether it holds the module, or may still read it after a plan has ended (8.1b). */
+const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule|readModuleAccess|readModuleAccessById|tenantMayReadModule)\(/;
 
 /**
  * The module a flat route or a public page answers for, when it is module
@@ -506,9 +506,72 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
     requestFeatureGate({
         name: 'audit-datasets',
         refusedIn: 'src/app-layer/usecases/audit-datasets.ts',
-        entries: ['listAuditDatasets', 'getAuditDataset', 'getDatasetAccess', 'listAuditDatasetLines', 'deleteAuditDataset'],
+        entries: ['listAuditDatasets', 'getAuditDataset', 'getDatasetAccess', 'listAuditDatasetLines', 'deleteAuditDataset', 'removeAuditDatasetLines'],
         scope: 'route',
         reaches: /@\/app-layer\/usecases\/audit-datasets['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory',
+        refusedIn: 'src/app-layer/usecases/audit-inventory.ts',
+        entries: ['assertInventoryAccess', 'getInventoryReadiness', 'listInventoryItems', 'getInventoryFacets', 'getInventoryItem'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-ledger',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-ledger.ts',
+        entries: ['listLedgerBalances', 'recordLedgerBalance'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-ledger['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-counts',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-counts.ts',
+        entries: ['listInventoryCounts', 'getInventoryCount', 'listInventoryPlaces', 'startInventoryCount', 'setInventoryCountAside'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-counts['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-counting',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-counting.ts',
+        entries: ['getInventoryCountSheet', 'recordInventoryEntry', 'addInventoryLine', 'recordInventoryPlace'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-counting['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-count-print',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-count-print.ts',
+        entries: ['printInventoryCount'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-count-print['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-count-results',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-count-results.ts',
+        entries: ['getInventoryCountResults', 'decideInventoryDifference', 'concludeInventoryCount', 'reviewInventoryCount'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-count-results['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-count-evidence',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-count-evidence.ts',
+        entries: ['attachInventoryEvidence', 'detachInventoryEvidence'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-count-evidence['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-count-export',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-count-export.ts',
+        entries: ['exportInventoryCount'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-count-export['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-dataset-summaries',
+        refusedIn: 'src/app-layer/usecases/audit-dataset-summaries.ts',
+        entries: ['summariseAuditDatasetAgain'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-dataset-summaries['"]/,
     }),
     requestFeatureGate({
         name: 'audit-dataset-import',
@@ -647,9 +710,18 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/client-people.ts': reader('GATE', 'Client people, audit edition only'),
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),
     'src/app-layer/usecases/entra-grant-auth.ts': reader('DOOR', 'integration-inbound'),
+    'src/app-layer/usecases/audit-inventory.ts': reader('GATE', 'The inventory register of an audit (Infleqt Audit 7a) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-ledger.ts': reader('GATE', 'The balance of the client’s inventory accounts (Infleqt Audit 7a) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-counts.ts': reader('GATE', 'The auditor’s test counts (Infleqt Audit 7b) are the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-counting.ts': reader('GATE', 'What is counted in the store (Infleqt Audit 7b) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-count-print.ts': reader('GATE', 'The printed count sheet (Infleqt Audit 7b) is the audit edition’s; its one entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-count-results.ts': reader('GATE', 'What a test count found (Infleqt Audit 7b-2) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-count-evidence.ts': reader('GATE', 'The evidence of a test count (Infleqt Audit 7b-2) is the audit edition’s; both entries refuse elsewhere'),
+    'src/app-layer/usecases/audit-inventory-count-export.ts': reader('GATE', 'A test count as an Excel file (Infleqt Audit 7b-2) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-datasets.ts': reader('GATE', 'Client data imported for an audit (Infleqt Audit 6a) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-dataset-summaries.ts': reader('GATE', 'Having the summaries of imported client data made again (Infleqt Audit 6d) is the audit edition’s'),
     'src/app-layer/usecases/audit-dataset-import.ts': reader('GATE', 'Importing a client’s file into an audit (Infleqt Audit 6b) is the audit edition’s; every entry refuses elsewhere'),
-    'src/app-layer/services/audit-dataset-run.ts': reader('BEHAVIOUR', 'The import job asks the edition again when it runs (Infleqt Audit 6b); a workspace that left it ends its import by name'),
+    'src/app-layer/services/audit-dataset-end.ts': reader('BEHAVIOUR', 'An import asks the edition again when it runs and when it ends (Infleqt Audit 6b, 6c); in a workspace that left it, it ends by name and tells nobody'),
     'src/app-layer/usecases/evidence-request-relations.ts': reader('GATE', 'Related evidence requests (Infleqt Audit 4Uo) are the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/evidence-request-export.ts': reader('GATE', 'The auditors’ Excel export (Infleqt Audit 4Un), audit edition only; the CSV is both products’'),
     'src/app-layer/usecases/evidence-request-notes.ts': reader('GATE', 'The firm’s notes on a request (Infleqt Audit 4Ue), audit edition only'),
@@ -684,6 +756,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/workflow-runs.ts': reader('DOOR', 'agent-run'),
     'src/app/api/admin/organizations/[slug]/edition/route.ts': reader('RULE', "The platform operator's route to the edition writer"),
     'src/app/api/auth/forgot-password/route.ts': reader('BEHAVIOUR', 'Email branding by host'),
+    'src/app/api/auth/passkey-phone/open/route.ts': reader('BEHAVIOUR', 'The product name the phone shows beside a new passkey'),
     'src/app/api/auth/register/route.ts': reader('BEHAVIOUR', 'Email branding by host'),
     'src/app/api/auth/ui-config/route.ts': reader('BEHAVIOUR', 'Sign-in branding by host'),
     'src/app/api/auth/verify-email/resend/route.ts': reader('BEHAVIOUR', 'Email branding by host'),
@@ -699,6 +772,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/invite/org/[token]/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/login/page.tsx': reader('BEHAVIOUR', 'Sign-in branding'),
     'src/app/manifest.webmanifest/route.ts': reader('BEHAVIOUR', 'The app\'s name on a home screen, and no shortcut into a module in the audit edition'),
+    'src/app/no-tenant/page.tsx': reader('BEHAVIOUR', 'On the audit address, offers audit firms and clients only'),
     'src/app/org/[orgSlug]/(app)/audit/AuditLogTable.tsx': reader('BEHAVIOUR', 'Labels'),
     'src/app/org/[orgSlug]/(app)/members/MembersTable.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/app/org/[orgSlug]/(app)/settings/FirmDetailsCard.tsx': reader('BEHAVIOUR', 'Brand name'),
@@ -741,13 +815,14 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/lib/auth/sign-in-origin.ts': reader('BEHAVIOUR', 'A sign-in started on an audit host ends on it (Infleqt Audit 5a)'),
     'src/lib/billing/module-trial.ts': reader('RULE', "An owner's trial is refused to an audit-edition organization, as the operator's subscription is"),
     'src/lib/email/invite-email.ts': reader('BEHAVIOUR', 'Email branding'),
+    'src/lib/http/own-hosts.ts': reader('BEHAVIOUR', 'Reads a host name the way the audit host list does; it asks for no edition'),
     'src/lib/mcp/auth.ts': reader('DOOR', 'mcp'),
-    'src/lib/modules/module-page.ts': reader('BEHAVIOUR', "Names the edition's home as where a module page the workspace does not hold goes; the module gate refuses it first"),
     'src/lib/modules/navigation.ts': reader('BEHAVIOUR', "The switcher's own product entry is GRC or Audit by edition"),
     'src/lib/org-context-provider.tsx': reader('RULE', 'Carries the edition to organization pages (wording)'),
     'src/lib/permissions.ts': reader('ROLE', "An audit firm's admins may open clients; the role layer is outside the rows"),
     'src/lib/scim/edition-role.ts': reader('ROLE', 'A SCIM role outside the edition is written as AUDITOR'),
     'src/lib/security/external-assessment-access.ts': reader('DOOR', 'vendor-assessment'),
+    'src/lib/server/audit-host.server.ts': reader('RULE', 'Which address a workspace or an organization opens on'),
     'src/lib/server/org-context.server.ts': reader('RULE', 'Carries the edition to organization pages'),
     'src/lib/server/tenant-context.server.ts': reader('RULE', 'Carries the edition to workspace pages'),
     'src/lib/tenant-context-provider.tsx': reader('RULE', 'Carries the edition to workspace pages (navigation)'),

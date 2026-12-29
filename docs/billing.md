@@ -185,6 +185,24 @@ deployment's hosted workspace key. `codeExecution` is in PRO and
 ENTERPRISE (owner decision D-CX-7). Changing a plan is a one-line diff
 in `PLAN_FEATURES`.
 
+### AI included in a module's plan
+
+How many tokens a seat of CRM, ERP or PM includes a month is
+`AI_TOKENS_A_SEAT` in `src/lib/billing/module-ai-allowance.ts`. **It
+is `null` for all three: no module has a limit.** With a number, an
+organization's amount is that number times the seats of its
+subscription, over all its workspaces, and it starts anew on the 1st
+of each month, UTC. There is never one without `STRIPE_SECRET_KEY`,
+nor for an organization whose subscription names no number of seats.
+
+What was used is read from the rows that agents' runs and the
+module's questions to a model leave anyway
+(`src/lib/agentic/module-ai-use.ts`); there is no counter. Where the
+amount is used up, `moduleAiStanding` makes a new agent run on the
+module's records and a new question refuse until the 1st. This is not
+the workspace's own monthly budget for its agents, which its
+administrators set and which holds beside it.
+
 ### Failure shape
 
 When the gate trips, it throws `forbidden(...)` from
@@ -324,6 +342,21 @@ carries a `manual:<tenantId>` placeholder customer, which is replaced by a
 real Stripe customer when the tenant first opens checkout or the portal,
 keeping the plan the operator set.
 
+### A customer that Stripe has no more
+
+Checkout and the portal ask Stripe for the stored customer first (#6863).
+One that was deleted in Stripe's dashboard is replaced by a new one. Deleting
+it cancelled its subscriptions, so the stored one is written as ended (`FREE`,
+`CANCELED`) with the replacement.
+
+One that Stripe does not know at all was made with other keys, and may be
+paying there. It is not replaced: the caller gets a 409 that sends them to
+support, and one error line names the customer's id ("does not know the
+customer a workspace stores"). Check `STRIPE_SECRET_KEY` first. Only when the
+key is right and the customer is of no use (made with a test key, for
+example), set the account's `stripeCustomerId` to `manual:<tenantId>`, and the
+next checkout makes a real one.
+
 ### How the webhook applies a subscription event
 
 `handleWebhookEvent` in [`src/lib/stripe.ts`](../src/lib/stripe.ts)
@@ -346,7 +379,54 @@ an invoice event's type sets no status of its own (#5316).
   null or equals the subscription the event names. An event about any
   other subscription is recorded in `BillingEvent`, changes nothing, and
   logs one line ("concerned a non-current subscription"). A completed
-  checkout is what sets a new subscription, so it is exempt.
+  checkout of a plan is what sets a new subscription, so it is exempt.
+* **No second checkout while a subscription runs** (#6854). `POST
+  …/billing/checkout` asks Stripe about the stored subscription and answers
+  409 while it is `active`, `trialing`, `past_due`, `unpaid` or `paused`:
+  Stripe would charge both. The plan of a running one is changed in the
+  customer portal, so the portal has to allow it: in Stripe, "Customers can
+  switch plans", with the two configured prices as its choices. Where it is
+  off, nobody can change a running plan by themselves.
+  The same answer meets a workspace whose running plan the account does not
+  store: Stripe is asked for the customer's subscriptions, so one that was just
+  paid, its event still on the way, counts. It is written to the account as the
+  checkout is refused, so the page shows the plan and "Manage billing" when it is
+  loaded again.
+* **Two running subscriptions of one customer.** They come about in two ways.
+  Two checkouts opened before either was paid can both be completed: the second
+  takes the first one's place in the account and logs one warning ("took the
+  place of another stored subscription") with both ids. Or somebody makes a new
+  one by hand in Stripe's dashboard before cancelling the old one: the account
+  keeps the old one, and the new one's events are "non-current".
+  Either way **the customer pays for both until somebody cancels one**, and
+  nothing here does. Cancel the one that is not wanted in Stripe by hand, and
+  refund what was paid for it.
+  Which of the two is cancelled does not matter to the account. When the stored
+  one ends, Stripe is asked for the customer's other subscriptions, and one that
+  runs (the five statuses above) and names a workspace's plan is taken up in place
+  of `FREE`, with its own plan, status and dates; one log line names both ("took
+  up another that its customer is charged for"). Of several, the one that is paid
+  for goes before one that is owed, then the higher plan, then the newest. A
+  subscription of something else, and one whose first payment is still open, are
+  not taken up; the latter is applied by the event of its payment.
+* **Only a workspace's plan is applied** (#6852). A subscription names one
+  by the price of one of its items, `STRIPE_PRICE_ID_PRO` or
+  `STRIPE_PRICE_ID_ENTERPRISE`, or, at any other price, in `metadata.plan`
+  (`PRO` or `ENTERPRISE`, which the product's own checkout has always
+  written). The price comes first because the customer portal changes it and
+  not the metadata (#6854). One that does neither is something else the
+  customer pays for, or something this build does not know: its events, a
+  completed checkout and its end included, are recorded, change nothing, and
+  log one warning ("names no workspace plan") with the subscription's id. Such
+  a subscription used to be read as PRO.
+* A subscription whose first payment has not gone through (`incomplete`) gives
+  no plan yet, and its end takes none away.
+* The subscription an account already stores goes on at whatever price: at one
+  that is not configured (made by hand in Stripe's dashboard, or replaced in
+  this configuration since), its status, its dates and its end are written, and
+  the plan stays the one the account holds. Its metadata is not asked again: it
+  is its checkout's, and may be older than a change in the portal. To change
+  such a plan, move the subscription to a configured price.
 * The write itself is conditional on the `stripeSubscriptionId` read
   before the Stripe round trip (an `updateMany` naming that value, null
   included). If another event changed it in the meantime, typically a
@@ -354,25 +434,27 @@ an invoice event's type sets no status of its own (#5316).
   changes nothing and logs one line ("changed during the re-fetch"). The
   event is still recorded: the account already holds newer state, and a
   re-delivery would find it and change nothing either. A completed
-  checkout writes unconditionally, because it replaces whatever is
-  stored, including a deletion that committed during its own re-fetch.
+  checkout of a plan that runs writes unconditionally, because it replaces
+  whatever is stored, including a deletion that committed during its own re-fetch.
 
 * A live status of `canceled` or `incomplete_expired`, or Stripe
   answering `resource_missing`, is written as a deletion: `status =
-  CANCELED`, `plan = FREE`, `stripeSubscriptionId = null`. The
-  exception is an account that stores no subscription: it never
-  subscribed or already had the deletion applied, so the event changes
-  nothing (one log line, the event recorded). That keeps a late event
-  about an old subscription from resetting a plan an operator set with
-  `changeTenantPlan` to FREE. A completed checkout of an ended
-  subscription is still written as a deletion.
-* Any other live status is written as it stands: plan from the
-  subscription's `metadata.plan`, status mapped from Stripe's, period
-  end and trial end from the subscription.
-* If the re-fetch fails for any other reason (network, rate limit,
-  Stripe outage), nothing is written and the event is not recorded in
-  `BillingEvent`. `/api/stripe/webhook` answers `503`, so Stripe
-  delivers the event again, and the retry re-fetches.
+  CANCELED`, `plan = FREE`, `stripeSubscriptionId = null`, unless another plan
+  of the customer's runs, which is taken up instead (above). The
+  exception is an account that does not store that subscription: the
+  event changes nothing (one log line, the event recorded). One that
+  stores none never subscribed or already had the deletion applied, and
+  its plan may be one an operator set with `changeTenantPlan`. One that
+  stores another has bought a plan since, and a checkout that Stripe
+  delivers again after its own subscription ended must not reset that
+  plan to FREE while it is being paid for (#6854).
+* Any other live status is written as it stands: the plan the
+  subscription names (above), status mapped from Stripe's, period end and
+  trial end from the subscription.
+* If the re-fetch, or the question what else runs, fails for any other reason
+  (network, rate limit, Stripe outage), nothing is written and the event is
+  not recorded in `BillingEvent`. `/api/stripe/webhook` answers `503`, so
+  Stripe delivers the event again, and the retry re-fetches.
 
 Signature verification and the `BillingEvent.stripeEventId` idempotency
 check run before any of this. `/api/stripe/webhook` answers:

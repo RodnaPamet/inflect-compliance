@@ -78,12 +78,12 @@ declared in `dependencies`.
 | | |
 |---|---|
 | **Direct?** | Yes (sole copy in the tree — no transitive dupes). |
-| **Runtime use** | `src/app-layer/jobs/evidence-import.ts` — `JSZip.loadAsync()` on uploaded evidence archives. Registered as the `evidence-import` executor in `src/app-layer/jobs/executor-registry.ts`, so it is a live background-job path. |
-| **Classification** | `dependencies` — **correct**. The job runs in the shipped worker. |
+| **Runtime use** | Writes the workbooks and packs people export (`src/lib/xlsx/write-xlsx.ts`, `src/app-layer/usecases/audit-pack-sharepoint-export.ts`) and opens a policy document read from SharePoint (`src/app-layer/integrations/providers/sharepoint/docx.ts`). Uploaded ZIP archives do not reach it: `src/lib/archive/zip-reader.ts` reads those. |
+| **Classification** | `dependencies` — **correct**. The exports run in the shipped app. |
 | **Version** | `3.10.1` is `latest`. v3 is the current stable line (no v4). |
-| **Exposure** | Decompresses untrusted ZIPs — a zip-bomb / path-traversal surface. The code already mitigates: `evidence-import.ts` cross-checks the central directory's declared sizes via jszip and rejects oversized entries, and `tests/integration/evidence-import.test.ts` exercises traversal-form normalisation. The decompression bound is the application's responsibility and is already implemented. |
+| **Exposure** | One untrusted input: a `.docx` from a connected SharePoint. `src/lib/archive/inflate-entry.ts` bounds what one entry may unpack to, whatever its header claims (`tests/unit/bounded-inflation.test.ts`). |
 | **Maintenance** | Slower cadence (last publish 2025-03) but stable and not deprecated. |
-| **Decision** | **Reviewed — correctly classified, at latest, no action.** The untrusted-archive risk is real but already bounded in `evidence-import.ts`; that bound is the durable mitigation. |
+| **Decision** | **Reviewed — correctly classified, at latest, no action.** The bound on what an entry unpacks to is the durable mitigation, and it is ours. |
 
 ### pdfkit — `^0.18.0`
 
@@ -135,7 +135,7 @@ re-added: `tests/unit/mailer.test.ts` (nodemailer transport
 wiring), `tests/pdf/generators.test.ts` + `tests/pdf/table.test.ts`
 (pdfkit), `tests/unit/library-loader.test.ts` +
 `tests/unit/mapping-set-importer.test.ts` (js-yaml parsing),
-`tests/integration/evidence-import.test.ts` (jszip archive
+`tests/unit/bounded-inflation.test.ts` (jszip archive
 extraction) — 192 tests, all green.
 
 ## Review — 2026-09-20 — the agent runtime
@@ -1009,6 +1009,23 @@ built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
 without the patch. An update of Next stops at `npm ci` when the patch no longer
 fits. Then run that test on the new version without it: drop the parts that pass,
 and renew the others.
+
+## `@visx/text` is patched — 2026-12-28
+
+`patches/@visx+text+4.0.0.patch` changes one line of `hooks/useText.js`, in both
+builds of the package: where the first line of a chart label starts. The package
+wrote a CSS `calc()` over two lengths and had `reduce-css-calc` 1.3 work it out,
+which brings `math-expression-evaluator`, 25 KB in every page with a chart. That
+calculator has a method called `eval`, so the signed-in nightly security scan
+names the script (rule 10110, "Dangerous JS Functions"). It is no JavaScript
+`eval`, but accepting the rule would hide a real one. The patch does the sum
+itself; two lengths in different units stay a `calc()`. For 162 combinations of
+anchor, line count, line height and capital height it answers what the
+calculator answered, and `tests/rendered/chart-text-first-line.test.tsx` holds
+the ones the charts use.
+
+4.0.0 is the newest release and still asks for the calculator. When a newer one
+no longer does, drop the patch.
 
 ## Re-running this review
 

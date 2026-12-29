@@ -284,6 +284,25 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── One person's saved chats with the assistant ─────────────────
+    {
+        model: 'AssistantChat',
+        fields: ['tenantId', 'userId', 'lastTurnAt'],
+        justification:
+            'repositories/AssistantChatRepository.ts::list reads one person\'s chats (equality on tenantId and userId, ORDER BY lastTurnAt desc, id with a keyset cursor, take 31).',
+    },
+    {
+        model: 'AssistantChatTurn',
+        fields: ['tenantId', 'userId', 'createdAt'],
+        justification:
+            'repositories/AssistantChatRepository.ts::wordsBefore reads one person\'s turns for a search (the same equality, ORDER BY createdAt desc, id with a keyset cursor, take 100); a chat\'s own turns by the unique [chatId, position].',
+    },
+    {
+        model: 'AssistantMemory',
+        fields: ['tenantId', 'userId', 'createdAt'],
+        justification:
+            'repositories/AssistantMemoryRepository.ts::list reads what the assistant remembers about one person with each of their questions (equality on tenantId and userId, ORDER BY createdAt, id, take 50).',
+    },
     // ── A project's status reports (Islestone module 7.4b) ──────────
     {
         model: 'StatusReport',
@@ -992,7 +1011,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // ── Who is in a private PM project (Islestone module 8.4d) ──
     ProjectMember:
         'repositories/pm/ProjectAccessRepository.ts::peopleOf reads one project\'s people: equality on tenantId and ' +
-        'projectId, served by [tenantId, projectId], at most the 500 a project may hold, sorted in memory.',
+        'projectId, served by [tenantId, projectId], at most the 500 a project may hold, sorted in memory; ::guestsOf its at ' +
+        'most 50 guests the same way, and ::placesOf one person\'s projects by [tenantId, userId].',
     // ── ERP's master records (Inflect Business P14.1) ──
     ErpCustomer:
         'usecases/erp/master-records.ts::listErpCustomers pages a workspace\'s customers: equality on tenantId, ' +
@@ -1049,6 +1069,26 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'counterpartyKind, optional customerId/supplierId, entryDate <= the day, ORDER BY entryDate, id, take 2001, refused past ' +
         '2000), served by [tenantId, bookId, accountId]: a book keeps one or two control accounts per side, so the leading ' +
         'columns narrow it to the book.',
+    // ── ERP's stock master data and purchasing set-up (Inflect Business P25.1a) ──
+    ErpWarehouse:
+        'usecases/erp/warehouses.ts::listErpWarehouses pages a workspace\'s warehouses: equality on tenantId, ORDER BY ' +
+        'warehouseCode, id with a cursor, take + 1, served by the unique [tenantId, warehouseCode]; a status filter by [tenantId, status].',
+    ErpBin:
+        'usecases/erp/warehouses.ts::getErpWarehouse reads one warehouse\'s bins (equality on tenantId and warehouseId, ORDER BY ' +
+        'binCode, take 2000), served by the unique [tenantId, warehouseId, binCode].',
+    ErpStockAuthority:
+        'usecases/erp/warehouses.ts reads the windows of one warehouse or of one page of warehouses (equality on tenantId, ' +
+        'warehouseId in at most 100, ORDER BY validFrom), served by [tenantId, warehouseId, validFrom].',
+    ErpItemUnitConversion:
+        'usecases/erp/stock-items.ts::getErpStockItem reads one item\'s units (equality on tenantId and itemId, take 200), ' +
+        'served by [tenantId, itemId, unitId].',
+    ErpItemBarcode:
+        'usecases/erp/stock-items.ts::getErpStockItem reads one item\'s barcodes (equality on tenantId and itemId, take 200), ' +
+        'served by [tenantId, itemId]; a scan is a findFirst over [tenantId, barcode].',
+    ErpSupplierItemTerm:
+        'usecases/erp/supplier-terms.ts::listErpSupplierItemTerms pages a workspace\'s terms: equality on tenantId and optionally ' +
+        'supplierId or itemId, served by the unique [tenantId, supplierId, itemId] and [tenantId, itemId]; ORDER BY createdAt, id ' +
+        'with a cursor and take + 1 sorts one workspace\'s price lists.',
     ErpOpenItemDispute:
         'usecases/erp/open-items.ts reads the open disputes of a set of open items (equality on tenantId and bookId, openItemId ' +
         'IN, disputeStatus OPEN, take n), served by [tenantId, openItemId] and the partial unique on (tenantId, openItemId) WHERE OPEN.',
@@ -1056,6 +1096,80 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
         'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
         '[tenantId, openItemId, reminderStage].',
+    ErpPurchaseOrder:
+        'usecases/erp/purchase-orders.ts::listErpPurchaseOrders lists a workspace\'s orders (equality on tenantId, optional ' +
+        'status/supplierId/warehouseId, ORDER BY createdAt, id, take 101), served by [tenantId, status, createdAt] and ' +
+        '[tenantId, supplierId, createdAt]; numbering and replays read the uniques [tenantId, orderNumber] and [tenantId, commandId].',
+    ErpPurchaseOrderLine:
+        'usecases/erp/purchase-orders.ts reads one order\'s lines of one revision (equality on tenantId, orderId and revision, ' +
+        'ORDER BY lineNo, take 100), served by the unique [tenantId, orderId, revision, lineNo].',
+    // ── ERP's stock journal (Inflect Business P25.2a) ──
+    ErpStockMovement:
+        'usecases/erp/stock-reads.ts::listErpStockMovements pages the journal: equality on tenantId and optionally warehouseId, ' +
+        'movementNumber below a cursor, ORDER BY movementNumber DESC, take + 1, served by the unique [tenantId, movementNumber] ' +
+        'and by [tenantId, warehouseId, movementNumber].',
+    ErpStockMovementLine:
+        'usecases/erp/stock-reads.ts reads the lines of one page of movements (equality on tenantId, movementId in at most 100), ' +
+        'served by the unique [tenantId, movementId, lineNo].',
+    ErpStockBalance:
+        'usecases/erp/stock-reads.ts and stock-lines.ts read one warehouse\'s or item\'s balances (equality on tenantId, warehouseId ' +
+        'and/or itemId, bounded), served by [tenantId, warehouseId, itemId] and [tenantId, itemId].',
+    ErpStockReservation:
+        'usecases/erp/stock-lines.ts and stock-reads.ts read the reservations of one warehouse or by id (equality on tenantId, ' +
+        'warehouseId, optional itemId, ORDER BY createdAt), served by [tenantId, warehouseId, itemId, createdAt].',
+    ErpStockLot:
+        'usecases/erp/stock-lines.ts reads the lots a movement names (equality on tenantId, itemId and lotCode in the lines\', or ' +
+        'the primary key), served by the unique [tenantId, itemId, lotCode].',
+    ErpStockSerial:
+        'usecases/erp/stock-lines.ts reads the serials a movement names (equality on tenantId, itemId and serialCode in the lines\'), ' +
+        'served by the unique [tenantId, itemId, serialCode].',
+    ErpStockActivation:
+        'usecases/erp/stock-activations.ts lists one warehouse\'s or a workspace\'s openings (equality on tenantId, optional ' +
+        'warehouseId, ORDER BY preparedAt DESC, bounded): @@index([tenantId, warehouseId, preparedAt]); a warehouse has a handful.',
+    ErpStockCorrection:
+        'usecases/erp/stock-corrections.ts pages corrections (equality on tenantId, optional warehouseId/status, correctionNumber ' +
+        'below a cursor, DESC, take + 1), served by the unique [tenantId, correctionNumber] and [tenantId, warehouseId, status, correctionNumber].',
+    ErpBillMatch:
+        'usecases/erp/bill-matches.ts::listErpBillMatches pages a workspace\'s matches (equality on tenantId, live, optional state, ' +
+        'billId or purchaseOrderId, ORDER BY createdAt, id, take 101), served by [tenantId, live, state, createdAt] and ' +
+        '[tenantId, purchaseOrderId, createdAt]; a bill\'s latest is a findFirst over the unique [tenantId, billId, revision].',
+    ErpBillMatchLine:
+        'usecases/erp/bill-matches.ts reads one match\'s lines (equality on tenantId and matchId, ORDER BY lineNo, take 100), served ' +
+        'by the unique [tenantId, matchId, purchaseOrderLineId].',
+    ErpBillOrderStatement:
+        'usecases/erp/purchasing-screens.ts::listErpBillsWaitingForOrder reads the statements of the bills it lists (equality on ' +
+        'tenantId, billId in at most 200, take-bounded), served by the unique [tenantId, billId].',
+    // ── ERP's transfers and missing units (Inflect Business P25.2b) ──
+    ErpStockTransfer:
+        'usecases/erp/stock-transfers.ts pages transfers (equality on tenantId, optional status and either end, transferNumber below a ' +
+        'cursor, DESC, take + 1), served by the unique [tenantId, transferNumber] and the two [tenantId, warehouse, status] indexes.',
+    ErpStockTransferLine:
+        'usecases/erp/stock-transfer-records.ts reads the lines of one transfer (equality on tenantId and transferId, ORDER BY lineNo), ' +
+        'served by the unique [tenantId, transferId, lineNo].',
+    ErpStockException:
+        'usecases/erp/stock-exceptions.ts pages exceptions (equality on tenantId, optional warehouseId, transferId, itemId and state, ' +
+        'exceptionNumber below a cursor, DESC, take + 1), served by the unique [tenantId, exceptionNumber] and [tenantId, warehouseId, state].',
+    ErpReorderRule:
+        'usecases/erp/reorder-rules.ts::listErpReorderRules pages a workspace\'s rules (equality on tenantId, optional warehouseId/itemId/' +
+        'supplierId, ORDER BY createdAt, id, take + 1), served by the unique [tenantId, warehouseId, itemId], [tenantId, itemId] and [tenantId, supplierId].',
+    ErpReorderProposal:
+        'usecases/erp/reorder-proposals.ts pages proposals (equality on tenantId, optional status/warehouseId/itemId/supplierId, ORDER BY ' +
+        'proposalNumber DESC, take + 1) and reads one warehouse\'s open ones (take 100), served by the unique [tenantId, proposalNumber], ' +
+        '[tenantId, status, proposalNumber] and [tenantId, warehouseId, itemId].',
+    // ── ERP's sales orders (Inflect Business P25.3a) ──
+    ErpOutlet:
+        'usecases/erp/outlets.ts::listErpOutlets lists a workspace\'s outlets (equality on tenantId, optional status, ORDER BY ' +
+        'outletRef, bounded), served by the unique [tenantId, outletRef]; a workspace has a handful.',
+    ErpSalesOrder:
+        'usecases/erp/sales-orders.ts::listErpSalesOrders pages orders (equality on tenantId, optional status, customerId, ' +
+        'outletId or customerOrderRef, orderNumber below a cursor, DESC, take + 1), served by the unique [tenantId, orderNumber]; the ' +
+        'narrow ones by [tenantId, customerId, createdAt], [tenantId, outletId] and [tenantId, customerOrderRef].',
+    ErpSalesOrderLine:
+        'usecases/erp/sales-orders.ts and delivery-outcomes.ts read the lines of one order (equality on tenantId and orderId) or by ' +
+        'primary key, served by the unique [tenantId, orderId, lineNo].',
+    ErpDeliveryOutcome:
+        'usecases/erp/delivery-outcomes.ts reads one outlet\'s outcomes in a month (equality on tenantId and outletId, a range on ' +
+        'outcomeDay, bounded) and one order\'s, served by [tenantId, outletId, outcomeDay] and [tenantId, orderId].',
     ErpBankAccount:
         'usecases/erp/bank-accounts.ts lists one book\'s bank accounts (equality on tenantId and bookId, optionally status, ' +
         'take 200), served by [tenantId, bookId, accountStatus]: a book keeps at most 50 live ones.',
@@ -1354,6 +1468,17 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/PublicLinkRepository.ts lists a workspace's public links (equality on tenantId, lastDay from today, ORDER BY "
         + 'lastDay, id, take 200) and those a project, a page or a person ends, served by the unique [tenantId, projectId] and '
         + '[tenantId, pageId]; a workspace holds at most 200 (PUBLIC_LINKS_PER_WORKSPACE, 8.4e).',
+    Firm:
+        "repositories/pm/FirmRepository.ts reads a workspace's firms whole (equality on tenantId, ORDER BY id, take 501) and one of them "
+        + 'by its name (tenantId + nameHash), served by the unique [tenantId, nameHash]; a workspace holds at most 500 '
+        + '(FIRMS_PER_WORKSPACE, 8.4h).',
+    FirmMember:
+        'repositories/pm/FirmRepository.ts reads who is from a firm (equality on tenantId, or tenantId + userId IN …, ORDER BY userId, '
+        + 'take 5000), served by the primary key [tenantId, userId]; one row a member at most (8.4h).',
+    ProjectGuestInvite:
+        "repositories/pm/GuestRepository.ts lists the waiting invitations of one project (equality on tenantId and projectId, ORDER BY "
+        + 'createdAt, inviteId, take 1000), served by [tenantId, projectId], and the projects of one invitation, served by the primary '
+        + 'key; a workspace holds at most 200 guests and invitations (GUESTS_PER_WORKSPACE, 8.4g).',
     IntakeFollowUp:
         "repositories/pm/IntakeEmailRepository.ts lists one request's later emails (equality on tenantId and requestId, ORDER BY "
         + 'createdAt, id, take 200), served by [tenantId, requestId, createdAt]; a handful a request (A9c).',
@@ -1764,6 +1889,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Nis2ExternalAssessmentChunk:
         "The embedding pass (#6288) pages one file's or one assessment's passages by id, take 200; " +
         'the [tenantId, fileId] index leads every read, and an assessment holds at most 500 files.',
+    ArchiveImport:
+        "listEvidenceImports reads one person's imports by [tenantId, startedByUserId, createdAt], the unfinished and the last 20 ended; that index leads " +
+        'the read. The daily sweep reads by status or endedAt, each its own index. Rows are deleted a month after they end.',
     StoredUpload:
         "The one list read is listStoredUploads: one person's uploads by [tenantId, uploadedByUserId], take 50, ordered by " +
         'createdAt; the [tenantId, uploadedByUserId, status] index leads the read, and rows are deleted a month after they end.',
@@ -2400,6 +2528,28 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditDatasetMapping:
         'AuditDatasetRepository.listMappings reads a workspace\'s saved mappings, of which saveMapping keeps 50: equality on ' +
         'tenantId, served by the unique [tenantId, datasetKind, headerKey]; the sort is of at most 51 rows.',
+    AuditInventoryLedgerBalance:
+        'listed by one audit, newest first: equality on tenantId and auditId, ORDER BY ordinal, which is the unique ' +
+        '[tenantId, auditId, ordinal]; at most 200 an audit (Infleqt Audit 7a).',
+    AuditInventoryCount:
+        'listed by one audit, newest first: equality on tenantId and auditId, ORDER BY number, which is the unique ' +
+        '[tenantId, auditId, number]; at most 50 an audit (Infleqt Audit 7b).',
+    AuditInventoryCountPlace:
+        'read whole for one count: equality on tenantId and countId, ORDER BY place and ordinal, the unique ' +
+        '[tenantId, countId, place, ordinal]; at most 1,000 a count (Infleqt Audit 7b).',
+    AuditInventoryCountLine:
+        'read whole for one count by the unique [tenantId, countId, id]; at most 1,000 a count (Infleqt Audit 7b).',
+    AuditInventoryCountEntry:
+        'read whole for one count by [tenantId, countId, lineId], or for one line by the unique ' +
+        '[tenantId, lineId, ordinal]; at most 100 a line (Infleqt Audit 7b).',
+    AuditInventoryDecision:
+        'read whole for one count by @@index([tenantId, countId]), or for one line by the unique [tenantId, countLineId, ' +
+        'source, ordinal]; at most 50 a line, and a few in practice (Infleqt Audit 7b-2).',
+    AuditInventorySignOff:
+        'read for one count, or for the counts of one audit, by the unique [tenantId, countId, ordinal]; at most 100 a ' +
+        'count (Infleqt Audit 7b-2).',
+    AuditInventoryEvidence:
+        'read whole for one count by the unique [tenantId, countId, entryId, evidenceId]; at most 200 a count (Infleqt Audit 7b-2).',
     AuditDataset:
         'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
         'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',

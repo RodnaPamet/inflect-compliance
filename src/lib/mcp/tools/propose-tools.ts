@@ -113,7 +113,7 @@ export interface McpProposeTool {
      * action each of its proposals names (kind `MODULE`), and the record as
      * its result names it. Absent on the legacy product's tools.
      */
-    moduleAction?: { readonly module: GrantedModuleId; readonly action: string; readonly itemNoun: string };
+    moduleAction?: { readonly module: GrantedModuleId; readonly action: string; readonly itemNoun: string; readonly whileItWaits?: string };
 }
 
 /** Args every propose tool accepts: 1–20 candidate items + an optional rationale. */
@@ -289,7 +289,7 @@ function moduleProposeTool(moduleId: GrantedModuleId, a: ModuleProposalAction): 
         kind: 'MODULE',
         resourceScope: { resource: a.resourceScope.resource, action: a.resourceScope.action },
         authorize: { keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors },
-        moduleAction: { module: moduleId, action: a.action, itemNoun: a.itemNoun },
+        moduleAction: { module: moduleId, action: a.action, itemNoun: a.itemNoun, ...(a.whileItWaits !== undefined && { whileItWaits: a.whileItWaits }) },
     };
 }
 
@@ -575,10 +575,13 @@ export async function runProposeToolAskingUser(
     // and they are already in the audit trail where a responder can read them.
     // The noun is ours either way: the kind's, or the module action's own.
     const noun = tool.moduleAction?.itemNoun ?? proposalKindNoun(tool.kind);
-    const message =
+    const said =
         quarantined.length === 0
             ? `Proposed ${queued.length} ${noun}(s), pending human approval in the tenant's agent-proposals review queue. Nothing was created.`
             : `Proposed ${queued.length} ${noun}(s) for human approval; ${quarantined.length} were QUARANTINED by the content guard and did NOT enter the review queue. Nothing was created.`;
+    // The action's own fixed sentence about one that waits, where one does.
+    const waits = queued.length > 0 ? tool.moduleAction?.whileItWaits : undefined;
+    const message = waits === undefined ? said : `${said} ${waits}`;
 
     const answered: McpToolResult = {
         content: [

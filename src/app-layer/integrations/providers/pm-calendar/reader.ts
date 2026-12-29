@@ -3,14 +3,14 @@
  * Islestone's `providers/calendar/reader.ts`, sub-phase 3.3c, same licensor; its
  * ADR 0011 §1 and owner decisions 225 and 232), and the two readers behind it.
  *
- *   - Google Calendar v3: `events.list` on the Islestone calendar with the
+ *   - Google Calendar v3: `events.list` on the calendar Inflect made, with the
  *     stored `syncToken` (deleted events included), page by page through
  *     `nextPageToken` on Islestone's own fixed-origin URL; the last page's
  *     `nextSyncToken` is the next cursor. A `410 Gone` (the token expired)
  *     resets to a full listing of the calendar, deleted events included. An
  *     event a listing does not name did not change.
  *   - Microsoft Graph v1.0: `calendarView` over the push window on the
- *     Islestone calendar (Graph's delta covers the primary calendar only),
+ *     same calendar (Graph's delta covers the primary calendar only),
  *     every page followed through `provider-next-link.ts` (pinned to Graph's
  *     origin, through Platform's `safeFetch`); times asked in UTC. An event a complete
  *     listing does not name was deleted, or moved out of the window: the
@@ -60,6 +60,9 @@ function addDays(day: string, n: number): string {
 
 // ─── Google Calendar v3 ─────────────────────────────────────────────
 
+/** All that is read of an event: the member may keep events of their own in the calendar, and those are not Inflect's to read. */
+const GOOGLE_FIELDS = 'id,etag,status,end';
+
 interface GoogleTime {
     date?: unknown;
     dateTime?: unknown;
@@ -91,7 +94,7 @@ export function googleReader(request: ProviderRequest): CalendarReader {
             let events: RemoteEvent[] = [];
             let pages = 0;
             for (;;) {
-                const q = new URLSearchParams({ showDeleted: 'true', maxResults: '250' });
+                const q = new URLSearchParams({ showDeleted: 'true', maxResults: '250', fields: `items(${GOOGLE_FIELDS}),nextPageToken,nextSyncToken` });
                 if (cursor) q.set('syncToken', cursor);
                 if (pageToken) q.set('pageToken', pageToken);
                 const res = await request('GET', `${GOOGLE_CALENDAR_API}/calendars/${enc(calendarId)}/events?${q.toString()}`);
@@ -115,7 +118,7 @@ export function googleReader(request: ProviderRequest): CalendarReader {
             }
         },
         async get(calendarId, remoteEventId) {
-            const res = await request('GET', `${GOOGLE_CALENDAR_API}/calendars/${enc(calendarId)}/events/${enc(remoteEventId)}`);
+            const res = await request('GET', `${GOOGLE_CALENDAR_API}/calendars/${enc(calendarId)}/events/${enc(remoteEventId)}?fields=${enc(GOOGLE_FIELDS)}`);
             if (res.status === 404 || res.status === 410) return 'gone';
             if (!res.ok) throw new ProviderHttpError(res.status);
             return googleEvent(res.json) ?? 'gone';

@@ -56,31 +56,24 @@ export function useItemTemplateManager(projectId: string, enabled = true) {
 
     const remove = useCallback(
         (template: WorkItemTemplateData) => {
-            let before: WorkItemTemplateData[] | undefined;
-            void mutate(
-                (current) => {
-                    before = current;
-                    return current?.filter((x) => x.id !== template.id);
-                },
-                { revalidate: false },
-            );
             triggerUndo({
                 message: t('deleted', { name: template.name }),
                 undoMessage: t('undo'),
+                removedFrom: [{
+                    key: apiUrl(itemTemplatesPath(projectId, { includeArchived: true })),
+                    without: (templates: WorkItemTemplateData[]) => templates.filter((x) => x.id !== template.id),
+                }],
                 action: () => pmSend('DELETE', apiUrl(`${itemTemplatesPath(projectId)}/${encodeURIComponent(template.id)}`)),
-                undoAction: () => {
-                    void mutate(before, { revalidate: false });
-                },
                 onCommit: () => {
-                    void refresh();
+                    void mutateKey(apiUrl(itemTemplatesPath(projectId)));
                 },
                 onError: (err) => {
-                    void mutate(before, { revalidate: true });
+                    void mutate();
                     toast.error(err instanceof ApiClientError && err.reason ? err.reason : t('failed'));
                 },
             });
         },
-        [mutate, triggerUndo, t, apiUrl, projectId, refresh, toast],
+        [mutate, mutateKey, triggerUndo, t, apiUrl, projectId, toast],
     );
 
     return useMemo(

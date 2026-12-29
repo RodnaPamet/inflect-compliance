@@ -26,7 +26,7 @@ import type { ReportMeta } from '@/lib/pdf/types';
 import { reportDates, type ReportWording } from '@/lib/pdf/wording';
 import type { WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import { formatBytes } from '@/lib/format-bytes';
-import { line, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
+import { line, PDF_MADE_WITH, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
 
 import type { CheckResultValueName, ChecklistRecordData, ChecklistRecordItemRef } from './record-types';
 
@@ -112,6 +112,7 @@ function drawChecklistRecordPdf({ record, workspaceName, link, generatedAt, word
 
     const meta: ReportMeta = {
         wording,
+        madeWith: PDF_MADE_WITH,
         tenantName: line(workspaceName),
         reportTitle: t('heading'),
         reportSubtitle: short(recordName ? `${checklist}: ${recordName}` : checklist),

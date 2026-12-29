@@ -6,6 +6,7 @@
  *   - A member of an organisation with no workspace membership reaches the
  *     organisation, from the picker and from /no-tenant, instead of a dead end.
  *   - A deactivated member is told to ask for reactivation, not an invitation.
+ *   - On an Infleqt Audit address only audit firms and their clients count.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -26,6 +27,10 @@ jest.mock('next/navigation', () => ({
     useRouter: () => ({ push: routerPush, refresh: routerRefresh }),
 }));
 
+/** The address the page is asked on. */
+let host = 'app.example.com';
+jest.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-host': host }) }));
+
 jest.mock('next-intl/server', () => {
     const { useTranslations: translatorFor } = jest.requireMock('next-intl') as {
         useTranslations: (ns: string) => unknown;
@@ -45,6 +50,8 @@ jest.mock('@/lib/auth/refresh-session-claims', () => ({ refreshSessionClaims: ()
 const activeRows = jest.fn();
 const deactivatedRows = jest.fn();
 const orgRows = jest.fn();
+/** Invitations to a project that the person's address once accepted, where they are nobody now (module map, 8.4g). */
+const spentGuestInvites = jest.fn();
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -53,6 +60,7 @@ jest.mock('@/lib/prisma', () => ({
                 args.where.status === 'ACTIVE' ? activeRows(args) : deactivatedRows(args),
         },
         orgMembership: { findMany: (args: unknown) => orgRows(args) },
+        tenantInvite: { findMany: (args: unknown) => spentGuestInvites(args) },
     },
 }));
 
@@ -79,6 +87,7 @@ async function redirectOf(page: () => Promise<unknown>): Promise<string> {
 }
 
 beforeEach(() => {
+    host = 'app.example.com';
     authMock.mockReset();
     // No `memberships` on the session by default — the cookie lists nothing,
     // which is what a brand-new grant looks like from the edge's side (#5246).
@@ -88,6 +97,7 @@ beforeEach(() => {
     activeRows.mockReset().mockResolvedValue([]);
     deactivatedRows.mockReset().mockResolvedValue([]);
     orgRows.mockReset().mockResolvedValue([]);
+    spentGuestInvites.mockReset().mockResolvedValue([]);
 });
 
 describe('directDestination', () => {
@@ -222,6 +232,37 @@ describe('/no-tenant', () => {
         expect(screen.queryByRole('navigation')).toBeNull();
     });
 
+    it('tells a guest whose access ended so, and whom to ask, and not that they have none "yet" (module map, 8.4g)', async () => {
+        spentGuestInvites.mockResolvedValue([{ tenant: { slug: 'acme', name: 'Acme Corp' } }]);
+        const said = en.noTenant.guestEnded.replace('{workspaces}', 'Acme Corp');
+        const { unmount } = render(await NoTenantPage());
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.noTenant.titleGuestEnded);
+        expect(screen.getByText(said)).toBeInTheDocument();
+        expect(screen.queryByText(en.noTenant.helpText)).toBeNull();
+        // By the address they are signed in with, and only where they are nobody.
+        expect(spentGuestInvites.mock.calls[0][0].where).toMatchObject({ email: 'ana@example.com', role: { equals: 'PROJECT_GUEST' }, tenant: { memberships: { none: { userId: 'u-1' } } } });
+        unmount();
+        // Beside what else is theirs, never instead of it.
+        activeRows.mockResolvedValue([workspace('beta', 'Beta')]);
+        render(await NoTenantPage());
+        expect(screen.getByText(en.noTenant.otherWorkspaceText)).toBeInTheDocument();
+        expect(screen.getByText(said)).toBeInTheDocument();
+    });
+
+    it('speaks of projects to somebody who is only a guest, and asks for no ended invitation of a deactivated member', async () => {
+        activeRows.mockResolvedValue([workspace('acme', 'Acme', 'PROJECT_GUEST')]);
+        const { unmount } = render(await NoTenantPage());
+        expect(screen.getByText(en.noTenant.guestOnly)).toBeInTheDocument();
+        expect(screen.queryByText(en.noTenant.otherWorkspaceText)).toBeNull();
+        unmount();
+        activeRows.mockResolvedValue([]);
+        deactivatedRows.mockResolvedValue([{ tenant: { name: 'Acme Corp' } }]);
+        spentGuestInvites.mockClear();
+        render(await NoTenantPage());
+        expect(screen.getByText(en.noTenant.deactivated.replace('{workspaces}', 'Acme Corp'))).toBeInTheDocument();
+        expect(spentGuestInvites).not.toHaveBeenCalled();
+    });
+
     it('draws its lock with the icon set, not an emoji', async () => {
         const { container } = render(await NoTenantPage());
         expect(container.textContent).not.toContain('\u{1F512}');
@@ -289,5 +330,74 @@ describe('/no-tenant — offering a session refresh', () => {
 
         expect(screen.getByRole('button', { name: en.noTenant.refreshAccess })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: en.noTenant.goToWorkspaces })).toHaveAttribute('href', '/tenants');
+    });
+});
+
+
+// ─── An Infleqt Audit address (owner decision 2026-12-29) ───────────────────
+
+describe('on audit.infleqt.io', () => {
+    const savedUrl = process.env.APP_URL;
+    const client = (slug: string, name: string) => ({
+        role: 'AUDITOR',
+        tenant: { slug, name, organization: { productEdition: 'AUDIT' } },
+    });
+    const firm = (slug: string, name: string) => ({ organization: { slug, name, productEdition: 'AUDIT' } });
+    beforeEach(() => {
+        host = 'audit.infleqt.io';
+        process.env.APP_URL = 'https://app.example.com';
+    });
+    afterEach(() => {
+        if (savedUrl === undefined) delete process.env.APP_URL;
+        else process.env.APP_URL = savedUrl;
+    });
+
+    it('lists only audit clients and firms, and says where the rest are', async () => {
+        activeRows.mockResolvedValue([workspace('acme', 'Acme'), client('one', 'Client One'), client('two', 'Client Two')]);
+        orgRows.mockResolvedValue([org('group', 'Acme Group'), firm('firm', 'The Firm')]);
+        render(await TenantsPage());
+        const rows = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+        expect(rows).toEqual(['/t/one/dashboard', '/t/two/dashboard', '/org/firm', 'https://app.example.com/tenants']);
+        expect(screen.getByRole('link', { name: en.tenants.othersInMainProduct })).toBeInTheDocument();
+    });
+
+    it('goes straight to the one firm of somebody who also has ordinary workspaces', async () => {
+        activeRows.mockResolvedValue([workspace('acme', 'Acme'), workspace('beta', 'Beta')]);
+        orgRows.mockResolvedValue([firm('firm', 'The Firm')]);
+        expect(await redirectOf(TenantsPage)).toBe('/org/firm');
+    });
+
+    it('tells somebody with ordinary workspaces only where those are', async () => {
+        activeRows.mockResolvedValue([workspace('acme', 'Acme')]);
+        orgRows.mockResolvedValue([org('group', 'Acme Group')]);
+        expect(await redirectOf(TenantsPage)).toBe('/no-tenant');
+        render(await NoTenantPage());
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.noTenant.titleNoAuditFirm);
+        expect(screen.getByText(en.noTenant.auditAddressHelp)).toBeInTheDocument();
+        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['https://app.example.com/tenants']);
+        // Nothing here would change by checking again.
+        expect(screen.queryByRole('button', { name: en.noTenant.refreshAccess })).toBeNull();
+    });
+
+    it('keeps the invitation advice for a person with nothing at all', async () => {
+        render(await NoTenantPage());
+        expect(screen.getByText(en.noTenant.helpText)).toBeInTheDocument();
+        expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('hides nothing where the deployment has no other address', async () => {
+        for (const url of [undefined, 'https://audit.infleqt.io']) {
+            if (url === undefined) delete process.env.APP_URL;
+            else process.env.APP_URL = url;
+            activeRows.mockResolvedValue([workspace('acme', 'Acme')]);
+            expect(await redirectOf(TenantsPage)).toBe('/t/acme/dashboard');
+        }
+    });
+
+    it('an audit firm still opens from the main product, among everything else', async () => {
+        host = 'app.example.com';
+        activeRows.mockResolvedValue([workspace('acme', 'Acme'), client('one', 'Client One')]);
+        render(await TenantsPage());
+        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme/dashboard', '/t/one/dashboard']);
     });
 });

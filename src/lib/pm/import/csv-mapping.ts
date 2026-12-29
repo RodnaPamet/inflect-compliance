@@ -316,10 +316,10 @@ export function readComment(cell: string): CsvComment | null {
     return { author: null, authorName: null, at: null, text: cell };
 }
 
-/** A labels cell: comma-separated names, trimmed, empty ones dropped, at most 50 characters each. */
+/** A labels cell: names apart by a comma or a semicolon, as the tools that write such files put them, trimmed, empty ones dropped, at most 50 characters each. */
 export function readLabels(cell: string): string[] {
     return cell
-        .split(',')
+        .split(/[,;]/)
         .map((s) => s.trim().replace(/\s+/g, ' '))
         .filter((s) => s.length > 0 && s.length <= 50);
 }

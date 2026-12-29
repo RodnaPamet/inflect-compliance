@@ -4,6 +4,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 
 import type { PrismaClient, Role } from '@prisma/client';
@@ -27,6 +28,8 @@ export interface TestStore {
     bucket: S3StandIn | null;
     has(pathKey: string): Promise<boolean>;
     bytesOf(pathKey: string): Promise<Buffer>;
+    /** Everything the store holds under a prefix, half-written files of a disk included. */
+    keys(prefix: string): Promise<string[]>;
     /** Whether the store still holds the pieces of an unfinished object. */
     holdsPieces(ref: string): Promise<boolean>;
     close(): Promise<void>;
@@ -45,6 +48,11 @@ export async function openTestStore(name: 'local' | 's3', root: string): Promise
             const chunks: Buffer[] = [];
             for await (const chunk of getStorageProvider().readStream(key)) chunks.push(chunk as Buffer);
             return Buffer.concat(chunks);
+        },
+        keys: async (prefix) => {
+            const all = bucket ? [...bucket.objects.keys()] : (await fs.readdir(root, { recursive: true, withFileTypes: true }))
+                .filter((entry) => entry.isFile()).map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)));
+            return all.filter((key) => key.startsWith(prefix));
         },
         holdsPieces: async (ref) => bucket
             ? bucket.openUploads.has(ref)
@@ -107,8 +115,8 @@ export async function openWorkspace(prisma: PrismaClient, id: string): Promise<W
 }
 
 const TABLES = [
-    'StoredUpload', 'Nis2ExternalAssessmentFile', 'Nis2ExternalAssessment', 'EvidenceReview', 'EvidenceControlLink', 'Evidence',
-    'FileRecord', 'Control', 'TenantMembership', 'TenantSecuritySettings',
+    'StoredUpload', 'ArchiveImport', 'Nis2ExternalAssessmentArchive', 'Nis2ExternalAssessmentFile', 'Nis2ExternalAssessment', 'EvidenceReview', 'EvidenceControlLink', 'Evidence',
+    'FileRecord', 'Control', 'TenantApiKey', 'TenantMembership', 'TenantCustomRole', 'TenantSecuritySettings',
 ];
 
 export async function removeWorkspaces(prisma: PrismaClient, ids: string[]): Promise<void> {

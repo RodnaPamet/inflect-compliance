@@ -181,8 +181,8 @@ describe('the Roadmap page', () => {
     it('sends the address\'s filters, and "Group by: Goal" asks the server again and is remembered', async () => {
         setMode('table');
         const { calls } = installFetch({ [ROUTE]: { body: ROADMAP }, 'GET /members': { body: [] } });
-        // The shared filter system reads the address itself in the browser.
-        window.history.replaceState(null, '', '/t/acme/pm/roadmap?initiativeId=i1&archived=true');
+        mockSearch = 'initiativeId=i1&archived=true';
+        window.history.replaceState(null, '', `/t/acme/pm/roadmap?${mockSearch}`);
         renderTimeline(<RoadmapPageView options={OPTIONS} />);
         expect(screen.getByRole('heading', { level: 1, name: 'Roadmap' })).toBeInTheDocument();
         await screen.findByTestId('pm-roadmap-table');

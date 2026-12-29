@@ -10,6 +10,8 @@
  *     holds; an oversized body is a 413; the per-IP bound a 429; an unknown,
  *     closed, retired or foreign address, and a workspace that lost PM, answer
  *     the same 200 and store nothing; a repeat delivery or email is a no-op;
+ *   - an email that comes while the module may only be read waits, and is read
+ *     when it may be written again (8.1b);
  *   - the job: the email is retrieved with the API key and its raw message
  *     downloaded from the signed URL; a VERIFIED sender is acknowledged with
  *     the request's reply address and counts as confirmed; an unauthenticated
@@ -48,7 +50,7 @@ jest.mock('@/app-layer/automation/webhook-safety', () => ({
 import { POST as webhookRoute } from '@/app/api/pm-email/resend/route';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { blockSender, listBlockedSenders, unblockSender } from '@/app-layer/usecases/pm/intake-blocked-senders';
-import { INBOUND_MAX_ATTEMPTS, INBOUND_THROTTLE, processInboundEmail } from '@/app-layer/usecases/pm/intake-email';
+import { askWaitingInboundEmails, INBOUND_MAX_ATTEMPTS, INBOUND_THROTTLE, INBOUND_WAITING_MS, processInboundEmail } from '@/app-layer/usecases/pm/intake-email';
 import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
 import { purgeDecidedRequests } from '@/app-layer/usecases/pm/intake-jobs';
 import { acceptIntakeRequest, declineIntakeRequest, getIntakeRequest, sendIntakeRequest, snoozeIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
@@ -69,6 +71,7 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { withPmPlanLapsed } from '../helpers/pm-plan-lapsed';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -404,6 +407,51 @@ describeFn('the PM intake by email', () => {
             expect(enqueueMock).not.toHaveBeenCalled();
             // Open again, it takes the next one.
             expect((await receive(msg(), shut.address)).outcome).toBe('REQUEST_CREATED');
+        });
+
+        it('an email that comes while the module may only be read is kept waiting, unread and unanswered, and becomes a request once the plan is paid', async () => {
+            const mail = await openProject('Waiting', 'WAI');
+            const [first, second] = [`em_${SUITE}_wait1`, `em_${SUITE}_wait2`];
+            const [requests, asked] = [await countRequests(), new Date(Date.now() + INBOUND_WAITING_MS + 1000)];
+            messages.set(first, msg({ subject: 'Asked while closed', verified: true }));
+            messages.set(second, msg({ subject: 'Queued before', from: 'bob@sender.example' }));
+            const system = () => buildTenantSystemJobContext({ tenantId, job: 'pm-intake-snooze-wake' });
+            // One whose job was queued just before the plan lapsed: the job meets it so, and is not tried again.
+            await deliver({ emailId: second, to: mail.address, from: 'bob@sender.example' });
+            enqueueMock.mockClear();
+
+            await withPmPlanLapsed(prisma, tenantId, async (paid) => {
+                const res = await deliver({ emailId: first, to: mail.address, from: 'ada@sender.example' });
+                // The provider hears what it always hears: nothing says that the plan lapsed.
+                expect([res.status, await res.json()]).toEqual([200, { received: true }]);
+                expect(await inboundOf(first)).toMatchObject({ status: 'PENDING', attempts: 0, outcome: null, projectId: mail.id, senderAddressHash: requesterAddressHash('ada@sender.example') });
+                // Again: still one row, and still nothing asked of the queue.
+                expect((await deliver({ emailId: first, to: mail.address, from: 'ada@sender.example' })).status).toBe(200);
+                expect(await prisma.intakeInboundEmail.count({ where: { emailId: first } })).toBe(1);
+                // A sender's throttle holds as ever.
+                for (let i = 0; i < INBOUND_THROTTLE.senderPerHour; i++) await deliver({ emailId: `em_${SUITE}_flood${i}`, to: mail.address, from: 'flood@sender.example' });
+                await deliver({ emailId: `em_${SUITE}_over`, to: mail.address, from: 'flood@sender.example' });
+                expect(await inboundOf(`em_${SUITE}_over`)).toMatchObject({ status: 'DROPPED', outcome: 'THROTTLED_SENDER' });
+                expect([enqueueMock.mock.calls, fetchSpy.mock.calls, await countRequests()]).toEqual([[], [], requests]);
+                // The night's job would find nothing either, had it run.
+                expect(await askWaitingInboundEmails(await system(), asked)).toEqual({ asked: 0 });
+                await paid();
+                await prisma.intakeInboundEmail.deleteMany({ where: { tenantId, emailId: { contains: 'flood' } } });
+
+                // Younger than an hour, it may still have its job; after that the night asks for both.
+                const night = Math.floor(asked.getTime() / DAY);
+                expect(await askWaitingInboundEmails(await system())).toEqual({ asked: 0 });
+                await askWaitingInboundEmails(await system(), asked);
+                const jobs = enqueueMock.mock.calls.map((c) => c as [string, { tenantId: string; inboundId: string }, { jobId: string }]);
+                const mine = await Promise.all([first, second].map(async (id) => (await inboundOf(id))!.id));
+                expect(jobs.filter(([, { inboundId }]) => mine.includes(inboundId)).map(([name, , { jobId }]) => [name, jobId]).sort()).toEqual(mine.map((id) => ['pm-intake-email-fetch', `pm-intake-email-fetch-${id}-${night}`]).sort());
+                for (const inboundId of mine) expect(await processInboundEmail({ tenantId, inboundId })).toBe('REQUEST_CREATED');
+                expect(await askWaitingInboundEmails(await system(), asked)).toEqual({ asked: jobs.length - mine.length });
+            });
+            const [read] = await prisma.intakeRequest.findMany({ where: { tenantId, id: (await inboundOf(first))!.requestId! }, select: { id: true, projectId: true } });
+            expect(read!.projectId).toBe(mail.id);
+            // Its sender is answered then, as anybody is.
+            expect(await acksFor(read!.id)).toHaveLength(1);
         });
 
         it('refuses a body over the cap with a 413 before reading the signature, and more than the bound a minute from one address with a 429', async () => {

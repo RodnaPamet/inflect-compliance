@@ -105,6 +105,7 @@ describe('the client frame', () => {
         const nav = screen.getByRole('navigation');
         expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme-client/client']);
         expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+            '#main-content',
             '/t/acme-client/client',
             auditClientHelpUrl('en'),
             '/account/profile',

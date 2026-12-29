@@ -48,6 +48,7 @@ In Slack, type `/islestone new` and a title, or choose **{{ui:modules.pm.chat.sl
 | {{ui:modules.pm.chat.accounts.outcome.in_use}} | A colleague linked it, perhaps by mistake | They unlink it, or an {{ui:admin.members.moduleRole.roles.OWNER}} or {{ui:admin.members.moduleRole.roles.ADMIN}} removes the link in the settings |
 | {{ui:modules.pm.chat.accounts.outcome.already_linked}} | You can link one account in each Slack workspace | Unlink the other first |
 | {{ui:modules.pm.chat.accounts.outcome.not_connected}} | You were signed in to another Slack workspace | Try again and choose the right one |
+| {{ui:modules.pm.chat.accounts.outcome.read_only}} | The module's plan or trial ran out or was put on hold while you signed in to Slack | Link your account when the module can be changed again |
 
 ## Related
 

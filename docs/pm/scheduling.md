@@ -12,6 +12,7 @@ The scheduling engine, working calendars, a project's due date, the timeline wit
 | `types.ts` | `ScheduleInput`, `ScheduleItem`, `ScheduleEdge`, `ItemSchedule`, `ScheduleResult`, `SCHEDULE_ITEM_LIMIT` (20,000). |
 | `engine.ts` | `computeSchedule(input)`. |
 | `move.ts` | `movePlannedDates`: moves an item's dates whole, keeping its working-day duration. |
+| `solve.ts` | `solveSchedule`: the new dates that meet what somebody asks for, and what cannot be met (7.5b; below, "A schedule change an agent proposes"). |
 | `span.ts` | The spans (decision 215): `spanOf` (the earliest start to the latest end of several spans: the one summary rule, for the engine's summaries and the Roadmap page's bars), `plannedSpanOf` (one item's stored dates as the engine reads them: both dates, start to due; a due date alone, one working day ending on it; a start alone, one working day from it; start after due, as a due date alone), and `boundsOf` / `mergeBounds` / `spanFromBounds` (the same span from the four boundary dates an aggregate returns per group, property-tested equal to `spanOf` over every item; `tests/unit/pm/schedule-span.test.ts`). | <!-- docs-accuracy-allow: Roadmap is a page of the module -->
 
 An epoch day is a whole number of days since 1970-01-01: a civil date, never an instant. A calendar compiles to a weekday mask and its holidays on working weekdays, sorted; a count over a span steps whole weeks, the remainder and the holidays in range by bisection, so it is O(log h).
@@ -94,7 +95,7 @@ The `TIMELINE` layout (decisions 182 to 203). The layout switcher offers List, B
 
 ## Changing dates and dependencies
 
-Decisions 194, 195, 197, 201 and 203; ADR 0010 §6. A person changes dates from the timeline; the timeline asks first, and every change is the API's (field sets, permission, audit, reminders). Agents never use this path: an agent's change of dates is a proposal a person approves (ADR 0003).
+Decisions 194, 195, 197, 201 and 203; ADR 0010 §6. A person changes dates from the timeline; the timeline asks first, and every change is the API's (field sets, permission, audit, reminders). Agents never use this path: an agent's change of dates is a proposal a person approves (ADR 0003; below, "A schedule change an agent proposes").
 
 ### Who may change what
 
@@ -129,6 +130,21 @@ Decisions 194, 195, 197, 201 and 203; ADR 0010 §6. A person changes dates from 
 7. The rows send change notices, and the items' watchers hear the bell a due date's change already rings; there is no notification for "pushed".
 
 The answer is `{ rescheduleId, items: [{ id, version, startDate, dueDate }] }`.
+
+### A schedule change an agent proposes (7.5b)
+
+An agent, or somebody's assistant, never writes a date. It names what must hold for work items of one project (keep these dates, not before a day, done by a day), and the code computes the rest: `solveSchedule` (`src/app-layer/domain/pm/schedule/solve.ts`, pure) over the timeline's own read, every date the engine's. A person approves the whole change or rejects it. The tool, `pm_propose_schedule_change`, stands behind the skill `pm-schedule-change` and is offered to nobody until a model has passed that skill's evaluation (7.5c); how an outside agent calls it is in [Handing work items to an agent of your own](../pm-external-agents.md). The [module map](../inflect-business/islestone-module.md), "As built (7.5b, …)" and "As built (7.5c, …)", says why it is as it is.
+
+| | A person's change on the timeline | A schedule change |
+|---|---|---|
+| Moves | One item, and with a tick what it pushes later | Every item the constraints need, later or earlier |
+| Never moves | Started, closed, undated and reversed items, hidden dates, archived projects | The same, and work of another project, and an item that waits for one its proposer cannot see |
+| Bound | 100 items (`RESCHEDULE_MAX`) | The same |
+| Refuses | A version that is not the one sent | The same, for every item a new date rests on too, and a new blocker or a day that has passed (`PM_SCHEDULE_CHANGE_OUTDATED`) |
+| Undo | Five seconds, then by moving the dates again | By moving the dates again, or another change |
+| Entries | `WORK_ITEM_UPDATED` an item, `WORK_ITEMS_RESCHEDULED` | `WORK_ITEM_UPDATED` an item, `PROJECT_SCHEDULE_CHANGED`, each marked as an agent's |
+
+Both take the same locks in the same order and write through the same function (`lockForDates`, `writeDatesOfLocked` in `work-item-reschedule.ts`).
 
 ### Dependencies (decision 195)
 

@@ -673,6 +673,23 @@ describe.each(['local', 's3'] as const)('uploads in pieces, on the %s store', (s
             expect((await getStoredUpload(ctx, door, upload.id)).failure?.code).toBe('FINISHING_FAILED');
         });
 
+        it('one upload that cannot be ended, or read, holds back no other', async () => {
+            const ctx = await person();
+            queued.mockRejectedValue(new Error('the queue is away'));
+            const [stuck, unread, plain] = [await sent(ctx, freshBytes(100)), await sent(ctx, freshBytes(100), { details: { folder: 'x' } }), await sent(ctx, freshBytes(100))];
+            queued.mockReset();
+            await prisma.$executeRaw`UPDATE "StoredUpload" SET "uploadDetails" = 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' WHERE "id" = ${unread.id}`;
+            await prisma.$executeRawUnsafe(`CREATE FUNCTION pieces_end_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused for the test'; END $$`);
+            await prisma.$executeRawUnsafe(`CREATE TRIGGER pieces_end_refuse BEFORE UPDATE ON "StoredUpload" FOR EACH ROW WHEN (NEW."id" = '${stuck.id}') EXECUTE FUNCTION pieces_end_refuse()`);
+            try {
+                await sweepStoredUploads({ tenantId: A.id, now: new Date(Date.now() + 8 * 24 * 3_600_000) });
+            } finally {
+                await prisma.$executeRawUnsafe('DROP FUNCTION pieces_end_refuse() CASCADE');
+            }
+            const ended = await prisma.storedUpload.findMany({ where: { id: { in: [stuck.id, unread.id, plain.id] } }, orderBy: { receivedAt: 'asc' }, select: { status: true } });
+            expect(ended.map((one) => one.status)).toEqual(['RECEIVED', 'FAILED', 'FAILED']);
+        });
+
         it('ends and clears an upload whose details no longer decrypt, and the ones beside it', async () => {
             const ctx = await person();
             const [broken, beside] = [await start(ctx, freshBytes(100), { details: { title: 'a' } }), await start(ctx, freshBytes(100))];

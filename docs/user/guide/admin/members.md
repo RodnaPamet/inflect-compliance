@@ -57,7 +57,7 @@ Use the page to decide who can reach this workspace and what each person can do 
 | --- | --- |
 | {{ui:admin.members.colMember}} | The member's picture or initials, and their name. A dash means their account has no name |
 | {{ui:admin.members.colEmail}} | The address they sign in with |
-| {{ui:admin.members.colRole}} | Their built-in role. A role you can change shows a small arrow, and its hint reads {{ui:admin.members.clickToChangeRole}}. A role you cannot change has no arrow, and its hint says only an Owner can change it. A custom role shows as a tag beside the role |
+| {{ui:admin.members.colRole}} | Their built-in role. A role you can change shows a small arrow, and its hint reads {{ui:admin.members.clickToChangeRole}}. A role you cannot change has no arrow, and its hint says why. Beside {{ui:roles.PROJECT_GUEST}}, a person of another company, stands how many projects they are in: they are invited, and given another project role, [on a project's own page](../projects/project-people.md). Below somebody's name stands the [firm](../projects-settings/firms.md) they are from, if it was said. A custom role shows as a tag beside the role |
 | {{ui:admin.members.colLineOfDefence}} | {{ui:admin.members.lineOfDefence.UNDECLARED}}, {{ui:admin.members.lineOfDefence.FIRST}}, {{ui:admin.members.lineOfDefence.SECOND}} or {{ui:admin.members.lineOfDefence.THIRD}}. For an Owner it is a list on every row except their own |
 | {{ui:modules.names.PM}} role | Only in a workspace that has {{ui:modules.names.PM}}: what the member may do in it, {{ui:admin.members.moduleRole.roles.OWNER}}, {{ui:admin.members.moduleRole.roles.ADMIN}}, {{ui:admin.members.moduleRole.roles.MEMBER}} or {{ui:admin.members.moduleRole.roles.VIEWER}}. **Default** before a role means that nobody set one, and it follows from the member's role in the workspace |
 | {{ui:admin.members.colStatus}} | **ACTIVE** or **DEACTIVATED** |
@@ -146,7 +146,7 @@ When a member has lost their authenticator app or passkey and has no other secon
 
 Choose **{{ui:admin.members.deactivate}}** or **{{ui:admin.members.remove}}** in the row's menu. A dialog names the member and says what the action does: click **{{ui:admin.members.deactivate}}** or **{{ui:admin.members.remove}}** in it to go ahead, or **{{ui:common.cancel}}** to leave the member as they are. For several members, tick their rows, choose the action from **{{ui:common.table.chooseAction}}**, click **{{ui:common.table.apply}}**, then confirm. Members that cannot be changed are listed in the red message with the reason, and the others go ahead.
 
-Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the row off the page. An Admin is not offered either action on an Owner's or an AI admin's row, and nobody is offered them on their own row. When you deactivate several members at once, the confirmation says they lose access and keep their records.
+Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the row off the page. An Admin is not offered either action on an Owner's or an AI admin's row, and nobody is offered them on their own row. Removing a {{ui:roles.PROJECT_GUEST}} ends their access to every project they are in, and the dialog says so. When you deactivate several members at once, the confirmation says they lose access and keep their records.
 
 ## What happens next
 

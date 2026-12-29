@@ -108,6 +108,18 @@ const RICH_TEXT_COVERAGE: Readonly<
         usecases: ['src/app-layer/usecases/evidence-request-notes.ts'],
         sanitizer: 'sanitizePlainText',
     },
+    // Infleqt Audit 7a: why a stock list and the accounts differ, plain text.
+    AuditInventoryLedgerBalance: {
+        usecases: ['src/app-layer/services/audit-inventory-records.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
+    // Infleqt Audit 7b: the reasons and notes of a test count, plain text, through
+    // the same `cleanText`.
+    AuditInventoryCount: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
+    AuditInventoryCountPlace: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
+    AuditInventoryCountEntry: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
+    AuditInventoryDecision: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
+    AuditInventorySignOff: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
     // `protectionReason` is wholly operator-authored: a note saying why an
     // account must never be offboarded. It is read back by the roster page and
     // will be read by anything that later renders the protected set, so it is
@@ -296,15 +308,23 @@ const RICH_TEXT_COVERAGE: Readonly<
     // Islestone module A16 — a goal's and an initiative's description, on create and on change.
     Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
     Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },
+    // Islestone module 8.4h — a firm's name.
+    Firm: { usecases: ['src/app-layer/usecases/pm/firms.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
     // P05.1b — a private note goes through `crmText` too (private-notes.ts).
     CrmPrivateNote: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
+    // What a person tells the assistant about themselves (`setMyInstructions`).
+    AssistantProfile: { usecases: ['src/app-layer/usecases/assistant-profile.ts'], sanitizer: 'sanitizePlainText' },
+    // Every fact goes through `screenMemoryFacts`, which keeps only its cleaned text.
+    AssistantMemory: { usecases: ['src/app-layer/services/agent-memory-fact-checks.ts'], sanitizer: 'sanitizePlainText' },
     // P09.2a — a campaign revision's subjects and bodies are plain text, each
     // through sanitizePlainText in reviseCrmCampaign before the template check.
     CrmCampaignRevision: { usecases: ['src/app-layer/usecases/crm/campaign-revisions.ts'], sanitizer: 'sanitizePlainText' },
     CrmQuoteDecision: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
+    // P25.3f — what OTHER means on a bill that is not for an order (`cleanNote`).
+    ErpBillOrderStatement: { usecases: ['src/app-layer/usecases/erp/bill-order-statements.ts'], sanitizer: 'sanitizePlainText' },
     // P17 — the filer's names and addresses are one-line text, each through
     // sanitizePlainText in cleanLine; the numbers beside them are digits only.
     ErpTaxFilerProfile: { usecases: ['src/app-layer/usecases/erp/tax-rules.ts'], sanitizer: 'sanitizePlainText' },
@@ -340,6 +360,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // what the fulfilment worker typed (or the accepted buyer's address),
     // each through sanitizePlainText in delivery-notes.ts before it is checked.
     CrmDeliveryNote: { usecases: ['src/app-layer/usecases/crm/delivery-notes.ts'], sanitizer: 'sanitizePlainText' },
+    // P25.3e — why the rest of a sales order is not wanted.
+    ErpSalesOrder: { usecases: ['src/app-layer/usecases/erp/sales-orders.ts'], sanitizer: 'sanitizePlainText' },
     // P20.1 — a statement line's texts are whatever the payer and the bank
     // wrote: each through `plain` (sanitizePlainText) in the one writer,
     // `recordStatementInTx`.
@@ -408,9 +430,17 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    AssistantChat:
+        "chatTitle is the start of a person's own question to the assistant, shown to that person alone as React text (ChatsSection.tsx). No export reads it.",
+    AssistantChatTurn:
+        'The question, the answer and the events it was drawn from, exactly as that person was shown them: the sanitiser would change figures ' +
+        '("likelihood<impact, 3>2" becomes "likelihood2"). Read by that person alone and drawn by the assistant\'s window, which renders every answer as React text.',
     StoredUpload:
         'uploadDetails is JSON kept only until the file arrives: what a person wrote beside a file sent in pieces. No page renders it; the evidence ' +
         'it becomes is sanitised by recordEvidenceFileInTx, as every upload is.',
+    ArchiveImport:
+        'importOptions is the same JSON beside a ZIP (its folder, category, control and retention date). No page renders it; each evidence made from the ' +
+        'archive is sanitised by recordEvidenceFileInTx.',
     WorkImport:
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',

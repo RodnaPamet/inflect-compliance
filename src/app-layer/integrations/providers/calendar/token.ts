@@ -50,11 +50,12 @@ import { readEntraError, type EntraErrorReading } from './entra-errors';
  * Minimum scopes. Explicit constants rather than inline strings so the grant is
  * reviewable in one place — and so a widening is a visible diff.
  *
- * `calendar.events` NOT `calendar`: the narrower scope is what Google's
- * verification asks us to justify, and asking for full calendar access when we
- * only write events is the thing that turns a 10-day review into a rejection.
+ * `calendar.app.created` and nothing wider (owner decision 856): it reaches the
+ * calendars this app created and no other, so what Inflect holds cannot read or
+ * write anything else of the person's. Until that decision the push asked for
+ * `calendar.events`, the events of every calendar, and wrote into the first one.
  */
-export const GOOGLE_CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar.events'] as const;
+export const GOOGLE_CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar.app.created'] as const;
 
 /**
  * `offline_access` is what yields a refresh token; without it the connection
@@ -275,8 +276,6 @@ export function buildCalendarAuthorizeUrl(opts: {
     codeChallenge: string;
     entraTenantId?: string;
     env?: Partial<MsEnv>;
-    /** Google scopes other than the push's own (the PM module's calendar sync, Islestone module A18). */
-    googleScopes?: readonly string[];
 }): string {
     if (!opts.codeChallenge) throw new Error('Calendar authorize URL requires a PKCE code challenge');
     const pkce = { code_challenge: opts.codeChallenge, code_challenge_method: 'S256' };
@@ -285,7 +284,7 @@ export function buildCalendarAuthorizeUrl(opts: {
             client_id: env.GOOGLE_CLIENT_ID,
             redirect_uri: opts.redirectUri,
             response_type: 'code',
-            scope: (opts.googleScopes ?? GOOGLE_CALENDAR_SCOPES).join(' '),
+            scope: GOOGLE_CALENDAR_SCOPES.join(' '),
             state: opts.state,
             ...pkce,
             // BOTH are required to get a refresh token from Google, and
@@ -440,8 +439,6 @@ export async function refreshCalendarToken(
         refreshToken: string;
         entraTenantId?: string;
         env?: Partial<MsEnv>;
-        /** The Google scopes of the original grant, when they were not the push's own. */
-        googleScopes?: readonly string[];
     },
     deps: { fetchImpl?: typeof fetch; now?: () => number } = {},
 ): Promise<CalendarToken> {
@@ -452,15 +449,14 @@ export async function refreshCalendarToken(
             ...clientCredentials(opts.provider, opts.env),
             grant_type: 'refresh_token',
             refresh_token: opts.refreshToken,
-            // The SAME scopes as the original grant. Omitting them lets the
-            // provider decide, and the sign-in refresher in @/lib/auth/refresh
-            // decides wrongly — it sends the sign-in scope set, which would
-            // return a token WITHOUT Calendars.ReadWrite about an hour after
-            // consent, failing every write in a way that looks like revocation.
-            scope:
-                opts.provider === 'google-calendar'
-                    ? (opts.googleScopes ?? GOOGLE_CALENDAR_SCOPES).join(' ')
-                    : MICROSOFT_CALENDAR_SCOPES.join(' '),
+            // Microsoft: the SAME scopes as the original grant. The sign-in
+            // refresher in @/lib/auth/refresh sends the sign-in scope set, which
+            // would return a token WITHOUT Calendars.ReadWrite about an hour
+            // after consent, failing every write in a way that looks like
+            // revocation. Google's refresh takes no scope and answers the
+            // grant's own, which is also what a grant from before decision 856
+            // needs: it holds another scope than the one asked for now.
+            ...(opts.provider === 'google-calendar' ? {} : { scope: MICROSOFT_CALENDAR_SCOPES.join(' ') }),
         },
         deps.fetchImpl,
         'token refresh',
@@ -473,6 +469,11 @@ export async function refreshCalendarToken(
         refreshToken: data.refresh_token ?? opts.refreshToken,
         expiresAt: Math.floor(nowMs / 1000) + data.expires_in,
     };
+}
+
+/** Whether the access token is still good for a request made now, the margin before its expiry taken off. */
+export function calendarTokenIsCurrent(token: Pick<CalendarToken, 'expiresAt'>, nowMs: number): boolean {
+    return nowMs / 1000 < token.expiresAt - EXPIRY_SKEW_SECONDS;
 }
 
 /**
@@ -492,8 +493,7 @@ export async function resolveCalendarAccessToken(
         fetchImpl?: typeof fetch;
     } = {},
 ): Promise<{ accessToken: string; rotated: CalendarToken | null }> {
-    const nowSeconds = (deps.now ? deps.now() : Date.now()) / 1000;
-    if (nowSeconds < current.expiresAt - EXPIRY_SKEW_SECONDS) {
+    if (calendarTokenIsCurrent(current, deps.now ? deps.now() : Date.now())) {
         return { accessToken: current.accessToken, rotated: null };
     }
 
@@ -514,47 +514,4 @@ export async function resolveCalendarAccessToken(
     // failure after this point must not take the new one with it.
     if (deps.persist) await deps.persist(rotated);
     return { accessToken: rotated.accessToken, rotated };
-}
-
-// ─── Revocation (disconnect) ─────────────────────────────────────────
-
-const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
-
-/**
- * Revoke a Google grant at the provider, after a disconnect has removed the
- * pushed events (#5937 step 2).
- *
- * The REFRESH token is revoked: Google revokes the grant behind it, so the
- * access tokens minted from it stop working too. Microsoft has no per-token
- * revocation for a delegated grant, so an Outlook disconnect only destroys the
- * stored token and there is no Microsoft twin of this function.
- *
- * Best effort and NEVER THROWS: the local token is destroyed whatever Google
- * answers, and a disconnect the person asked for must not fail because
- * Google's revocation endpoint had a bad minute. Returns whether Google
- * confirmed, for the caller's log line. Google answers 200 on success and 400
- * for a token it no longer knows (already revoked), which is also "revoked".
- */
-export async function revokeGoogleCalendarToken(
-    refreshToken: string,
-    deps: { fetchImpl?: typeof fetch } = {},
-): Promise<'revoked' | 'not-confirmed'> {
-    if (!refreshToken) return 'not-confirmed';
-    try {
-        const res = await fetchOAuthToken(
-            GOOGLE_REVOKE,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams({ token: refreshToken }),
-            },
-            deps.fetchImpl,
-        );
-        return res.ok || res.status === 400 ? 'revoked' : 'not-confirmed';
-    } catch (err) {
-        // `fetchOAuthToken` raises a 400 `invalid_grant` as IntegrationAuthError:
-        // a token Google no longer honours is a revoked one.
-        if ((err as { name?: string } | null)?.name === 'IntegrationAuthError') return 'revoked';
-        return 'not-confirmed';
-    }
 }

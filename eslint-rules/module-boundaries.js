@@ -213,14 +213,34 @@ const SEAMS = [
         reason: "Islestone 7.1b: where a skill's evaluation answer is something a module's own code can read, such as a proposed plan, the evaluation record's check runs that code instead of only looking for phrases. The registry imports each module's checks, pure functions; the dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/questions',
+        target: 'src/lib/modules/{m}/questions',
+        reason: "Islestone 7.9: a module asks a model a question only through the Platform's one door, which asks nothing that is not on this registry's list. The registry imports each module's declared questions; the dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/record-scopes',
         target: 'src/lib/modules/{m}/record-scopes',
         reason: "Islestone 8.4c: what an agent proposed about a module's record, and the run a module asked for, are read on the Platform's own pages. Whether a reader may see the record is the module's to say (PM: a project can be private), so those readers ask its declared hook, by ids alone, and never its tables. The dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/guest-invites',
+        target: 'src/lib/modules/{m}/guest-invites',
+        reason: "Islestone 8.4g: a guest's invitation is Platform's, and what it opens is the module's: a project, at a level, offered by somebody who may still let people in. Platform's redemption asks the module's declared hook in its own transaction. The dependency points from the redemption to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/calendar-feeds',
+        target: 'src/lib/modules/{m}/calendar-feeds',
+        reason: "Owner decisions 825 and 856: a person's calendar connection is Platform's, one for the whole product, and what a module puts into the calendar is the module's feed on it. Coming back from the provider, and ending the connection, Platform asks the module's declared hook. The dependency points from the connection to the module's feed, never back.",
+    },
+    {
         importer: 'src/lib/modules/exports',
         target: 'src/lib/modules/{m}/exports',
         reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/stock-read',
+        target: 'src/lib/modules/{m}/stock-read',
+        reason: "P25.3c: CRM reads ERP's stock (availability, and the deliveries and returns it mirrors) without either module importing the other. The registry imports the declared reader of the module that keeps the stock, checks on every read that the workspace holds both modules, and opens the keeper's rows in a READ ONLY transaction. The dependency points from the registry to the module, never back.",
     },
 ];
 
@@ -245,6 +265,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/notifications/', reason: 'Notifications and the outbox, owned by Platform.' },
     { path: 'src/app-layer/jobs/types', reason: 'Job payload and executor types.' },
     { path: 'src/app-layer/jobs/queue', reason: 'Enqueueing a BullMQ job.' },
+    { path: 'src/app-layer/usecases/module-answers', reason: 'The one door through which any module asks a model a declared question (Islestone 7.9, owner decision 852). Consent, limits, guards, the call and the log are behind it; a module gets checked claims or a refusal.' },
     { path: 'src/app-layer/services/written-file', reason: 'The transaction that records an upload, dropping the stored bytes when it refuses them.' },
     { path: 'src/app-layer/utils/', reason: 'Shared app-layer utilities.' },
     // The task engine is Platform (owner decision 2026-12-13): CRM's and ERP's
@@ -275,9 +296,9 @@ const FOREIGN_APP_LAYER = {
         },
     ],
     ERP: [],
-    // Islestone module A18a: the module's calendar sync runs on Platform's
-    // calendar plumbing, never on a second OAuth client, egress guard or
-    // Microsoft consent of its own.
+    // Islestone module A18: the module's calendar sync is a feed on Platform's
+    // one calendar connection (owner decisions 825 and 856), never a second
+    // OAuth client, token, egress guard or Microsoft consent.
     PM: [
         {
             path: 'src/app-layer/usecases/module-agents',
@@ -290,6 +311,14 @@ const FOREIGN_APP_LAYER = {
         {
             path: 'src/app-layer/usecases/module-agent-runs',
             reason: "6.3c: a work item handed to an agent that runs here starts that agent's run, through the engine's own admission (grants, budget, caps, guard). The module keeps the request's id and touches no table of the engine.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-ai-use',
+            reason: "8.1c: the page of the AI the module used, and the news that a month's amount is nearly used up. This answers how many tokens the module's runs and questions took, by month and by the group they were started for, and how that stands against what the plan includes; numbers alone, of rows the Platform keeps anyway.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-guests',
+            reason: "8.4g: a guest of a project is invited by Platform's invitation and leaves by Platform's removal of a member. This hands the module the writer of that one kind of invitation, its withdrawal, the end of a guest's membership with their last project, and how many guests there are; no other invitation and no other member.",
         },
         {
             path: 'src/app-layer/usecases/module-knowledge',
@@ -312,10 +341,6 @@ const FOREIGN_APP_LAYER = {
             reason: "A18b: the one deadline of every outbound integration call, given to `safeFetch` when the read-back follows Graph's page links.",
         },
         {
-            path: 'src/app-layer/integrations/providers/calendar/token',
-            reason: "A18a: Platform's calendar OAuth client (PKCE, the code exchange, the refresh, the reused sign-in app). The module passes its own narrower Google scope.",
-        },
-        {
             path: 'src/app-layer/integrations/providers/calendar/calendar-http',
             reason: "A18a: Platform's one calendar transport: SSRF-checked, bounded, retried, a 401 refreshed once.",
         },
@@ -324,12 +349,8 @@ const FOREIGN_APP_LAYER = {
             reason: "A18a: Google's quota refusals read as a throttle, one reading for both syncs.",
         },
         {
-            path: 'src/app-layer/usecases/calendar-connectability',
-            reason: 'A18a: whether a provider may be connected (its app configured, Microsoft consented), one answer for both syncs.',
-        },
-        {
-            path: 'src/app-layer/usecases/tenant-calendar-consent',
-            reason: "A18a: the organisation's Microsoft consent and its directory, given once in Admin, Integrations.",
+            path: 'src/app-layer/usecases/module-calendar',
+            reason: "A18, owner decisions 825 and 856: a person's calendar connection is Platform's and one for the whole product. This hands the module what a feed on it needs: the sign-in, whether a provider may be connected, the connection opened for the module's own events, and the feed put on or taken off. The token is refreshed and kept by the Platform.",
         },
     ],
 };

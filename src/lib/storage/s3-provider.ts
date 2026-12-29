@@ -255,6 +255,10 @@ export class S3StorageProvider implements StorageProvider {
         }
     }
 
+    async dropUnfinishedWrite(): Promise<void> {
+        // `write` ends its own upload when it fails; one cut off is ended by the bucket's lifecycle rule.
+    }
+
     async deletePrefix(prefix: string): Promise<PrefixDeleteResult> {
         assertTenantPrefix(prefix);
         let deleted = 0;

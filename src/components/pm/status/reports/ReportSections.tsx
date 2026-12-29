@@ -90,7 +90,10 @@ export function ReportSections({ report, editor }: { report: StatusReportData; /
                     {editor ? (
                         editor(s.key, s.title)
                     ) : s.text ? (
-                        <p className="whitespace-pre-wrap wrap-anywhere text-sm text-content-default">{s.text}</p>
+                        <>
+                            <p className="whitespace-pre-wrap wrap-anywhere text-sm text-content-default">{s.text}</p>
+                            {s.drafted && <p className="text-xs text-content-muted">{s.drafted}</p>}
+                        </>
                     ) : (
                         s.blocks.length === 0 && <Quiet>{t('report.nothingWritten')}</Quiet>
                     )}

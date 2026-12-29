@@ -146,7 +146,7 @@ describeFn('setMembershipModuleRole', () => {
     });
 
     it.each([
-        ['GUEST, which waits for 8.4 (decision 820)', { module: 'PM', role: 'GUEST' }, MODULE_ROLE_NOT_ASSIGNABLE],
+        ['GUEST, which only a guest of a project is (8.4f)', { module: 'PM', role: 'GUEST' }, MODULE_ROLE_NOT_ASSIGNABLE],
         ['a role the module does not name', { module: 'PM', role: 'EDITOR' }, MODULE_ROLE_NOT_ASSIGNABLE],
         ['a module with no layer', { module: 'CRM', role: 'ADMIN' }, MODULE_ROLE_NO_LAYER],
     ])('refuses %s', async (_label, body, code) => {

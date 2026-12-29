@@ -36,6 +36,13 @@
         },
         {
             "group": "Page guides",
+            "label": "{{ui:modules.names.CRM}}",
+            "docs": [
+                "docs/user/guide/crm/"
+            ]
+        },
+        {
+            "group": "Page guides",
             "label": "{{ui:nav.admin}}",
             "docs": [
                 "docs/user/guide/admin/members.md",
@@ -115,6 +122,9 @@
                 "docs/user/how-to/audit-firm/send-evidence-requests.md",
                 "docs/user/how-to/audit-firm/review-client-answers.md",
                 "docs/user/how-to/audit-firm/import-client-data.md",
+                "docs/user/how-to/audit-firm/check-the-stock-list.md",
+                "docs/user/how-to/audit-firm/count-the-stock.md",
+                "docs/user/how-to/audit-firm/evaluate-a-count.md",
                 "docs/user/how-to/audit-firm/"
             ]
         },
@@ -214,7 +224,10 @@
                 "docs/user/guide/projects-settings/time-tracking.md",
                 "docs/user/guide/projects-settings/workload.md",
                 "docs/user/guide/projects-settings/files.md",
+                "docs/user/guide/projects-settings/ai-use.md",
                 "docs/user/guide/projects-settings/public-links.md",
+                "docs/user/guide/projects-settings/guests.md",
+                "docs/user/guide/projects-settings/firms.md",
                 "docs/user/guide/projects-settings/webhooks.md",
                 "docs/user/guide/projects-settings/webhook.md",
                 "docs/user/guide/projects-settings/import.md",

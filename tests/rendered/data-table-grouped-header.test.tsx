@@ -7,7 +7,8 @@
  * headers require `virtualize={false}` (which Evidence sets).
  */
 import * as React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import { axe } from 'jest-axe';
 import { DataTable, createColumns } from '@/components/ui/table';
 
 jest.mock('next/navigation', () => ({
@@ -97,5 +98,36 @@ describe('<DataTable> grouped (spanning) header', () => {
         // name + 4 action leaves (+ the default select column) per row.
         const firstRowCells = bodyRows[0].querySelectorAll('td');
         expect(firstRowCells.length).toBeGreaterThanOrEqual(5);
+    });
+
+    /**
+     * The row above the names has a cell for every column outside the group,
+     * and those cells carried the sort button too: a button with no name for
+     * each sortable column, on every list with a spanning header.
+     */
+    it('offers one named sort button for a sortable column, and none in the cell above it', async () => {
+        const { container } = render(
+            <DataTable<Row>
+                data={rows}
+                columns={columns}
+                getRowId={(r) => r.id}
+                virtualize={false}
+                sortableColumns={['name']}
+                sortBy="name"
+                sortOrder="asc"
+                onSortChange={jest.fn()}
+            />,
+        );
+        // The select column's checkbox is a button too, with a name of its own.
+        const buttons = Array.from(container.querySelectorAll('thead button:not([role="checkbox"])'));
+        expect(buttons.map((button) => button.textContent)).toEqual(['Name']);
+        expect(screen.getByRole('button', { name: 'Name' })).toBe(buttons[0]);
+        // The direction is said once, by the cell that has the name.
+        const sorted = Array.from(container.querySelectorAll('[aria-sort]'));
+        expect(sorted.map((cell) => [cell.textContent, cell.getAttribute('aria-sort')])).toEqual([
+            ['Name', 'ascending'],
+        ]);
+        const { violations } = await axe(container, { rules: { region: { enabled: false } } });
+        expect(violations.filter((v) => v.impact === 'critical').map((v) => v.id)).toEqual([]);
     });
 });

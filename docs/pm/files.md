@@ -26,7 +26,7 @@ The caps are in `src/lib/pm/files/attachments.ts`: 200 listed files an item or p
 
 - **The deployment's ceilings**: `PM_FILE_MAX_BYTES` (100 MB a file unless set) and `PM_FILE_WORKSPACE_MAX_BYTES` (10 GB a workspace unless set).
 - **The workspace's limits**, on Settings → Files (`/admin/pm/files`): each at or below the ceiling, never above; empty means the ceiling. A lower limit refuses new uploads only. The same page holds the switch that stops new files, and the usage.
-- **Bytes are reserved** when an upload starts, on the workspace's counter row and under its lock, so two uploads that together pass the total leave one refused (413 `FILE_LIMIT_REACHED`).
+- **Bytes are reserved** when an upload starts, on the workspace's counter row and under its lock, so two uploads that together pass the total leave one refused (413 `FILE_LIMIT_REACHED`). A guest's own uploads and files together stop at a tenth of that total ([guests.md](guests.md)).
 - **Rates**, a person: 60 uploads started an hour and 600 chunks a minute (`PM_UPLOAD_START_LIMIT`, `PM_UPLOAD_CHUNK_LIMIT`).
 
 ## An upload
@@ -85,6 +85,7 @@ A page's text holds the attachment's id and no address; a canvas's image holds `
 
 - **Remove** is soft, audited (`ATTACHMENT_REMOVED`), and can be undone from the toast before it is sent. The nightly `pm-attachment-purge` deletes the row 30 days later, then the stored files that no attachment names.
 - **The object** is deleted by the quarter-hour `pm-file-sweep`, from the queue that a trigger fills whenever a stored file's row goes, whatever deleted it. The sweep also queues again a check nobody is running and ends abandoned uploads.
+- **What a stopped process left** on the staging volume before any row named it (a PDF being filed, an attachment or a CSV file an import was taking in) is deleted by the same sweep once it is 24 hours old, and by the imports' watchdog, which runs where only imports are open. It goes by the names the module gives such files, `pdf-<uuid>` and `import-<uuid>.part`, directly in the staging directory (`temporaryStagedPath` in `src/lib/pm/files/config.ts`), and touches nothing else there.
 - **A signed section's evidence is frozen**: the trigger `check_result_attachment_frozen` refuses to add or remove one.
 - **A purged workspace** loses its files through the Platform's purge hook (`src/app-layer/usecases/pm/file-tenant-purge.ts`).
 

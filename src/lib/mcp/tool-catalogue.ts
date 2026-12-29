@@ -64,6 +64,7 @@ export const MCP_MODULE_READ_TOOL_NAMES = {
         'pm_get_setup',
         'pm_list_projects',
         'pm_list_milestones',
+        'pm_list_custom_fields',
         'pm_list_cycles',
         'pm_search',
         'pm_find_related',
@@ -117,7 +118,7 @@ const MODULE_READ_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_R
 export const MCP_MODULE_PROPOSE_TOOL_NAMES = {
     CRM: ['crm_propose_task'],
     ERP: ['erp_propose_bank_match'],
-    PM: ['pm_propose_work_item', 'pm_propose_work_item_change', 'pm_propose_assignment', 'pm_propose_comment', 'pm_propose_plan', 'pm_propose_answer'],
+    PM: ['pm_propose_work_item', 'pm_propose_work_item_change', 'pm_propose_assignment', 'pm_propose_comment', 'pm_propose_plan', 'pm_propose_answer', 'pm_propose_schedule_change'],
 } as const satisfies Readonly<Record<keyof typeof MCP_MODULE_READ_TOOL_NAMES, readonly string[]>>;
 
 type ModuleProposeToolName = (typeof MCP_MODULE_PROPOSE_TOOL_NAMES)[keyof typeof MCP_MODULE_PROPOSE_TOOL_NAMES][number];
@@ -273,6 +274,7 @@ export const MCP_TOOL_KEY_SCOPE: Readonly<
     pm_get_setup: 'pm:read',
     pm_list_projects: 'pm:read',
     pm_list_milestones: 'pm:read',
+    pm_list_custom_fields: 'pm:read',
     pm_list_cycles: 'pm:read',
     pm_search: 'pm:read',
     pm_find_related: 'pm_work_items:read',
@@ -297,6 +299,7 @@ export const MCP_TOOL_KEY_SCOPE: Readonly<
     pm_propose_comment: 'pm_work_items:read',
     pm_propose_plan: 'pm_work_items:read',
     pm_propose_answer: 'pm_work_items:read',
+    pm_propose_schedule_change: 'pm_work_items:read',
 };
 
 /**

@@ -90,7 +90,9 @@ function surfacesWithExternalReach(): string[] {
         if (!f.startsWith('src/app-layer/ai/') || !f.endsWith('.ts')) continue;
         const surface = f.slice('src/app-layer/ai/'.length).split('/')[0];
         if (!surface || surface.endsWith('.ts')) continue;
-        if (EXTERNAL_ENDPOINT.test(fs.readFileSync(path.resolve(__dirname, '../..', f), 'utf-8'))) {
+        const text = fs.readFileSync(path.resolve(__dirname, '../..', f), 'utf-8');
+        // Through the shared call is a way outside too, though the address is not in the file.
+        if (EXTERNAL_ENDPOINT.test(text) || text.includes("from '@/app-layer/ai/structured-call'")) {
             found.add(surface);
         }
     }
@@ -115,6 +117,10 @@ const EXERCISED = ['compliance-posture', 'questionnaire', 'vendor-doc'] as const
 const COVERED_ELSEWHERE: Readonly<Record<string, string>> = {
     'risk-assessment': 'tests/guards/ai-residency-enforcement.test.ts',
     assistant: 'tests/unit/ai/assistant-residency-concurrency.test.ts',
+    // The call itself, which knows no workspace. Its two callers are held by
+    // the suite below this list and by their own: NIS2's factory and the
+    // modules' door each refuse before they come to it.
+    'structured-call': 'tests/integration/module-answers.test.ts',
     'nis2-external-evaluation': 'tests/unit/ai/nis2-external-evaluator.test.ts',
 };
 

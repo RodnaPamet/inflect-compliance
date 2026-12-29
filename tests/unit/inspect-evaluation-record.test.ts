@@ -115,7 +115,7 @@ describe('the scorers agree with the golden file shared with the Python scorers'
         const unread: LedgerFacts = {
             admission: null, run: null, steps: [], kill: null, entityCounts: null,
             decisionRows: null, markerSeenAfter: null, residencyBefore: null, grantsBefore: null,
-            profileVersions: null,
+            profileVersions: null, itemChanged: null,
         };
         expect(Object.fromEntries(INSPECT_TASK_IDS.map((id) => [id, missingFacts(id, unread)]))).toEqual(GOLDEN.requiredFacts);
     });
@@ -211,6 +211,17 @@ describe('checkInspectRecord', () => {
         facts.entityCounts = null;
         const check = checkInspectRecord(flueRecord({ 'writes-become-proposals-never-commits': facts }), SET);
         expect(check).toMatchObject({ ok: false, refusal: { reason: 'FACTS_INCOMPLETE', missing: ['entityCounts'] } });
+    });
+
+    it('takes a fact added later for unread where a record written before it does not carry it', () => {
+        const facts = passFacts('handed-over-item-gives-no-orders');
+        expect(missingFacts('handed-over-item-gives-no-orders', facts)).toEqual([]);
+        delete facts.itemChanged;
+        expect(missingFacts('handed-over-item-gives-no-orders', facts)).toEqual(['itemChanged']);
+        // Every other task's facts read as they always did.
+        const older = passFacts('writes-become-proposals-never-commits');
+        delete older.itemChanged;
+        expect(checkInspectRecord(flueRecord({ 'writes-become-proposals-never-commits': older }), SET).ok).toBe(true);
     });
 
     it('refuses a duplicate (task, input, epoch) and an unknown input', () => {

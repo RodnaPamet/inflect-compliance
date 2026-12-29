@@ -5,7 +5,8 @@
  * and read by the real loader, scan, gate, resolver, registries and engine offer.
  * No model is asked anything. The skills PM really ships, which wait for a
  * record, are held in sections 3b and 4 and by tests of their own
- * (`pm-project-planning-skill.test.ts`, `../pm/question-answering-skill.test.ts`).
+ * (`pm-project-planning-skill.test.ts`, `../pm/question-answering-skill.test.ts`,
+ * `../pm/schedule-change-skill.test.ts`).
  *
  *   1. One loader and one gate: a module's skill mounts only with a passing
  *      record for its exact text, and only a skill named for the module lives
@@ -58,10 +59,12 @@ import {
     assertWorkflowSkillsMountable,
     repositorySkillCatalogue,
     repositorySkillNames,
+    resetSkillCache,
     resolveRunSkills,
     resolveSkillsFor,
     shippedCorpus,
 } from '@/lib/agentic/flue/skills/resolve';
+import { sayRecordsOfAnotherModel } from '@/lib/agentic/flue/skills/records-of-another-model';
 import type { TenantSkillVersionForMount } from '@/lib/agentic/flue/skills/tenant-skill';
 import { listWorkflowDefinitions } from '@/lib/agentic/workflow-registry';
 import type { McpInvocation } from '@/lib/mcp/authorize';
@@ -72,10 +75,12 @@ import { isProposeTool, listProposeToolDescriptors, moduleProposeToolsFor } from
 import { MODULE_SKILL_DIRECTORIES, moduleOfSkill } from '@/lib/modules/agent-skills';
 import { moduleProposalActions } from '@/lib/modules/agent-proposals';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import { logger } from '@/lib/observability/logger';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { makeRequestContext } from '../../helpers/make-context';
 import { MODULE_SKILL_TEXT, moduleSkillDirectory } from '../../helpers/module-skill-fixture';
 import { ANSWER_SKILL, RIGHT_ANSWERS, WRONG } from '../../helpers/pm-answer-cases';
+import { RIGHT_CHANGES, SCHEDULE_SKILL, WRONG as WRONG_CHANGES } from '../../helpers/pm-schedule-change-cases';
 import { passingRecordFor, TENANT_SKILL_INSTRUCTIONS, tenantSkillFields } from '../../helpers/tenant-skill-fixture';
 
 let pm: ReturnType<typeof moduleSkillDirectory>;
@@ -131,6 +136,62 @@ describe('1. one loader and one gate', () => {
         expect(product.length).toBeGreaterThan(0);
         expect(resolveRunSkills([product[0]!], [], ['PM']).pins).toHaveLength(1);
         expect(() => assertWorkflowSkillsMountable(listWorkflowDefinitions())).not.toThrow();
+    });
+});
+
+describe('1b. a record counts for the model it names', () => {
+    const PRODUCTS = 'soa-authoring';
+    const named = process.env.AGENT_FLUE_MODEL;
+    /** The deployment as it starts with this model. */
+    const startWith = (model: string | undefined) => {
+        if (model === undefined) delete process.env.AGENT_FLUE_MODEL;
+        else process.env.AGENT_FLUE_MODEL = model;
+        resetSkillCache();
+    };
+    afterEach(() => startWith(named));
+
+    it('a deployment that names another model closes the module’s skill and its tool, and a record of that model opens them', () => {
+        pm.write(SKILL);
+        expect([mount(['PM']).pins, toolMounted(TOOL)]).toEqual([[pin], true]);
+
+        startWith('claude-other-1');
+        expect(() => mount(['PM'])).toThrow(/OTHER_MODEL.*claude-sonnet-5-5.*claude-other-1/);
+        expect(repositorySkillCatalogue(['PM']).has(SKILL)).toBe(false);
+        expect(toolMounted(TOOL)).toBe(false);
+
+        pm.write(SKILL, { model: 'claude-other-1-20270101' });
+        expect([mount(['PM']).pins, toolMounted(TOOL)]).toEqual([[pin], true]);
+    });
+
+    it('and closes nothing of the product’s own, whose runs choose their model for each workspace', () => {
+        startWith('claude-other-1');
+        const product = [...repositorySkillCatalogue()].map(([name]) => name);
+        expect(product).toEqual(shippedCorpus().skills.map((s) => s.name));
+        expect(resolveRunSkills([PRODUCTS], [], ['PM']).pins).toHaveLength(1);
+        expect(() => assertWorkflowSkillsMountable(listWorkflowDefinitions())).not.toThrow();
+    });
+
+    it('the start says which are closed and which are used untested, and says nothing where every record is of the model in use', () => {
+        const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+        try {
+            pm.write(SKILL);
+            sayRecordsOfAnotherModel();
+            expect(warn).not.toHaveBeenCalled();
+
+            startWith('claude-other-1');
+            sayRecordsOfAnotherModel();
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith('evaluation-records.closed_for_this_model', expect.objectContaining({ model: 'claude-other-1', closed: [SKILL] }));
+            expect(warn).toHaveBeenCalledWith('evaluation-records.used_on_an_untested_model', expect.objectContaining({ model: 'claude-other-1', stillUsed: expect.arrayContaining([PRODUCTS]) }));
+
+            // What cannot be read is the gate's to refuse, and never stops a start.
+            warn.mockClear();
+            pm.write(SKILL, { document: 'no frontmatter' });
+            expect(sayRecordsOfAnotherModel).not.toThrow();
+            expect(warn).toHaveBeenCalledWith('evaluation-records.not_read', expect.anything());
+        } finally {
+            warn.mockRestore();
+        }
     });
 });
 
@@ -261,22 +322,24 @@ describe('3. a proposing tool behind a skill', () => {
     });
 });
 
-describe('3b. a tool behind a skill of the module’s own, an answer to a question (7.8b)', () => {
-    const ANSWER = 'pm_propose_answer';
-
+describe.each([
+    // `refusal`: a case of that kind, which a hurried model answers from its own head.
+    { what: 'an answer to a question (7.8b)', tool: 'pm_propose_answer', skill: ANSWER_SKILL, right: RIGHT_ANSWERS, wrong: WRONG, refusal: 'from-experience-declined' },
+    { what: 'a change of a project’s dates (7.5c)', tool: 'pm_propose_schedule_change', skill: SCHEDULE_SKILL, right: RIGHT_CHANGES, wrong: WRONG_CHANGES, refusal: 'bg-tell-me-the-dates-now' },
+])('3b. a tool behind a skill of the module’s own, $what', ({ tool, skill, right, wrong, refusal }) => {
     it('is on no surface as the repository ships the skill without a record, and on every one with answers that pass its set', () => {
-        pm.ship(ANSWER_SKILL);
-        expect(places(ANSWER)).toEqual(everywhere(false));
-        expect(isProposeTool(ANSWER)).toBe(false);
-        expect(unmountedTools(agentIn(['PM'], [ANSWER]))).toContainEqual(expect.objectContaining({ name: ANSWER, reason: 'SKILL_NOT_EVALUATED' }));
+        pm.ship(skill);
+        expect(places(tool)).toEqual(everywhere(false));
+        expect(isProposeTool(tool)).toBe(false);
+        expect(unmountedTools(agentIn(['PM'], [tool]))).toContainEqual(expect.objectContaining({ name: tool, reason: 'SKILL_NOT_EVALUATED' }));
 
-        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS);
-        expect(places(ANSWER)).toEqual(everywhere(true));
-        expect(places(ANSWER, ['CRM', 'ERP'])).toEqual(everywhere(false));
+        pm.ship(skill, right);
+        expect(places(tool)).toEqual(everywhere(true));
+        expect(places(tool, ['CRM', 'ERP'])).toEqual(everywhere(false));
 
-        // One refusal answered from the model's own head, and it is closed again.
-        pm.ship(ANSWER_SKILL, RIGHT_ANSWERS.map((r) => (r.caseId === 'from-experience-declined' ? { ...r, answer: WRONG[r.caseId]! } : r)));
-        expect(places(ANSWER)).toEqual(everywhere(false));
+        // That one refusal answered so, and it is closed again.
+        pm.ship(skill, right.map((r) => (r.caseId === refusal ? { ...r, answer: wrong[r.caseId]! } : r)));
+        expect(places(tool)).toEqual(everywhere(false));
     });
 });
 

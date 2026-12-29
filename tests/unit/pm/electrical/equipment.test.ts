@@ -7,7 +7,8 @@
  * fields (never a per-design one, never two products' values mixed), the values
  * are held to the spec's bounds, and the CSV is read line by line with every
  * refusal named. An entry's remark (decision 567) is never copied onto a
- * drawing, and names are compared without regard to case (decision 568).
+ * drawing, and names are compared without regard to case (decision 568). An
+ * array layout takes a PV module's names and size (decision 579, #6913).
  */
 import fc from 'fast-check';
 
@@ -26,6 +27,8 @@ import {
     parseEquipmentCsv,
     parseFieldValue,
 } from '@/lib/pm/electrical/equipment';
+import { ARRAY_LAYOUT_EQUIPMENT_KINDS, ARRAY_LAYOUT_LIBRARY_FIELDS } from '@/lib/pm/electrical/array-layout-spec';
+import { changeArrayLayout, defaultArrayLayoutProps } from '@/lib/pm/electrical/layout';
 import {
     ELECTRICAL_FIELDS,
     ELECTRICAL_SYMBOL_IDS,
@@ -113,7 +116,7 @@ describe('the values', () => {
 describe('picking an entry', () => {
     it("copies the names and every library field onto a string, leaves its per-design fields and designation, and keeps the entry's id", () => {
         const props = { symbol: 'pv-string' as const, designation: 'PV1', modulesInSeries: 12, azimuthDeg: 180, maxSeriesFuseA: 20, vmpV: 40 };
-        const change = equipmentChange('pv-string', ENTRY);
+        const change = equipmentChange(libraryFieldsOf('pv-string'), ENTRY);
         expect(change).toMatchObject({ manufacturer: 'Example Solar', model: 'ES-440', pmaxWp: 440, vocV: 49.5, equipmentId: 'eq1' });
         // Values the entry does not hold are taken off: two products' datasheets are never mixed.
         expect(change).toHaveProperty('maxSeriesFuseA', undefined);
@@ -124,14 +127,14 @@ describe('picking an entry', () => {
         for (const [k, v] of Object.entries(change)) if (v === undefined) delete after[k]; else after[k] = v;
         expect(electricalPropsSchema.safeParse(after).success).toBe(true);
         expect(after).toMatchObject({ designation: 'PV1', modulesInSeries: 12, azimuthDeg: 180 });
-        expect(equipmentDifferences('pv-string', after, ENTRY)).toEqual([]);
-        expect(equipmentDifferences('pv-string', { ...after, vocV: 50 }, ENTRY)).toEqual(['vocV']);
+        expect(equipmentDifferences(libraryFieldsOf('pv-string'), after, ENTRY)).toEqual([]);
+        expect(equipmentDifferences(libraryFieldsOf('pv-string'), { ...after, vocV: 50 }, ENTRY)).toEqual(['vocV']);
     });
 
     it("never copies the entry's remark onto a drawing (decision 567)", () => {
         for (const kind of EQUIPMENT_KIND_IDS) {
             for (const symbol of EQUIPMENT_KINDS[kind]) {
-                const change = equipmentChange(symbol, { id: 'e1', manufacturer: 'M', model: 'X', values: {}, remark: 'Order through Ivan' } as Parameters<typeof equipmentChange>[1]);
+                const change = equipmentChange(libraryFieldsOf(symbol), { id: 'e1', manufacturer: 'M', model: 'X', values: {}, remark: 'Order through Ivan' } as Parameters<typeof equipmentChange>[1]);
                 expect(change).not.toHaveProperty('remark');
                 expect(JSON.stringify(change)).not.toContain('Ivan');
             }
@@ -149,12 +152,32 @@ describe('picking an entry', () => {
                     if ((seed >> i % 30) & 1) return;
                     values[name] = spec.kind === 'number' ? (spec.integer ? spec.min : (spec.min + spec.max) / 2) : spec.kind === 'enum' ? spec.options[seed % spec.options.length]! : 'Ref';
                 });
-                const change = equipmentChange(symbol, { id: 'e1', manufacturer: 'M', model: 'X', values });
+                const change = equipmentChange(libraryFieldsOf(symbol), { id: 'e1', manufacturer: 'M', model: 'X', values });
                 const props: Record<string, unknown> = { symbol, designation: 'D' };
                 for (const [k, v] of Object.entries(change)) if (v !== undefined) props[k] = v;
                 return electricalPropsSchema.safeParse(props).success;
             }),
         );
+    });
+});
+
+describe("picking an array layout's module (#6913)", () => {
+    it('takes what the module is, all of it held by the entry, and none of what the design says', () => {
+        expect(ARRAY_LAYOUT_EQUIPMENT_KINDS).toEqual(['pv-module']);
+        expect(ARRAY_LAYOUT_LIBRARY_FIELDS).toEqual(['manufacturer', 'model', 'moduleWidthMm', 'moduleHeightMm']);
+        for (const kind of ARRAY_LAYOUT_EQUIPMENT_KINDS) expect(libraryFieldsOf(kind)).toEqual(expect.arrayContaining(ARRAY_LAYOUT_LIBRARY_FIELDS));
+    });
+
+    it("copies the names, the size and the entry's id, takes off a size the entry lacks, and leaves the rest and a layout the schema admits", () => {
+        const before = changeArrayLayout(defaultArrayLayoutProps(50), { designation: 'Roof A', moduleWidthMm: 1000, moduleHeightMm: 1700, columnGapMm: 20, tiltDeg: 30 }, 50)!;
+        const after = changeArrayLayout(before, equipmentChange(ARRAY_LAYOUT_LIBRARY_FIELDS, { ...ENTRY, values: { ...ENTRY.values, moduleHeightMm: 1762 } }), 50)!;
+        const { w: _w, h: _h, ...kept } = before;
+        expect(after).toEqual({ ...kept, manufacturer: 'Example Solar', model: 'ES-440', moduleWidthMm: 1134, moduleHeightMm: 1762, equipmentId: 'eq1', w: 345.2, h: 176.2 });
+        expect(equipmentDifferences(ARRAY_LAYOUT_LIBRARY_FIELDS, after, ENTRY)).toEqual(['moduleHeightMm']);
+        // An entry without a height leaves none of the last module's, so the layout is no longer drawn to scale.
+        const unsized = changeArrayLayout(after, equipmentChange(ARRAY_LAYOUT_LIBRARY_FIELDS, ENTRY), 50)!;
+        expect(unsized).not.toHaveProperty('moduleHeightMm');
+        expect({ w: unsized.w, h: unsized.h }).toEqual({ w: 260, h: 132 });
     });
 });
 

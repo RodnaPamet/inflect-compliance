@@ -20,7 +20,7 @@ In the {{ui:modules.names.PM}} sidebar, click **{{ui:modules.pm.nav.analytics}}*
 
 ## What it is for
 
-Use it to find out where work gets stuck and what a team can really take on. It does not compare people: no figure is grouped by who did the work. Only the time work waited on somebody names people, and there everyone but an Owner or Admin sees their own row alone.
+Use it to find out where work gets stuck and what a team can really take on. It does not compare people: no figure is grouped by who did the work. Only the time work waited on somebody names people and firms, and there everyone but an Owner or Admin sees their own row alone.
 
 ## What you see
 
@@ -34,7 +34,7 @@ Use it to find out where work gets stuck and what a team can really take on. It 
 | {{ui:modules.pm.analytics.dashboards.types.LEAD_TIME}} | How long it took from the day it was created |
 | {{ui:modules.pm.analytics.dashboards.types.CUMULATIVE_FLOW}} | How many items were waiting, at work and done at the end of each day. A band that grows wider is where work piles up |
 | {{ui:modules.pm.analytics.dashboards.types.BURN_UP}} | How much there was to do, and how much was done |
-| {{ui:modules.pm.analytics.dashboards.types.TIME_WAITING}} | How long open work waited on somebody |
+| {{ui:modules.pm.analytics.dashboards.types.TIME_WAITING}} | How long open work waited on somebody, or on a [firm](../projects-settings/firms.md). A firm's row holds the items that named the firm itself. Those that named one of its people stand in that person's row |
 
 Items that came from another tool with an import count from what happens to them afterwards.
 

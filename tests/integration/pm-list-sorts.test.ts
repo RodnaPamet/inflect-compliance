@@ -8,9 +8,10 @@
  *     with no row skipped or repeated, nulls last;
  *   - a custom field's sort puts the values in order, then the items with no
  *     value, across pages, and refuses a field that cannot be sorted;
- *   - `cf.<fieldId>` conditions filter by a field, an unknown field and an
- *     operator the type does not take are refused, and a one-project list's
- *     row carries its values (a list across projects reads none).
+ *   - `cf.<fieldId>` conditions filter by a field, a text as it was typed;
+ *     an unknown field and an operator the type does not take are refused,
+ *     and a one-project list's row carries its values (a list across
+ *     projects reads none).
  *
  * Islestone's `tests/integration/list-sorts.test.ts` and its 2.4 cases,
  * same licensor, on the module's tables, keys and contexts.
@@ -210,6 +211,26 @@ describeFn('the PM list sorts and field filters', () => {
         expect(await reason(listWorkItems(owner(), { projectId, customFields: { [checked.id]: 'contains:x' } }))).toMatch(/^400/);
         expect(await reason(listWorkItems(owner(), { projectId, order: `cf:${reviewer.id}` }))).toBe('FIELD_NOT_SORTABLE');
         expect(await reason(listWorkItems(owner(), { projectId, order: 'title' }))).toMatch(/^400/);
+    });
+
+    it('"contains" finds a percent sign, an underscore and a backslash as they were typed', async () => {
+        const note = await createCustomField(owner(), projectId, { name: 'Note', type: 'TEXT' });
+        const link = await createCustomField(owner(), projectId, { name: 'Link', type: 'URL' });
+        const notes: Record<string, string> = { a: 'Paint 100% done', b: 'Paint 1000 done', c: 'plan a_b', d: 'plan axb', e: 'C:\\temp', f: 'C:temp' };
+        for (const [title, text] of Object.entries(notes)) await setWorkItemCustomFieldValue(owner(), items.find((i) => i.title === title)!.id, note.id, text);
+        for (const [title, url] of [['a', 'https://example.com/a_b'], ['b', 'https://example.com/a-b'], ['c', 'https://example.com/x%20y'], ['d', 'https://example.com/x/20y']] as const) {
+            await setWorkItemCustomFieldValue(owner(), items.find((i) => i.title === title)!.id, link.id, url);
+        }
+        const found = async (fieldId: string, text: string) => byTitle(await allPages({ projectId, order: 'key', customFields: { [fieldId]: `contains:${text}` } }, 100));
+        expect({
+            percent: await found(note.id, '100% DONE'),
+            underscore: await found(note.id, 'A_B'),
+            backslash: await found(note.id, 'c:\\temp'),
+            onlyPercent: await found(note.id, '%'),
+            plain: await found(note.id, 'paint'),
+            link: await found(link.id, 'a_b'),
+            encoded: await found(link.id, 'x%20'),
+        }).toEqual({ percent: ['a'], underscore: ['c'], backslash: ['e'], onlyPercent: ['a'], plain: ['a', 'b'], link: ['a'], encoded: ['c'] });
     });
 
     it('keeps the priority rank on an update through the usecase', async () => {

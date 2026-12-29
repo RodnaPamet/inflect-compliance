@@ -16,6 +16,7 @@ Click **{{ui:nav.admin}}** at the bottom of the sidebar. Under {{ui:admin.sectio
 | --- | --- |
 | Open the page | Owner, Admin |
 | Turn AI features on or off | Owner |
+| Change {{ui:admin.assistantSettings.heading}} | Owner |
 | Change {{ui:admin.aiResidency.title}} | Owner, Admin |
 | See whether the {{ui:admin.managedAgentsSwitch.heading}} is on | Owner, Admin |
 | Turn the {{ui:admin.managedAgentsSwitch.heading}} on or off | Owner |
@@ -27,7 +28,7 @@ An Admin sees the sentence **{{ui:admin.aiFeatures.forbidden}}** in place of the
 
 ## What you see
 
-The page has five parts, one under the other.
+The page has six parts, one under the other.
 
 ### The AI switches
 
@@ -44,6 +45,8 @@ The **{{ui:admin.aiFeatures.assistant.name}}** row is there when the assistant c
 
 When a module brings the assistant to more people than Owners, Admins and Editors, a sentence under the row says who has it and how many AI requests a day the whole workspace shares. That number does not grow with the people who ask: when it is used up, every AI feature stops until the count starts again, at most a day later. Somebody who has the assistant only because of their role in project management can ask about projects, and about nothing else.
 
+The same switch covers the texts that people ask the AI for inside a module, such as [the text of a status report](../projects/status-report.md). Where that is open, a sentence under the row says how many such texts the whole workspace has a day. They are counted apart from the other AI requests, so neither uses up the other. With the assistant off, the buttons for them are gone. Texts already filed stay.
+
 Every switch is on until somebody turns it off. The badge says what is actually running:
 
 | Badge | Meaning |
@@ -52,6 +55,20 @@ Every switch is on until somebody turns it off. The badge says what is actually 
 | {{ui:admin.aiFeatures.status.off-by-tenant}} | Turned off for this workspace |
 | {{ui:admin.aiFeatures.status.off-by-master}} | The feature's own switch is on, but **{{ui:admin.aiFeatures.ai.name}}** is off, so it does not run |
 | {{ui:admin.aiFeatures.status.off-by-platform}} | Turned off for the whole platform. It has no button, because nothing on this page can change it |
+
+### {{ui:admin.assistantSettings.heading}}
+
+{{ui:admin.assistantSettings.intro}} Only an Owner sees this part.
+
+| Setting | What it does | Starts |
+| --- | --- | --- |
+| {{ui:admin.assistantSettings.setting.attachments.name}} | {{ui:admin.assistantSettings.setting.attachments.description}} | {{ui:admin.assistantSettings.on}} |
+| {{ui:admin.assistantSettings.setting.instructions.name}} | {{ui:admin.assistantSettings.setting.instructions.description}} | {{ui:admin.assistantSettings.off}} |
+| {{ui:admin.assistantSettings.setting.memory.name}} | {{ui:admin.assistantSettings.setting.memory.description}} | {{ui:admin.assistantSettings.off}} |
+| {{ui:admin.assistantSettings.setting.chats.name}} | {{ui:admin.assistantSettings.setting.chats.description}} | {{ui:admin.assistantSettings.off}} |
+| {{ui:admin.assistantSettings.keep.name}} | 30, 90 or 365 days. {{ui:admin.assistantSettings.keep.description}} | 90 days |
+
+A change is saved at once, applies from each person's next question, and is recorded in the audit log. What people write for the assistant, and what it answers them, is never recorded there. A shorter time deletes everybody's older chats the next night, so you are asked first. See [{{ui:assistant.mine.title}}](../account/my-assistant.md).
 
 ### {{ui:admin.aiResidency.title}}
 

@@ -98,7 +98,9 @@ jest.mock('@/app-layer/services/stored-upload-sweep', () => ({
 }));
 // Proved against a real schema in tests/integration/audit-dataset-import.test.ts.
 jest.mock('@/app-layer/jobs/audit-dataset-import', () => ({ runAuditDatasetImportJob: jest.fn() }));
+jest.mock('@/app-layer/jobs/audit-dataset-summarise', () => ({ runAuditDatasetSummariseJob: jest.fn() }));
 jest.mock('@/app-layer/services/audit-dataset-sweep', () => ({ sweepDatasets: jest.fn(async () => ({ askedAgain: 2, cleared: 1, notCleared: 1 })) }));
+jest.mock('@/app-layer/services/archive-import-sweep', () => ({ sweepArchiveImports: jest.fn(async () => ({ askedAgain: 0 })) }));
 jest.mock('@/app-layer/jobs/stored-upload-finish', () => ({ runStoredUploadFinishJob: jest.fn() }));
 // Step 5c (#4166): data-lifecycle retries the Managed Agents clean-ups and runs
 // the reconciliation (failed deletes, #5843, and lost deletes). Both are proved against a real schema and a
@@ -178,6 +180,7 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
     ]),
     // Stored files whose bytes a request could not delete.
     finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
+    purgeExpiredAssistantChats: jest.fn(async () => ({ model: 'AssistantChat', scanned: 0, purged: 0, blocked: 0, dryRun: false })),
     purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
         { model: 'TrustCenterAgentVisitDay', scanned: 0, purged: 0, blocked: 0, dryRun: false }
     )),
@@ -246,15 +249,8 @@ jest.mock('@/app-layer/jobs/control-test-scheduler', () => ({
         bootstrapped: 0, enqueueFailures: 0, dryRun: false, jobRunId: 'j',
     })),
 }));
-jest.mock('@/app-layer/jobs/evidence-import', () => ({
-    runEvidenceImport: jest.fn(async (_payload, cb) => {
-        if (cb) await cb({ phase: 'done' });
-        return {
-            totalEntries: 0, extracted: 0, skipped: 0, errored: 0, tenantId: 't',
-            evidenceIds: [], skipReasons: {}, firstError: null, jobRunId: 'j',
-        };
-    }),
-}));
+jest.mock('@/app-layer/jobs/evidence-import', () => ({ runEvidenceImport: jest.fn(async () => ({ outcome: 'DONE', entries: 0, imported: 0, leftOut: 0 })) }));
+jest.mock('@/app-layer/jobs/nis2-external-unpack', () => ({ runNis2ExternalUnpackJob: jest.fn() }));
 jest.mock('@/app-layer/jobs/sharepoint-delta-sync', () => ({
     runSharePointDeltaSyncJob: jest.fn(async () => ({ drivesSynced: 0, reimported: 0, staled: 0 })),
     runSharePointDeltaSyncDispatch: jest.fn(async () => ({ connections: 0, dispatched: 0, failed: 0, unroutable: [] })),
@@ -298,7 +294,7 @@ jest.mock('@/app-layer/jobs/incident-notification-deadlines', () => ({
 // (the public API is generic over the closed `JobName` union).
 const reg = executorRegistry as unknown as {
     register(name: string, fn: () => Promise<JobRunResult>): void;
-    execute(name: string, payload: unknown): Promise<JobRunResult>;
+    execute(name: string, payload: unknown, ctx?: { neverRanBefore?: boolean }): Promise<JobRunResult>;
     getExecutor(name: string): unknown;
     has(name: string): boolean;
     listRegistered(): string[];
@@ -437,6 +433,22 @@ describe('audit-dataset-import', () => {
     });
 });
 
+describe('audit-dataset-summarise', () => {
+    it.each([
+        [{ status: 'READY' }, { success: true, itemsActioned: 1, itemsSkipped: 0 }],
+        [{ status: 'PARTIAL' }, { success: true, itemsActioned: 1, itemsSkipped: 0 }],
+        // The dataset was deleted meanwhile, or somebody else made its summaries.
+        [{ status: 'STOPPED' }, { success: true, itemsActioned: 0, itemsSkipped: 1 }],
+        [{ status: 'NOT_WAITING' }, { success: true, itemsActioned: 0, itemsSkipped: 1 }],
+        [{ status: 'WAITING', waitMs: 30_000 }, { success: true, itemsActioned: 0, itemsSkipped: 1, putBackMs: 30_000 }],
+        // The sweep asks again, not this job.
+        [{ status: 'FAILED', code: 'DOES_NOT_ADD_UP' }, { success: false, noRetry: true, errorMessage: 'audit-dataset-summarise: DOES_NOT_ADD_UP' }],
+    ])('reports %j', async (outcome, expected) => {
+        jest.requireMock('@/app-layer/jobs/audit-dataset-summarise').runAuditDatasetSummariseJob.mockResolvedValueOnce(outcome);
+        expect(await reg.execute('audit-dataset-summarise', { tenantId: 't', datasetId: 'd' })).toMatchObject(expected);
+    });
+});
+
 describe('stored-upload-finish', () => {
     it.each([
         [{ outcome: 'DONE' }, { success: true, itemsActioned: 1 }],
@@ -446,6 +458,28 @@ describe('stored-upload-finish', () => {
     ])('reports %j', async (outcome, expected) => {
         jest.requireMock('@/app-layer/jobs/stored-upload-finish').runStoredUploadFinishJob.mockResolvedValueOnce(outcome);
         expect(await reg.execute('stored-upload-finish', { tenantId: 't', uploadId: 'u' })).toMatchObject(expected);
+    });
+});
+
+describe('a ZIP import', () => {
+    const jobs = [
+        ['evidence-import', '@/app-layer/jobs/evidence-import', 'runEvidenceImport'],
+        ['nis2-external-unpack', '@/app-layer/jobs/nis2-external-unpack', 'runNis2ExternalUnpackJob'],
+    ] as const;
+    it.each(jobs.flatMap(([name, module, run]) => [
+        [name, module, run, { outcome: 'DONE', entries: 5, imported: 3, leftOut: 2 }, { success: true, itemsScanned: 5, itemsActioned: 3, itemsSkipped: 2 }],
+        [name, module, run, { outcome: 'WAITING', entries: 0, imported: 0, leftOut: 0, waitMs: 30_000 }, { success: true, putBackMs: 30_000 }],
+        [name, module, run, { outcome: 'FAILED', failureCode: 'NO_SPACE', entries: 5, imported: 1, leftOut: 0 }, { success: false, noRetry: true, errorMessage: `${name}: NO_SPACE` }],
+    ] as const))('%s: %s %s reports %j', async (name, module, run, outcome, expected) => {
+        jest.requireMock(module)[run].mockResolvedValueOnce(outcome);
+        expect(await reg.execute(name, { tenantId: 't', importId: 'i', archiveId: 'a' })).toMatchObject(expected);
+    });
+
+    it('evidence-import is told whether a worker had the job before', async () => {
+        const { runEvidenceImport } = jest.requireMock('@/app-layer/jobs/evidence-import');
+        await reg.execute('evidence-import', { tenantId: 't', importId: 'i' }, { neverRanBefore: true });
+        await reg.execute('evidence-import', { tenantId: 't', importId: 'i' });
+        expect(runEvidenceImport.mock.calls.slice(-2).map((call: unknown[]) => call[1])).toEqual([true, undefined]);
     });
 });
 
@@ -467,6 +501,7 @@ describe('data-lifecycle — a record that could not be purged', () => {
         expect(lifecycle.runRetentionSweep).toHaveBeenCalledTimes(1);
         expect(purgeSoftDeletedTenants).toHaveBeenCalledTimes(1);
         expect(jest.requireMock('@/app-layer/services/stored-upload-sweep').sweepStoredUploads).toHaveBeenCalledTimes(1);
+        expect(jest.requireMock('@/app-layer/services/archive-import-sweep').sweepArchiveImports).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({ success: false, noRetry: true, itemsActioned: 3 });
         expect(result.errorMessage).toBe('data-lifecycle: 2 record(s) could not be purged');
     });

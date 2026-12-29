@@ -193,6 +193,14 @@ describe('a new request', () => {
         expect(screen.queryByTestId('evidence-requests-new-audit')).toBeNull();
     });
 
+    it('starts with the words of the page it was opened from, and sends them as they are then', async () => {
+        render(<RequestFormPage tenantSlug="acme" initialAuditId="a-1" initialText={{ title: 'Selling prices', description: 'Please send the price list.' }} />);
+        expect(title().value).toBe('Selling prices');
+        fireEvent.change(title(), { target: { value: 'Selling prices of 2025' } });
+        await act(async () => void fireEvent.click(document.getElementById('evidence-request-save-draft')!));
+        expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toMatchObject({ title: 'Selling prices of 2025', description: 'Please send the price list.' });
+    });
+
     it('saves a draft with nobody asked yet, and returns to where it started', async () => {
         render(<RequestFormPage tenantSlug="acme" initialAuditId="a-1" back="/t/acme/audits?selected=a-1" />);
         fireEvent.change(title(), { target: { value: 'Leaver list' } });

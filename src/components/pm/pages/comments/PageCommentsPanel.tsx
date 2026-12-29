@@ -23,6 +23,7 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
+import { useIsGuest } from '@/components/guest/guest-view';
 import { ItemRichText } from '@/components/pm/item-text/ItemRichText';
 import { ItemTextBox } from '@/components/pm/item-text/ItemTextBox';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
@@ -180,7 +181,9 @@ export default function PageCommentsPanel({
         el?.focus({ preventScroll: true });
     }, [asked]);
 
-    const filesOf = files ? pageId : null;
+    // No guest sends a file to a page (8.4g).
+    const guest = useIsGuest();
+    const filesOf = files && !guest ? pageId : null;
     const withFiles = (uploadIds: string[]) => (uploadIds.length > 0 ? { uploadIds } : {});
     const stop = () => setWriting(null);
     /** Close the box once the server took the text. */

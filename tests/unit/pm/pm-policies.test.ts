@@ -37,6 +37,7 @@ import { makeRequestContext } from '../../helpers/make-context';
 import { strictMock } from '../../helpers/strict-mock';
 import type { PrismaTx } from '@/lib/db-context';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import {
     JOB_PROJECT_VISIBILITY_WHERE,
     projectRowVisibilityWhere,
@@ -114,16 +115,21 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
     'goal.ts assertCanSetHealth',
+    'guests.ts assertCanManageGuests',
+    'firms.ts assertCanManageFirms',
     'status-report.ts readsStatusReports',
     'status-report.ts writesStatusReports',
     'status-report.ts assertScheduledDraft',
     'time.ts assertCanDecideTime',
+    'time.ts hasOwnWeek',
     'workload.ts mayReadTimeOffType',
     'workload.ts assertCanWriteTimeOff',
     'work-config.ts mayManageWhoSees',
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
+    'firms.ts namesFirms': 'Whether the caller is no guest (8.4h), tested by case below; the key of the item is asked beside it.',
+    'guests.ts letsGuestsIn': "Whether the keys of an inviter's role let a guest in (8.4g), tested by case below.",
     'project-visibility.ts visibleProjects': 'The visibility, tested by case below and in project-visibility.test.ts.',
     'project-visibility.ts sightOf': 'The visibility of several people, tested by case in project-visibility.test.ts.',
     'project-visibility.ts peopleWhoSee': 'Those of several people who see a project, tested by case in project-visibility.test.ts.',
@@ -133,6 +139,9 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts seesProject': 'Whether a visibility covers a project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesEveryPrivateProject': "Whose role sees every private project, tested by case in project-visibility.test.ts.",
     'project-visibility.ts whoWouldSee': 'The rule asked of a project as it would stand (8.4d), tested by case in project-visibility.test.ts.',
+    'project-visibility.ts guestsWhoSee': 'The guests of a project among several people (8.4f), tested by case in project-visibility.test.ts.',
+    'project-visibility.ts seesTheWorkspacesOwn': 'Whether what belongs to no project may be read (8.4f), tested by case in project-visibility.test.ts.',
+    'project-visibility.ts ofTheWorkspace': 'A part of a query fragment, tested by case in project-visibility.test.ts.',
     'project-visibility.ts seesProjectOrNone': 'The same of what may belong to no project, tested by case in project-visibility.test.ts.',
     'project-visibility.ts ofVisibleProjectWhere': 'A query fragment, tested by case in project-visibility.test.ts.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
@@ -249,6 +258,50 @@ describe("the PM module's checklists (A33)", () => {
     });
 });
 
+describe('firms (8.4h)', () => {
+    const firms = jest.requireActual('@/app-layer/policies/pm/firms') as typeof import('@/app-layer/policies/pm/firms');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+
+    it('an Owner and an Admin keep them, and only a signed-in person; the page is read with the settings', async () => {
+        expect(ROLES.filter((r) => firms.mayManageFirms(ctxOf(r)))).toEqual(['OWNER', 'ADMIN']);
+        for (const role of ['OWNER', 'ADMIN']) await expect(firms.assertCanManageFirms(ctxOf(role), 'f-1')).resolves.toBeUndefined();
+        for (const role of ['MEMBER', 'VIEWER', 'GUEST', null]) await expect(firms.assertCanManageFirms(ctxOf(role), 'f-1')).rejects.toMatchObject({ status: 403 });
+        for (const over of [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }]) {
+            expect(firms.mayManageFirms({ ...OWNER, ...over })).toBe(false);
+            await expect(firms.assertCanManageFirms({ ...OWNER, ...over })).rejects.toMatchObject({ status: 403 });
+        }
+        await expect(firms.assertCanReadFirms(ctxOf('MEMBER'))).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('a guest says of no item that it waits on a firm', () => {
+        expect([firms.namesFirms(OWNER), firms.namesFirms({ ...ctxOf('GUEST'), projectGuest: { needs: 'CONTRIBUTE' } })]).toEqual([true, false]);
+    });
+});
+
+describe("guests of a project (8.4g)", () => {
+    const guests = jest.requireActual('@/app-layer/policies/pm/guests') as typeof import('@/app-layer/policies/pm/guests');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const NOT_PEOPLE = [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }];
+
+    it('an Owner and an Admin invite, change and end; only an Owner turns guests on', async () => {
+        expect(ROLES.filter((r) => guests.mayManageGuests(ctxOf(r)))).toEqual(['OWNER', 'ADMIN']);
+        expect(ROLES.filter((r) => guests.mayChangeGuestSettings(ctxOf(r)))).toEqual(['OWNER']);
+        expect((['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'] as const).filter((r) => guests.letsGuestsIn(pmPermissionsForRole(r)))).toEqual(['OWNER', 'ADMIN']);
+        for (const role of ['OWNER', 'ADMIN']) await expect(guests.assertCanManageGuests(ctxOf(role), 'p-1')).resolves.toBeUndefined();
+        for (const role of ['MEMBER', 'VIEWER', 'GUEST', null]) await expect(guests.assertCanManageGuests(ctxOf(role), 'p-1')).rejects.toMatchObject({ status: 403 });
+        for (const role of ['ADMIN', 'MEMBER']) await expect(guests.assertCanChangeGuestSettings(ctxOf(role))).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(6);
+    });
+
+    it("an API key, an agent and a job open no door to the outside, whatever their owner's role", async () => {
+        for (const over of NOT_PEOPLE) {
+            const ctx = { ...OWNER, ...over };
+            expect([guests.mayManageGuests(ctx), guests.mayChangeGuestSettings(ctx)]).toEqual([false, false]);
+            for (const asked of [guests.assertCanManageGuests(ctx, 'p-1'), guests.assertCanChangeGuestSettings(ctx)]) await expect(asked).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+        }
+    });
+});
+
 describe("the PM module's status reports (7.4b)", () => {
     const reports = jest.requireActual('@/app-layer/policies/pm/status-report') as typeof import('@/app-layer/policies/pm/status-report');
     const { assertCanReadStatusReports, assertCanWriteStatusReports, assertScheduledDraft, readsStatusReports, writesStatusReports } = reports;
@@ -302,6 +355,12 @@ describe("the PM module's time rules", () => {
         expect(holders(time.mayRecordTime)).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
         expect(holders(time.mayDecideTime)).toEqual(['OWNER', 'ADMIN']);
         expect(holders(time.mayManageTimeSettings)).toEqual(['OWNER', 'ADMIN']);
+    });
+
+    it('a week of their own is offered to whoever records time, and to whoever sees it while the module may only be read', () => {
+        expect(holders(time.hasOwnWeek)).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        const canceled = (role: (typeof ROLES)[number]) => ({ ...ctxOf(role), readOnlyModules: ['PM' as const] });
+        expect(ROLES.filter((r) => time.hasOwnWeek(canceled(r)))).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
     });
 
     it.each([
@@ -669,7 +728,8 @@ describe("the PM module's project visibility", () => {
 
     it("sees every live project for a role that sees them all, none for anyone else", async () => {
         for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) await expect(visibleProjects(ctxOf(role), NONE_PRIVATE)).resolves.toEqual({ kind: 'ALL' });
-        for (const role of ['GUEST', null]) await expect(visibleProjects(ctxOf(role), NONE_PRIVATE)).resolves.toEqual({ kind: 'GRANTED', projectIds: [] });
+        await expect(visibleProjects(ctxOf(null), NONE_PRIVATE)).resolves.toEqual({ kind: 'GRANTED', projectIds: [] });
+        await expect(visibleProjects(ctxOf('GUEST'), NONE_PRIVATE)).resolves.toEqual({ kind: 'GRANTED', projectIds: [], projectsOnly: true });
     });
 
     it('builds the project and item fragments, archived projects only when asked', () => {

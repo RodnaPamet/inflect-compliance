@@ -451,10 +451,15 @@ uploads, removes the bytes and deletes the rows (`removeUploadsWithoutSender`).
 If the storage does not let go of them, the row stays, without the person, and
 the daily `data-lifecycle` job tries again.
 
+A ZIP import the person had started is ended the same way, wherever it stood:
+its archive and what it was unpacking are removed, and its row
+(`removeImportsWithoutStarter`). What it had already added stays, as evidence
+the person uploaded.
+
 ## Imported client data that mentions the person
 
-An audit firm can import a client's own data for an audit (`AuditDataset` and its
-lines, Infleqt Audit 6a). **The erasure does not search it and changes nothing in
+An audit firm can import a client's own data for an audit (`AuditDataset`, its
+lines and its summaries, Infleqt Audit 6a and 6d). **The erasure does not search it and changes nothing in
 it.** Customers and suppliers are never imported: no field takes them. A product,
 a product group or a warehouse can still be named after a person, and the start
 of a refused cell is kept with a file that was not accepted. No program decides
@@ -462,10 +467,30 @@ which of those names a person.
 
 Lines are never changed one at a time, because the dataset's hash proves it is
 whole. A partner or a manager deletes the dataset, and imports the corrected file
-again if the audit needs it.
+again if the audit needs it. That takes its summaries too. Removing only the lines
+of a completed audit does not: the summaries keep each item's name and group.
 
-A dataset names who imported and who deleted it by a plain id with no foreign key,
+A dataset names who imported it, who deleted it and who removed its lines by a plain id with no foreign key,
 so it never blocks an erasure. After it, the id resolves to nobody.
+
+## An auditor's inventory work that mentions the person
+
+An audit firm records the balance of a client's inventory accounts beside the
+stock list (`AuditInventoryLedgerBalance`, Infleqt Audit 7a), with which accounts,
+which trial balance and why the two differ. **The erasure does not search it and changes
+nothing in it.** The page asks for no person, and the texts are free text a person
+wrote. Records are only added and cannot be edited, because they are what the
+auditor concluded from; they go with the audit.
+
+A record names who made it by a plain id with no foreign key, so it never blocks an
+erasure. After it, the id resolves to nobody.
+
+**A test count names people** (`AuditInventoryCountPlace`, Infleqt Audit 7b): who
+counted at a place and who stood by for the client, as the auditor typed it. Those
+two texts are encrypted and are not searched, and a warehouse, an item, a note, a
+decision about a difference or the conclusion can name a person too. The erasure finds none of them and changes nothing: like the
+rest, the record is what the auditor concluded from. Each workspace looks for the
+person in its own counts and decides about them.
 
 ## Employment records kept by law
 

@@ -3,14 +3,16 @@
 Production is a **single GCP VM** (`inflect-compliance`, `europe-west1-b`,
 project `hazel-design-419410`) running Docker Compose. The DR posture is
 simple to state: **one database dump a night, copied off the VM**, plus a
-human-driven restore. A [continuous backup](#continuous-backup-off-by-default) of
-the database and the uploaded files is built, and is **off**.
+human-driven restore. Since 2026-12-28 a [continuous backup](#continuous-backup) of
+the database and the uploaded files runs beside it, and a restore from it passed
+its drill the same day.
 
 > **Honest scope.** This is NOT warm standby, NOT a read replica, NOT
 > active-active, and NOT cross-region in the failover sense. It buys: *if the
-> database is lost, last night's copy can be restored.* It does **not** cover
-> the uploaded evidence files or the encryption key. See
-> [What this does NOT protect against](#what-this-does-not-protect-against).
+> database is lost, last night's copy can be restored*, and since continuous backup
+> is on, very likely a much later one, with the uploaded files. It does **not**
+> hold the encryption key, which has a copy of its own. See
+> [The copy of the encryption key](#the-copy-of-the-encryption-key).
 
 > **⚠ Corrected on 2026-12-21.** Until then this page described a daily
 > snapshot of the VM's whole disk. The backup tooling's own record
@@ -24,7 +26,7 @@ the database and the uploaded files is built, and is **off**.
 
 | | |
 |---|---|
-| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night. While continuous backup is off there is no PITR: nothing copies the database's change log, so there is no chain to roll forward. **Evidence files have no recovery point while it is off, and the encryption key has none either way.** |
+| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night, and the dump holds no uploaded file. Continuous backup, on since 2026-12-28, is about 2 minutes behind for the database and 5 for the uploaded files; a restore from it passed its drill on 2026-12-28. **Neither holds the encryption key, which is kept in Google Secret Manager.** |
 | **RTO (time to restore)** | **~2–4h, an estimate, never performed under incident conditions.** |
 | **What is stored** | Two objects a night: `inflect/YYYY/MM/DD/inflect-<UTC>.dump` (`pg_dump -Fc`) and `inflect-<UTC>.globals.sql` beside it. The second holds the database roles, which `pg_dump` leaves out; without it every grant to `app_user` fails. |
 | **Where** | `gs://inflect-db-backups-hazel`, private, `eu` multi-region, 30-day retention. It survives loss of the VM, its disk and `europe-west1-b`. |
@@ -75,6 +77,20 @@ An earlier drill in `RodnaPamet/agri-saas` restored **disk snapshots** of this
 VM on 2026-08-01, 2026-08-21, 2026-09-01 and 2026-10-03. That repository stopped
 drilling this database on 2026-12-04. Those runs say nothing about the dump.
 
+**First pass of a restore from continuous backup: 2026-12-28**
+([run 52345993603](https://github.com/RodnaPamet/inflect-compliance/actions/runs/52345993603)).
+It restored the database as it was at 17:09:07 UTC, from the whole copy of 08:34
+and 526 segments of changes, in under three minutes with the download. Every
+check passed, and every uploaded file the copy lists was in the bucket at its
+full size. The project module held no row from before the backup, so its records
+were not compared.
+
+The run of 2026-12-24 is the only drill of the nightly dump so far (as of
+2026-12-28). It is older than two of the
+checks above (every table's data, a dump under 26 hours old) and than the tables
+added since, among them the data sets of an audit and the uploads in pieces. The
+next one is due on 2027-01-01 and makes all of them.
+
 The drill restores the database only. It does not build a VM, start the Compose
 stack or move DNS, so the runbooks below have never been run end to end.
 
@@ -114,13 +130,46 @@ To stop it: `sudo systemctl disable --now inflect-db-backup-watch.timer`, then
 take its three entries out of `HOST_CONFIG_SET` in `deploy/apply.sh` and
 `APPLIABLE` in `deploy/check-drift.sh`, or the next apply enables it again.
 
-## Continuous backup (off by default)
+## What the backups hold of the client exchange
 
-The switch is in the repository and **has not been turned on**. Until it is,
-nothing of it exists on the VM: no process, no timer, no setting, no cost.
-`deploy/continuous-backup/` holds all of it.
+Checked on 2026-12-28 for Infleqt Audit (#6249), from the scripts, a rehearsal and
+a dump of the full schema. It holds for every upload of both products.
 
-| | Off (today) | On |
+| What | Nightly dump | Continuous backup | Who checks it |
+|---|---|---|---|
+| **The rows**: audits, evidence requests and everything on them, the list of client files and templates, uploads in progress, imported data sets | Yes. A dump of the whole database holds all of its tables; none is named one by one, so a new table is in the next dump | Yes | Both drill modes compare the list of tables with the live database. `drill` also fails when a table's data is missing from the dump |
+| **The files**, on the VM's disk | **No** | Yes, every 5 minutes, whatever the size: one above 25 MB is copied whole once its last piece has come | The `continuous` drill: every file the database lists is there **at its full size** |
+| **The pieces of a file still being sent**, and a file still being written | No | No, on purpose: they are not a file yet. After a restore its sender sends it again | Nobody; nothing is lost that anybody was told was saved |
+| **The files, once they are in the files bucket** | **No** | **No**: it copies the disk | **Nobody.** Neither drill mode looks into that bucket. See [Files in the bucket](#files-in-the-bucket) |
+
+Four things to know:
+
+- A deleted file stays in the backup bucket for up to 30 days, as a deleted row
+  stays in a dump. See `docs/data-retention.md`, "Deleted files in the backups".
+- **A restore brings back what was deleted after the moment it returns to.** What a
+  period deletes goes again at the next nightly run. A person who was erased does
+  not: find the erasures done since that moment and repeat them
+  (`docs/runbooks/dsar-erasure.md`).
+- A copy that takes more than 30 minutes (many gigabytes uploaded at once, or the
+  fresh copy every 14 days) makes the watch report a fault until it ends. That
+  e-mail is then about a slow copy, not a stopped one.
+- Leaving the pieces out was added on 2026-12-28, after the switch-on, and so was
+  copying a file whose own name holds `.tmp.` (`report.tmp.xlsx`), which was skipped
+  as if it were still being written. The next copy brings those along. **The VM
+  runs the script it was switched on with until `continuous-backup-on` is run
+  again**, which is safe while it is on. Until then a large upload in progress
+  costs its size twice in the bucket and can fail one copy; the next one succeeds.
+
+## Continuous backup
+
+**On since 2026-12-28** ([run 52248929442](https://github.com/RodnaPamet/inflect-compliance/actions/runs/52248929442)),
+when the owner approved the switch: the first changes, a whole copy of the
+database and a copy of every uploaded file were in the bucket, and the alert
+metric was accepted. The `VM check` check `continuous-backup` says whether it
+still is. While it is off nothing of it exists on the VM: no process, no timer, no
+setting, no cost. `deploy/continuous-backup/` holds all of it.
+
+| | Off | On (today) |
 |---|---|---|
 | **Database** | The 02:15 UTC dump | Every change, about 2 minutes behind; restorable to any second since the oldest whole copy kept |
 | **Uploaded files** | No copy | Copied every 5 minutes |
@@ -158,12 +207,14 @@ again starts it afresh. A restore refuses a time that lies past a gap.
 **One large import can use up that room.** Loading 3,000,000 rows of client data
 (Infleqt Audit, Phase 6) wrote 2.45 GB of change log when it was measured. With
 the bucket in reach it is uploaded as it is written. With the bucket out of reach,
-one such import fills the 2 GB spool by itself.
+one such import fills the 2 GB spool by itself. Its summaries
+(6d) add up to 1.8 GB more, for data of nearly 3,000,000 different items.
 
 ### Turning it on
 
-With the first customer (owner decision of 22 December 2026). The step sits in
-[the runbook for a first audit firm](runbooks/infleqt-audit-first-firm.md#18-continuous-backup-owner).
+All four were done on 2026-12-28, and the drill of step 4 passed. The owner had
+decided on 2026-12-26 to turn it on then, rather than with the first customer as
+decided on 2026-12-22.
 
 Each is a run of the `VM apply` workflow from `main`, and waits for the owner's
 approval.
@@ -179,8 +230,8 @@ approval.
 4. After 20 minutes, run the `Restore drill` workflow with `mode: continuous`.
    It restores the database as it was 15 minutes earlier into a throwaway
    container and makes the nightly drill's checks, and checks that every
-   uploaded file the copy lists is in the bucket. Until that passes, continuous
-   backup is on but not proved.
+   uploaded file the copy lists is in the bucket. It passed on
+   2026-12-28 ([Restore evidence](#restore-evidence)).
 
 `continuous-backup-off` stops and removes all of it from the VM, slot and
 settings included. What is in the bucket stays until it expires. It is safe to
@@ -202,18 +253,15 @@ check does show it.
 
 The rehearsal (`deploy/continuous-backup/rehearse.sh`, about a minute, also run
 in CI) uses real Postgres 16 and the shipped scripts, and compares each restore
-row for row. It stands in for the rest. So these are **not** proved, because
-none of them has run on production:
+row for row and a 30 MB file byte for byte. It stands in for the rest. The
+switch-on of 2026-12-28 proved the real bucket and key, the receiver in its real
+container and one run of each unit. These are still **not** proved:
 
-- the real bucket and key: that the key may add under `continuous/`. `on` finds
-  out, and undoes itself if not;
-- the receiver in its real container, and the units under real systemd;
 - the alert e-mail;
-- the `continuous` drill mode end to end. Only its refusal while continuous
-  backup is off has been run;
-- how long a real restore takes. In the rehearsal each segment took about 0.05
-  seconds to check, so a week of them, the most a restore needs, is about 8
-  minutes before Postgres replays them.
+- a copy of many gigabytes: production held 17 uploaded files, 3 MB, that day;
+- how long a restore of a week's changes takes, the most one needs. The drill of
+  2026-12-28 had half a day of them, 526 segments: about a minute to fetch and
+  check, and 66 seconds to replay, on a database that small.
 
 An uploaded file changed in place under the same name is not copied again until
 the next 14-day copy. The product writes each upload once, under a new name.
@@ -247,24 +295,51 @@ it is in the bucket.
   earlier day names files deleted since; those are in soft delete for 30 days. A
   file added after that day stays in the bucket with no record naming it.
 
+## The copy of the encryption key
+
+`DATA_ENCRYPTION_KEY` is in `/opt/inflect/.env.prod` on the VM's disk and, since
+2026-12-29, in Google Secret Manager as `inflect-compliance-data-encryption-key`,
+in `europe-west4`, a different region from the VM's. The owner saved it, and the
+command that did so read the copy back and compared it with the key the running
+app uses. No database has been restored with the copy itself yet: the drills use
+the key on the VM.
+
+**Nothing keeps the copy up to date.** Save it again after every key rotation, or
+the copy opens only the backups from before it. A new value is a new version of
+the same secret. Keep the old version until every kept backup is newer than the
+rotation (30 days).
+
+Two other keys are lost with the disk in the same way when they are set
+(`docs/epic-b-encryption.md`): `LOOKUP_HASH_KEY`, without which nobody is found by
+email address, and `DERIVED_SUBKEY_KEY`. Their secrets are named
+`inflect-compliance-lookup-hash-key` and `inflect-compliance-derived-subkey-key`,
+and exist only if the keys were set when the copy was made.
+
+A project owner can read a copy back. This prints the key, so run it only where
+it is going to be used, and never in a shared terminal, a log or a chat:
+
+```bash
+gcloud secrets versions access latest --secret inflect-compliance-data-encryption-key
+```
+
 ## What this does NOT protect against
 
-- **Loss of `DATA_ENCRYPTION_KEY`.** The only copy this repository knows of is
-  in `/opt/inflect/.env.prod`, on the VM's disk. The dump holds ciphertext, so
+- **Loss of both copies of `DATA_ENCRYPTION_KEY`.** The dump holds ciphertext, so
   **a restored database without that key has unreadable encrypted columns**
-  (`docs/slos.md`, SLO 7). Losing the disk loses both unless the key is also
-  kept somewhere else.
-- **Loss of uploaded files on the VM's disk**, while continuous backup is off.
-  Until files are moved to the bucket (`STORAGE_PROVIDER=local`, today's setting)
-  they are all on a Docker volume on the same disk, and the dump does not hold
-  them. A restored database lists files that are not there. See "Files in the
-  bucket" below for what the move changes.
-- **Up to 24 hours of writes**, while continuous backup is off. Everything
-  written after the last dump is lost with the database. There is no replica.
+  (`docs/slos.md`, SLO 7). One copy is on the VM's disk and one in
+  [Secret Manager](#the-copy-of-the-encryption-key). The second one is only as
+  new as the last time somebody saved it.
+- **Loss of uploaded files on the VM's disk**, if continuous backup is off or
+  does not restore. Until files are moved to the bucket (`STORAGE_PROVIDER=local`,
+  today's setting) they are all on a Docker volume on the same disk, and the dump
+  does not hold them: a database restored from it alone lists files that are not
+  there. See "Files in the bucket" above for what the move changes.
+- **Up to 24 hours of writes**, in the same case. Everything written after the last
+  dump is lost with the database. There is no replica.
 - **Loss of the GCP project.** The bucket is in the same project as the VM, so
   a project-level loss or compromise reaches both. Continuous backup writes to
-  the same bucket, so this holds with it on too, and the files bucket is in the
-  same project again.
+  the same bucket, so this holds with it on too, and the files bucket and the
+  copy of the encryption key are in the same project again.
 - **Redis state.** The dump does not hold it. After a rebuild the queue is
   empty: jobs that were waiting are gone, and scheduled ones are registered
   again when the worker starts.
@@ -410,7 +485,7 @@ Restore only if all of these hold. Otherwise wait.
   decision and the time.
 
 If the disk survives, waiting for the zone loses no data, and **the disk may be
-the only copy of the evidence files and the encryption key.** Do not delete it.
+the only copy of the newest evidence files.** Do not delete it.
 
 ### 1. Is there a disk snapshot?
 
@@ -429,14 +504,17 @@ stay lost.
 
 **If it lists none**, the VM is rebuilt from nothing:
 
-1. Find `DATA_ENCRYPTION_KEY`. With no copy of it, stop and tell the incident
-   lead before going on: the encrypted columns cannot be read again.
+1. Check that `DATA_ENCRYPTION_KEY` is in Secret Manager
+   ([The copy of the encryption key](#the-copy-of-the-encryption-key)). With no
+   copy of it, stop and tell the incident lead before going on: the encrypted
+   columns cannot be read again.
 2. Create a VM with Docker and a new disk, in the zone chosen in step 2, with
    the lost one's machine type, network tags, service account and address (step
    3 says how to read them). `docs/deployment.md` describes the host files it
    needs in `/opt/inflect/`.
 3. Recreate `/opt/inflect/.env` and `/opt/inflect/.env.prod`, with the
-   original `DATA_ENCRYPTION_KEY`.
+   original `DATA_ENCRYPTION_KEY`, and the original `LOOKUP_HASH_KEY` and
+   `DERIVED_SUBKEY_KEY` if Secret Manager holds them.
 4. Start `postgres` alone, then restore the newest dump with the runbook above.
    The backup key was on the lost disk, so download the two objects on the
    operator's machine and copy them over.
@@ -602,11 +680,6 @@ changes nothing, and the stack from step 4 keeps running.
 
 These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
-- **Where is a second copy of `DATA_ENCRYPTION_KEY` kept?** With none, losing
-  the VM's disk makes every encrypted column in every backup unreadable.
-- **When is continuous backup turned on?** Until it is, nothing copies the
-  evidence files off the VM's disk. The owner decided on 2026-12-22 to turn it
-  on with the first customer.
 - **Which region for a region loss?** The dumps are in the `eu` multi-region,
   and `docs/sub-processors.md` names `europe-west1` as the hosting region. A
   restore outside the EU moves tenant data out of the EU. A restore to another
@@ -624,10 +697,10 @@ These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
 1. **Nightly database dump off the VM** *(today)* — RPO 24 hours for the
    database, RTO 2–4 hours, never timed end to end. Cold.
-2. **[Continuous backup](#continuous-backup-off-by-default)** *(built, off)* —
+2. **[Continuous backup](#continuous-backup)** *(on since 2026-12-28, its restore drilled that day)* —
    RPO about 2 minutes for the database and 5 for the evidence files
-   (`docs/slos.md`, SLO 6). A lost disk is recoverable only with a copy of the
-   encryption key too.
+   (`docs/slos.md`, SLO 6). A lost disk also needs the
+   [copy of the encryption key](#the-copy-of-the-encryption-key).
 3. **A standby database in another zone or region**, fed by continuous WAL
    replication — RPO seconds. It needs a second machine.
 4. **Active-active** — not on the roadmap. <!-- docs-accuracy-allow: DR ladder tail listing higher rungs we have deliberately not built -->

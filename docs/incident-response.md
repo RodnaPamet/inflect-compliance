@@ -290,11 +290,12 @@ sudo docker stats --no-stream
 There is no replica. Run the `VM check` check `continuous-backup` first: it says
 whether continuous backup is on.
 
-- **Off** (the default). If Postgres cannot be brought back on the VM, the only
+- **Off.** If Postgres cannot be brought back on the VM, the only
   recovery is the newest nightly dump, which loses every write since it was
   taken (up to 24 hours).
-- **On.** The database can be restored to a chosen minute, up to about 2 minutes
-  before the failure.
+- **On** (since 2026-12-28). The database can be restored to a chosen minute, up to
+  about 2 minutes before the failure. No drill has restored from it yet, so keep
+  the nightly dump as the way back if it refuses.
 
 Follow [`docs/disaster-recovery.md`](disaster-recovery.md), which has a runbook
 for each. The dump holds the database alone: the uploads and env files stay as
@@ -610,7 +611,9 @@ Use the [communication templates](#communication-templates) below.
   keys safely" and "Key-compromise incident response"). Deploy the new key as
   `DATA_ENCRYPTION_KEY` and the old one as `DATA_ENCRYPTION_KEY_PREVIOUS`, then
   run the sweep. **Do NOT regenerate the KEK without the sweep** — encrypted
-  data becomes unrecoverable. The host env file is the key's only copy. Keep
+  data becomes unrecoverable. The host env file holds the key, and Secret Manager
+  holds a copy that must be saved again after a rotation
+  ([`docs/disaster-recovery.md`](disaster-recovery.md#the-copy-of-the-encryption-key)). Keep
   the old key for as long as a kept backup predates the rotation (30 days):
   that backup opens with it alone.
 - Audit access to the breach vector before re-enabling it.

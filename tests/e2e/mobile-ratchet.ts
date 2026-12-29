@@ -5,7 +5,9 @@
  * `mobile-layout-records.spec.ts` (the P0 pages whose records the seed lacks,
  * created in an isolated tenant), `mobile-audit-requests.spec.ts` (the
  * evidence-request pages, in a client workspace of the seeded audit firm) and
- * `mobile-client-data.spec.ts` (the client data imported there).
+ * `mobile-client-data.spec.ts` (the client data imported there), and
+ * `mobile-inventory.spec.ts` (the inventory register over it),
+ * `mobile-stock-count.spec.ts` (a test count of that list).
  * Every metric is defined ONCE, in `scripts/mobile-audit/measure.ts`, which
  * the whole-product audit uses too.
  *
@@ -111,6 +113,19 @@ export const CLIENT_DATA_ROUTES: readonly FixedRoute[] = [
     { route: `${T}/audits/datasets/[datasetId]`, covers: 'totals, the rows as cards, the fingerprint' },
 ];
 
+/** The inventory register (Infleqt Audit 7a), over the workspace `mobile-inventory.spec.ts` opens. */
+export const INVENTORY_ROUTES: readonly FixedRoute[] = [
+    { route: `${T}/audits/inventory`, covers: 'the balance in the accounts, what the data is enough for, the items as cards: a long item name' },
+];
+
+/** The auditor's test counts (Infleqt Audit 7b), over the workspace `mobile-stock-count.spec.ts` opens. */
+export const COUNT_ROUTES: readonly FixedRoute[] = [
+    { route: `${T}/audits/inventory/counts`, covers: 'the counts as cards, the audit picker' },
+    { route: `${T}/audits/inventory/counts/new`, covers: 'the form of a draw with its estimate' },
+    { route: `${T}/audits/inventory/counts/[countId]`, covers: 'the tabs, the lines as cards, the results with their conclusion, how it was drawn: hashes and the steps to repeat it' },
+    { route: `${T}/audits/inventory/counts/[countId]/enter`, covers: 'the cards with their number fields, a long item name' },
+];
+
 /** The key a route or open state is reported under: `pattern` or `pattern#state`. */
 export const fixedRouteKey = (r: FixedRoute): string => (r.state ? `${r.route}#${r.state}` : r.route);
 
@@ -206,6 +221,18 @@ export const AUDIT_REQUESTS_BASELINE: Baseline = {
 
 /** Routes in `CLIENT_DATA_ROUTES` failing each metric. */
 export const CLIENT_DATA_BASELINE: Baseline = {
+    '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+    '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+};
+
+/** Routes in `COUNT_ROUTES` failing each metric. */
+export const COUNT_BASELINE: Baseline = {
+    '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+    '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+};
+
+/** Routes in `INVENTORY_ROUTES` failing each metric. */
+export const INVENTORY_BASELINE: Baseline = {
     '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
     '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
 };

@@ -13,6 +13,15 @@
  */
 import type { TabularRow } from './types';
 
+/**
+ * Marks that show nothing. Not the three that turn round what stands after them:
+ * `123` behind one of those is seen as `321`, so the cell is refused.
+ */
+const UNSEEN = /(?![\u202b\u202e\u2067])\p{Default_Ignorable_Code_Point}/gu;
+
+/** A cell of an amount or a day as it is seen. */
+export const asSeen = (text: string) => text.replace(UNSEEN, '').trim();
+
 // ─── Amounts ───
 
 /** Which character starts the decimals: `1 234,56` is `comma`, `1,234.56` is `point`. */
@@ -62,11 +71,11 @@ export function withoutTrailingZeros(digits: string): string {
     return digits.slice(0, end);
 }
 
-const GROUPED_BY_SPACE = /^\d{1,3}(?:[ \u00a0\u2009\u202f'\u2019]\d{3})+$/;
+const GROUPED_BY_SPACE = /^\d{1,3}(?:[\p{Zs}'\u2019]\d{3})+$/u;
 const refuse = (reason: DecimalRefusal): DecimalResult => ({ ok: false, reason });
 
 export function parseDecimal(text: string, options: DecimalOptions = {}): DecimalResult {
-    let body = text.trim();
+    let body = asSeen(text);
     if (body === '') return refuse('EMPTY');
 
     let negative = false;
@@ -87,7 +96,7 @@ export function parseDecimal(text: string, options: DecimalOptions = {}): Decima
     }
     if (/^[\d.,]*\d[eE][+-]?\d+$/.test(body)) return refuse('SCIENTIFIC_NOTATION');
     // What is left is digits and separators, and it ends in a digit.
-    if (!/^[\d.,][\d., \u00a0\u2009\u202f'\u2019]*$/.test(body) || !/\d$/.test(body)) return refuse('NOT_A_NUMBER');
+    if (!/^[\d.,][\d.,\p{Zs}'\u2019]*$/u.test(body) || !/\d$/.test(body)) return refuse('NOT_A_NUMBER');
 
     const split = splitDecimals(body, options.style);
     if (typeof split === 'string') return refuse(split);
@@ -197,7 +206,7 @@ const DAY_SHAPE: Record<DayFormat, { shape: RegExp; year: number; month: number;
  * out; one with a time zone is refused, because the day may be another there.
  */
 export function parseDay(text: string, format: DayFormat): DayResult {
-    const body = text.trim().replace(/[T ]([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/, '');
+    const body = asSeen(text).replace(/[T ]([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/, '');
     if (body === '') return { ok: false, reason: 'EMPTY' };
     const { shape, year, month, day } = DAY_SHAPE[format];
     const m = shape.exec(body);

@@ -7,7 +7,7 @@ import type { TabularRow } from '@/lib/tabular/types';
 import { DATASET_KIND_SPECS, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { lineReader } from '@/lib/audit-datasets/read-line';
 import { declarationProblem, presentColumnsOf, type DatasetDeclaration, type DatasetMapping, type DatasetReading } from '@/lib/audit-datasets/reading';
-import { ROW_REFUSAL_CODES, splitPlace, withPlace } from '@/lib/audit-datasets/refusals';
+import { placeOf, ROW_REFUSAL_CODES, splitPlace, withPlace } from '@/lib/audit-datasets/refusals';
 
 const CSV = { encoding: 'utf-8', delimiter: ';', bomLength: 0, separatorLine: false } as const;
 const READING: DatasetReading = { csv: CSV, headerLine: 1, firstDataLine: null, lastDataLine: null, decimalStyles: {}, dayFormat: 'dd.mm.yyyy', daysConfirmed: false, flow: null, returnAmounts: 'SIGNED', leaveOutOtherPeriods: false, totalsAreItems: false };
@@ -34,6 +34,13 @@ const SALES = declare('SALES_LINES', mapped('itemCode', 'onDate', 'quantity', 'a
 describe('a line of sales', () => {
     it('is written one way, whatever way the file writes it', () => {
         expect(reads(SALES, ['0012', '14.03.2025', '1 200,5', '12.345.678,90'])).toEqual([{ itemCode: '0012', onDate: '2025-03-14', quantity: '1200.5', amount: '12345678.9' }]);
+    });
+
+    it('is read past marks nobody sees, in every cell', () => {
+        expect(reads(SALES, ['\u200eA\u200b1\ufe0f', '\u200e14.03.2025', '\u200e1', '\u200f1\u2009200,5\u200b'])).toEqual([{ itemCode: 'A1', onDate: '2025-03-14', quantity: '1', amount: '1200.5' }]);
+        expect(codes(SALES, row(['A', '\u200b', '\u200b', '1']))).toEqual([[2, 'onDate', 'VALUE_MISSING'], [3, 'quantity', 'VALUE_MISSING']]);
+        const own = declare('SALES_LINES', SALES.mapping, { reading: { dayFormat: null } });
+        expect(codes(own, row(['A', '\u200b', '1', '1']))).toEqual([[2, 'onDate', 'VALUE_MISSING']]);
     });
 
     it('names everything that is wrong, with its column in the file', () => {
@@ -117,9 +124,9 @@ describe('the currency column', () => {
 
     it('stops a line in another currency, or in none', () => {
         const sale = ['A', '14.03.2025', '1', '1'];
-        expect(reads(mixed, [...sale, 'евро'], [...sale, 'EUR'], [...sale, '€'])).toEqual(Array(3).fill({ itemCode: 'A', onDate: '2025-03-14', quantity: '1', amount: '1' }));
+        expect(reads(mixed, [...sale, 'евро'], [...sale, 'EUR'], [...sale, '€'], [...sale, '\u200eEUR\u200b'])).toEqual(Array(4).fill({ itemCode: 'A', onDate: '2025-03-14', quantity: '1', amount: '1' }));
         expect(codes(mixed, row([...sale, 'лв.']))).toEqual([[5, 'currency', 'CURRENCY_DIFFERS']]);
-        expect(codes(mixed, row([...sale, ' ']))).toEqual([[5, 'currency', 'VALUE_MISSING']]);
+        for (const blank of [' ', '\u200b']) expect(codes(mixed, row([...sale, blank]))).toEqual([[5, 'currency', 'VALUE_MISSING']]);
     });
 });
 
@@ -233,10 +240,14 @@ describe('what the auditor states', () => {
     });
 });
 
-it('keeps the line of a file’s refusal beside its code', () => {
-    expect(splitPlace(withPlace('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ code: 'TABULAR_ENCODING_MISMATCH', line: 7, datasetId: null });
-    expect(splitPlace(withPlace('NO_ROWS', undefined))).toEqual({ code: 'NO_ROWS', line: null, datasetId: null });
-    expect(splitPlace(withPlace('SAME_AS_EXISTING', 'ds-1'))).toEqual({ code: 'SAME_AS_EXISTING', line: null, datasetId: 'ds-1' });
+it('keeps what the end of an import is about beside its code: a line, a limit, what is held or another dataset', () => {
+    const none = { line: null, limit: null, held: null, datasetId: null };
+    expect(splitPlace(withPlace('TABULAR_ENCODING_MISMATCH', 7))).toEqual({ ...none, code: 'TABULAR_ENCODING_MISMATCH', line: 7 });
+    expect(splitPlace(withPlace('NO_ROWS', undefined))).toEqual({ ...none, code: 'NO_ROWS' });
+    expect(splitPlace(withPlace('SAME_AS_EXISTING', 'ds-1'))).toEqual({ ...none, code: 'SAME_AS_EXISTING', datasetId: 'ds-1' });
+    expect(splitPlace(withPlace('WORKSPACE_FULL', 9_000_000))).toEqual({ ...none, code: 'WORKSPACE_FULL', held: 9_000_000 });
+    // Of a file with too many rows the limit is worth saying, not the line it was passed at.
+    expect(splitPlace(withPlace('TABULAR_TOO_MANY_ROWS', placeOf('TABULAR_TOO_MANY_ROWS', { line: 200_002, limit: 200_000 })))).toEqual({ ...none, code: 'TABULAR_TOO_MANY_ROWS', limit: 200_000 });
 });
 
 it('counts what it warns of, in both languages', async () => {

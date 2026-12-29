@@ -47,6 +47,7 @@ import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsF
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { moduleSkillDirectory } from '../helpers/module-skill-fixture';
+import { moduleTextDirectory } from '../helpers/module-text-fixture';
 import { call, resultsIn, ScriptedModel } from '../helpers/scripted-model';
 import { DB_AVAILABLE } from './db-helper';
 import { POST } from '@/app/api/mcp/route';
@@ -103,6 +104,7 @@ let typeName = '';
 let planner = '';
 let prefix = 0;
 let pm: ReturnType<typeof moduleSkillDirectory>;
+let texts: ReturnType<typeof moduleTextDirectory>;
 
 /** A model has passed the shipped text. */
 const open = () => pm.write(SKILL, SHIPPED);
@@ -209,6 +211,7 @@ describeFn('an agent, and a person’s assistant, propose a plan', () => {
         process.env.MODULE_PREVIEW_PM_TENANTS = A;
         process.env.ANTHROPIC_API_KEY = 'test-only';
         pm = moduleSkillDirectory('PM');
+        texts = moduleTextDirectory();
         orgId = (await prisma.organization.create({ data: { name: `ppt-${SUITE}`, slug: `ppt-${SUITE}` } })).id;
         await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
         for (const id of TENANTS) await createTenantWithDek({ id, name: id, slug: id });
@@ -228,6 +231,7 @@ describeFn('an agent, and a person’s assistant, propose a plan', () => {
     afterAll(async () => {
         model.restore();
         pm.restore();
+        texts.restore();
         for (const [name, value] of [['MODULE_PREVIEW_PM_TENANTS', savedFlag], ['ANTHROPIC_API_KEY', savedKey]] as const) {
             if (value === undefined) delete process.env[name];
             else process.env[name] = value;
@@ -260,13 +264,16 @@ describeFn('an agent, and a person’s assistant, propose a plan', () => {
         await prisma.$disconnect();
     });
 
-    it('once a model has passed the skill, the builder makes a planner taught it, and its approver sees that', async () => {
+    it('once a model has passed the skill and the template’s text, the builder makes a planner taught it, and its approver sees that', async () => {
         const offered = async () => {
             const page = await getAgentBuilder(olive());
             return { tool: page.tools.some((t) => t.name === TOOL), template: page.templates.some((t) => t.key === TEMPLATE), skills: page.skills.map((s) => s.name) };
         };
         expect(await offered()).toEqual({ tool: false, template: false, skills: [] });
         open();
+        // The template has a text of its own, which a model has to have passed as well.
+        expect(await offered()).toEqual({ tool: true, template: false, skills: [SKILL] });
+        texts.record('pm-agent-planner');
         expect(await offered()).toEqual({ tool: true, template: true, skills: [SKILL] });
 
         const template = (await getAgentBuilder(olive())).templates.find((t) => t.key === TEMPLATE)!;

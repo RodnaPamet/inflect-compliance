@@ -1,11 +1,13 @@
 /**
  * Calendar sync's three tables (Islestone module A18a; Islestone's
  * `CalendarSyncRepository.ts`, sub-phase 3.3b, same licensor; its ADR 0011):
- * the workspace's switch, members' connections and the record of each pushed
- * event. Every query names the workspace (`tenantId`) on top of row-level
- * security, and every connection read a member makes names the member. The
- * token column is written and read through the encryption extension (Islestone's
- * decision 238); it is selected only by `tokenOf`.
+ * the workspace's switch, each member's work items as a feed of their calendar
+ * connection, and the record of each pushed event. Every query names the
+ * workspace (`tenantId`) on top of row-level security, and every read a member
+ * makes names the member. The connection itself, its token and its calendar are
+ * Platform's (`usecases/user-calendar-connection.ts`, owner decisions 825 and
+ * 856): a feed is on while its row says so, and runs while the connection it
+ * names is live.
  */
 import type { CalendarConnectionState, CalendarProvider, CalendarSyncedEventKind, CalendarSyncedEventState, Prisma } from '@prisma/client';
 
@@ -24,14 +26,16 @@ export const connectionSelect = {
     userId: true,
     provider: true,
     state: true,
-    scopesGranted: true,
+    credentialId: true,
     externalCalendarId: true,
     syncCursor: true,
-    revokedReason: true,
     lastSyncedAt: true,
     connectedAt: true,
 } satisfies Prisma.CalendarConnectionSelect;
 export type ConnectionRow = Prisma.CalendarConnectionGetPayload<{ select: typeof connectionSelect }>;
+
+/** A feed whose events can be pushed now: it is on, and its connection is live and has, or may have, its calendar. */
+const RUNNING = { state: 'CONNECTED', credential: { is: { revokedAt: null, disconnectRequestedAt: null, calendarRemovedAt: null } } } satisfies Prisma.CalendarConnectionWhereInput;
 
 export const syncedEventSelect = {
     id: true,
@@ -65,7 +69,7 @@ export class CalendarSyncRepository {
         return db.tenantCalendarSettings.update({ where: { tenantId: ctx.tenantId }, data: { syncEnabled, version: { increment: 1 } } });
     }
 
-    // ─── Connections ─────────────────────────────────────────────────
+    // ─── Feeds ───────────────────────────────────────────────────────
 
     static async connectionsOfUser(db: PrismaTx, ctx: Ctx, userId: string): Promise<ConnectionRow[]> {
         return db.calendarConnection.findMany({ where: { tenantId: ctx.tenantId, userId }, orderBy: { provider: 'asc' }, take: 2, select: connectionSelect });
@@ -79,22 +83,16 @@ export class CalendarSyncRepository {
         return db.calendarConnection.findFirst({ where: { id, tenantId: ctx.tenantId }, select: connectionSelect });
     }
 
-    /** The decrypted token blob of one connection, or null. */
-    static async tokenOf(db: PrismaTx, ctx: Ctx, id: string): Promise<string | null> {
-        const row = await db.calendarConnection.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { tokenEncrypted: true } });
-        return row?.tokenEncrypted ?? null;
-    }
-
-    /** How many connections the workspace has by provider and state (Settings shows counts, never who). */
+    /** How many feeds the workspace has by provider, running or being taken out (Settings shows counts, never who). */
     static async countsByProvider(db: PrismaTx, ctx: Ctx) {
-        return db.calendarConnection.groupBy({ by: ['provider', 'state'], where: { tenantId: ctx.tenantId }, _count: { _all: true }, orderBy: [{ provider: 'asc' }, { state: 'asc' }] });
+        return db.calendarConnection.groupBy({ by: ['provider', 'state'], where: { tenantId: ctx.tenantId, OR: [RUNNING, { state: 'DISCONNECTING' }] }, _count: { _all: true }, orderBy: [{ provider: 'asc' }, { state: 'asc' }] });
     }
 
-    /** The CONNECTED connections of the named members (the push after a change, decision 233). */
+    /** The running feeds of the named members (the push after a change, decision 233). */
     static async connectedOfUsers(db: PrismaTx, ctx: Ctx, userIds: readonly string[]) {
         if (userIds.length === 0) return [];
         return db.calendarConnection.findMany({
-            where: { tenantId: ctx.tenantId, userId: { in: [...userIds] }, state: 'CONNECTED' },
+            where: { tenantId: ctx.tenantId, userId: { in: [...userIds] }, ...RUNNING },
             orderBy: { id: 'asc' },
             take: userIds.length * 2,
             select: { id: true },
@@ -102,10 +100,10 @@ export class CalendarSyncRepository {
     }
 
     /**
-     * The CONNECTED connections of the assignees of the named items, deleted
-     * items included (a push after a change to those items, decision 233).
-     * One statement: the items by primary key, joined to their assignee's
-     * connections.
+     * The running feeds of the assignees of the named items, deleted items
+     * included (a push after a change to those items, decision 233). One
+     * statement: the items by primary key, joined to their assignee's feeds
+     * and, by its key, the connection each runs on.
      */
     static async connectedOfAssignees(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[]): Promise<Array<{ id: string }>> {
         if (workItemIds.length === 0) return [];
@@ -113,71 +111,66 @@ export class CalendarSyncRepository {
             SELECT DISTINCT c."id"
               FROM "pm"."WorkItem" w
               JOIN "pm"."CalendarConnection" c ON c."tenantId" = w."tenantId" AND c."userId" = w."assigneeId"
+              JOIN "public"."UserCalendarConnection" u ON u."id" = c."credentialId" AND u."tenantId" = c."tenantId"
              WHERE w."tenantId" = ${ctx.tenantId}
                AND w."id" = ANY(${[...workItemIds]}::text[])
                AND c."state" = 'CONNECTED'
+               AND u."revokedAt" IS NULL AND u."disconnectRequestedAt" IS NULL AND u."calendarRemovedAt" IS NULL
              LIMIT ${workItemIds.length * 2}`;
     }
 
-    /** Every connection of the workspace in a state, bounded (a switch turned off, a change every member's calendar may show). */
-    static async connectionIdsInState(db: PrismaTx, ctx: Ctx, states: readonly CalendarConnectionState[], take: number, provider?: CalendarProvider) {
-        return db.calendarConnection.findMany({
-            where: { tenantId: ctx.tenantId, state: { in: [...states] }, ...(provider ? { provider } : {}) },
-            orderBy: { id: 'asc' },
-            take,
-            select: { id: true },
-        });
+    /** The workspace's running feeds, bounded (a quarter hour's runs, a change every member's calendar may show). */
+    static async runningIds(db: PrismaTx, ctx: Ctx, take: number) {
+        return db.calendarConnection.findMany({ where: { tenantId: ctx.tenantId, ...RUNNING }, orderBy: { id: 'asc' }, take, select: { id: true } });
     }
 
-    /** Create or replace the member's connection: a reconnect replaces the token and clears a revocation. */
-    static async upsertConnected(
-        db: PrismaTx,
-        ctx: Ctx,
-        data: { userId: string; provider: CalendarProvider; tokenEncrypted: string; scopesGranted: string[]; externalCalendarId: string },
-    ): Promise<ConnectionRow> {
+    /** The workspace's feeds in a state, whatever their connection is, bounded (the switch turned off, the teardowns still to do). */
+    static async idsInState(db: PrismaTx, ctx: Ctx, state: 'CONNECTED' | 'DISCONNECTING', take: number) {
+        return db.calendarConnection.findMany({ where: { tenantId: ctx.tenantId, state }, orderBy: { id: 'asc' }, take, select: { id: true } });
+    }
+
+    /**
+     * Turn the member's feed on, on the connection named. One that is on
+     * already (they signed in again after the provider refused the old token)
+     * keeps its calendar, its cursor and its recorded events: the run finds out
+     * whether the connection still has the same calendar (`adoptCalendar`).
+     */
+    static async turnOn(db: PrismaTx, ctx: Ctx, data: { userId: string; provider: CalendarProvider; credentialId: string }): Promise<ConnectionRow> {
         return db.calendarConnection.upsert({
             where: { tenantId_userId_provider: { tenantId: ctx.tenantId, userId: data.userId, provider: data.provider } },
             create: { tenantId: ctx.tenantId, ...data, state: 'CONNECTED' },
-            update: {
-                tokenEncrypted: data.tokenEncrypted,
-                scopesGranted: data.scopesGranted,
-                externalCalendarId: data.externalCalendarId,
-                state: 'CONNECTED',
-                revokedReason: null,
-                syncCursor: null,
-                connectedAt: new Date(),
-            },
+            update: { credentialId: data.credentialId, state: 'CONNECTED', connectedAt: new Date() },
             select: connectionSelect,
         });
-    }
-
-    /** A rotated token: only on a CONNECTED row, so a refresh in flight never revives a revoked one. */
-    static async setToken(db: PrismaTx, ctx: Ctx, id: string, tokenEncrypted: string, allowDisconnecting = false): Promise<number> {
-        const states: CalendarConnectionState[] = allowDisconnecting ? ['CONNECTED', 'DISCONNECTING'] : ['CONNECTED'];
-        const r = await db.calendarConnection.updateMany({ where: { id, tenantId: ctx.tenantId, state: { in: states } }, data: { tokenEncrypted } });
-        return r.count;
-    }
-
-    /** Terminal: the provider refused the token. Destroys it; keeps the row and its synced events (PENDING_DELETE until a reconnect). */
-    static async markRevoked(db: PrismaTx, ctx: Ctx, id: string, reason: 'ACCESS_WITHDRAWN' | 'GRANT_INVALID'): Promise<number> {
-        const r = await db.calendarConnection.updateMany({
-            where: { id, tenantId: ctx.tenantId, state: 'CONNECTED' },
-            data: { state: 'REVOKED', revokedReason: reason, tokenEncrypted: null },
-        });
-        return r.count;
     }
 
     static async markDisconnecting(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<number> {
         if (ids.length === 0) return 0;
         const r = await db.calendarConnection.updateMany({
             where: { id: { in: [...ids] }, tenantId: ctx.tenantId, state: { not: 'DISCONNECTING' } },
-            data: { state: 'DISCONNECTING', revokedReason: null },
+            data: { state: 'DISCONNECTING' },
         });
         return r.count;
     }
 
-    static async setCalendarId(db: PrismaTx, ctx: Ctx, id: string, externalCalendarId: string | null): Promise<void> {
-        await db.calendarConnection.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { externalCalendarId } });
+    /**
+     * The calendar the recorded events and the cursor are about from now on.
+     * Another one than before holds none of them: they go, and the next push
+     * writes them there. Answers how many.
+     */
+    static async adoptCalendar(db: PrismaTx, ctx: Ctx, id: string, externalCalendarId: string): Promise<number> {
+        const r = await db.calendarSyncedEvent.deleteMany({ where: { tenantId: ctx.tenantId, connectionId: id } });
+        await db.calendarConnection.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { externalCalendarId, syncCursor: null } });
+        return r.count;
+    }
+
+    /** The member deleted this calendar, and the recorded events with it. Nothing changes for a feed that is about another one by now. */
+    static async forgetCalendar(db: PrismaTx, ctx: Ctx, id: string, externalCalendarId: string): Promise<number> {
+        const { count } = await db.calendarConnection.updateMany({
+            where: { id, tenantId: ctx.tenantId, externalCalendarId },
+            data: { externalCalendarId: null, syncCursor: null },
+        });
+        return count === 0 ? 0 : (await db.calendarSyncedEvent.deleteMany({ where: { tenantId: ctx.tenantId, connectionId: id } })).count;
     }
 
     /**
@@ -199,23 +192,22 @@ export class CalendarSyncRepository {
     }
 
     /**
-     * The Islestone calendar was deleted at the provider (decision 232):
-     * CALENDAR_REMOVED, its id and cursor cleared; the token kept, so the
-     * member can recreate it or disconnect.
+     * Whether the feed is in this state, and keep it so until the transaction ends: a run
+     * records an event only while the feed is on, and a teardown ends only one being taken out.
      */
-    static async markCalendarRemoved(db: PrismaTx, ctx: Ctx, id: string): Promise<number> {
-        const r = await db.calendarConnection.updateMany({
-            where: { id, tenantId: ctx.tenantId, state: 'CONNECTED' },
-            data: { state: 'CALENDAR_REMOVED', externalCalendarId: null, syncCursor: null },
-        });
-        return r.count;
+    static async holdInState(db: PrismaTx, ctx: Ctx, id: string, state: CalendarConnectionState): Promise<boolean> {
+        const rows = await db.$queryRaw<unknown[]>`
+            SELECT 1 FROM "pm"."CalendarConnection"
+             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "state" = ${state}::"pm"."CalendarConnectionState"
+               FOR UPDATE`;
+        return rows.length > 0;
     }
 
-    /** "Recreate": back to CONNECTED with no calendar; the next run creates one. */
-    static async markRecreating(db: PrismaTx, ctx: Ctx, id: string): Promise<number> {
+    /** The feeds that are on while their connection is being disconnected are taken out too. */
+    static async takeOutOfEnding(db: PrismaTx, ctx: Ctx): Promise<number> {
         const r = await db.calendarConnection.updateMany({
-            where: { id, tenantId: ctx.tenantId, state: 'CALENDAR_REMOVED', tokenEncrypted: { not: null } },
-            data: { state: 'CONNECTED', externalCalendarId: null, syncCursor: null },
+            where: { tenantId: ctx.tenantId, state: 'CONNECTED', credential: { is: { revokedAt: null, disconnectRequestedAt: { not: null } } } },
+            data: { state: 'DISCONNECTING' },
         });
         return r.count;
     }
@@ -224,16 +216,9 @@ export class CalendarSyncRepository {
         await db.calendarConnection.updateMany({ where: { id, tenantId: ctx.tenantId, state: 'CONNECTED' }, data: { lastSyncedAt: at } });
     }
 
-    /** A removed member's connections, with their tokens and their recorded events (the key cascades). */
-    static async deleteOfUser(db: PrismaTx, ctx: Ctx, userId: string): Promise<number> {
-        const r = await db.calendarConnection.deleteMany({ where: { tenantId: ctx.tenantId, userId } });
-        return r.count;
-    }
-
-    /** The teardown's last step: the token destroyed with the row. Refused by the FK while a synced event remains. */
-    static async deleteConnection(db: PrismaTx, ctx: Ctx, id: string): Promise<number> {
-        const r = await db.calendarConnection.deleteMany({ where: { id, tenantId: ctx.tenantId, state: 'DISCONNECTING' } });
-        return r.count;
+    /** A feed's end, whatever its state; what is still recorded of its events goes with it. */
+    static async deleteFeed(db: PrismaTx, ctx: Ctx, id: string): Promise<void> {
+        await db.calendarConnection.deleteMany({ where: { id, tenantId: ctx.tenantId } });
     }
 
     // ─── Synced events ───────────────────────────────────────────────
@@ -266,13 +251,16 @@ export class CalendarSyncRepository {
     /**
      * Record an insert BEFORE it is sent (no remote id, `UNCONFIRMED`), so a
      * crash after the provider created the event leaves a row that the next
-     * run looks up before it inserts again.
+     * run looks up before it inserts again. False, and nothing recorded, for a
+     * feed that is no longer on: its teardown reads the rows once, so none may
+     * come after it.
      */
     static async recordUnconfirmed(
         db: PrismaTx,
         ctx: Ctx,
         data: { connectionId: string; kind: CalendarSyncedEventKind; sourceId: string; clientEventId: string; pushedDueDate: Date; contentHash: string },
-    ): Promise<void> {
+    ): Promise<boolean> {
+        if (!(await this.holdInState(db, ctx, data.connectionId, 'CONNECTED'))) return false;
         const source = data.kind === 'WORK_ITEM' ? { workItemId: data.sourceId } : { milestoneId: data.sourceId };
         const existing = await db.calendarSyncedEvent.findFirst({ where: { tenantId: ctx.tenantId, connectionId: data.connectionId, ...source }, select: { id: true } });
         if (existing) {
@@ -280,7 +268,7 @@ export class CalendarSyncRepository {
                 where: { id: existing.id },
                 data: { remoteEventId: '', pushedDueDate: data.pushedDueDate, contentHash: data.contentHash, state: 'FAILED', lastError: 'UNCONFIRMED' },
             });
-            return;
+            return true;
         }
         await db.calendarSyncedEvent.create({
             data: {
@@ -295,15 +283,17 @@ export class CalendarSyncRepository {
                 lastError: 'UNCONFIRMED',
             },
         });
+        return true;
     }
 
+    /** Record the provider's answer. False when the row is gone: a teardown took the event out meanwhile. */
     static async markPushed(
         db: PrismaTx,
         ctx: Ctx,
         where: { connectionId: string; kind: CalendarSyncedEventKind; sourceId: string },
         data: { remoteEventId: string; remoteVersion: string | null; pushedDueDate: Date; contentHash: string; at: Date },
-    ): Promise<void> {
-        await db.calendarSyncedEvent.updateMany({
+    ): Promise<boolean> {
+        const r = await db.calendarSyncedEvent.updateMany({
             where: { tenantId: ctx.tenantId, connectionId: where.connectionId, ...sourceOf(where) },
             data: {
                 remoteEventId: data.remoteEventId,
@@ -315,6 +305,7 @@ export class CalendarSyncRepository {
                 lastPushedAt: data.at,
             },
         });
+        return r.count > 0;
     }
 
     static async markState(
@@ -358,12 +349,6 @@ export class CalendarSyncRepository {
     /** The teardown's last rows, once nothing can reach their events (a refused token or none). */
     static async dropAll(db: PrismaTx, ctx: Ctx, connectionId: string): Promise<number> {
         const r = await db.calendarSyncedEvent.deleteMany({ where: { tenantId: ctx.tenantId, connectionId } });
-        return r.count;
-    }
-
-    /** Every remaining row of a revoked connection waits for a reconnect: nothing can be deleted remotely without a token. */
-    static async markAllPendingDelete(db: PrismaTx, ctx: Ctx, connectionId: string): Promise<number> {
-        const r = await db.calendarSyncedEvent.updateMany({ where: { tenantId: ctx.tenantId, connectionId, state: { not: 'PENDING_DELETE' } }, data: { state: 'PENDING_DELETE' } });
         return r.count;
     }
 

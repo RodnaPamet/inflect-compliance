@@ -401,6 +401,7 @@ const RUN_REFUSED: Readonly<Record<Exclude<ModuleRunRefusal, 'BUSY'>, string>> =
     BUDGET: "The workspace's agent budget for this month is used up.",
     AGENT_BUDGET: "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
     GROUP_BUDGET: "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
+    MODULE_ALLOWANCE: 'The AI that the plan includes is used up for this month. Runs start again on the first day of next month (UTC).',
     OTHER: 'Something went wrong while the run was started.',
 };
 

@@ -72,6 +72,7 @@ import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-c
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { DecisionForm, type DecisionAction } from './DecisionForm';
 import { DataTable, createColumns, useColumnsDropdown } from '@/components/ui/table';
 import { ListPageShell } from '@/components/layout/ListPageShell';
@@ -149,6 +150,9 @@ const OUTCOME_TONE: Record<string, 'warning' | 'error' | 'neutral'> = {
     AMBIGUOUS: 'error',
     UNMATCHED: 'neutral',
 };
+
+/** What the undo toast of a Confirm is about, for a row that is decided another way meanwhile. */
+const confirmationOf = (connectionId: string, accountKey: string) => `legacy-match-confirm:${connectionId}:${accountKey}`;
 
 export function ReconciliationQueueClient() {
     const t = useTranslations('admin.integrations.legacyQueue');
@@ -341,6 +345,7 @@ export function ReconciliationQueueClient() {
                 .filter((r) => r.candidates.length > 0)
                 .map((r) => ({ accountKey: r.accountKey, employeeId: r.candidates[0].employeeId }));
             if (payload.length === 0) return;
+            for (const { accountKey } of payload) takeBackRemoval(confirmationOf(connectionId, accountKey));
 
             const res = await fetch(apiUrl('/admin/legacy-access/queue/bulk-confirm'), {
                 method: 'POST',
@@ -374,14 +379,26 @@ export function ReconciliationQueueClient() {
     const confirmWithUndo = useCallback((row: WireRow) => {
         const top = row.candidates[0];
         if (!top) return;
+        const subject = confirmationOf(connectionId, row.accountKey);
+        takeBackRemoval(subject);
         triggerUndoToast({
+            subject,
             message: t('confirmQueued', { person: personLabel(top.employeeId) }),
             undoMessage: t('undo'),
             action: async () => {
                 await decide(row.accountKey, { kind: 'CONFIRM', employeeId: top.employeeId });
             },
         });
-    }, [decide, personLabel, t, triggerUndoToast]);
+    }, [connectionId, decide, personLabel, t, triggerUndoToast]);
+
+    /** A later decision on the row counts: a Confirm that still waits is not sent after it. */
+    const decideNow = useCallback(
+        (accountKey: string, action: DecisionAction | { kind: 'DEFER' }) => {
+            takeBackRemoval(confirmationOf(connectionId, accountKey));
+            return decide(accountKey, action);
+        },
+        [connectionId, decide],
+    );
 
     // ── Columns ─────────────────────────────────────────────────────────────
     const { columnVisibility, setColumnVisibility, orderColumns, dropdown: columnsDropdown } =
@@ -480,7 +497,7 @@ export function ReconciliationQueueClient() {
                                         variant="ghost"
                                         size="sm"
                                         onClick={() =>
-                                            decide(row.original.accountKey, { kind: 'DEFER' })
+                                            decideNow(row.original.accountKey, { kind: 'DEFER' })
                                         }
                                     >
                                         {t('actDefer')}
@@ -491,7 +508,7 @@ export function ReconciliationQueueClient() {
                     },
                 ])
             ),
-        [canDecide, confirmWithUndo, decide, orderColumns, personLabel, t]
+        [canDecide, confirmWithUndo, decideNow, orderColumns, personLabel, t]
     );
 
     return (
@@ -607,7 +624,7 @@ export function ReconciliationQueueClient() {
                                         label: personLabel(c.employeeId),
                                     }))}
                                     onDecide={async (action: DecisionAction) => {
-                                        await decide(open.accountKey, action);
+                                        await decideNow(open.accountKey, action);
                                     }}
                                 />
                             )}

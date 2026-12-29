@@ -14,7 +14,7 @@
  *
  * Client-safe and pure.
  */
-import { symbolTerminals } from './multi-line';
+import { CORE_PITCH, splitCoreTerminalId, symbolTerminals, SYSTEM_CORES } from './multi-line';
 import { electricalSize, TERMINAL_JOIN_RADIUS, type ElectricalValues, type LineStyle, type TerminalSpec, type TerminalSystem } from './spec';
 
 /**
@@ -95,12 +95,59 @@ export function nearestTerminal(
     return best;
 }
 
+/** A conductor's place among the cores of its circuit on a multi-line drawing: the first of two, the third of four. */
+export interface CorePlace {
+    index: number;
+    of: number;
+}
+
+/** The place of a conductor of this system joined to these terminals; `null` where none of them is one of its cores. */
+export function corePlace(system: TerminalSystem, terminalIds: readonly string[]): CorePlace | null {
+    const cores = SYSTEM_CORES[system];
+    for (const id of terminalIds) {
+        const { core } = splitCoreTerminalId(id);
+        const index = core ? cores.indexOf(core) : -1;
+        if (index >= 0) return { index, of: cores.length };
+    }
+    return null;
+}
+
 /**
  * The points a conductor is drawn through, in its own space: straight, or
- * orthogonal (down, across, down: a single-line diagram's usual route).
+ * orthogonal (down, across, down: a single-line diagram's usual route). The
+ * cores of one circuit turn at heights `CORE_PITCH` apart, closer where the
+ * route is short, so their runs across do not lie on one line; the order of the
+ * heights follows the way the route goes, so that no core crosses another.
  */
-export function conductorPath(start: Point, end: Point, route: 'straight' | 'orthogonal'): Point[] {
+export function conductorPath(start: Point, end: Point, route: 'straight' | 'orthogonal', place: CorePlace | null = null): Point[] {
     if (route === 'straight' || start.x === end.x || start.y === end.y) return [start, end];
-    const midY = (start.y + end.y) / 2;
+    let midY = (start.y + end.y) / 2;
+    if (place) {
+        const pitch = Math.min(CORE_PITCH, Math.abs(end.y - start.y) / (place.of + 1));
+        midY += (place.index - (place.of - 1) / 2) * pitch * ((end.x > start.x) === (end.y > start.y) ? -1 : 1);
+    }
     return [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end];
+}
+
+/** The height of one line of a conductor's name. */
+const NAME_LINE = 13;
+
+/**
+ * Where a conductor's name starts (its baseline): beside the middle of its
+ * route. The cores of one circuit lie a few units apart, so their names are
+ * written under one another, past the last core, whichever side that is on.
+ */
+export function conductorNamePoint(points: readonly Point[], place: CorePlace | null = null): Point {
+    const first = points[0]!;
+    const last = points[points.length - 1]!;
+    const mid = points[Math.floor((points.length - 1) / 2)]!;
+    const next = points[Math.floor((points.length - 1) / 2) + 1] ?? mid;
+    const at = { x: (mid.x + next.x) / 2 + 6, y: (mid.y + next.y) / 2 - 4 };
+    if (!place) return at;
+    const others = place.of - 1;
+    const clear = others * CORE_PITCH;
+    if (Math.abs(next.y - mid.y) >= Math.abs(next.x - mid.x)) return { x: at.x + clear, y: at.y + (place.index - others / 2) * NAME_LINE };
+    // Above a run across. Turned cores are read from the height they turn about; straight ones lie at heights of their own.
+    if (points.length > 2) return { x: at.x, y: (first.y + last.y) / 2 - 4 - clear - (others - place.index) * NAME_LINE };
+    return { x: at.x, y: at.y - clear - (others - place.index) * (NAME_LINE + CORE_PITCH) };
 }

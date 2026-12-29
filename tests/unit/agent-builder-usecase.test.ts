@@ -99,6 +99,7 @@ import { moduleOfSkill } from '@/lib/modules/agent-skills';
 import { moduleAgentTemplates, agentTemplatesFor, agentTemplateFor } from '@/lib/modules/agent-templates';
 import { makeRequestContext } from '../helpers/make-context';
 import { moduleSkillDirectory } from '../helpers/module-skill-fixture';
+import { moduleTextDirectory } from '../helpers/module-text-fixture';
 
 const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
 
@@ -467,9 +468,14 @@ describe('getAgentBuilder', () => {
         withDb({ agents: [] });
         // A directory without the skill's record, as a workspace meets it until a model has passed; `pm-plan-tool.test.ts` opens it.
         const pm = moduleSkillDirectory('PM');
-        const page = await getAgentBuilder(makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1', heldModules: ['PM'] })).finally(pm.restore);
-        expect(agentTemplatesFor(['PM']).find((t) => t.key === 'PM:planner')).toMatchObject({ toolNames: expect.arrayContaining(['pm_propose_plan']), skillNames: ['pm-project-planning'] });
-        expect(page.templates.map((t) => t.key)).toEqual(agentTemplatesFor(['PM']).filter((t) => t.skillNames === undefined).map((t) => t.key));
+        const texts = moduleTextDirectory();
+        const builder = () => getAgentBuilder(makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1', heldModules: ['PM'] }));
+        // The template's own text is passed, so the skill alone keeps it out.
+        texts.record('pm-agent-planner');
+        const passed = agentTemplatesFor(['PM']);
+        const page = await builder().finally(pm.restore).finally(texts.restore);
+        expect(passed.find((t) => t.key === 'PM:planner')).toMatchObject({ toolNames: expect.arrayContaining(['pm_propose_plan']), skillNames: ['pm-project-planning'] });
+        expect(page.templates.map((t) => t.key)).toEqual(passed.filter((t) => t.skillNames === undefined).map((t) => t.key));
         expect(page.tools.map((t) => t.name)).toContain('pm_propose_work_item');
         expect(page.tools.map((t) => t.name)).not.toContain('pm_propose_plan');
         expect(page.skills).toEqual([]);

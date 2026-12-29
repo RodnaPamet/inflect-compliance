@@ -22,6 +22,7 @@ import * as yaml from 'js-yaml';
 import { resolveMemberContext } from '@/app-layer/context-system';
 import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { holdsPmKey } from '@/app-layer/usecases/pm/policy';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -62,7 +63,7 @@ function e2eFlag(): string {
 
 const scans = ['dast.yml', 'dast-full.yml'].map((file) => ({ file, job: scanJob(file) }));
 /** Every person a scan signs in as to scan the module. */
-const scanners = scans.flatMap(({ file, job }) => job.strategy.matrix.user.filter((u) => u.home !== undefined).map((u) => ({ file, flag: job.env[FLAG], ...u })));
+const scanners = scans.flatMap(({ file, job }) => job.strategy.matrix.user.filter((u) => u.home?.endsWith('/pm')).map((u) => ({ file, flag: job.env[FLAG], ...u })));
 
 describeFn("the seed's PM workspace", () => {
     const prisma: PrismaClient = prismaTestClient();
@@ -165,7 +166,7 @@ describeFn("the seed's PM workspace", () => {
     it('is closed to all of them when the flag stops naming it', async () => {
         process.env[FLAG] = 'some-other-workspace';
         try {
-            expect(await refusalFor(PM_SEED_OWNER_EMAIL)).toBe(`/t/${PM_SEED_WORKSPACE_SLUG}/dashboard`);
+            expect(await refusalFor(PM_SEED_OWNER_EMAIL)).toBe(moduleClosedHome(PM_SEED_WORKSPACE_SLUG));
             // The seed says so instead of failing on the module's gate.
             expect((await seedPmWorkspace(prisma, 'not-a-password-hash')).records).toBe('flag-off');
         } finally {
@@ -175,8 +176,8 @@ describeFn("the seed's PM workspace", () => {
 
     it('is closed to all of them when the organization loses the grant, and the seed grants it again', async () => {
         await setOrganizationModuleGrantAsPlatform({ organizationSlug: PM_SEED_ORG_SLUG, module: 'PM', granted: false });
-        expect(await refusalFor(PM_SEED_OWNER_EMAIL)).toBe(`/t/${PM_SEED_WORKSPACE_SLUG}/dashboard`);
-        expect(await refusalFor(PM_SEED_READER_EMAIL)).toBe(`/t/${PM_SEED_WORKSPACE_SLUG}/dashboard`);
+        expect(await refusalFor(PM_SEED_OWNER_EMAIL)).toBe(moduleClosedHome(PM_SEED_WORKSPACE_SLUG));
+        expect(await refusalFor(PM_SEED_READER_EMAIL)).toBe(moduleClosedHome(PM_SEED_WORKSPACE_SLUG));
         await seedPmWorkspace(prisma, 'not-a-password-hash');
         expect(await refusalFor(PM_SEED_OWNER_EMAIL)).toBeNull();
     });

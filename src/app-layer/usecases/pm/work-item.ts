@@ -26,6 +26,8 @@ import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-ite
 import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { assertCanReadCycles } from '@/app-layer/policies/pm/cycle';
+import { namesFirms } from '@/app-layer/policies/pm/firms';
 import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects, type OfProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
@@ -37,6 +39,7 @@ import {
 } from '@/app-layer/policies/pm/work-item';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
+import { ImportedEntityRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -60,7 +63,7 @@ import {
 } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/pm/work-item-locks';
 import type { PrismaTx } from '@/lib/db-context';
-import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { AppError, ConflictError, ForbiddenError, badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import {
     clampLimit,
@@ -75,6 +78,7 @@ import {
     type SortCursor,
     type SortSpec,
 } from '@/lib/pm/pagination';
+import { firmKey, waitingOnColumns, waitingOnKeyOf } from '@/lib/pm/firms/firm';
 import { normaliseSearchQuery } from '@/lib/pm/search/query';
 import type { DelegateGlance } from '@/lib/pm/delegate/types';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
@@ -99,16 +103,20 @@ import { goalNotFound, initiativeNotFound, lockLinkableGoal } from './goal-share
 import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { offeredFirmInTx } from './firms';
 import { noteFirstItemOf } from './first-item';
 import { estimateWriteFor } from './work-item-estimate';
 import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { takeOutsidersOffItems } from './project-outsiders';
+import { refusePm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
+import { recordWaitingOn, type WaitsOn } from './waiting-on';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
+    answeredDto,
     assertProjectWritable,
     assertStartNotAfterDue,
     customFieldsOf,
@@ -167,9 +175,31 @@ export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, proj
     throw badRequest(`${who.fieldName} must be an active member who can see this project.`, { reason: 'NOT_A_MEMBER' });
 }
 
+/**
+ * Make items whose people a template or a repeat's source names. Whether those are
+ * still members is read before the rows a create locks, and each is locked after them
+ * (a removal's order), so one may leave in between and `assertActiveMember` refuses.
+ * `make`, a transaction of its own, is then run once more: it reads that they are gone
+ * and leaves them out, as it does anybody who had left before. Somebody the request
+ * itself names is refused again.
+ */
+export async function againWithoutWhoLeft<T>(make: () => Promise<T>): Promise<T> {
+    try {
+        return await make();
+    } catch (err) {
+        if (!(err instanceof AppError) || (err.details as { reason?: unknown } | undefined)?.reason !== 'NOT_A_MEMBER') throw err;
+        return make();
+    }
+}
+
 /** Naming whom a closed item waits on is refused: its work is over (A10a; owner decision 104). */
 function refuseWaitingOnClosed(): ConflictError {
     return new ConflictError('A closed work item waits on nobody. Reopen it first.', { reason: 'ITEM_CLOSED' });
+}
+
+/** To a guest, about a wait on a firm (8.4h). */
+function refuseFirmWait(): ForbiddenError {
+    return forbidden('Whether an item waits on a firm is said by the people of the workspace. Answer in a comment.', { reason: 'FIRM_WAIT_GUEST' });
 }
 
 /** Whom an item under review waits on is its open step's reviewers (A13a). */
@@ -227,10 +257,19 @@ export async function assertParentAllowed(
     }
 }
 
+/**
+ * Whether a state or a label is one that is not there for the caller. What a team
+ * calls its work is the workspace's, and every role of it reads the lists; a guest
+ * reads the words of the projects they are in (8.4f), so another team's, named by its
+ * id, is answered as an id nobody has.
+ */
+const notThereFor = (ctx: RequestContext, ofTeamId: string | null, teamId: string): boolean => ctx.projectGuest !== undefined && ofTeamId !== null && ofTeamId !== teamId;
+
 /** The state a new item starts in: the one named, live and of `teamId`, or the team's default. */
 export async function startingState(db: PrismaTx, ctx: RequestContext, teamId: string, stateId?: string) {
     const state = stateId ? await TeamRepository.getState(db, ctx, stateId) : await TeamRepository.defaultState(db, ctx, teamId);
     if (!state) throw stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
+    if (notThereFor(ctx, state.teamId, teamId)) throw notFound('Workflow state not found');
     if (state.teamId !== teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
     return state;
@@ -239,7 +278,7 @@ export async function startingState(db: PrismaTx, ctx: RequestContext, teamId: s
 /** Labels a write may put on an item of `teamId`: live, not being deleted, the workspace's or that team's. */
 export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labelIds: readonly string[], teamId: string) {
     const labels = await LabelRepository.getMany(db, ctx, labelIds);
-    if (labels.length !== labelIds.length) throw notFound('Label not found');
+    if (labels.length !== labelIds.length || labels.some((l) => notThereFor(ctx, l.teamId, teamId))) throw notFound('Label not found');
     for (const label of labels) {
         if (label.deletionStartedAt) throw new ConflictError(`The label ${label.name} is being deleted.`, { reason: 'LABEL_BEING_DELETED' });
         if (label.teamId && label.teamId !== teamId) throw badRequest(`The label ${label.name} belongs to another team.`, { reason: 'LABEL_OF_ANOTHER_TEAM' });
@@ -504,6 +543,8 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
         labels: item.labels.map((l) => l.label),
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
         customFields: customFieldsOf(item.customFieldValues),
+        // Whether there are imported changes to ask for (#6904): on the detail alone, never on a list's row.
+        imported: await ImportedEntityRepository.namesItem(db, ctx, item.id),
         answer: answer
             ? {
                   id: answer.id,
@@ -577,8 +618,9 @@ export interface CreateWorkItemInput {
     milestoneId?: string | null;
     /** A live, unarchived goal of the workspace (A16b); naming one asks `pm_goals.view`. */
     goalId?: string | null;
-    /** The active member the item waits on (A10a); refused into a closed state. */
+    /** The active member the item waits on (A10a), or (8.4h) the firm; refused into a closed state. */
     waitingOnUserId?: string | null;
+    waitingOnFirmId?: string | null;
     /**
      * The estimate (A19a) in the column of the project's team's unit: the
      * other column is 400 `ESTIMATE_UNIT`, any value on a team that does not
@@ -644,7 +686,7 @@ function requestNames(input: CreateWorkItemInput, key: FieldKey): boolean {
         case 'assignee':
             return input.assigneeId !== undefined;
         case 'waitingOn':
-            return input.waitingOnUserId !== undefined;
+            return input.waitingOnUserId !== undefined || input.waitingOnFirmId !== undefined;
         case 'priority':
             return input.priority !== undefined;
         case 'labels':
@@ -672,7 +714,7 @@ function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepo
     return {
         description: row.description,
         assigneeId: dto.assigneeId,
-        waitingOnUserId: dto.waitingOnUserId,
+        waitingOnUserId: waitingOnKeyOf(dto),
         priority: dto.priority,
         labelIds: dto.labelIds,
         startDate: dto.startDate,
@@ -695,7 +737,7 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null, e
     return {
         description: description?.plainText ?? null,
         assigneeId: plan.assigneeId ?? null,
-        waitingOnUserId: plan.waitingOnUserId ?? null,
+        waitingOnUserId: plan.waitingOnFirmId ? firmKey(plan.waitingOnFirmId) : (plan.waitingOnUserId ?? null),
         priority: plan.priority ?? 'NONE',
         labelIds: plan.labelIds ?? [],
         startDate: plan.startDate ?? null,
@@ -801,6 +843,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const project = await ProjectRepository.getVisible(db, ctx, v, input.projectId);
     if (!project) throw notFound('Project not found');
     assertProjectWritable(project);
+    if (input.waitingOnFirmId && input.waitingOnUserId) throw badRequest('An item waits on a person or on a firm, not on both.', { reason: 'WAITING_ON_BOTH' });
+    if (input.waitingOnFirmId && !namesFirms(ctx)) throw refuseFirmWait();
     // The team's estimate unit (A19a): it decides the column and refuses a
     // value in the other one. Read only when the create names an estimate (a
     // template's context brings its own read).
@@ -865,7 +909,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         plan = {
             ...plan,
             assigneeId: kept.assigneeId ?? null,
-            waitingOnUserId: kept.waitingOnUserId ?? null,
+            ...waitingOnColumns(kept.waitingOnUserId ?? null),
             priority: (kept.priority ?? 'NONE') as WorkItemPriority,
             labelIds: [...(kept.labelIds ?? [])],
             startDate: (kept.startDate as string | null | undefined) ?? null,
@@ -877,7 +921,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         };
         estimate = kept.estimate ?? null;
     }
-    if (plan.waitingOnUserId && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
+    if ((plan.waitingOnUserId || plan.waitingOnFirmId) && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
     assertStartNotAfterDue(plan.startDate, plan.dueDate);
     const labelIds = uniqueIds(plan.labelIds ?? []);
     if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
@@ -901,9 +945,10 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (number === 1 && !opts.import && !project.isSample) noteFirstItemOf(db, ctx, project.id, 'created');
     // The people it names, after the rows the insert's keys will hold: the
     // parent first, after the sequence row, then each person's membership.
-    if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
+    if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockForKeyShare(db, ctx, [input.parentId]);
     if (plan.assigneeId) await assertActiveMember(db, ctx, project.id, plan.assigneeId);
     if (plan.waitingOnUserId) await assertActiveMember(db, ctx, project.id, plan.waitingOnUserId, 'waitingOn');
+    if (plan.waitingOnFirmId) await offeredFirmInTx(db, ctx, plan.waitingOnFirmId);
     const sortKey = opts.import?.sortKey !== undefined && !input.position ? await importSortKey(db, ctx, project.id, opts.import.sortKey) : await sortKeyForPosition(db, ctx, project.id, input.position);
     const now = new Date();
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
@@ -931,6 +976,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         milestoneId: plan.milestoneId ?? null,
         goalId: plan.goalId ?? null,
         waitingOnUserId: plan.waitingOnUserId ?? null,
+        waitingOnFirmId: plan.waitingOnFirmId ?? null,
         ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
         occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
@@ -961,6 +1007,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             milestoneId: row.milestoneId,
             ...(row.goalId ? { goalId: row.goalId } : {}),
             ...(row.waitingOnUserId ? { waitingOnUserId: row.waitingOnUserId } : {}),
+            ...(row.waitingOnFirm ? { waitingOnFirmId: row.waitingOnFirm.id } : {}),
             ...(estimate !== null && estimateUnit ? { estimateUnit, estimate } : {}),
             ...(customFieldIds.length ? { customFieldIds } : {}),
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
@@ -997,7 +1044,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const allSkipped = [...new Set([...(fromTemplate?.skipped ?? []), ...checked.skipped, ...subSkipped])];
     const skipped = allSkipped.length > 0 ? { templateSkipped: allSkipped } : {};
     // A new item has no agent yet: handing one over is its own act (6.3a).
-    const made = { ...toWorkItemDto(withLabels), delegate: null, ...skipped };
+    const made = { ...answeredDto(ctx, withLabels), delegate: null, ...skipped };
     if (customFieldIds.length === 0) return made;
     return { ...made, customFields: (await readWorkItem(db, ctx, v, row.id)).customFields };
 }
@@ -1151,12 +1198,16 @@ export function inCreateTurn<T>(ctx: RequestContext, input: Pick<CreateWorkItemI
 export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput, steps?: CreateWorkItemSteps): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
     if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
-    return inCreateTurn(ctx, input, async (db) => {
-        await steps?.before(db);
-        const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
-        await steps?.after(db, made);
-        return made;
-    });
+    // The cycles are closed to a guest (8.4f), who names none and is not told whose one is.
+    if (input.cycleId && ctx.projectGuest) await assertCanReadCycles(ctx, input.cycleId);
+    const make = () =>
+        inCreateTurn(ctx, input, async (db) => {
+            await steps?.before(db);
+            const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
+            await steps?.after(db, made);
+            return made;
+        });
+    return input.templateId ? againWithoutWhoLeft(make) : make();
 }
 
 // ─── Update ───────────────────────────────────────────────────────────────
@@ -1204,6 +1255,11 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
 /** An import again's update of an item nobody has changed since its import, in its chunk's transaction (A39a). The caller holds the import's keys. */
 export async function updateImportedWorkItemInTx(db: PrismaTx, ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion: number, origin: ImportUpdateVia) {
     return updateWorkItemInTx(db, ctx, id, input, plannedUpdate(ctx, input, origin), expectedVersion, origin);
+}
+
+/** The same edit in the caller's transaction, which has asked the key and holds the item's row (an approved proposal, 6.2c). */
+export async function editWorkItemInTx(db: PrismaTx, ctx: RequestContext, id: string, input: UpdateWorkItemInput) {
+    return updateWorkItemInTx(db, ctx, id, input, plannedUpdate(ctx, input), undefined, undefined);
 }
 
 /** An edit's values, cleaned before any transaction. An import's text names nobody (Islestone's decision 129): it is not the importer's own. */
@@ -1307,7 +1363,7 @@ async function updateWorkItemInTx(
 export async function applyStateAudit(
     db: PrismaTx,
     ctx: RequestContext,
-    item: { id: string; number: number; projectId: string; teamId: string; project: { keyPrefix: string } },
+    item: { id: string; number: number; projectId: string; teamId: string; project: { keyPrefix: string }; waitingOnFirmId?: string | null },
     from: { id: string; name: string; category: WorkflowStateCategory },
     to: { id: string; name: string; category: WorkflowStateCategory },
 ) {
@@ -1320,7 +1376,8 @@ export async function applyStateAudit(
         entityId: item.id,
         details: `Changed the state of ${keyOf(item)}: ${say(from.name)} → ${say(to.name)}`,
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
-        metadata: { fromStateId: from.id, toStateId: to.id },
+        // 8.4h: closing it ended its wait on a firm, which its history says.
+        metadata: { fromStateId: from.id, toStateId: to.id, ...(item.waitingOnFirmId && isClosedCategory(to.category) ? { fromFirmId: item.waitingOnFirmId } : {}) },
     });
     recordWorkItemEvent(db, ctx, 'WORK_ITEM_STATE_CHANGED', item, { fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category });
     ringWatchers(db, ctx, item.id, 'state_changed', watchPhrase('state', { from: from.name, to: to.name }));
@@ -1335,7 +1392,7 @@ export async function applyStateAudit(
  */
 export async function assertStateMove(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'stateId'>, stateId: string) {
     const [from, to] = await Promise.all([TeamRepository.getState(db, ctx, item.stateId), TeamRepository.getState(db, ctx, stateId)]);
-    if (!to) throw notFound('Workflow state not found');
+    if (!to || notThereFor(ctx, to.teamId, from!.teamId)) throw notFound('Workflow state not found');
     const err = checkWorkflowStateTransition(from!, to);
     if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
     return { from: from!, to };
@@ -1405,6 +1462,9 @@ export async function assignLockedItem(db: PrismaTx, ctx: RequestContext, v: Pro
 
 // ─── Waiting on ───────────────────────────────────────────────────────────
 
+/** Whom an item is said to wait on: a person, nobody (`userId` null), or (8.4h) a firm. */
+export type WaitingOnInput = { userId: string | null; firmId?: undefined } | { firmId: string; userId?: undefined };
+
 /**
  * Name the active member an open item waits on, or nobody (A10a; Islestone's
  * 2.4b, its ADR 0002 §14 and owner decisions 103 to 105). A single-field
@@ -1414,39 +1474,60 @@ export async function assignLockedItem(db: PrismaTx, ctx: RequestContext, v: Pro
  * item's watchers are rung (A12b). While a review round is open the item
  * waits on its open step's reviewers, so a person is named by adding a
  * reviewer: 409 `REVIEW_ROUND_OPEN` (A13a; Islestone's decision 153).
+ *
+ * OR A FIRM IN A PERSON'S PLACE (8.4h), where the next step is somebody's there and
+ * nobody here knows whose. One field, so naming the one ends the other. Nobody at the
+ * firm is rung: no one of them was asked. A guest neither sets such a wait nor ends it
+ * (`policies/pm/firms.ts`), and is told so before anything is looked up.
  */
-export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: { userId: string | null }, expectedVersion?: number) {
+export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: WaitingOnInput, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
+    if (input.firmId && !namesFirms(ctx)) await refusePm(ctx, 'WorkItem', id, 'FIRM_WAIT_GUEST', refuseFirmWait().message);
     return runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, id);
-        // The item's row first, then the person's membership (a removal's order).
-        await WorkItemRepository.lockForWrite(db, ctx, [id]);
-        const item = await loadWritableItem(db, ctx, v, id);
-        if (item.waitingOnUserId === input.userId) return readWorkItem(db, ctx, v, id);
-        // Read under the item's lock, which a round's opening takes too.
-        if (await ReviewRepository.hasOpenRound(db, ctx, id)) throw refuseWaitingOnReviewed();
-        await assertFieldWrite(db, ctx, item, { waitingOnUserId: input.userId });
-        if (input.userId) {
-            if (isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
-            await assertActiveMember(db, ctx, item.projectId, input.userId, 'waitingOn');
-        }
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: input.userId });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_WAITING_ON_CHANGED',
-            entityType: 'WorkItem',
-            entityId: id,
-            details: `Changed who ${keyOf(item)} waits on`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'] },
-            metadata: { fromUserId: item.waitingOnUserId, toUserId: input.userId },
-        });
-        recordWorkItemEvent(db, ctx, 'WORK_ITEM_WAITING_ON_CHANGED', item, { fromUserId: item.waitingOnUserId, toUserId: input.userId });
-        ringWaitingOn(db, ctx, id, input.userId);
-        if (input.userId) ringDue(db, ctx, id, item.dueDate);
-        ringWatchers(db, ctx, id, 'updated', watchPhrase(input.userId ? 'waitingOnChanged' : 'waitingOnCleared'));
-        return readWorkItem(db, ctx, v, id);
+        await setWaitingOnInTx(db, ctx, id, input, expectedVersion);
+        return readWorkItem(db, ctx, await visibleProjects(ctx, db), id);
     });
+}
+
+/**
+ * What saying that an item waits on somebody, a firm or nobody refuses, read and
+ * never written: what `setWorkItemWaitingOn` says above. Asked by the write, and
+ * by an agent's proposal of one (6.2c).
+ */
+export async function assertWaitingOnFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, to: WaitsOn): Promise<void> {
+    if ((to.firmId || item.waitingOnFirmId) && !namesFirms(ctx)) throw refuseFirmWait();
+    // Read under the item's lock where it is written, which a round's opening takes too.
+    if (await ReviewRepository.hasOpenRound(db, ctx, item.id)) throw refuseWaitingOnReviewed();
+    await assertFieldWrite(db, ctx, item, { waitingOnUserId: to.firmId ? firmKey(to.firmId) : to.userId });
+    if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+    if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
+    if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
+}
+
+/** The same of an item about to be made in this state, beside its field set: what `createWorkItemInTx` refuses of whom it waits on. Asked by an agent's proposal of one (6.2c). */
+export async function assertNewItemMayWaitOn(db: PrismaTx, ctx: RequestContext, item: { projectId: string; stateCategory: WorkflowStateCategory }, to: WaitsOn): Promise<void> {
+    if (to.firmId && !namesFirms(ctx)) throw refuseFirmWait();
+    if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+    if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
+    if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setWaitingOnInTx(db: PrismaTx, ctx: RequestContext, id: string, input: WaitingOnInput, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, id);
+    // The item's row first, then the person's membership (a removal's order).
+    await WorkItemRepository.lockForWrite(db, ctx, [id]);
+    const item = await loadWritableItem(db, ctx, v, id);
+    const to = { userId: input.userId ?? null, firmId: input.firmId ?? null };
+    if (item.waitingOnUserId === to.userId && item.waitingOnFirmId === to.firmId) return;
+    await assertWaitingOnFits(db, ctx, item, to);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: to.userId, waitingOnFirmId: to.firmId });
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    await recordWaitingOn(db, ctx, item, to);
+    ringWaitingOn(db, ctx, id, to.userId);
+    if (to.userId) ringDue(db, ctx, id, item.dueDate);
+    ringWatchers(db, ctx, id, 'updated', watchPhrase(to.userId || to.firmId ? 'waitingOnChanged' : 'waitingOnCleared'));
 }
 
 // ─── Delete / restore ─────────────────────────────────────────────────────

@@ -95,7 +95,7 @@ function open(agents = true, tenant = TENANT) {
                     <TooltipProvider>
                         <TenantProvider value={tenant}>
                             <AssistantOpenProvider>
-                                <AssistantSheet agents={agents} open={isOpen} onClose={onClose} titleId="t" />
+                                <AssistantSheet agents={agents} open={isOpen} onClose={onClose} onCloseAutoFocus={jest.fn()} titleId="t" />
                             </AssistantOpenProvider>
                         </TenantProvider>
                     </TooltipProvider>
@@ -136,7 +136,7 @@ it('asks the chosen agent, waits for its run, and shows what it read', async () 
     type('Which controls do we have for backups?');
     await tick(0);
     expect(posts()).toEqual([
-        { url: '/api/t/acme/agents/questions', body: { question: 'Which controls do we have for backups?', agentId: 'a1' } },
+        { url: '/api/t/acme/agents/questions', body: { question: 'Which controls do we have for backups?', agentId: 'a1', chat: { id: null } } },
     ]);
     expect(screen.getByTestId('assistant-phase')).toHaveTextContent('Backup Reader is working on it');
     await tick(1_600);

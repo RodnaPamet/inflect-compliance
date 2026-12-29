@@ -48,7 +48,7 @@ export function PinnedAnswer({ item, row, canEdit }: { item: WorkItemDetailData;
             </p>
             <ItemRichText document={answer.body} mentions={answer.mentions} askedAgent={answer.askedAgent} />
             {answer.drafted && <DraftedLine drafted={answer.drafted} />}
-            {canEdit && <Button id={`pm-clear-answer-${item.id}`} variant="ghost" size="sm" text={tAnswer('answer.clear')} onClick={() => mutations.clearAnswer(row, answer)} />}
+            {canEdit && <Button id={`pm-clear-answer-${item.id}`} variant="ghost" size="sm" text={tAnswer('answer.clear')} onClick={() => mutations.clearAnswer(row)} />}
         </section>
     );
 }

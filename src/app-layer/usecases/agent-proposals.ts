@@ -34,6 +34,7 @@ import {
 } from '../notifications/agentic';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { guardUntrustedInput, guardEgress, assertGuardAllowed } from '@/app-layer/ai/guard';
+import { joinTexts, stringEdges } from '@/app-layer/ai/guard/own-texts';
 import {
     guardAgentProposal,
     type AgentProposalGuardResult,
@@ -1114,8 +1115,9 @@ async function prepareProposalState(
     // leak is blocked; a flag forces the (already-required) human review. The
     // proposal is propose-not-commit regardless, so nothing is ever committed
     // straight from the agent.
-    const proposedText = [rationale ?? '', JSON.stringify(sanitized)].join('\n');
-    const inputOutcome = await guardUntrustedInput(ctx, proposedText, {
+    const proposed = joinTexts([rationale ?? '', JSON.stringify(sanitized)], stringEdges);
+    const inputOutcome = await guardUntrustedInput(ctx, proposed.text, {
+        edges: proposed.edges,
         source: `agent-proposal:${input.kind}`,
     });
     const egressOutcome = await guardEgress(ctx, { payload: sanitized, rationale }, {
@@ -2205,8 +2207,10 @@ export async function approveAgentProposal(
     // re-scan the merged payload (base + reviewer edits) one last time: a
     // strict-mode malicious verdict or a secret-leak egress hit blocks the
     // commit before the real create-usecase runs.
+    const approved = JSON.stringify(merged);
     assertGuardAllowed(
-        await guardUntrustedInput(ctx, JSON.stringify(merged), {
+        await guardUntrustedInput(ctx, approved, {
+            edges: stringEdges(approved),
             source: `agent-proposal-approve:${kind}`,
         }),
     );

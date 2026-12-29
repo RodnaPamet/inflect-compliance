@@ -12,12 +12,13 @@
  *     the lists it no longer matches, into the ones it now matches at its
  *     order, in place where the client cannot tell. The server's answer then
  *     replaces the optimistic row, so the server's `sortKey` and `version` win.
- *   - `removeRow(id)` takes it out of every list (an optimistic delete).
+ *   - `removeRow(id)` takes it out of every list, once it is deleted. Until
+ *     then, while the undo toast is open, `itemsLeftOut` keeps it out of what
+ *     every view shows, however often the view is read again (#6731).
  *   - `revalidateLists()` / `revalidateItem(id)` re-read after a rollback or a
  *     bulk change, so what is on screen is what the server holds.
  *   - `placeDates` changes the dates every mounted timeline and calendar shows
- *     (a change before it is sent), `updateTimelines` a timeline's cached read
- *     (a relation's removal before it is sent).
+ *     (a change that is being sent).
  *   - Every one of them reads each mounted workload again: allocation is the
  *     server's to compute, so nothing is placed in that cache.
  *
@@ -32,6 +33,7 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { placeRowInCalendar, removeRowFromCalendar, withCalendarDates, type CalendarResponse } from '@/lib/pm/work-items/calendar';
 import { placeRowInTimeline, removeRowFromTimeline, withRowDates, type TimelineData, type TimelineDateChange } from '@/lib/pm/work-items/timeline';
 import type { WorkItemDetailData, WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
+import type { PendingRemoval } from '@/lib/hooks/pending-removals';
 
 import { clientOrdered, compareRows, rowBelongs, type WorkItemListFilters } from './list-filters';
 
@@ -214,6 +216,32 @@ export function removeRowFromPages(pages: WorkItemPage[], id: string): WorkItemP
     return withoutRow(pages, id).pages;
 }
 
+/** A read that shows items as rows: a list with its filters, an item's sub-items, a timeline, a calendar. Not an item's own read. */
+const ITEM_ROWS = /^(?:\/(?:timeline|calendar|[^/?]+\/sub-items))?(?:\?|$)/;
+
+/** One change made to the rows of every view for as long as the undo toast is open; `items` is `/pm/work-items` with its tenant. */
+export function inEveryView(items: string, change: { page: (page: WorkItemPage) => WorkItemPage; timeline: (data: TimelineData) => TimelineData; calendar: (data: CalendarResponse) => CalendarResponse }): PendingRemoval {
+    return {
+        key: (key) => key.startsWith(items) && ITEM_ROWS.test(key.slice(items.length)),
+        without: (answer: unknown) => {
+            if (typeof answer !== 'object' || answer === null) return answer;
+            if ('edges' in answer) return change.timeline(answer as TimelineData);
+            if ('pageInfo' in answer) return change.page(answer as WorkItemPage);
+            return 'items' in answer ? change.calendar(answer as CalendarResponse) : answer;
+        },
+    };
+}
+
+/** Items that are about to be deleted, out of every view. */
+export function itemsLeftOut(items: string, ids: readonly string[]): PendingRemoval {
+    const gone = new Set(ids);
+    return inEveryView(items, {
+        page: (page) => ({ ...page, items: page.items.filter((r) => !gone.has(r.id)) }),
+        timeline: (data) => ids.reduce((left, id) => removeRowFromTimeline(left, id) ?? left, data),
+        calendar: (data) => ids.reduce((left, id) => removeRowFromCalendar(left, id) ?? left, data),
+    });
+}
+
 /** The detail's SWR path for an item (tenant-relative). */
 export function workItemDetailPath(id: string): string {
     return `/pm/work-items/${encodeURIComponent(id)}`;
@@ -229,8 +257,8 @@ export interface WorkItemCache {
     revalidatePath: (path: string) => Promise<unknown>;
     /** Write a tenant-relative key directly (the detail's sub-resources); a key whose first read is still in flight is left alone. */
     setPath: <T>(path: string, fn: (current: T | undefined) => T | undefined) => Promise<unknown>;
-    /** Change every mounted timeline's cached copy (a relation's removal, before it is sent). */
-    updateTimelines: (fn: (current: TimelineData) => TimelineData | null) => void;
+    /** What a tenant-relative key holds now, as it was read: also what an open undo toast leaves out of a view. */
+    held: <T>(path: string) => T | undefined;
     /** Re-read every mounted timeline, calendar and workload (after a refusal, or a change the client cannot place). */
     revalidateTimelines: () => void;
     /** New dates shown in every mounted timeline and calendar at once: a change before it is sent, its undo, and the server's answer. */
@@ -278,8 +306,8 @@ export function useWorkItemCache(): WorkItemCache {
                 if (cache.get(apiUrl(path))?.data === undefined) return Promise.resolve(undefined);
                 return mutate<T>(apiUrl(path), fn, { revalidate: false });
             },
-            updateTimelines(fn) {
-                for (const timeline of timelines) timeline.update(fn);
+            held<T>(path: string) {
+                return cache.get(apiUrl(path))?.data as T | undefined;
             },
             revalidateTimelines() {
                 for (const timeline of timelines) timeline.revalidate();

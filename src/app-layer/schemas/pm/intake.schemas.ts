@@ -8,12 +8,15 @@
  */
 import { z } from 'zod';
 
+import { LABELS_SUGGESTED } from '@/app-layer/domain/pm/intake-suggestion';
 import { INTAKE_LIMITS } from '@/lib/pm/intake/form-definition';
 import { INTAKE_DECLINE_REASONS, INTAKE_VIEWS } from '@/lib/pm/intake/types';
 
 import { DateOnly, EstimateMinutesSchema, EstimatePointsSchema } from './work-item.schemas';
 
 const Id = z.string().min(1).max(64);
+/** The answer of an AI model, by the id it was given with. */
+const AnswerId = z.string().min(1).max(100);
 
 export const IntakeFormListQuerySchema = z
     .object({
@@ -114,8 +117,22 @@ export const AcceptIntakeRequestSchema = z
         dueDate: DateOnly.nullable().optional(),
         title: z.string().min(1).max(INTAKE_LIMITS.title).optional(),
         description: z.string().max(INTAKE_LIMITS.body * 2).nullable().optional(),
+        /** What an AI model had filled the dialog with, as the person saw it (7.2b): the accept is compared with it, and does nothing with it. */
+        suggestion: z
+            .object({
+                answerId: AnswerId,
+                projectId: Id.nullable(),
+                typeId: Id.nullable(),
+                labelIds: z.array(Id).max(LABELS_SUGGESTED),
+                priority: z.enum(['URGENT', 'HIGH', 'MEDIUM', 'LOW']).nullable(),
+            })
+            .strict()
+            .optional(),
     })
     .strict();
+
+/** A suggestion the person did not accept from (7.2b). */
+export const DismissSuggestionSchema = z.object({ answerId: AnswerId }).strict();
 
 export const DeclineIntakeRequestSchema = z
     .object({

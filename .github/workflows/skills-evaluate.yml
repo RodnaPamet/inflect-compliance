@@ -16,7 +16,9 @@
 #  with `GITHUB_TOKEN` does not trigger CI, so a branch this job pushed would
 #  sit without its required checks. The artifact is committed by a person or
 #  an agent, whose push runs CI like any other change. The run's URL is the
-#  provenance: which commit, which model, when.
+#  provenance: which commit, which model, when. Where artifacts cannot be
+#  fetched, the job's log carries each record too:
+#  `npm run skills:evaluate -- --from-log <file>` takes them out of it.
 #
 #  The cases are synthetic and live in this repository; no tenant data is sent.
 # ───────────────────────────────────────────────────────────────
@@ -34,8 +36,12 @@ on:
         type: boolean
         required: false
         default: false
+      text:
+        description: "Record the modules' other texts (src/lib/modules/<m>/texts/) instead: all, or one name"
+        required: false
+        default: ''
       model:
-        description: 'Model id (blank: the AGENT_FLUE_MODEL repository variable, else the agent runtime default; for personas, the model of each tier)'
+        description: 'Model id (blank: the AGENT_FLUE_MODEL repository variable, else the agent runtime default; for personas and texts, the model each one runs on)'
         required: false
         default: ''
 
@@ -69,7 +75,9 @@ jobs:
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           SKILL: ${{ inputs.skill }}
           PERSONAS: ${{ inputs.personas }}
-          # A persona uses the model of its own tier unless one is named here.
+          TEXT: ${{ inputs.text }}
+          # A persona uses the model of its own tier, and a text the one it runs
+          # on, unless one is named here.
           MODEL: ${{ inputs.model }}
         run: |
           set -euo pipefail
@@ -83,6 +91,10 @@ jobs:
           status=0
           if [ "${PERSONAS}" = "true" ]; then
             npm run --silent skills:evaluate -- --personas ${MODEL:+--model "${MODEL}"} || status=$?
+          elif [ "${TEXT}" = "all" ]; then
+            npm run --silent skills:evaluate -- --texts ${MODEL:+--model "${MODEL}"} || status=$?
+          elif [ -n "${TEXT}" ]; then
+            npm run --silent skills:evaluate -- --text "${TEXT}" ${MODEL:+--model "${MODEL}"} || status=$?
           elif [ -n "${SKILL}" ]; then
             npm run --silent skills:evaluate -- --skill "${SKILL}" || status=$?
           else
@@ -97,6 +109,7 @@ jobs:
           path: |
             src/lib/agentic/flue/skills/*/evaluation-record.json
             src/lib/modules/*/skills/*/evaluation-record.json
+            src/lib/modules/*/texts/*/evaluation-record.json
             evals/personas/records/*.json
           if-no-files-found: warn
           retention-days: 30

@@ -13,6 +13,7 @@ import { useKpiTrends, buildKpiSparklines, buildKpiSparklineNullable, centeredSp
 import { ownerDisplayName } from '@/lib/owner-display';
 import { BulkActionBar, type BulkActionDef } from '@/components/ui/bulk-action-bar';
 import { UserCombobox } from '@/components/ui/user-combobox';
+import { rowsTakenOff } from '@/lib/hooks/pending-removals';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import type { CappedList } from '@/lib/list-backfill-cap';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
@@ -387,19 +388,14 @@ function PoliciesPageInner({
 
         // Bulk delete is a SOFT delete, so it is reversible — the Epic 67
         // undo-toast is the convention for that, not a blocking confirm.
-        // Drop the rows now, fire the real DELETE after the undo window,
-        // restore on Undo or on failure.
+        // The rows are left out of the list now and the real DELETE fires
+        // after the undo window; Undo and a failure show them again.
         if (action === 'delete') {
-            const idSet = new Set(ids);
             setSelected(new Set());
-            void policiesQuery.mutate(
-                // guardrail-ignore: optimistic-delete cache update for the undo window; the server still owns the list filter and mutate() restores on Undo/failure.
-                (cur) => (cur ? { ...cur, rows: cur.rows.filter((r) => !idSet.has(r.id)) } : cur),
-                { revalidate: false },
-            );
             triggerUndoToast({
                 message: tx('bulk.deletedToast', { count: ids.length }),
                 undoMessage: tx('bulk.undo'),
+                removedFrom: [rowsTakenOff(`/api/t/${tenantSlug}${CACHE_KEYS.policies.list()}`, ids)],
                 action: async () => {
                     const res = await fetch(`/api/t/${tenantSlug}/policies/bulk/delete`, {
                         method: 'POST',
@@ -434,12 +430,9 @@ function PoliciesPageInner({
                             }),
                         );
                     }
-                    await policiesQuery.mutate();
                 },
-                undoAction: () => { void policiesQuery.mutate(); },
                 onError: (err) => {
                     toast.error(err instanceof Error && err.message ? err.message : tx('bulk.failed'));
-                    void policiesQuery.mutate();
                 },
             });
             return;

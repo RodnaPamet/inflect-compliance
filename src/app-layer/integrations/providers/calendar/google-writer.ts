@@ -1,8 +1,11 @@
 /**
  * The Google Calendar API v3 writer (#5937 step 2).
  *
- * Writes only to the person's `primary` calendar, under the
- * `calendar.events` scope they granted. See `docs/calendar-push-design.md`,
+ * Writes to ONE calendar, named by its caller: the calendar "Inflect" that
+ * Inflect made in the person's account (`own-calendar.ts`), under the
+ * `calendar.app.created` scope they granted. `PRIMARY_CALENDAR` is the person's
+ * first calendar, where the push wrote until owner decision 856; it is named
+ * only to take what is still there out. See `docs/calendar-push-design.md`,
  * "The CalendarWriter contract".
  *
  * ═══ THE FOUR ANSWERS THAT MATTER ═══
@@ -24,6 +27,9 @@
  *                 design re-creates a hand-deleted event when its deadline
  *                 changes, and on Google that is the patch itself.
  *   delete  204 → done. 404 / 410 → already gone, which is also done.
+ *
+ * An insert that answers 404 names the CALENDAR, not an event: the person
+ * deleted it. That is `CalendarGoneError`, the connection's failure.
  *
  * ═══ GOOGLE'S 403 THAT IS NOT A LOST CREDENTIAL ═══
  *
@@ -50,6 +56,7 @@ import type { PushableEvent } from '@/app-layer/usecases/calendar-event-reconcil
 import { IntegrationTerminalError } from '../../http-resilience';
 import {
     allDaySpan,
+    CalendarGoneError,
     CalendarWriteError,
     createCalendarSend,
     isGoneStatus,
@@ -60,7 +67,10 @@ import {
 } from './calendar-http';
 import { allDayDateShape, observeCalendarVendor } from './vendor-observation';
 
-const EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const CALENDARS_URL = 'https://www.googleapis.com/calendar/v3/calendars';
+
+/** Google's word for the person's first calendar. */
+export const PRIMARY_CALENDAR = 'primary';
 
 /** The private extended property naming the event as Inflect's. */
 export const GOOGLE_MARKER_PROPERTY = 'inflectEventId';
@@ -73,8 +83,12 @@ const GOOGLE_QUOTA_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceede
 
 export function createGoogleCalendarWriter(opts: {
     tokens: CalendarAccessTokens;
+    /** The calendar written to; null is the person's first one. */
+    calendarId: string | null;
     deps?: CalendarHttpDeps;
 }): CalendarWriter {
+    const eventsUrl = `${CALENDARS_URL}/${encodeURIComponent(opts.calendarId ?? PRIMARY_CALENDAR)}/events`;
+    const eventUrl = (remoteEventId: string) => `${eventsUrl}/${encodeURIComponent(remoteEventId)}`;
     const send = createCalendarSend({
         tokens: opts.tokens,
         wrapTransport: googleQuotaAsThrottle,
@@ -84,13 +98,14 @@ export function createGoogleCalendarWriter(opts: {
     async function insert(clientEventId: string, event: PushableEvent, depth = 0): Promise<{ remoteEventId: string }> {
         let res: Response;
         try {
-            res = await send('POST', EVENTS_URL, {
+            res = await send('POST', eventsUrl, {
                 ...googleEventBody(event),
                 id: clientEventId,
                 extendedProperties: { private: { [GOOGLE_MARKER_PROPERTY]: clientEventId } },
             });
         } catch (err) {
             if (err instanceof IntegrationTerminalError) observeCalendarVendor({ operation: 'google.insert', status: err.status });
+            if (opts.calendarId !== null && err instanceof IntegrationTerminalError && isGoneStatus(err.status)) throw new CalendarGoneError();
             throw err;
         }
         if (!res.ok) {
@@ -104,6 +119,7 @@ export function createGoogleCalendarWriter(opts: {
             // `status: confirmed` is right in both cases: it is the event we
             // meant to create either way.
             if (res.status === 409) return confirmAt(clientEventId, event, depth);
+            if (opts.calendarId !== null && isGoneStatus(res.status)) throw new CalendarGoneError();
             throw new CalendarWriteError('insert', res.status);
         }
         const { id, body } = await readEventBody(res);
@@ -161,10 +177,6 @@ export function createGoogleCalendarWriter(opts: {
             if (!res.ok) throw new CalendarWriteError('delete', res.status);
         },
     };
-}
-
-function eventUrl(remoteEventId: string): string {
-    return `${EVENTS_URL}/${encodeURIComponent(remoteEventId)}`;
 }
 
 /** The fields an insert and a patch both send. */

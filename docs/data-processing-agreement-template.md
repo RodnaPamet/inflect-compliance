@@ -62,10 +62,9 @@ enforced at the database layer by row-level security
 
 Inflect assists the Customer in responding to data-subject requests
 (access, rectification, erasure, portability, restriction, objection).
-Request handling and the platform's retention/erasure mechanisms are
-described in [`docs/data-retention.md`](./data-retention.md). (A dedicated
-DSAR runbook is tracked separately; until it lands, `data-retention.md` is
-the operative reference.)
+The platform's retention and erasure mechanisms are described in
+[`docs/data-retention.md`](./data-retention.md) and
+[`docs/dsar.md`](./dsar.md).
 
 ## 7. Sub-processor change notification
 
@@ -83,7 +82,7 @@ the EEA/UK, the transfer relies on an approved mechanism — Standard
 Contractual Clauses (SCCs), a UK IDTA/Addendum, an adequacy decision, or
 Binding Corporate Rules — as recorded per sub-processor in Annex C /
 [`docs/sub-processors.md`](./sub-processors.md). The production deployment
-runs in Google Cloud region `europe-west1` (Belgium), with disk snapshots
+runs in Google Cloud region `europe-west1` (Belgium), with backups
 stored in the `eu` multi-region, so primary data and its backups are
 resident in the EEA.
 
@@ -134,16 +133,17 @@ decisions tied to the master Agreement.
 
 - **Encryption:** AES-GCM envelope encryption of business-content fields
   with a per-tenant DEK wrapped by a master KEK; TLS in transit; Google
-  Cloud encryption at rest for the persistent disk and its snapshots.
+  Cloud encryption at rest for the persistent disk and the backup bucket.
   ([`docs/encryption-data-protection.md`](./encryption-data-protection.md))
 - **Access control:** RBAC + per-tenant row-level security; API
   permission middleware with hash-chained `AUTHZ_DENIED` audit entries.
 - **Auditability:** immutable hash-chained audit log with optional
   per-tenant streaming to the Customer's SIEM.
-- **Resilience:** one automated crash-consistent snapshot per day of the
-  persistent disk holding the database and uploaded files, retained 14
-  days and stored in the EU multi-region. Recovery point up to 24 hours;
-  there is no point-in-time recovery and no cross-region failover.
+- **Resilience:** one automated database backup per day, and a continuous
+  copy of the database's changes and of uploaded files, both retained 30
+  days and stored in the EU multi-region. The recovery point relied on is
+  up to 24 hours for the database; a restore from the continuous copy has
+  not been drilled. There is no cross-region failover.
   ([`docs/disaster-recovery.md`](./disaster-recovery.md)).
 - **Account security:** breach-password screening (k-anonymity), brute-force
   lockout, session hardening + revocation, optional MFA.
@@ -156,7 +156,7 @@ live list governs, and changes follow §7 + the change policy.
 
 | Name | Purpose | Operator-optional? |
 |------|---------|--------------------|
-| Google Cloud (Compute Engine, Persistent Disk, Snapshots) | Hosting, storage, database and backup for the production deployment | No |
+| Google Cloud (Compute Engine, Persistent Disk, Cloud Storage) | Hosting, storage, database and backup for the production deployment | No |
 | Google OAuth / Microsoft Entra ID | Authentication | Yes |
 | Stripe | Billing (SaaS mode) | Yes |
 | SMTP relay (operator-chosen) | Email delivery | No |

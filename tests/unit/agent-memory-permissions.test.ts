@@ -30,6 +30,7 @@ describe('the built-in roles', () => {
         // The confined roles hold nothing.
         EXTERNAL_AUDITOR: { recall: false, view: false, manage: false },
         CLIENT: { recall: false, view: false, manage: false },
+        PROJECT_GUEST: { recall: false, view: false, manage: false },
     };
 
     it('every role is classified', () => {

@@ -17,8 +17,7 @@
  * nonce that is not the returned state, another person's state and a nonce used
  * before (claimed once in Redis, which refuses when it cannot answer). Signed,
  * not encrypted: nothing in it is a secret from the browser that began the flow.
- * Calendar sync's construction (`../calendar-sync/oauth-state.ts`), with its own
- * subkey and cookies. Server-only.
+ * Server-only.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 

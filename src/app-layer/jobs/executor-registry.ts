@@ -38,6 +38,7 @@ import {
     IntegrationRateLimitedError,
 } from '@/app-layer/integrations/http-resilience';
 import { recordQueueRetryBypass } from '@/lib/observability/integration-metrics';
+import type { ArchiveImportRun } from '../services/archive-import';
 import type { JobName, JobPayload, JobRunResult, NamesEveryField } from './types';
 import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
 import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
@@ -66,6 +67,8 @@ export interface JobExecutorContext {
      * immediately.
      */
     updateProgress?: (progress: unknown) => Promise<void>;
+    /** No worker had this job before: not a retry, not a job put back, not one a killed worker left. */
+    neverRanBefore?: boolean;
 }
 
 /**
@@ -530,6 +533,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIntegrationWebhookEventsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        purgeExpiredAssistantChats,
         finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
         purgeClientFilesPastPeriod,
@@ -578,6 +582,9 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         dryRun: payload.dryRun,
     });
 
+    // Saved chats with the assistant past the workspace's period.
+    const assistantChatPurge = await purgeExpiredAssistantChats({ tenantId: payload.tenantId, dryRun: payload.dryRun });
+
     // Signed-agent visit counts past their year (web-bot-auth 3.3).
     const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
         tenantId: payload.tenantId,
@@ -606,6 +613,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     const storedUploads = payload.dryRun
         ? null
         : await (await import('../services/stored-upload-sweep')).sweepStoredUploads({ tenantId: payload.tenantId });
+
+    // ZIP imports the same way: ones whose job was lost asked for again, ones
+    // that could not be finished ended, and old rows dropped.
+    const archiveImports = payload.dryRun
+        ? null
+        : await (await import('../services/archive-import-sweep')).sweepArchiveImports({ tenantId: payload.tenantId });
 
     // Step 5c (#4166) — what Inflect created in customers' Anthropic
     // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
@@ -693,6 +706,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
+        + assistantChatPurge.scanned
         + agentVisitPurge.scanned
         + clientFilePurge.reduce((s, r) => s + r.scanned, 0)
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
@@ -703,6 +717,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
+        + assistantChatPurge.purged
         + agentVisitPurge.purged
         + clientFilePurge.reduce((s, r) => s + r.purged, 0)
         + retentionResults.reduce((s, r) => s + r.expired, 0)
@@ -716,9 +731,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
-            agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            assistantChatPurge, agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
             storedUploads,
+            archiveImports,
             heldKeyRotations,
         },
         // Reported last: a row that failed held back no other row and no later step.
@@ -1145,7 +1161,7 @@ executorRegistry.register('pm-intake-snooze-wake', async (payload) => {
     const { tenantId } = payload;
     const { runPmIntakeSnoozeWake } = await import('@/lib/modules/pm/jobs');
     const r = await runPmIntakeSnoozeWake({ tenantId });
-    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken });
+    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken, asked: r.asked });
 });
 
 executorRegistry.register('pm-intake-purge', async (payload) => {
@@ -1604,7 +1620,7 @@ executorRegistry.register('pm-file-sweep', async (payload) => {
     const { tenantId } = payload;
     const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmFileSweep({ tenantId });
-    const done = r.queued + r.expired + r.removed + r.pdfs;
+    const done = r.queued + r.expired + r.removed + r.pdfs + r.leftovers;
     return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
 });
 
@@ -1809,8 +1825,8 @@ executorRegistry.register('pm-import-watchdog', async (payload) => {
     const startMs = performance.now();
     const { tenantId } = payload;
     const { runPmImportWatchdog } = await import('@/lib/modules/pm/jobs');
-    const { restarted } = await runPmImportWatchdog({ tenantId });
-    return makeResult('pm-import-watchdog', startedAt, startMs, restarted, restarted, 0, { tenantId, restarted });
+    const { restarted, leftovers } = await runPmImportWatchdog({ tenantId });
+    return makeResult('pm-import-watchdog', startedAt, startMs, restarted + leftovers, restarted + leftovers, 0, { tenantId, restarted, leftovers });
 });
 
 executorRegistry.register('pm-import-staged-purge', async (payload) => {
@@ -2565,44 +2581,26 @@ executorRegistry.register('control-test-runner', async (payload) => {
     return controlTestRunnerExecutor(payload);
 });
 
-// ── evidence-import (Epic 43.3) ──────────────────────────────────────
-//
-// One job invocation per uploaded ZIP. The HTTP layer stages the
-// archive under `temp/<tenantId>/...` and enqueues this job; the
-// worker streams the archive, runs the safety guards, and creates
-// individual evidence rows via `uploadEvidenceFile`. See
-// `evidence-import.ts` for the full safety bound + cleanup flow.
+/** What a ZIP import's run was: how it ended, and when to ask again when it only waits. */
+function archiveImportResult(name: 'evidence-import' | 'nis2-external-unpack', startedAt: string, startMs: number, r: ArchiveImportRun): JobRunResult {
+    const result = makeResult(
+        name, startedAt, startMs, r.entries, r.imported, r.leftOut, { ...r, status: r.outcome },
+        r.outcome === 'FAILED' ? { status: 'ERROR', errorMessage: `${name}: ${r.failureCode}`, noRetry: true } : undefined,
+    );
+    return r.waitMs === undefined ? result : { ...result, putBackMs: r.waitMs };
+}
 
+// evidence-import (Epic 43.3): one ZIP unpacked into evidence, a file at a
+// time. On demand, enqueued once the archive is stored. How it stands is on the
+// import's row, which its page reads. A refusal is recorded there and is an
+// ERROR no retry would change; a fault throws, and the queue tries again. One
+// whose turn has not come, or is over, goes back to the queue.
 executorRegistry.register('evidence-import', async (payload, ctx) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runEvidenceImport } = await import('./evidence-import');
-    const r = await runEvidenceImport(payload, async (progress) => {
-        // Forward live counters to the BullMQ progress channel so the
-        // GET /evidence/imports/:jobId status endpoint can show
-        // mid-flight progress instead of waiting for completion.
-        if (ctx?.updateProgress) {
-            await ctx.updateProgress(progress);
-        }
-    });
-    return makeResult(
-        'evidence-import',
-        startedAt,
-        startMs,
-        r.totalEntries,
-        r.extracted,
-        r.skipped + r.errored,
-        {
-            tenantId: r.tenantId,
-            extracted: r.extracted,
-            skipped: r.skipped,
-            errored: r.errored,
-            evidenceIds: r.evidenceIds,
-            skipReasons: r.skipReasons,
-            firstError: r.firstError,
-            jobRunId: r.jobRunId,
-        },
-    );
+    // The payload whole: one queued by an earlier version names its archive instead of an import.
+    return archiveImportResult('evidence-import', startedAt, startMs, await runEvidenceImport({ ...payload, tenantId: payload.tenantId }, ctx?.neverRanBefore));
 });
 
 // SP-3 — SharePoint delta sync (one connection).
@@ -3246,8 +3244,35 @@ executorRegistry.register('audit-dataset-import', async (payload) => {
     return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;
 });
 
-// audit-dataset-sweep (Infleqt Audit 6b): imports whose job was lost are asked
-// for again, and what ended imports left is cleared.
+// audit-dataset-summarise (Infleqt Audit 6d): one imported dataset added up by
+// item and by month. On demand, in the imports' own turn. How it ended is on the
+// dataset's row; the sweep asks again for one that failed, three runs in all.
+executorRegistry.register('audit-dataset-summarise', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runAuditDatasetSummariseJob } = await import('./audit-dataset-summarise');
+    const forwarded: NamesEveryField<JobPayload<'audit-dataset-summarise'>> = {
+        tenantId: payload.tenantId,
+        datasetId: payload.datasetId,
+    };
+    const r = await runAuditDatasetSummariseJob(forwarded);
+    const made = r.status === 'READY' || r.status === 'PARTIAL';
+    const result = makeResult(
+        'audit-dataset-summarise',
+        startedAt,
+        startMs,
+        1,
+        made ? 1 : 0,
+        made || r.status === 'FAILED' ? 0 : 1,
+        { ...r, status: r.status },
+        r.status === 'FAILED' ? { status: 'ERROR', errorMessage: `audit-dataset-summarise: ${r.code}`, noRetry: true } : undefined,
+    );
+    return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;
+});
+
+// audit-dataset-sweep (Infleqt Audit 6b): imports whose job was lost, and
+// summaries that were not made, are asked for again, and what ended imports left
+// is cleared.
 executorRegistry.register('audit-dataset-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
@@ -3286,35 +3311,14 @@ executorRegistry.register('stored-upload-finish', async (payload) => {
 });
 
 // nis2-external-unpack (#6294): one ZIP uploaded into an external NIS2
-// assessment, opened and its documents taken in. On demand — enqueued after the
-// archive's row commits — and worker only. FAILED is an ERROR naming its reason,
-// never retried: the reason and every entry are on the archive's row.
+// assessment, opened and its documents taken in, by the engine and with the
+// endings of `evidence-import`. The reason and every entry are on the archive's row.
 executorRegistry.register('nis2-external-unpack', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runNis2ExternalUnpackJob } = await import('./nis2-external-unpack');
-    const forwarded: NamesEveryField<JobPayload<'nis2-external-unpack'>> = {
-        tenantId: payload.tenantId,
-        archiveId: payload.archiveId,
-        requestId: payload.requestId,
-    };
-    const r = await runNis2ExternalUnpackJob(forwarded);
-    return makeResult(
-        'nis2-external-unpack',
-        startedAt,
-        startMs,
-        r.entries,
-        r.added,
-        r.duplicates + r.refused,
-        { ...r, status: r.outcome },
-        r.outcome === 'FAILED'
-            ? {
-                  status: 'ERROR',
-                  errorMessage: `nis2-external-unpack: FAILED${r.reason ? ` (${r.reason})` : ''}`,
-                  noRetry: true,
-              }
-            : undefined,
-    );
+    const forwarded: NamesEveryField<JobPayload<'nis2-external-unpack'>> = { tenantId: payload.tenantId, archiveId: payload.archiveId };
+    return archiveImportResult('nis2-external-unpack', startedAt, startMs, await runNis2ExternalUnpackJob(forwarded));
 });
 
 // nis2-external-evaluate (#6288): one evaluation run of an external NIS2

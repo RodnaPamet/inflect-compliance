@@ -33,6 +33,7 @@
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 // The tool-row icons are gone: the rows already
 // SAY "unavailable" and "partial result" — an icon beside that text was
@@ -45,10 +46,12 @@ import { Sheet } from '@/components/ui/sheet';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { useEnterSubmit } from '@/components/ui/hooks';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { useQuestionRefusalText } from '@/components/agentic/question-run';
 import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue-href';
 import { AD_HOC_QUESTION_MAX_CHARS } from '@/lib/agentic/workflows/ad-hoc-question';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { isKnownAssistantRoute } from '@/app-layer/ai/assistant/nav-routes';
@@ -59,10 +62,13 @@ import { ASSISTANT_QUESTION_MAX_CHARS, selectHistoryWindow } from '@/app-layer/a
 
 import { AnswerPageLink, AnswerText, linkedRecords } from './answer-links';
 import { AssistantStarters } from './AssistantStarters';
-import { useAssistantOpen, type AssistantDraft } from './assistant-open-context';
+import { useAssistantOpen, type AssistantChatRequest, type AssistantDraft } from './assistant-open-context';
 import { useAssistantPageContext } from './assistant-page-context';
+import { RememberedNote } from './RememberedNote';
 import { MODULE_LISTS, MODULE_RECORDS, MODULE_SUGGESTIONS } from './module-records';
 import {
+    type OpenedChatWire,
+    hasUnsavedAnswer,
     historyTurnOf,
     isHistoryEligible,
     useAssistantStream,
@@ -77,8 +83,13 @@ interface AssistantSheetProps {
     agents: boolean;
     open: boolean;
     onClose: () => void;
+    /** Where the focus goes once the sheet is gone. */
+    onCloseAutoFocus: (event: Event) => void;
     titleId: string;
 }
+
+/** Charts are heavy and most answers have none, so what draws them loads with the first one. */
+const AnswerAttachments = dynamic(() => import('./AnswerAttachments').then((m) => m.AnswerAttachments), { ssr: false, loading: () => null });
 
 /** The counter appears from this part of the limit on, so a long paste is seen approaching the limit. */
 const COUNTER_FROM = 0.8;
@@ -86,7 +97,7 @@ const COUNTER_FROM = 0.8;
 /** The input grows with its text up to this height (`max-h-48`), then scrolls. */
 const INPUT_MAX_HEIGHT_PX = 192;
 
-export function AssistantSheet({ agents, open, onClose, titleId }: AssistantSheetProps) {
+export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleId }: AssistantSheetProps) {
     const t = useTranslations('assistant');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
@@ -95,7 +106,7 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
     const { assistant } = useTenantContext();
     const description = t(assistant?.proposes ? 'description' : 'descriptionAnswersOnly');
     const pageContext = useAssistantPageContext();
-    const { turns, busy, ask, askAgent, cancel, reset } = useAssistantStream(
+    const { turns, busy: answering, ask, askAgent, cancel, reset, resume, forget } = useAssistantStream(
         apiUrl('assistant/stream'),
         apiUrl('agents/questions'),
     );
@@ -121,7 +132,7 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
     //
     // From the palette, or a starter below. It takes the place of an earlier
     // one, and never of what the person typed, which it follows on a new line.
-    const { draft } = useAssistantOpen();
+    const { draft, chat } = useAssistantOpen();
     const [taken, setTaken] = useState<AssistantDraft | null>(null);
     const [brought, setBrought] = useState<string | null>(null);
     const bring = (text: string): void => {
@@ -138,6 +149,43 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
         if (inputRef.current) inputRef.current.focus();
         else focusInputRef.current = true;
     }, [taken]);
+
+    // ── A SAVED CHAT BROUGHT TO THE WINDOW ──
+    //
+    // From My assistant. `opened` is what the window then says above the turns.
+    const [opened, setOpened] = useState<{ state: 'loading' | 'failed' } | { state: 'shown'; lastTurnAt: string; earlier: number } | null>(null);
+    const [asked, setAsked] = useState<AssistantChatRequest | null>(null);
+    if (chat !== null && chat !== asked) {
+        setAsked(chat);
+        setOpened({ state: 'loading' });
+    }
+    // Closed before it arrived: the read is stopped, and nothing is on its way any more.
+    if (chat === null && opened?.state === 'loading') setOpened(null);
+    const chatUrl = chat === null ? null : apiUrl(`assistant/chats/${chat.id}`);
+    const agentGone = t('saved.agentGone');
+    useEffect(() => {
+        // `chat` is what makes the same chat asked for twice two requests.
+        if (chat === null || chatUrl === null) return;
+        const reading = new AbortController();
+        void (async () => {
+            const res = await fetch(chatUrl, { signal: reading.signal }).catch(() => null);
+            const body = res?.ok ? ((await res.json().catch(() => null)) as OpenedChatWire | null) : null;
+            if (reading.signal.aborted) return;
+            if (body === null) {
+                setOpened({ state: 'failed' });
+                return;
+            }
+            resume(body, agentGone);
+            setOpened({ state: 'shown', lastTurnAt: body.lastTurnAt, earlier: body.earlier });
+        })();
+        return () => reading.abort();
+    }, [chat, chatUrl, agentGone, resume]);
+    // Said while the newest answer is: that this conversation is saved, and for how long.
+    const newest = turns.findLast((turn) => turn.state.saved !== null || isHistoryEligible(turn));
+    const saved = newest === undefined || newest.state.saved === 'failed' ? null : newest.state.saved;
+
+    // A question asked while a saved chat is on its way would be replaced by it, so it waits.
+    const busy = answering || opened?.state === 'loading';
 
     // What is sent is the TRIMMED text, so that is what is counted. Nothing is
     // ever cut: over the limit, the text stays in the box and Send is refused
@@ -178,12 +226,12 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
             const q = question.trim();
             if (q === '' || tooLong || busy) return;
             if (agent) void askAgent(q, agent);
-            else void ask({ question: q, pageContext, history: historyWindow.turns });
+            else void ask({ question: q, pageContext, history: historyWindow.turns, hasUnsaved: hasUnsavedAnswer(turns) });
             // The question now lives in the transcript, so the box is cleared
             // for the follow-up.
             setQuestion('');
         },
-        [ask, askAgent, agent, question, pageContext, historyWindow, tooLong, busy],
+        [ask, askAgent, agent, question, pageContext, historyWindow, turns, tooLong, busy],
     );
 
     // Grow with the text, then scroll. Measured on every change of the text,
@@ -224,6 +272,7 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
     // turns), so focus goes to the input rather than to nowhere.
     const startNewConversation = useCallback(() => {
         reset();
+        setOpened(null);
         inputRef.current?.focus();
     }, [reset]);
 
@@ -247,14 +296,33 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
             title={t('title')}
             description={description}
             data-testid="assistant-sheet"
+            contentProps={{ onCloseAutoFocus }}
         >
             <Sheet.Header>
                 <Sheet.Title id={titleId}>{t('title')}</Sheet.Title>
                 <Sheet.Description>{description}</Sheet.Description>
+                <TextLink href={tenantHref('/my-assistant')} onClick={close} className="text-sm" data-testid="assistant-mine">
+                    {t('mine.title')}
+                </TextLink>
+                {saved ? (
+                    <p className="text-xs text-content-muted" data-testid="assistant-saves">
+                        {t('saved.on', { days: saved.keepDays })}
+                    </p>
+                ) : null}
             </Sheet.Header>
 
             <Sheet.Body>
-                {turns.length === 0 ? (
+                {opened === null ? null : (
+                    <p className="mb-default text-sm text-content-muted" role="status" data-testid="assistant-opened-chat">
+                        {opened.state === 'shown'
+                            ? [
+                                  t('saved.opened', { date: formatDate(opened.lastTurnAt) }),
+                                  ...(opened.earlier > 0 ? [t('saved.earlier', { count: opened.earlier })] : []),
+                              ].join(' ')
+                            : t(`saved.${opened.state}`)}
+                    </p>
+                )}
+                {turns.length === 0 && opened?.state === 'loading' ? null : turns.length === 0 ? (
                     <EmptyState
                         title={t('emptyTitle')}
                         description={t(
@@ -279,7 +347,7 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
                     <ol ref={repliesRef} aria-label={t('conversationLabel')} className="flex flex-col gap-section">
                         {turns.map((turn) => (
                             <li key={turn.id} data-testid="assistant-turn">
-                                <AssistantTurnView turn={turn} tenantHref={tenantHref} onFollow={close} />
+                                <AssistantTurnView turn={turn} tenantHref={tenantHref} onFollow={close} onForgotten={forget} />
                             </li>
                         ))}
                     </ol>
@@ -335,12 +403,12 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
                                 {t('newConversation')}
                             </Button>
                         ) : null}
-                        {busy ? (
+                        {answering ? (
                             <Button type="button" variant="secondary" onClick={cancel}>
                                 {t('cancel')}
                             </Button>
                         ) : (
-                            <Button type="submit" variant="primary" disabled={length === 0 || tooLong}>
+                            <Button type="submit" variant="primary" disabled={length === 0 || tooLong || busy}>
                                 {t('send')}
                             </Button>
                         )}
@@ -550,11 +618,14 @@ function AssistantTurnView({
     turn,
     tenantHref,
     onFollow,
+    onForgotten,
 }: {
     turn: AssistantTurn;
     tenantHref: (path: string) => string;
     /** A link to a record was followed, to the page under the sheet. */
     onFollow: () => void;
+    /** Something remembered from this question was taken back. */
+    onForgotten: (id: string) => void;
 }) {
     const t = useTranslations('assistant');
     const words = useAssistantWords();
@@ -620,6 +691,10 @@ function AssistantTurnView({
                 </ul>
             ) : null}
 
+            {state.remembered.map((fact) => (
+                <RememberedNote key={fact.id} {...fact} onUndone={onForgotten} />
+            ))}
+
             {/* ── A REFUSAL SHOWS ITS REASON (#3849) ──
                 Rendered as its own block with the reason, never as a blank
                 answer or a generic error: a refusal the user cannot account
@@ -654,6 +729,11 @@ function AssistantTurnView({
                         >
                             {t('truncatedNotice')}
                         </p>
+                    ) : null}
+
+                    {state.attachments.length > 0 ? <AnswerAttachments attachments={state.attachments} /> : null}
+                    {state.attachmentsLeftOut > 0 ? (
+                        <p className="text-xs text-content-muted">{t('saved.leftOut', { count: state.attachmentsLeftOut })}</p>
                     ) : null}
 
                     {/* ── A QUARANTINED PROPOSAL IS NEVER "QUEUED" (#3847) ──
@@ -731,6 +811,12 @@ function AssistantTurnView({
             {state.halt !== null ? (
                 <p className="text-xs text-content-muted" data-testid="assistant-halt">
                     {t('haltTitle')} — {words.halt(state)}
+                </p>
+            ) : null}
+
+            {state.saved === 'failed' ? (
+                <p className="text-xs text-content-muted" data-testid="assistant-not-saved">
+                    {t('saved.not')}
                 </p>
             ) : null}
 

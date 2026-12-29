@@ -52,6 +52,7 @@ export const MEMBER_DECISION_REFUSAL = {
     DECIDER_IS_SUBJECT: 'CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS',
     EXTERNAL_AUDITOR_HAS_ITS_OWN_PANE: 'EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE',
     CLIENT_STAYS_CLIENT: 'CLIENT_MEMBERSHIP_STAYS_CLIENT',
+    PROJECT_GUEST_STAYS_A_GUEST: 'PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST',
     MODIFY_EXCEEDS_HOLDER: CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER,
 } as const;
 
@@ -70,6 +71,8 @@ export const MEMBER_DECISION_REFUSAL_MESSAGE: Readonly<Record<MemberDecisionRefu
         'An External auditor’s role is never changed by a campaign or on the members page: revoke the access instead.',
     CLIENT_MEMBERSHIP_STAYS_CLIENT:
         'A Client’s role is never changed by a campaign or on the members page: revoke the access instead.',
+    PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST:
+        'A project guest’s role is never changed by a campaign or on the members page: revoke the access instead.',
     CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS:
         'Nobody records, changes or discards the decision on their own access: somebody else — the campaign’s reviewer, or another OWNER or ADMIN — decides that row.',
     CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER:

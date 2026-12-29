@@ -1226,7 +1226,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.tenant_lifecycle',
         note:
             'Turns AI on or off for the whole workspace — the master switch ' +
-            'plus the three per-feature ones. On the same OWNER key as the ' +
+            'plus the three per-feature ones, and what the assistant may do for ' +
+            'people (`/assistant`: charts and files, personal instructions). On the same OWNER key as the ' +
             'process-canvas module rather than a narrower admin read key, for ' +
             'a reason that is contractual rather than technical: a customer ' +
             'may have undertaken that no model processes their data, and the ' +
@@ -2438,6 +2439,24 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'The first lines of a client file and how it is probably to be read. Stores nothing.',
     },
     {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/cancel$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Stop an import of client data that waits or runs (6c), whoever started it. What it stored is cleared.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/remove-lines$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Remove the lines of a completed audit\'s client data and keep its summaries (6d); the usecase asks audits.manage and records a refusal.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/summarise$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Have the summaries of imported client data made again after every try failed (6d); the usecase asks audits.manage and records a refusal.',
+    },
+    {
         path: new RegExp(`^${T}\\/audits\\/datasets$`),
         methods: ['POST'],
         permission: 'audits.fieldwork',
@@ -2454,6 +2473,56 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['DELETE'],
         permission: 'audits.fieldwork',
         note: 'Remove an attempt, or delete a complete dataset; the usecase asks audits.manage for the second and records a refusal.',
+    },
+    // Infleqt Audit 7a: the inventory work of an audit. Audit edition only; the
+    // usecases refuse elsewhere.
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/(readiness|items|facets|item|ledger)$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'What an audit\'s inventory data is enough for, the items of a stock list, one of them, and the balances in the accounts recorded beside it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/ledger$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Record the balance of the inventory accounts for one or more stock lists. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/(places|counts|counts\\/[^/]+|counts\\/[^/]+\\/(sheet|results))$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The places of a stock list, the test counts of an audit, one of them with how it was drawn, its blind sheet, and its results (Infleqt Audit 7b).',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+\\/(print|export)$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'The blind count sheet as a PDF, and the whole test count as an Excel file.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts(\\/[^/]+\\/(places|lines|entries|decisions|conclusion|evidence))?$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Draw a test count, record what was counted, decide about a difference, conclude, and attach evidence. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+\\/evidence\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: 'audits.fieldwork',
+        note: 'Take evidence off a test count. The evidence itself stays.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+\\/review$`),
+        methods: ['POST'],
+        permission: 'audits.manage',
+        note: 'Review the conclusion about a test count, as another person than the one who gave it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'Set a test count aside, once.',
     },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client

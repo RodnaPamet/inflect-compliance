@@ -12,6 +12,9 @@
  *   · `tool_result` — the lookup returned, and whether it was TRUNCATED;
  *   · `answer` — the text, in one or more chunks;
  *   · `records` — what the sheet may link in that text, and draw below it;
+ *   · `attachments` — the charts and files the answer came with;
+ *   · `remembered` — something the person said was kept, for them to see and undo;
+ *   · `saved` — which saved chat the turn is in, or that saving it failed;
  *   · `refusal` — a guard said no, WITH its reason. An empty stream that ends
  *     is indistinguishable from a crash, so the user retries, which spends
  *     again and teaches them the feature is unreliable;
@@ -28,6 +31,7 @@
  */
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
+import type { AnswerAttachment } from './attachment-types';
 import type { AnswerRecords } from './records';
 import type { AssistantSentence } from './sentences';
 import type { LoopOutcome } from './tool-loop';
@@ -84,9 +88,20 @@ export type AssistantStreamEvent =
      * (Islestone module 6.4b): keys, ids and a filtered page, never a title.
      */
     | { readonly type: 'records'; readonly records: readonly AnswerRecords[] }
+    /** After the `answer` it came with, and only when the turn made a chart or a file. */
+    | {
+          readonly type: 'attachments';
+          readonly attachments: readonly AnswerAttachment[];
+          /** Of a saved turn only: how many were too large to keep. */
+          readonly leftOut?: number;
+      }
+    /** As it happens, and before the answer: it is kept whatever becomes of the answer. */
+    | { readonly type: 'remembered'; readonly id: string; readonly text: string }
+    /** Where this person's chats are saved: the chat this turn is in, or `null` when it could not be saved, and the days it is kept. */
+    | { readonly type: 'saved'; readonly chatId: string | null; readonly keepDays: number }
     | { readonly type: 'refusal'; readonly reason: string; readonly sentence?: AssistantSentence }
-    /** `limit` is the number `notice` names, where it names one. */
-    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number }
+    /** `limit` is the number `notice` names, where it names one, and `flagged` the keys of the records (#6809). */
+    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number; readonly flagged?: readonly string[] }
     | { readonly type: 'done'; readonly truncatedAny: boolean };
 
 /**

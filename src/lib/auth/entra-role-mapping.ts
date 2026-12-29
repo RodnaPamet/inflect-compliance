@@ -7,6 +7,13 @@
  */
 import type { Role } from '@prisma/client';
 
+/**
+ * Two ids name one group whatever their case (#6822). A mapping keeps what an
+ * administrator pasted, and those stored before the form lowered it may be in upper
+ * case, while the token and the push carry Microsoft's own, in lower case.
+ */
+export const directoryGroupKey = (id: string): string => id.toLowerCase();
+
 export interface GroupRoleMapping {
     aadGroupId: string;
     role: Role;
@@ -76,6 +83,8 @@ const ROLE_SENIORITY: Record<Role, number> = {
     EXTERNAL_AUDITOR: -1,
     // Infleqt Audit 2a — never mappable (`NEVER_GROUP_MAPPED_ROLES`), so never consulted.
     CLIENT: -1,
+    // Module map, 8.4f — never mappable, as the two above.
+    PROJECT_GUEST: -1,
 };
 
 /**
@@ -119,8 +128,11 @@ const TIE_DECIDABLE_AGAINST: Partial<Record<Role, readonly Role[]>> = {
  *
  * CLIENT (Infleqt Audit 2a): a person at the audited company is let in only by
  * the audit firm's invitation (2c), never by the client workspace's directory.
+ *
+ * PROJECT_GUEST (module map, 8.4f): a person of another company comes in by a
+ * project's own invitation (8.4g), never by the workspace's directory.
  */
-export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT'];
+export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'];
 
 /**
  * Resolve the IC role a user earns from their AAD security-group membership.
@@ -140,8 +152,8 @@ export function resolveRoleFromGroups(
     mappings: readonly GroupRoleMapping[],
     options: ResolveRoleOptions = {},
 ): ResolvedGroupRole {
-    const groupSet = new Set(aadGroups);
-    const matched = mappings.filter((m) => groupSet.has(m.aadGroupId));
+    const groupSet = new Set(aadGroups.map(directoryGroupKey));
+    const matched = mappings.filter((m) => groupSet.has(directoryGroupKey(m.aadGroupId)));
     if (matched.length === 0) {
         return { role: null, matchedGroupIds: [], clampedGroupIds: [], ambiguousGroupIds: [] };
     }
@@ -208,9 +220,9 @@ export function resolveModuleRoleFromGroups(
     mappings: readonly GroupModuleRoleMapping[],
     groupRoles: readonly string[],
 ): { role: string | null; matchedGroupIds: string[] } {
-    const groups = new Set(aadGroups);
+    const groups = new Set(aadGroups.map(directoryGroupKey));
     const rank = (m: GroupModuleRoleMapping) => (m.moduleRole === null ? -1 : groupRoles.indexOf(m.moduleRole));
-    const matched = mappings.filter((m) => groups.has(m.aadGroupId) && rank(m) >= 0);
+    const matched = mappings.filter((m) => groups.has(directoryGroupKey(m.aadGroupId)) && rank(m) >= 0);
     const [winner] = [...matched].sort((a, b) => b.priority - a.priority || rank(a) - rank(b));
     return { role: winner?.moduleRole ?? null, matchedGroupIds: matched.map((m) => m.aadGroupId) };
 }

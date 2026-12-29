@@ -12,8 +12,8 @@
  *     create path, what it takes from the source as it is then, nothing twice
  *     on a re-run, only the latest missed occurrence after an outage;
  *   - holds: the owner gone or without the key, the source deleted, the
- *     project archived, the end reached; each written as the system user,
- *     naming the owner; resuming makes the caller the owner;
+ *     project or the item's type archived, the end reached; each written as
+ *     the system user, naming the owner; resuming makes the caller the owner;
  *   - stopping keeps the items;
  *   - the purge of a deleted workspace, whose item and repeat reference each
  *     other, takes them and everything the item names.
@@ -36,9 +36,9 @@ import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { addDays, dayKey } from '@/app-layer/domain/pm/cycle';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
-import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { createWorkItemType, listWorkItemTypes, updateWorkItemType } from '@/app-layer/usecases/pm/work-item-type';
 import { createLabel } from '@/app-layer/usecases/pm/label';
-import { createWorkItem, deleteWorkItem, getWorkItem, listSubItems, listWorkItems } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, getWorkItem, listSubItems, listWorkItems, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { createCycle, cycleToday } from '@/app-layer/usecases/pm/cycle';
 import { createMilestone } from '@/app-layer/usecases/pm/milestone';
 import { getWorkItemSeries, removeWorkItemRecurrence, setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
@@ -333,6 +333,41 @@ describeFn('the PM repeats', () => {
                 [shelved.id]: 'PROJECT_ARCHIVED',
             });
             await setProjectArchived(as('owner', 'OWNER'), archivedProject, false);
+        });
+
+        it('an archived type holds the rule once instead of failing every night; restoring it, or another type, and a resume make copies again (#6903)', async () => {
+            const owner = as('owner', 'OWNER');
+            const member = as('member', 'MEMBER');
+            const round = (await createWorkItemType(owner, { name: `Round ${SUITE}` })).id;
+            const back = await item(`Back ${SUITE}`, 1, { typeId: round });
+            const changed = await item(`Changed ${SUITE}`, 1, { typeId: round });
+            const rules = [await setWorkItemRecurrence(member, back.id, { ...RULE }), await setWorkItemRecurrence(as('other', 'MEMBER'), changed.id, { ...RULE })];
+            const reasons = async () => (await Promise.all([back, changed].map((i) => getWorkItemSeries(member, i.id)))).map((s) => s.rule!.heldReason);
+            await updateWorkItemType(owner, round, { archived: true });
+
+            // The first night holds both, says so as the system user, and leaves their dates.
+            expect(await run(2)).toMatchObject({ created: 0, held: 2, failed: 0 });
+            expect(await reasons()).toEqual(['SOURCE_TYPE_ARCHIVED', 'SOURCE_TYPE_ARCHIVED']);
+            const entry = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, entityId: rules[1]!.id, action: 'RECURRENCE_HELD' } });
+            expect(entry.userId).not.toBe(users.other);
+            expect(entry.metadataJson).toMatchObject({ reason: 'SOURCE_TYPE_ARCHIVED', ownerUserId: users.other });
+            // The next night has nothing to try, so nothing fails.
+            expect(await run(3)).toMatchObject({ rules: 0, created: 0, held: 0, failed: 0 });
+
+            // Resumed while the type is still archived, it is held again.
+            await setWorkItemRecurrence(member, back.id, { ...RULE });
+            expect(await run(3)).toMatchObject({ created: 0, held: 1, failed: 0 });
+            // Another type for one item, the type back for the other, and a resume each.
+            await updateWorkItem(member, changed.id, { typeId });
+            await setWorkItemRecurrence(member, changed.id, { ...RULE });
+            await updateWorkItemType(owner, round, { archived: false });
+            await setWorkItemRecurrence(member, back.id, { ...RULE });
+            expect(await reasons()).toEqual([null, null]);
+            expect(await run(3)).toMatchObject({ created: 2, held: 0, failed: 0 });
+            for (const [n, rule] of rules.entries()) {
+                expect((await copiesOf(rule.id)).map((c) => dayKey(c.occurrenceOn!))).toEqual([k(3)]);
+                await removeWorkItemRecurrence(member, [back, changed][n]!.id);
+            }
         });
     });
 

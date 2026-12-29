@@ -859,3 +859,13 @@ export function recordProgressiveFailure(
 export function resetProgressiveFailures(key: string): void {
     store.delete(key);
 }
+
+/**
+ * Numbers counted in a store (Infleqt Audit 7b): 300 a minute per IP, in a scope
+ * of their own. Several people count behind one address there, and a phone that
+ * had no signal sends everything that waited at once.
+ */
+export const INVENTORY_COUNT_ENTRY_LIMIT: RateLimitConfig = {
+    maxAttempts: 300,
+    windowMs: 60 * 1000,
+};

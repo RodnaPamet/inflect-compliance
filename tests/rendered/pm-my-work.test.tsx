@@ -12,10 +12,12 @@
  *      there, or anywhere on the page, starts in a real project and not in the sample.
  *   8. "Send feedback" (9.1) stands in the header only where the deployment names a form.
  *   9. `?create=1`, where the app's "New work item" shortcut leads, opens the dialog (8.5).
+ *  10. Each section's table is a landmark of its own name; no axe violations with several filled (#6907).
  */
 import * as React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import { SWRConfig } from 'swr';
 
 jest.mock('next-intl', () => {
@@ -202,6 +204,23 @@ describe('My Work', () => {
         expect(within(assigned).getByText('1')).toBeInTheDocument();
         expect(await within(screen.getByTestId('pm-my-work-watching')).findByText('Nothing you watch matches these filters.')).toBeInTheDocument();
         expect(within(screen.getByTestId('pm-my-work-dueSoon')).getByText('Your open items that are overdue or due within 7 days.')).toBeInTheDocument();
+    });
+
+    it("names each section's table for its section, so that a screen reader's list of landmarks tells them apart (#6907)", async () => {
+        mockWaiting = true;
+        mockReviewing = true;
+        mockAsking = 'yes';
+        const { container } = renderMyWork();
+        for (const title of ['Order the boards', 'Check the contract', 'Fix the footer', 'Approve the copy']) await screen.findByText(title);
+        const tables = screen.getAllByRole('region').filter((r) => r.hasAttribute('aria-label'));
+        expect(tables.map((r) => r.getAttribute('aria-label'))).toEqual([
+            'Work items: An agent asks you (scrollable)',
+            'Work items: To review (scrollable)',
+            'Work items: Assigned to me (scrollable)',
+            'Work items: Waiting on me (scrollable)',
+        ]);
+        // The mirrored DataTable's row-chevron column has no header text, as other list pages' tests note.
+        expect(await axe(container, { rules: { 'empty-table-header': { enabled: false } } })).toHaveNoViolations();
     });
 
     it('shows its own columns only (the review one since A13d): the others the column gear hides stay with the list, which has the gear', async () => {

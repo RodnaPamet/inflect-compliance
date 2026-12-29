@@ -165,6 +165,12 @@ export class LocalStorageProvider implements StorageProvider {
         }
     }
 
+    async dropUnfinishedWrite(pathKey: string): Promise<void> {
+        const { dir, base } = path.parse(resolveStoragePath(pathKey));
+        const names = await fs.readdir(dir).catch((err) => { if (isAbsent(err)) return []; throw err; });
+        for (const name of names) if (name.startsWith(`${base}.tmp.`)) await fs.rm(path.join(dir, name), { force: true });
+    }
+
     async deletePrefix(prefix: string): Promise<PrefixDeleteResult> {
         assertTenantPrefix(prefix);
         const dir = resolveStoragePath(prefix);

@@ -42,6 +42,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     TenantInvite: ['email'],
     OrgInvite: ['email'],
 
+    // ─── A test count: who counted, and who stood by for the client (Infleqt Audit 7b) ───
+    AuditInventoryCountPlace: ['countedByNames', 'attendedByNames'],
+
     // ─── Outbound mail: the recipient ───
     NotificationOutbox: ['toEmail', 'toEmailEncrypted'],
 
@@ -285,6 +288,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Project.name': "A PM module project's name.",
     'WorkItemType.name': "A PM module work item type's name.",
     'Label.name': "A PM module label's name.",
+    'Firm.firmName': 'The name of a company that people of a workspace come from (Islestone module 8.4h); encrypted at rest.',
+    'Firm.nameHash': "A keyed hash of a firm's name, which keeps it unique (Islestone module 8.4h).",
     'CustomField.name': "A PM module project's custom field's name.",
     'CustomFieldOption.name': "A PM module custom field option's name.",
     'SavedView.name': "A PM module saved view's name, chosen by the person who saved it.",
@@ -325,6 +330,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
     'StoredUpload.originalName': 'An uploaded file name.',
+    'ArchiveImport.archiveName': 'An uploaded archive name.',
     'AuditEvidenceRequestClientItem.deletedFileName': 'The name of an uploaded file deleted since.',
     'AuditEvidenceRequestTemplate.deletedFileName': 'The name of an uploaded file deleted since.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
@@ -336,6 +342,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'AuditDatasetSalesRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
     'AuditDatasetCostRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
     'AuditDatasetPriceRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetItem.itemName': "A product's name in the client's file, one of those its lines give (Infleqt Audit 6d).",
+    'AuditInventoryCountLine.itemName': "A product's name, from the client's file or as somebody typed it in the store (Infleqt Audit 7b).",
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */

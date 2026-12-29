@@ -34,7 +34,7 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // same moment showed "12:00" if the server ran in CET.
     const { t } = meta.wording;
     doc.fontSize(10).fillColor(BRAND.slateLight)
-        .text(t('layout.generated', { date: reportDates(meta.wording).dateTime(meta.generatedAt) }), MARGINS.left, 200);
+        .text(t('layout.generated', { date: reportDates(meta.wording, meta.timeZone).dateTime(meta.generatedAt) }), MARGINS.left, 200);
 
     if (meta.framework) {
         doc.text(t('layout.framework', { framework: meta.framework }), MARGINS.left, 216);
@@ -43,12 +43,14 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // Decorative purple line
     doc.rect(MARGINS.left, 250, 80, 4).fill(BRAND.purple);
 
-    // "CONFIDENTIAL" label
-    doc.fontSize(9).fillColor(BRAND.slate)
-        .text(t('layout.confidential'), MARGINS.left, 310);
+    // "CONFIDENTIAL" label, on a compliance report alone
+    if (meta.madeWith === undefined) {
+        doc.fontSize(9).fillColor(BRAND.slate)
+            .text(t('layout.confidential'), MARGINS.left, 310);
 
-    doc.fontSize(9).fillColor(BRAND.slate)
-        .text(t('layout.confidentialNote'), MARGINS.left, 326, { width: CONTENT_WIDTH });
+        doc.fontSize(9).fillColor(BRAND.slate)
+            .text(t('layout.confidentialNote'), MARGINS.left, 326, { width: CONTENT_WIDTH });
+    }
 
     // Watermark badge on cover
     if (meta.watermark && meta.watermark !== 'NONE') {
@@ -87,7 +89,7 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
     const kvPairs: [string, string][] = [
         [t('layout.organization'), meta.tenantName],
         [t('layout.reportTitle'), meta.reportTitle],
-        [t('layout.generatedAt'), reportDates(meta.wording).dateTimeLong(meta.generatedAt)],
+        [t('layout.generatedAt'), reportDates(meta.wording, meta.timeZone).dateTimeLong(meta.generatedAt)],
     ];
     if (meta.framework) kvPairs.push([t('layout.frameworkLabel'), meta.framework]);
     if (meta.watermark && meta.watermark !== 'NONE') kvPairs.push([t('layout.status'), t(`layout.watermark.${meta.watermark}`)]);
@@ -155,6 +157,9 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
  * The fix is applied uniformly across header + footer + watermark
  * (defence in depth — a future stamp that doesn't quite reach the
  * margin today might cross it after a font / margin change).
+ *
+ * The stamps are placed by the page they go on (`doc.page`), not by the A4
+ * constants: a wide drawing may lie on a page of its own turned sideways.
  */
 const STAMP_TEXT_HEIGHT = 12;
 
@@ -166,19 +171,18 @@ export function addHeader(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     doc.fontSize(7).fillColor(BRAND.slate)
         .text(meta.tenantName, MARGINS.left, y, { width: 200, lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
-    // Center: report title
-    const titleWidth = doc.widthOfString(meta.reportTitle, { fontSize: 7 } as PDFKit.Mixins.TextOptions);
-    doc.text(meta.reportTitle, (PAGE_WIDTH - titleWidth) / 2, y, { width: 300, lineBreak: false, align: 'center', height: STAMP_TEXT_HEIGHT });
+    // Center: report title, in a box that lies in the middle of the page.
+    doc.text(meta.reportTitle, (doc.page.width - 300) / 2, y, { width: 300, lineBreak: false, align: 'center', height: STAMP_TEXT_HEIGHT });
 
     // Right: date. Epic 58 — canonical `formatDateShort` returns the
     // same "DD/MM/YYYY" the inline call produced, but locked to UTC
     // so the header is stable across server regions and matches the
     // cover/metadata timestamps that Epic 58 also canonicalised.
-    const dateStr = reportDates(meta.wording).dateShort(meta.generatedAt);
-    doc.text(dateStr, PAGE_WIDTH - MARGINS.right - 100, y, { width: 100, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
+    const dateStr = reportDates(meta.wording, meta.timeZone).dateShort(meta.generatedAt);
+    doc.text(dateStr, doc.page.width - MARGINS.right - 100, y, { width: 100, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Bottom line
-    doc.moveTo(MARGINS.left, y + 14).lineTo(PAGE_WIDTH - MARGINS.right, y + 14)
+    doc.moveTo(MARGINS.left, y + 14).lineTo(doc.page.width - MARGINS.right, y + 14)
         .strokeColor(BRAND.medGray).lineWidth(0.5).stroke();
 
     doc.restore();
@@ -187,24 +191,24 @@ export function addHeader(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
 // ─── Page Footer ───
 
 export function addFooter(doc: PDFKit.PDFDocument, meta: ReportMeta, pageNum: number, totalPages: number): void {
-    const y = PAGE_HEIGHT - 30;
+    const y = doc.page.height - 30;
     doc.save();
 
     // Top line
-    doc.moveTo(MARGINS.left, y - 6).lineTo(PAGE_WIDTH - MARGINS.right, y - 6)
+    doc.moveTo(MARGINS.left, y - 6).lineTo(doc.page.width - MARGINS.right, y - 6)
         .strokeColor(BRAND.medGray).lineWidth(0.5).stroke();
 
-    // Left: confidential + hash. `height` short-circuits pdfkit's
+    // Left: confidential (or the product's name) + hash. `height` short-circuits pdfkit's
     // auto-pagination (see STAMP_TEXT_HEIGHT comment above).
     const { t } = meta.wording;
     const hashSuffix = meta.contentHash ? t('layout.footerHash', { hash: meta.contentHash.slice(0, 12) }) : '';
     doc.fontSize(7).fillColor(BRAND.slate)
-        .text(`${t('layout.footer')}${hashSuffix}`, MARGINS.left, y, { lineBreak: false, height: STAMP_TEXT_HEIGHT });
+        .text(`${meta.madeWith ?? t('layout.footer')}${hashSuffix}`, MARGINS.left, y, { lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Right: page number — second write on the same line; without
     // `height` this is the call that historically triggered the
     // trailing-blank-page cascade.
-    doc.text(t('layout.page', { page: pageNum, total: totalPages }), PAGE_WIDTH - MARGINS.right - 80, y, { width: 80, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
+    doc.text(t('layout.page', { page: pageNum, total: totalPages }), doc.page.width - MARGINS.right - 80, y, { width: 80, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     doc.restore();
 }
@@ -220,8 +224,8 @@ export function addWatermark(doc: PDFKit.PDFDocument, text: string): void {
 
     // Diagonal watermark centered on page
     const textWidth = doc.widthOfString(text);
-    const cx = PAGE_WIDTH / 2;
-    const cy = PAGE_HEIGHT / 2;
+    const cx = doc.page.width / 2;
+    const cy = doc.page.height / 2;
 
     doc.translate(cx, cy)
         .rotate(-35, { origin: [0, 0] })

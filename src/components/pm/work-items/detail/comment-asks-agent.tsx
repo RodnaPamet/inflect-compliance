@@ -15,7 +15,8 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 
 import { TextButton } from '@/components/ui/text-link';
-import type { AskedAgent, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
+import { agentStart, type AgentStart } from '@/lib/pm/delegate/doing';
+import type { AskedAgent, DelegateOption, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import { agentIdsOf } from '@/lib/pm/mention-token';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
@@ -29,9 +30,10 @@ import { useWorkConfig } from '../data/use-work-config';
 export type AskingItem = Pick<WorkItemDetailData, 'id' | 'projectId' | 'assigneeId' | 'stateCategory'>;
 
 const NONE: readonly string[] = [];
+const SAYS_WHEN = { NOW: 'startsWhenPosted', NEXT_MONTH: 'startsNextMonth', ELSEWHERE: 'picksUpComment' } as const satisfies Record<AgentStart, string>;
 
 /** What posting the comment will do with the agent it names: said as it is named, and again when that changes. */
-function AskNote({ item, named, agent, delegate }: { item: AskingItem; named: readonly string[]; agent: { name: string; runsHere: boolean } | undefined; delegate: WorkItemDelegateDto | undefined }) {
+function AskNote({ item, named, agent, delegate }: { item: AskingItem; named: readonly string[]; agent: DelegateOption | undefined; delegate: WorkItemDelegateDto | undefined }) {
     const tNote = useTranslations('modules.pm.workItems');
     const mayAssign = useWorkConfig().affordances.assign;
     const latest = delegate?.sessions[0];
@@ -43,10 +45,12 @@ function AskNote({ item, named, agent, delegate }: { item: AskingItem; named: re
         if (live) {
             const at = { agent: live.agent.name ?? tNote('delegateList.removedAgent') };
             if (live.agent.id !== agentId) return [{ text: tNote('delegate.held', at), warns: true }];
+            if (live.run?.state === 'HELD_BY_GUARD') return [{ text: tNote('delegate.readsIfResumed', at), warns: true }];
             return [{ text: tNote('delegate.getsComment', at) }, ...(live.run ? [{ text: tNote('delegate.readsLater') }] : [])];
         }
         if (!agent) return [{ text: tNote('delegate.notReady'), warns: true }];
-        const starts = { text: tNote(agent.runsHere ? 'delegate.startsWhenPosted' : 'delegate.picksUpComment', { agent: agent.name }) };
+        const when = agentStart(agent);
+        const starts = { text: tNote(`delegate.${SAYS_WHEN[when]}`, { agent: agent.name }), warns: when === 'NEXT_MONTH' };
         if (item.assigneeId !== null) return [starts];
         return mayAssign ? [starts, { text: tNote('delegate.becomesAssignee') }] : [{ text: tNote('delegate.needsAssignee'), warns: true }];
     };

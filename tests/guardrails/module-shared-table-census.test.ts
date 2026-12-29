@@ -127,6 +127,10 @@ describe('the census is what the code reaches', () => {
         expect(missing).toEqual([]);
     });
 
+    it('names each table once in a module: a second entry would take the place of the first, reason and all', () => {
+        expect(fs.readFileSync(path.join(ROOT, CENSUS_PATH), 'utf8')).toBe(`${JSON.stringify(census, null, 2)}\n`);
+    });
+
     it('lists only Platform models and models shared with the module (module-data-access refuses the rest)', () => {
         const foreign = Object.entries(census).flatMap(([m, models]) =>
             Object.keys(models).filter((model) => {

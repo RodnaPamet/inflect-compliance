@@ -2,6 +2,7 @@
  * THE ONLY WRITER of the client data an audit firm imports (Infleqt Audit 6a):
  * `AuditDataset`, the five line tables, `AuditDatasetRefusal` and
  * `AuditDatasetMapping` (`tests/guards/audit-dataset-single-write-seam.test.ts`).
+ * The summaries are `AuditDatasetSummaryRepository`'s.
  *
  * WHICH WRITES ARE RAW SQL, AND WHY. The audit extension writes a row, on its
  * own connection under the workspace's lock, for every delegate write. So the
@@ -20,7 +21,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { DATASETS_PER_AUDIT, DATASET_CLEAR_STEP, DATASET_LEASE_MS, DATASET_MAPPINGS_KEPT, REFUSAL_GROUPS_SHOWN } from '@/lib/audit-datasets/limits';
 import { DATASET_KIND_SPECS, columnArrayType, columnTypeOf, valueSql, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { CLEARED_DATASET_STATUSES, RUNNING_DATASET_STATUSES } from '@/lib/audit-datasets/statuses';
-import type { DatasetFailedCode, DatasetWarning, RowRefusalCode } from '@/lib/audit-datasets/refusals';
+import type { DatasetWarning, RowRefusalCode } from '@/lib/audit-datasets/refusals';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -87,6 +88,7 @@ export const DATASET_IMPORT_SELECT = {
     readingJson: true,
     mappingJson: true,
     createdByUserId: true,
+    startedAt: true,
     presentColumns: true,
     currency: true,
     vatBasis: true,
@@ -111,6 +113,7 @@ export const DATASET_IMPORT_SELECT = {
     valueMissingRows: true,
     costDerivedRows: true,
     costMissingRows: true,
+    linesRemovedAt: true,
 } as const satisfies Prisma.AuditDatasetSelect;
 export type ImportedDataset = Prisma.AuditDatasetGetPayload<{ select: typeof DATASET_IMPORT_SELECT }>;
 
@@ -157,13 +160,24 @@ export const DATASET_VIEW_SELECT = {
     costMissingRows: true,
     warnings: true,
     failureCode: true,
+    leaseExpiresAt: true,
+    nextTryAt: true,
     createdByUserId: true,
+    cancelledByUserId: true,
     deletedByUserId: true,
     createdAt: true,
+    startedAt: true,
     sealedAt: true,
     endedAt: true,
     deletedAt: true,
     rowsClearedAt: true,
+    linesRemovedAt: true,
+    linesRemovedByUserId: true,
+    summaryStatus: true,
+    summaryFailure: true,
+    summarisedAt: true,
+    summaryTries: true,
+    summaryCutOffs: true,
 } as const satisfies Prisma.AuditDatasetSelect;
 export type ViewedDataset = Prisma.AuditDatasetGetPayload<{ select: typeof DATASET_VIEW_SELECT }>;
 
@@ -203,6 +217,9 @@ export function arrayLiteral(values: readonly (string | null)[]): string {
 
 const turnOfTheEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/** Whose lines may be deleted: an ended dataset's, and those a person removed from a completed audit. */
+const LINES_ARE_OVER = raw(`("status" IN (${CLEARED_DATASET_STATUSES.map((status) => `'${status}'`).join(', ')}) OR ("status" = 'COMPLETE' AND "linesRemovedAt" IS NOT NULL))`);
+
 function tableOf(kind: DatasetKind): Prisma.Sql {
     return raw(`"${DATASET_KIND_SPECS[kind].table}"`);
 }
@@ -225,12 +242,17 @@ export class AuditDatasetRepository {
         return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } }, select: DATASET_VIEW_SELECT });
     }
 
-    /** The audit and the request a dataset belongs to, as its page names them. */
+    /** The audit and the request a dataset belongs to, as its page names them, and whether the client's file is still there. */
     static async getPlace(db: PrismaTx, ctx: Ctx, id: string) {
         return db.auditDataset.findFirst({
             where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } },
-            select: { audit: { select: { id: true, title: true, status: true } }, request: { select: { id: true, number: true, title: true } } },
+            select: { audit: { select: { id: true, title: true, status: true } }, request: { select: { id: true, number: true, title: true } }, sourceItem: { select: { fileRecordId: true, fileDeletedAt: true } } },
         });
+    }
+
+    /** What is left of a dataset another one was the same as. Null once it is deleted. */
+    static async getRemains(db: PrismaTx, ctx: Ctx, id: string): Promise<{ linesRemovedAt: Date | null } | null> {
+        return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, status: 'COMPLETE' }, select: { linesRemovedAt: true } });
     }
 
     /** What was stated of an earlier try, which another one starts from. */
@@ -245,16 +267,18 @@ export class AuditDatasetRepository {
     /**
      * Until the statistics know a new dataset, the planner expects one line of it
      * and may take any index and sort: each page then reads every line that is
-     * left. Without sorting only the key gives the order. Holds until the
-     * caller's transaction ends.
+     * left. Without sorting only the key gives the order. A sort it cannot do
+     * without then has a price at which Postgres compiles the query first, which
+     * takes longer than the query: 0.1 seconds. Holds until the caller's
+     * transaction ends.
      */
     private static async readInKeyOrder(tx: PrismaTx): Promise<void> {
-        await tx.$queryRaw`SELECT set_config('enable_sort', 'off', true)`;
+        await tx.$queryRaw`SELECT set_config('enable_sort', 'off', true), set_config('jit', 'off', true)`;
     }
 
     /**
      * The lines after one, in the file's order, as canonical text. The caller has
-     * asked for `COMPLETE`; the statement asks again.
+     * asked for `COMPLETE` with its lines; the statement asks again.
      */
     static async linesAfter(db: PrismaTx, ctx: Ctx, dataset: { id: string; kind: DatasetKind }, afterLine: number, take: number): Promise<CanonicalLine[]> {
         const cells = DATASET_KIND_SPECS[dataset.kind].columns.map((column) => {
@@ -267,7 +291,8 @@ export class AuditDatasetRepository {
             SELECT l."lineNo", ARRAY[${raw(cells.join(', '))}]::text[] AS "values"
               FROM ${tableOf(dataset.kind)} l
              WHERE l."tenantId" = ${ctx.tenantId} AND l."datasetId" = ${dataset.id} AND l."lineNo" > ${afterLine}
-               AND EXISTS (SELECT 1 FROM "AuditDataset" d WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = ${dataset.id} AND d."status" = 'COMPLETE')
+               AND EXISTS (SELECT 1 FROM "AuditDataset" d WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = ${dataset.id}
+                              AND d."status" = 'COMPLETE' AND d."linesRemovedAt" IS NULL)
              ORDER BY l."lineNo"
              LIMIT ${take}`;
     }
@@ -313,10 +338,14 @@ export class AuditDatasetRepository {
         return found!;
     }
 
-    /** The complete dataset of this audit and kind with the same lines, if there is one. */
+    /**
+     * The complete dataset of this audit and kind with the same lines, if there is
+     * one. One whose lines were removed is none: an audit that was opened again
+     * needs them, and the client's file brings them back beside it (7a).
+     */
     static async findSameContent(db: PrismaTx, ctx: Ctx, dataset: ImportedDataset, contentHash: string): Promise<{ id: string } | null> {
         return db.auditDataset.findFirst({
-            where: { tenantId: ctx.tenantId, auditId: dataset.auditId, datasetKind: dataset.datasetKind, status: 'COMPLETE', contentHash },
+            where: { tenantId: ctx.tenantId, auditId: dataset.auditId, datasetKind: dataset.datasetKind, status: 'COMPLETE', linesRemovedAt: null, contentHash },
             select: { id: true },
         });
     }
@@ -330,6 +359,7 @@ export class AuditDatasetRepository {
                 auditId: dataset.auditId,
                 datasetKind: dataset.datasetKind,
                 status: 'COMPLETE',
+                linesRemovedAt: null,
                 sourceFileSha256: dataset.sourceFileSha256,
                 ...(firstOn && lastOn ? { OR: [{ firstOn: null }, { firstOn: { lte: lastOn }, lastOn: { gte: firstOn } }] } : {}),
             },
@@ -338,10 +368,10 @@ export class AuditDatasetRepository {
         return found !== null;
     }
 
-    /** The complete datasets of an audit made from these files, by the files' hash. */
+    /** The complete datasets of an audit made from these files, by the files' hash. Not those whose lines are gone. */
     static async listCompleteOfFiles(db: PrismaTx, ctx: Ctx, auditId: string, sha256: readonly string[]) {
         return db.auditDataset.findMany({
-            where: { tenantId: ctx.tenantId, auditId, status: 'COMPLETE', sourceFileSha256: { in: [...sha256] } },
+            where: { tenantId: ctx.tenantId, auditId, status: 'COMPLETE', linesRemovedAt: null, sourceFileSha256: { in: [...sha256] } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: DATASETS_PER_AUDIT,
             select: { id: true, datasetKind: true, label: true, sourceFileSha256: true },
@@ -427,11 +457,14 @@ export class AuditDatasetRepository {
         await owner.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-dataset-work'))`;
     }
 
+    /** Imports and summaries together: either is as heavy, so they take one turn. */
     static async countTurns(owner: PrismaTx): Promise<{ working: number; waiting: number }> {
         const [found] = await owner.$queryRaw<Array<{ working: number; waiting: number }>>`
-            SELECT count(*) FILTER (WHERE "leaseExpiresAt" > now())::int AS "working",
-                   count(*) FILTER (WHERE "leaseExpiresAt" IS NULL OR "leaseExpiresAt" <= now())::int AS "waiting"
-              FROM "AuditDataset" WHERE "status" = ANY(${[...RUNNING_DATASET_STATUSES]}::text[])`;
+            SELECT count(*) FILTER (WHERE d."leaseExpiresAt" > now())::int AS "working",
+                   count(*) FILTER (WHERE d."leaseExpiresAt" IS NULL OR d."leaseExpiresAt" <= now())::int AS "waiting"
+              FROM "AuditDataset" d JOIN "Tenant" t ON t."id" = d."tenantId"
+             WHERE d."leaseExpiresAt" > now()
+                OR (t."deletedAt" IS NULL AND (d."status" = ANY(${[...RUNNING_DATASET_STATUSES]}::text[]) OR (d."status" = 'COMPLETE' AND d."summaryStatus" = 'PENDING')))`;
         return found!;
     }
 
@@ -457,13 +490,14 @@ export class AuditDatasetRepository {
              ORDER BY d."createdAt", d."id" LIMIT ${take}`;
     }
 
-    /** Over, with lines or refused lines still there. */
+    /** Over, with lines, refused lines or summaries still there. */
     static async findUncleared(owner: PrismaTx, of: Partial<Ctx>, take: number): Promise<Array<{ id: string; tenantId: string; datasetKind: string }>> {
         return owner.$queryRaw<Array<{ id: string; tenantId: string; datasetKind: string }>>`
             SELECT d."id", d."tenantId", d."datasetKind" FROM "AuditDataset" d
-             WHERE d."status" = ANY(${[...CLEARED_DATASET_STATUSES]}::text[])
+             WHERE ${LINES_ARE_OVER}
                AND (d."rowsClearedAt" IS NULL
-                    OR (d."status" = 'DELETED' AND EXISTS (SELECT 1 FROM "AuditDatasetRefusal" r WHERE r."tenantId" = d."tenantId" AND r."datasetId" = d."id")))
+                    OR (d."status" = 'DELETED' AND (EXISTS (SELECT 1 FROM "AuditDatasetRefusal" r WHERE r."tenantId" = d."tenantId" AND r."datasetId" = d."id")
+                                                    OR EXISTS (SELECT 1 FROM "AuditDatasetItem" i WHERE i."tenantId" = d."tenantId" AND i."datasetId" = d."id"))))
                AND d."tenantId" = COALESCE(${of.tenantId ?? null}::text, d."tenantId")
              ORDER BY d."endedAt", d."id" LIMIT ${take}`;
     }
@@ -486,10 +520,10 @@ export class AuditDatasetRepository {
         return taken ?? null;
     }
 
-    /** Give a dataset back. */
-    static async releaseLease(db: PrismaTx, ctx: Ctx, id: string, holder: string): Promise<void> {
+    /** Give a dataset back, and say when it goes on where that is known. */
+    static async releaseLease(db: PrismaTx, ctx: Ctx, id: string, holder: string, goesOnAt: Date | null = null): Promise<void> {
         await db.$executeRaw`
-            UPDATE "AuditDataset" SET "leaseHolder" = NULL, "leaseExpiresAt" = NULL, "updatedAt" = now() AT TIME ZONE 'UTC'
+            UPDATE "AuditDataset" SET "leaseHolder" = NULL, "leaseExpiresAt" = NULL, "nextTryAt" = ${goesOnAt}, "updatedAt" = now() AT TIME ZONE 'UTC'
              WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "leaseHolder" = ${holder}`;
     }
 
@@ -549,6 +583,9 @@ export class AuditDatasetRepository {
      * One batch and the cursor that says it is there, in the caller's transaction.
      * The cursor first: it takes the dataset's lock and asks that this run still
      * holds it and that exactly the lines before are stored.
+     *
+     * The commit does not wait for the disk. A database that crashes may lose the
+     * last batches, each whole with its cursor, and the next run reads them again.
      */
     static async storeBatch(
         db: PrismaTx,
@@ -558,6 +595,7 @@ export class AuditDatasetRepository {
         lines: readonly CanonicalLine[],
         after: { rowsStored: number; chainHash: string },
     ): Promise<boolean> {
+        await db.$queryRaw`SELECT set_config('synchronous_commit', 'off', true)`;
         const moved = await db.$executeRaw`
             UPDATE "AuditDataset"
                SET "rowsStored" = ${after.rowsStored}, "chainHash" = ${after.chainHash}, "restarts" = 0,
@@ -637,12 +675,25 @@ export class AuditDatasetRepository {
         return ended.count === 1;
     }
 
-    static async fail(db: PrismaTx, ctx: Ctx, id: string, holder: string, code: DatasetFailedCode): Promise<boolean> {
+    /** `code` is `withPlace` of a `DatasetFailedCode`. */
+    static async fail(db: PrismaTx, ctx: Ctx, id: string, holder: string, code: string): Promise<boolean> {
         const ended = await db.auditDataset.updateMany({
             where: { id, tenantId: ctx.tenantId, status: { in: ['CHECKING', 'LOADING'] }, leaseHolder: holder },
             data: { status: 'FAILED', failureCode: code, endedAt: new Date(), leaseHolder: null, leaseExpiresAt: null, nextTryAt: null },
         });
         return ended.count === 1;
+    }
+
+    /**
+     * Stop an import that has not ended, whoever is at work on it. That run keeps
+     * its lease until it finds out, so no other starts beside it.
+     */
+    static async cancel(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId' | 'userId'>, id: string): Promise<boolean> {
+        const cancelled = await db.auditDataset.updateMany({
+            where: { id, tenantId: ctx.tenantId, status: { in: [...RUNNING_DATASET_STATUSES] } },
+            data: { status: 'CANCELLED', cancelledByUserId: ctx.userId, endedAt: new Date(), nextTryAt: null },
+        });
+        return cancelled.count === 1;
     }
 
     // ─── The end of a dataset ───
@@ -656,11 +707,26 @@ export class AuditDatasetRepository {
         return deleted.count === 1;
     }
 
+    /** The dataset stays COMPLETE and keeps its summaries, without which its lines are not removed. */
+    static async markLinesRemoved(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId' | 'userId'>, id: string): Promise<boolean> {
+        const removed = await db.auditDataset.updateMany({
+            where: { id, tenantId: ctx.tenantId, status: 'COMPLETE', summaryStatus: { in: ['READY', 'PARTIAL'] }, linesRemovedAt: null },
+            data: { linesRemovedAt: new Date(), linesRemovedByUserId: ctx.userId },
+        });
+        return removed.count === 1;
+    }
+
+    /** Lines a workspace holds. Those of an ended or removed dataset count until they are gone. */
+    static async countLinesHeld(db: PrismaTx, ctx: Ctx): Promise<number> {
+        const held = await db.auditDataset.aggregate({ where: { tenantId: ctx.tenantId, rowsClearedAt: null }, _sum: { rowsStored: true } });
+        return held._sum.rowsStored ?? 0;
+    }
+
     /**
-     * Delete the next lines of a dataset that is over, and return the last of them;
-     * null when there are none. The statement names the states itself, so it can
-     * never take a line of a complete one. As the owning role: `app_user` holds no
-     * DELETE.
+     * Delete the next lines of a dataset that is over, or whose lines a person
+     * removed, and return the last of them; null when there are none. The statement
+     * asks for that itself, so it can never take a line anybody may still read. As
+     * the owning role: `app_user` holds no DELETE.
      *
      * The ordered read chooses the lines and the delete takes exactly those. A
      * delete by a range of line numbers read the whole dataset at every step while
@@ -673,8 +739,7 @@ export class AuditDatasetRepository {
             WITH chosen AS MATERIALIZED (
                 SELECT ctid AS "at", "lineNo" FROM ${tableOf(dataset.kind)}
                  WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id} AND "lineNo" > ${afterLine}
-                   AND EXISTS (SELECT 1 FROM "AuditDataset" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.id}
-                                  AND "status" = ANY(${[...CLEARED_DATASET_STATUSES]}::text[]))
+                   AND EXISTS (SELECT 1 FROM "AuditDataset" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.id} AND ${LINES_ARE_OVER})
                  ORDER BY "lineNo" LIMIT ${DATASET_CLEAR_STEP}),
             gone AS (DELETE FROM ${tableOf(dataset.kind)} WHERE ctid = ANY(ARRAY(SELECT "at" FROM chosen)))
             SELECT max("lineNo") AS "last" FROM chosen`;
@@ -682,8 +747,8 @@ export class AuditDatasetRepository {
     }
 
     /**
-     * Say the lines are gone, once they are. A refused import keeps its list of
-     * refused lines until it is deleted.
+     * Say the lines are gone, once they are, and a deleted dataset's summaries
+     * too. A refused import keeps its list of refused lines until it is deleted.
      */
     static async markLinesCleared(owner: PrismaTx, ctx: Ctx, dataset: { id: string; kind: DatasetKind }): Promise<boolean> {
         await owner.$executeRaw`
@@ -692,9 +757,9 @@ export class AuditDatasetRepository {
                AND EXISTS (SELECT 1 FROM "AuditDataset" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.id} AND "status" = 'DELETED')`;
         const cleared = await owner.$executeRaw`
             UPDATE "AuditDataset" SET "rowsClearedAt" = now() AT TIME ZONE 'UTC', "updatedAt" = now() AT TIME ZONE 'UTC'
-             WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.id} AND "rowsClearedAt" IS NULL
-               AND "status" = ANY(${[...CLEARED_DATASET_STATUSES]}::text[])
-               AND NOT EXISTS (SELECT 1 FROM ${tableOf(dataset.kind)} WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id})`;
+             WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${dataset.id} AND "rowsClearedAt" IS NULL AND ${LINES_ARE_OVER}
+               AND NOT EXISTS (SELECT 1 FROM ${tableOf(dataset.kind)} WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id})
+               AND ("status" <> 'DELETED' OR NOT EXISTS (SELECT 1 FROM "AuditDatasetItem" WHERE "tenantId" = ${ctx.tenantId} AND "datasetId" = ${dataset.id}))`;
         return cleared === 1;
     }
 }

@@ -19,7 +19,7 @@ export const CONTROLLER_UIC = '208694564';
 export const PRIVACY_CONTACT_EMAIL = 'privacy@inflect.bg';
 
 /** The date the current privacy policy took effect, ISO. Change it with the text. */
-export const PRIVACY_POLICY_EFFECTIVE = '2026-11-25';
+export const PRIVACY_POLICY_EFFECTIVE = '2026-12-29';
 
 /** Google's policy the Limited Use statement names. */
 export const GOOGLE_API_USER_DATA_POLICY_URL = 'https://developers.google.com/terms/api-services-user-data-policy';

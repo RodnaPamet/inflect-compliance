@@ -17,7 +17,7 @@ import {
     withHeldModules,
     type PermissionSet,
 } from '@/lib/permissions';
-import type { ModuleRoles } from '@/lib/modules/role-layers';
+import type { ModuleRoleRow, ModuleRoles } from '@/lib/modules/role-layers';
 import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
@@ -33,7 +33,8 @@ export interface Permissions {
 
 export interface TenantContext {
     tenant: Tenant;
-    membership: TenantMembership & { customRole: TenantCustomRole | null };
+    /** With its module role rows: all that `permissionsForMembership` asks. */
+    membership: TenantMembership & { customRole: TenantCustomRole | null; moduleRoles: ModuleRoleRow[] };
     role: Role;
     customRole: TenantCustomRole | null;
     permissions: Permissions;
@@ -79,6 +80,9 @@ const ROLE_ORDER: Record<Role, number> = {
     // Infleqt Audit 2a — rung 0, as the External auditor: a Client's reach is
     // its own scope, never this ladder or a permission key.
     CLIENT: 0,
+    // Module map, 8.4f — rung 0, as the two above: a guest's reach is a list of
+    // the Islestone module's requests, never this ladder.
+    PROJECT_GUEST: 0,
 };
 
 /**

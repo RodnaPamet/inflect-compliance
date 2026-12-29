@@ -8,23 +8,13 @@
  * that was refused, failed or was held back by the content guard leaves
  * nothing here. A result that cannot be read as data leaves nothing either.
  */
-import { provenanceContentBlock } from '@/lib/agentic/content-provenance';
 import { moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
 import type { ModuleAnswerView, ModuleSeenRecord, ModuleShownList } from '@/lib/modules/assistant-types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 import type { ModuleReads } from './records';
-
-/** A read tool's result as data: the funnel's text without the provenance label it ends with (`runReadTool`). */
-function dataOf(tool: string, raw: string): unknown {
-    const label = `\n${provenanceContentBlock(tool).text}`;
-    try {
-        return JSON.parse(raw.endsWith(label) ? raw.slice(0, -label.length) : raw);
-    } catch {
-        return null;
-    }
-}
+import { dataOfToolResult } from './tool-result-data';
 
 export interface ModuleReadLog {
     note(tool: string, args: unknown, raw: string): void;
@@ -42,7 +32,7 @@ export function moduleReadLog(): ModuleReadLog {
             const assistant = from === null ? null : MODULE_ASSISTANTS[from];
             if (from === null || assistant === null) return;
             const records = seen.get(from) ?? new Map<string, ModuleSeenRecord>();
-            const data = dataOf(tool, raw);
+            const data = dataOfToolResult(tool, raw);
             for (const record of assistant.recordsIn(tool, data)) {
                 const at = `${record.kind} ${record.id}`;
                 // One whose text was read stays so, whatever names it afterwards.

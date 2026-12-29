@@ -49,8 +49,8 @@ async function suggestionsIn(db: PrismaTx, ctx: RequestContext, ids: readonly st
     const about = asked.map(({ view, stored, createdEntityId }) => {
         const subject = stored && proposalSubject(stored);
         const made = view.state === 'APPROVED' && (createdEntityId !== null || recorded.has(view.id) || planned.has(view.id));
-        // A plan makes many items; what leads to them is its project.
-        if (view.moduleAction === 'plan') return { view, made, itemId: null, projectId: subject && 'projectId' in subject ? subject.projectId : null };
+        // A plan makes many items and a schedule change moves many; what leads to them is their project.
+        if (view.moduleAction === 'plan' || view.moduleAction === 'schedule_change') return { view, made, itemId: null, projectId: subject && 'projectId' in subject ? subject.projectId : null };
         // What approving a new item wrote is the item; for the rest the item was there.
         const itemId = subject && 'workItemId' in subject ? subject.workItemId : (createdEntityId ?? recorded.get(view.id) ?? null);
         return { view, made, itemId, projectId: null };

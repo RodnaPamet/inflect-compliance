@@ -25,6 +25,7 @@ import { DB_AVAILABLE } from './db-helper';
 import { POST } from '@/app/api/mcp/route';
 import { GET as listProjectsRoute } from '@/app/api/t/[tenantSlug]/pm/v1/projects/route';
 import { scanEgress, scanInjection } from '@/app-layer/ai/guard';
+import { stringEdges } from '@/app-layer/ai/guard/own-texts';
 import type { RequestContext } from '@/app-layer/types';
 import { grantAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
@@ -204,8 +205,12 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
         // Word for word what the person's own reads answer, whether an item is named by its key or its id.
         const olive = as('olive');
         const own = async (answer: Promise<unknown>) => JSON.parse(JSON.stringify(await answer)) as unknown;
-        expect(setup).toEqual(await own(getAgentWorkSetup(olive)));
-        expect(one).toEqual(await own(getAgentWorkItem(olive, item.one!.id)));
+        // Goals are for a person: no API key may read them, so an agent's is not told of any (6.2c).
+        const { goals, ...hers } = (await own(getAgentWorkSetup(olive))) as Record<string, unknown>;
+        const { goalId, ...hersOfOne } = (await own(getAgentWorkItem(olive, item.one!.id))) as Record<string, unknown>;
+        expect([goals, goalId]).toEqual([[], null]);
+        expect(setup).toEqual(hers);
+        expect(one).toEqual(hersOfOne);
         expect(comments).toEqual(await own(listAgentWorkItemComments(olive, item.one!.key, {})));
     });
 
@@ -328,7 +333,7 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
 
     it('pages through a list, with nothing an engine’s guard stops a run for', async () => {
         // An engine scans what a tool answers and what the model hands back, and a finding ends the run (#6805).
-        const flagged = (sent: unknown) => [...scanEgress(sent).ruleIds, ...scanInjection(JSON.stringify(sent)).ruleIds];
+        const flagged = (sent: unknown, read = JSON.stringify(sent)) => [...scanEgress(sent).ruleIds, ...scanInjection(read, stringEdges(read)).ruleIds];
         type Page = { items: Array<{ id: string }>; pageInfo: { hasNextPage: boolean; nextCursor?: string } };
         const olive = as('olive');
         const typeId = (await listWorkItemTypes(olive))[0]!.id;

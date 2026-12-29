@@ -71,6 +71,7 @@ import { clearAllRateLimits } from '@/lib/security/rate-limit';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmApiWorld } from '../helpers/pm-api-world';
+import { withPmPlanLapsed } from '../helpers/pm-plan-lapsed';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -377,8 +378,13 @@ describeFn('Slack in the PM module', () => {
             await linked(b.id, 'mia', 'MIA', tenantB);
             await revokeAllTenantSessions(owner, null);
             expect(await links()).toEqual(['b:BEA', 'b:MIA']);
+            // Also where the module may only be read for now (8.1b): the link would come alive again with the plan.
+            await linked(a.id, 'mia', 'MIA');
+            await withPmPlanLapsed(prisma, tenantA, () => revokeUserSessions(owner, world.users.mia));
+            expect(await links()).toEqual(['b:BEA']);
+            await linked(b.id, 'mia', 'MIA', tenantB);
             const ended = await prisma.auditLog.findMany({ where: { action: 'CHAT_ACCOUNTS_ENDED', tenantId: { in: [tenantA, tenantB] } }, select: { tenantId: true, metadataJson: true } });
-            expect(ended).toHaveLength(3);
+            expect(ended).toHaveLength(5);
             expect(ended).toContainEqual({ tenantId: tenantB, metadataJson: { provider: 'SLACK', count: 1, memberUserId: world.users.mia } });
             expect(await endChatLinks([], null)).toBe(0);
         });

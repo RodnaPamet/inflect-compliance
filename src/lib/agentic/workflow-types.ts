@@ -405,3 +405,12 @@ export function estimateTokens(value: unknown): number {
         return 0;
     }
 }
+
+/**
+ * The tokens of so many characters where too few would be the worse mistake: a
+ * reserve, or what is paid for. An estimate that errs upwards, not a bound:
+ * English and Bulgarian prose carry more than two characters in a token.
+ */
+export function generousTokensOf(chars: number): number {
+    return Math.ceil(chars / 2);
+}

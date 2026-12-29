@@ -32,6 +32,7 @@ import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-bad
 import { CopyText } from '@/components/ui/copy-text';
 import { EntityPicker } from '@/components/ui/entity-picker';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import {
     FileTypeIcon,
     resolveFileTypeIcon,
@@ -264,31 +265,26 @@ export function EvidenceDetailSheet({
     // What `content` means for this row — note / url / internal pathKey.
     const contentRole = evidenceContentRole(evidence?.type);
 
-    // EP-3 — unlink a control (Epic 67 undo-toast: optimistic remove +
-    // 5s deferred DELETE + undo). The evidence row survives.
+    // EP-3 — unlink a control (Epic 67 undo-toast: gone from the list at
+    // once + 5s deferred DELETE + undo). The evidence row survives.
     const handleUnlinkControl = (controlId: string) => {
         if (!evidence) return;
-        const previous = evidence;
-        // Optimistic remove so the row vanishes immediately.
-        void mutateDetail(
-            (cur) =>
-                cur
-                    ? {
-                          ...cur,
-                          evidenceControlLinks: (cur.evidenceControlLinks ?? []).filter(
-                              (l) => l.controlId !== controlId,
-                          ),
-                      }
-                    : cur,
-            { revalidate: false },
-        );
+        const { id } = evidence;
         triggerUndoToast({
             message: t('detail.controlUnlinked'),
+            subject: `/evidence/${id}/controls/${controlId}`,
             undoMessage: t('detail.undo'),
+            removedFrom: [{
+                key: tenantApiUrl(CACHE_KEYS.evidence.detail(id)),
+                without: (a: EvidenceDetailPayload) => ({
+                    ...a,
+                    evidenceControlLinks: (a.evidenceControlLinks ?? []).filter((l) => l.controlId !== controlId),
+                }),
+            }],
             action: async () => {
                 const res = await fetch(
                     tenantApiUrl(
-                        `/evidence/${previous.id}/controls/${controlId}`,
+                        `/evidence/${id}/controls/${controlId}`,
                     ),
                     { method: 'DELETE' },
                 );
@@ -296,15 +292,10 @@ export function EvidenceDetailSheet({
                     const err = await res.json().catch(() => null);
                     throw new Error(apiErrorMessage(err, t('detail.unlinkFailed')));
                 }
-                await mutateDetail();
-            },
-            undoAction: () => {
-                void mutateDetail(previous, { revalidate: false });
             },
             onError: (err) => {
                 // The control comes back AND the user is told why — restoring
                 // it silently read as the unlink having been undone.
-                void mutateDetail(previous, { revalidate: false });
                 toast.error(err instanceof Error ? err.message : t('detail.unlinkFailed'));
             },
         });
@@ -313,6 +304,12 @@ export function EvidenceDetailSheet({
     // EP-3 — link a new control. Idempotent POST, then revalidate.
     const handleLinkControl = async () => {
         if (!evidence || !linkControlId) return;
+        // Unlinked a moment ago: the server still has the link.
+        if (takeBackRemoval(`/evidence/${evidence.id}/controls/${linkControlId}`)) {
+            setLinkControlId('');
+            setLinkError(null);
+            return;
+        }
         setLinking(true);
         setLinkError(null);
         try {

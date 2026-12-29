@@ -28,7 +28,7 @@ Use it before you promise a date: who has too much, who has room, and who is awa
 
 **{{ui:modules.pm.workload.mine.heading}}:** your hours a week, and a month's calendar with your time off and the holidays.
 
-**{{ui:modules.pm.workload.grid.heading}}:** a row for each person and a column for each week. Each cell shows the hours of work in that week and the hours the person can work. **Over by** means there is more work than time. The row **{{ui:modules.pm.workload.grid.unassigned}}** holds work that nobody has.
+**{{ui:modules.pm.workload.grid.heading}}:** a row for each person and a column for each week. Each cell shows the hours of work in that week and the hours the person can work. **Over by** means there is more work than time. The row **{{ui:modules.pm.workload.grid.unassigned}}** holds work that nobody has. Somebody marked **{{ui:modules.pm.workload.grid.inactive}}** or **{{ui:modules.pm.workload.grid.noSeat}}** cannot open their work now: give it to somebody else.
 
 **{{ui:modules.pm.workload.grid.figures}}:** what the weeks cannot show, because an item has no dates, no estimate, or an estimate in points.
 

@@ -70,6 +70,7 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             'register',          // Public register page
             'forgot-password',   // Public password-reset request page (credentials flow)
             'reset-password',    // Public password-reset confirm page (emailed token link)
+            'passkey',           // The phone's side of a passkey by QR code; nobody is signed in there
             'account',           // Identity-level account settings (e.g. /account/security
                                  // change-password). Not tenant-scoped — a user's
                                  // password is one identity, shared across every tenant.
@@ -317,16 +318,9 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // the request; everything after that runs in that workspace as its
             // system user (`usecases/pm/public-link-read.ts`).
             'pm-share',
-            // Islestone module A18a — `/api/pm-calendar/callback`, where
-            // Google and Microsoft return after a member connects their
-            // calendar: each redirects to one fixed URI. The workspace comes
-            // from the state cookie this server sealed, whose person must be
-            // the session's, and `requirePermission` asks that workspace's
-            // key before anything is read or stored.
-            'pm-calendar',
             // Islestone module A38b — `/api/pm-chat/slack/*`. The two returns
-            // (`callback`, `identity-callback`) are `pm-calendar`'s kind: a
-            // sealed state names the workspace, its person must be the
+            // (`callback`, `identity-callback`) are where Slack sends a member
+            // back: a sealed state names the workspace, its person must be the
             // session's and `requirePermission` is asked first. `events` is
             // `pm-email`'s: a signature over the raw body, then the workspace
             // from the connection row found by the Slack team

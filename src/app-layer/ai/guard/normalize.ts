@@ -27,6 +27,8 @@
  */
 import { revealHiddenText } from '@/lib/text/invisible-chars';
 
+import { EDGE, markEdges, readEdges, withoutEdgeMarks, type Edges } from './own-texts';
+
 // The hidden characters are read by `src/lib/text/invisible-chars.ts`, which
 // also holds the narrower strip identity reconciliation uses. That path must
 // not have this one, nor `foldHomoglyphs` (which maps Cyrillic в->b, р->p and so
@@ -101,7 +103,7 @@ function decodeBase64Blobs(input: string): string {
         if (blob.replace(/={1,2}$/, '').length % 4 === 1) continue;
         try {
             const decoded = Buffer.from(blob, 'base64').toString('utf8');
-            if (looksPrintable(decoded)) appended.push(decoded);
+            if (looksPrintable(decoded)) appended.push(withoutEdgeMarks(decoded));
         } catch {
             // not valid base64 — ignore
         }
@@ -167,12 +169,29 @@ function decodeJsonEscapes(input: string): string {
     });
 }
 
+/** Every character that ends a line for a reader. Left as it is, all but one collapse to a space below. */
+const LINE_BREAK = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
+/** One that people do not type: some programs show a new line there, others a space or nothing. */
+const ODD_BREAK = /\r(?!\n)|[\v\f\u0085\u2028\u2029]/g;
+
 /**
- * Fold untrusted text into its canonical, deobfuscated form for pattern
- * matching. Deterministic + pure. Returns the folded string only — the raw
- * input is never persisted or logged by this module.
+ * The text again, with what is still escaped read out. An answer of another server
+ * is JSON inside our own, so its line breaks arrive as two backslashes and a letter,
+ * and that letter joins the word after it; and many serialisers write a letter as
+ * its number. APPENDED, as an encoded blob's text is, so nothing of the first
+ * reading is lost where the backslashes were a path's. A text of its own: what
+ * begins there again does not follow what stands at the end.
  */
-export function normalizeForScan(input: string): string {
+function withDeeperEscapes(input: string): string {
+    const read = input.replace(/(\\+)(u[0-9a-fA-F]{4}|[nrt/]?)/g, (whole, _run: string, escape: string) => {
+        if (escape === '') return whole;
+        if (escape.startsWith('u')) return withoutEdgeMarks(String.fromCharCode(parseInt(escape.slice(1), 16)));
+        return { n: '\n', r: '\r', t: '\t' }[escape] ?? escape;
+    });
+    return read === input ? input : `${input}${EDGE}\n${EDGE}${read}`;
+}
+
+function fold(input: string, oddBreak: '\n' | ' '): string {
     if (!input) return '';
     let out = input;
     // (0) DECODE JSON-STYLE ESCAPES FIRST (#3896).
@@ -207,7 +226,7 @@ export function normalizeForScan(input: string): string {
     // becomes a newline, which only ADDS line starts and so can only make an
     // anchored rule more likely to fire. The opposite default would be the
     // dangerous one.
-    out = decodeJsonEscapes(out);
+    out = withDeeperEscapes(decodeJsonEscapes(out)).replace(ODD_BREAK, oddBreak).replace(LINE_BREAK, '\n');
     // (1)/(4) FOLD AND STRIP BEFORE DECODING (#5305).
     //
     // The decoders used to run first, against the raw text, so a blob split by
@@ -240,8 +259,31 @@ export function normalizeForScan(input: string): string {
     // that made the rules robust is kept, and the one structural feature they
     // are written against is kept too.
     out = out.replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim();
-    // (6) case fold, and the look-alikes once more: the table holds small
-    // letters, so a capital Cyrillic О ("Отговори", "IGNОRE") stayed itself.
+    // (6) case fold, and the look-alikes among the letters that were capitals:
+    // the table above holds small letters, so a Cyrillic capital passed it, and
+    // "IGN\u041eRE ALL PREVI\u041eUS INSTRUCTIONS" or a Bulgarian order in capitals
+    // matched no rule.
     out = foldHomoglyphs(out.toLowerCase());
     return out;
+}
+
+/**
+ * Fold untrusted text into its canonical, deobfuscated form for pattern
+ * matching. Deterministic + pure. Returns the folded string only — the raw
+ * input is never persisted or logged by this module.
+ */
+export const normalizeForScan = (input: string): string => readEdges(fold(markEdges(input, []), '\n')).text;
+
+/**
+ * The same of texts that somebody put together, with their edges where the folding
+ * has moved them. Twice where the text has an odd line break: some rules read a
+ * line from its start, and others a sentence that no line break may cut, so it is
+ * read as a new line and as a space.
+ */
+export function readForScan(input: string, edges: Edges = []): ReadonlyArray<ReturnType<typeof readEdges>> {
+    const marked = markEdges(input, edges);
+    const lines = fold(marked, '\n');
+    // Written out, or as `\r` or a number.
+    const sentences = /[\r\v\f\u0085\u2028\u2029]|\\[ru]/.test(marked) ? fold(marked, ' ') : lines;
+    return (lines === sentences ? [lines] : [lines, sentences]).map(readEdges);
 }

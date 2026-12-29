@@ -192,6 +192,7 @@ model Tenant {
   evidence                             Evidence[]
   fileRecords                          FileRecord[]
   storedUploads                        StoredUpload[]
+  archiveImports                       ArchiveImport[]
   findings                             Finding[]
   incidents                            Incident[]
   incidentNotifications                IncidentNotification[]
@@ -328,6 +329,11 @@ model Tenant {
   auditEvidenceRequestSequences        AuditEvidenceRequestSequence[]
   auditDatasets                        AuditDataset[]
   auditDatasetMappings                 AuditDatasetMapping[]
+  auditInventoryLedgerBalances         AuditInventoryLedgerBalance[]
+  auditInventoryCounts                 AuditInventoryCount[]
+  auditInventoryDecisions              AuditInventoryDecision[]
+  auditInventorySignOffs               AuditInventorySignOff[]
+  auditInventoryEvidence               AuditInventoryEvidence[]
   taskLinks                            TaskLink[]
   taskWatchers                         TaskWatcher[]
   identityProviders                    TenantIdentityProvider[]
@@ -344,6 +350,7 @@ model Tenant {
   identityLinks                        UserIdentityLink[]
   mfaEnrollments                       UserMfaEnrollment[]
   passkeys                             UserPasskey[]
+  passkeyPhoneLinks                    PasskeyPhoneLink[]
   userNotificationPrefs                UserNotificationPreference[]
   vendors                              Vendor[]
   vendorAssessments                    VendorAssessment[]
@@ -459,6 +466,37 @@ model Tenant {
   erpAllocations                ErpAllocation[]
   erpOpenItemDisputes           ErpOpenItemDispute[]
   erpDueReminders               ErpDueReminder[]
+  erpWarehouses                 ErpWarehouse[]
+  erpBins                       ErpBin[]
+  erpStockAuthorities           ErpStockAuthority[]
+  erpItemStockRules             ErpItemStockRule[]
+  erpItemUnitConversions        ErpItemUnitConversion[]
+  erpItemBarcodes               ErpItemBarcode[]
+  erpSupplierItemTerms          ErpSupplierItemTerm[]
+  erpPurchasingPolicies         ErpPurchasingPolicy[]
+  erpPurchaseOrders             ErpPurchaseOrder[]
+  erpPurchaseOrderLines         ErpPurchaseOrderLine[]
+  erpStockLots                  ErpStockLot[]
+  erpStockSerials               ErpStockSerial[]
+  erpStockMovements             ErpStockMovement[]
+  erpStockMovementLines         ErpStockMovementLine[]
+  erpStockBalances              ErpStockBalance[]
+  erpStockReservations          ErpStockReservation[]
+  erpStockActivations           ErpStockActivation[]
+  erpStockCorrections           ErpStockCorrection[]
+  erpReorderRules               ErpReorderRule[]
+  erpReorderProposals           ErpReorderProposal[]
+  erpCostEvents                 ErpCostEvent[]
+  erpBillMatches                ErpBillMatch[]
+  erpBillMatchLines             ErpBillMatchLine[]
+  erpBillOrderStatements        ErpBillOrderStatement[]
+  erpStockTransfers               ErpStockTransfer[]
+  erpStockTransferLines           ErpStockTransferLine[]
+  erpStockExceptions              ErpStockException[]
+  erpOutlets                    ErpOutlet[]
+  erpSalesOrders                ErpSalesOrder[]
+  erpSalesOrderLines            ErpSalesOrderLine[]
+  erpDeliveryOutcomes           ErpDeliveryOutcome[]
   erpBankAccounts               ErpBankAccount[]
   erpBankStatementProfiles      ErpBankStatementProfile[]
   erpBankStatements             ErpBankStatement[]
@@ -572,6 +610,10 @@ model Tenant {
   crmDeals                      CrmDeal[]
   crmStageChanges               CrmStageChange[]
   crmPrivateNotes               CrmPrivateNote[]
+  assistantProfiles             AssistantProfile[]
+  assistantChats                AssistantChat[]
+  assistantChatTurns            AssistantChatTurn[]
+  assistantMemories             AssistantMemory[]
   crmProducts                   CrmProduct[]
   crmQuoteSettings              CrmQuoteSettings?
   crmQuotes                     CrmQuote[]
@@ -740,6 +782,11 @@ model Tenant {
   // 8.4e: roadmaps and pages shown to anyone with a link.
   pmPublicLinks             PublicLink[]
   pmPublicLinkSettings      TenantPublicLinkSettings?
+  pmGuestSettings           TenantGuestSettings?
+  pmProjectGuestInvites     ProjectGuestInvite[]
+  // 8.4h: the firms people of a workspace come from.
+  pmFirms                   Firm[]
+  pmFirmMembers             FirmMember[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
@@ -1480,6 +1527,8 @@ model TenantMembership {
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
   // 8.4b: the PM projects this member is in.
   pmProjects          ProjectMember[]      @relation("PmProjectMembership")
+  // 8.4h: the firm this member comes from (at most one).
+  pmFirm              FirmMember?          @relation("PmFirmMembership")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.
@@ -1773,6 +1822,10 @@ model User {
   vendorDocExtractionsCreated   VendorDocExtraction[]           @relation("VendorDocExtractionCreator")
   uploadedFiles                 FileRecord[]                    @relation("FileUploader")
   storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
+  archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
+  assistantProfiles             AssistantProfile[]
+  assistantChats                AssistantChat[]
+  assistantMemories             AssistantMemory[]
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]
@@ -1794,6 +1847,7 @@ model User {
   identityLinks                 UserIdentityLink[]
   mfaEnrollments                UserMfaEnrollment[]
   passkeys                      UserPasskey[]
+  passkeyPhoneLinks             PasskeyPhoneLink[]
   notificationPreferences       UserNotificationPreference[]
   ownedVendors                  Vendor[]                        @relation("VendorOwner")
   assessmentsDecided            VendorAssessment[]              @relation("AssessmentDecider")
@@ -2599,6 +2653,18 @@ model TenantSecuritySettings {
   /// exact-value edit did not, which is the behaviour this keeps until an
   /// owner turns it on.
   agentExactParameterEditNeedsSecondApprover Boolean   @default(false)
+  /// THE ASSISTANT: may an answer carry a chart or a file to download? On by
+  /// default. Written only by `assistant-settings.ts`, with the three below.
+  assistantAttachmentsEnabled                Boolean   @default(true)
+  /// THE ASSISTANT: may a person give it standing instructions of their own?
+  /// Off by default, and turning it off sends none that are already written.
+  assistantInstructionsEnabled               Boolean   @default(false)
+  /// THE ASSISTANT: is each person's conversation saved for them? Off by default.
+  assistantChatsEnabled                      Boolean   @default(false)
+  /// Days a saved chat is kept after its last turn: 30, 90 or 365 (CHECK).
+  assistantChatKeepDays                      Int       @default(90)
+  /// Whether the assistant may remember what a person tells it about themselves.
+  assistantMemoryEnabled                     Boolean   @default(false)
   /// Whether a holder of the agent inventory VIEW key who lacks the register
   /// key (an AUDITOR, by default) may read each of the three agent assurance
   /// surfaces. Off by default, which is the access those surfaces had before.
@@ -2787,6 +2853,43 @@ model UserPasskey {
   @@schema("public")
 }
 
+/// An open QR code through which a person's phone adds a passkey, or answers the
+/// sign-in challenge with one (`src/app-layer/usecases/passkey-phone.ts`). It
+/// lives five minutes, for one answer; the next start by anybody deletes the
+/// expired ones. At most one per person, workspace and use.
+model PasskeyPhoneLink {
+  id         String   @id @default(cuid())
+  userId     String
+  tenantId   String
+  /// `enroll` or `challenge` (a CHECK holds it to these).
+  ///
+  /// Not called `purpose`: a column of that name is encrypted
+  /// (`encryptedColumns()`).
+  use        String
+  /// The sign-in that asked, the only one the answer counts for.
+  sessionId  String
+  /// The host it was asked on.
+  rpId       String
+  /// SHA-256 of the secret in the QR code.
+  tokenHash  String   @unique
+  /// Set once the phone's passkey was accepted: a hash of that secret and the
+  /// number the phone shows, which the person types on the computer.
+  numberHash String?
+  tries      Int      @default(0)
+  /// `enroll`: the public half of the passkey the phone made, kept as a
+  /// `UserPasskey` only when the number is right.
+  newPasskey Json?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, use])
+  @@index([userId])
+  @@index([expiresAt])
+  @@schema("public")
+}
+
 /// A single user's consent to push THEIR compliance deadlines into THEIR
 /// personal Google or Outlook calendar.
 ///
@@ -2896,12 +2999,32 @@ model UserCalendarConnection {
   /// `DISCONNECT_RETRY_DAYS`, whichever comes first (#5937 step 2). NULL on a
   /// live connection; cleared by a reconnect.
   disconnectRequestedAt DateTime?
+  /// The calendar "Inflect" that Inflect made in the person's account, which
+  /// holds everything it pushes (owner decision 856). NULL until it is made:
+  /// a connection from before that decision wrote into the person's first
+  /// calendar, and is emptied there before this is set.
+  externalCalendarId    String?
+  /// Set when the person deleted that calendar at the provider. Nothing is
+  /// pushed until they ask for it again ("Recreate"), which clears it.
+  calendarRemovedAt     DateTime?
+  /// The person's own compliance deadlines are wanted in the calendar. A
+  /// connection made for a module's feed alone has this off.
+  deadlinesEnabled      Boolean   @default(true)
+  /// The modules' feeds that have, or may still have, events in the calendar
+  /// (`src/lib/modules/calendar-feeds.ts`). A module adds its feed when it is
+  /// turned on and takes it out when its last event is gone, in the
+  /// transaction that writes its own row, so the token is never destroyed
+  /// while a module still needs it to remove something.
+  moduleFeeds           String[]  @default([])
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The Islestone module's feed on this connection.
+  pmFeeds               CalendarConnection[]
 
   @@unique([tenantId, userId, provider])
+  @@unique([id, tenantId])
   @@index([tenantId])
   @@index([userId])
   @@index([tenantId, provider, revokedAt])
@@ -2949,6 +3072,10 @@ model UserCalendarEventMapping {
   /// reading the remote back. Cheap, and the read would need a scope we do not
   /// request.
   contentHash    String
+  /// The calendar the event was written to (`UserCalendarConnection.externalCalendarId`
+  /// then). NULL is the person's first calendar, where the push wrote until
+  /// owner decision 856: such an event is taken out there, and written again.
+  externalCalendarId String?
   state          CalendarEventSyncState @default(PUSHED)
   /// Truncated, operator-facing. Never a raw provider body.
   lastError      String?
@@ -3002,6 +3129,9 @@ model TenantInvite {
   /// after they accept, whoever sent the invitation in force. Written only by
   /// the SCIM writers in `tenant-invites.ts`.
   scimProvisionedAt    DateTime?
+  /// The projects of the Islestone module a guest's invitation opens (8.4g). Set only
+  /// beside `role` PROJECT_GUEST, which only `writeProjectGuestInviteInTx` writes.
+  pmGuestProjects      ProjectGuestInvite[]
 
   @@unique([tenantId, email])
   /// #6042 — the composite target of `ExternalAuditorGrant.inviteId`, so a

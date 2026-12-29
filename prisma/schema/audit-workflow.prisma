@@ -58,6 +58,14 @@ model Audit {
   evidenceRequests AuditEvidenceRequest[]
   // Infleqt Audit 6a — the client data imported for it. Cascades with it.
   datasets         AuditDataset[]
+  // Infleqt Audit 7a — the balance in the client's accounts. Cascades with it.
+  inventoryLedgerBalances AuditInventoryLedgerBalance[]
+  // Infleqt Audit 7b — the auditor's test counts of the client's stock. Cascade with it.
+  inventoryCounts AuditInventoryCount[]
+  // Infleqt Audit 7b-2 — what the auditor makes of the inventory work.
+  inventoryDecisions AuditInventoryDecision[]
+  inventorySignOffs AuditInventorySignOff[]
+  inventoryEvidence AuditInventoryEvidence[]
 
   @@unique([id, tenantId])
   @@index([tenantId])

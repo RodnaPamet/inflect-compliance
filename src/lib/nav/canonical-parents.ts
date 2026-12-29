@@ -58,6 +58,9 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditWorkpapers',
     'parentLabels.auditEvidenceRequests',
     'parentLabels.auditClientData',
+    'parentLabels.auditInventory',
+    'parentLabels.auditTestCounts',
+    'parentLabels.auditTestCount',
     'parentLabels.businessContinuity',
     'parentLabels.crmAccounts',
     'parentLabels.crmLeads',
@@ -67,6 +70,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
+    'parentLabels.erpSalesOrders',
+    'parentLabels.erpPurchasing',
     'parentLabels.erpBank',
     'parentLabels.erpTax',
     'parentLabels.erpAssets',
@@ -302,6 +307,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
     '/admin/pm/workload': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/files': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/ai-use': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/firms': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/guests': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/public-links': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/webhooks': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/webhooks/[webhookId]': { href: '/admin/pm/webhooks', labelKey: 'parentLabels.pmWebhooks' },
@@ -362,6 +370,11 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/requests/new': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // 4Uc
     '/audits/requests/[requestId]/edit': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // 4Uc
     '/audits/datasets': { href: '/audits', labelKey: 'sections.audits' }, // Infleqt Audit 6b
+    '/audits/inventory': { href: '/audits', labelKey: 'sections.audits' }, // Infleqt Audit 7a
+    '/audits/inventory/counts': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // 7b
+    '/audits/inventory/counts/new': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
+    '/audits/inventory/counts/[countId]': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
+    '/audits/inventory/counts/[countId]/enter': { href: '/audits/inventory/counts/[countId]', labelKey: 'parentLabels.auditTestCount' }, // 7b
     '/audits/datasets/new': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
     '/audits/datasets/[datasetId]': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
 
@@ -465,6 +478,14 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
     '/erp/bank/accounts/[bankAccountId]': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
+    // P25.3d2: the month's deliveries and the outlets open from the orders.
+    '/erp/sales-orders/deliveries': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    '/erp/sales-orders/outlets': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    // P25.3d1: the rest of purchasing opens from the order list.
+    '/erp/purchasing/bill-matches': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder/rules': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/supplier-terms': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     // P20.3: the bank's transactions and matches are reached from the bank overview.
     '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
@@ -541,6 +562,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/risks/scenarios': { href: '/risks', labelKey: 'sections.risks' },
 
     // Security (self-service)
+    '/my-assistant': { href: '/dashboard', labelKey: 'sections.dashboard' },
     '/security/mfa': { href: '/dashboard', labelKey: 'sections.dashboard' },
     '/security-testing': { href: '/audits', labelKey: 'sections.audits' },
     '/vulnerabilities': { href: '/risks', labelKey: 'parentLabels.riskRegister' },

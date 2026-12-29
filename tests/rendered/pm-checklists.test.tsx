@@ -214,8 +214,8 @@ describe('the checklist editor', () => {
         const saved = { ...CHECKLIST, recipientListId: 'rl-2' };
         answers({ ...reads(), 'PUT /checklists/cl-1': { checklist: saved, versionSaved: false } });
         page(<ChecklistEditor initial={CHECKLIST} project={{ id: 'proj-1', name: 'Depot', keyPrefix: 'DEP', archived: false }} canManage types={[]} />);
-        const picker = await screen.findByRole('combobox', { name: 'No recipient list' });
-        expect(screen.getByText('Recipient list')).toHaveAttribute('for', picker.id);
+        const picker = await screen.findByRole('combobox', { name: 'Recipient list' });
+        expect(picker).toHaveTextContent('No recipient list');
         expect(screen.queryByRole('button', { name: 'Clear the recipient list' })).toBeNull();
         fireEvent.click(picker);
         fireEvent.click(await screen.findByRole('option', { name: 'Depot office' }));
@@ -228,9 +228,10 @@ describe('the checklist editor', () => {
         const gone = { ...CHECKLIST, recipientListId: 'rl-9' };
         answers({ ...reads(), 'GET /checklists/cl-1': gone, 'PUT /checklists/cl-1': { checklist: CHECKLIST, versionSaved: false } });
         page(<ChecklistEditor initial={gone} project={null} canManage types={[]} />);
-        expect(await screen.findByRole('combobox', { name: 'A list that is no longer used' })).toBeInTheDocument();
+        const picker = await screen.findByRole('combobox', { name: 'Recipient list' });
+        expect(picker).toHaveTextContent('A list that is no longer used');
         fireEvent.click(screen.getByRole('button', { name: 'Clear the recipient list' }));
-        expect(screen.getByRole('combobox', { name: 'No recipient list' })).toBeInTheDocument();
+        expect(picker).toHaveTextContent('No recipient list');
         fireEvent.click(screen.getByRole('button', { name: 'Save as a new version' }));
         await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ recipientListId: null }));
     });

@@ -441,6 +441,7 @@ export function CommandPalette() {
                   ? t('noMatchesInCategories')
                   : t('noResults');
 
+    if (scopeHere?.closed) return null;
     return (
         <Dialog.Root open={isOpen} onOpenChange={(next) => !next && close()}>
             <Dialog.Portal>
@@ -578,6 +579,8 @@ export function CommandPalette() {
                         )}
 
                         <Command.List
+                            // Unnamed, cmdk calls the list "Suggestions", in English.
+                            label={t('resultsAria')}
                             className={cn(
                                 'max-h-[min(60vh,420px)] overflow-y-auto',
                                 'p-2',

@@ -17,6 +17,7 @@ import type { ModuleExporter } from '../export-types';
 /** The kinds of `inflect-pm-export/1`, in the order a full export reads them. */
 export const PM_EXPORT_KINDS = [
     'people',
+    'firms',
     'settings',
     'teams',
     'calendars',
@@ -78,5 +79,13 @@ export const PM_EXPORTER: ModuleExporter = {
     readPage: async (db, scope, kind, cursor, take) => {
         const { readPmExportPage } = await import('@/app-layer/usecases/pm/owner-export');
         return readPmExportPage(db, scope, kind, cursor, take);
+    },
+    files: {
+        kind: 'files' satisfies PmExportKind,
+        isOpen: async () => (await import('@/lib/pm/files/config')).isPmFilesOpen(),
+        find: async (db, scope, fileId) => {
+            const { findPmExportFile } = await import('@/app-layer/usecases/pm/owner-export');
+            return findPmExportFile(db, scope, fileId);
+        },
     },
 };

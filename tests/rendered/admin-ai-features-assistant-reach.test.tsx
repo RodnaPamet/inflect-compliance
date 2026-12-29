@@ -3,7 +3,8 @@
  * English and Bulgarian: a workspace that has it through a module alone has the
  * row and none of the compliance product's, one that has it from nowhere has
  * neither, and where a module brings more people to it the row says who they
- * are and that they share one daily number.
+ * are and that they share one daily number. Where a module may ask a model for a
+ * draft (7.4d), the row says that its switch covers that too.
  */
 import { render, screen } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -26,8 +27,8 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 const toggles = (['ai', 'risk', 'assistant', 'questionnaire'] as const).map((key) => ({ key, tenantEnabled: true, envEnabled: true, effective: true, forcedOffByEnv: false }));
 
 /** The page as the server of such a workspace answers it. */
-function page(policy: ModulePolicyMode, held: GrantedModuleId[], modulesOpen = true) {
-    mockData = { toggles, assistant: { ...assistantReach(held, { policy, modulesOpen }), dailyLimit: 50 } };
+function page(policy: ModulePolicyMode, held: GrantedModuleId[], modulesOpen = true, drafts: { aDay: number } | { closedFor: string } | null = null) {
+    mockData = { toggles, assistant: { ...assistantReach(held, { policy, modulesOpen }), dailyLimit: 50, drafts } };
     return render(
         <OfferedPagesProvider pages={policy === 'EXPLICIT' ? explicitOfferedPages() : undefined}>
             <AiFeaturesClient />
@@ -37,9 +38,9 @@ function page(policy: ModulePolicyMode, held: GrantedModuleId[], modulesOpen = t
 const rows = () => screen.getAllByTestId(/^ai-toggle-/).map((row) => row.getAttribute('data-testid'));
 
 describe.each([
-    ['en', 'Islestone', /share the workspace's 50 AI requests a day/],
-    ['bg', 'Islestone', /споделят 50 заявки към ИИ на ден/],
-] as const)('in %s', (language, name, shared) => {
+    ['en', 'Islestone', /share the workspace's 50 AI requests a day/, /The same switch covers.*status report.*100 a day/, /closed for now: claude-x-1, the AI model this deployment uses, has not passed/],
+    ['bg', 'Islestone', /споделят 50 заявки към ИИ на ден/, /Същият превключвател.*отчет за състоянието.*100 на ден/, /затворени: claude-x-1, моделът на ИИ, който тази инсталация използва, не е издържал/],
+] as const)('in %s', (language, name, shared, drafts, closed) => {
     beforeEach(() => {
         mockLocale = language;
     });
@@ -56,6 +57,19 @@ describe.each([
         page('LEGACY', ['PM']);
         expect(rows()).toEqual(['ai-toggle-master', 'ai-toggle-assistant', 'ai-toggle-risk', 'ai-toggle-questionnaire']);
         expect(screen.getByTestId('ai-assistant-who')).toHaveTextContent(shared);
+        expect(screen.queryByTestId('ai-assistant-drafts')).toBeNull();
+    });
+
+    it('says that the switch covers the drafts of a module, with their own number, where there are any', async () => {
+        const { container } = page('LEGACY', ['PM'], true, { aDay: 100 });
+        expect(screen.getByTestId('ai-toggle-assistant')).toContainElement(screen.getByTestId('ai-assistant-drafts'));
+        expect(screen.getByTestId('ai-assistant-drafts')).toHaveTextContent(drafts);
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('says which model closes the drafts, where the one in use has passed none of their evaluations', () => {
+        page('LEGACY', ['PM'], true, { closedFor: 'claude-x-1' });
+        expect(screen.getByTestId('ai-assistant-drafts')).toHaveTextContent(closed);
     });
 });
 

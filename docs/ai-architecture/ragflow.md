@@ -351,7 +351,11 @@ layout-aware chunks; tables survive as tables.
       sends Docling one document at a time (owner, 2026-12-12: two PDFs
       parsed at once took the 3,072 MiB container past its limit on two
       nights, and the retries, 30 s apart, met it reloading; a wait is
-      bounded at 15 minutes and the retry backoff is now 120 s). With
+      bounded at 15 minutes and the retry backoff is now 120 s). A PDF is
+      asked for five pages at a time (2026-12-28: a conversion's memory grows
+      with its pages, and one past about 60 took the container over its limit
+      by itself); it is whole or refused, and one of more than 400 pages is
+      refused. With
       `DOC_PARSER_BASE_URL` unset nothing is enqueued and no file is read.
       Searched only by a caller who may download the file (`evidence.view`
       and `evidence.download` on the write tier; `evidence.download` per row

@@ -41,6 +41,7 @@ jest.mock('@/app-layer/context', () => ({
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { withoutModuleRole } from '../helpers/pm-no-module-role';
 import { DB_AVAILABLE } from './db-helper';
 import * as reviewStepsRoute from '@/app/api/t/[tenantSlug]/pm/work-item-types/[typeId]/review-steps/route';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
@@ -168,7 +169,7 @@ describeFn("a type's default review steps and the Done check", () => {
         max = await mk('Max', A, 'EDITOR', 'MEMBER');
         rae = await mk('Rae', A, 'EDITOR', 'MEMBER');
         viewer = await mk('Vic', A, 'READER', 'VIEWER');
-        guest = await mk('Gus', A, 'READER', 'GUEST');
+        guest = await mk('Gus', A, 'PROJECT_GUEST', 'GUEST');
         outsider = await mk('Bea', B, 'OWNER', 'OWNER');
         teamId = (await createTeam(owner, { name: 'Core' })).id;
         projectId = (await createProject(owner, { teamId, name: 'Support', keyPrefix: 'SUP' })).id;
@@ -252,9 +253,7 @@ describeFn("a type's default review steps and the Done check", () => {
 
         it('a person who has lost their view of the projects is dropped; a step left naming nobody stays and cannot be sent', async () => {
             const typeId = await reviewedType(false, [{ name: 'Vic only', mode: 'ALL', dueInWorkingDays: 1, memberIds: [viewer.userId] }]);
-            const roleOf = { where: { tenantId_userId_module: { tenantId: A, userId: viewer.userId, module: 'PM' as const } } };
-            await prisma.tenantModuleRole.update({ ...roleOf, data: { role: 'GUEST' } });
-            const item = await newItem(typeId).finally(() => prisma.tenantModuleRole.update({ ...roleOf, data: { role: 'VIEWER' } }));
+            const item = await withoutModuleRole(prisma, A, viewer.userId, () => newItem(typeId));
             const [round] = await roundsOf(item.id);
             expect(round!.steps.map((s) => [s.name, s.reviewers.length])).toEqual([['Vic only', 0]]);
             expect(await createdAudit(item.id)).toMatchObject({ reviewDefaultsDropped: [{ userId: viewer.userId, reason: 'NOT_ELIGIBLE' }] });

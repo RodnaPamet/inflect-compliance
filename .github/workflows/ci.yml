@@ -707,6 +707,8 @@ jobs:
       # error injected into a rendered suite is caught, and so is one injected
       # into `src/`. A zero from a program that included nothing would look
       # identical without that.
+      # 10240 since 2026-12-29: the loaded files alone had grown to 6.2 GB of
+      # its 8192, and main ended at it twice in one evening with no type error.
       - name: "Type check (rendered suites)"
         run: npm run typecheck:rendered
 
@@ -869,6 +871,21 @@ jobs:
             exit 1
           fi
           echo "✓ Found $COUNT migration(s)"
+
+      # ── The database is thrown away with the job, so it need not outlive a crash ──
+      # Left as it comes, every commit waits until the disk has it. On hosted runners
+      # that took up to half a second in ordinary runs, and once 4.5 s (merge-queue run
+      # 52426270654): a test that has two people write at once then passed the 5 s that a
+      # transaction may take, and its pull request left the queue. Locally the data is in
+      # memory anyway (docker-compose.test.yml).
+      - name: "Test database: a commit does not wait for the disk"
+        run: |
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER SYSTEM SET fsync = off;
+          ALTER SYSTEM SET synchronous_commit = off;
+          ALTER SYSTEM SET full_page_writes = off;
+          SELECT pg_reload_conf();
+          SQL
 
       # ── Create roles required by RLS migrations ──
       - name: Create PostgreSQL roles for RLS
@@ -2366,6 +2383,16 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      # As in the Test job: thrown away with the job, so no commit waits for the disk.
+      - name: "Test database: a commit does not wait for the disk"
+        run: |
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER SYSTEM SET fsync = off;
+          ALTER SYSTEM SET synchronous_commit = off;
+          ALTER SYSTEM SET full_page_writes = off;
+          SELECT pg_reload_conf();
+          SQL
+
       # ── Create roles required by RLS migrations ──
       - name: Create PostgreSQL roles for RLS
         run: |
@@ -2917,7 +2944,10 @@ jobs:
     # the merge queue: a cancellation counts as a failed scan, never a
     # pass. The limit only bounds a hung analysis, and the gate's strictness
     # is unchanged.
-    timeout-minutes: 30
+    # 50, not 30 (2026-12-28). The code has grown: seven scans that day
+    # took 19-25 minutes, and #6774 was cut off at 30 with 189 of the 203 queries
+    # done, so the queue refused it for a scan that had found nothing.
+    timeout-minutes: 50
     # CodeQL's `analyze` step uploads SARIF to GitHub code scanning,
     # which requires code scanning to be ENABLED for the repository
     # (needs GitHub Advanced Security on a private repo). Gate the whole
@@ -2962,7 +2992,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4.39.5
+        uses: github/codeql-action/init@v4.39.7
         with:
           languages: ${{ matrix.language }}
           # `.github/codeql/codeql-config.yml` pins the language list,
@@ -2977,10 +3007,10 @@ jobs:
       # CodeQL auto-builds JavaScript/TypeScript — no manual build needed.
       # The autobuild step handles source extraction.
       - name: Autobuild
-        uses: github/codeql-action/autobuild@v4.39.5
+        uses: github/codeql-action/autobuild@v4.39.7
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4.39.5
+        uses: github/codeql-action/analyze@v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
 
@@ -3384,7 +3414,7 @@ jobs:
 
       - name: Upload Trivy SARIF to GitHub Security
         if: ${{ always() && vars.CODE_SCANNING_ENABLED == 'true' }}
-        uses: github/codeql-action/upload-sarif@v4.39.5
+        uses: github/codeql-action/upload-sarif@v4.39.7
         with:
           sarif_file: "trivy-results.sarif"
           category: "trivy-container-scan"

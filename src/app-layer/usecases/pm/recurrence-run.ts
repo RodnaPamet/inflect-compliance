@@ -14,13 +14,13 @@
  *   2. As the owner, in ONE transaction inside the workspace's graph queue
  *      (the copy may bring sub-items, which are parent links): read the
  *      source (deleted: on hold `SOURCE_DELETED`; archived project:
- *      `PROJECT_ARCHIVED`), plan the run (`planDue`: only the latest due
- *      occurrence, the others counted), claim the stamped date (a
- *      conditional update: a second or concurrent run changes nothing; the
- *      occurrence unique is the backstop), and make the copy through the
- *      request's own create (`createWorkItemInTx`), projected by
- *      `templateToCreateInput`, the one projection from a source to a new
- *      item.
+ *      `PROJECT_ARCHIVED`; archived type: `SOURCE_TYPE_ARCHIVED`, #6903),
+ *      plan the run (`planDue`: only the latest due occurrence, the others
+ *      counted), claim the stamped date (a conditional update: a second or
+ *      concurrent run changes nothing; the occurrence unique is the
+ *      backstop), and make the copy through the request's own create
+ *      (`createWorkItemInTx`), projected by `templateToCreateInput`, the one
+ *      projection from a source to a new item.
  *
  * A copy its type's field set refuses (a required field the source leaves
  * empty) puts the rule on hold (`FIELD_SET_UNMET`; the claim rolled back with
@@ -41,6 +41,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayCreateWorkItem } from '@/app-layer/policies/pm/work-item';
+import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecurrenceRepository, type RecurrenceRow } from '@/app-layer/repositories/pm/RecurrenceRepository';
@@ -57,7 +58,7 @@ import { cycleTimeZone, dayIn } from './cycle';
 import { itemTextFromStored } from './item-text';
 import { isFieldSetRefusal } from './field-set';
 import { ruleOf } from './recurrence';
-import { createWorkItemInTx, type CreatedWorkItemDto } from './work-item';
+import { againWithoutWhoLeft, createWorkItemInTx, type CreatedWorkItemDto } from './work-item';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import { toWorkItemDto } from './work-item-shared';
 import { peopleNamedBy, templateUseContextInTx } from './work-item-template';
@@ -117,6 +118,8 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
     if (!found) return { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
     if (found.deletedAt) return { kind: 'hold', reason: 'SOURCE_DELETED' };
     if (found.project.archivedAt) return { kind: 'hold', reason: 'PROJECT_ARCHIVED' };
+    // The copy takes its source's type, and the create refuses an archived one.
+    if (found.type.archivedAt) return { kind: 'hold', reason: 'SOURCE_TYPE_ARCHIVED' };
 
     const domainRule = ruleOf(rule);
     const stamped = rule.nextOccurrenceOn!;
@@ -169,7 +172,10 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
     // nobody, named in `skipped`.
     const waiting = source.waitingOnUserId;
     const waitingActive = waiting ? (await PmMemberRepository.activeUserIds(db, owner, found.projectId, [waiting])).has(waiting) && !(await startsClosed(db, owner, found.teamId)) : false;
-    const skipped = [...projected.skipped, ...(waiting && !waitingActive ? [`waitingOn:${waiting}`] : []), ...(lead !== null && lead < 0 ? ['startDate:afterDue'] : [])];
+    // Or the firm (8.4h), while it is not retired.
+    const firm = source.waitingOnFirm?.id;
+    const firmOffered = firm ? (await FirmRepository.holdOffered(db, owner, firm)) !== null && !(await startsClosed(db, owner, found.teamId)) : false;
+    const skipped = [...projected.skipped, ...(waiting && !waitingActive ? [`waitingOn:${waiting}`] : []), ...(firm && !firmOffered ? [`waitingOnFirm:${firm}`] : []), ...(lead !== null && lead < 0 ? ['startDate:afterDue'] : [])];
     const item = await createWorkItemInTx(
         db,
         owner,
@@ -188,6 +194,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             estimatePoints: projected.estimatePoints,
             estimateMinutes: projected.estimateMinutes,
             waitingOnUserId: waitingActive ? waiting : null,
+            waitingOnFirmId: firmOffered ? firm : null,
             customFields: projected.customFields,
         },
         {
@@ -223,8 +230,10 @@ export async function runRecurrenceRule(sys: RequestContext, rule: RecurrenceRow
     else if (!mayCreateWorkItem(owner)) outcome = { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
     else {
         try {
-            outcome = await inWorkItemGraphQueue(owner.tenantId, () =>
-                runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
+            outcome = await againWithoutWhoLeft(() =>
+                inWorkItemGraphQueue(owner.tenantId, () =>
+                    runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
+                ),
             );
         } catch (err) {
             // A copy that would break its type's field set holds the repeat

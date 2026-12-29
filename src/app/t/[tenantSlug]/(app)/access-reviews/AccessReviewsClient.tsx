@@ -863,6 +863,7 @@ function CreateCampaignButton({
                                 <div data-testid="access-review-new-period">
                                     <DateRangePicker
                                         id="access-review-period-range"
+                                        aria-label={t('fieldPeriod')}
                                         className="w-full"
                                         align="start"
                                         placeholder={t('periodPlaceholder')}

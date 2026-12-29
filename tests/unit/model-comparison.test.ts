@@ -26,8 +26,8 @@ const readJson = (rel: string) => JSON.parse(fs.readFileSync(path.join(ROOT, rel
 const TASK_SET = readJson('evals/inspect/task-set.json');
 const COMMITTED_PLAN = readJson('evals/inspect/comparison/plan.json') as ModelComparisonPlan;
 const ENGINE_RECORDS = {
-    flue: readJson('evals/inspect/records/flue-2026-12-18T16-14-22Z.json'),
-    'tool-runner': readJson('evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json'),
+    flue: readJson('evals/inspect/records/flue-2026-12-28T10-04-53Z.json'),
+    'tool-runner': readJson('evals/inspect/records/tool-runner-2026-12-28T10-08-42Z.json'),
 } as const;
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 

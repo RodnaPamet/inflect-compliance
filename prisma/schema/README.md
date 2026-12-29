@@ -17,7 +17,8 @@ current Prisma 5.22.0 it is opt-in.
 | `auth.prisma` | Tenant, Organization, User, Account, Session, UserSession, TenantMembership, OrgMembership, TenantCustomRole, TenantInviteToken, TenantSecuritySettings, SsoConnection, ScimToken |
 | `vendor.prisma` | Vendor, VendorAssessment + template/section/question/response models |
 | `audit-trail.prisma` | AuditLog, OrgAuditLog — the platform's hash-chained immutable event log |
-| `audit-datasets.prisma` | AuditDataset, its five kinds of line (stock, movements, sales, purchase costs, prices), AuditDatasetRefusal, AuditDatasetMapping — client data imported for an audit (Infleqt Audit 6a, audit edition only) |
+| `audit-inventory.prisma` | AuditInventoryLedgerBalance and the stock lists it covers; AuditInventoryCount, its places, lines and entries; AuditInventoryDecision, AuditInventorySignOff and AuditInventoryEvidence, what the auditor makes of them — the auditor's inventory work on the client's data; records are only added (Infleqt Audit 7a and 7b, audit edition only) |
+| `audit-datasets.prisma` | AuditDataset, its five kinds of line (stock, movements, sales, purchase costs, prices), AuditDatasetRefusal, AuditDatasetMapping, and its summaries by item, by item and month, and by group and month — client data imported for an audit (Infleqt Audit 6a and 6d, audit edition only) |
 | `audit-workflow.prisma` | Audit, AuditChecklistItem, AuditCycle, AuditPack(+Item/Share/Comment), ReadinessSnapshot — the compliance-audit domain; plus the agent-recertification children of `AccessReview` (AccessReviewAgentPack, AccessReviewAgentNarrowing, AccessReviewDecisionSampleAudit — #3674; AccessReviewAgentSpendingWithdrawal — Agent Pay 1.4, #5333) |
 | `automation.prisma` | AutomationRule/Execution/Event, IntegrationConnection/Credential, SyncMapping, Webhook, Notification |
 | `processes.prisma` | Business-process canvas graph |
@@ -39,6 +40,7 @@ current Prisma 5.22.0 it is opt-in.
 | `agentic.prisma` | AgentProposal + WorkflowRun/WorkflowStep |
 | `analytics.prisma` | ComplianceSnapshot + CompliancePostureSummary |
 | `knowledge.prisma` | KnowledgeChunk + KnowledgeChunkEmbedding — Layer 4's chunk text (encrypted) and pgvector embeddings (vector store Phase 1); KnowledgeVault + KnowledgeNote — the notes vault (encrypted folders, paths and text) |
+| `assistant.prisma` | AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory — what one person tells the in-product assistant about themselves, what it remembers of them, and their saved chats with it, theirs alone |
 | `evals.prisma` | EvalNightlySwitch — the platform-level (no tenantId) on/off state of the LLM evaluation nightlies (owner decision 2026-11-27) |
 | `comments.prisma` | Comment — discussion threads on controls, evidence, findings and audit checklist items, one composite FK per kind of item (#6037) |
 | `modules.prisma` | OrganizationModuleGrant, TenantModuleOptOut — the CRM and ERP modules granted to an organization (platform operator only) and switched off for one of its workspaces (organization admin), read for access only by `src/lib/server/module-grants.server.ts` (Inflect Business P02.1) |

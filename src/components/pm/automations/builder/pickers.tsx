@@ -79,6 +79,7 @@ export function useBuilderOptions(peopleOf: PeopleOf) {
             milestone: milestones(null),
             goal: (config.goals ?? []).map((g) => ({ value: g.id, label: g.title })),
             person: members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })),
+            firm: (config.firms ?? []).filter((f) => !f.retired).map((f) => ({ value: f.id, label: f.name })),
             category: WORKFLOW_STATE_CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })),
             priority: WORK_ITEM_PRIORITIES.map((p) => ({ value: p, label: t(`priorities.${p}`) })),
         };

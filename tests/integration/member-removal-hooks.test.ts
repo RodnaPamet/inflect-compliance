@@ -51,11 +51,10 @@ const assigned = async (key: string) =>
     ((await prisma.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "pm"."${TABLE}" WHERE "assigneeUserId" = $1`, users[key])) as Array<{ n: number }>)[0].n;
 const admin = () => makeRequestContext('OWNER', { tenantId: T, userId: users.owner, role: 'OWNER' });
 
-/** Islestone's two passes: clear before the lock, and again after it. */
+/** The rows that name the member held before the membership, and cleared after it. */
 const clearingHook: MemberRemovalHook = {
-    beforeMembershipLock: async (db, _ctx, m) => {
-        await db.$executeRawUnsafe(`UPDATE "pm"."${TABLE}" SET "assigneeUserId" = NULL WHERE "tenantId" = $1 AND "assigneeUserId" = $2`, m.tenantId, m.userId);
-    },
+    rowsNaming: async (db, _ctx, m, lock) =>
+        ((await db.$queryRawUnsafe(`SELECT "id" FROM "pm"."${TABLE}" WHERE "tenantId" = $1 AND "assigneeUserId" = $2${lock ? ' FOR UPDATE' : ''}`, m.tenantId, m.userId)) as Array<{ id: string }>).map((r) => r.id),
     afterMembershipLock: async (db, _ctx, m) => {
         await db.$executeRawUnsafe(`UPDATE "pm"."${TABLE}" SET "assigneeUserId" = NULL WHERE "tenantId" = $1 AND "assigneeUserId" = $2`, m.tenantId, m.userId);
     },
@@ -97,8 +96,9 @@ describeFn('member removal and module hooks (real DB)', () => {
 
     it("a hook that throws rolls the whole removal back, its own writes included", async () => {
         probe.hook = {
-            beforeMembershipLock: clearingHook.beforeMembershipLock,
-            afterMembershipLock: async () => {
+            ...clearingHook,
+            afterMembershipLock: async (...args) => {
+                await clearingHook.afterMembershipLock!(...args);
                 throw new Error('module refused');
             },
         };

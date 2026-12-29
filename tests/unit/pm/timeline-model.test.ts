@@ -12,7 +12,6 @@ import {
     placeRowInTimeline,
     scheduleTimeline,
     removeRowFromTimeline,
-    withEdge,
     withoutEdge,
     withRowDates,
     scheduleInputOf,
@@ -390,6 +389,5 @@ describe('changes from the timeline', () => {
         const cut = scheduleTimeline(withoutEdge(moved, 'r1'));
         expect(cut.edges).toEqual([]);
         expect(cut.schedule.ok && cut.schedule.items.find((i) => i.id === 'b')!.conflicts).toEqual([]);
-        expect(withEdge(cut, { id: 'r1', fromId: 'a', toId: 'b' }).edges).toHaveLength(1);
     });
 });

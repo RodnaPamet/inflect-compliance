@@ -20,7 +20,7 @@
 import { Prisma, type CanvasKind, type PageKind } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
-import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ofTheWorkspace, projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import { InternalError } from '@/lib/errors/types';
 import { recordNotice, rowNotices, type RowIntent, type RowResolver } from '@/lib/pm/live/collector';
@@ -456,7 +456,7 @@ export class PageRepository {
     static async findSearchRows(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]): Promise<Array<{ id: string; title: string; projectId: string | null }>> {
         if (ids.length === 0) return [];
         return db.page.findMany({
-            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }] },
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v) }] },
             // Title matches and content matches, each at most the row cap.
             take: SEARCH_ROW_CAP * 2,
             select: { id: true, title: true, projectId: true },
@@ -471,7 +471,7 @@ export class PageRepository {
     static async refsByIds(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]): Promise<Array<{ id: string; title: string; projectId: string | null }>> {
         if (ids.length === 0) return [];
         return db.page.findMany({
-            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v, { includeArchived: true }) }] },
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v, { includeArchived: true }) }] },
             take: ids.length,
             select: { id: true, title: true, projectId: true },
         });

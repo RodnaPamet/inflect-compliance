@@ -14,6 +14,9 @@
  *     (`./agent-proposals.ts`), so no key that writes is needed or asked.
  *   - Whoever handed the item over is read again when the agent picks it up: a
  *     person who left, or may no longer hand work to agents, ends the session.
+ *   - While the module may only be read (8.1b), an agent reads what it holds and
+ *     its reports are refused. Its session goes on when the plan is paid again,
+ *     unless the agent has fallen silent by then.
  *   - What it writes is untrusted: plain text, capped, refused when it carries a
  *     secret (everybody who sees the item reads it), encrypted, and never in an
  *     audit entry, a notification or a log.
@@ -38,6 +41,7 @@ import { getAgentWorkItem } from './agent-reads';
 import { ringDelegateQuestion } from './bells';
 import { stopEndedRuns, tendDelegateRuns } from './delegate-runs';
 import { followAgentEnd, starterContext } from './delegate-shared';
+import { assertPmTakesWrites, mayOnlyReadPm } from './policy';
 import { dateOnly, keyOf, loadVisibleItem } from './work-item-shared';
 
 const MINUTE = 60_000;
@@ -82,7 +86,9 @@ export async function listDelegatedWork(ctx: RequestContext) {
  * One session, with the item and every entry shown: what was asked, what was
  * answered. Reading it picks the work up, and is a sign of life, so an agent
  * that waits for an answer reads it again. An ended session is answered as
- * ended, with why, and nothing of the item.
+ * ended, with why, and nothing of the item. While the module may only be read
+ * (8.1b) it is read and nothing else: not picked up, and not ended either, since
+ * nobody may hand work over then.
  */
 export async function getDelegatedWork(ctx: RequestContext, sessionId: string) {
     const agentId = actingAgent(ctx);
@@ -97,14 +103,14 @@ export async function getDelegatedWork(ctx: RequestContext, sessionId: string) {
     const over = (s: Pick<DelegateSessionRow, 'id' | 'status' | 'endReason' | 'endedAt'>) => ({ sessionId: s.id, status: s.status, endReason: s.endReason, endedAt: s.endedAt });
     if (!isLiveDelegateStatus(seen.status)) return over(seen);
 
-    const stands = seen.status !== 'PENDING' || (await starterContext(ctx.tenantId, seen.startedByUserId)) !== null;
+    const readsOnly = mayOnlyReadPm(ctx);
+    const stands = readsOnly || seen.status !== 'PENDING' || (await starterContext(ctx.tenantId, seen.startedByUserId)) !== null;
     const session = await runInPmContext(ctx, async (db) => {
         const now = new Date();
-        if (stands) await DelegateRepository.sign(db, ctx, seen, now);
-        else {
+        if (!stands) {
             const ending: DelegateEnding = { status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED' };
             if (await DelegateRepository.end(db, ctx, seen, ending, now)) await followAgentEnd(db, ctx, seen, ending);
-        }
+        } else if (!readsOnly) await DelegateRepository.sign(db, ctx, seen, now);
         const current = await DelegateRepository.ofAgent(db, ctx, agentId, sessionId);
         if (!current) throw unknownSession();
         const entries = (await DelegateRepository.entriesOf(db, ctx, [current], DELEGATE_LIMITS.entriesShown)).get(current.id) ?? [];
@@ -150,6 +156,7 @@ const ENDS: Partial<Record<AgentEntryKind, DelegateEnding>> = {
 export async function reportDelegatedWork(ctx: RequestContext, input: { sessionId: string; kind: AgentEntryKind; text: string; proposalId?: string }) {
     const agentId = actingAgent(ctx);
     await assertCanReadWorkItems(ctx);
+    assertPmTakesWrites(ctx);
     const text = cleanReport(input.text);
     if (input.proposalId && input.kind !== 'ACTION') throw badRequest('Only an action names a proposal.', { reason: 'DELEGATE_PROPOSAL_KIND' });
     return runInPmContext(ctx, async (db) => {

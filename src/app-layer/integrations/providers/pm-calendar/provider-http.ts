@@ -28,7 +28,7 @@ import { graphHeaders } from '@/lib/http/graph-headers';
 import { readCappedBody } from '@/lib/pm/intake/public/capped-body';
 
 import { IntegrationAuthError, IntegrationRateLimitedError, IntegrationTerminalError } from '../../http-resilience';
-import { createCalendarSend, type CalendarAccessTokens, type CalendarHttpDeps } from '../calendar/calendar-http';
+import { createCalendarSend, createOnce, UnansweredCreateError, type CalendarAccessTokens, type CalendarHttpDeps } from '../calendar/calendar-http';
 import { googleQuotaAsThrottle } from '../calendar/google-writer';
 import { ProviderHttpError } from './errors';
 
@@ -82,29 +82,6 @@ export async function readProviderResponse(res: Response): Promise<ProviderRespo
 /** Graph's headers, its times asked in UTC. */
 const graphRequestHeaders = (accessToken: string) => graphHeaders(accessToken, { Prefer: 'outlook.timezone="UTC"' });
 
-/** A creation whose result is unknown: terminal inside the call, whatever the failure. */
-class UnansweredCreateError extends IntegrationTerminalError {
-    constructor(readonly failure: unknown) {
-        super(0, 'calendar create');
-        this.name = 'UnansweredCreateError';
-    }
-}
-
-/** A POST is retried by Platform's layer only where the provider said it did nothing (a throttle, a refused token). */
-function createOnce(inner: typeof fetch): typeof fetch {
-    return async (input, init) => {
-        if (init?.method !== 'POST') return inner(input, init);
-        let res: Response;
-        try {
-            res = await inner(input, init);
-        } catch (err) {
-            throw new UnansweredCreateError(err);
-        }
-        if (res.status >= 500) throw new UnansweredCreateError(new ProviderHttpError(res.status));
-        return res;
-    };
-}
-
 /** The requests of one connection, or of a token not stored yet. */
 export function providerRequests(provider: CalendarProvider, tokens: CalendarAccessTokens, deps?: CalendarHttpDeps): ProviderRequest {
     const send = createCalendarSend({
@@ -120,7 +97,7 @@ export function providerRequests(provider: CalendarProvider, tokens: CalendarAcc
         try {
             res = await send(method, url, body);
         } catch (err) {
-            if (err instanceof UnansweredCreateError) throw err.failure;
+            if (err instanceof UnansweredCreateError) throw err.answered === null ? err.failure : new ProviderHttpError(err.answered);
             // Platform raises every terminal status; one that is not a refused credential is this caller's to read.
             if (err instanceof IntegrationTerminalError && !(err instanceof IntegrationAuthError)) return { status: err.status, ok: false, json: null };
             // An exhausted server error is raised as a rate limit there; here only a 429 stops the whole connection.

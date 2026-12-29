@@ -188,6 +188,14 @@ jobs:
           DOC_PARSER_BASE_URL: http://127.0.0.1:5001
         run: npx tsx scripts/parse-fidelity/holds-nothing.ts --container docling
 
+      # The client asks for a PDF a few pages at a time. No document of the set
+      # is longer than one such range, so this parses one that is exactly two.
+      - name: A PDF of several page ranges comes back whole
+        env:
+          SKIP_ENV_VALIDATION: '1'
+          DOC_PARSER_BASE_URL: http://127.0.0.1:5001
+        run: npx tsx scripts/parse-fidelity/page-ranges.ts
+
       # Production's `parser` network is internal: no route out. A container
       # with no network at all must still boot (models load at boot) and parse
       # a scan (the OCR models), or the nightly window would parse nothing.

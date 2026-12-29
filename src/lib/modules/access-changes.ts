@@ -6,7 +6,7 @@
  * does: PM's change-notice streams and its page editor. Each re-reads what
  * the person may do on its own clock (within a minute), and this tells it to
  * do so NOW: Platform calls `announceAccessChange` after it has committed a
- * change to a member's role, module role or membership, and
+ * change to a member's role, module role, membership or module seat, and
  * `announceSessionsRevoked` after it has revoked a person's sessions.
  *
  * `announceModuleLost` (Islestone module 8.4e) follows a module withdrawn from an

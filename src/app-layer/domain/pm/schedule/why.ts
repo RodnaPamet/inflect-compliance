@@ -46,7 +46,7 @@ import {
     type EpochDay,
 } from './calendar';
 import type { PlannedDates } from './span';
-import { itemTree } from './tree';
+import { itemTree, leafNeighbours } from './tree';
 import type { ItemSchedule, ScheduleEdge, ScheduleInput, ScheduleItem, ScheduleResult } from './types';
 
 export type WhyReason =
@@ -168,16 +168,7 @@ export function readSchedule(input: ScheduleInput, result: OkSchedule): Schedule
     const placed = new Map(result.items.map((i) => [i.id, i]));
     const calendars = new Map(input.calendars.map((c) => [c.id, compileCalendar(c)]));
     const tree = itemTree(input.items);
-    const into = new Map<string, ScheduleEdge[]>();
-    const outOf = new Map<string, ScheduleEdge[]>();
-    for (const e of input.edges) {
-        if (tree.withinFamily(e)) continue;
-        for (const [side, id] of [[into, e.to], [outOf, e.from]] as const) {
-            const list = side.get(id);
-            if (list) list.push(e);
-            else side.set(id, [e]);
-        }
-    }
+    const neighbours = leafNeighbours(tree, input.edges);
 
     const itemOf = (id: string): ScheduleItem => {
         const item = items.get(id);
@@ -188,24 +179,11 @@ export function readSchedule(input: ScheduleInput, result: OkSchedule): Schedule
     const calOf = (id: string): CompiledCalendar => calendars.get(itemOf(id).calendarId)!;
     const isLive = (id: string): boolean => itemOf(id).status !== 'done';
 
-    /** The relations that hold a leaf: its own first, then its parents'. */
-    const relationsOf = (id: string, side: ReadonlyMap<string, readonly ScheduleEdge[]>): ScheduleEdge[] =>
-        [id, ...tree.ancestorsOf(id)].flatMap((x) => side.get(x) ?? []);
-
-    /** The leaves a leaf waits for, or is waited for by, each with the first relation that says so. */
-    const neighbours = (id: string, side: 'before' | 'after'): Map<string, ScheduleEdge> => {
-        const out = new Map<string, ScheduleEdge>();
-        for (const e of relationsOf(id, side === 'before' ? into : outOf)) {
-            for (const leaf of tree.leavesOf(side === 'before' ? e.from : e.to)) if (!out.has(leaf)) out.set(leaf, e);
-        }
-        return out;
-    };
-
     /** Placed, but out of the engine's passes: it holds nothing and is late for nothing. */
     const isFloating = (id: string): boolean => {
         const p = placeOf(id);
         if (!p.unscheduled) return false;
-        return p.summary || !isLive(id) || (relationsOf(id, into).length === 0 && relationsOf(id, outOf).length === 0);
+        return p.summary || !isLive(id) || (neighbours.before(id).size === 0 && neighbours.after(id).size === 0);
     };
 
     /** The first day after it that another may start, as the engine passed it on; null when it holds nothing. */
@@ -259,7 +237,7 @@ export function readSchedule(input: ScheduleInput, result: OkSchedule): Schedule
         const gapFrom = (day: EpochDay): WhyStep['gap'] =>
             day < step.start ? { from: day, to: step.start - 1, ...daysOffIn(cal, day, step.start - 1) } : null;
 
-        const before = neighbours(id, 'before');
+        const before = neighbours.before(id);
         const blockers = [...before.keys()]
             .map((b) => ({ id: b, release: releaseOf(b) }))
             .filter((b): b is { id: string; release: EpochDay } => b.release !== null)
@@ -361,7 +339,7 @@ export function readSchedule(input: ScheduleInput, result: OkSchedule): Schedule
             // Its own due date is no deadline of the engine's; the two that are decide where the walk ends.
             const missed = missedOf(at, null);
             if (missed.length > 0) return { id: at, finish: placeOf(at).earliestFinish, missed };
-            const next = [...neighbours(at, 'after').keys()]
+            const next = [...neighbours.after(at).keys()]
                 .filter((s) => itemOf(s).status === 'open' && placeOf(s).lateDays > 0)
                 .sort((a, b) => placeOf(a).latestStart - placeOf(b).latestStart || byString(a, b))[0];
             if (next === undefined) return null;

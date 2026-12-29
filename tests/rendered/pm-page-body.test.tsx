@@ -17,7 +17,9 @@
  *      for again.
  *   6. A token older than its life is never presented; a lapsed one reattaches
  *      the same document; the server's `access` message makes it read-only.
- *   7. The connection is handed up while it is open, and its awareness says when
+ *   7. While the workspace may only read the module: the page as last stored, with no
+ *      live document asked for; one that was open then stays in view, read-only.
+ *   8. The connection is handed up while it is open, and its awareness says when
  *      the tab is idle, for "Here now" (A28c).
  */
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -95,9 +97,11 @@ jest.mock('@/components/pm/pages/editor/PageEditor', () => ({
     __esModule: true,
     default: ({ editable }: { editable: boolean }) => <div data-testid="live" data-editable={String(editable)} />,
 }));
+/** The workspace may only read the module: its plan has run out. */
+let mockModuleReadOnly = false;
 jest.mock('@/lib/tenant-context-provider', () => {
     const apiUrl = (path: string) => `/api/t/acme${path}`;
-    return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantApiUrl: () => apiUrl };
+    return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantApiUrl: () => apiUrl, useModuleIsReadOnly: (module: string) => module === 'PM' && mockModuleReadOnly };
 });
 let mockStored: { content: Record<string, unknown> | null; contentUpdatedAt: string | null } = { content: null, contentUpdatedAt: null };
 const mockContentReads: string[] = [];
@@ -144,6 +148,7 @@ beforeEach(() => {
     mockSocket.release.mockClear();
     mockStored = { content: null, contentUpdatedAt: null };
     mockServerSchema = undefined;
+    mockModuleReadOnly = false;
     fetchMock.mockReset();
     fetchMock.mockImplementation(async () => token());
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -319,6 +324,27 @@ describe("a page's body", () => {
         expect(screen.queryByTestId('live')).toBeNull();
         expect(mockProviders[0]!.destroy).toHaveBeenCalled();
         expect(mockSocket.release).toHaveBeenCalledTimes(1);
+    });
+
+    it('a module that may only be read: the page as it was last stored, saying so, and no live document asked for', async () => {
+        mockModuleReadOnly = true;
+        mockStored = { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ship on Friday' }] }] }, contentUpdatedAt: '2026-12-01T10:00:00.000Z' };
+        render(<PageBody pageId="pg-1" projectId={null} comments={{}} />);
+        await wait(CONNECT_PATIENCE_MS + MINT_RETRY_MS);
+        expect(await screen.findByRole('document', { name: copy.storedAria })).toHaveTextContent('Ship on Friday');
+        expect(screen.getByRole('status')).toHaveTextContent(copy.status.moduleReadOnly);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(mockProviders).toHaveLength(0);
+    });
+
+    it('a plan that runs out while the page is open leaves the page in view, read-only, and is no lost access', async () => {
+        await connected();
+        fetchMock.mockImplementation(async () => answer({ error: { message: 'This module is read-only for this workspace.', code: 'FORBIDDEN', details: { reason: 'MODULE_READ_ONLY' } } }, 403));
+        await wait(45_000);
+        expect(status()).toBe('moduleReadOnly');
+        expect(screen.getByRole('status')).toHaveTextContent(copy.status.moduleReadOnly);
+        expect(screen.getByTestId('live')).toHaveAttribute('data-editable', 'false');
+        expect(mockProviders[0]!.destroy).toHaveBeenCalled();
     });
 
     it('a page past its size stays in view, read-only, and says later changes were not saved', async () => {

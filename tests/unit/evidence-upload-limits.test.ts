@@ -49,16 +49,15 @@ describe('formatBytes', () => {
 
 describe('the shared upload limits', () => {
     it.each([
-        ['en', en, 'Any size'],
-        ['bg', bg, 'Без ограничение за размера'],
+        ['en', en, 'any size'],
+        ['bg', bg, 'без ограничение за размера'],
     ])('no %s sentence beside a file input states a size, which no longer applies', (_locale, words, anySize) => {
         const said = [
             words.evidence.upload.dropHint, words.evidence.edit.replaceFileDesc,
             words.panels.evidenceUpload.hint, words.panels.evidenceForm.fileHint,
+            words.evidence.bulkImport.dropHint, words.audits.nis2External.dropHint,
         ];
-        expect(said.filter((sentence) => !sentence.includes(anySize) || /MB|\{mb\}/.test(sentence))).toEqual([]);
-        // A ZIP is unpacked from one request's file, so its size stays stated.
-        expect(words.audits.nis2External.dropHint).toMatch(/ZIP.*\{mb\} MB/);
+        expect(said.filter((sentence) => !sentence.toLowerCase().includes(anySize) || /MB|\{mb\}/.test(sentence))).toEqual([]);
     });
 
     it('no evidence surface re-declares the accept list', () => {

@@ -19,7 +19,8 @@
  * A page can therefore be shorter than its limit; the cursor goes on from the
  * last row read, not the last one shown.
  *
- * The key is `pm.view`, which every role in the module but Guest holds. An API
+ * The key is `pm.view`, which every role in the module holds, a guest's listed request
+ * too (8.4g): their rows are those of the projects they are in. An API
  * key and an agent are refused (`NOT_A_PERSON`): the user a key names is the
  * one who created it, not the one asking.
  */
@@ -33,7 +34,7 @@ import { mayImport } from '@/app-layer/policies/pm/import';
 import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { mayApproveTime, mayTrackTime } from '@/app-layer/policies/pm/time';
+import { hasOwnWeek, mayApproveTime } from '@/app-layer/policies/pm/time';
 import { mayReadStatusReports } from '@/app-layer/policies/pm/status-report';
 import { mayManageWebhooks } from '@/app-layer/policies/pm/webhook';
 import { mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
@@ -73,7 +74,7 @@ async function visibleOf<T extends StoredBell>(db: PrismaTx, ctx: RequestContext
     const records = mayReadChecklists(ctx) ? await ChecklistRecordRepository.refsByIds(db, ctx, v, idsAbout('checklistRecord')) : [];
     const reports = mayReadStatusReports(ctx) ? await StatusReportRepository.refsByIds(db, ctx, v, idsAbout('statusReport')) : [];
     const seen = { workItem: new Set(items.map((i) => i.id)), page: new Set(pages.map((p) => p.id)), checklistRecord: new Set(records.map((r) => r.id)), statusReport: new Set(reports.map((r) => r.id)) };
-    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx), ownReply: mayReadWorkItems(ctx), automationRules: mayManageAutomations(ctx), ruleWords: true, webhook: mayManageWebhooks(ctx), chatConnection: mayReadChatConnections(ctx), import: mayImport(ctx) };
+    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: hasOwnWeek(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx), ownReply: mayReadWorkItems(ctx), automationRules: mayManageAutomations(ctx), ruleWords: true, webhook: mayManageWebhooks(ctx), chatConnection: mayReadChatConnections(ctx), import: mayImport(ctx) };
     // Where every project is visible there is nothing to ask of the kinds whose record is not read here.
     const projects = v.kind === 'ALL' ? new Map<string, ReadonlySet<string>>() : await projectsOfBells(db, ctx, rows.filter((row) => !asksItsRecord(row)));
     const ofUnseen = (row: T) => [...(projects.get(row.dedupeKey!) ?? [])].some((id) => !seesProject(v, id));

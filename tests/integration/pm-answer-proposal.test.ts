@@ -372,7 +372,7 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
             for (const secret of [ids.hidden!, ids.page!, HIDDEN, PAGE_LINE, 'dispute', 'handbook', 'TWO-']) expect(some.sent).not.toContain(secret);
 
             // Whoever sees no work item at all is told no more than the queue keeps.
-            const outside = await review(proposal, adam({ over: { moduleRoles: { PM: 'GUEST' } } as never }));
+            const outside = await review(proposal, adam({ over: { moduleRoles: {} } as never }));
             expect(outside.answer.question).toBe('UNSEEN');
             expect(outside.answer.sources.filter((s) => s.seen)).toEqual([expect.objectContaining({ seen: expect.objectContaining({ line: PAGE_LINE }) })]);
         });

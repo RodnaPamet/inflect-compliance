@@ -787,6 +787,8 @@ describe('the guard sandwich', () => {
         });
         expect(mockGuardInput).toHaveBeenCalledWith(expect.anything(), expect.any(String), {
             source: 'flue-tool-result:list_risks:call-42',
+            // Where the texts of the answer begin and end: its own, and `ok`.
+            edges: [0, 2, 4, 11],
         });
     });
 

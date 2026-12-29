@@ -2,8 +2,9 @@
 
 /**
  * Connects the workspace's stock system (Inflect Business P10.2b): a
- * provider and a name for it, nothing else. No credential field exists: the
- * synthetic stock system answers inside Inflect, and CRM only reads it. One
+ * provider and a name for it, nothing else. The choices are the ones the server
+ * offers the workspace now: ERP's inventory only while it holds ERP too (P25.3c).
+ * No credential field exists: each answers inside Inflect, and CRM only reads it. One
  * connection is in use at a time, so a second is refused until the first is
  * stopped; the dialog stays open on a refusal so the name typed is not lost.
  */
@@ -19,22 +20,24 @@ import { STOCK_CONNECTIONS_PATH } from '@/lib/crm/stock/screens';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import {
     STOCK_LABEL_MAX,
-    STOCK_PROVIDER_VALUES,
     createStockConnectionBody,
     type StockConnectionDetailWire,
     type StockProviderValue,
 } from './stock-settings-ui';
 
 export function AddStockConnectionModal({
+    offered,
     onClose,
     onAdded,
 }: {
+    /** The stock systems the server offers this workspace now. */
+    offered: readonly StockProviderValue[];
     onClose: () => void;
     onAdded: (connection: StockConnectionDetailWire) => void;
 }) {
     const t = useTranslations('modules');
     const apiUrl = useTenantApiUrl();
-    const [chosenProvider, setChosenProvider] = useState<StockProviderValue | null>('SYNTHETIC');
+    const [chosenProvider, setChosenProvider] = useState<StockProviderValue | null>(offered[0] ?? null);
     const [label, setLabel] = useState('');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -76,11 +79,11 @@ export function AddStockConnectionModal({
                     <FormField label={t('crm.settings.stock.providerLabel')} required>
                         <RadioGroup
                             value={chosenProvider ?? ''}
-                            onValueChange={(v) => setChosenProvider((STOCK_PROVIDER_VALUES as readonly string[]).includes(v) ? (v as StockProviderValue) : null)}
+                            onValueChange={(v) => setChosenProvider(offered.find((value) => value === v) ?? null)}
                             className="space-y-compact"
                             id="crm-stock-provider"
                         >
-                            {STOCK_PROVIDER_VALUES.map((value) => (
+                            {offered.map((value) => (
                                 <label key={value} className="flex cursor-pointer items-start gap-compact text-sm">
                                     <RadioGroupItem value={value} id={`crm-stock-provider-${value}`} />
                                     <span className="space-y-tight">

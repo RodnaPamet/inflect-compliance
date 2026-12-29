@@ -32,6 +32,7 @@ export function ClosedDatesField({
             <div className="flex flex-wrap items-center gap-compact">
                 <DatePicker
                     id="crm-booking-schedule-closed-pick"
+                    aria-label={t('crm.settings.bookingSchedules.closedHeading')}
                     className="w-56"
                     align="start"
                     clearable

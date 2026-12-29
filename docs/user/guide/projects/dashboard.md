@@ -35,6 +35,7 @@ The dashboard's widgets. Each one says which work and which time it covers.
 
 - **{{ui:modules.pm.analytics.dashboards.addWidget}}:** choose the figure, the time and the work it covers. **{{ui:modules.pm.analytics.dashboards.picker.fromView}}** takes the filters of a saved view. A dashboard holds at most 24 widgets;
 - drag a widget to move it, and pull its corner to change its size;
+- do the same without dragging: choose the arrows button on the widget. The arrow keys then move it, Shift with an arrow key changes its size, Space puts it down and Escape puts it back. There is a button for each step too. On a phone, widgets stand one below the other and have no place to change;
 - **{{ui:modules.pm.analytics.dashboards.widgetSettings}}** or **{{ui:modules.pm.analytics.dashboards.removeWidget}}** on a widget;
 - **{{ui:modules.pm.analytics.dashboards.rename}}:** choose **{{ui:modules.pm.analytics.dashboards.personal}}** or **{{ui:modules.pm.analytics.dashboards.shared}}**.
 

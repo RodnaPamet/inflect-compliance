@@ -9,7 +9,9 @@
  * what left Islestone. Knobs: a refused refresh (`400 invalid_grant`), a
  * refused call (401), a throttle (429), a failing delete, an insert that the
  * provider stores and then "crashes" before Islestone hears back, and Google's
- * habit of not always refusing a second insert of one id.
+ * habit of not always refusing a second insert of one id. `duringInsert` runs
+ * between the provider's own write and its answer, for what another run or a
+ * request does meanwhile.
  *
  * The read-back (3.3c): Google's `events.list` answers a `syncToken` with the
  * events changed since it (deleted ones included), pages by `pageToken`, hands
@@ -18,7 +20,11 @@
  * test routes through the mocked `safeFetch`), and `GET /me/events/{id}`
  * finds one event. A person's own acts in their calendar are knobs too:
  * moving an event (`personMove`), deleting one (`personDelete`), deleting the
- * whole Islestone calendar (`personDeleteCalendar`).
+ * whole calendar "Inflect" (`personDeleteCalendar`).
+ *
+ * The same calendar holds what Platform's nightly push writes (owner decision
+ * 856), marked with its own property, and `primary` is the person's first
+ * calendar, where that push wrote before.
  */
 interface FakeEvent {
     id: string;
@@ -39,8 +45,10 @@ export interface RecordedRequest {
 
 export class FakeCalendarProvider {
     requests: RecordedRequest[] = [];
-    calendars = new Map<string, { provider: 'GOOGLE' | 'MICROSOFT'; name: string }>();
+    calendars = new Map<string, { provider: 'GOOGLE' | 'MICROSOFT'; name: string }>([['primary', { provider: 'GOOGLE', name: 'primary' }]]);
     events = new Map<string, FakeEvent>();
+    /** Every `transactionId` Graph has made an event for. */
+    private transactions = new Set<string>();
     /** `invalid_grant` on the next refresh grants. */
     refuseRefresh = false;
     /** 401 on every API call (a withdrawn grant). */
@@ -51,6 +59,8 @@ export class FakeCalendarProvider {
     failDeletes = false;
     /** Store the next N inserts, then throw as if the connection dropped. */
     crashAfterInserts = 0;
+    /** Runs once, after the provider stored the next insert and before it answers. */
+    duringInsert: (() => Promise<void>) | null = null;
     /** Google refuses a second insert of an id with 409; off, it stores a duplicate (collisions are not guaranteed to be detected). */
     detectCollisions = true;
     /** Answer a code exchange without a refresh token. */
@@ -135,7 +145,7 @@ export class FakeCalendarProvider {
         }
     }
 
-    /** A person deletes the whole Islestone calendar, and its events with it. */
+    /** A person deletes the whole calendar Inflect made, and its events with it. */
     personDeleteCalendar(calendarId: string): void {
         this.calendars.delete(calendarId);
         for (const [id, ev] of this.events) if (ev.calendarId === calendarId) this.events.delete(id);
@@ -184,7 +194,8 @@ export class FakeCalendarProvider {
             const [, , , cal, events, id] = parts;
             if (!cal && method === 'POST') return this.newCalendar('GOOGLE', (body as { summary: string }).summary);
             if (cal && !events && method === 'DELETE') return this.dropCalendar(cal);
-            if (cal && events && !id && method === 'GET' && !u.searchParams.get('privateExtendedProperty') && u.searchParams.get('maxResults') !== '1') {
+            if (cal && !events && method === 'GET') return this.calendars.has(cal) ? this.json(200, { id: cal }) : this.json(404, {});
+            if (cal && events && !id && method === 'GET' && !u.searchParams.get('privateExtendedProperty') && !u.searchParams.get('fields')?.startsWith('kind,')) {
                 // The read-back's listing: by sync token, page by page.
                 if (!this.calendars.has(cal)) return this.json(404, { error: { message: 'Not Found' } });
                 const token = u.searchParams.get('syncToken');
@@ -198,8 +209,8 @@ export class FakeCalendarProvider {
                 return this.json(200, { items: page, ...(more ? { nextPageToken: String(offset + size) } : { nextSyncToken: `st-${this.change}` }) });
             }
             if (cal && events && id && method === 'GET') {
-                const ev = this.events.get(id);
-                if (!ev || ev.calendarId !== cal) return this.json(404, {});
+                const ev = this.inCalendar(cal, id);
+                if (!ev) return this.json(404, {});
                 return this.json(200, this.googleItem(ev));
             }
             if (cal && events && !id && method === 'GET') {
@@ -207,15 +218,15 @@ export class FakeCalendarProvider {
                 const prop = u.searchParams.get('privateExtendedProperty');
                 const showDeleted = u.searchParams.get('showDeleted') === 'true';
                 const items = [...this.events.values()].filter((e) => e.calendarId === cal && (showDeleted || !e.cancelled) && (!prop || prop === `islestone=${e.clientId}`));
-                return this.json(200, { items: items.slice(0, Number(u.searchParams.get('maxResults') ?? 250)).map((e) => ({ id: e.id, etag: `"${e.version}"`, status: e.cancelled ? 'cancelled' : 'confirmed' })) });
+                return this.json(200, { kind: 'calendar#events', items: items.slice(0, Number(u.searchParams.get('maxResults') ?? 250)).map((e) => ({ id: e.id, etag: `"${e.version}"`, status: e.cancelled ? 'cancelled' : 'confirmed' })) });
             }
             if (cal && events && !id && method === 'POST') {
-                const b = body as Record<string, unknown> & { id: string; extendedProperties: { private: { islestone: string } } };
-                if (this.events.has(b.id) && this.detectCollisions) return this.json(409, { error: { message: 'The requested identifier already exists.' } });
-                return this.insert(cal, b.id && !this.events.has(b.id) ? b.id : `g-${++this.seq}`, b.extendedProperties.private.islestone, b, 'etag');
+                const b = body as Record<string, unknown> & { id: string; extendedProperties: { private: { islestone?: string; inflectEventId?: string } } };
+                if (this.inCalendar(cal, b.id) && this.detectCollisions) return this.json(409, { error: { message: 'The requested identifier already exists.' } });
+                return this.insert(cal, b.id && !this.inCalendar(cal, b.id) ? b.id : `g-${++this.seq}`, b.extendedProperties.private.islestone ?? b.extendedProperties.private.inflectEventId ?? '', b, 'etag');
             }
-            if (cal && events && id && method === 'PATCH') return this.patch(id, body as Record<string, unknown>, 'etag');
-            if (cal && events && id && method === 'DELETE') return this.remove(id);
+            if (cal && events && id && method === 'PATCH') return this.patch(this.inCalendar(cal, id), body as Record<string, unknown>, 'etag');
+            if (cal && events && id && method === 'DELETE') return this.remove(this.inCalendar(cal, id));
         } else {
             const [, , coll, cal, events] = parts;
             if (coll === 'calendars' && cal && events === 'calendarView' && method === 'GET') {
@@ -236,8 +247,14 @@ export class FakeCalendarProvider {
                 if (!ev) return this.json(404, { error: { code: 'ErrorItemNotFound' } });
                 return this.json(200, this.graphItem(ev));
             }
-            if (coll === 'calendars' && !cal && method === 'POST') return this.newCalendar('MICROSOFT', (body as { name: string }).name);
+            if (coll === 'calendars' && !cal && method === 'POST') {
+                const { name } = body as { name: string };
+                // Outlook keeps the names of a mailbox's calendars apart; Google does not.
+                if ([...this.calendars.values()].some((c) => c.provider === 'MICROSOFT' && c.name === name)) return this.json(409, { error: { code: 'ErrorFolderExists', message: 'A folder with the specified name already exists.' } });
+                return this.newCalendar('MICROSOFT', name);
+            }
             if (coll === 'calendars' && cal && !events && method === 'DELETE') return this.dropCalendar(cal);
+            if (coll === 'calendars' && cal && !events && method === 'GET') return this.calendars.has(cal) ? this.json(200, { id: cal }) : this.json(404, {});
             if (coll === 'calendars' && cal && events && method === 'GET') {
                 const filter = u.searchParams.get('$filter');
                 const m = filter ? /ep\/value eq '([0-9a-f]+)'/.exec(filter) : null;
@@ -245,16 +262,22 @@ export class FakeCalendarProvider {
                 return this.json(200, { value: items.slice(0, Number(u.searchParams.get('$top') ?? 100)).map((e) => ({ id: e.id, changeKey: `ck${e.version}` })) });
             }
             if (coll === 'calendars' && cal && events && method === 'POST') {
-                const b = body as Record<string, unknown> & { transactionId: string };
-                // Graph refuses a redundant create with the same transactionId: it answers the event it has.
-                const existing = [...this.events.values()].find((e) => e.clientId === b.transactionId && !e.cancelled);
-                if (existing) return this.json(201, { id: existing.id, changeKey: `ck${existing.version}` });
-                return this.insert(cal, `m-${++this.seq}`, b.transactionId, b, 'changeKey');
+                const b = body as Record<string, unknown> & { transactionId: string; singleValueExtendedProperties: Array<{ value: string }> };
+                if (!this.calendars.has(cal)) return this.json(404, {});
+                // Graph makes one event for a transactionId in the whole mailbox, one that is deleted since included.
+                if (this.transactions.has(b.transactionId)) return this.json(409, { error: { code: 'ErrorDuplicateTransactionId' } });
+                this.transactions.add(b.transactionId);
+                return this.insert(cal, `m-${++this.seq}`, b.singleValueExtendedProperties[0].value, b, 'changeKey');
             }
-            if (coll === 'events' && cal && method === 'PATCH') return this.patch(cal, body as Record<string, unknown>, 'changeKey');
-            if (coll === 'events' && cal && method === 'DELETE') return this.remove(cal);
+            if (coll === 'events' && cal && method === 'PATCH') return this.patch(this.events.get(cal), body as Record<string, unknown>, 'changeKey');
+            if (coll === 'events' && cal && method === 'DELETE') return this.remove(this.events.get(cal));
         }
         return this.json(404, { error: { message: 'unknown route' } });
+    }
+
+    /** Google's ids are one calendar's: two calendars may each hold an event of one id. */
+    private inCalendar(cal: string, id: string): FakeEvent | undefined {
+        return [...this.events.values()].find((e) => e.id === id && e.calendarId === cal);
     }
 
     private newCalendar(provider: 'GOOGLE' | 'MICROSOFT', name: string): Response {
@@ -269,37 +292,38 @@ export class FakeCalendarProvider {
         return this.json(204, null);
     }
 
-    private insert(cal: string, id: string, clientId: string, body: Record<string, unknown>, versionKey: 'etag' | 'changeKey'): Response {
+    private async insert(cal: string, id: string, clientId: string, body: Record<string, unknown>, versionKey: 'etag' | 'changeKey'): Promise<Response> {
         if (!this.calendars.has(cal)) return this.json(404, {});
         const ev: FakeEvent = { id, calendarId: cal, clientId, body, cancelled: false, version: 1, changedAt: ++this.change };
-        this.events.set(id, ev);
+        this.events.set(this.events.has(id) ? `${cal}/${id}` : id, ev);
         if (this.crashAfterInserts > 0) {
             this.crashAfterInserts -= 1;
             throw new TypeError('fetch failed: the connection dropped');
         }
+        const meanwhile = this.duringInsert;
+        this.duringInsert = null;
+        await meanwhile?.();
         return this.json(200, { id, [versionKey]: versionKey === 'etag' ? '"1"' : 'ck1' });
     }
 
-    private patch(id: string, body: Record<string, unknown>, versionKey: 'etag' | 'changeKey'): Response {
-        const ev = this.events.get(id);
+    private patch(ev: FakeEvent | undefined, body: Record<string, unknown>, versionKey: 'etag' | 'changeKey'): Response {
         if (!ev) return this.json(404, {});
         if (ev.cancelled && body.status !== 'confirmed') return this.json(404, {});
         ev.body = { ...ev.body, ...body };
         ev.cancelled = false;
         ev.version += 1;
         ev.changedAt = ++this.change;
-        return this.json(200, { id, [versionKey]: versionKey === 'etag' ? `"${ev.version}"` : `ck${ev.version}` });
+        return this.json(200, { id: ev.id, [versionKey]: versionKey === 'etag' ? `"${ev.version}"` : `ck${ev.version}` });
     }
 
-    private remove(id: string): Response {
+    private remove(ev: FakeEvent | undefined): Response {
         if (this.failDeletes) return this.json(500, {});
-        const ev = this.events.get(id);
         if (!ev || ev.cancelled) return this.json(410, {});
         // Google keeps a deleted event's id reserved (cancelled); Graph forgets it.
         if (this.calendars.get(ev.calendarId)?.provider === 'GOOGLE') {
             ev.cancelled = true;
             ev.changedAt = ++this.change;
-        } else this.events.delete(id);
+        } else this.events.delete(ev.id);
         return this.json(204, null);
     }
 }

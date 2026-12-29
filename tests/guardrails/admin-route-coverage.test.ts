@@ -62,6 +62,9 @@ const ADMIN_ONLY_ROUTES = [
     // data and the control honouring that cannot sit where day-to-day
     // administration reaches it.
     'admin/ai-features/route.ts',
+    // What the assistant may do for people (charts and files, personal
+    // instructions), on the same owner's key as the switches beside it.
+    'admin/ai-features/assistant/route.ts',
     // The owner's agent oversight switches (round 15). `admin.tenant_lifecycle`,
     // because they govern what agents and the roles that operate them may do.
     'admin/agent-oversight/route.ts',

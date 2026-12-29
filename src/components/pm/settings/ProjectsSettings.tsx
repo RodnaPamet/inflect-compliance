@@ -28,6 +28,7 @@ import { useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
+import { GOAL_PATHS } from '@/components/pm/goals/use-goals';
 import { PROJECT_ACCESS_PATHS } from '@/components/pm/projects/access/access-data';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,7 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { createColumns } from '@/components/ui/table';
@@ -265,7 +267,9 @@ export function ProjectsSettings({
         const project = linking;
         if (!project) return null;
         try {
-            await send('PUT', `${SETTINGS_PATHS.project(project.id)}/initiative`, { initiativeId: initiativeId || null });
+            // Taken off one a moment ago: that would be sent after this and clear it.
+            takeBackRemoval(GOAL_PATHS.projectInitiative(project.id));
+            await send('PUT', GOAL_PATHS.projectInitiative(project.id), { initiativeId: initiativeId || null });
             await revalidate(SETTINGS_PATHS.projects);
             toast.success(t('projects.initiativeSaved', { name: project.name }));
             return null;

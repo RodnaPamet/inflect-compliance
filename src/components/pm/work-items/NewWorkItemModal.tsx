@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { useMediaQuery } from '@inflect/ui/components/ui/hooks/use-media-query';
 import { ApiClientError } from '@/lib/pm/data/api-client';
+import { firmOfKey } from '@/lib/pm/firms/firm';
 import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
@@ -75,8 +76,8 @@ interface FormState {
     milestoneId: string | null;
     /** The item's own goal (A16c). */
     goalId: string | null;
-    /** Whom the item waits on (A10a), offered while the chosen state is open. */
-    waitingOnUserId: string | null;
+    /** Whom the item waits on (A10a), a person's id or a firm's key (8.4h), offered while the chosen state is open. */
+    waitingOn: string | null;
     /** The estimate in the project's team's unit (A19b): points, or minutes for hours. */
     estimate: number | null;
     /** The item template the form started from (A7c3), or none. */
@@ -109,7 +110,8 @@ export function NewWorkItemModal({
     const config = useWorkConfig();
     const mutations = useWorkItemMutations();
     const refusalText = useRefusalText();
-    const liveProjects = useMemo(() => config.projects.filter((p) => !p.archived), [config]);
+    // A guest's projects may be of several levels: only those where they may create (8.4g).
+    const liveProjects = useMemo(() => config.projects.filter((p) => !p.archived && p.offers?.create !== false), [config]);
 
     const blank = useMemo<FormState>(() => {
         // The first open project, a real one before the sample (8.2).
@@ -131,7 +133,7 @@ export function NewWorkItemModal({
             cycleId: initial?.cycleId && config.cycleById.get(initial.cycleId)?.teamId === teamId ? initial.cycleId : null,
             milestoneId: initial?.milestoneId && config.milestoneById.get(initial.milestoneId)?.projectId === projectId ? initial.milestoneId : null,
             goalId: null,
-            waitingOnUserId: null,
+            waitingOn: null,
             estimate: null,
             templateId: null,
         };
@@ -256,7 +258,7 @@ export function NewWorkItemModal({
             const gaps = fieldSetGaps(fieldSet, {
                 description: form.description && itemTextPlainText(form.description),
                 assigneeId: form.assigneeId,
-                waitingOnUserId: form.waitingOnUserId,
+                waitingOnUserId: form.waitingOn,
                 priority: form.priority,
                 labelIds: form.labelIds,
                 startDate: form.startDate,
@@ -294,7 +296,7 @@ export function NewWorkItemModal({
             ...(form.cycleId ? { cycleId: form.cycleId } : {}),
             ...(form.milestoneId ? { milestoneId: form.milestoneId } : {}),
             ...(form.goalId ? { goalId: form.goalId } : {}),
-            ...(form.waitingOnUserId && !stateClosed ? { waitingOnUserId: form.waitingOnUserId } : {}),
+            ...(form.waitingOn && !stateClosed ? (firmOfKey(form.waitingOn) ? { waitingOnFirmId: firmOfKey(form.waitingOn) } : { waitingOnUserId: form.waitingOn }) : {}),
             ...(form.estimate !== null && estimateUnit && offered('estimate') ? { [estimateColumnOf(estimateUnit)]: form.estimate } : {}),
             ...(initial?.parentId ? { parentId: initial.parentId } : {}),
         };
@@ -416,7 +418,7 @@ export function NewWorkItemModal({
                                 )}
                                 {!stateClosed && offered('waitingOn') && (
                                     <FormField label={t('fields.waitingOn')} required={isRequired('waitingOn')}>
-                                        <WaitingOnPicker id="pm-work-item-waiting-on-input" projectId={form.projectId} value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
+                                        <WaitingOnPicker firms id="pm-work-item-waiting-on-input" projectId={form.projectId} value={form.waitingOn} onChange={(v) => set('waitingOn', v)} />
                                     </FormField>
                                 )}
                                 {offered('labels') && (

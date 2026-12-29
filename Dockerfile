@@ -245,6 +245,9 @@ COPY --chown=nextjs:nodejs --from=builder /app/src/lib/agentic/flue/skills ./src
 COPY --chown=nextjs:nodejs --from=builder /app/src/lib/modules/crm/skills ./src/lib/modules/crm/skills
 COPY --chown=nextjs:nodejs --from=builder /app/src/lib/modules/erp/skills ./src/lib/modules/erp/skills
 COPY --chown=nextjs:nodejs --from=builder /app/src/lib/modules/pm/skills ./src/lib/modules/pm/skills
+# And the sets and records of its other texts (src/lib/modules/model-texts.ts):
+# a template without its record is left out of the agent builder.
+COPY --chown=nextjs:nodejs --from=builder /app/src/lib/modules/pm/texts ./src/lib/modules/pm/texts
 # The vendored OpenShell gRPC contract, read from disk by `grpcSandboxTransport`
 # in src/lib/agentic/openshell/grpc-transport.ts at `process.cwd()` the first
 # time a sandbox call is made (#4561). Without it the loader throws ENOENT and

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug } from '@/lib/edition/edition';
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
+import { MODULE_CLOSED } from '@/lib/modules/closed-home';
 import { explicitPolicyHome, modulePolicyRefusalSlug } from '@/lib/modules/policy';
 import { getToken } from 'next-auth/jwt';
 import { requestIdOrNew } from '@/lib/observability/request-id';
@@ -31,6 +32,10 @@ import {
     externalAuditHome,
     clientRefusalSlug,
     clientHome,
+    isProjectGuestAt,
+    projectGuestRefusalSlug,
+    projectGuestHome,
+    PROJECT_GUEST_WITHOUT_MODULE,
     PATHNAME_HEADER,
     pmPublicIntakeRateKey,
     pmPublicLinkRateKey,
@@ -559,6 +564,23 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             return NextResponse.redirect(new URL(clientHome(clientRefusedIn), req.nextUrl.origin), 303);
         }
 
+        // ── 5a-guest. Project guest gate (module map, 8.4f) ──
+        // A `PROJECT_GUEST` in THIS tenant reaches the listed routes and pages
+        // of the Islestone module and the MFA paths, nothing else
+        // (`checkProjectGuestAccess`), read from the claim as above; a capped
+        // claim defers to the server gates, which hold the role to the same list.
+        const guestRefusedIn = projectGuestRefusalSlug(pathname, req.method, memberships, req.headers);
+        if (guestRefusedIn) {
+            if (isApiRoute(pathname)) {
+                return NextResponse.json({ error: 'project_guest_scope' }, { status: 403 });
+            }
+            // 303: whatever the method was, the way back is a GET of its home.
+            return NextResponse.redirect(new URL(projectGuestHome(guestRefusedIn), req.nextUrl.origin), 303);
+        }
+        // The three gates below send a page somewhere else in the workspace, where
+        // this gate would send a guest back here.
+        const refusedPageGoesTo = (home: string) => new URL(isProjectGuestAt(pathname, memberships) ? PROJECT_GUEST_WITHOUT_MODULE : home, req.nextUrl.origin);
+
         // ── 5a-module. Module gate for a workspace path (P01.1, see 4c) ──
         if (moduleRefusal?.kind === 'module') {
             if (moduleRefusal.api) {
@@ -566,7 +588,7 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             }
             // 303: whatever the method was, the way back is a GET of the
             // workspace's dashboard, as for a path outside the edition.
-            return NextResponse.redirect(new URL(editionHome(moduleRefusal.tenantSlug), req.nextUrl.origin), 303);
+            return NextResponse.redirect(refusedPageGoesTo(editionHome(moduleRefusal.tenantSlug)), 303);
         }
 
         // ── 5a-policy. Explicit module policy (Inflect Business P02.1b) ──
@@ -583,8 +605,10 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             if (isApiRoute(pathname)) {
                 return NextResponse.json({ error: 'not_found' }, { status: 404 });
             }
-            // 303: the way back is a GET of the workspace's tasks, a Platform page.
-            return NextResponse.redirect(new URL(explicitPolicyHome(outsidePolicyIn), req.nextUrl.origin), 303);
+            // 303: the way back is a GET of the workspace's tasks, a Platform page. Why a
+            // module's page sent somebody home goes with them (`moduleClosedHome`).
+            const why = req.nextUrl.searchParams.get('notice') === MODULE_CLOSED ? `?notice=${MODULE_CLOSED}` : '';
+            return NextResponse.redirect(refusedPageGoesTo(`${explicitPolicyHome(outsidePolicyIn)}${why}`), 303);
         }
 
         // ── 5a-bis. Product edition gate (Infleqt Audit 0b) ──
@@ -598,7 +622,7 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             if (isApiRoute(pathname)) {
                 return NextResponse.json({ error: 'not_in_edition' }, { status: 403 });
             }
-            return NextResponse.redirect(new URL(editionHome(outsideEditionIn), req.nextUrl.origin), 303);
+            return NextResponse.redirect(refusedPageGoesTo(editionHome(outsideEditionIn)), 303);
         }
     }
 

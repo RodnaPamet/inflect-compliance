@@ -426,6 +426,11 @@ export const env = createEnv({
         // picks the sign-in page's name and switches public sign-up off: what
         // a signed-in person may reach is the organization's edition.
         AUDIT_EDITION_HOSTS: z.string().optional(),
+        // The host names the main product is served on besides the one in
+        // APP_URL, comma-separated and exact (lib/http/own-hosts.ts); unset
+        // means the default there. A sign-in, a passkey and a page's editing
+        // connection then work on each of them, not only on APP_URL's.
+        APP_HOSTS: z.string().optional(),
         // The address an audit-edition workspace's own email is sent from
         // when the workspace has saved none. Unset falls back to SMTP_FROM.
         // It must be an address the mail provider has verified.
@@ -534,6 +539,11 @@ export const env = createEnv({
         // of a workspace that has the compliance product. More people share
         // the same AI_RISK_DAILY_QUOTA.
         AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
+        // Whether a module may put its declared questions to the model
+        // (Islestone module 7.9, docs/module-questions.md). '1' opens them;
+        // anything else, and each is refused before a fact is read. They have
+        // a daily number of their own, apart from AI_RISK_DAILY_QUOTA.
+        AI_MODULE_QUESTIONS: z.enum(['0', '1']).optional(),
         AI_QUESTIONNAIRE_ENABLED: z.string().default('true'),
 
         // ─── Sandbox runtime (#3995) ───────────────────────────────────────
@@ -1014,6 +1024,12 @@ export const env = createEnv({
         // one answers, no link can be made, and no page speaks of them.
         PM_PUBLIC_LINKS: z.enum(['0', '1']).optional(),
 
+        // Guests of the PM module's projects (Islestone module 8.4g): '1' opens
+        // them, '0' closes them, unset closes them in production and opens them
+        // elsewhere. Closed, nobody can be invited, no invitation of a guest
+        // can be used, and a guest who is there sees no project.
+        PM_PROJECT_GUESTS: z.enum(['0', '1']).optional(),
+
         // The PM module's inbound email (Islestone module A9c; its decisions
         // 120 to 123): '1' opens it, '0' closes it, unset closes it in
         // production and opens it elsewhere. Closed, the webhook answers 200
@@ -1179,10 +1195,11 @@ export const env = createEnv({
         // cron firing time AND the calendar-day classification ("due
         // today / tomorrow / in a week"). Must be one zone so a task
         // due near local midnight is not mis-bucketed. IANA zone name,
-        // DST-aware; defaults to Europe/London.
+        // DST-aware; defaults to Europe/Sofia, where most users are (owner
+        // decision 850).
         NOTIFICATIONS_TZ: z
             .string()
-            .default('Europe/London')
+            .default('Europe/Sofia')
             .refine(
                 (val) => {
                     try {
@@ -1273,6 +1290,7 @@ export const env = createEnv({
         SMTP_PASS: process.env.SMTP_PASS,
         SMTP_FROM: process.env.SMTP_FROM,
         AUDIT_EDITION_HOSTS: process.env.AUDIT_EDITION_HOSTS,
+        APP_HOSTS: process.env.APP_HOSTS,
         AUDIT_EDITION_SMTP_FROM: process.env.AUDIT_EDITION_SMTP_FROM,
 
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
@@ -1308,6 +1326,7 @@ export const env = createEnv({
         AI_RISK_SUGGESTIONS_ENABLED: process.env.AI_RISK_SUGGESTIONS_ENABLED,
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
         AI_ASSISTANT_MODULE_ACCESS: process.env.AI_ASSISTANT_MODULE_ACCESS,
+        AI_MODULE_QUESTIONS: process.env.AI_MODULE_QUESTIONS,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
@@ -1367,6 +1386,7 @@ export const env = createEnv({
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
         PM_PUBLIC_LINKS: process.env.PM_PUBLIC_LINKS,
+        PM_PROJECT_GUESTS: process.env.PM_PROJECT_GUESTS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
         PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,

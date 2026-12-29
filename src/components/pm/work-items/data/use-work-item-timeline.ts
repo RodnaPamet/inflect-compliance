@@ -18,7 +18,8 @@
  *
  * It calls `useSWR` itself, not `useTenantSWR`: that hook has no place to
  * decode an answer, and it keeps the previous key's rows. The key is the same
- * resolved URL, and the other settings are that hook's.
+ * resolved URL, the other settings are that hook's, and like it this read
+ * leaves out what an open undo toast has removed.
  *
  * A 422 `TIMELINE_TOO_LARGE` is not an error to retry: `tooLarge` carries the
  * count, and the page asks to narrow the filter.
@@ -27,6 +28,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import useSWR from 'swr';
 
 import { ApiClientError, apiGet } from '@/lib/api-client';
+import { useWithoutHeldRemovals } from '@/lib/hooks/pending-removals';
 import { scheduleTimeline, TIMELINE_TOO_LARGE, type ScheduledTimeline, type TimelineData, type TimelineTooLargeDetails } from '@/lib/pm/work-items/timeline';
 import { decodeTimeline, type TimelineWire } from '@/lib/pm/work-items/timeline-wire';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -82,7 +84,8 @@ export function useWorkItemTimeline(filters: WorkItemListFilters, options: { ena
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is the filters' identity
     const scopeFilters = useMemo(() => normaliseFilters(filters), [path]);
     const apiUrl = useTenantApiUrl();
-    const { data: read, error, isLoading, mutate } = useSWR<TimelineData, Error>(enabled ? apiUrl(path) : null, readTimeline, TIMELINE_SWR);
+    const key = enabled ? apiUrl(path) : null;
+    const { data: read, error, isLoading, mutate } = useWithoutHeldRemovals(key, useSWR<TimelineData, Error>(key, readTimeline, TIMELINE_SWR));
 
     const mutateRef = useRef(mutate);
     const currentRef = useRef(read);

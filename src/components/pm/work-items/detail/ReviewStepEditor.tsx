@@ -24,7 +24,7 @@ import type { ReviewStepListData, ReviewStepModeValue } from '@/lib/pm/work-item
 
 import { useUsableRecipientLists, useWorkspaceRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import type { ReviewStepDraft, ReviewWriteResult } from '../data/use-review';
-import { memberLabel, useMembersOf } from '../data/use-work-config';
+import { memberChoice, useMembersOf } from '../data/use-work-config';
 
 export function StepEditorDialog({
     projectId,
@@ -57,7 +57,7 @@ export function StepEditorDialog({
 
     const modeOptions: ComboboxOption[] = (['ALL', 'ANY'] as const).map((m) => ({ value: m, label: tEditor(`mode.${m}`) }));
     const memberOptions = useMemo<ComboboxOption[]>(
-        () => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tItem('detail.unknownMember') })),
+        () => members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tItem('detail.unknownMember') })),
         [members, tItem],
     );
     const listOptions = useMemo<ComboboxOption[]>(() => {

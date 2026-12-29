@@ -2,7 +2,7 @@
  * A comment as an email carries it, node by node: its HTML and its plain text,
  * and what is written for a part that is empty, unknown or incomplete.
  */
-import { COMMENT_EMAIL_TEXT_MAX, commentEmailText } from '@/lib/pm/comment-email/comment-text';
+import { COMMENT_EMAIL_TEXT_MAX, commentAsRead, commentEmailText } from '@/lib/pm/comment-email/comment-text';
 import type { ItemTextDocument, ItemTextNode } from '@/lib/pm/item-text';
 
 const node = (type: string, ...content: ItemTextNode[]) => ({ type, content }) as ItemTextNode;
@@ -38,6 +38,17 @@ it('wraps text in its marks, the first outermost, and links only to an absolute 
     for (const mark of [link(), link(5), link('/t/acme'), link('javascript:alert(1)'), { type: 'blink' }]) {
         expect(email(para(text('x', mark))).html).toBe('<p>x</p>');
     }
+});
+
+it("follows a link's words by its address in the text, once, unless they are the address", () => {
+    const link = (href: string) => ({ type: 'link', attrs: { href } });
+    const std = link('https://a.example/std');
+    expect(email(para(text('See '), text('the ', std), text('standard', { type: 'bold' }, std), text('.'))).text).toBe('See the standard (https://a.example/std).');
+    expect(email(para(text('a', std), text('b', link('https://b.example/')))).text).toBe('a (https://a.example/std)b (https://b.example/)');
+    expect(email(para(text('https://a.example/std', std), text(' or '), text('ann@a.example', link('mailto:ann@a.example')))).text).toBe('https://a.example/std or ann@a.example');
+    expect(email(para(text('here', link('/t/acme')))).text).toBe('here');
+    // An agent that the comment asks is told the words alone.
+    expect(commentAsRead({ type: 'doc', content: [para(text('here', std))] } as ItemTextDocument, names)).toBe('here');
 });
 
 it('writes nothing for a node outside the set, a mention of nobody, or text with no characters', () => {

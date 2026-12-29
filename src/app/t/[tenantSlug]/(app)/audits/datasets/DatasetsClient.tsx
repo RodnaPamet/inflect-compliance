@@ -87,13 +87,23 @@ export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tena
                     id: 'rows',
                     header: t('list.rows'),
                     accessorFn: (d) => (d.status === 'COMPLETE' ? d.rowsTotal : -1),
-                    cell: ({ row: { original: d } }) => <span className="tabular-nums text-content-muted">{d.status === 'COMPLETE' ? words.number(d.rowsTotal) : '—'}</span>,
+                    cell: ({ row: { original: d } }) => (
+                        <span className="tabular-nums text-content-muted">
+                            {d.status === 'COMPLETE' ? words.number(d.rowsTotal) : '—'}
+                            {d.status === 'COMPLETE' && d.linesRemovedAt && <span className="block text-xs">{t('list.rowsRemoved')}</span>}
+                        </span>
+                    ),
                 },
                 {
                     id: 'status',
                     header: t('list.status'),
                     accessorFn: (d) => d.status,
-                    cell: ({ row: { original: d } }) => <StatusBadge variant={statusVariant(d.status)}>{words.status(d.status)}</StatusBadge>,
+                    cell: ({ row: { original: d } }) => (
+                        <>
+                            <StatusBadge variant={statusVariant(d.status)}>{words.status(d.status)}</StatusBadge>
+                            {d.waiting?.quietHours && d.waiting.until && <span className="block text-xs text-content-muted">{t('list.goesOnAt', { time: words.clock(d.waiting.until) })}</span>}
+                        </>
+                    ),
                 },
                 {
                     id: 'by',

@@ -33,8 +33,8 @@ export type EntraMappableRole = (typeof ENTRA_MAPPABLE_ROLES)[number];
 const pmRole = z.enum(PM_GROUP_MODULE_ROLES).nullable();
 
 export const EntraGroupMappingCreateSchema = z.object({
-    /** Entra security-group object id (GUID). */
-    aadGroupId: z.string().uuid(),
+    /** Entra security-group object id (GUID), in lower case, as Microsoft writes it (#6822). */
+    aadGroupId: z.string().uuid().toLowerCase(),
     /** Cached Graph display name — admin-UI cosmetics only. */
     aadGroupName: z.string().trim().min(1).max(256).optional(),
     role: z.enum(ENTRA_MAPPABLE_ROLES),

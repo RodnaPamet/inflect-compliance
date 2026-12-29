@@ -13,6 +13,7 @@ import { BulkActionBar, type BulkActionDef } from '@/components/ui/bulk-action-b
 import { UserCombobox } from '@/components/ui/user-combobox';
 import { Combobox } from '@/components/ui/combobox';
 import { useKpiTrends, buildKpiSparklines, buildKpiSparklineNullable, centeredSparklineDomain, assignSparklineVariants } from '@/lib/charts/kpi-trends';
+import { rowsTakenOff } from '@/lib/hooks/pending-removals';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import type { CappedList } from '@/lib/list-backfill-cap';
 import type { RiskKpiCounts } from '@/app-layer/repositories/RiskRepository';
@@ -438,13 +439,14 @@ function RisksPageInner({
     // ─── Bulk actions (canonical BulkActionBar) ───
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [bulkApplying, setBulkApplying] = useState(false);
+    // A bulk status change / delete shifts the dashboard's Risk
+    // KPI + severity distribution — refresh the executive card
+    // stack (exact-key match on the SWR entry the dashboard reads).
+    const refreshDashboard = () => globalMutate(apiUrl(CACHE_KEYS.dashboard.executive()));
     /** Revalidate the register + the dashboard cards a bulk write shifts. */
     const revalidateAfterBulk = useCallback(async () => {
         await risksQuery.mutate();
-        // A bulk status change / delete shifts the dashboard's Risk
-        // KPI + severity distribution — refresh the executive card
-        // stack (exact-key match on the SWR entry the dashboard reads).
-        await globalMutate(apiUrl(CACHE_KEYS.dashboard.executive()));
+        await refreshDashboard();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- apiUrl is a stable per-render closure over tenantSlug
     }, [risksQuery, tenantSlug]);
 
@@ -466,20 +468,15 @@ function RisksPageInner({
         }
 
         // Bulk delete is a soft/restorable delete → Epic 67 undo-toast rather
-        // than a blocking confirm: drop the rows from the SWR cache now, fire
-        // the real DELETE after the undo window, restore on Undo / failure.
-        // See docs/destructive-actions.md.
+        // than a blocking confirm: the rows are left out of the list now and
+        // the real DELETE fires after the undo window; Undo and a failure show
+        // them again. See docs/destructive-actions.md.
         if (action === 'delete') {
-            const idSet = new Set(ids);
             setSelected(new Set());
-            void risksQuery.mutate(
-                // guardrail-ignore: optimistic-delete cache update (drops the just-deleted rows for the undo window), NOT display refiltering — the server still owns the list filter and mutate() restores on Undo/failure.
-                (cur) => (cur ? { ...cur, rows: cur.rows.filter((r: RiskListItem) => !idSet.has(r.id)) } : cur),
-                { revalidate: false },
-            );
             triggerUndoToast({
                 message: tx('bulk.deletedToast', { count: ids.length }),
                 undoMessage: tx('bulk.undo'),
+                removedFrom: [rowsTakenOff(apiUrl(CACHE_KEYS.risks.list()), ids)],
                 action: async () => {
                     const res = await fetch(apiUrl('/risks/bulk/delete'), {
                         method: 'POST',
@@ -487,12 +484,10 @@ function RisksPageInner({
                         body: JSON.stringify({ riskIds: ids }),
                     });
                     if (!res.ok) throw await bulkRefusal(res);
-                    await revalidateAfterBulk();
+                    await refreshDashboard();
                 },
-                undoAction: () => { void risksQuery.mutate(); },
                 onError: (err) => {
                     toast.error(refusalText(err));
-                    void risksQuery.mutate();
                 },
             });
             return;

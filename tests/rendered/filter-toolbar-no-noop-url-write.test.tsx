@@ -25,7 +25,7 @@ jest.mock('next/navigation', () => ({
         prefetch: jest.fn(),
     }),
     usePathname: () => '/t/acme/controls',
-    useSearchParams: () => new URLSearchParams(),
+    useSearchParams: () => new URLSearchParams(window.location.search),
     useParams: () => ({ tenantSlug: 'acme' }),
 }));
 

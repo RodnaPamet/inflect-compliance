@@ -45,6 +45,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { withoutModuleRole } from '../helpers/pm-no-module-role';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -219,8 +220,7 @@ describeFn('collaboration on a PM page: tokens, access and the store', () => {
             await role('VIEWER');
             expect(await authorizeCollaboration(claims('nina', p.id))).toMatchObject({ ok: true, access: 'read' });
             expect(await authorizeServerWrite({ tenantId: A, userId: n.userId, pageId: p.id })).toBeNull();
-            await role('GUEST');
-            expect(await authorizeCollaboration(claims('nina', p.id))).toEqual({ ok: false, reason: 'MEMBERSHIP' });
+            expect(await withoutModuleRole(prisma, A, n.userId, () => authorizeCollaboration(claims('nina', p.id)))).toEqual({ ok: false, reason: 'MEMBERSHIP' });
             await role('MEMBER');
             await prisma.tenantMembership.update({ where: membership, data: { status: 'DEACTIVATED' } });
             expect(await authorizeCollaboration(claims('nina', p.id))).toEqual({ ok: false, reason: 'MEMBERSHIP' });

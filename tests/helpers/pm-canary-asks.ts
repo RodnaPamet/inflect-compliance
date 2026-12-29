@@ -48,6 +48,7 @@ export const QUERIES: Readonly<Record<string, QueriesOf>> = {
     'intake/requests/count': everythingAndOf,
     members: everythingAndOf,
     pages: (m) => ['scope=workspace', `projectId=${m.projectId}`],
+    'pages/[pageId]/canvas/export': () => ['format=png&scope=canvas'],
     'pages/[pageId]/export': () => ['format=md'],
     'pages/[pageId]/files/[attachmentId]/content': withToken,
     'pages/deleted': (m) => ['scope=workspace', `projectId=${m.projectId}`],
@@ -96,6 +97,9 @@ export const SAYS_NOTHING: Readonly<Record<string, string>> = {
     'import-sources': 'The address of a tracker and what it is called.',
     'import-sources/[sourceId]/catalogue': "Read from the other service, not from the module.",
     'electrical-design-settings': SETTINGS,
+    firms: 'Firms and who is from them: the people of the workspace, and a guest to whoever sees a project of theirs.',
+    guests: SETTINGS,
+    'projects/[projectId]/guests/[userId]/ends': 'What a guest of the project holds there, in numbers.',
     'file-settings': SETTINGS,
     'file-usage': SETTINGS,
     'automation-settings': SETTINGS,
@@ -145,7 +149,7 @@ export const SAYS_NOTHING: Readonly<Record<string, string>> = {
     'time-off': PEOPLE,
     workload: 'Hours by person, those of an unseen project among them with no name (C 12).',
     'workload/cell': "One person's week: the items of it that the reader sees, and one figure for the rest. The world's items carry no hours (`pm-private-projects.test.ts` has some).",
-    suggestions: 'What an agent proposes for an item; the world proposes a new item and a plan.',
+    suggestions: 'What an agent proposes for an item; the world proposes a new item, a plan and new dates.',
     exports: "The exports there were, by day and in counts, to the module's Owners alone: every other asker is refused.",
     'exports/[exportId]/parts/[part]': "A file of an export, to the module's Owners alone: every other asker is refused, and the world has made none.",
     'v1/cycles': OF_ALL,
@@ -197,6 +201,7 @@ export const TOOL_ARGS: Readonly<Record<string, (m: CanaryIds, s: CanaryIds, wor
     pm_get_setup: () => [{}],
     pm_list_projects: () => [{}, { includeArchived: true }],
     pm_list_milestones: (m) => [{ projectId: m.projectId }],
+    pm_list_custom_fields: (m) => [{ projectId: m.projectId }],
     pm_list_cycles: () => [{}],
     pm_search: (_m, _s, word) => [{ query: word }],
     pm_find_related: (_m, _s, word) => [{ query: word }],
@@ -220,7 +225,7 @@ export const TOOLS_ONLY_THE_ID: Readonly<Record<string, OnlyTheId>> = { pm_get_w
 
 /** Tools that say nothing of a project's records to anybody, with what they do say. */
 export const TOOLS_SAY_NOTHING: Readonly<Record<string, string>> = {
-    pm_get_setup: "The workspace's teams, statuses, types, labels and people.",
+    pm_get_setup: "The workspace's teams, statuses, types, labels, people, firms and goals.",
     pm_list_cycles: 'The same cycles as their route, which `NUMBERS` compares.',
     pm_get_cycle_progress: 'The same numbers as its route, which `NUMBERS` compares.',
     pm_find_related: 'It searches by meaning, in an index this world does not build.',

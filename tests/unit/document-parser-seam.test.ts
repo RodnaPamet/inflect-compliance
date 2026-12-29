@@ -65,6 +65,8 @@ import {
     createDoclingParser,
     DOCLING_CONVERT_PATH,
     DOCLING_DOCUMENT_TIMEOUT_S,
+    DOCLING_MAX_PAGES,
+    DOCLING_PAGES_PER_REQUEST,
     DOCLING_QUEUE_WAIT_MS,
     DOCLING_REQUEST_TIMEOUT_MS,
 } from '@/lib/ai/parsing/docling-provider';
@@ -409,6 +411,141 @@ describe('egress is the in-deployment dial: inside the deployment, deadline-boun
         expect(await parser.parse(PDF)).toMatchObject({ ok: false, reason: 'UNREACHABLE' });
     });
 
+});
+
+/*
+ * 2026-12-28: a PDF of some 65 pages and more took the 3,072 MiB container past
+ * its limit whatever else ran, and read UNREACHABLE on every attempt of every
+ * night. A PDF is now asked for a few pages at a time. What must not follow is
+ * a document that lost the pages of a range and reads as whole.
+ */
+describe('a PDF is read a range of pages at a time, and is whole or refused', () => {
+    const N = DOCLING_PAGES_PER_REQUEST;
+    type Range = [number, number];
+    const rangeOf = (c: Captured) => JSON.parse(String(c.init.body)).options.page_range as Range | undefined;
+    const pastTheEnd = (total: number, first: number) => ({
+        ...convertResponse(null, 'failure'),
+        errors: [
+            {
+                component_type: 'user_input',
+                module_name: '',
+                error_message: `Document has ${total} pages, fewer than the requested page_range start ${first}.`,
+            },
+        ],
+    });
+    /** The pages of `range` that a PDF of `total` pages has, each holding one line that names it. */
+    const pagesOf = (total: number, [first, last]: Range) => {
+        const own = Array.from({ length: Math.min(last, total) - first + 1 }, (_, i) => first + i);
+        return doclingDoc({
+            texts: own.map((page) => ({ label: 'text', text: `Line of page ${page}.`, prov: [{ page_no: page }] })),
+            tables: [],
+            pages: Object.fromEntries(own.map((page) => [String(page), { page_no: page }])),
+        });
+    };
+    /** The service as docling-serve v1.38.2 answers for a PDF of `total` pages. */
+    const pdfOf = (total: number) => (c: Captured) => {
+        const range = rangeOf(c)!;
+        return jsonResponse(range[0] > total ? pastTheEnd(total, range[0]) : convertResponse(pagesOf(total, range)));
+    };
+    const linesOf = (total: number) => Array.from({ length: total }, (_, i) => `Line of page ${i + 1}.`);
+
+    it.each([
+        ['shorter than one range', 1, 1],
+        ['ending inside its last range', 2 * N + 2, 3],
+        ['exactly one range long', N, 2],
+        ['ending where a range does', 3 * N, 4],
+    ])('reads every page of a PDF %s, once and in order', async (_name, total, requests) => {
+        const { parser, calls } = docling(pdfOf(total));
+        const doc = okDoc(await parser.parse(PDF));
+        expect(doc.pages).toBe(total);
+        expect(doc.sections.flatMap((s) => s.paragraphs)).toEqual(linesOf(total));
+        expect(calls.map(rangeOf)).toEqual(Array.from({ length: requests }, (_, i) => [i * N + 1, (i + 1) * N]));
+    });
+
+    it('a section and a table that run over the end of a range are one section and one table', async () => {
+        const header = [
+            { text: 'Control', column_header: true },
+            { text: 'Applies', column_header: true },
+        ];
+        const table = (page: number, id: string) => ({
+            prov: [{ page_no: page }],
+            data: { grid: [header, [{ text: id }, { text: 'Yes' }]] },
+        });
+        const { parser } = docling((c) => {
+            const range = rangeOf(c)!;
+            const doc = pagesOf(N + 1, range);
+            const heading = { label: 'section_header', level: 1, text: 'Applicability', prov: [{ page_no: 1 }] };
+            return jsonResponse(
+                convertResponse(
+                    range[0] === 1
+                        ? { ...doc, texts: [heading, ...doc.texts], tables: [table(N, 'A.5.1')] }
+                        : { ...doc, tables: [table(N + 1, 'A.5.2')] },
+                ),
+            );
+        });
+        const doc = okDoc(await parser.parse(PDF));
+        expect(doc.sections).toEqual([{ heading: 'Applicability', level: 1, page: 1, paragraphs: linesOf(N + 1) }]);
+        expect(doc.tables).toHaveLength(1);
+        expect(doc.tables[0]).toMatchObject({
+            page: N,
+            pageEnd: N + 1,
+            rows: [
+                ['Control', 'Applies'],
+                ['A.5.1', 'Yes'],
+                ['A.5.2', 'Yes'],
+            ],
+        });
+    });
+
+    it.each<[string, (total: number, first: number) => unknown, string]>([
+        ['fails with no reason', () => convertResponse(null, 'failure'), 'PARSE_FAILED'],
+        ['fails for another reason', () => ({ ...convertResponse(null, 'failure'), errors: [{ error_message: 'page 7 broke' }] }), 'PARSE_FAILED'],
+        ['says the PDF ends before a page already read', (_t, first) => pastTheEnd(first - 2, first), 'PARSE_FAILED'],
+        ['reports its failure in another shape', () => ({ ...convertResponse(null, 'failure'), errors: 'broken' }), 'PARSE_FAILED'],
+        ['converts in part', (total, first) => convertResponse(pagesOf(total, [first, first + N - 1]), 'partial_success'), 'PARTIAL_PARSE'],
+        ['holds no pages', (total, first) => convertResponse({ ...pagesOf(total, [first, first + N - 1]), pages: {} }), 'CONTRACT_VIOLATION'],
+        ['holds another range', (total) => convertResponse(pagesOf(total, [1, N])), 'CONTRACT_VIOLATION'],
+        ['skips a page', (total, first) => convertResponse({ ...pagesOf(total, [first, first + N - 1]), pages: { [first]: {}, [first + 2]: {} } }), 'CONTRACT_VIOLATION'],
+    ])('refuses the whole PDF when a later range %s', async (_name, second, reason) => {
+        const total = 3 * N;
+        const { parser, calls } = docling((c) => (rangeOf(c)![0] === N + 1 ? jsonResponse(second(total, N + 1)) : pdfOf(total)(c)));
+        expect(await parser.parse(PDF)).toEqual({ ok: false, backend: 'docling', reason });
+        expect(calls).toHaveLength(2);
+    });
+
+    it('a service that ends on the first range has not ended a document: there was none', async () => {
+        const { parser } = docling(() => jsonResponse(pastTheEnd(0, 1)));
+        expect(await parser.parse(PDF)).toMatchObject({ ok: false, reason: 'PARSE_FAILED' });
+    });
+
+    it('reads a PDF of exactly the page limit, and refuses one a page longer', async () => {
+        const longest = docling(pdfOf(DOCLING_MAX_PAGES));
+        expect(okDoc(await longest.parser.parse(PDF)).pages).toBe(DOCLING_MAX_PAGES);
+        const longer = docling(pdfOf(DOCLING_MAX_PAGES + 1));
+        expect(await longer.parser.parse(PDF)).toMatchObject({ ok: false, reason: 'RESPONSE_OVER_LIMITS' });
+        expect(longer.calls).toHaveLength(DOCLING_MAX_PAGES / N + 1);
+    });
+
+    it('holds the answers of all its ranges to the one byte limit', async () => {
+        const size = JSON.stringify(convertResponse(pagesOf(2 * N, [1, N]))).length;
+        const { parser, calls } = docling(pdfOf(2 * N), { limits: { maxResponseBytes: Math.round(size * 1.5) } });
+        expect(await parser.parse(PDF)).toMatchObject({ ok: false, reason: 'RESPONSE_TOO_LARGE' });
+        expect(calls).toHaveLength(2);
+    });
+
+    it('lets another document through between two of its ranges', async () => {
+        const { parser, calls } = docling((c) => (rangeOf(c) ? pdfOf(2 * N + 1)(c) : jsonResponse(convertResponse(doclingDoc()))));
+        const [long, other] = await Promise.all([parser.parse(PDF), parser.parse({ bytes: enc('a,b'), mime: 'text/csv' })]);
+        expect([long.ok, other.ok]).toEqual([true, true]);
+        expect(calls.map(rangeOf)).toEqual([[1, N], undefined, [N + 1, 2 * N], [2 * N + 1, 3 * N]]);
+    });
+
+    it('asks for a format without pages whole', async () => {
+        const { parser, calls } = docling(() => jsonResponse(convertResponse(doclingDoc({ pages: {} }))));
+        expect((await parser.parse({ bytes: enc('a,b'), mime: 'text/csv' })).ok).toBe(true);
+        expect(JSON.parse(String(calls[0].init.body)).options).not.toHaveProperty('page_range');
+        expect(calls).toHaveLength(1);
+    });
 });
 
 /*

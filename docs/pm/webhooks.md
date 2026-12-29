@@ -69,7 +69,7 @@ Every delivery's body is one JSON object:
 
 - `id` is the delivery's identity, also sent as the `webhook-id` header: the same on every attempt and on "Send again". Use it to drop a delivery you already handled.
 - `actor.kind` is `member` (with `memberId`), `api_key` (with `memberId`, the key's person), `automation` or `system`.
-- `data` holds the event's ids and enums, never a description, a comment's text or a field's value.
+- `data` holds the event's ids and enums, never a description, a comment's text or a field's value. `work_item.waiting_on_changed` says a person as `fromWaitingOnId` and `toWaitingOnId`, and a firm (8.4h) as `fromWaitingOnFirmId` and `toWaitingOnFirmId`: ids, not names.
 - For an event about a work item or one of its comments, `data.workItem` adds the item's key, its title, its status's name and its project's key (decision 654). They are read when the delivery is built, after the change committed, so they may be newer than the change the event names: `version` says which version they were read at. An item that has since been purged keeps its `id` with `key`, `version`, `title`, `statusName` and `projectKey` set to `null`; a deleted item still has its names. Events about anything else carry ids and enums only.
 - Deliveries are not promised in order. Each carries `occurredAt` and, for an item, its `version`; compare them rather than relying on arrival.
 - `webhook.test`'s `data` is `{ "webhookId": "…" }`.

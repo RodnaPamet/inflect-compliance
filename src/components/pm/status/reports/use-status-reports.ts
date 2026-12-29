@@ -16,6 +16,7 @@ import { tooLargeOf } from '@/components/pm/analytics/use-analytics';
 import { apiGet } from '@/lib/api-client';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
+import { reportClock } from '@/lib/pm/status/report-clock';
 import type {
     StatusReportData,
     StatusReportDefinitionData,
@@ -24,10 +25,13 @@ import type {
     StatusReportListRow,
     StatusReportPage,
     StatusReportPeriod,
-    StatusReportSectionData,
     StatusReportSectionKey,
+    StatusReportTextDraft,
+    StatusReportTextOffer,
 } from '@/lib/pm/status/report-types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+
+import type { SavedSection } from './text-draft';
 
 const ofProject = (projectId: string, rest: string) => `/pm/projects/${encodeURIComponent(projectId)}/${rest}`;
 export const STATUS_REPORT_API = {
@@ -35,6 +39,7 @@ export const STATUS_REPORT_API = {
     definition: (projectId: string, id: string) => ofProject(projectId, `status-report-definitions/${encodeURIComponent(id)}`),
     reports: (projectId: string) => ofProject(projectId, 'status-reports'),
     report: (id: string) => `/pm/status-reports/${encodeURIComponent(id)}`,
+    draftText: (id: string) => `/pm/status-reports/${encodeURIComponent(id)}/draft-text`,
 } as const;
 
 /** The sentence a person reads when a write is refused: the server's, or `fallback`. */
@@ -52,9 +57,9 @@ export function useStatusReportList(projectId: string) {
     const reports = useMemo<StatusReportListRow[]>(() => [...(data?.reports ?? []), ...(more?.reports ?? [])], [data, more]);
     const loadMore = async () => {
         const page = await apiGet<StatusReportPage>(apiUrl(`${path}?cursor=${encodeURIComponent(nextCursor ?? '')}`));
-        setMore({ reports: [...(more?.reports ?? []), ...page.reports], nextCursor: page.nextCursor });
+        setMore({ ...page, reports: [...(more?.reports ?? []), ...page.reports] });
     };
-    return { reports, nextCursor, loadMore, error, isLoading };
+    return { reports, clock: reportClock(data?.timeZone ?? 'UTC'), nextCursor, loadMore, error, isLoading };
 }
 
 export interface DefinitionInput {
@@ -88,6 +93,9 @@ export function useDefinitionWrites(projectId: string) {
     }, [apiUrl, mutate, projectId]);
 }
 
+/** Whether "Draft the text" is there for this person; asked only on a draft they may write. */
+export const useTextOffer = (id: string, writing: boolean) => useTenantSWR<StatusReportTextOffer>(writing ? STATUS_REPORT_API.draftText(id) : null).data?.offer ?? null;
+
 /** One report and every write of it. */
 export function useStatusReport(id: string) {
     const apiUrl = useTenantApiUrl();
@@ -101,16 +109,19 @@ export function useStatusReport(id: string) {
             return saved;
         };
         return {
-            save: (sections: StatusReportSectionData[], version: number) => put(pmSend<StatusReportData>('PUT', apiUrl(path), { sections }, { ifMatch: version })),
+            save: (sections: SavedSection[], version: number) => put(pmSend<StatusReportData>('PUT', apiUrl(path), { sections }, { ifMatch: version })),
             refresh: (version: number) => put(pmSend<StatusReportData>('POST', apiUrl(`${path}/figures`), undefined, { ifMatch: version })),
             file: (version: number) => put(pmSend<StatusReportData>('POST', apiUrl(`${path}/file`), undefined, { ifMatch: version })),
             discard: (version: number) => pmSend('DELETE', apiUrl(path), undefined, { ifMatch: version }),
             /** The correction's own report. */
             correct: () => pmSend<StatusReportData>('POST', apiUrl(`${path}/correct`)),
+            /** Ask a model for the texts (7.4d); nothing is saved. */
+            draftText: (version: number) => pmSend<StatusReportTextDraft>('POST', apiUrl(STATUS_REPORT_API.draftText(id)), undefined, { ifMatch: version }),
+            takeBackText: (answerId: string) => pmSend('DELETE', apiUrl(`${STATUS_REPORT_API.draftText(id)}?answer=${encodeURIComponent(answerId)}`)),
             /** Read what somebody else saved. */
             reload: () => mutate(),
         };
-    }, [apiUrl, mutate, path]);
+    }, [apiUrl, id, mutate, path]);
     return {
         report,
         error,

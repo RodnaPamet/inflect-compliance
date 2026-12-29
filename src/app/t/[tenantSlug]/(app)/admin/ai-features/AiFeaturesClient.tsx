@@ -157,6 +157,15 @@ export function AiFeaturesClient() {
                     </p>
                 )}
 
+                {/* The switch covers what a module asks a model for, too (7.4d). */}
+                {state.key === 'assistant' && assistant?.drafts && (
+                    <p className="max-w-3xl text-sm text-content-muted" data-testid="ai-assistant-drafts">
+                        {'aDay' in assistant.drafts
+                            ? t('aiFeatures.assistant.drafts', { limit: assistant.drafts.aDay })
+                            : t('aiFeatures.assistant.draftsClosed', { model: assistant.drafts.closedFor })}
+                    </p>
+                )}
+
                 {display.kind === 'off-by-platform' && (
                     <InlineNotice variant="info" title={t('aiFeatures.platformOffHeading')}>
                         {t('aiFeatures.platformOffBody')}

@@ -87,11 +87,12 @@ export { CANVAS_KINDS, canvasKindOf, type CanvasKind } from './kind';
 /**
  * The canvas schema's revision (`PageContent.schemaRevision` of a canvas): 1,
  * the whiteboard's shapes; 2, the work item shape; 3, an electrical design's
- * shapes, its terminal bindings and the document record's settings; 4, images. The
+ * shapes, its terminal bindings and the document record's settings; 4, images; 5,
+ * the library entry an array layout's module was copied from (#6913). The
  * collaboration server carries a stored document to it when it loads it
  * (`schema-upgrade.ts`).
  */
-export const CANVAS_SCHEMA_REVISION = 4;
+export const CANVAS_SCHEMA_REVISION = 5;
 
 /** The Yjs document's two maps (Islestone's ADR 0016 §3): one entry per record, and the schema. */
 export const CANVAS_RECORDS_MAP = 'records';

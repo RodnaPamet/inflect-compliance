@@ -48,6 +48,7 @@ import { fileCeilings, stagedUploadPath } from '@/lib/pm/files/config';
 import { effectiveLimits, release, reserve } from '@/lib/pm/files/limits';
 import { scannerAnswers } from '@/lib/pm/files/scanner';
 import { configuredFileStore } from '@/lib/pm/files/storage';
+import { guestFileAllowance } from '@/lib/pm/guests/config';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { loadWritableItem } from './work-item-shared';
@@ -95,11 +96,16 @@ export interface NewUpload {
 async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: NewUpload, now: Date): Promise<FileUploadRow> {
     const settings = await FileRepository.settings(db, ctx);
     if (settings && !settings.attachmentsOn) throw new ConflictError('Attachments are turned off in this workspace.', { reason: 'ATTACHMENTS_OFF' });
-    const outcome = reserve(await FileRepository.lockUsage(db, ctx), effectiveLimits(fileCeilings(), settings), input.byteCount);
+    const limits = effectiveLimits(fileCeilings(), settings);
+    const outcome = reserve(await FileRepository.lockUsage(db, ctx), limits, input.byteCount);
     if (!outcome.ok) {
         throw outcome.reason === 'TOO_LARGE'
             ? new AppError('This file is larger than the workspace allows.', 'PAYLOAD_TOO_LARGE', 413, true, { reason: 'FILE_TOO_LARGE' })
             : new AppError('The workspace has no room for this file.', 'PAYLOAD_TOO_LARGE', 413, true, { reason: 'FILE_LIMIT_REACHED' });
+    }
+    // A guest has a share of the space, so none of them can fill it for the workspace's own people.
+    if (ctx.projectGuest && (await FileRepository.bytesOf(db, ctx, ctx.userId)) + input.byteCount > guestFileAllowance(limits.maxWorkspaceBytes)) {
+        throw new AppError('You have used the file space that a guest has in this workspace.', 'PAYLOAD_TOO_LARGE', 413, true, { reason: 'GUEST_FILE_LIMIT_REACHED' });
     }
     await FileRepository.setUsage(db, ctx, outcome.usage);
     return FileRepository.createUpload(db, ctx, {

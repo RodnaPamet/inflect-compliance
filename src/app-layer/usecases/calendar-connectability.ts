@@ -39,10 +39,11 @@ import type { RequestContext } from '../types';
 import { forbidden, ConflictError } from '@/lib/errors/types';
 import {
     CALENDAR_PROVIDERS,
+    endedByPerson,
+    MOVED_REASON,
     type CalendarConnectionSummary,
     type CalendarProviderId,
 } from './user-calendar-connection';
-import { DISCONNECTED_REASON, DISCONNECTED_WITH_REMAINDER_REASON } from './calendar-push-person';
 import { getConsentStates, requiresAdminConsent } from './tenant-calendar-consent';
 
 export const CALENDAR_CONNECT_REFUSALS = [
@@ -154,23 +155,26 @@ export async function assertCalendarConnectable(
  * `DISCONNECTED`   the person disconnected it.
  * `STOPPED`        it ended without the person asking: the provider refused the
  *                  token (access withdrawn there), so "reconnect" is the remedy.
+ * `MOVED`          a Google connection from before Inflect had a calendar of its
+ *                  own (owner decision 856): its events are out of the person's
+ *                  first calendar, and connecting again puts them in the new one.
+ * `CALENDAR_REMOVED`  live, but the person deleted the calendar "Inflect";
+ *                  nothing is pushed until they ask for it again.
  *
  * Decided here rather than in the page because the only thing that tells the
- * last two apart is the stored revocation reason, which is the server's own
+ * ended ones apart is the stored revocation reason, which is the server's own
  * phrase — a page matching English text would break the day it is reworded.
  */
-export const CALENDAR_CONNECTION_STATES = ['CONNECTED', 'DISCONNECTING', 'DISCONNECTED', 'STOPPED'] as const;
+export const CALENDAR_CONNECTION_STATES = ['CONNECTED', 'CALENDAR_REMOVED', 'DISCONNECTING', 'DISCONNECTED', 'STOPPED', 'MOVED'] as const;
 export type CalendarConnectionState = (typeof CALENDAR_CONNECTION_STATES)[number];
 
-const DISCONNECTED_BY_PERSON: ReadonlySet<string> = new Set([DISCONNECTED_REASON, DISCONNECTED_WITH_REMAINDER_REASON]);
-
 export function calendarConnectionStateOf(
-    connection: Pick<CalendarConnectionSummary, 'revokedAt' | 'revokedReason' | 'disconnectRequestedAt'>,
+    connection: Pick<CalendarConnectionSummary, 'revokedAt' | 'revokedReason' | 'disconnectRequestedAt' | 'calendarRemovedAt'>,
 ): CalendarConnectionState {
     if (connection.revokedAt) {
-        return connection.revokedReason && DISCONNECTED_BY_PERSON.has(connection.revokedReason)
-            ? 'DISCONNECTED'
-            : 'STOPPED';
+        if (endedByPerson(connection)) return 'DISCONNECTED';
+        return connection.revokedReason === MOVED_REASON ? 'MOVED' : 'STOPPED';
     }
-    return connection.disconnectRequestedAt ? 'DISCONNECTING' : 'CONNECTED';
+    if (connection.disconnectRequestedAt) return 'DISCONNECTING';
+    return connection.calendarRemovedAt ? 'CALENDAR_REMOVED' : 'CONNECTED';
 }

@@ -237,6 +237,17 @@ export class CustomFieldRepository {
         });
     }
 
+    /** An item's values of these fields alone, whole: {@link valuesOfItem} may stop within a long multi-select. */
+    static async valuesOfFields(db: PrismaTx, ctx: RequestContext, workItemId: string, fieldIds: readonly string[]) {
+        if (fieldIds.length === 0) return [];
+        return db.customFieldValue.findMany({
+            where: { tenantId: ctx.tenantId, workItemId, fieldId: { in: [...fieldIds] } },
+            orderBy: { id: 'asc' },
+            take: fieldIds.length * CUSTOM_FIELD_LIMITS.optionsPerField,
+            select: customFieldValueSelect,
+        });
+    }
+
     /** The option ids an item holds for one field (archived options may stay held). */
     static async heldOptionIds(db: PrismaTx, ctx: RequestContext, workItemId: string, fieldId: string) {
         const rows = await db.customFieldValue.findMany({

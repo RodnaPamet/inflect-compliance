@@ -28,6 +28,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { refusalText } from './settings-data';
+import { WhoMayChange } from './WhoMayChange';
 
 const PATH = '/pm/public-links';
 
@@ -74,7 +75,7 @@ export function PublicLinksSettings({ open, back }: { /** Whether this deploymen
                         <div className="min-w-0">
                             <p className="text-sm font-medium text-content-emphasis">{tLinks('linksOn')}</p>
                             <p className="text-xs text-content-muted">{tLinks('linksOnHint')}</p>
-                            {!data.mayChange && <p className="text-xs text-content-muted">{tLinks('ownersOnly')}</p>}
+                            {!data.mayChange && <WhoMayChange className="text-xs text-content-muted">{tLinks('ownersOnly')}</WhoMayChange>}
                         </div>
                         <Switch
                             id="pm-public-links-on"

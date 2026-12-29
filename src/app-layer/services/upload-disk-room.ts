@@ -9,6 +9,8 @@
  *
  * @module app-layer/services/upload-disk-room
  */
+import { statfs } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { prisma } from '@/lib/prisma';
 import { getProviderByName } from '@/lib/storage';
 import type { StorageProvider } from '@/lib/storage/types';
@@ -18,6 +20,15 @@ const GIB = 1024 ** 3;
 /** What an upload must leave free: 10 GiB, or a fifth of a disk under 50 GiB. */
 export function diskReserveBytes(totalBytes: number): number {
     return Math.min(10 * GIB, totalBytes / 5);
+}
+
+/**
+ * The disk this process runs on, which in production Postgres shares. Not the
+ * store's `diskSpace`: that has no answer once the files are in a bucket.
+ */
+export async function ownDisk(): Promise<{ freeBytes: number; totalBytes: number }> {
+    const disk = await statfs(tmpdir());
+    return { freeBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize };
 }
 
 /** The largest open uploads, which are the ones that decide; each is read from the disk. */
@@ -62,6 +73,12 @@ export async function hasRoomForUpload(store: Pick<StorageProvider, 'diskSpace'>
     const disk = await store.diskSpace();
     if (!disk) return true;
     return disk.freeBytes - (await expectedBytes(personId, now)) - sizeBytes >= diskReserveBytes(disk.totalBytes);
+}
+
+/** Whether a disk with nothing else on it would have the room. */
+export async function couldEverFit(store: Pick<StorageProvider, 'diskSpace'>, sizeBytes: number): Promise<boolean> {
+    const disk = await store.diskSpace();
+    return !disk || disk.totalBytes - sizeBytes >= diskReserveBytes(disk.totalBytes);
 }
 
 /** Whether the next piece still fits: the disk also fills from elsewhere. */

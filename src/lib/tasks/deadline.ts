@@ -117,10 +117,14 @@ export function zonedTimeToUtc(
     return new Date(asUtc - before + ms);
 }
 
+/** What a clock in a zone reads at an instant, as the date whose UTC fields say it: the date formatters write UTC, so given this they write that clock. Never an instant again. */
+export function wallClockIn(instant: Date, timeZone: string): Date {
+    return new Date(wallClockAsUtc(instant.getTime(), timeZone));
+}
+
 /** The calendar day an instant falls on in a zone. */
 export function localDateOf(instant: Date, timeZone: string): LocalDate {
-    const wall = new Date(wallClockAsUtc(instant.getTime(), timeZone));
-    return wall.toISOString().slice(0, 10);
+    return wallClockIn(instant, timeZone).toISOString().slice(0, 10);
 }
 
 /** The day after a calendar day. */

@@ -9,7 +9,7 @@
  * Pure: the page shows its sample lines through the same function as the job.
  */
 import type { TabularIssueCode, TabularRow } from '@/lib/tabular/types';
-import { dayCell, decimalCell, shownText, type DayRefusal, type DecimalRefusal } from '@/lib/tabular/values';
+import { asSeen, dayCell, decimalCell, shownText, type DayRefusal, type DecimalRefusal } from '@/lib/tabular/values';
 import { currencyWritten } from './currencies';
 import { DATASET_KIND_SPECS, canonicalText, columnTypeOf, isInPeriod, lineProblems, type DatasetColumn } from './kinds';
 import { addsUp, looksLikeATotal, typeKey, type DatasetDeclaration, type MappedField, type MovementFlow } from './reading';
@@ -122,7 +122,7 @@ export function lineReader(declaration: DatasetDeclaration): (row: TabularRow) =
             const at = placeOf(field);
             if (at === -1) return null;
             // With no stated format only a workbook's own day is one.
-            if (reading.dayFormat === null && row.types?.[at] !== 'day') return (row.cells[at] ?? '').trim() === '' ? null : refuse(field, 'NOT_A_DATE');
+            if (reading.dayFormat === null && row.types?.[at] !== 'day') return asSeen(row.cells[at] ?? '') === '' ? null : refuse(field, 'NOT_A_DATE');
             const read = dayCell(row, at, reading.dayFormat ?? 'yyyy-mm-dd');
             if (!read.ok) return read.reason === 'EMPTY' ? null : refuse(field, OF_A_DAY[read.reason]);
             return read.value;
@@ -152,8 +152,8 @@ export function lineReader(declaration: DatasetDeclaration): (row: TabularRow) =
         if (mapping.currency) {
             const at = placeOf('currency');
             if (at !== -1) {
-                const written = row.cells[at] ?? '';
-                if (written.trim() === '') refuse('currency', 'VALUE_MISSING');
+                const written = canonicalText(row.cells[at] ?? '');
+                if (written === '') refuse('currency', 'VALUE_MISSING');
                 else if (currencyWritten(written) !== currency) refuse('currency', 'CURRENCY_DIFFERS');
             }
         }

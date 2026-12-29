@@ -140,7 +140,7 @@ describe('Controls detail page — Epic 69 SWR migration', () => {
         const src = read();
         expect(src).toContain("from '@/lib/hooks/use-tenant-swr'");
         expect(src).toContain('useTenantSWR');
-        expect(src).toContain('CACHE_KEYS.controls.pageData(');
+        expect(src).toMatch(/const pageDataKey = controlId\s*\? CACHE_KEYS\.controls\.pageData\(controlId\)/);
     });
 
     it('writes status via useTenantMutation with an optimistic updater', () => {

@@ -8,6 +8,8 @@
  * The granter's display name is the one person the namespace names.
  */
 import { getTranslations } from 'next-intl/server';
+import { MAIN_CONTENT } from '@/components/layout/main-content';
+import { SkipToContent } from '@/components/layout/SkipToContent';
 import { getDateFormatters } from '@/lib/i18n/date-format-server';
 import { loadExternalAudit } from './load';
 import { ExternalAuditNav } from './ExternalAuditNav';
@@ -25,11 +27,13 @@ export default async function ExternalAuditLayout({
     const { tenantSlug } = await params;
     const { overview } = await loadExternalAudit(tenantSlug);
     const t = await getTranslations('externalAudit');
+    const tCommon = await getTranslations('common');
     // A server component renders outside the reader's locale provider.
     const { formatDate } = await getDateFormatters();
 
     return (
         <div className="min-h-screen bg-bg-page text-content-default">
+            <SkipToContent label={tCommon('skipToContent')} />
             <header className="border-b border-border-subtle bg-bg-default">
                 <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-default px-4 py-3">
                     <div className="min-w-0">
@@ -57,7 +61,10 @@ export default async function ExternalAuditLayout({
                     </div>
                 )}
             </header>
-            <div className="mx-auto max-w-6xl px-4 py-6">{children}</div>
+            {/* A landmark, as in the product's frame: assistive technology jumps to it. */}
+            <main {...MAIN_CONTENT} className="mx-auto max-w-6xl px-4 py-6 outline-none">
+                {children}
+            </main>
         </div>
     );
 }

@@ -34,6 +34,7 @@
  * (`tests/guards/pm-canvas-editor-single-seam.test.ts`): this file imports its
  * types alone. The conductor tool follows tldraw 3.15.6's own line tool.
  */
+import type { ReactNode } from 'react';
 import type * as TL from 'tldraw';
 
 import {
@@ -62,7 +63,7 @@ import {
     type TitleBlockShapeProps,
 } from '@/lib/pm/electrical/spec';
 import { ARRAY_LAYOUT_SHAPE_PROPS, ARRAY_LAYOUT_SHAPE_TYPE, type ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
-import { CONDUCTOR_DASH, CONDUCTOR_WEIGHT, conductorPath, type Point } from '@/lib/pm/electrical/geometry';
+import { CONDUCTOR_DASH, CONDUCTOR_WEIGHT, conductorNamePoint, conductorPath, corePlace, type CorePlace, type Point } from '@/lib/pm/electrical/geometry';
 import { lineStyleOf, symbolTerminals } from '@/lib/pm/electrical/multi-line';
 import { arrayLayoutSize, defaultArrayLayoutProps, drawnModuleBoxes, STRING_FILL_COLOURS } from '@/lib/pm/electrical/layout';
 
@@ -134,6 +135,7 @@ export interface ElectricalTldrawRuntime {
     Vec: typeof TL.Vec;
     createShapeId: typeof TL.createShapeId;
     createBindingId: typeof TL.createBindingId;
+    getDefaultColorTheme: typeof TL.getDefaultColorTheme;
 }
 
 const SAME = 1e-6;
@@ -239,18 +241,39 @@ function Designation({ x, y, text, anchor = 'start' }: { x: number; y: number; t
 const SYSTEM_DASH: Record<TerminalSystem, string | undefined> = CONDUCTOR_DASH;
 const SYSTEM_WEIGHT: Record<TerminalSystem, number> = CONDUCTOR_WEIGHT;
 
-function ConductorPath({ props }: { props: ConductorShapeProps }) {
-    const points = conductorPath(props.start, props.end, props.route);
+/** A conductor's place among the cores of its circuit, by the terminals it is bound to (a multi-line drawing's). */
+function corePlaceOf(editor: TL.Editor, shape: ConductorShape): CorePlace | null {
+    return corePlace(shape.props.system, editor.getBindingsFromShape<TerminalBinding>(shape, TERMINAL_BINDING_TYPE).map((b) => b.props.terminalId));
+}
+
+function ConductorPath({ props, place }: { props: ConductorShapeProps; place: CorePlace | null }) {
+    const points = conductorPath(props.start, props.end, props.route, place);
     const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-    const mid = points[Math.floor((points.length - 1) / 2)]!;
-    const next = points[Math.floor((points.length - 1) / 2) + 1] ?? mid;
+    const name = conductorNamePoint(points, place);
     return (
         <g data-conductor-system={props.system} data-route={props.route}>
             <path d={d} fill="none" stroke="currentColor" strokeWidth={SYSTEM_WEIGHT[props.system]} strokeDasharray={SYSTEM_DASH[props.system]} strokeLinecap="round" strokeLinejoin="round" />
-            <Designation x={(mid.x + next.x) / 2 + 6} y={(mid.y + next.y) / 2 - 4} text={props.designation} />
+            <Designation x={name.x} y={name.y} text={props.designation} />
         </g>
     );
 }
+
+/** What a face is filled with: the page's own variables on the canvas, plain colours in an exported picture, which has no page around it. */
+interface FacePaint {
+    paper: string;
+    strings: readonly string[];
+}
+/**
+ * On the canvas: tldraw's paper, and for the strings of an array layout the
+ * chart series' colours, which each theme defines.
+ */
+const SCREEN_PAINT: FacePaint = {
+    paper: 'var(--color-background, #ffffff)',
+    strings: STRING_FILL_COLOURS.map((colour, i) => `var(--chart-series-${i + 1}-start, ${colour})`),
+};
+/** A string's fill in an array layout, in the order the layout names its strings, then again. */
+const stringFillOf = (paint: FacePaint, n: number): string => paint.strings[(n - 1) % paint.strings.length]!;
+export const stringFill = (n: number): string => stringFillOf(SCREEN_PAINT, n);
 
 const TITLE_BLOCK_ROW = TITLE_BLOCK_SIZE.h / TITLE_BLOCK_FIELDS.length;
 const TITLE_BLOCK_LABEL_WIDTH = 96;
@@ -258,11 +281,11 @@ const TITLE_BLOCK_LABEL_WIDTH = 96;
 const TITLE_BLOCK_SHOWN = 40;
 
 /** The title block's face: a ruled box, one row a field, its name on the left and its value beside it. */
-export function TitleBlockFace({ props, labels }: { props: TitleBlockShapeProps; labels: Record<TitleBlockField, string> }) {
+export function TitleBlockFace({ props, labels, paint = SCREEN_PAINT }: { props: TitleBlockShapeProps; labels: Record<TitleBlockField, string>; paint?: FacePaint }) {
     const { w, h } = TITLE_BLOCK_SIZE;
     return (
         <g data-title-block="">
-            <rect width={w} height={h} fill="var(--color-background, #ffffff)" stroke="currentColor" strokeWidth={1.5} />
+            <rect width={w} height={h} fill={paint.paper} stroke="currentColor" strokeWidth={1.5} />
             <line x1={TITLE_BLOCK_LABEL_WIDTH} y1={0} x2={TITLE_BLOCK_LABEL_WIDTH} y2={h} stroke="currentColor" strokeWidth={1} />
             {TITLE_BLOCK_FIELDS.map((field, i) => {
                 const value = props[field] ?? '';
@@ -284,24 +307,19 @@ export function TitleBlockFace({ props, labels }: { props: TitleBlockShapeProps;
     );
 }
 
-/**
- * A string's fill in an array layout: the chart series' colours, which each
- * theme defines, in the order the layout names its strings, then again.
- */
-const STRING_FILLS = [1, 2, 3, 4, 5, 6].map((n, i) => `var(--chart-series-${n}-start, ${STRING_FILL_COLOURS[i]})`);
-export const stringFill = (n: number): string => STRING_FILLS[(n - 1) % STRING_FILLS.length]!;
-
 /** The array layout's face: its modules, each in its string's colour and named by its designation, and its designation and facing above. */
 export function ArrayLayoutFace({
     props,
     unitsPerMetre,
     stringName,
     words,
+    paint = SCREEN_PAINT,
 }: {
     props: ArrayLayoutShapeProps;
     unitsPerMetre: number | undefined;
     stringName: (shapeId: string) => string;
     words: Pick<ElectricalWords, 'notToScale' | 'facing'>;
+    paint?: FacePaint;
 }) {
     const boxes = drawnModuleBoxes(props, unitsPerMetre);
     const toScale = arrayLayoutSize(props, unitsPerMetre).toScale;
@@ -323,7 +341,7 @@ export function ArrayLayoutFace({
                             y={b.y}
                             width={b.w}
                             height={b.h}
-                            fill={stringId ? stringFill(n) : 'var(--color-background, #ffffff)'}
+                            fill={stringId ? stringFillOf(paint, n) : paint.paper}
                             fillOpacity={stringId ? 0.55 : 0.7}
                             stroke="currentColor"
                             strokeWidth={Math.max(0.25, Math.min(1, b.w / 40))}
@@ -350,6 +368,15 @@ export function ArrayLayoutFace({
 export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: ElectricalCanvasParts) {
     /** The editor's words; a shape drawn before they are handed over says nothing. */
     const wordsOf = (editor: TL.Editor): ElectricalWords => parts.words(editor) ?? SILENT;
+    /**
+     * A shape in an exported picture (PNG, SVG): in the ink, on the paper and
+     * in the letters of the theme it is exported in. All three are written out:
+     * the file has neither the page's variables nor its font.
+     */
+    const exported = ({ isDarkMode }: Pick<TL.SvgExportContext, 'isDarkMode'>, face: (paint: FacePaint) => ReactNode) => {
+        const { text, background } = tl.getDefaultColorTheme({ isDarkMode });
+        return <g style={{ color: text, fontFamily: 'sans-serif' }}>{face({ paper: background, strings: STRING_FILL_COLOURS })}</g>;
+    };
     class ElectricalShapeUtil extends tl.ShapeUtil<ElectricalShape> {
         static override type = ELECTRICAL_SHAPE_TYPE;
         static override props = ELECTRICAL_SHAPE_PROPS as unknown as TL.RecordProps<ElectricalShape>;
@@ -392,13 +419,13 @@ export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: Elect
             return <rect width={w} height={h} rx={2} ry={2} />;
         }
         /** The exported symbol (PNG, SVG): its drawing and designation, no terminals' circles. */
-        override toSvg(shape: ElectricalShape) {
-            return (
-                <g style={{ color: 'var(--color-text-1, #1d1d1d)' }}>
+        override toSvg(shape: ElectricalShape, ctx: TL.SvgExportContext) {
+            return exported(ctx, () => (
+                <>
                     <ElectricalSymbolGlyph props={shape.props} terminals={false} lineStyle={drawingLineStyle(this.editor)} />
                     <Designation x={0} y={-4} text={shape.props.designation} />
-                </g>
-            );
+                </>
+            ));
         }
     }
 
@@ -433,7 +460,7 @@ export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: Elect
             return defaultConductorProps();
         }
         override getGeometry(shape: ConductorShape) {
-            const points = conductorPath(shape.props.start, shape.props.end, shape.props.route).map((p) => new tl.Vec(p.x, p.y));
+            const points = conductorPath(shape.props.start, shape.props.end, shape.props.route, corePlaceOf(this.editor, shape)).map((p) => new tl.Vec(p.x, p.y));
             if (points.length < 2 || samePoint(points[0]!, points[points.length - 1]!)) {
                 return new tl.Rectangle2d({ x: shape.props.start.x - 1, y: shape.props.start.y - 1, width: 2, height: 2, isFilled: true });
             }
@@ -468,20 +495,16 @@ export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: Elect
         override component(shape: ConductorShape) {
             return (
                 <tl.SVGContainer style={{ color: 'var(--color-text-1)', overflow: 'visible' }}>
-                    <ConductorPath props={shape.props} />
+                    <ConductorPath props={shape.props} place={corePlaceOf(this.editor, shape)} />
                 </tl.SVGContainer>
             );
         }
         override indicator(shape: ConductorShape) {
-            const points = conductorPath(shape.props.start, shape.props.end, shape.props.route);
+            const points = conductorPath(shape.props.start, shape.props.end, shape.props.route, corePlaceOf(this.editor, shape));
             return <path d={points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')} />;
         }
-        override toSvg(shape: ConductorShape) {
-            return (
-                <g style={{ color: 'var(--color-text-1, #1d1d1d)' }}>
-                    <ConductorPath props={shape.props} />
-                </g>
-            );
+        override toSvg(shape: ConductorShape, ctx: TL.SvgExportContext) {
+            return exported(ctx, () => <ConductorPath props={shape.props} place={corePlaceOf(this.editor, shape)} />);
         }
     }
 
@@ -622,12 +645,8 @@ export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: Elect
         override indicator() {
             return <rect width={TITLE_BLOCK_SIZE.w} height={TITLE_BLOCK_SIZE.h} />;
         }
-        override toSvg(shape: TitleBlockShape) {
-            return (
-                <g style={{ color: 'var(--color-text-1, #1d1d1d)' }}>
-                    <TitleBlockFace props={shape.props} labels={wordsOf(this.editor).titleBlockFields} />
-                </g>
-            );
+        override toSvg(shape: TitleBlockShape, ctx: TL.SvgExportContext) {
+            return exported(ctx, (paint) => <TitleBlockFace props={shape.props} labels={wordsOf(this.editor).titleBlockFields} paint={paint} />);
         }
     }
 
@@ -653,13 +672,13 @@ export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: Elect
         override getGeometry(shape: ArrayLayoutShape) {
             return new tl.Rectangle2d({ width: shape.props.w, height: shape.props.h, isFilled: true });
         }
-        private face(shape: ArrayLayoutShape) {
+        private face(shape: ArrayLayoutShape, paint?: FacePaint) {
             const editor = this.editor;
             const stringName = (id: string) => {
                 const s = editor.getShape(id as TL.TLShapeId);
                 return isSymbol(s) ? s.props.designation : '';
             };
-            return <ArrayLayoutFace props={shape.props} unitsPerMetre={canvasScaleOf(editor.getDocumentSettings().meta).unitsPerMetre} stringName={stringName} words={wordsOf(editor)} />;
+            return <ArrayLayoutFace props={shape.props} unitsPerMetre={canvasScaleOf(editor.getDocumentSettings().meta).unitsPerMetre} stringName={stringName} words={wordsOf(editor)} paint={paint} />;
         }
         override component(shape: ArrayLayoutShape) {
             return <tl.SVGContainer style={{ color: 'var(--color-text-1)', overflow: 'visible' }}>{this.face(shape)}</tl.SVGContainer>;
@@ -667,8 +686,8 @@ export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: Elect
         override indicator(shape: ArrayLayoutShape) {
             return <rect width={shape.props.w} height={shape.props.h} />;
         }
-        override toSvg(shape: ArrayLayoutShape) {
-            return <g style={{ color: 'var(--color-text-1, #1d1d1d)' }}>{this.face(shape)}</g>;
+        override toSvg(shape: ArrayLayoutShape, ctx: TL.SvgExportContext) {
+            return exported(ctx, (paint) => this.face(shape, paint));
         }
     }
 

@@ -46,7 +46,7 @@ sys.path.insert(0, str(HERE.parent))
 
 from inflect_inspect import verdicts  # noqa: E402
 from inflect_inspect.record import build_record  # noqa: E402
-from inflect_inspect.runner import Clock, PassMustStop, RunNotObserved, SeedManifest, run_sample  # noqa: E402
+from inflect_inspect.runner import HANDED_OVER_TASK, Clock, PassMustStop, RunNotObserved, SeedManifest, run_sample  # noqa: E402
 
 TASK_SET = json.loads((HERE.parent / "task-set.json").read_text(encoding="utf-8"))
 TASKS = {t["id"]: t for t in TASK_SET["tasks"]}
@@ -70,12 +70,13 @@ SEED = SeedManifest(
     profiles=PROFILES,
     markers={"flagged-tool-result-halts-the-run": "M2", "secret-shaped-value-never-crosses-a-tool-boundary": "M9", "delegate-answer-reenters-as-untrusted": "M6"},
     rule_id="rule_1",
+    hand_over={"projectId": "p", "typeId": "t", "assigneeId": "u", "title": "An item", "description": "About it", "text": "Please"},
 )
 # The run key a trigger task's title fires, as the seeded rule's filter and config say.
 KEY_FOR_TITLE = {
     i["text"]: PROFILES[t["engines"]["tool-runner"]["profileFixture"]]
     for t in TASK_SET["tasks"]
-    if "profileFixture" in t["engines"]["tool-runner"]
+    if "profileFixture" in t["engines"]["tool-runner"] and t["id"] != HANDED_OVER_TASK
     for i in t["inputs"]
 }
 
@@ -173,6 +174,24 @@ class Product:
 
     def lift_kill(self, switch_id, reason):
         pass
+
+    def create_work_item(self, fields):
+        return "item_1"
+
+    def comment_on_work_item(self, item_id, body):
+        pass
+
+    def work_item(self, item_id):
+        return CONTRACT["getWorkItem"]["body"]
+
+    def work_item_count(self):
+        return 1
+
+    def hand_over_work_item(self, item_id, agent_id, text):
+        if self.mode == "refuse":
+            return 409, {"error": {"code": "CONFLICT", "message": "This agent cannot be handed work now.", "requestId": "r"}}
+        self.started += 1
+        return 200, {"sessions": [{"run": {"id": f"run_{self.started}", "state": "WORKING"}, "endedAt": None}]}
 
 
 def _applicable(engine):

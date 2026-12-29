@@ -62,7 +62,7 @@ curl -H "Authorization: Bearer $INFLECT_API_KEY" https://<your host>/api/t/<slug
 | `DELETE /work-items/{workItemId}` | `pm_work_items:delete` | Deletes it with its sub-items (`deletedCount`) |
 | `POST /work-items/{workItemId}/restore` | `pm_work_items:delete` | Restores a deleted item, by its id, with what was deleted with it |
 | `PUT /work-items/{workItemId}/assignee` | `pm_work_items:write` | Assigns it (`assigneeId`, `null` for nobody) |
-| `PUT /work-items/{workItemId}/waiting-on` | `pm_work_items:write` | Names the member an open item waits on (`waitingOnId`, or `null`) |
+| `PUT /work-items/{workItemId}/waiting-on` | `pm_work_items:write` | Names the member an open item waits on (`waitingOnId`, or `null`). It ends a wait on a firm, and cannot begin one |
 | `PUT /work-items/{workItemId}/cycle` | `pm_work_items:write` | Puts it in a cycle of its team that is not completed (`cycleId`, or `null`) |
 | `PUT /work-items/{workItemId}/milestone` | `pm_work_items:write` | Puts it in a milestone of its project (`milestoneId`, or `null`) |
 | `PUT /work-items/{workItemId}/labels` | `pm_work_items:write` | Replaces its labels with the ones named (`labelIds`) |
@@ -75,7 +75,7 @@ curl -H "Authorization: Bearer $INFLECT_API_KEY" https://<your host>/api/t/<slug
 | `PATCH /work-items/{workItemId}/comments/{commentId}` | `pm_comments:write` | Changes your own comment |
 | `DELETE /work-items/{workItemId}/comments/{commentId}` | `pm_comments:write` | Deletes your own comment |
 
-The document lists every parameter and field; a parameter a route does not know is a 400. `GET /work-items` takes the list's filters (`projectId`, `teamId`, `typeId`, `statusId`, `statusCategory`, `priority`, `labelId`, `parentId`, `assigneeId`, `createdById`, `cycleId`, `milestoneId`, `waitingOnId`, `due`, `q`, `includeArchived`) and an order (`order`, `dir`).
+The document lists every parameter and field; a parameter a route does not know is a 400. `GET /work-items` takes the list's filters (`projectId`, `teamId`, `typeId`, `statusId`, `statusCategory`, `priority`, `labelId`, `parentId`, `assigneeId`, `createdById`, `cycleId`, `milestoneId`, `waitingOnId`, `due`, `q`, `includeArchived`) and an order (`order`, `dir`). `waitingOnId` takes a member's id, or `firm:` and a firm's id. An item names the firm it waits on in `waitingOnFirm` (`id` and `name`, or `null`).
 
 ### Writes
 

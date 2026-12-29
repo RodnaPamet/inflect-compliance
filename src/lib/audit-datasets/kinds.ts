@@ -149,6 +149,17 @@ export function valueSql(term: ValueTerm): string {
     return `COALESCE("${term.amount}", round("quantity" * "${term.price}", 6))`;
 }
 
+/**
+ * What one piece costs, or sells for, on a line, in SQL over the kind's table:
+ * the file's price, or amount / quantity. NULL on a return and on a correction
+ * of a price, whose quantity is not above zero.
+ */
+export function unitValueSql(kind: DatasetKind): string {
+    const { value } = DATASET_KIND_SPECS[kind];
+    if (value === null) return '"unitPrice"';
+    return `CASE WHEN "quantity" IS NULL OR "quantity" > 0 THEN COALESCE("${value.price}", round("${value.amount}" / "quantity", 6)) END`;
+}
+
 const MILLION = BigInt(1_000_000);
 const HALF = BigInt(500_000);
 const ZERO = BigInt(0);
@@ -190,9 +201,21 @@ const AMOUNT = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{0,5}[1-9])?$/;
 // Control characters, U+001E and U+001F among them, which part the cells in the hash.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
-/** Text in its one form: `й` typed as one character and as two is one word, so the same data has one hash. */
+// Every mark that shows nothing by Unicode's own list, but the two that join letters in some languages.
+const UNSEEN = /(?![\u200c\u200d])\p{Default_Ignorable_Code_Point}/gu;
+// Blanks of any width, and any number of them: a page shows one. U+2800 is a sign with nothing on it.
+const BLANKS = /[\p{Z}\u2800]+/gu;
+// A name keeps its joiners. In a code they only hide.
+const JOINER = /[\u200c\u200d]/;
+
+/**
+ * Text in its one form, so the same data has one hash and a code in the stock
+ * list is the same code in the sales: `й` typed as one character and as two is
+ * one word, a mark that shows nothing is no part of it, and blanks are one space.
+ * Letters of two alphabets that look the same (`А` and `A`) stay two.
+ */
 export function canonicalText(text: string): string {
-    return text.trim().normalize('NFC');
+    return text.replace(UNSEEN, '').replace(BLANKS, ' ').trim().normalize('NFC');
 }
 
 /**
@@ -224,7 +247,7 @@ export interface DatasetPeriod {
     end: string;
 }
 
-function dayBefore(day: string): string {
+export function dayBefore(day: string): string {
     const at = new Date(`${day}T00:00:00Z`);
     at.setUTCDate(at.getUTCDate() - 1);
     return at.toISOString().slice(0, 10);
@@ -287,6 +310,6 @@ function valueProblem(column: ColumnType, value: string): RowRefusalCode | null 
         case 'text':
             if (value === '') return 'VALUE_MISSING';
             if (value.length > column.maxLength!) return 'TEXT_TOO_LONG';
-            return CONTROL.test(value) ? 'TEXT_HAS_CONTROL_CHARACTERS' : null;
+            return CONTROL.test(value) || (column !== COLUMNS.itemName && JOINER.test(value)) ? 'TEXT_HAS_CONTROL_CHARACTERS' : null;
     }
 }

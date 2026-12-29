@@ -75,7 +75,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import type { DelegateEndReason } from '@/lib/pm/delegate/types';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
-import { statusReportPath, type StatusReportPeriod } from '@/lib/pm/status/report-types';
+import { statusReportPath, type StatusReportPeriod, type StatusReportSectionKey } from '@/lib/pm/status/report-types';
 import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
 
 import { commentMailInTx, type CommentMail } from './comment-mail';
@@ -131,9 +131,9 @@ interface DelegateEvent {
     kind: 'PM_DELEGATE';
     workItemId: string;
     type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED';
-    sentence: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_STARTED_RULE' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED_ASKER' | NonNullable<(typeof DELEGATE_ENDS)[DelegateEndReason]>;
+    sentence: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_STARTED_RULE' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_HELD' | 'PM_DELEGATE_ENDED_ASKER' | NonNullable<(typeof DELEGATE_ENDS)[DelegateEndReason]>;
     session: DelegateSessionRef;
-    /** The session's id, and a question's number after it: what each bell is written once for. */
+    /** The session's id, and a question's number or a held run's request after it: what each bell is written once for. */
     event: string;
     /** The person whose act it is, whom the sentence names and nobody rings; null for an agent's or the job's. */
     byUserId: string | null;
@@ -250,6 +250,15 @@ export function ringDelegateQuestion(db: PrismaTx, ctx: RequestContext, session:
 }
 
 /**
+ * The AI safety check stopped the agent's run, which waits for a person: whoever handed
+ * the item over and its assignee hear that it did, never at what. Told as a question is,
+ * since the agent goes no further by itself either.
+ */
+export function ringDelegateHeld(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef, requestId: string): void {
+    gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_QUESTION', sentence: 'PM_DELEGATE_HELD', event: `${session.id}:held:${requestId}`, byUserId: null });
+}
+
+/**
  * An agent session ended (6.3b): whoever handed the item over and its assignee hear
  * how. A person who stopped the agent is named, and hears nothing of their own act.
  */
@@ -282,7 +291,8 @@ function delegatePeople(e: DelegateEvent, item: Pick<DueReminderRow, 'assigneeId
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
  * text. `eventId` names an event of its own (a comment, or one person's files of
  * one hour); every other change
- * is told apart by the item's version. A title or description edit rings
+ * is told apart by the item's version, and by its words among the changes of one
+ * write. A title or description edit rings
  * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
  * people the same write mentions, who hear that instead; a person the same
  * write tells about the item's review hears that instead too. So does one told
@@ -331,6 +341,12 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
         const rules = await AutomationRuleRepository.namesByIds(db, ctx, { kind: 'ALL' }, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
+        // One write may change several fields, as an approved proposal does (6.2c): one version, and a bell for each.
+        const saidOf = (e: WatchEvent) => [...new Set(events.flatMap((x) => (x.kind === e.kind && x.workItemId === e.workItemId && x.activity === e.activity && !x.eventId ? [x.detail] : [])))];
+        const changeOf = (e: WatchEvent, version: number) => {
+            const at = saidOf(e).indexOf(e.detail);
+            return at > 0 ? `v${version}:${at + 1}` : `v${version}`;
+        };
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reaches, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -393,7 +409,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 if (comment?.told?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED').inApp) {
                     bells.push({ kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) });
                 } else if (!comment || !handedOver.includes(userId)) {
-                    bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? `v${item.version}`) });
+                    bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? changeOf(e, item.version)) });
                 }
                 if (comment?.told?.mailed.includes(userId)) mails.push({ kind: 'PM_WORK_ITEM_COMMENTED', ...mailed, userId, who: by, commentId: comment.id, ...carried(comment.told, userId) });
             }
@@ -1019,6 +1035,8 @@ export interface StatusReportNotice {
     period: StatusReportPeriod;
     /** `DRAFTED`: it waits for its writer. `CORRECTED`: it replaces the one filed on this day. */
     what: 'DRAFTED' | 'FILED' | { correctedOf: string };
+    /** The sections whose text a model drafted (7.4d); the email names them. */
+    draftedByModel?: readonly StatusReportSectionKey[];
 }
 
 /**
@@ -1038,7 +1056,7 @@ export async function tellStatusReport(db: PrismaTx, ctx: RequestContext, report
     const mailed = people.filter((id) => deliveryOf(id, type).email === 'IMMEDIATE');
     if (path === null || mailed.length === 0) return 0;
     const contacts = await PmMemberRepository.contactsOf(db, ctx, mailed);
-    const said = { label: `${report.name} (${report.project.name})`, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, params), path };
+    const said = { label: `${report.name} (${report.project.name})`, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, params), path, draftedByModel: report.draftedByModel ?? [] };
     let emails = 0;
     for (const userId of mailed) {
         const to = contacts.get(userId);

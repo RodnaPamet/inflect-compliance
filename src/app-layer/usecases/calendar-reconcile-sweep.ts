@@ -105,6 +105,11 @@ export interface SweepResult {
     changed: boolean;
 }
 
+/** One deadline of a person, whatever calendar its event is in: a record's key in `UserCalendarEventMapping`. */
+export function deadlineKey(of: { sourceKey: string; sourceEntityId: string }): string {
+    return `${of.sourceKey}\u0000${of.sourceEntityId}`;
+}
+
 /**
  * Reconcile one user's calendar for one provider.
  *
@@ -134,6 +139,8 @@ export async function sweepUserCalendar(
         now?: () => Date;
         /** Provider calls this run may make for this person. Unbounded when absent. */
         maxActions?: number;
+        /** Deadlines (`deadlineKey`) whose event still stands in another calendar: not written a second time. */
+        elsewhere?: ReadonlySet<string>;
     },
 ): Promise<SweepResult> {
     const generate = deps.generate ?? generatePushableEvents;
@@ -160,7 +167,7 @@ export async function sweepUserCalendar(
 
     const actions = reconcileCalendarEvents({
         identity: { tenantId: input.tenantId, userId: input.userId, provider: input.provider },
-        desired: outcome.events,
+        desired: deps.elsewhere?.size ? outcome.events.filter((e) => !deps.elsewhere!.has(deadlineKey(e))) : outcome.events,
         existing,
         holdDeletes: outcome.held
             ? { sourceKeys: new Set(outcome.held.sourceKeys), all: outcome.held.all }
@@ -286,7 +293,7 @@ async function applyActions(
 /**
  * Does this failure apply to the whole CONNECTION rather than one event?
  *
- * A revoked token or a throttle will fail every remaining event identically, so
+ * A revoked token, a throttle or a calendar the person deleted will fail every remaining event identically, so
  * grinding through them wastes a rate-limit budget the user is already short of
  * and buries the real cause under fifty identical rows. Those propagate to
  * `runUserPushGuarded`, which is where revocation is recorded.
@@ -298,7 +305,7 @@ async function applyActions(
  */
 function isConnectionLevel(err: unknown): boolean {
     const name = (err as { name?: string } | null)?.name;
-    return name === 'IntegrationAuthError' || name === 'IntegrationRateLimitedError';
+    return name === 'IntegrationAuthError' || name === 'IntegrationRateLimitedError' || name === 'CalendarGoneError';
 }
 
 /** Operator-facing, bounded. Never rendered to the user. */

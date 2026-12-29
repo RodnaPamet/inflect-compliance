@@ -138,7 +138,8 @@ describe('the Popover bottom sheet', () => {
         expect(classesOf(body)).not.toContain('pb-[calc(1rem+env(safe-area-inset-bottom))]');
 
         const sheet = document.querySelector<HTMLElement>('[data-popover-drawer]');
-        expect(sheet!.style.paddingBottom).toBe(`${KEYBOARD_HEIGHT}px`);
+        expect(sheet!.style.bottom).toBe(`${KEYBOARD_HEIGHT}px`);
+        expect(sheet!.style.paddingBottom).toBe('0px');
     });
 
     it('gives a menu row a 44px floor for a finger', () => {
@@ -189,10 +190,11 @@ describe('the Modal bottom sheet', () => {
     it('still lifts the sheet clear of an open keyboard', () => {
         installViewport(LAYOUT_HEIGHT - KEYBOARD_HEIGHT);
         const sheet = openModal();
-        expect(sheet.style.maxHeight).toBe(`${LAYOUT_HEIGHT - KEYBOARD_HEIGHT}px`);
-        // Inline, so it overrides the safe-area class: the keyboard is the
-        // bigger lift, and the home indicator is under it.
-        expect(sheet.style.paddingBottom).toBe(`${KEYBOARD_HEIGHT}px`);
+        expect(sheet.style.maxHeight).toBe(`${LAYOUT_HEIGHT - KEYBOARD_HEIGHT - 8}px`);
+        expect(sheet.style.bottom).toBe(`${KEYBOARD_HEIGHT}px`);
+        // Inline, so it overrides the safe-area class: the home indicator is
+        // under the keyboard.
+        expect(sheet.style.paddingBottom).toBe('0px');
     });
 });
 

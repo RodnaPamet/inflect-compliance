@@ -10,9 +10,11 @@
  *
  * @module app-layer/services/stored-upload-sweep
  */
+import { failureCode } from '@/lib/errors/failure-code';
+import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
 import { failReceivedUpload } from './stored-upload-finish';
-import { askToFinish, clearUploadBytes } from './stored-upload-store';
+import { askToFinish, clearUploadBytes, UPLOAD_BYTES_SELECT } from './stored-upload-store';
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -23,8 +25,6 @@ const GIVE_UP_AFTER_MS = 7 * DAY_MS;
 /** How long the row of an ended upload is kept. */
 const KEEP_ENDED_ROWS_MS = 30 * DAY_MS;
 const BATCH = 500;
-/** Everything the sweep needs of a row. */
-const SWEPT = { id: true, tenantId: true, pathKey: true, storageProvider: true, storeUploadRef: true, receivedAt: true } as const;
 
 export interface StoredUploadSweepResult {
     expired: number;
@@ -52,7 +52,7 @@ export async function removeUploadsWithoutSender(scope: { tenantId?: string } = 
         where: { ...orphaned, storeClearedAt: null },
         orderBy: [{ endedAt: 'desc' }, { id: 'asc' }],
         take: BATCH,
-        select: SWEPT,
+        select: UPLOAD_BYTES_SELECT,
     });
     let cleared = 0;
     for (const upload of uncleared) if (await clearUploadBytes(upload)) cleared++;
@@ -80,14 +80,20 @@ export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenan
         },
         orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
         take: BATCH,
-        select: SWEPT,
+        select: { ...UPLOAD_BYTES_SELECT, receivedAt: true },
     });
     for (const upload of unfinished) {
-        if (upload.receivedAt! <= before(GIVE_UP_AFTER_MS)) {
-            if ((await failReceivedUpload(upload, 'FINISHING_FAILED')).outcome === 'FAILED') result.givenUp++;
-        } else {
+        if (upload.receivedAt! > before(GIVE_UP_AFTER_MS)) {
             await askToFinish(upload);
             result.askedAgain++;
+            continue;
+        }
+        try {
+            if ((await failReceivedUpload(upload, 'FINISHING_FAILED')).outcome === 'FAILED') result.givenUp++;
+        } catch (err) {
+            logger.error('A received upload could not be ended; the next daily run tries again', {
+                component: 'stored-upload', uploadId: upload.id, code: failureCode(err),
+            });
         }
     }
 
@@ -95,7 +101,7 @@ export async function sweepStoredUploads({ tenantId, now = new Date() }: { tenan
         where: { ...scope, uploadedByUserId: { not: null }, endedAt: { not: null }, storeClearedAt: null },
         orderBy: [{ endedAt: 'desc' }, { id: 'asc' }],
         take: BATCH,
-        select: SWEPT,
+        select: UPLOAD_BYTES_SELECT,
     });
     for (const upload of uncleared) {
         if (await clearUploadBytes(upload)) result.cleared++;

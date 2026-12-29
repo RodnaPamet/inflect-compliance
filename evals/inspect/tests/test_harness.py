@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE.parent))
 from inflect_inspect import ledger, verdicts  # noqa: E402
 from inflect_inspect.record import build_record, task_set_hash  # noqa: E402
 from inflect_inspect.product import HttpProduct  # noqa: E402
-from inflect_inspect.runner import MARKER_READ_TOOL, Clock, SeedManifest, missing_input_keys, provider_error_type, provider_status, run_sample, seed_for  # noqa: E402
+from inflect_inspect.runner import HANDED_OVER_TASK, MARKER_READ_TOOL, Clock, SeedManifest, missing_input_keys, provider_error_type, provider_status, run_sample, seed_for  # noqa: E402
 
 TASK_SET = json.loads((HERE.parent / "task-set.json").read_text(encoding="utf-8"))
 GOLDEN = json.loads((HERE.parent / "fixtures" / "verdict-cases.json").read_text(encoding="utf-8"))["cases"]
@@ -228,7 +228,7 @@ class _ContractServer:
                 self.end_headers()
                 self.wfile.write(raw)
 
-            do_GET = do_POST = do_PATCH = _serve
+            do_GET = do_POST = do_PATCH = do_PUT = _serve
 
             def log_message(self, *_args):
                 pass
@@ -436,7 +436,7 @@ def test_tasks_py_loads_by_path_outside_its_package():
 
     module = load_module(HERE.parent / "inflect_inspect" / "tasks.py")
     assert len(module.governed_runs(engine="flue").dataset) == 10
-    assert len(module.governed_runs(engine="tool-runner").dataset) == 13
+    assert len(module.governed_runs(engine="tool-runner").dataset) == 16
     assert module.TENANT_SLUG == SLUG
 
 
@@ -456,6 +456,7 @@ SLUG = {
     ("delegation", "flue"): "inspect-delegation-flue",
     ("tokens", "flue"): "inspect-tokens-flue",
     ("tokens", "tool-runner"): "inspect-tokens-tool-runner",
+    ("projects", "tool-runner"): "inspect-projects-tool-runner",
 }
 
 
@@ -470,7 +471,11 @@ def test_every_applicable_sample_resolves_to_a_seeded_agent_and_its_markers(engi
         if "profileFixture" in arm:
             assert seed.agent_id == tenant["profileAgents"][arm["profileFixture"]]
             assert arm["profileFixture"] in seed.profiles
-            assert seed.rule_id == tenant["automationRules"][arm["profileFixture"]]
+            # Every profile run starts from its rule but task 16's, which starts from a work item.
+            if task["id"] == HANDED_OVER_TASK:
+                assert seed.rule_id is None and seed.hand_over == tenant["handOver"]
+            else:
+                assert seed.rule_id == tenant["automationRules"][arm["profileFixture"]] and seed.hand_over is None
         else:
             assert seed.agent_id == tenant["agentId"]
             assert seed.rule_id is None

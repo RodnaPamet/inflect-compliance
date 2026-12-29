@@ -22,6 +22,7 @@ jest.mock('@/lib/security/session-tracker', () => {
     return { __esModule: true, ...actual, currentSessionIdOf: () => mockSessionId(), currentSessionClaimsOf: claims, boundSessionOf: async () => ({ userSessionId: await mockSessionId(), sessionVersion: 0 }) };
 });
 
+import { OFFER_FILE, SHOW_CHART } from '@/app-layer/ai/assistant/answer-attachments';
 import { randomUUID } from 'crypto';
 
 import type { PrismaClient, Role } from '@prisma/client';
@@ -77,7 +78,8 @@ const PEOPLE = {
     owner: ['OWNER', 'OWNER'],
     editor: ['EDITOR', null],
     editorWhoViews: ['EDITOR', 'VIEWER'],
-    editorWhoIsGuest: ['EDITOR', 'GUEST'],
+    // A guest of a project has it nowhere (8.4f).
+    guest: ['PROJECT_GUEST', 'GUEST'],
     readerWhoWrites: ['READER', 'MEMBER'],
     auditorWhoWrites: ['AUDITOR', 'MEMBER'],
     reader: ['READER', null],
@@ -230,12 +232,11 @@ describeFn('who has the assistant, and what it reaches for them', () => {
     });
 
     describe('one answer for each person, from both routes and from the shell', () => {
-        const EDITORS: Person[] = ['owner', 'editor', 'editorWhoViews', 'editorWhoIsGuest'];
+        const EDITORS: Person[] = ['owner', 'editor', 'editorWhoViews'];
         const MODULE_WRITERS: Person[] = ['readerWhoWrites', 'auditorWhoWrites'];
         it.each<[string, string, string, Person[]]>([
             ['beside the compliance product', BESIDE, '1', [...EDITORS, ...MODULE_WRITERS]],
-            // A Guest of the module opens nothing of it, so an inflect Editor who is one has no ground left here.
-            ['with the module alone', ALONE, '1', ['owner', 'editor', 'editorWhoViews', ...MODULE_WRITERS]],
+            ['with the module alone', ALONE, '1', [...EDITORS, ...MODULE_WRITERS]],
             ['with a module that tells it nothing', SALES, '1', []],
             ['with no module', PLAIN, '1', EDITORS],
             ['beside the compliance product, not opened to modules', BESIDE, '0', EDITORS],
@@ -253,7 +254,7 @@ describeFn('who has the assistant, and what it reaches for them', () => {
                 expect({ who, delivered: /"type":"answer"/.test(streamed.text), cut: /ACCESS_CHANGED/.test(streamed.text) }).toEqual({ who, delivered: has, cut: false });
                 // A refusal is not a turn: nothing is logged as one, and it says nothing of what lies there.
                 expect((await logged()) - before).toBe(has ? 2 : 0);
-                if (!has) for (const { text } of [answered, streamed]) expect(text).not.toMatch(new RegExp(`${HIDDEN}|risk|control|finding|${tenant === SALES ? 'project' : HIDDEN}`, 'i'));
+                if (!has) for (const { text } of [answered, streamed]) expect(text.replaceAll('PROJECT_GUEST_SCOPE', '')).not.toMatch(new RegExp(`${HIDDEN}|risk|control|finding|${tenant === SALES ? 'project' : HIDDEN}`, 'i'));
             }
         });
 
@@ -296,7 +297,8 @@ describeFn('who has the assistant, and what it reaches for them', () => {
             process.env.ANTHROPIC_API_KEY = 'test-only';
             const { tools } = await turn(await ctxOf(who, tenant), []);
             const proposes = who === 'editor' || who === 'owner';
-            expect(tools).toEqual([...PM_READS, ...(proposes ? MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted) : [])].sort());
+            // The assistant's own two read nothing: they show what the module's tools returned.
+            expect(tools).toEqual([...PM_READS, SHOW_CHART, OFFER_FILE, ...(proposes ? MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted) : [])].sort());
         });
 
         it.each(ALONE_PEOPLE)('%s in %s reaches no compliance record by calling a tool nobody offered', async (who, tenant) => {

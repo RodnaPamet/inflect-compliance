@@ -13,22 +13,20 @@
  * (`run-queued-dataset-import.ts`). Every screen on the way is held to the phone
  * invariants, and the pages themselves to `CLIENT_DATA_ROUTES`' ratchet at both
  * widths. Three of them are scanned with axe here, because no other spec has them
- * in these states. The client workspace is new for each run and removed at the end, as
+ * in these states. The client workspace is new for each run and removed after the run, as
  * `client-exchange.spec.ts` does.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import type { MetricCounts } from '../../scripts/mobile-audit/measure';
-import { safeGoto, selectComboboxOption } from './e2e-utils';
+import { safeGoto, selectComboboxOption, trackTenantForTeardown } from './e2e-utils';
 import { runA11yScan } from './a11y-scan';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
 import { created, expectThumbSized, holdScreen, onPhone, tenantApi } from './mobile-journey-support';
 import { CLIENT_DATA_BASELINE, CLIENT_DATA_ROUTES, MOBILE_E2E_CONFIGS, fixedRouteKey } from './mobile-ratchet';
+import { runQueuedImport } from './queued-dataset-import';
 import { failingRoutes, holdInvariants, holdRatchet, measureRoute } from './mobile-support';
 
-const run = promisify(execFile);
 const ROWS = 40;
 /** Initials are no part of its name, on every page: `pm-workspace.ts` leaves it out for the same reason. */
 const USER_MENU = '[data-testid="top-chrome-user-menu"]';
@@ -52,22 +50,6 @@ async function pickDay(page: Page, id: string, day: string): Promise<void> {
     await expect(page.getByTestId('calendar')).toBeHidden();
 }
 
-async function runImport(tenantId: string, datasetId: string): Promise<string> {
-    const { stdout } = await run(process.execPath, ['--import', 'tsx', 'tests/e2e/run-queued-dataset-import.ts', tenantId, datasetId], {
-        timeout: 180_000,
-        maxBuffer: 32 * 1024 * 1024,
-        env: {
-            ...process.env,
-            NODE_ENV: 'test',
-            SKIP_ENV_VALIDATION: '1',
-            // The key the web tier sealed the request's texts with.
-            DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY ?? 'e2e-deterministic-test-encryption-key-32+-chars',
-        },
-    });
-    const line = stdout.split('\n').find((l) => l.startsWith('RUN_OUTCOME ')) ?? 'RUN_OUTCOME {}';
-    return (JSON.parse(line.slice('RUN_OUTCOME '.length)) as { status?: string }).status ?? '';
-}
-
 test('a client’s file is uploaded, accepted, refused, corrected and imported on a phone', async ({ browser }, testInfo) => {
     test.setTimeout(10 * 60_000);
     const uid = Date.now().toString(36);
@@ -86,6 +68,9 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
                 failOnStatusCode: false,
             });
             tenantId = (await created<{ tenant: { id: string } }>(res, 'the client workspace')).tenant.id;
+            // Removed when the whole run has ended, never here: removing a workspace signs its
+            // people out everywhere, and the partner is signed in to other specs running now.
+            trackTenantForTeardown({ tenantId, tenantSlug: slug });
         } finally {
             await ctx.close();
         }
@@ -160,7 +145,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
         });
 
         await test.step('is refused, and is told where and why', async () => {
-            expect(await runImport(tenantId, refusedId)).toBe('REFUSED');
+            expect(await runQueuedImport(tenantId, refusedId)).toBe('REFUSED');
             // The page asks again by itself.
             await expect(on(firm, '#client-data-groups')).toContainText('Бележка', { timeout: 30_000 });
             await expect(on(firm, '#client-data-refusals')).toContainText('рекламация');
@@ -177,7 +162,7 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
             await expect(on(firm, '#client-data-column-amount')).toContainText('Бележка', { timeout: 60_000 });
             await selectComboboxOption(firm, 'client-data-column-amount', 'Оборот');
             const id = await datasetFrom();
-            expect(await runImport(tenantId, id)).toBe('COMPLETE');
+            expect(await runQueuedImport(tenantId, id)).toBe('COMPLETE');
             await expect(on(firm, '#client-data-totals')).toBeVisible({ timeout: 30_000 });
             // 40 lines of 2.50: the sum, not a float's idea of it.
             await expect(on(firm, '#client-data-detail')).toContainText('100,00 EUR');
@@ -228,14 +213,5 @@ test('a client’s file is uploaded, accepted, refused, corrected and imported o
         });
     } finally {
         for (const ctx of contexts) await ctx.close().catch(() => undefined);
-        if (tenantId) {
-            // The firm's own removal; the workspace is not in the isolated-tenant tracker.
-            const { ctx, page } = await signedInContext(browser, testInfo, PARTNER);
-            try {
-                await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, { headers: SAME_ORIGIN, failOnStatusCode: false });
-            } finally {
-                await ctx.close();
-            }
-        }
     }
 });

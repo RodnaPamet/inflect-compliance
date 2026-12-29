@@ -165,6 +165,8 @@ enum RecurrenceHold {
   HELD_BY_MEMBER
   /// A10b: the copy would leave a field its type requires empty.
   FIELD_SET_UNMET
+  /// The source's type is archived, so it takes no new item (#6903). Readers first: the nightly job writes it a release later.
+  SOURCE_TYPE_ARCHIVED
 
   @@schema("pm")
 }

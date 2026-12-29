@@ -959,6 +959,7 @@ export function Table<T extends TableRowData>({
   pagination,
   paginationAllRowsHref, // to show all rows link in the pagination
   resourceName,
+  "aria-label": ariaLabel,
   onRowClick,
   onRowAuxClick,
   onRowSelectionChange,
@@ -1315,7 +1316,7 @@ export function Table<T extends TableRowData>({
             // meaningful announce-name for the table viewport.
             tabIndex={0}
             role="region"
-            aria-label={t("table.tableContents")}
+            aria-label={ariaLabel ?? t("table.tableContents")}
             className={cn(
               "relative overflow-x-auto rounded-[inherit]",
               // B6 (2026-06-07): the 400px floor is for the EMPTY state only
@@ -1469,9 +1470,14 @@ export function Table<T extends TableRowData>({
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     {headerGroup.headers.map((header) => {
-                      const isSortableColumn = sortableColumns.includes(
-                        header.column.id,
-                      );
+                      // A grouped header (the evidence list's "Actions" over
+                      // four columns) draws a row above the names, and every
+                      // column outside the group has a cell there that only
+                      // fills the place. It has no name, so it offers no
+                      // sorting either: the named cell below it does.
+                      const isSortableColumn =
+                        !header.isPlaceholder &&
+                        sortableColumns.includes(header.column.id);
                       const ButtonOrDiv = isSortableColumn ? "button" : "div";
                       const isColumnAfterSelect = columnsAfterSelect.has(
                         header.column.id,

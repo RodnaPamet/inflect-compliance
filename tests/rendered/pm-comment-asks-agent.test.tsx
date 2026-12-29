@@ -304,21 +304,25 @@ describe('the agents a new comment may ask', () => {
 const NOTES = {
     en: {
         starts: 'Helper starts on this item when you post.',
+        nextMonth: 'Helper cannot start now: the AI that the plan includes is used up for this month. It can start again from the first day of next month (UTC).',
         picksUp: 'Backlog keeper works elsewhere and picks this item up when it next looks for work.',
         yours: 'Nobody is assigned to this item, so it will be assigned to you: a person always answers for the work.',
         needsAssignee: 'Nobody is assigned to this item. Assign somebody first: a person always answers for the work.',
         held: 'Backlog keeper is working on this item. Stop it first, or take the agent out of your comment.',
         gets: 'Helper is working on this item and will get your comment as a message.',
         later: 'The agent reads your message when its current run ends.',
+        guard: 'Helper was stopped by the safety check and reads nothing more, unless an administrator lets its run go on.',
     },
     bg: {
         starts: 'Helper започва работа по елемента, щом публикувате коментара.',
+        nextMonth: 'Helper не може да започне сега: включеният в плана ИИ за този месец е изчерпан. Отново може да започне от първо число на следващия месец (UTC).',
         picksUp: 'Backlog keeper работи другаде и ще поеме елемента, когато следващия път провери за работа.',
         yours: 'Елементът няма изпълнител, затова ще бъде възложен на вас: за работата винаги отговаря човек.',
         needsAssignee: 'Елементът няма изпълнител. Първо го възложете на някого: за работата винаги отговаря човек.',
         held: 'Backlog keeper работи по този елемент. Първо го спрете или премахнете агента от коментара си.',
         gets: 'Helper работи по този елемент и ще получи коментара ви като съобщение.',
         later: 'Агентът ще прочете съобщението ви, когато текущото му изпълнение приключи.',
+        guard: 'Проверката за безопасност спря Helper и той няма да прочете нищо повече, освен ако администратор не позволи на изпълнението му да продължи.',
     },
 } as const;
 
@@ -327,6 +331,18 @@ describe.each(['en', 'bg'] as const)('what the box says of the agent it names, i
         mockLocale = locale;
     });
     const N = NOTES[locale];
+
+    it('the month’s AI used up, before the comment is posted', async () => {
+        routes({ 'GET /pm/delegates': { body: { items: AGENTS.map((a) => (a.runsHere ? { ...a, monthUsedUp: true } : a)) } } });
+        render(panel());
+        const box = await begin(locale === 'en' ? 'Write a comment' : 'Напишете коментар');
+        await write(box, '@Hel');
+        await waitFor(() => expect(offered()).toHaveLength(1));
+        await press(box, 'Enter');
+        expect(await screen.findByText(N.nextMonth)).toBeInTheDocument();
+        expect(screen.queryByText(N.starts)).toBeNull();
+    });
+
     const byKeeper = session({ agent: { id: 'ag-2', name: 'Backlog keeper' }, runsHere: false });
 
     it.each([
@@ -336,6 +352,7 @@ describe.each(['en', 'bg'] as const)('what the box says of the agent it names, i
         ['one that somebody else must assign', 'Hel', { assigneeId: null }, delegateOf(), false, [N.needsAssignee]],
         ['another agent at work', 'Hel', {}, delegateOf([byKeeper]), true, [N.held]],
         ['the same agent at work', 'Hel', {}, delegateOf([session({ run: { id: null, state: 'WORKING' } })]), true, [N.gets, N.later]],
+        ['the same agent, stopped by the safety check', 'Hel', {}, delegateOf([session({ run: { id: null, state: 'HELD_BY_GUARD' } })]), true, [N.guard]],
         ['the same agent waiting for an answer', 'Hel', {}, delegateOf([session({ status: 'AWAITING_INPUT' })]), true, [N.gets]],
         ['an agent whose session has ended', 'Hel', {}, delegateOf([session({ status: 'COMPLETE', endReason: 'FINISHED', endedAt: new Date('2026-12-03T09:00:00.000Z') })]), true, [N.starts]],
     ] as Array<[string, string, Partial<WorkItemDetailData>, WorkItemDelegateDto, boolean, string[]]>)('%s', async (_case, query, over, delegate, assign, said) => {

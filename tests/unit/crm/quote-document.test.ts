@@ -159,6 +159,14 @@ describe('quote document PDF', () => {
         expect(Buffer.compare(a, other)).not.toBe(0);
     });
 
+    it('names its seller and nothing of ours, in the file as on the page (#6859)', async () => {
+        const bytes = await renderQuoteDocument(input());
+        const { info, text } = await readPdf(bytes);
+        expect(info).toMatchObject({ Author: input().content.seller.legalName });
+        expect(info).not.toHaveProperty('Creator');
+        expect(`${JSON.stringify(info)} ${text} ${bytes.toString('latin1')}`).not.toMatch(/inflect|islestone/i);
+    });
+
     it('carries the totals, the digest and the not-an-invoice line in English', async () => {
         const text = await textOf(await renderQuoteDocument(input()));
         expect(text).toContain('4,800.00 EUR');

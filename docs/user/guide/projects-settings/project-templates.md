@@ -41,6 +41,7 @@ Choose the template when you make a project. Milestones get dates counted from t
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
+| {{ui:modules.pm.settings.projectTemplates.creatorsOnly}} | Your role may not create projects, so the list is not shown to you | Ask an Owner or Admin of the module |
 | {{ui:modules.pm.settings.projectTemplates.empty}} | Nobody has saved one | Save a project as a template |
 | {{ui:modules.pm.settings.projectTemplates.unreadable}} | The template is damaged | Delete it and save it again |
 | A message that some things were left out of the new project | The template named something that is gone, such as a label or a type | Add it by hand |

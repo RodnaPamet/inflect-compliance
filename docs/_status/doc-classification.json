@@ -434,6 +434,9 @@
         "docs/modal-sheet-strategy.md": {
             "class": "authoritative"
         },
+        "docs/module-questions.md": {
+            "class": "authoritative"
+        },
         "docs/multi-region.md": {
             "class": "living"
         },
@@ -587,6 +590,9 @@
         "docs/pm/goals.md": {
             "class": "authoritative"
         },
+        "docs/pm/guests.md": {
+            "class": "authoritative"
+        },
         "docs/pm/imports.md": {
             "class": "authoritative"
         },
@@ -659,6 +665,18 @@
         "docs/reasoning/ROADMAP.md": {
             "class": "living"
         },
+        "docs/reasoning/f2-study/README.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/cases.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/expected-answers.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/moderator-script.md": {
+            "class": "authoritative"
+        },
         "docs/requirement-mapping-sets.md": {
             "class": "authoritative"
         },
@@ -689,7 +707,13 @@
         "docs/rsc-guidelines.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/app-domain-move.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/calendar-vendor-verification.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/client-data-imports.md": {
             "class": "authoritative"
         },
         "docs/runbooks/crm-pilot.md": {
@@ -733,6 +757,9 @@
         },
         "docs/security/aisvs-self-assessment.md": {
             "class": "authoritative"
+        },
+        "docs/security/infleqt-audit-security-review.md": {
+            "class": "historical"
         },
         "docs/shared-ui-package-design.md": {
             "class": "living"

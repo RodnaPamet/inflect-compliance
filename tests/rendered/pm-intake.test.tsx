@@ -35,12 +35,25 @@ jest.mock('next-intl', () => {
 });
 
 const mockRefresh = jest.fn();
+/** The query of the address, which the page reads its request from. */
+let mockQuery = '';
+const mockReaders = new Set<() => void>();
+const mockReplace = jest.fn((href: string) => {
+    mockQuery = href.split('?')[1] ?? '';
+    mockReaders.forEach((read) => read());
+});
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: mockRefresh, back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: mockReplace, refresh: mockRefresh, back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/t/acme/admin/pm/teams',
-    useSearchParams: () => new URLSearchParams(),
+    useSearchParams: () => {
+        const { useMemo, useSyncExternalStore } = jest.requireActual('react') as typeof React;
+        const query = useSyncExternalStore((read) => (mockReaders.add(read), () => mockReaders.delete(read)), () => mockQuery);
+        return useMemo(() => new URLSearchParams(query), [query]);
+    },
 }));
+let mockPhone = false;
+jest.mock('@inflect/ui/components/ui/hooks/use-is-below-md', () => ({ useIsBelowMd: () => mockPhone }));
 
 jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
@@ -196,6 +209,8 @@ beforeEach(() => {
     for (const k of Object.keys(mockReads)) delete mockReads[k];
     mockSend.mockReset();
     mockToasts.length = 0;
+    mockQuery = '';
+    mockPhone = false;
 });
 
 describe('Intake', () => {
@@ -212,6 +227,33 @@ describe('Intake', () => {
         expect(within(shown).getByText('Islands (ISL)')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Forms' })).toHaveAttribute('href', '/t/acme/pm/forms');
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it.each([
+        ['on a phone goes to the request that was chosen, which stands below the list', true],
+        ['beside the list moves nothing: the request is in sight', false],
+    ])('%s', async (_name, phone) => {
+        mockPhone = phone;
+        reads();
+        mockReads['/pm/intake/requests/r-2'] = detail(DARK);
+        const scrolled: string[] = [];
+        const scroll = jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            scrolled.push(this.textContent ?? '');
+        });
+        renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        const title = (name: string) => screen.findByRole('heading', { name });
+        await title('Crash on save');
+        // Opened by itself, the first one takes nobody anywhere.
+        expect(scrolled).toEqual([]);
+        await userEvent.click(within(screen.getByTestId('pm-intake-list')).getByRole('button', { name: /A dark mode/ }));
+        const dark = await title('A dark mode');
+        if (phone) await waitFor(() => expect(dark).toHaveFocus());
+        else expect(dark).not.toHaveFocus();
+        // The one that is shown already is gone to again.
+        await userEvent.click(within(screen.getByTestId('pm-intake-list')).getByRole('button', { name: /A dark mode/ }));
+        expect(scrolled).toEqual(phone ? ['A dark mode', 'A dark mode'] : []);
+        if (phone) expect(dark).toHaveFocus();
+        scroll.mockRestore();
     });
 
     it('names a public request\'s requester as they gave themselves, with their address and whether they get updates', async () => {

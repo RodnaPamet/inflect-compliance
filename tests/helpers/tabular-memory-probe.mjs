@@ -2,11 +2,13 @@
  * How much memory reading a table takes, measured in a process of its own.
  *
  *   node --max-old-space-size=64 --max-semi-space-size=8 tests/helpers/tabular-memory-probe.mjs <csv|xlsx> <rows> [shared texts]
+ *   node … tests/helpers/tabular-memory-probe.mjs <long-header|long-cell> <characters>
  *
  * Bundles the reader as `scripts/build-worker.mjs` bundles the worker, writes a
  * table of that many rows a piece at a time, reads it, and prints one JSON
  * object: `{ rows, cells, peakRssMb }`. A process of its own because the
- * figure is the whole process's, and Jest's heap would hide it.
+ * figure is the whole process's, and Jest's heap would hide it. The second form
+ * reads a CSV file of three rows, one cell of which has that many characters.
  */
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -35,6 +37,19 @@ function* pieces(parts) {
         text = '';
     }
     yield Buffer.from(text);
+}
+
+/** Looked at while it reads. The process's own `maxRSS` is no measure: it starts at the size of the process that started this one. */
+let peak = 0;
+const look = () => (peak = Math.max(peak, process.memoryUsage.rss()));
+
+function* csvWithOneLongCell() {
+    const long = function* () { for (let left = count; left > 0; left -= PIECE) { look(); yield 'я'.repeat(Math.min(PIECE, left)); } };
+    yield 'Код;';
+    if (kind === 'long-header') yield* long();
+    yield 'Име\nА1;';
+    if (kind === 'long-cell') yield* long();
+    yield 'Гайка\nА2;Болт\nА3;Винт\n';
 }
 
 function* csv() {
@@ -106,7 +121,7 @@ try {
     await build({ entryPoints: [path.join(ROOT, 'src/lib/tabular/index.ts')], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
     const { openTabular } = await import(pathToFileURL(bundle).href);
 
-    let source = () => Readable.from(pieces(csv()));
+    let source = () => Readable.from(pieces(kind === 'csv' ? csv() : csvWithOneLongCell()));
     if (kind === 'xlsx') {
         const file = path.join(directory, 'table.xlsx');
         await writeWorkbook(file);
@@ -116,12 +131,9 @@ try {
     const table = await openTabular(source);
     const rows = table.rows();
     let cells = 0;
-    // Looked at while it reads. The process's own `maxRSS` is no measure: it
-    // starts at the size of the process that started this one.
-    let peak = 0;
     for await (const row of rows) {
         cells += row.cells.length;
-        if (rows.stats.rows % 2_000 === 0) peak = Math.max(peak, process.memoryUsage.rss());
+        if (rows.stats.rows % 2_000 === 0) look();
     }
     await table.close();
     console.log(JSON.stringify({ rows: rows.stats.rows, issues: rows.stats.rowsWithIssues, cells, peakRssMb: Math.round(peak / 1024 ** 2) }));

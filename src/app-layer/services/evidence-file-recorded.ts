@@ -5,6 +5,7 @@
  * @module app-layer/services/evidence-file-recorded
  */
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
+import { runInTenantContext } from '@/lib/db-context';
 import { enqueueKnowledgeIndexForFiles } from '../jobs/knowledge-index-enqueue';
 import type { RequestContext } from '../types';
 
@@ -21,6 +22,15 @@ export async function afterEvidenceFileRecorded(ctx: RequestContext, fileRecordI
     // Into the knowledge index, in the parser's nightly window (document
     // parsing Phase 2.1).
     await enqueueKnowledgeIndexForFiles(ctx, [fileRecordId], 'parser-window');
+}
+
+/** The same, for a job that comes back to a record it has already made. Safe to repeat. */
+export async function afterEvidenceRecorded(ctx: RequestContext, evidenceId: string, linkedToControls: boolean): Promise<void> {
+    const row = await runInTenantContext(ctx, (db) => db.evidence.findFirst({
+        where: { id: evidenceId, tenantId: ctx.tenantId },
+        select: { fileRecordId: true },
+    }));
+    if (row?.fileRecordId) await afterEvidenceFileRecorded(ctx, row.fileRecordId, linkedToControls);
 }
 
 /** What follows the commit of a replacement. Safe to repeat. */

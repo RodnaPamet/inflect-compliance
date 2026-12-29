@@ -4,13 +4,14 @@
  * Tests the provider factory, local provider contract,
  * and path generation utilities.
  */
+import { mkdtempSync } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { Readable } from 'stream';
 
 // ─── Mock env before importing storage ───
-const TEST_STORAGE_ROOT = path.join(os.tmpdir(), 'inflect-storage-test-' + Date.now());
+const TEST_STORAGE_ROOT = mkdtempSync(path.join(os.tmpdir(), 'inflect-storage-test-'));
 
 jest.mock('@/env', () => ({
     env: {

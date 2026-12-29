@@ -164,10 +164,17 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/filings',
     // P20.3c: the bank of a book, a rail destination.
     '/erp/bank',
+    // P25.2c: stock and the clerk's warehouse page, rail destinations.
+    '/erp/inventory',
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
     '/erp/tax',
+    // P25.3d2: the direct sales orders, a rail destination.
+    '/erp/sales-orders',
+    '/erp/warehouse',
+    // P25.3d1: purchasing has a rail row of its own.
+    '/erp/purchasing',
     // P22: the employment register, attendance, and leave. P23: payroll, and
     // each person's own payslips.
     '/erp/hr',
@@ -305,6 +312,9 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/working-calendars/[teamId]',
     '/admin/pm/workload',
     '/admin/pm/files',
+    '/admin/pm/ai-use',
+    '/admin/pm/firms',
+    '/admin/pm/guests',
     '/admin/pm/public-links',
     '/admin/pm/webhooks',
     '/admin/pm/webhooks/[webhookId]',
@@ -403,6 +413,11 @@ export const SUBPAGES: readonly string[] = [
     '/audits/datasets', // Infleqt Audit 6b — client data imported for an audit
     '/audits/datasets/new', // 6b — importing one of the client's files
     '/audits/datasets/[datasetId]', // 6b — one import
+    '/audits/inventory', // Infleqt Audit 7a — the items of a client's stock list
+    '/audits/inventory/counts', // Infleqt Audit 7b — the auditor's own test counts
+    '/audits/inventory/counts/new', // 7b — beginning one
+    '/audits/inventory/counts/[countId]', // 7b — one test count
+    '/audits/inventory/counts/[countId]/enter', // 7b — counting, on a phone or from paper
 
     // Auth (in-app)
     '/auth/mfa',
@@ -428,6 +443,14 @@ export const SUBPAGES: readonly string[] = [
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',
     '/erp/ledger/accounts/[accountId]',
+    // P25.3d2: the month's deliveries and the outlets open from the orders list.
+    '/erp/sales-orders/deliveries',
+    '/erp/sales-orders/outlets',
+    // P25.3d1: the other purchasing pages open from the order list's links.
+    '/erp/purchasing/bill-matches',
+    '/erp/purchasing/reorder',
+    '/erp/purchasing/reorder/rules',
+    '/erp/purchasing/supplier-terms',
     // P20.3: the bank's transactions and matches open from the bank overview.
     '/erp/bank/transactions',
     '/erp/bank/matches',
@@ -589,6 +612,8 @@ export const SUBPAGES: readonly string[] = [
     '/risks/scenarios',
 
     // Security (self-service)
+    // One person's own page, opened from the assistant's window.
+    '/my-assistant',
     '/security/mfa',
 
     // Security posture — reached from Risks (vulnerabilities) / the

@@ -130,11 +130,19 @@ export interface AuditContextData {
 /**
  * One store per async execution.
  *
- * A module-level singleton is correct here and is not the shared-mutable-state
- * the old stack was: ALS keys its value to the async resource tree, so two
- * concurrent requests reading this same object see different stores.
+ * A singleton is correct here and is not the shared-mutable-state the old stack
+ * was: ALS keys its value to the async resource tree, so two concurrent requests
+ * reading this same object see different stores.
+ *
+ * It is the process's and not the module's. The development server evaluates
+ * modules again as pages compile, while the Prisma client stays on `globalThis`
+ * (`src/lib/prisma.ts`) and its extensions with the first instance of this
+ * module. With a store in each instance, a request entered its context in one and
+ * the extension looked in another: an encrypted field read as null, a write went
+ * out under the global key and left no audit row.
  */
-const auditContextStore = new AsyncLocalStorage<AuditContextData>();
+const globalForAudit = globalThis as unknown as { inflectAuditContext?: AsyncLocalStorage<AuditContextData> };
+const auditContextStore = (globalForAudit.inflectAuditContext ??= new AsyncLocalStorage<AuditContextData>());
 
 /**
  * Thenable rather than `instanceof Promise`: Prisma returns PrismaPromise

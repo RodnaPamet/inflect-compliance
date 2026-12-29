@@ -22,7 +22,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { useChatWrites, useMyChatAccounts } from './use-chat';
 
-const OUTCOMES = ['linked', 'declined', 'failed', 'refused', 'in_use', 'already_linked', 'not_connected'] as const;
+const OUTCOMES = ['linked', 'declined', 'failed', 'refused', 'in_use', 'already_linked', 'not_connected', 'read_only'] as const;
 
 export function ChatAccounts({ open, outcome, back }: { open: boolean; outcome: string | null; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.chat.accounts');

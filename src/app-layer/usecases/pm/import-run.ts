@@ -703,8 +703,6 @@ async function writeRows(
     const entities = new Map((await ImportedEntityRepository.findMany(db, ctx, source, 'WORK_ITEM', rows.map((r) => r.sourceEntityId))).map((e) => [e.sourceEntityId, e]));
     const states = new Map((await WorkItemRepository.importStates(db, ctx, v, [...entities.values()].map((e) => e.recordId))).map((s) => [s.id, s]));
     const labelsKnown = new Map((await LabelRepository.list(db, ctx, { teamId: cat.teamId })).map((l) => [foldValue(l.name), l.id]));
-    // The people the import may name, locked FOR KEY SHARE: one gone since the mapping is written as nobody.
-    const activePeople = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [...new Set(namedPeople)]);
     // Parents named in this chunk and the ones this import wrote before it.
     const inChunk = new Map<string, string>();
     const parentNamesOf = (r: ChunkRow): string[] => {
@@ -745,6 +743,31 @@ async function writeRows(
     const planned = plans.flatMap((p) => (p?.ok ? [p.item] : []));
     const cycleIds = await made('CYCLE', planned.map(cycleEntityOf));
     const milestoneIds = await made('MILESTONE', planned.map(milestoneEntityOf));
+    const fates = rows.map((r, i) => {
+        const plan = plans[i];
+        if (!plan?.ok) return null;
+        const entity = entities.get(r.sourceEntityId);
+        const state = entity ? states.get(entity.recordId) : undefined;
+        return { entity, state, outcome: itemOutcome(entity, state, plan.item, cat), copy: copyOf(entity, state, cat), comments: plan.item.comments };
+    });
+    // One lock order (#6908): the number sequence, the items the chunk writes or writes under, and only then the
+    // people it names. A member's removal holds the items that name them before it asks for their membership.
+    const parentsNamed = new Set(rows.flatMap((r, i) => (fates[i]?.outcome === 'CREATED' ? parentNamesOf(r) : [])));
+    const changed: string[] = [];
+    const under = [...parentByName].flatMap(([name, id]) => (parentsNamed.has(name) ? id : []));
+    fates.forEach((fate, i) => {
+        if (fate?.outcome === 'CREATED' && fate.copy) changed.push(fate.copy.id);
+        if (!fate?.state || fate.outcome === 'CREATED' || fate.outcome === 'SKIPPED') return;
+        const names = [rows[i]!.sourceEntityId, ...adapter.identity(rows[i]!.payload).names];
+        if (fate.outcome === 'UPDATED') changed.push(fate.state.id);
+        else if (names.some((name) => parentsNamed.has(name)) || fate.comments.some((c) => !commentEntities.has(c.sourceEntityId))) under.push(fate.state.id);
+    });
+    if (fates.some((f) => f?.outcome === 'CREATED')) await ProjectRepository.lockSequences(db, ctx, [project.id]);
+    // One statement, so one order among them; where none is changed, those it writes under stay free to be edited.
+    if (changed.length > 0) await WorkItemRepository.lockForWrite(db, ctx, [...changed, ...under]);
+    else await WorkItemRepository.lockForKeyShare(db, ctx, under);
+    // The people the import may name, locked FOR KEY SHARE: one gone since the mapping is written as nobody.
+    const activePeople = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [...new Set(namedPeople)]);
     for (let i = 0; i < rows.length; i++) {
         const r = rows[i]!;
         if (i > 0 && Date.now() - started > IMPORT_LIMITS.chunkMillis) break;
@@ -760,9 +783,7 @@ async function writeRows(
         const item = plan.item;
         const ident = adapter.identity(r.payload);
         const descriptionInput = item.descriptionDoc ?? (item.description === null ? null : cutImportedText(item.description));
-        const entity = entities.get(r.sourceEntityId);
-        const state = entity ? states.get(entity.recordId) : undefined;
-        const outcome = itemOutcome(entity, state, item, cat);
+        const { entity, state, outcome, copy } = fates[i]!;
         let itemId: string | null = null;
         let number = state?.number ?? 0;
         switch (outcome) {
@@ -809,7 +830,6 @@ async function writeRows(
                     peopleGone++;
                 }
                 const keep = cat.keepPrefix !== null && cat.keepPrefix === project.keyPrefix && ident.keyPrefix === project.keyPrefix && ident.keyNumber !== null;
-                const copy = copyOf(entity, state, cat);
                 // guardrail-allow: n+1 — one number given back per item an undo took from this project, at most a chunk's 100.
                 const givenBack = copy ? await giveNumberBackInTx(db, ctx, copy) : undefined;
                 // guardrail-allow: n+1 — one create per row through the create path (decision 735), at most a chunk's 100.

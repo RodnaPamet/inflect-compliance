@@ -164,6 +164,14 @@ describe('answered', () => {
         expect(screen.getByText('1234')).toBeInTheDocument();
     });
 
+    it('shows the words of an answer without the marks of Markdown', async () => {
+        wireFetch(settled({ answer: '**Three** controls have no evidence:\n\n* `AC-1`\n* `AC-2`' }));
+        render(<AskClient tenantSlug="acme" maxChars={MAX} />);
+        await ask();
+        await waitFor(() => expect(document.querySelector('#agent-answer')).not.toBeNull());
+        expect(document.querySelector('#agent-answer')?.textContent).toBe('Three controls have no evidence:\n\n- AC-1\n- AC-2');
+    });
+
     it('HTML in an answer is NOT interpreted', async () => {
         const hostile = '<img src=x onerror="alert(1)">Three controls <b>failed</b>.';
         wireFetch(settled({ answer: hostile }));

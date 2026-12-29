@@ -25,9 +25,11 @@ jest.mock('next-intl', () => {
         useLocale: () => 'en',
     };
 });
+/** The workspace may only read the module: its plan has run out. */
+let mockModuleReadOnly = false;
 jest.mock('@/lib/tenant-context-provider', () => {
     const apiUrl = (path: string) => `/api/t/acme${path}`;
-    return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantApiUrl: () => apiUrl, useCurrentUserId: () => 'me' };
+    return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantApiUrl: () => apiUrl, useCurrentUserId: () => 'me', useModuleIsReadOnly: (module: string) => module === 'PM' && mockModuleReadOnly };
 });
 
 interface Config {
@@ -149,6 +151,7 @@ describe('an item', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
+        mockModuleReadOnly = false;
         mockRooms.length = 0;
         minted = 0;
         mockOpenSocket.status = 'connected';
@@ -233,6 +236,14 @@ describe('an item', () => {
         render(view());
         await wait(120_000);
         expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(mockRooms).toHaveLength(0);
+    });
+
+    it('nothing is asked for while the workspace may only read the module', async () => {
+        mockModuleReadOnly = true;
+        render(view());
+        await wait(120_000);
+        expect(fetchMock).not.toHaveBeenCalled();
         expect(mockRooms).toHaveLength(0);
     });
 

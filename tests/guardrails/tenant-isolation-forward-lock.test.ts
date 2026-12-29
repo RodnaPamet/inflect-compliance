@@ -58,6 +58,41 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    // Inflect Business P25.1a: ERP's stock master data and purchasing set-up.
+    // Through B's own context with RLS live, B reads none of A's rows in any of
+    // the eight tables, cannot write one naming A and cannot change one of A's;
+    // the usecases answer A's warehouse, bin and item as a 404 to B.
+    ErpWarehouse: 'tests/integration/erp-inventory-master.test.ts',
+    ErpBin: 'tests/integration/erp-inventory-master.test.ts',
+    ErpStockAuthority: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemStockRule: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemUnitConversion: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemBarcode: 'tests/integration/erp-inventory-master.test.ts',
+    ErpSupplierItemTerm: 'tests/integration/erp-inventory-master.test.ts',
+    ErpPurchasingPolicy: 'tests/integration/erp-inventory-master.test.ts',
+    ErpPurchaseOrder: 'tests/integration/erp-purchase-orders.test.ts',
+    ErpPurchaseOrderLine: 'tests/integration/erp-purchase-orders.test.ts',
+    ErpStockMovement: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockMovementLine: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockBalance: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockReservation: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockLot: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockSerial: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockActivation: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockCorrection: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpCostEvent: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpBillMatch: 'tests/integration/erp-bill-match.test.ts',
+    ErpBillMatchLine: 'tests/integration/erp-bill-match.test.ts',
+    ErpBillOrderStatement: 'tests/integration/erp-bill-needs-match.test.ts',
+    ErpStockTransfer: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpStockTransferLine: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpStockException: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpReorderRule: 'tests/integration/erp-reorder.test.ts',
+    ErpReorderProposal: 'tests/integration/erp-reorder.test.ts',
+    ErpOutlet: 'tests/integration/erp-sales-orders.test.ts',
+    ErpSalesOrder: 'tests/integration/erp-sales-orders.test.ts',
+    ErpSalesOrderLine: 'tests/integration/erp-sales-orders.test.ts',
+    ErpDeliveryOutcome: 'tests/integration/erp-sales-orders.test.ts',
     ErpBankAccount: 'tests/integration/erp-bank-statements.test.ts',
     ErpBankStatementProfile: 'tests/integration/erp-bank-statements.test.ts',
     ErpBankStatement: 'tests/integration/erp-bank-statements.test.ts',
@@ -214,6 +249,18 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditDatasetPriceRow: 'tests/integration/audit-datasets.test.ts',
     AuditDatasetRefusal: 'tests/integration/audit-datasets.test.ts',
     AuditDatasetMapping: 'tests/integration/audit-datasets.test.ts',
+    AuditInventoryLedgerBalance: 'tests/integration/audit-inventory.test.ts',
+    AuditInventoryLedgerBalanceList: 'tests/integration/audit-inventory.test.ts',
+    AuditInventoryCount: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryCountPlace: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryCountLine: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryCountEntry: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryDecision: 'tests/integration/audit-inventory-results.test.ts',
+    AuditInventorySignOff: 'tests/integration/audit-inventory-results.test.ts',
+    AuditInventoryEvidence: 'tests/integration/audit-inventory-results.test.ts',
+    AuditDatasetItem: 'tests/integration/audit-dataset-summaries.test.ts',
+    AuditDatasetItemMonth: 'tests/integration/audit-dataset-summaries.test.ts',
+    AuditDatasetGroupMonth: 'tests/integration/audit-dataset-summaries.test.ts',
     AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
     ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
     ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',
@@ -347,6 +394,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // cannot list, delete or wipe A's memories, and inside one tenant one
     // agent's memories are never another's.
     AgentMemory: "tests/integration/agent-memory-isolation.test.ts",
+    // Another workspace's editor gets a 404 for A's import and reads no row of it.
+    ArchiveImport: 'tests/integration/archive-import.test.ts',
     // A file sent in pieces, on both stores: another workspace's member gets a 404 from every act on A's upload and reads no row of it.
     StoredUpload: 'tests/integration/uploads-in-pieces.test.ts',
     // #6287 — external NIS2 assessment intake: through the real usecases and
@@ -409,6 +458,12 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // P05.1b — a private note: B reads none of A's, and inside A nobody but
     // its author reads it, the OWNER included.
     CrmPrivateNote: 'tests/integration/crm-tasks.test.ts',
+    // What a person tells the assistant: B reads none of A's, and inside A
+    // nobody but that person reads it, the OWNER included.
+    AssistantProfile: 'tests/integration/assistant-profile.test.ts',
+    AssistantChat: 'tests/integration/assistant-chats.test.ts',
+    AssistantChatTurn: 'tests/integration/assistant-chats.test.ts',
+    AssistantMemory: 'tests/integration/assistant-memory.test.ts',
     // P06.1 — quotes: another workspace holding CRM reads, reprices and
     // borrows none of A's quotes, revisions, lines, products or settings.
     CrmProduct: 'tests/integration/crm-quotes.test.ts',
@@ -629,6 +684,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WorkspaceExport: 'tests/integration/pm-workspace-export.test.ts',
     PublicLink: 'tests/integration/pm-public-link-tables.test.ts',
     TenantPublicLinkSettings: 'tests/integration/pm-public-link-tables.test.ts',
+    TenantGuestSettings: 'tests/integration/pm-project-guest-tables.test.ts',
+    ProjectGuestInvite: 'tests/integration/pm-project-guest-tables.test.ts',
+    Firm: 'tests/integration/pm-firm-tables.test.ts',
+    FirmMember: 'tests/integration/pm-firm-tables.test.ts',
     // PM 6.5b1 — what the knowledge index has of each text.
     KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.
@@ -822,6 +881,7 @@ const ISOLATION_BASELINE: readonly string[] = [
     "UserCalendarConnection",
     "UserCalendarEventMapping",
     "UserNotificationPreference",
+    "PasskeyPhoneLink",
     "UserPasskey",
     "UserSession",
     "Vendor",

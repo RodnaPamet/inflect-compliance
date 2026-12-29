@@ -5,6 +5,9 @@
  * longer exists would show a person a message key, or tell the model of a
  * filter its tool does not take.
  */
+import { OFFER_FILE, SHOW_CHART } from '@/app-layer/ai/assistant/answer-attachments';
+import { SEARCH_MY_CHATS } from '@/app-layer/ai/assistant/chats-tool';
+import { SAVE_MEMORY } from '@/app-layer/ai/assistant/memory-tool';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -80,6 +83,16 @@ describe('the names it uses are the module\'s own', () => {
         expect(open).toContain('gets it with pm_propose_plan');
         expect(open).toContain(`at most ${ASSISTANT_PLAN_ITEMS} work items`);
         expect(open).toContain('ask that and propose nothing yet');
+    });
+
+    it('it speaks of new dates only where this turn may propose them, reads first, and leaves dates and people alone (7.5c)', () => {
+        const rules = (offers?: (tool: string) => boolean): string => PM_ASSISTANT.guidance('m', true, all, offers).join(' ').replace(/\s+/g, ' ');
+        expect([rules(), rules((tool) => tool === 'pm_propose_plan')].filter((said) => said.includes('pm_propose_schedule_change'))).toEqual([]);
+        const open = rules((tool) => tool === 'pm_propose_schedule_change');
+        for (const said of ['gets it with pm_propose_schedule_change', 'with pm_get_work_item first, and pm_explain_dates where something is late', 'never write one of your own', 'never give the work to somebody else', 'ask and propose nothing yet', 'correct every fault the refusal names']) {
+            expect(open).toContain(said);
+        }
+        expect(open).not.toContain('pm_propose_plan');
     });
 
     it('its rules keep figures about the work, whatever the person may do (6.4e)', () => {
@@ -283,7 +296,7 @@ describe.each(['en', 'bg'] as const)('its words in %s', (language) => {
     it('names every tool a person\'s assistant can be offered', () => {
         const offered = [...MCP_MODULE_READ_TOOL_NAMES.PM, ...MCP_MODULE_PERSON_TOOL_NAMES.PM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.PM].filter((n) => !MCP_OWN_RECORD_TOOL_NAMES.includes(n));
         expect(Object.keys(texts(language, `${PM_ASSISTANT.texts}.tools`)).sort()).toEqual(offered.sort());
-        expect(Object.keys(texts(language, 'assistant.tools')).sort()).toEqual([...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES].sort());
+        expect(Object.keys(texts(language, 'assistant.tools')).sort()).toEqual([...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES, SHOW_CHART, OFFER_FILE, SAVE_MEMORY, SEARCH_MY_CHATS].sort());
     });
 
     it('words every sentence the server can send', () => {
