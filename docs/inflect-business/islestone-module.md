@@ -3863,7 +3863,7 @@ As built (A20g, the time export as Excel; Islestone's 3.4d and decision 275):
   and language, days as dates and hours, minutes and money as numbers. A text
   is never a formula and carries the CSV's prefix. CSV stays the answer when no
   format is named. The audit row names the format.
-- **Written by `write-excel-file` 4.1.1**, pinned as Islestone pins it, in one
+- **Written by `write-excel-file` 4.1.23**, pinned exactly, in one
   file (`src/lib/pm/time/export-xlsx.ts`); its review is in
   `docs/dependency-risk-review.md`. The platform's own `write-xlsx.ts` holds no
   dates and no number formats.
@@ -3972,7 +3972,7 @@ As built (A15b, the timeline in the browser):
   with `If-Match`; ticked it is `POST /pm/work-items/bulk/dates` behind the
   undo toast. A drawn link asks "WEB-1 blocks WEB-2?" and goes through the
   relation route, whose refusal of a cycle is shown.
-- **The chart is `@svar-ui/react-gantt` 2.8.5** (built on 2.8.3, moved 2026-12-24), MIT core only, pinned exactly
+- **The chart is `@svar-ui/react-gantt` 2.8.6** (built on 2.8.3), MIT core only, pinned exactly
   and imported by one file (`timeline/svar-adapter.tsx`; decision 182). It
   never writes: every action that would change a task or a link is refused in
   the adapter and handed to the module. No request goes to the vendor. Critical

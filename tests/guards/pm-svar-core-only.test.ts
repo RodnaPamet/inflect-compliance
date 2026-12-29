@@ -41,21 +41,21 @@ const THEME_CSS = 'src/components/pm/work-items/timeline/timeline.css';
 const PM_FILE = /(?:^|\/)pm\//;
 
 /** The one direct SVAR dependency, pinned exactly at the version whose licence was read. */
-const WIDGET_VERSION = '2.8.5';
+const WIDGET_VERSION = '2.8.6';
 
-/** Every SVAR package the lockfile may hold, at the version whose licence was read (MIT, 2026-11-21; read again 2026-12-22, and 2026-12-24 at react-gantt 2.8.5). */
+/** Every SVAR package the lockfile may hold, at the version whose licence was read (MIT, 2026-11-21; read again 2026-12-22, 2026-12-24, and 2026-12-29 at react-gantt 2.8.6). */
 const PINNED = [
     '@svar-ui/comments-locales@2.6.3',
     '@svar-ui/core-locales@2.6.3',
     '@svar-ui/editor-locales@2.7.2',
     '@svar-ui/filter-locales@2.6.3',
     '@svar-ui/filter-store@2.6.3',
-    '@svar-ui/gantt-data-provider@2.8.4',
-    '@svar-ui/gantt-locales@2.8.4',
-    '@svar-ui/gantt-store@2.8.4',
-    '@svar-ui/grid-data-provider@2.7.7',
-    '@svar-ui/grid-locales@2.7.7',
-    '@svar-ui/grid-store@2.7.7',
+    '@svar-ui/gantt-data-provider@2.8.5',
+    '@svar-ui/gantt-locales@2.8.5',
+    '@svar-ui/gantt-store@2.8.5',
+    '@svar-ui/grid-data-provider@2.7.8',
+    '@svar-ui/grid-locales@2.7.8',
+    '@svar-ui/grid-store@2.7.8',
     '@svar-ui/lib-data-provider@1.7.4',
     '@svar-ui/lib-dom@0.12.2',
     '@svar-ui/lib-dom@0.14.2',
@@ -65,8 +65,8 @@ const PINNED = [
     '@svar-ui/react-core@2.6.4',
     '@svar-ui/react-editor@2.7.4',
     '@svar-ui/react-filter@2.6.4',
-    '@svar-ui/react-gantt@2.8.5',
-    '@svar-ui/react-grid@2.7.9',
+    '@svar-ui/react-gantt@2.8.6',
+    '@svar-ui/react-grid@2.7.10',
     '@svar-ui/react-menu@2.6.4',
     '@svar-ui/react-tasklist@2.6.4',
     '@svar-ui/react-toolbar@2.6.4',
