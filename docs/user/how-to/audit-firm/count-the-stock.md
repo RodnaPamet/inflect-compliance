@@ -13,7 +13,7 @@ You count a part of the client's goods yourself, on your phone in the store, and
 1. Open **{{ui:nav.inventory}}** in the sidebar and click **{{ui:auditInventory.testCounts}}**.
 2. Click **{{ui:auditInventoryCount.newAction}}**.
 3. Give the count a name. If you visit only some of the places, choose them.
-4. Under **{{ui:auditInventoryCount.form.method}}**, leave **{{ui:auditInventoryCount.method.VALUE}}**, write the tolerable misstatement and choose how sure you want to be. The page says about how many lines that gives.
+4. Under **{{ui:auditInventoryCount.form.method}}**, leave **{{ui:auditInventoryCount.method.VALUE}}**, write the tolerable misstatement and choose how sure you want to be. The page says how many lines that gives at most.
 5. Set the day of the count, and whether the numbers stand for the start or the end of that day.
 6. Click **{{ui:auditInventoryCount.form.draw}}**.
 
