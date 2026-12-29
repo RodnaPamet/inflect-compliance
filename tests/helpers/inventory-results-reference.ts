@@ -30,6 +30,8 @@ const shown = (a: Fraction) => N(show(a));
 
 export interface PlainLine {
     basis: 'CERTAIN' | 'DRAWN';
+    /** Of the draw, that fell on it. */
+    hits: 1 | 2;
     quantity: string;
     value: string;
     /** Of the client's goods. */
@@ -44,11 +46,11 @@ export const differenceValue = (line: PlainLine) => show(over(times(N(line.value
 export function plainByValue(lines: PlainLine[], draw: { interval: string; certainty: 95 | 90 | 80; tolerable: string; hits: boolean; rest: string }) {
     const step = N(draw.interval);
     const wrong = lines.map((line) => ({ ...line, share: over(add(differenceOf(line), minus(N(line.explained))), N(line.quantity)) }));
-    const amounts = wrong.map((line) => ({ ...line, amount: shown(times(line.basis === 'CERTAIN' ? N(line.value) : step, line.share)) }));
+    const amounts = wrong.map((line) => ({ ...line, amount: shown(times(line.basis === 'CERTAIN' ? N(line.value) : line.hits === 2 ? add(step, step) : step, line.share)) }));
     const high = amounts.filter(({ share }) => share[0] < BigInt(0));
     const tooHigh = total(high.map(({ amount }) => amount));
     const tooLow = total(amounts.filter(({ share }) => share[0] > BigInt(0)).map(({ amount }) => amount));
-    const shares = high.filter(({ basis }) => basis === 'DRAWN').map(({ share }) => minus(share));
+    const shares = high.filter(({ basis }) => basis === 'DRAWN').flatMap(({ share, hits }) => (hits === 2 ? [minus(share), minus(share)] : [minus(share)]));
     shares.sort((a, b) => (isBelow(b, a) ? -1 : isBelow(a, b) ? 1 : 0));
     const factor = (i: number) => N(FACTORS[draw.certainty][i]!);
     const limit =

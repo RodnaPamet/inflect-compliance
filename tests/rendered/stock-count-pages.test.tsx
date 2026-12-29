@@ -401,8 +401,33 @@ describe('what a draw can say', () => {
         expect(said()).toContain(en.auditInventoryCount.draw.usedUp);
         expect(said()).not.toContain(en.auditInventoryCount.draw.allCertain);
         cleanup();
+        // Nothing left to chance has no seed either, whichever version it is.
+        drawTab({ methodVersion: 2, seed: null, startAt: null, populationUnits: 5, rounds: [round] });
+        expect(said()).toContain(en.auditInventoryCount.draw.usedUp);
+        expect(byId('count-recipe')!.textContent).toContain(en.auditInventoryCount.recipe.hintValue);
+        cleanup();
         // At random nothing is worked out.
         expect(drawTab({}, { method: 'RANDOM' })).toBeNull();
+    });
+
+    it('has one start for the whole list in version 1, and in version 2 a seed, a new start in each step and lines drawn twice', () => {
+        const seed = '0123456789abcdef0123456789abcdef';
+        const { repeats, hintSeed, hintValue, start } = { ...en.auditInventoryCount.draw, ...en.auditInventoryCount.recipe };
+        // A list that repeats can still agree with the one step.
+        expect(drawTab()).toContain(repeats);
+        expect(said()).toContain('In the rest, the item whose running total first reaches 4,000.50, then 4,000.50 plus 10,000.00, and so on, was drawn.');
+        expect(byId('count-recipe')!.textContent).toContain(hintValue);
+        expect(byId('count-drawn-twice')).toBeNull();
+        cleanup();
+        const twice = [bookLine({ hitAt: '9829.47', secondHitAt: '14544.71' }), bookLine({ id: 'l-2', code: 'K-200' })];
+        expect(drawTab({ methodVersion: 2, seed }, { lines: twice })).not.toContain(repeats);
+        expect(byId('count-draw-facts')!.textContent).toContain(seed);
+        expect(byId('count-draw-facts')!.textContent).not.toContain(start);
+        expect(byId('count-rounds')!.textContent).toContain('was cut into steps of 10,000.00. Each step has one hit, at a new random place in it.');
+        expect(byId('count-drawn-twice')!.textContent).toBe('1 line was drawn twice, by the hits of two steps in a row. It is counted once, and in the figures it stands for both steps.');
+        expect(byId('count-hits-table')!.textContent).toContain('9,829.47; 14,544.71');
+        expect(byId('count-recipe')!.textContent).toContain(hintSeed);
+        for (const part of [seed, 'divide it by 1000000', 'In step 0 it is at 4,000.5', 'COUNTIFS(H:H, ">"&P, H:H, "<="&R)']) expect(byId('count-recipe')!.textContent).toContain(part);
     });
 
     it('begins the steps at the client’s own rows and columns', () => {

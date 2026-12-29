@@ -269,6 +269,15 @@ describe('a number sent again', () => {
 });
 
 describe('it is blind', () => {
+    it('the sheet does not say how chance chose its lines either', async () => {
+        // None is certain: three steps, each with its own hit.
+        const view = await drawn(LIST, { tolerable: '600000' });
+        const { seed, startAt } = view.draw!;
+        const hits = view.lines.flatMap(({ hitAt, secondHitAt, runningTo }) => [hitAt!, secondHitAt ?? hitAt!, runningTo!]);
+        expect([seed, hits.length > 3, hits]).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/), true, expect.not.arrayContaining([null])]);
+        expectBlind(await getInventoryCountSheet(boris(), view.id), seed!, startAt!, ...hits, '200000');
+    });
+
     it('the sheet has these keys and no others, and says nothing of the book or of another’s number', async () => {
         const view = await drawn();
         const his = await count(boris(), view.id, lineOf(view, 'K-3'), '8641', { note: 'Seen by Boris' });

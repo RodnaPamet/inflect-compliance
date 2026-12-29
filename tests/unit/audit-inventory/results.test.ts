@@ -6,7 +6,7 @@
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { FACTOR_FOR_NO_ERRORS, limitWithNoErrors } from '@/lib/audit-inventory/draw';
 import { ERRORS_JUDGED_MAX, FACTORS } from '@/lib/audit-inventory/factors';
-import { countedOf, errorsByHand, figuresThen, judgeLine, projectionOf, type BookLine, type CountedEntry, type DrawToProject } from '@/lib/audit-inventory/results';
+import { countedOf, errorsByHand, figuresThen, judgeLine, projectedOf, projectionOf, type BookLine, type CountedEntry, type DrawToProject } from '@/lib/audit-inventory/results';
 import { differenceText, differenceValue, plainAtRandom, plainByValue, type PlainLine } from '../../helpers/inventory-results-reference';
 import { mulberry32 } from '../../helpers/pm-seeded-random';
 
@@ -15,7 +15,7 @@ let made = 0;
 const part = (quantity: string | null, over: Partial<CountedEntry> = {}): CountedEntry => ({
     id: `e${++made}`, round: 1, kind: 'COUNTED', replacesEntryId: null, quantity, notClients: '0', damaged: '0', countedOn: '2026-12-31', cameIn: '0', wentOut: '0', recordedAt: '2026-12-31T15:00:00.000Z', ...over,
 });
-const book = (basis: BookLine['basis'], bookQuantity: string | null, bookValue: string | null, inList: BookLine['inList'] = 'YES'): BookLine => ({ basis, bookQuantity, bookValue, inList });
+const book = (basis: BookLine['basis'], bookQuantity: string | null, bookValue: string | null, inList: BookLine['inList'] = 'YES', hits: BookLine['hits'] = 1): BookLine => ({ basis, hits, bookQuantity, bookValue, inList });
 const judge = (line: BookLine, entries: CountedEntry[], decision: { about: string; explained: string } | null = null, records: Parameters<typeof judgeLine>[3] = []) => ({ line, result: judgeLine(line, entries, COUNT, records, decision) });
 const VALUE: DrawToProject = {
     method: 'VALUE', certainty: 95, tolerable: '30000', interval: '10000', startAt: '4321', populationUnits: 10, populationValue: '70000',
@@ -206,6 +206,17 @@ describe('the whole', () => {
         expect(judged).toMatchObject({ errors: 100, limit: { forErrors: fromMillionths((toMillionths(FACTORS[95][100]!) - toMillionths('3.00')) * BigInt(10)) } });
         expect(projectionOf(VALUE, wrong(101)).before).toMatchObject({ errors: 101, total: '-1010', limit: null, verdict: 'TOO_MANY_ERRORS' });
     });
+    it('a line drawn twice stands for both steps, and is two errors in the limit', () => {
+        // 5% too high for two steps of 10,000: 1,000. In the limit 1.75 and 1.55 of 5% of a step.
+        const twice = [judge(book('DRAWN', '990', '9900', 'YES', 2), [part('940.5')]), judge(book('DRAWN', '700', '7000'), [part('700')])];
+        expect(projectionOf(VALUE, twice).before).toMatchObject({ total: '-1000', tooHigh: '-1000', errors: 1, limit: { amount: '31650', noErrors: '30000', forErrors: '1650' } });
+        expect(projectedOf(VALUE, twice[0]!.line, twice[0]!.result)).toBe('-1000');
+        // As two lines with one hit each, wrong in the same proportion.
+        const [one] = [judge(book('DRAWN', '990', '9900'), [part('940.5')])];
+        expect(projectionOf(VALUE, [one, one, twice[1]!]).before).toMatchObject({ total: '-1000', errors: 2, limit: { amount: '31650' } });
+        // Fifty-one such lines are 102 errors.
+        expect(projectionOf(VALUE, Array.from({ length: 51 }, () => twice[0]!)).before).toMatchObject({ errors: 51, limit: null });
+    });
     it('at random needs a value for everything it was drawn from', () => {
         const draw: DrawToProject = { ...VALUE, method: 'RANDOM', certainty: null, tolerable: null, interval: null, startAt: null, rounds: [] };
         expect(projectionOf({ ...draw, populationValue: null }, [equal()]).why).toBe('VALUE_MISSING');
@@ -246,13 +257,14 @@ it('agrees with a plain second implementation on 600 random counts', () => {
             const quantity = amount(5_000);
             // Equal, close, far off, or nothing at all.
             const counted = [quantity, fromMillionths(toMillionths(quantity) + BigInt(whole(2_000) - 1_000)), amount(6_000), '0'][many ? 1 : whole(4)]!;
-            const line: PlainLine = { basis: random() < 0.3 && !many ? 'CERTAIN' : 'DRAWN', quantity, value: amount(20_000), counted, explained: '0' };
+            const basis = random() < 0.3 && !many ? 'CERTAIN' : 'DRAWN';
+            const line: PlainLine = { basis, hits: basis === 'DRAWN' && random() < 0.2 ? 2 : 1, quantity, value: amount(20_000), counted, explained: '0' };
             const difference = toMillionths(differenceText(line));
             // All of it, a part, or none.
             const explained = random() < 0.4 ? (difference * BigInt(whole(11))) / BigInt(10) : BigInt(0);
             return { ...line, explained: fromMillionths(explained) };
         });
-        const judged = lines.map((line) => judge(book(line.basis, line.quantity, line.value), [part(line.counted)], differenceText(line) === '0' ? null : { about: differenceText(line), explained: line.explained }));
+        const judged = lines.map((line) => judge(book(line.basis, line.quantity, line.value, 'YES', line.hits), [part(line.counted)], differenceText(line) === '0' ? null : { about: differenceText(line), explained: line.explained }));
         judged.forEach(({ result }, i) => {
             expect(result).toMatchObject({ difference: differenceText(lines[i]!), differenceValue: differenceValue(lines[i]!) });
         });

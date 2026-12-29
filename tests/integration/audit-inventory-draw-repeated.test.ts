@@ -83,8 +83,8 @@ const times = (a: string, b: string) => (millionths(a) * millionths(b) + BigInt(
 interface Unit { code: string; place: string; line: number; quantity: bigint; value: bigint; units: Set<string>; whole: boolean }
 
 /** The page's steps, done by hand on the raw file. */
-function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: string[] } {
-    const { reading, byPlace, interval, startAt } = count.draw!;
+function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: Array<[name: string, hits: number]>; first: string } {
+    const { reading, byPlace, interval, seed } = count.draw!;
     const columnOf = (field: string) => reading!.columns.find((one) => one.field === field)!;
     const rows = FILE.split('\r\n').map((line) => line.split(';'));
     for (const { column, header } of reading!.columns) expect(rows[reading!.headerLine - 1]![column - 1]).toBe(header);
@@ -102,16 +102,23 @@ function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: 
         units.set(`${code}\n${place}`, unit);
     });
     const kept = [...units.values()].filter(({ units: said, quantity, value }) => said.size === 1 && quantity > BigInt(0) && value > BigInt(0));
-    const [J, S] = [millionths(interval!), millionths(startAt!)];
-    const drawn: string[] = [];
-    let [before, hit] = [BigInt(0), S];
-    for (const unit of kept.filter(({ value }) => value < J)) {
-        before += unit.value;
-        if (hit > before) continue;
-        drawn.push(`${unit.code}@${unit.place}`);
-        hit += J;
+    const J = millionths(interval!);
+    const rest = kept.filter(({ value }) => value < J);
+    const end = rest.reduce((sum, { value }) => sum + value, BigInt(0));
+    const inCents = J / BigInt(10_000);
+    const hits: bigint[] = [];
+    for (let step = 0; BigInt(step) * J < end; step++) {
+        const hash = createHash('sha256').update(Buffer.concat([Buffer.from(seed!), Buffer.from([10]), Buffer.from(String(step))])).digest('hex');
+        hits.push(BigInt(step) * J + ((BigInt(`0x${hash}`) % inCents) + BigInt(1)) * BigInt(10_000));
     }
-    return { units: kept, certain: kept.filter(({ value }) => value >= J).map(({ code, place }) => `${code}@${place}`), drawn };
+    let R = BigInt(0);
+    const drawn = rest.flatMap(({ code, place, value }): Array<[string, number]> => {
+        const P = R;
+        R += value;
+        const on = hits.filter((hit) => hit > P && hit <= R).length;
+        return on > 0 ? [[`${code}@${place}`, on]] : [];
+    });
+    return { units: kept, certain: kept.filter(({ value }) => value >= J).map(({ code, place }) => `${code}@${place}`), drawn, first: (Number(hits[0]!) / 1e6).toFixed(2) };
 }
 
 it('the raw file and what the page says of the draw are enough to draw the same lines, also after the list was deleted', async () => {
@@ -143,9 +150,12 @@ it('the raw file and what the page says of the draw are enough to draw the same 
     const same = repeated(count);
     expect(same.units.length).toBe(count.draw!.populationUnits);
     expect(same.units.reduce((sum, { value }) => sum + value, BigInt(0))).toBe(millionths(count.draw!.populationValue!));
-    const drawn = (basis: string) => count.lines.filter((line) => line.basis === basis).map(({ code, place }) => `${code}@${place}`);
+    const drawn = (basis: string) => count.lines.filter((line) => line.basis === basis);
+    const name = ({ code, place }: { code: string | null; place: string }) => `${code}@${place}`;
     expect(same.certain).toEqual(['К 1@Север', 'К 3@Север']);
-    expect([same.certain, same.drawn]).toEqual([drawn('CERTAIN'), drawn('DRAWN')]);
+    expect(same.certain).toEqual(drawn('CERTAIN').map(name));
+    expect(same.drawn).toEqual(drawn('DRAWN').map((line) => [name(line), line.secondHitAt === null ? 1 : 2]));
+    expect(Number(count.draw!.startAt).toFixed(2)).toBe(same.first);
     expect(same.drawn.length).toBeGreaterThan(0);
 
     await setInventoryCountAside(ctxOf(A), count.id, { setAside: { code: 'WRONG_LIST', note: null }, expectedVersion: 1 });

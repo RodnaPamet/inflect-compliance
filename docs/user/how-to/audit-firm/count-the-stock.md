@@ -23,7 +23,7 @@ The sample is drawn once. Open **{{ui:auditInventoryCount.tab.draw}}** to see wh
 
 If you find no error, you can say at the certainty you chose that the books are not too high by more than the amount on that page. The sample says nothing about items that were left out, or about places you did not choose. It says little about goods that are written too low or not at all: for those, add things you find in the store, as described below.
 
-A sample by value takes every item where the step of the draw falls. If the list repeats in a fixed order, for example the same items for one shop after another, open **{{ui:auditInventoryCount.tab.draw}}** and check that the lines are not the same few items each time. If they are, set the count aside and draw at random, or draw each place apart.
+A sample by value cuts the list, in the order of the file, into steps of equal value and draws at a new random place in each step. So the order of the list does no harm. An item worth nearly a whole step can be drawn twice, by two steps in a row: you count it once. An older count, drawn with one start for all its steps, is different: open **{{ui:auditInventoryCount.tab.draw}}** and check there whether its list repeats in a fixed order.
 
 ## Before you go to the store
 

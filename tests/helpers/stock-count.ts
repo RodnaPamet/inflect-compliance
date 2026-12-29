@@ -5,7 +5,7 @@ import type { OpenLines } from '@/lib/audit-inventory/results';
 import type { CountSheetView, OwnEntry, SheetLine } from '@/app-layer/usecases/audit-inventory-counting';
 
 export const bookLine = (over: Partial<CountLineView> = {}): CountLineView => ({
-    id: 'l-1', basis: 'DRAWN', code: 'K-100', name: 'Copper kettle', group: null, unit: 'pcs', place: 'Main hall', bookQuantity: '777', bookValue: '15540', inList: 'YES', listLineNo: 12, hitAt: '4000.5', runningTo: '15540', addedBy: null, addedAt: '2025-12-30T08:00:00.000Z', state: 'TO_COUNT', ...over,
+    id: 'l-1', basis: 'DRAWN', code: 'K-100', name: 'Copper kettle', group: null, unit: 'pcs', place: 'Main hall', bookQuantity: '777', bookValue: '15540', inList: 'YES', listLineNo: 12, hitAt: '4000.5', secondHitAt: null, runningTo: '15540', addedBy: null, addedAt: '2025-12-30T08:00:00.000Z', state: 'TO_COUNT', ...over,
 });
 
 export const countView = (over: Partial<CountView> = {}): CountView => ({
@@ -54,7 +54,7 @@ export const resultEntry = (over: Partial<ResultEntry> = {}): ResultEntry => ({
 
 /** 990 in the books, 940.5 counted: 49.5 too few, worth 495, which stands for 500 of a step of 10,000. */
 export const resultLine = (over: Partial<ResultLine> = {}): ResultLine => ({
-    id: 'l-1', basis: 'DRAWN', code: 'A05', name: 'Copper kettle', group: null, unit: 'pcs', place: 'Main hall', bookQuantity: '990', bookValue: '9900', inList: 'YES', listLineNo: 6,
+    id: 'l-1', basis: 'DRAWN', hits: 1, code: 'A05', name: 'Copper kettle', group: null, unit: 'pcs', place: 'Main hall', bookQuantity: '990', bookValue: '9900', inList: 'YES', listLineNo: 6,
     state: 'COUNTED', counted: '940.5', notClients: '0', damaged: '0', why: null, difference: '-49.5', differenceValue: '-495', decision: null, error: '-49.5', errorValue: '-495', projected: '-500', checkedOtherwise: false, saidOtherwise: false,
     round: 1, parts: 1, askedAgain: false, entries: [resultEntry()], decisions: [], canDecide: true, ...over,
 });

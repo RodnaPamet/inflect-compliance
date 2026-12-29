@@ -67,7 +67,7 @@ function hitSteps({ methodVersion, seed, rounds }: DrawRecord, start: string, in
     const steps = aboutHowMany(fromMillionths(toMillionths(last.total) - toMillionths(last.takenValue)), interval);
     return [
         t('recipe.steps', { interval: decimal(interval, 2), count: steps, steps: number(steps) }),
-        t('recipe.stepHash', { seed: seed!, cents: interval.replace('.', '').replace(/^0+/, ''), first: decimal(start, 2) }),
+        t('recipe.stepHash', { seed: seed!, cents: String(toMillionths(interval) / BigInt(10_000)), first: decimal(start, 2) }),
         t('recipe.hitsOn', { formula: hitsOnFormula(locale) }),
     ];
 }
