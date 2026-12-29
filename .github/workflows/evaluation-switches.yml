@@ -1,0 +1,66 @@
+# ───────────────────────────────────────────────────────────────
+#  Evaluation switches: which weekly evaluations are on?
+#
+#  Ragas, garak and Inspect are switched on and off in the product
+#  (Organization settings -> Evaluations). Each scheduled run asks production
+#  for its own switch and is skipped, green, when the answer is not `true`. So a
+#  switch that is off, and an app that cannot be reached, both look like a
+#  passing run until somebody opens its log.
+#
+#  This asks the same question on demand and says the three answers. Run it
+#  after moving a switch, and before a Sunday that matters. It starts no
+#  evaluation, spends nothing and changes nothing.
+#
+#  It FAILS when it could not read the switches, because then it has nothing to
+#  say about them. A switch that is off is an answer, not a failure.
+#
+#  The log is public: it prints on or off for three names, never the token and
+#  never the response body.
+# ───────────────────────────────────────────────────────────────
+name: Evaluation switches
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  read:
+    name: Read the three switches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Ask production which evaluations are on
+        env:
+          SWITCH_URL: ${{ vars.EVALS_SWITCH_URL }}
+          SWITCH_TOKEN: ${{ secrets.EVALS_SWITCH_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SWITCH_URL" ] || [ -z "$SWITCH_TOKEN" ]; then
+            echo "::error::The switches were not read: the EVALS_SWITCH_URL variable or the EVALS_SWITCH_READ_TOKEN secret is not set."
+            exit 1
+          fi
+          BODY="$(mktemp)"
+          trap 'rm -f "$BODY"' EXIT
+          STATUS="$(curl --silent --proto '=https' --max-time 15 -H "Authorization: Bearer $SWITCH_TOKEN" -H 'Accept: application/json' -o "$BODY" -w '%{http_code}' "$SWITCH_URL" 2>/dev/null)" || STATUS=000
+          if [ "$STATUS" = "000" ]; then
+            echo "::error::The switches were not read: the request to the switch endpoint failed or timed out."
+            exit 1
+          elif [ "$STATUS" != "200" ]; then
+            echo "::error::The switches were not read: the switch endpoint answered HTTP $STATUS."
+            exit 1
+          fi
+          UNREAD=0
+          for NAME in ragas garak inspect; do
+            case "$(jq -r --arg k "$NAME" '.[$k] | if type == "boolean" then tostring else "unread" end' "$BODY" 2>/dev/null || true)" in
+              true) STATE="on" ;;
+              false) STATE="OFF: its next scheduled run will be skipped" ;;
+              *) STATE="not read: the answer holds no boolean for it"; UNREAD=1 ;;
+            esac
+            echo "$NAME: $STATE"
+            echo "- **$NAME**: $STATE" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [ "$UNREAD" -ne 0 ]; then
+            echo "::error::At least one switch was not read."
+            exit 1
+          fi

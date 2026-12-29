@@ -206,6 +206,10 @@ never the token or the body. A manual dispatch runs once whatever the switch
 says, and asks nothing. Production holds no GitHub credential. The operator
 setup (the two env vars in `.env.prod`, the secret and the variable on GitHub)
 is in `docs/deployment.md`; the repository variable this replaced is retired.
+The **Evaluation switches** workflow (`evaluation-switches.yml`) says on demand
+whether the switch is on. As of 29 December 2026 no scheduled run since
+18 November has been a full one: the switch was off, or, on 27 December, could
+not be read. The full runs were all started by hand.
 
 ## Fit, and what is deliberately not adopted
 
