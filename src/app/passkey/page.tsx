@@ -22,7 +22,6 @@ type State =
  */
 export default function PhonePasskeyPage() {
     const t = useTranslations('mfa.phonePasskey');
-    const tMfa = useTranslations('mfa');
     const [state, setState] = useState<State>({ step: 'opening' });
     const [busy, setBusy] = useState(false);
 
@@ -45,15 +44,7 @@ export default function PhonePasskeyPage() {
         try {
             const answer = await answerPhoneLink(window.location.hash.slice(1), link);
             if ('number' in answer) return setState({ step: 'done', number: answer.number });
-            await open(
-                tMfa(
-                    answer.why === 'refused'
-                        ? 'passkeyFailed'
-                        : answer.why === 'alreadyAdded'
-                          ? 'passkeyAlreadyAdded'
-                          : 'passkeyCancelled',
-                ),
-            );
+            await open(t(`failed.${answer.why}`));
         } catch {
             setState({ step: 'openFailed' });
         } finally {

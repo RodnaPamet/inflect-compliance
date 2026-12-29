@@ -37,6 +37,7 @@ export const PUBLIC_PAGE_MESSAGE_PATHS = [
     'external.vendorAssessment',
     'invite',
     'login',
+    'mfa.phonePasskey',
     'modules.crm.bookingLink',
     'modules.pm.intake.form',
     'modules.pm.intake.publicConfirm',

@@ -41,7 +41,7 @@ Nothing is added and nobody is signed in until the number is typed on the comput
 | **{{ui:mfa.phonePasskey.overTitle}}** | The code is older than five minutes, has been used, or a newer one was shown | Show a new code on your computer and scan it |
 | **{{ui:mfa.phonePasskey.browserWithout}}** | The page opened inside another app, or in a browser without passkeys | Open the link in the phone's own browser |
 | **{{ui:mfa.phonePasskey.openFailed}}** | The phone could not reach Inflect | Check the connection and click **{{ui:mfa.phonePasskey.tryAgain}}** |
-| **{{ui:mfa.passkeyCancelled}}** | The phone's window was closed | Click the button again |
+| **{{ui:mfa.phonePasskey.failed.cancelled}}** | The phone's window was closed | Click the button again |
 
 ## Related
 

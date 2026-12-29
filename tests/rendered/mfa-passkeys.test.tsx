@@ -343,7 +343,7 @@ describe('a passkey on the phone, by our own QR code', () => {
             server(() => ({}), { [open]: { body: { link } }, [answer]: { body: { number: null } } });
             load();
             await press(await button(text.challengeGo));
-            expect(await screen.findByText(mfa.passkeyFailed)).toBeInTheDocument();
+            expect(await screen.findByText(text.failed.refused)).toBeInTheDocument();
             expect(await button(text.challengeGo)).toBeEnabled();
         });
 

@@ -105,6 +105,7 @@ async function byPhone(page: Page, phone: Page) {
 
     await phone.goto('about:blank'); // only the fragment differs from the last one
     await safeGoto(phone, `/passkey#${token}`, { waitUntil: 'domcontentloaded' });
+    await expect(phone.getByRole('button', { name: /^(Add|Use) the passkey$/ })).toBeVisible({ timeout: 30_000 });
     await phone.locator('#phone-passkey-go').click({ timeout: 30_000 });
     const number = await phone.getByTestId('phone-passkey-number').innerText({ timeout: 30_000 });
     expect(number).toMatch(/^\d{6}$/);

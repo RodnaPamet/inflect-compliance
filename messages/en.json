@@ -18246,6 +18246,11 @@
         "WRONG_NUMBER": "That is not the number on your phone. Check it and try again.",
         "START_AGAIN": "This code no longer works. Show a new one and scan it."
       },
+      "failed": {
+        "cancelled": "The passkey was not used. Try again when you are ready.",
+        "alreadyAdded": "This phone already has a passkey for this workspace.",
+        "refused": "That passkey was not accepted. Please try again."
+      },
       "pageEnroll": "Add a passkey on this phone",
       "pageChallenge": "Sign in with your passkey",
       "pageEnrollBody": "This adds a passkey for {email} in {workspace}, kept on this phone.",
