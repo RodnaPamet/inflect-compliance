@@ -2407,6 +2407,11 @@ alone):
   words. The results load with `next/dynamic` on the first search in a
   workspace that holds a module with one. They are not kept among the recent
   records and step aside while a kind chip is on.
+  CRM answers since 29 December 2026 (#6957): accounts, people and leads, by its
+  own search (`searchCrmForPalette`), so a private record is its owner's alone
+  and a contact detail is never in a hit. A module is asked only for somebody who
+  holds its key: a refusal is an entry in the audit trail, and the palette asks
+  while a person types. ERP has no search yet.
 - **The lists** say when a `q` matched more texts than are ranked, on the list,
   the board and My Work (`RecentMatchesNote`).
 

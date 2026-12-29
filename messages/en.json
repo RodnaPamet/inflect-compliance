@@ -20663,6 +20663,11 @@
     },
     "searchFailed": "Search failed. Try again in a moment.",
     "moduleKinds": {
+      "CRM": {
+        "account": "Accounts",
+        "person": "People",
+        "lead": "Leads"
+      },
       "PM": {
         "workItem": "Work items",
         "project": "Projects",

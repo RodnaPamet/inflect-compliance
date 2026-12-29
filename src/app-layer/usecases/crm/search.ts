@@ -21,6 +21,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
+import type { ModuleSearchAnswer, ModuleSearchHit } from '@/lib/search/module-search';
 import { emailForLookup, nameKey, phoneForLookup } from '@/lib/crm/normalize';
 import { assertCrm, visibleLeadWhere, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { crmEmailHash, crmPhoneHash } from './records';
@@ -208,4 +209,26 @@ export async function searchCrm(
             truncated: { accounts: accounts.length > take, people: people.length > take, leads: leads.length > take },
         };
     });
+}
+
+/** What the command palette shows of each kind: a few, since CRM's own search page has the rest. */
+const PALETTE_PER_TYPE = 5;
+
+/**
+ * The same search for the command palette, as every module answers it
+ * (`ModuleSearchAnswer`): accounts, then people, then leads, each with the
+ * address of its page. CRM's own search page says how each one matched.
+ */
+export async function searchCrmForPalette(ctx: RequestContext, rawQuery: string): Promise<ModuleSearchAnswer> {
+    const found = await searchCrm(ctx, rawQuery, { perType: PALETTE_PER_TYPE });
+    const hitsOf = (type: string, hits: readonly CrmSearchHit[], hrefOf: (id: string) => string): ModuleSearchHit[] =>
+        hits.map(({ id, title, subtitle }) => ({ type, id, title, subtitle, href: hrefOf(id), matchedIn: 'title', snippet: null }));
+    return {
+        hits: [
+            ...hitsOf('account', found.accounts, (id) => `/t/${ctx.tenantSlug}/crm/accounts/${id}`),
+            ...hitsOf('person', found.people, (id) => `/t/${ctx.tenantSlug}/crm/people/${id}`),
+            ...hitsOf('lead', found.leads, (id) => `/t/${ctx.tenantSlug}/crm/leads/${id}`),
+        ],
+        meta: {},
+    };
 }
