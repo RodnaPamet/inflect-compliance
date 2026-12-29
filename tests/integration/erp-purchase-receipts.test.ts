@@ -121,7 +121,7 @@ describe('receiving', () => {
         expect(read.receipts[0].lines).toEqual([{ orderLineId: order.lines[0].id, quantity: '4' }]);
         // One cost event per line, waiting for its cost.
         expect(await prisma.erpCostEvent.count({ where: { tenantId: T1, itemId: { in: [a.id, b.id] }, kind: 'RECEIPT', state: 'PENDING' } })).toBe(3);
-        const audited = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: T1, action: 'ERP_PURCHASE_ORDER_DELIVERY_RECEIVED', entityId: order.id } });
+        const audited = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: T1, action: 'ERP_PURCHASE_ORDER_DELIVERY_RECEIVED', entityId: order.id }, orderBy: { createdAt: 'asc' } });
         expect(audited.detailsJson).toMatchObject({ movementId: first.movement.id, fromStatus: 'APPROVED', toStatus: 'PARTIALLY_RECEIVED', lineCount: 2 });
         expect(await reconcileWarehouse(owner, w.id)).toMatchObject({ differences: [] });
     });
