@@ -148,9 +148,10 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountLine.findFirst({ where: { tenantId: ctx.tenantId, countId, itemCode, place }, select: BLIND_LINE_SELECT });
     }
 
-    /** The lines an item has in these counts, by count and place. */
-    static async linesOfItem(db: PrismaTx, ctx: Ctx, countIds: readonly string[], itemCode: string): Promise<Array<{ countId: string; place: string }>> {
-        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, itemCode }, orderBy: [{ countId: 'asc' }, { place: 'asc' }], take: COUNT_LINES_MAX, select: { countId: true, place: true } });
+    /** The lines these items have in these counts, by count and place. */
+    static async linesOfItems(db: PrismaTx, ctx: Ctx, countIds: readonly string[], itemCodes: readonly string[]): Promise<StoredLine[]> {
+        if (countIds.length === 0 || itemCodes.length === 0) return [];
+        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, itemCode: { in: [...itemCodes] } }, orderBy: [{ countId: 'asc' }, { place: 'asc' }], take: COUNTS_PER_AUDIT * COUNT_LINES_MAX });
     }
 
     static async howManyLines(db: PrismaTx, ctx: Ctx, countId: string): Promise<number> {
@@ -175,6 +176,12 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, lineId }, orderBy: { ordinal: 'asc' }, take: ENTRIES_PER_LINE });
     }
 
+    /** Of each of these lines, the first one first. */
+    static async entriesOfLines(db: PrismaTx, ctx: Ctx, lineIds: readonly string[]): Promise<StoredEntry[]> {
+        if (lineIds.length === 0) return [];
+        return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, lineId: { in: [...lineIds] } }, orderBy: [{ lineId: 'asc' }, { ordinal: 'asc' }], take: lineIds.length * ENTRIES_PER_LINE });
+    }
+
     static async hasEntry(db: PrismaTx, ctx: Ctx, countId: string, entryId: string): Promise<boolean> {
         return (await db.auditInventoryCountEntry.findFirst({ where: { tenantId: ctx.tenantId, countId, id: entryId }, select: { id: true } })) !== null;
     }
@@ -192,6 +199,12 @@ export class AuditInventoryCountRepository {
     /** Every record of a count's places, of each the newest first. A count takes no more than this reads. */
     static async placeRecords(db: PrismaTx, ctx: Ctx, countId: string): Promise<StoredPlace[]> {
         return db.auditInventoryCountPlace.findMany({ where: { tenantId: ctx.tenantId, countId }, orderBy: [{ place: 'asc' }, { ordinal: 'desc' }], take: PLACE_RECORDS_PER_COUNT });
+    }
+
+    /** Those that correct the day of what was counted there, of all these counts. */
+    static async dayCorrections(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredPlace[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCountPlace.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, countedOn: { not: null } }, orderBy: [{ countId: 'asc' }, { place: 'asc' }, { ordinal: 'desc' }], take: countIds.length * PLACE_RECORDS_PER_COUNT });
     }
 
     static async howManyPlaceRecords(db: PrismaTx, ctx: Ctx, countId: string): Promise<number> {

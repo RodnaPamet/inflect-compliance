@@ -38,6 +38,9 @@ export const EvidenceArchiveDetailsSchema = z.object({
 }).strict();
 export type EvidenceArchiveDetails = z.infer<typeof EvidenceArchiveDetailsSchema>;
 
+/** The evidence of a test count: the one number of it the file belongs to, or all of it (Infleqt Audit 7b). */
+export const InventoryCountEvidenceDetailsSchema = z.object({ entryId: id.optional() }).strict();
+
 /** What a Client says about a file; the usecase cleans it and holds its own lengths. */
 export const ClientRequestFileDetailsSchema = z.object({ title: z.string().max(500).optional(), description: z.string().max(2000).optional() }).strict();
 
@@ -55,6 +58,7 @@ export const StartStoredUploadSchema = z.discriminatedUnion('purpose', [
     z.object({ purpose: z.literal('EVIDENCE_FILE'), ...file, details: EvidenceFileDetailsSchema.default({}) }).strict(),
     z.object({ purpose: z.literal('EVIDENCE_ARCHIVE'), ...file, details: EvidenceArchiveDetailsSchema.default({}) }).strict(),
     z.object({ purpose: z.literal('CONTROL_EVIDENCE'), targetId: id, ...file, details: ControlEvidenceDetailsSchema.default({}) }).strict(),
+    z.object({ purpose: z.literal('INVENTORY_COUNT_EVIDENCE'), targetId: id, ...file, details: InventoryCountEvidenceDetailsSchema.default({}) }).strict(),
     z.object({ purpose: z.literal('EVIDENCE_REPLACEMENT'), targetId: id, ...file }).strict(),
     z.object({ purpose: z.literal('NIS2_EXTERNAL_FILE'), targetId: id, ...file }).strict(),
     z.object({ purpose: z.literal('NIS2_EXTERNAL_ARCHIVE'), targetId: id, ...file }).strict(),

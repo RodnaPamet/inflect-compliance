@@ -27,10 +27,14 @@ jest.mock('@/lib/audit-inventory/results', () =>
 import { prismaTestClient } from '../helpers/db';
 import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal, refusalDetails, type StockLine } from '../helpers/inventory-world';
+import { freshBytes, openTestStore, sendParts, start as startUpload, type TestStore } from '../helpers/pieces-fixture';
 import { runInTenantContext } from '@/lib/db-context';
+import { STAFF_UPLOADS } from '@/app-layer/services/stored-upload-purposes';
+import { finishStoredUpload } from '@/app-layer/services/stored-upload-finish';
+import { completeStoredUpload } from '@/app-layer/usecases/stored-uploads';
 import { getProviderByName } from '@/lib/storage';
 import { AuditInventoryReadRepository } from '@/app-layer/repositories/AuditInventoryReadRepository';
-import { getInventoryReadiness } from '@/app-layer/usecases/audit-inventory';
+import { getInventoryItem, getInventoryReadiness, listInventoryItems } from '@/app-layer/usecases/audit-inventory';
 import { listInventoryCounts, setInventoryCountAside, startInventoryCount, type CountView } from '@/app-layer/usecases/audit-inventory-counts';
 import { addInventoryLine, getInventoryCountSheet, recordInventoryEntry, recordInventoryPlace } from '@/app-layer/usecases/audit-inventory-counting';
 import { concludeInventoryCount, decideInventoryDifference, getInventoryCountResults, reviewInventoryCount, type CountResultsView } from '@/app-layer/usecases/audit-inventory-count-results';
@@ -370,7 +374,72 @@ async function evidenceOf(tenantId: string): Promise<{ id: string; fileId: strin
     return { id, fileId: file.id };
 }
 
+it('the register and an item say what the counts that stand found, by the same rules', async () => {
+    const view = await example();
+    const { datasetId } = view.list!;
+    const said = async (codes: string[]) => {
+        const { items } = await listInventoryItems(ann(), { datasetId, order: 'code' } as Parameters<typeof listInventoryItems>[1]);
+        return codes.map((code) => items.find((item) => item.code === code)!.tested);
+    };
+    expect(await said(['A01', 'A05', 'A06'])).toEqual([null, 'TO_COUNT', 'TO_COUNT']);
+    await countAll(view, { A05: '940.5', A06: '1400', A09: '700' }, { A09: { countedOn: '2026-01-15' } });
+    await decide(ann(), view.id, idOf(view, 'A05'), '-49.5');
+    expect(await said(['A05', 'A06', 'A09'])).toEqual(['DIFFERENCE', 'NO_DIFFERENCE', 'NOT_COMPARED']);
+    const { counts } = await getInventoryItem(boris(), { datasetId, code: 'A05' });
+    expect(counts).toEqual([
+        { id: view.id, number: 1, label: 'Year end', setAside: false, currency: 'EUR', lines: [{ place: '', unit: 'pcs', bookQuantity: '990', state: 'COUNTED', counted: '940.5', why: null, difference: '-49.5', differenceValue: '-495', decision: 'STANDS' }] },
+    ]);
+    // The record of the place corrects the day, here as in the results.
+    await place(ann(), view.id, { correctDay: { countedOn: '2026-01-01', countMoment: 'START_OF_DAY' } });
+    expect(await said(['A09'])).toEqual(['NO_DIFFERENCE']);
+    await setInventoryCountAside(ann(), view.id, SetInventoryCountAsideSchema.parse({ setAside: { code: 'WRONG_LIST' }, expectedVersion: 1 }));
+    expect(await said(['A05'])).toEqual([null]);
+    expect((await getInventoryItem(ann(), { datasetId, code: 'A05' })).counts).toMatchObject([{ setAside: true, lines: [{ difference: '-49.5' }] }]);
+});
+
 describe('evidence', () => {
+    describe('too large for one request', () => {
+        const root = `/tmp/count-evidence-${randomUUID().slice(0, 8)}`;
+        let store: TestStore;
+        beforeAll(async () => { store = await openTestStore('local', root); });
+        afterAll(async () => {
+            await prisma.storedUpload.deleteMany({ where: { tenantId: { in: world.tenants } } });
+            await store.close();
+        });
+        const sent = async (ctx: RequestContext, countId: string, details: object = {}) => {
+            const bytes = freshBytes(1000);
+            const upload = await startUpload(ctx, bytes, { purpose: 'INVENTORY_COUNT_EVIDENCE', targetId: countId, details });
+            await sendParts(ctx, upload, bytes);
+            await completeStoredUpload(ctx, STAFF_UPLOADS, upload.id);
+            return upload.id;
+        };
+        const finish = (uploadId: string) => finishStoredUpload({ tenantId: A, uploadId });
+
+        it('comes in pieces and is attached as it is recorded, or not at all', async () => {
+            await prisma.tenantMembership.createMany({ data: (['ann', 'boris'] as const).map((who) => ({ tenantId: A, userId: world.people[who], role: 'ADMIN' as const, status: 'ACTIVE' as const })), skipDuplicates: true });
+            const view = await example();
+            await countAll(view, { A05: '1' });
+            const entryId = lineOf(await results(view.id), 'A05').entries[0]!.id;
+            expect(await finish(await sent(ann(), view.id, { entryId }))).toEqual({ outcome: 'DONE' });
+            const { attachments } = await results(view.id);
+            expect(attachments).toMatchObject([{ entryId, evidence: { title: 'report.pdf', file: { name: 'report.pdf' }, deleted: false }, by: { id: world.people.ann } }]);
+
+            const evidence = () => prisma.evidence.count({ where: { tenantId: A } });
+            const before = await evidence();
+            expect(await refusal(sent(ann(), 'none'))).toEqual([404, null]);
+            expect(await refusal(sent(ann(), view.id, { entryId: 'none' }))).toEqual([404, null]);
+            expect(await refusal(sent(ctxOf(B), view.id))).toEqual([404, null]);
+            expect(await refusal(sent(ctxOf(COMPLIANCE), view.id))).toEqual([403, 'NOT_IN_EDITION']);
+            expect(await refusal(sent(ctxOf(A, Role.READER), view.id))).toEqual([403, expect.anything()]);
+            // The count was set aside while the file was on its way.
+            const late = await sent(ann(), view.id);
+            await setInventoryCountAside(ann(), view.id, SetInventoryCountAsideSchema.parse({ setAside: { code: 'WRONG_LIST' }, expectedVersion: 1 }));
+            await finish(late);
+            expect(await prisma.storedUpload.findUniqueOrThrow({ where: { id: late } })).toMatchObject({ status: 'FAILED' });
+            expect([await evidence(), (await results(view.id)).attachments.length]).toEqual([before, 1]);
+        });
+    });
+
     it('is attached to the count or to one number, once, and taken off again', async () => {
         const view = await example();
         await countAll(view, { A05: '1' });

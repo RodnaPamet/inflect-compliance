@@ -177,3 +177,12 @@ BEGIN
 END $$;
 -- An attachment is taken off again.
 GRANT DELETE ON "AuditInventoryEvidence" TO app_user;
+
+-- ─── A large file for it ──────────────────────────────────────────────────
+-- One more thing a file sent in pieces may be for; it names the count, which
+-- "StoredUpload_target_named" already asks. The whole list is written again: the
+-- migration that writes this CHECK last decides it. Widening only.
+ALTER TABLE "StoredUpload" DROP CONSTRAINT "StoredUpload_purpose_known";
+ALTER TABLE "StoredUpload" ADD CONSTRAINT "StoredUpload_purpose_known"
+    CHECK ("uploadPurpose" IN ('EVIDENCE_FILE', 'EVIDENCE_ARCHIVE', 'EVIDENCE_REPLACEMENT', 'CONTROL_EVIDENCE',
+        'NIS2_EXTERNAL_FILE', 'NIS2_EXTERNAL_ARCHIVE', 'CLIENT_REQUEST_FILE', 'REQUEST_TEMPLATE_FILE', 'INVENTORY_COUNT_EVIDENCE'));

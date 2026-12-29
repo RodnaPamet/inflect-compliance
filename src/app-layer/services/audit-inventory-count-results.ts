@@ -185,6 +185,21 @@ const toDraw = (count: StoredCount): DrawToProject | null =>
 /** What was not counted is a whole error. It is explained by checking it another way, not by a decision. */
 const isDecidable = ({ state, difference }: LineResult) => state === 'COUNTED' && difference !== null && difference !== '0';
 
+/** What some lines of several counts say, by the rules of the results of their count. */
+export async function judgeStoredLines(db: PrismaTx, ctx: RequestContext, counts: readonly StoredCount[], lines: readonly StoredLine[]): Promise<Array<{ count: StoredCount; line: StoredLine; result: LineResult }>> {
+    const byId = new Map(counts.map((count) => [count.id, count]));
+    const ids = lines.map(({ id }) => id);
+    const entries = Map.groupBy(await AuditInventoryCountRepository.entriesOfLines(db, ctx, ids), ({ lineId }) => lineId);
+    const decisions = Map.groupBy(await AuditInventoryJudgementRepository.decisionsOfLines(db, ctx, ids), ({ countLineId }) => countLineId!);
+    const corrections = await AuditInventoryCountRepository.dayCorrections(db, ctx, [...new Set(lines.map(({ countId }) => countId))]);
+    return lines.map((line) => {
+        const count = byId.get(line.countId)!;
+        const days = corrections.filter(({ countId, place }) => countId === line.countId && place === line.place).map(toPlaceDay);
+        const last = decisions.get(line.id)?.at(-1);
+        return { count, line, result: judgeLine(toBookLine(line), (entries.get(line.id) ?? []).map(toCountedEntry), theDay(count), days, last ? toDecision(last) : null) };
+    });
+}
+
 export async function readResults(db: PrismaTx, ctx: RequestContext, count: StoredCount): Promise<CountResultsView> {
     // Read first: whatever is added while the rest is read refuses a conclusion on it.
     const standsOn = (await standingOn(db, ctx, [count.id])).get(count.id)!;

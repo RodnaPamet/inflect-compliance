@@ -34,6 +34,12 @@ export class AuditInventoryJudgementRepository {
         return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, countLineId, source: 'COUNT_LINE' }, orderBy: { ordinal: 'asc' }, take: DECISIONS_PER_LINE });
     }
 
+    /** Of each of these lines, the first one first. */
+    static async decisionsOfLines(db: PrismaTx, ctx: Ctx, countLineIds: readonly string[]): Promise<StoredDecision[]> {
+        if (countLineIds.length === 0) return [];
+        return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, countLineId: { in: [...countLineIds] }, source: 'COUNT_LINE' }, orderBy: [{ countLineId: 'asc' }, { ordinal: 'asc' }], take: countLineIds.length * DECISIONS_PER_LINE });
+    }
+
     static async decisionByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredDecision | null> {
         return db.auditInventoryDecision.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } } });
     }

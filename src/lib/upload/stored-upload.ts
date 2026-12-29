@@ -14,6 +14,7 @@ export const STORED_UPLOAD_PURPOSES = [
     'NIS2_EXTERNAL_ARCHIVE',
     'CLIENT_REQUEST_FILE',
     'REQUEST_TEMPLATE_FILE',
+    'INVENTORY_COUNT_EVIDENCE',
 ] as const;
 export type StoredUploadPurpose = (typeof STORED_UPLOAD_PURPOSES)[number];
 
