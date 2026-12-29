@@ -1,9 +1,11 @@
 #
 # Caddy reverse proxy for inflect-compliance.
 #
-# THREE hostnames reach the same app, and they are NOT interchangeable:
+# FOUR hostnames reach the same app, and they are NOT interchangeable:
 #
 #   app.inflect.bg                        the real production domain
+#   app.infleqt.io                        the domain the product moves to
+#                                         (docs/runbooks/app-domain-move.md)
 #   audit.infleqt.io                      Infleqt Audit's domain (5a, owner
 #                                         decision 180): the same app, which
 #                                         brands the sign-in page and ends a
@@ -163,6 +165,16 @@
 
 # ── app.inflect.bg — the real production domain ─────────────────────────────
 app.inflect.bg {
+    import app_site
+}
+
+# ── app.infleqt.io — where the product moves to ─────────────────────────────
+#
+# Served beside app.inflect.bg before the switch, so that sign-in can be tried
+# on it, and after it. The app names both hosts itself (`APP_HOSTS`,
+# src/lib/http/own-hosts.ts). Which of the two its links use is `APP_URL`, never
+# this file. The steps are in docs/runbooks/app-domain-move.md.
+app.infleqt.io {
     import app_site
 }
 

@@ -1921,7 +1921,8 @@ next-auth's public handler in its Pages Router form (`NextAuth(req, res,
 options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
 reading as `signInOrigin`'s choice while it computes its origin: the request's
 host when it is EXACTLY one
-of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+of `AUDIT_EDITION_HOSTS` or `APP_HOSTS` (the product's own two addresses during
+and after its move to `app.infleqt.io`, `docs/runbooks/app-domain-move.md`), the configured origin for any other host. Google and
 Microsoft are sent back to that host, and the four SSO routes build their
 callbacks from `signInBaseUrl`. Every await happens before the swap and the
 variable is restored as the call returns, because `AuthHandler` reads it in its
