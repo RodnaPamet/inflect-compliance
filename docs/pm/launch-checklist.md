@@ -87,7 +87,7 @@ and "(H8, …)".
 | Gate | Asks | Today |
 |---|---|---|
 | H0 | Licences, and where copied code came from | Held on every pull request. Before the launch somebody other than its writer reads [PROVENANCE.md](../../PROVENANCE.md) and `NOTICE` once: not done |
-| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026. So did its first night on `main`, 28 December. The restore: part 1 |
+| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026, started by hand. Its first night on `main` is still to come: the one of 28 December ran an hour before the fix, signed out. The restore: part 1 |
 | H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. The night of 28 December 2026 passed; the two before it ran out of time while they made their data. At 100,000 three more reads are over their limit |
 | H3 | The scheduler, forecasts, calendar sync | Proved by tests |
 | H4 | Live editing, uploads | Proved by tests |
@@ -96,7 +96,7 @@ and "(H8, …)".
 | H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | The scores: a model passed the questions of the plan and answer skills on 27 December 2026, so both are open. The same day it passed those of the skill for new dates, of the module's two questions (`pm-status-report`, `pm-request-triage`) and of its six other texts, the agent templates among them. The weekly run that was agreed to (851) is the one of H6. The limits and the marks are built, and nobody has gone through them as a gate |
 | H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
-| H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | None of them is done; of the SOC 2 pass there is no record |
+| H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | The first three are not done. The SOC 2 pass was made on 29 December 2026 against the 30 controls of our own starter pack; what it found is with the owner, not in this public repository |
 
 ### 5. What only a person can check
 
