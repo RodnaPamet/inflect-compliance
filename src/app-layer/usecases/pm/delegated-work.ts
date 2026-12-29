@@ -151,7 +151,8 @@ const ENDS: Partial<Record<AgentEntryKind, DelegateEnding>> = {
 /**
  * Add the agent's entry to its session. A QUESTION makes the session wait for a
  * person; a RESPONSE finishes it and an ERROR ends it as failed. A thought or
- * an action written while a question is open leaves the question open.
+ * an action written while a question is open leaves the question open. Telling
+ * of the same proposal again, in the same words, adds nothing.
  */
 export async function reportDelegatedWork(ctx: RequestContext, input: { sessionId: string; kind: AgentEntryKind; text: string; proposalId?: string }) {
     const agentId = actingAgent(ctx);
@@ -176,7 +177,12 @@ export async function reportDelegatedWork(ctx: RequestContext, input: { sessionI
         const now = new Date();
         const lost = async () => endedSession((await DelegateRepository.ofAgent(db, ctx, agentId, session.id)) ?? session);
         if (!(await DelegateRepository.sign(db, ctx, session, now))) throw await lost();
-        const entry = await DelegateRepository.addEntry(db, ctx, session, { kind: input.kind, text, proposalId: input.proposalId }, input.kind === 'QUESTION' ? 'AWAITING_INPUT' : undefined);
+        // The proposal has its entry since it was queued (`./delegate-entry.ts`), or the agent told of it before. Its words are
+        // kept beside that entry, which stays the one that names it, and are kept once: the sign above holds the session's row.
+        const named = input.proposalId ? (await DelegateRepository.namedIn(db, ctx, session.id, [input.proposalId])).get(input.proposalId) : undefined;
+        const said = named === undefined ? null : await DelegateRepository.actionSaying(db, ctx, session.id, text, named);
+        const proposalId = named === undefined ? input.proposalId : undefined;
+        const entry = said ?? (await DelegateRepository.addEntry(db, ctx, session, { kind: input.kind, text, proposalId }, input.kind === 'QUESTION' ? 'AWAITING_INPUT' : undefined));
         if (!entry) throw await lost();
         // One that waits already has been told of: an agent rings again only after somebody wrote to it.
         if (input.kind === 'QUESTION' && session.status !== 'AWAITING_INPUT') ringDelegateQuestion(db, ctx, session, entry.seq);

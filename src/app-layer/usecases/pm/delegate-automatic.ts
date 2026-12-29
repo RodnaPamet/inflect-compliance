@@ -33,6 +33,8 @@ import { runInPmReadContext } from '@/lib/pm/db-context';
 /** 409: the agent may no longer make this by itself. Told to nobody: the proposal waits for a person instead. */
 export const PM_NOT_AUTOMATIC = 'PM_NOT_AUTOMATIC' as const;
 
+export const notAutomatic = () => new ConflictError('The agent may no longer make this change by itself.', { reason: PM_NOT_AUTOMATIC });
+
 /** A person asked the agent, in the app: the item was handed over, or the agent named in a comment. */
 const ASKED_BY_A_PERSON: ReadonlySet<DelegateSessionRow['invocation']> = new Set<DelegateSessionRow['invocation']>(['DELEGATION', 'MENTION']);
 
@@ -43,10 +45,18 @@ interface Standing {
     since: Date;
 }
 
+/**
+ * Whether this was done in the session's own work: in the run it waits on where
+ * its agent runs here, in no run at all where the agent works through its own key.
+ */
+export function inItsWork(session: Pick<DelegateSessionRow, 'agentId' | 'runsHere' | 'runRequestId'>, by: ModuleProposer): boolean {
+    if (session.agentId !== by.agentId || session.runsHere !== (by.runRequestId !== null)) return false;
+    return !session.runsHere || session.runRequestId === by.runRequestId;
+}
+
 async function standingOn(db: PrismaTx, ctx: RequestContext, workItemId: string, by: ModuleProposer): Promise<Standing | null> {
     const session = await DelegateRepository.liveOfItem(db, ctx, workItemId);
-    if (!session || session.agentId !== by.agentId || !ASKED_BY_A_PERSON.has(session.invocation)) return null;
-    if (session.runsHere ? session.runRequestId !== by.runRequestId : by.runRequestId !== null) return null;
+    if (!session || !inItsWork(session, by) || !ASKED_BY_A_PERSON.has(session.invocation)) return null;
     const [item] = await WorkItemRepository.listForFanOut(db, ctx, [workItemId]);
     if (!item || item.fromOutside || item.assigneeId !== session.startedByUserId) return null;
     if (await DelegateRepository.othersWrote(db, ctx, session.id, session.startedByUserId)) return null;
@@ -54,7 +64,7 @@ async function standingOn(db: PrismaTx, ctx: RequestContext, workItemId: string,
 }
 
 /** The item a write stands on: the one it is about, or the one a new item would stand beneath. */
-const itemOf = (subject: ProposalSubject): string | null => ('workItemId' in subject ? subject.workItemId : subject.parentId);
+export const itemOf = (subject: ProposalSubject): string | null => ('workItemId' in subject ? subject.workItemId : subject.parentId);
 
 /** For whom the agent may make this by itself now, and since when it has worked for them; null where a person has to decide. */
 export async function automaticStanding(ctx: RequestContext, subject: ProposalSubject, by: ModuleProposer): Promise<Standing | null> {
@@ -72,5 +82,5 @@ export async function assertStillAutomatic(db: PrismaTx, ctx: RequestContext, wo
         if (hold) await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
         if ((await standingOn(db, ctx, workItemId, by))?.userId === ctx.userId) return;
     }
-    throw new ConflictError('The agent may no longer make this change by itself.', { reason: PM_NOT_AUTOMATIC });
+    throw notAutomatic();
 }
