@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+
 import { PrismaTx } from '@/lib/db-context';
 import { buildCursorWhere, computePageInfo, CURSOR_ORDER_BY } from '@/lib/pagination';
 import { auditPersonKey, type AuditPersonKind, type AuditPersonRef } from '@/lib/audit/audit-person';
@@ -22,6 +24,7 @@ export class AuditLogRepository {
      * guess. A cursor that does not decode reads the newest page.
      *
      * Selects only what the page shows: no metadata, hashes or request ids.
+     * Whether an agent stood behind an entry is asked apart (`agentsBehind`).
      * `entityId` is read because it can name the person the row is about
      * (`auditPersonRef`).
      */
@@ -48,6 +51,23 @@ export class AuditLogRepository {
         });
         const { trimmedItems, nextCursor } = computePageInfo(rows, input.limit);
         return { rows: trimmedItems, nextCursor: nextCursor ?? null };
+    }
+
+    /**
+     * The entries among these that an agent's proposal was carried out by, by the
+     * stamp their writer left (`RequestContext.pmVia`): `agentId` where an agent
+     * made the change with nobody approving it, null where a person approved it.
+     * Those two words of the entry's metadata are read and nothing else of it.
+     */
+    static async agentsBehind(db: PrismaTx, ctx: RequestContext, entryIds: readonly string[]): Promise<Map<string, { agentId: string | null }>> {
+        if (entryIds.length === 0) return new Map();
+        const rows = await db.$queryRaw<Array<{ id: string; via: string; agentId: string | null }>>(Prisma.sql`
+            SELECT "id", "metadataJson"->>'via' AS "via", "metadataJson"->>'agentId' AS "agentId"
+              FROM "public"."AuditLog"
+             WHERE "tenantId" = ${ctx.tenantId}
+               AND "id" IN (${Prisma.join([...entryIds])})
+               AND "metadataJson"->>'via' IN ('agent-automatic', 'agent-proposal')`);
+        return new Map(rows.map((r) => [r.id, { agentId: r.via === 'agent-automatic' ? r.agentId : null }]));
     }
 
     /**
