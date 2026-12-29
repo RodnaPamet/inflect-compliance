@@ -708,7 +708,10 @@ const HIGH_MULTIPLICITY = 5;
 // read; what they held is asserted by running it. Measured.
 // 1085 -> 1084 on 2026-12-25. `vendor-audit` reads `frozenAt` in the body of
 // `VendorEvidenceBundle` instead of anywhere in the schema. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1080;
+// 1080 -> 1075 on 2026-12-27 (#6855). A dialog and a sheet write their title in
+// one place, `OverlayTitle`, so `modal-primitive`, `responsive-modal-sheet` and
+// `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1075;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -1372,7 +1375,9 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 141;
 // route that served a file by its storage key, and three in
 // `evidence-review-authz` became `functionBodyOf` reads. Measured.
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
-const UNANALYSABLE_READ_BASELINE = 1355;
+// 1355 -> 1354 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
+// unlinking of evidence in its own handler's block. Measured.
+const UNANALYSABLE_READ_BASELINE = 1354;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

@@ -423,7 +423,6 @@
       "settings": "Loading settings"
     },
     "upload": {
-      "dropzone": "Upload files",
       "promptMany": "Drag and drop files or click to browse",
       "promptOne": "Drag and drop a file or click to browse",
       "typeRejected": "{name}: file type not accepted",
@@ -598,7 +597,7 @@
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
-    "accountMenuFor": "Account menu for {name}",
+    "accountMenuFor": "{initials}: account menu for {name}",
     "account": "Account",
     "multiFactorAuth": "Multi-factor authentication",
     "signOut": "Sign out",
@@ -6375,6 +6374,7 @@
         "REMOVED": "Removed"
       },
       "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead.",
+      "moduleNote": "What a person may do in {module} comes from their role there, which is set on the <members>Members & Roles</members> page.",
       "byRole": {
         "pickerAria": "Role",
         "summary": "{role}: {granted} of {total} permissions",
@@ -10502,9 +10502,12 @@
         "retry": "Try again",
         "closed": "Export closed",
         "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "until": "You can take these records away until {date}.",
         "nothingYet": "This module has no records to export yet.",
         "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "runningEverything": "Collecting everything: {count, plural, one {# record} other {# records}} so far.",
         "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "doneEverything": "Everything is saved in one file: {count, plural, one {# record} other {# records}}.",
         "failedHeading": "The file was not made",
         "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
         "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
@@ -10589,7 +10592,7 @@
           "importedRecords": "Imported records"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -18384,7 +18387,8 @@
       "emptyRelatedAssetsDesc": "None of this policy's controls protect an asset yet.",
       "viaOne": "via {count} control",
       "viaMany": "via {count} controls",
-      "linkFailed": "The control could not be linked."
+      "linkFailed": "The control could not be linked.",
+      "unlinkFailed": "The control could not be unlinked."
     },
     "inherited": {
       "entityAsset": "this asset",
@@ -18455,6 +18459,7 @@
     },
     "attachedEvidence": {
       "removed": "Evidence removed",
+      "removeFailed": "The evidence could not be removed.",
       "undo": "Undo",
       "errorTitle": "Couldn't load evidence",
       "errorDesc": "Something went wrong fetching attached evidence. Reload the page to try again."
@@ -19859,7 +19864,7 @@
           "NONE": "Closed"
         },
         "phase": {
-          "NOT_GOVERNED": "Not sold by plan",
+          "NOT_GOVERNED": "No plan needed",
           "SELF_HOSTED_DEFAULT": "Self-hosted: open in full",
           "NO_SUBSCRIPTION": "No plan",
           "TRIAL": "Trial",
@@ -19876,10 +19881,11 @@
       },
       "seats": {
         "title": "Seats",
-        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "description": "Where a plan counts seats, each person who uses the module needs one. A person without a seat keeps the rest of the product, but not the module.",
         "assign": "Seat",
         "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
-        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}. The plan does not count them, so nobody needs one for now. Held for invitations: {reserved}.",
+        "countOnly": "Seats taken: {claimed}. Held for invitations: {reserved}.",
         "notHeldInFull": "Seats can be given while {module} is in full use.",
         "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
         "empty": "No seats taken yet",
@@ -19892,6 +19898,8 @@
         "releaseConfirm": {
           "title": "Release a seat of {module}?",
           "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyUncounted": "{holder} keeps {module} for now, because the plan does not count seats. Once it counts them, {holder} needs a seat again.",
+          "bodyNotInFull": "{module} is not in full use now, so nothing changes for {holder} yet. When it is again, {holder} needs a seat if the plan counts them.",
           "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
           "confirm": "Release seat"
         },
@@ -21607,7 +21615,9 @@
       "propose_controls": "Proposing controls",
       "draft_policy": "Drafting a policy",
       "propose_finding": "Proposing a finding",
-      "propose_process_map": "Proposing a process map"
+      "propose_process_map": "Proposing a process map",
+      "show_chart": "Drawing a chart",
+      "offer_file": "Preparing a file"
     },
     "itemNoun": "Item",
     "untitled": "Untitled",
@@ -21668,7 +21678,22 @@
       },
       "truncated": "The list shows the first {count} agents."
     },
-    "topBarLabel": "Ask"
+    "topBarLabel": "Ask",
+    "attachment": {
+      "counted": "Counted from {count, plural, one {# record} other {# records}}.",
+      "summed": "Added up from {count, plural, one {# record} other {# records}}.",
+      "rows": "{count, plural, one {# row} other {# rows}}.",
+      "source": "Source: “{tool}”.",
+      "filtered": "Only the records that match the assistant’s filter.",
+      "without": "{count, plural, one {# record has no value to show and is left out.} other {# records have no value to show and are left out.}}",
+      "partial": "There may be more records than the assistant read, so treat this as incomplete.",
+      "notSet": "Not set",
+      "rest": "{count, plural, one {# other} other {# others}}",
+      "values": "Show the values",
+      "excel": "Download Excel",
+      "csv": "Download CSV",
+      "failed": "The file could not be made. Try again."
+    }
   },
   "agentCanvas": {
     "openOnCanvas": "Open on canvas",
@@ -21995,6 +22020,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "Your work item was handed to an agent",
       "PM_DELEGATE_QUESTION": "An agent has a question",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent has a question",
+      "PM_DELEGATE_HELD": "An agent was stopped",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped",
       "PM_DELEGATE_ENDED_FINISHED": "Agent session ended",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "Agent session ended",
       "PM_DELEGATE_ENDED_FAILED": "Agent session ended",
@@ -25285,6 +25312,8 @@
       "PM_DELEGATE_STARTED_UNNAMED": "{who} handed {label} to an agent.",
       "PM_DELEGATE_QUESTION": "The agent {agent} asks something about {label}.",
       "PM_DELEGATE_QUESTION_UNNAMED": "An agent asks something about {label}.",
+      "PM_DELEGATE_HELD": "The agent {agent} was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
+      "PM_DELEGATE_HELD_UNNAMED": "An agent was stopped by the AI safety check while working on {label}. Open the item to see what you can do.",
       "PM_DELEGATE_ENDED_FINISHED": "The agent {agent} finished its work on {label}.",
       "PM_DELEGATE_ENDED_FINISHED_UNNAMED": "An agent finished its work on {label}.",
       "PM_DELEGATE_ENDED_FAILED": "The agent {agent} could not finish its work on {label}.",
@@ -27688,7 +27717,12 @@
       "unconfirmedTitle": "Couldn't confirm access",
       "unconfirmedBody": "The module's content stays hidden until access is confirmed.",
       "retry": "Try again",
-      "backHome": "Go to the dashboard"
+      "backHome": "Go to the dashboard",
+      "readOnly": "{module} can be read but not changed for now: its plan or trial has run out or is on hold. Nothing is lost. The organization's owners find its plan under Modules and plans.",
+      "readOnlyGuest": "This can be read but not changed for now. Whoever invited you can tell you more.",
+      "closedTitle": "Closed for now",
+      "closed": "{module} can be read but not changed for now, and this page needs more than that. It opens again once the module is back in full use.",
+      "closedHome": "The page you opened belongs to a module that is not open to you here: this workspace does not hold it, or you have no seat for it. The organization's owners see to both under Modules and plans."
     },
     "crm": {
       "nav": {
@@ -43510,12 +43544,16 @@
             "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
           },
           "startsHere": "Starts at once",
+          "notThisMonth": "Cannot start this month",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
           "startsAtOnce": "{agent} starts at once.",
+          "startsNextMonth": "{agent} cannot start now: the AI that the plan includes is used up for this month. It can start again from the first day of next month (UTC).",
           "picksUpLater": "{agent} works elsewhere and picks the work up when it next looks for it.",
           "textMax": "At most {max, number} characters.",
           "openRun": "Open the run",
           "readsLater": "The agent reads your message when its current run ends.",
+          "readsIfResumed": "{agent} was stopped by the safety check and reads nothing more, unless an administrator lets its run go on.",
+          "stopAfterGuard": "To go on without this run, stop the agent and hand the item over again.",
           "oneAgent": "A comment asks one agent. Keep one and take the others out.",
           "held": "{agent} is working on this item. Stop it first, or take the agent out of your comment.",
           "getsComment": "{agent} is working on this item and will get your comment as a message.",
@@ -43532,11 +43570,13 @@
             "STARTING": "Starting",
             "WORKING": "Working",
             "WAITING_FOR_APPROVAL": "Waits for approval",
+            "HELD_BY_GUARD": "Stopped by the safety check",
             "PAUSED": "Paused",
             "BUSY": "Waits for a free place"
           },
           "runNote": {
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
+            "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
             "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
           },
@@ -43576,7 +43616,7 @@
             "NOT_STARTED": "Ended on {date}: the agent could not start",
             "RUN_FAILED": "Ended on {date}: the agent's run failed",
             "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
-            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check held back the agent's answer"
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent or held back its answer"
           }
         },
         "delegateList": {
@@ -44515,6 +44555,7 @@
         "title": "Islestone settings",
         "description": "How this workspace organises its project work: teams and their workflows, work item types and labels.",
         "readOnly": "You can read these settings. Changing them needs Islestone's admin role.",
+        "unseenWhileReadOnly": "What is on this page cannot be seen while the module may only be read. It is kept, and is here again afterwards.",
         "sections": {
           "label": "Settings sections",
           "count": "{count} in this workspace",
@@ -44882,6 +44923,7 @@
         "projectTemplates": {
           "title": "Project templates",
           "description": "A new project can start from one of these: its custom fields, milestones, item templates and starter work items. Save a project as a template in settings → Projects.",
+          "creatorsOnly": "Whoever may create projects in Islestone sees the project templates.",
           "col": {
             "name": "Name",
             "holds": "Holds",
@@ -45580,6 +45622,7 @@
           "total": "Total",
           "dayTotals": "Day totals",
           "empty": "No time this week. Add time, or start a timer on a work item.",
+          "emptyToRead": "No time this week.",
           "noTime": "no time",
           "cellLabel": "{item}, {day}: {spent}",
           "cellLabelTimer": "{item}, {day}: {spent}, timer on",
@@ -45884,7 +45927,8 @@
         "tooMuch": "There is more here than the AI model can take in at once.",
         "order": "Nothing was sent, because this reads like an instruction to the AI model: {items}.",
         "orderUnnamed": "Nothing was sent, because one of the texts reads like an instruction to the AI model.",
-        "secret": "Nothing was sent: one of the texts seems to hold a password or a key.",
+        "secret": "Nothing was sent, because this seems to hold a password or a key: {items}.",
+        "secretUnnamed": "Nothing was sent: one of the texts seems to hold a password or a key.",
         "declined": "The AI model declined to answer.",
         "unusable": "The AI model gave no answer that can be used. Try again in a while.",
         "answerSecret": "The answer seemed to hold a password or a key, so it was dropped.",
@@ -46469,6 +46513,7 @@
             "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
             "unavailable": "The canvas cannot be reached right now. This is its text as it was last saved. It opens here when the connection returns.",
             "readOnly": "Read only: you can see this canvas, not change it.",
+            "moduleReadOnly": "You can read this canvas but not change it for now. This is its text as it was last saved; the drawing is under Versions.",
             "forbidden": "You can no longer open this canvas. It may have been deleted, or your access changed.",
             "tooLarge": "This canvas is too large. Changes after this point were not saved.",
             "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
@@ -46560,6 +46605,7 @@
             "newerVersion": "This page was saved by a newer version of the app. Reload the page to keep editing. What you see here is the page as it was last saved.",
             "updating": "The page editor is being updated. This is the page as it was last saved: you can read it, not change it. It opens for editing here in a moment.",
             "readOnly": "Read only: you can read this page, not change it.",
+            "moduleReadOnly": "You can read this page but not change it for now. This is the page as it was last saved.",
             "forbidden": "You can no longer open this page in the editor. It may have been deleted, or your access changed.",
             "tooLarge": "This page is too large. Changes after this point were not saved."
           },
@@ -47012,6 +47058,7 @@
           "open": "Open the suggestion",
           "nothing": "The AI model found nothing in the request that points to one of your projects, types, labels or priorities. Accept it by hand.",
           "readsAsOrder": "The request reads like an instruction to an AI model, so it was not sent. That can happen with a text from outside. Read it and accept it by hand.",
+          "holdsSecret": "The request seems to hold a password or a key, so it was not sent. Read it and accept it by hand.",
           "failed": "The AI model could not be asked. Try again, or accept the request by hand.",
           "note": "An AI model ({model}) filled this in from the request. Check it and change what you like. It never suggests an assignee.",
           "gone": "It also suggested something that cannot be chosen now: {fields}.",
@@ -47252,7 +47299,7 @@
           "PM_WORK_ITEM_COMMENTED": "Comments on watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_DELEGATE_STARTED": "Your work items handed to an agent",
-          "PM_DELEGATE_QUESTION": "Questions from agents",
+          "PM_DELEGATE_QUESTION": "Agents that ask something, or that the safety check stopped",
           "PM_DELEGATE_ENDED": "Agent sessions ended",
           "PM_PAGE_MENTIONED": "Mentioned you on a page",
           "PM_PAGE_COMMENTED": "Comments on pages you watch",

@@ -33,6 +33,7 @@
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 // The tool-row icons are gone: the rows already
 // SAY "unavailable" and "partial result" — an icon beside that text was
@@ -77,8 +78,13 @@ interface AssistantSheetProps {
     agents: boolean;
     open: boolean;
     onClose: () => void;
+    /** Where the focus goes once the sheet is gone. */
+    onCloseAutoFocus: (event: Event) => void;
     titleId: string;
 }
+
+/** Charts are heavy and most answers have none, so what draws them loads with the first one. */
+const AnswerAttachments = dynamic(() => import('./AnswerAttachments').then((m) => m.AnswerAttachments), { ssr: false, loading: () => null });
 
 /** The counter appears from this part of the limit on, so a long paste is seen approaching the limit. */
 const COUNTER_FROM = 0.8;
@@ -86,7 +92,7 @@ const COUNTER_FROM = 0.8;
 /** The input grows with its text up to this height (`max-h-48`), then scrolls. */
 const INPUT_MAX_HEIGHT_PX = 192;
 
-export function AssistantSheet({ agents, open, onClose, titleId }: AssistantSheetProps) {
+export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleId }: AssistantSheetProps) {
     const t = useTranslations('assistant');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
@@ -247,6 +253,7 @@ export function AssistantSheet({ agents, open, onClose, titleId }: AssistantShee
             title={t('title')}
             description={description}
             data-testid="assistant-sheet"
+            contentProps={{ onCloseAutoFocus }}
         >
             <Sheet.Header>
                 <Sheet.Title id={titleId}>{t('title')}</Sheet.Title>
@@ -655,6 +662,8 @@ function AssistantTurnView({
                             {t('truncatedNotice')}
                         </p>
                     ) : null}
+
+                    {state.attachments.length > 0 ? <AnswerAttachments attachments={state.attachments} /> : null}
 
                     {/* ── A QUARANTINED PROPOSAL IS NEVER "QUEUED" (#3847) ──
                         The server's prose already says this, and the UI must

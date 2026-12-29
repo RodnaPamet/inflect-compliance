@@ -28,6 +28,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useToastWithUndo, useToast } from '@/components/ui/hooks';
+import { useWithoutHeld } from '@/lib/hooks/pending-removals';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { apiErrorMessage } from '@/lib/api-error';
 import { isClientControlSourceDocumentType } from '@/lib/vendor-document-types';
@@ -83,7 +84,9 @@ export function VendorClientControlsPanel({
     const triggerUndoToast = useToastWithUndo();
     const toast = useToast();
 
-    const [list, setList] = useState<ClientControlList | null>(null);
+    const listUrl = apiUrl(`/vendors/${vendorId}/client-controls`);
+    const [read, setRead] = useState<ClientControlList | null>(null);
+    const list = useWithoutHeld(listUrl, read);
     const [loadFailed, setLoadFailed] = useState(false);
     const [sourceDocs, setSourceDocs] = useState<SourceDoc[]>([]);
     const [editor, setEditor] = useState<EditorState | null>(null);
@@ -97,7 +100,7 @@ export function VendorClientControlsPanel({
                 setLoadFailed(true);
                 return;
             }
-            setList((await res.json()) as ClientControlList);
+            setRead((await res.json()) as ClientControlList);
             setLoadFailed(false);
         } catch {
             setLoadFailed(true);
@@ -197,18 +200,17 @@ export function VendorClientControlsPanel({
     };
 
     const removeClientControl = (id: string) => {
-        const previous = list;
-        if (!previous) return;
-        const rows = previous.rows.filter((r) => r.id !== id);
-        setList({
-            rows,
-            summary: {
-                ...previous.summary,
-                total: rows.length,
-                linked: rows.filter((r) => r.control !== null).length,
-            },
-        });
+        const without = (l: ClientControlList | null) => {
+            const gone = l?.rows.find((r) => r.id === id);
+            if (!l || !gone) return l;
+            const { total, linked } = l.summary;
+            return {
+                rows: l.rows.filter((r) => r !== gone),
+                summary: { ...l.summary, total: total - 1, linked: gone.control ? linked - 1 : linked },
+            };
+        };
         triggerUndoToast({
+            removedFrom: [{ key: listUrl, without }],
             message: tx('detail.clientControls.removed'),
             undoMessage: tx('detail.undo'),
             action: async () => {
@@ -216,13 +218,10 @@ export function VendorClientControlsPanel({
                     method: 'DELETE',
                 });
                 if (!res.ok) throw new Error(tx('detail.clientControls.removeFailed'));
+                setRead(without);
                 onChange?.();
             },
-            undoAction: () => setList(previous),
-            onError: () => {
-                setList(previous);
-                toast.error(tx('detail.clientControls.removeFailed'));
-            },
+            onError: () => toast.error(tx('detail.clientControls.removeFailed')),
         });
     };
 

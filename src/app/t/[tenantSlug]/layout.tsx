@@ -92,6 +92,7 @@ export default async function TenantLayout({
             permissions: serverCtx.permissions,
             appPermissions: serverCtx.appPermissions,
             modules: serverCtx.modules,
+            readOnlyModules: serverCtx.readOnlyModules,
             edition: serverCtx.edition,
             assistant: serverCtx.assistant,
         }}>

@@ -790,7 +790,6 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/lib/billing/module-trial.ts': reader('RULE', "An owner's trial is refused to an audit-edition organization, as the operator's subscription is"),
     'src/lib/email/invite-email.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/mcp/auth.ts': reader('DOOR', 'mcp'),
-    'src/lib/modules/module-page.ts': reader('BEHAVIOUR', "Names the edition's home as where a module page the workspace does not hold goes; the module gate refuses it first"),
     'src/lib/modules/navigation.ts': reader('BEHAVIOUR', "The switcher's own product entry is GRC or Audit by edition"),
     'src/lib/org-context-provider.tsx': reader('RULE', 'Carries the edition to organization pages (wording)'),
     'src/lib/permissions.ts': reader('ROLE', "An audit firm's admins may open clients; the role layer is outside the rows"),

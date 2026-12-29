@@ -23,7 +23,8 @@ import { useTenantContext } from '@/lib/tenant-context-provider';
 import { plainAnswer } from './plain-answer';
 import type { AssistantTurnState } from './use-assistant-stream';
 
-const PRODUCT_TOOLS: readonly string[] = [...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES];
+/** The assistant's own two, `show_chart` and `offer_file`, are in no catalogue: `ai/assistant/answer-attachments.ts` makes them. */
+const PRODUCT_TOOLS: readonly string[] = [...MCP_READ_TOOL_NAMES, ...MCP_PROPOSE_TOOL_NAMES, 'show_chart', 'offer_file'];
 
 /**
  * Every way a turn stops early, with its text and whether that names a number:

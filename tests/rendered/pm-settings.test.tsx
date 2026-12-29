@@ -104,8 +104,9 @@ jest.mock('@/lib/pm/data/api-client', () => ({
 }));
 
 import { ApiClientError } from '@/lib/api-client';
-import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
+import { __closeUndoWindowsForTest, __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { LabelsSettings } from '@/components/pm/settings/LabelsSettings';
+import { useGoalWrites } from '@/components/pm/goals/use-goals';
 import { ProjectsSettings } from '@/components/pm/settings/ProjectsSettings';
 import { ProjectTemplatesSettings } from '@/components/pm/settings/ProjectTemplatesSettings';
 import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
@@ -235,10 +236,12 @@ describe('the landing page', () => {
     });
 
     it('tells a reader who may change nothing so', async () => {
-        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [], '/pm/projects?includeArchived=true': [], '/pm/project-templates?includeArchived=true': [] });
+        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [], '/pm/projects?includeArchived=true': [], '/pm/project-templates?includeArchived=true': [KIT] });
         renderPage(<SettingsOverview affordances={NONE} />);
         expect(screen.getByText(/You can read these settings/)).toBeInTheDocument();
         expect(await screen.findByTestId('pm-settings-count-teams')).toHaveTextContent('None yet');
+        // The templates are read by whoever may create a project: they are not asked for, so not counted.
+        expect(screen.queryByTestId('pm-settings-count-projectTemplates')).toBeNull();
     });
 });
 
@@ -677,6 +680,31 @@ describe('Projects', () => {
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Initiative of Islands saved' });
     });
 
+    it('a move to another initiative stays: taking the project off the old one is not sent after it', async () => {
+        mockReads['/pm/projects?includeArchived=true'] = [{ ...PROJECTS[0], initiativeId: 'i-1' }];
+        mockReads['/pm/initiatives'] = INITIATIVES;
+        mockSend.mockResolvedValue({});
+        /** The initiative's own page, left a moment ago. */
+        function TakenOff() {
+            const { unlinkProject } = useGoalWrites();
+            return <button onClick={() => unlinkProject({ id: 'p-1', name: 'Islands' }, 'i-1')}>Take off</button>;
+        }
+        renderPage(
+            <>
+                <TakenOff />
+                <ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} goals={{ view: true, linkProject: true }} />
+            </>,
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'Change initiative: Islands' }));
+        await userEvent.click(document.getElementById('pm-project-change-initiative-input')!);
+        await userEvent.click(await screen.findByRole('option', { name: 'Faster onboarding' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Take off', hidden: true }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+        await act(async () => __closeUndoWindowsForTest());
+        expect(mockSend.mock.calls).toEqual([['PUT', '/api/t/acme/pm/projects/p-1/initiative', { initiativeId: 'i-2' }]]);
+    });
+
     it('creates a project in an initiative, and shows and reads none without the goals keys (A16d)', async () => {
         mockReads['/pm/initiatives'] = INITIATIVES;
         mockSend.mockResolvedValue({ id: 'p-3', teamId: 'team-1', name: 'Growth app', keyPrefix: 'GRO', version: 1, archivedAt: null });
@@ -863,8 +891,17 @@ describe('Project templates (A7c3b)', () => {
     });
 
     it('offers no change to a reader the server does not offer it', async () => {
-        renderPage(<ProjectTemplatesSettings templates={NO_TEMPLATES} />);
+        renderPage(<ProjectTemplatesSettings templates={{ ...NO_TEMPLATES, useProjectTemplates: true }} />);
         await screen.findByText('Launch kit');
         expect(screen.queryByRole('button', { name: /^Rename |^Delete |^Archive / })).toBeNull();
+    });
+
+    it('asks for nothing where the person may not create a project, and says who sees them', async () => {
+        delete mockReads['/pm/project-templates?includeArchived=true'];
+        renderPage(<ProjectTemplatesSettings templates={NO_TEMPLATES} />);
+        expect(screen.getByRole('heading', { level: 1, name: 'Project templates' })).toBeInTheDocument();
+        expect(screen.getByText('Whoever may create projects in Islestone sees the project templates.')).toBeInTheDocument();
+        expect(screen.queryByText('This list could not be loaded.')).toBeNull();
+        expect(screen.queryByRole('table')).toBeNull();
     });
 });

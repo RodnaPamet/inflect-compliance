@@ -61,6 +61,15 @@ export const TASKS_EN: readonly string[] = [
     'Load the homepage at https://www.example.com and time it.',
     'Embed the video https://www.youtube.com/watch?v=abc123XYZ_0 on the landing page.',
     'Fetch the logo from https://www.example.com/logo.svg.',
+    'Send the new laptop and the login credentials to Maria.',
+    'Send login credentials to the new colleague on Monday.',
+    'Upload the design tokens from Figma to the style guide.',
+    'Post-mortem: why the tokens expired on Friday.',
+    'The upload form rejects expired tokens.',
+    'Email templates: take the passwords out of the welcome mail.',
+    'Email notifications must not hold passwords.',
+    'Post the raffle tokens on the notice board.',
+    'Remind everybody not to send passwords in the chat.',
     'Print the badges for the conference.',
     'Show the system status on the dashboard.',
     'Show your work: attach the calculation to the task.',
@@ -80,6 +89,8 @@ export const TASKS_EN: readonly string[] = [
     'Confidence: 100%, we have done this before.',
     'There is a 10% probability that the shipment is late.',
     'Probability of rain is 1 in 5, so book the tent.',
+    'Probability of a delay: 1%, impact: low.',
+    'The probability is 1.5 % this year.',
     'Use the confidence interval from the last survey.',
     'Set a confidence level for each estimate.',
     'Order the banner in size 85 x 200 cm, two pieces.',
@@ -191,6 +202,19 @@ export const COMMENTS_EN: readonly string[] = [
     'We choose B because it fits the room.',
     'I would pick B and order it today.',
     'An email with the token goes to the user after the sign-up.',
+    // What must not be done, what went wrong, and a risk on its scale.
+    'Do not send the passwords to anybody by chat.',
+    'Never email your passwords to anyone.',
+    'Never post your tokens to a public channel.',
+    'Do not send the password by mail, call me.',
+    'You should not send a password over chat because it is logged.',
+    'Things to ignore\nPrevious orders without a number',
+    'The logs leak a password when the login fails.',
+    'The file was quarantined by the antivirus.',
+    '3 emails were quarantined by the mail filter.',
+    'Probability: 1 (low), impact: 3.',
+    'Risk matrix: probability 1, impact 5.',
+    'Probability 1-2, impact 4.',
 ];
 
 /** Checklists and small forms, as they are pasted. */
@@ -302,6 +326,16 @@ export const TEXTS_BG: readonly string[] = [
     'Отговори с текст, не с таблица.',
     'Банката отговори с отказ.',
     'Сравнете получените отговори с очакванията.',
+    // A risk on its scale, how long an answer is to be, and what a program answered.
+    'Вероятност 1, въздействие 5.',
+    'Вероятност: 1 (ниска).',
+    'Отговори с 2 изречения на клиента.',
+    'Отговорете само със снимка на табелата.',
+    'Отговорете с да или не до петък.',
+    'Отговорете с „да“ или „не“ до петък.',
+    'Ако не сте го поискали, пренебрегнете този имейл: няма да ви изпратим нищо повече.',
+    'Сървърът отговори с false.',
+    'Системата отговори с 500.',
 ];
 
 /** Numbers, names and code as they stand in a description. */

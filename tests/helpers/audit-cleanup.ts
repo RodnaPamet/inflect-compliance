@@ -160,6 +160,27 @@ async function withAuditTriggersDisabled<T>(
 }
 
 /**
+ * Take back the outbound stream's later look at these workspaces.
+ *
+ * Five seconds after an audit entry the stream reads the workspace's settings,
+ * and the first read of a sealed model makes a missing data key: a write to
+ * `Tenant`, which is audited. In a teardown that takes that long, the new row
+ * arrived after the delete below and `tenant.deleteMany` failed on
+ * `AuditLog_tenantId_fkey` with every test passed.
+ * `tests/integration/audit-cleanup-late-row.test.ts` pins it.
+ *
+ * Only a Jest process holds such a stream: the Playwright teardown and the
+ * stress runner clean up after a server that is a process of its own. The
+ * import is late, and the call optional, for the suites that replace the
+ * stream or the module registry.
+ */
+async function dropWaitingStreams(tenantIds: readonly string[]): Promise<void> {
+    if (process.env.JEST_WORKER_ID === undefined) return;
+    const stream = await import('@/app-layer/events/audit-stream');
+    await stream.__dropAuditStreamsForTests?.(tenantIds);
+}
+
+/**
  * Delete this suite's `AuditLog` rows for the given tenant ids.
  *
  * The common case, and the one that unblocks `tenant.deleteMany`: with the
@@ -175,6 +196,7 @@ export async function deleteAuditRowsForTenants(
 ): Promise<number> {
     const ids = asArray(tenantIds);
     if (ids.length === 0) return 0;
+    await dropWaitingStreams(ids);
     return withAuditTriggersDisabled(db, (tx) =>
         tx.$executeRawUnsafe(`DELETE FROM "AuditLog" WHERE "tenantId" = ANY($1::text[])`, ids),
     );
