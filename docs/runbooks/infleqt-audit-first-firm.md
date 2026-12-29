@@ -448,7 +448,7 @@ apart from records kept for good, such as the audit trail.
 
 | What you see | Cause | What to do |
 | --- | --- | --- |
-| `VM apply` fails with `audit.infleqt.io -> 000` | The name has a record, but no certificate was issued or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
+| `VM apply` fails with `audit.infleqt.io -> 000` | The DNS record is gone, or no certificate was issued, or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
 | `/org/<firm>` opens "No access yet" for somebody who belongs to the firm | Their session is older than the membership | Click the firm's name on that page |
 | "Invite not available", or "This invitation has already been used", and the person is in no list | The invitation was accepted with another address, or it was revoked | Invite the same address again. The new link works once |
 | "This invitation was sent to a different email address…" | They were signed in as somebody else. The invitation is used up | They sign out. Invite again. They sign in with the invited address |
