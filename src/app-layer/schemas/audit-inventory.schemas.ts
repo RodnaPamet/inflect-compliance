@@ -1,10 +1,12 @@
-/** What the inventory routes take (Infleqt Audit 7a and 7b). */
+/** What the inventory routes take (Infleqt Audit 7a to 7c). */
 import { z } from 'zod';
 import { COUNT_MOMENTS, COUNT_NOTE_MAX, ENTRY_KINDS, MEMO_ANSWERS, MEMO_NOTE_MAX, MEMO_QUESTIONS, PLACE_NAMES_MAX, PLACE_NOTE_MAX, PLACE_TEXT_MAX, REASON_MAX, REMARK_CODES, SET_ASIDE_CODES, SPOT_MAX, TYPED_MAX, hasQuantity } from '@/lib/audit-inventory/count';
 import { CERTAINTIES, COUNT_PLACES_CHOSEN_MAX } from '@/lib/audit-inventory/draw';
 import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX } from '@/lib/audit-inventory/ledger';
 import { CONCLUSION_MAX, DECISION_CODES_OFFERED, DECISION_NOTE_MAX } from '@/lib/audit-inventory/results';
 import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice } from '@/lib/audit-inventory/register';
+import { RESULTS_LISTED_MAX, RUN_DECISION_CODES, RUN_SET_ASIDE_CODES } from '@/lib/audit-inventory/runs';
+import { GROUPS_CHOSEN_MAX, LATER_DAYS_MAX, VALUATION_FOUND, VALUATION_OUTCOMES } from '@/lib/audit-inventory/valuation';
 
 /** Postgres keeps no NUL. */
 const plainText = (max: number, min = 0) => z.string().min(min).max(max).refine((text) => !text.includes('\u0000'));
@@ -218,6 +220,7 @@ export type DecideInventoryDifferenceInput = z.infer<typeof DecideInventoryDiffe
 /** What the results were when they were read; anything recorded since refuses. */
 const standsOn = z.string().regex(/^[0-9a-f]{64}$/);
 
+/** Of a count and of a run. */
 export const ConcludeInventoryCountSchema = z
     .object({
         conclusion: plainText(CONCLUSION_MAX),
@@ -236,3 +239,63 @@ export type ReviewInventoryCountInput = z.infer<typeof ReviewInventoryCountSchem
 /** Without a key of its own: the same evidence is attached to the same thing once. */
 export const AttachInventoryEvidenceSchema = z.object({ evidenceId: id, /** One number of the count; null for all of it. */ entryId: id.nullable().default(null) }).strict();
 export type AttachInventoryEvidenceInput = z.infer<typeof AttachInventoryEvidenceSchema>;
+
+// ─── The calculations over whole lists (7c) ───
+
+export const InventoryRunsQuerySchema = z.object({ auditId: id, procedure: z.enum(['VALUATION']) }).strict();
+export type InventoryRunsQuery = z.infer<typeof InventoryRunsQuerySchema>;
+
+/** Percent, 0 to 99.99. */
+const percent = z.string().regex(/^(?:0|[1-9]\d?)(?:\.\d{1,2})?$/);
+const ofThePrice = {
+    datasetId: id,
+    /** Both typed: 0 is a statement and never assumed. */
+    sellingCost: percent,
+    completionCost: percent,
+    /** For prices that include VAT, and only for those. */
+    vatRate: percent.nullable(),
+};
+
+export const MakeInventoryRunSchema = z
+    .object({
+        auditId: id,
+        procedure: z.literal('VALUATION'),
+        datasetId: id,
+        /** Null: every product group of the list. In it, null is what has none. */
+        groups: z.array(plainText(ITEM_CODE_MAX, 1).nullable()).min(1).max(GROUPS_CHOSEN_MAX).refine((groups) => new Set(groups).size === groups.length).nullable(),
+        selling: z
+            .discriminatedUnion('from', [
+                z.object({ from: z.literal('PRICE_LIST'), ...ofThePrice, discount: percent, later: z.object({ days: z.number().int().min(1).max(LATER_DAYS_MAX), used: z.boolean() }).strict() }).strict(),
+                z.object({ from: z.literal('SALES'), ...ofThePrice, firstDay: calendarDay, lastDay: calendarDay, smallestShare: percent }).strict(),
+            ])
+            .nullable(),
+        /** `vatRate` with `includesVat`, and only then. */
+        purchases: z.object({ datasetId: id, includesVat: z.boolean(), vatRate: percent.nullable() }).strict().nullable(),
+        smallest: z.object({ amount: z.string().regex(/^(?:0|[1-9]\d{0,14})(?:\.\d{1,2})?$/), percent }).strict(),
+        commandKey,
+    })
+    .strict();
+export type MakeInventoryRunInput = z.infer<typeof MakeInventoryRunSchema>;
+
+export const SetInventoryRunAsideSchema = z.object({ setAside: z.object({ code: z.enum(RUN_SET_ASIDE_CODES), note: plainText(REASON_MAX).nullable().default(null) }).strict() }).strict();
+export type SetInventoryRunAsideInput = z.infer<typeof SetInventoryRunAsideSchema>;
+
+export const InventoryResultsQuerySchema = z.object({ outcome: z.enum(VALUATION_OUTCOMES), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
+export type InventoryResultsQuery = z.infer<typeof InventoryResultsQuerySchema>;
+
+export const DecideInventoryResultSchema = z
+    .object({
+        /** The listed row it is about. */
+        outcome: z.enum(VALUATION_FOUND),
+        rank: z.number().int().min(1).max(RESULTS_LISTED_MAX),
+        /** The number of the last decision about this row that the page shows, 0 when there is none. */
+        after: z.number().int().min(0),
+        code: z.enum(RUN_DECISION_CODES),
+        /** How much of the difference is no error, an amount as it is typed, without a sign. Null for an `ERROR`, and only then. */
+        explained: typedNumber.nullable().default(null),
+        note: plainText(DECISION_NOTE_MAX),
+        commandKey,
+    })
+    .strict()
+    .refine(({ code, explained }) => (code === 'ERROR') === (explained === null), { path: ['explained'] });
+export type DecideInventoryResultInput = z.infer<typeof DecideInventoryResultSchema>;

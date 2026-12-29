@@ -1,0 +1,399 @@
+/**
+ * What a page and the Excel file read of a run (Infleqt Audit 7c): how it was made, what
+ * it adds up to, its listed rows, what the auditor decided about them, and what a test
+ * count of the same list found damaged. Read only; who may see it is asked by the callers.
+ */
+import { createHash } from 'crypto';
+import type { PrismaTx } from '@/lib/db-context';
+import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import type { RunDecisionCode, RunProcedure, RunSetAsideCode } from '@/lib/audit-inventory/runs';
+import {
+    VALUATION_FORMULA_VERSION,
+    VALUATION_FOUND,
+    VALUATION_OUTCOMES,
+    eachOf,
+    type PurchaseWhyNot,
+    type SellingWhyNot,
+    type ValuationFigures,
+    type ValuationOutcome,
+    type ValuationParameters,
+    type ValuationSign,
+    type ValuationWarning,
+} from '@/lib/audit-inventory/valuation';
+import { mayRecordInventory, mayReviewInventory } from '../policies/audit-inventory.policies';
+import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryJudgementRepository, type StoredDecision, type StoredSignOff } from '../repositories/AuditInventoryJudgementRepository';
+import { AuditInventoryReadRepository } from '../repositories/AuditInventoryReadRepository';
+import { AuditInventoryRunRepository, type RunSourceRole, type StoredResult, type StoredRun } from '../repositories/AuditInventoryRunRepository';
+import type { RequestContext } from '../types';
+import { judgeStoredLines } from './audit-inventory-count-results';
+import { peopleNamed, type Person } from './audit-inventory-records';
+import { signOffStanding } from './audit-inventory-sign-off';
+
+const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
+const text = (amount: { toFixed(): string } | null) => amount && amount.toFixed();
+const ZERO = BigInt(0);
+
+// ─── What a page reads ───
+
+export type FoundOutcome = (typeof VALUATION_FOUND)[number];
+
+/** What the last decisions about the listed rows of one outcome come to. Amounts without a sign. */
+export interface DecidedAbout {
+    /** Rows with a decision. */
+    items: number;
+    /** The differences they speak of, and how much of those is no error. */
+    amount: string;
+    explained: string;
+}
+
+/** Amounts are decimal text in the currency of the list, days `YYYY-MM-DD`. */
+export interface RunSummary {
+    id: string;
+    number: number;
+    procedure: RunProcedure;
+    formulaVersion: number;
+    list: { datasetId: string; label: string; day: string; currency: string | null; contentHash: string; deleted: boolean };
+    sources: Array<{ role: RunSourceRole; datasetId: string; label: string; contentHash: string; deleted: boolean }>;
+    parameters: ValuationParameters;
+    figures: ValuationFigures;
+    warnings: ValuationWarning[];
+    decided: Record<FoundOutcome, DecidedAbout>;
+    /** The last conclusion about it. Null: none was given. */
+    conclusion: null | { at: string; by: Person; outOfDate: boolean; reviewed: null | { at: string; by: Person } };
+    setAside: null | { at: string; by: Person; code: RunSetAsideCode; note: string | null };
+    madeAt: string;
+    madeBy: Person;
+}
+
+/** Goods of one item that a test count of the same list found damaged. It judges nothing by itself. */
+export interface DamagedAtCount {
+    code: string;
+    name: string | null;
+    group: string | null;
+    unit: string | null;
+    /** The day the count was drawn for. */
+    count: { id: string; number: number; label: string; countedOn: string };
+    damaged: string;
+    counted: string;
+}
+
+/** What a run said when somebody concluded about it. Its own figures never change; what was decided does. */
+export interface RunFiguresThen {
+    /** Of each outcome what was found, over every item, and what was decided. */
+    found: Record<FoundOutcome, { items: number; amount: string; decided: DecidedAbout }>;
+    notTested: { items: number; value: string };
+    /** Items a test count had found damaged. */
+    damaged: number;
+}
+
+export interface RunConclusionView {
+    /** What a review names. */
+    ordinal: number;
+    text: string;
+    by: Person;
+    at: string;
+    review: null | { by: Person; at: string };
+    figures: RunFiguresThen;
+}
+
+export interface RunView extends RunSummary {
+    audit: { id: string; title: string; status: string };
+    closed: boolean;
+    /** The newest of its procedure that is not set aside: what a page opens. Null: there is none. */
+    newestId: string | null;
+    /** Its formulas are not those of today. */
+    formulasChanged: boolean;
+    /** By code. */
+    damaged: Array<DamagedAtCount & { listed: Array<{ outcome: ValuationOutcome; rank: number }> }>;
+    /** Every one, the last one first. Only the first one counts. */
+    conclusions: RunConclusionView[];
+    conclusionOutOfDate: boolean;
+    /** The number of the last conclusion or review, 0 when there is none; sent with a conclusion. */
+    lastSignOff: number;
+    /** What a conclusion given now is given on; sent with it. */
+    standsOn: string;
+    can: {
+        /** Decide, conclude and set aside. */
+        record: boolean;
+        review: boolean;
+        /** Of a completed audit and of a run set aside too. */
+        export: boolean;
+    };
+}
+
+export interface RunDecisionView {
+    ordinal: number;
+    /** The difference, and how much of it is no error; both with their sign. */
+    about: string;
+    explained: string;
+    code: RunDecisionCode;
+    note: string;
+    by: Person;
+    at: string;
+}
+
+/** One listed item. Prices are for one piece, without VAT, in the currency of the list, and rounded to be shown. */
+export interface ResultRow {
+    outcome: ValuationOutcome;
+    rank: number;
+    code: string;
+    name: string | null;
+    group: string | null;
+    unit: string | null;
+    quantity: string | null;
+    /** What it is carried at, and for one piece. */
+    value: string | null;
+    valueEach: string | null;
+    signs: ValuationSign[];
+    sellingWhyNot: SellingWhyNot | null;
+    purchaseWhyNot: PurchaseWhyNot | null;
+    /** The price on the list's day after the usual discount, or what it was sold for on average. Null day: from sales, or a price without a first day. */
+    netPrice: string | null;
+    priceOn: string | null;
+    /** The lowest price after the list's day, when it is lower. */
+    laterPrice: string | null;
+    laterPriceOn: string | null;
+    /** What the whole quantity can be sold for, less the costs of selling and completing, and for one piece. */
+    realisable: string | null;
+    realisableEach: string | null;
+    excess: string | null;
+    quantitySold: string | null;
+    quantityReturned: string | null;
+    /** The lowest and the highest price of a line sold, as the file has them: with its VAT and in its currency. */
+    priceLow: string | null;
+    priceHigh: string | null;
+    purchaseCost: string | null;
+    purchaseOn: string | null;
+    purchaseExcess: string | null;
+    /** The list's amount less its quantity by its unit cost. Minus: the amount is less. */
+    multiplied: string | null;
+    damaged: DamagedAtCount[];
+    /** The difference this outcome is about, with its sign; sent with a decision. Null: not tested, so there is nothing to decide. */
+    about: string | null;
+    /** The first one first. The last one counts. */
+    decisions: RunDecisionView[];
+    /** What is left of the difference as an error after the last decision; all of it while there is none. */
+    left: string | null;
+    canDecide: boolean;
+}
+
+// ─── Reading ───
+
+const NOTHING_DECIDED: DecidedAbout = { items: 0, amount: '0', explained: '0' };
+
+export const figuresOf = (run: StoredRun) => run.figures as unknown as ValuationFigures;
+export const parametersOf = (run: StoredRun) => run.parameters as unknown as ValuationParameters;
+
+/** The difference a row is about; the columns of the outcomes are its own. */
+export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'purchaseExcess' | 'multiplied'>): string | null {
+    switch (row.outcome) {
+        case 'ABOVE_SELLING_PRICE':
+            return text(row.excess);
+        case 'ABOVE_LAST_PURCHASE':
+            return text(row.purchaseExcess);
+        case 'DOES_NOT_MULTIPLY':
+            return text(row.multiplied);
+        default:
+            return null;
+    }
+}
+
+/** What the test counts of the audit that were drawn from the same rows found damaged, those set aside left out. By code, then by count. */
+export async function readDamaged(db: PrismaTx, ctx: RequestContext, auditId: string, contentHash: string): Promise<DamagedAtCount[]> {
+    const counts = (await AuditInventoryCountRepository.drawsOf(db, ctx, auditId)).filter(({ setAsideAt, datasetHash }) => setAsideAt === null && datasetHash === contentHash);
+    const codes = Map.groupBy(await AuditInventoryCountRepository.linesWithDamage(db, ctx, counts.map(({ id }) => id)), ({ countId }) => countId);
+    const found: DamagedAtCount[] = [];
+    for (const count of counts) {
+        const items = [...new Set((codes.get(count.id) ?? []).map(({ itemCode }) => itemCode!))];
+        // The whole of an item, in all its places, is what the damaged part is said of.
+        const judged = await judgeStoredLines(db, ctx, [count], await AuditInventoryCountRepository.linesOfItems(db, ctx, [count.id], items));
+        for (const [code, lines] of Map.groupBy(judged, ({ line }) => line.itemCode!)) {
+            const sum = (of: ReadonlyArray<string | null>) => of.reduce((all, amount) => all + toMillionths(amount ?? '0'), ZERO);
+            const damaged = sum(lines.map(({ result }) => result.damaged));
+            if (damaged === ZERO) continue;
+            const { itemName, productGroup, unit } = lines[0]!.line;
+            found.push({ code, name: itemName, group: productGroup, unit, count: { id: count.id, number: count.number, label: count.label, countedOn: isoDay(count.countedOn)! }, damaged: fromMillionths(damaged), counted: fromMillionths(sum(lines.map(({ result }) => result.counted))) });
+        }
+    }
+    return found.sort((a, b) => Buffer.compare(Buffer.from(a.code), Buffer.from(b.code)) || a.count.number - b.count.number);
+}
+
+/** Of the groups the run judged. */
+const damagedIn = (run: StoredRun, damaged: readonly DamagedAtCount[]): DamagedAtCount[] => {
+    const { groups } = parametersOf(run);
+    return groups === null ? [...damaged] : damaged.filter(({ group }) => groups.includes(group));
+};
+
+/**
+ * What a conclusion about each of these runs would stand on: the run, which never
+ * changes, the decisions about its rows, and what the counts of its list found damaged.
+ */
+export async function runsStandOn(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<Map<string, string>> {
+    const decisions = await AuditInventoryJudgementRepository.markOfRunDecisions(db, ctx, runs.map(({ id }) => id));
+    const damaged = new Map<string, DamagedAtCount[]>();
+    for (const { auditId, stockDatasetHash } of runs) {
+        const key = JSON.stringify([auditId, stockDatasetHash]);
+        if (!damaged.has(key)) damaged.set(key, await readDamaged(db, ctx, auditId, stockDatasetHash));
+    }
+    return new Map(
+        runs.map((run) => {
+            const found = damagedIn(run, damaged.get(JSON.stringify([run.auditId, run.stockDatasetHash]))!).map(({ code, count, damaged: some, counted }) => [code, count.id, some, counted]);
+            return [run.id, createHash('sha256').update(JSON.stringify([run.id, decisions.get(run.id) ?? '', found])).digest('hex')];
+        }),
+    );
+}
+
+async function decidedAbout(db: PrismaTx, ctx: RequestContext, runIds: readonly string[]): Promise<(runId: string) => Record<FoundOutcome, DecidedAbout>> {
+    const decided = await AuditInventoryJudgementRepository.decidedOf(db, ctx, runIds);
+    return (runId) =>
+        Object.fromEntries(
+            VALUATION_FOUND.map((outcome) => {
+                const its = decided.find((one) => one.runId === runId && one.outcome === outcome);
+                return [outcome, its ? { items: its.items, amount: its.about, explained: its.explained } : NOTHING_DECIDED];
+            }),
+        ) as Record<FoundOutcome, DecidedAbout>;
+}
+
+export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<RunSummary[]> {
+    const ids = runs.map(({ id }) => id);
+    const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(runs.flatMap(({ stockDatasetId, sources }) => [stockDatasetId, ...sources.map(({ datasetId }) => datasetId)]))]);
+    const nameOf = (datasetId: string) => ({ datasetId, label: called.get(datasetId)?.label ?? '', deleted: called.get(datasetId)?.deleted ?? true });
+    const standsOn = await runsStandOn(db, ctx, runs);
+    const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarksOfRuns(db, ctx, ids), ({ runId }) => runId!);
+    const signed = new Map(ids.map((id) => [id, signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!)]));
+    const decided = await decidedAbout(db, ctx, ids);
+    const named = await peopleNamed(db, [
+        ...runs.flatMap(({ createdByUserId, setAsideByUserId }) => [createdByUserId, setAsideByUserId]),
+        ...[...signed.values()].flatMap(({ conclusion, review }) => [conclusion && conclusion.concludedByUserId, review && review.reviewedByUserId]),
+    ]);
+    return runs.map((run) => {
+        const { conclusion, outOfDate, review } = signed.get(run.id)!;
+        return {
+            id: run.id,
+            number: run.number,
+            procedure: run.procedure as RunProcedure,
+            formulaVersion: run.formulaVersion,
+            list: { ...nameOf(run.stockDatasetId), day: isoDay(run.asAtOn)!, currency: run.currency, contentHash: run.stockDatasetHash },
+            sources: run.sources.map(({ role, datasetId, contentHash }) => ({ role: role as RunSourceRole, ...nameOf(datasetId), contentHash })),
+            parameters: parametersOf(run),
+            figures: figuresOf(run),
+            warnings: run.warnings as ValuationWarning[],
+            decided: decided(run.id),
+            conclusion: conclusion && { at: conclusion.signedAt.toISOString(), by: named(conclusion.concludedByUserId), outOfDate, reviewed: review && { at: review.signedAt.toISOString(), by: named(review.reviewedByUserId!) } },
+            setAside: run.setAsideAt && { at: run.setAsideAt.toISOString(), by: named(run.setAsideByUserId!), code: run.setAsideCode as RunSetAsideCode, note: run.setAsideNote },
+            madeAt: run.createdAt.toISOString(),
+            madeBy: named(run.createdByUserId),
+        };
+    });
+}
+
+/** The number of items not tested, and what they are carried at: against a selling price when there was one to compare. */
+export function notTestedOf({ selling, purchases }: ValuationFigures): { items: number; value: string } {
+    const reasons = (selling ?? purchases)?.notTested ?? [];
+    return { items: reasons.reduce((sum, { items }) => sum + items, 0), value: fromMillionths(reasons.reduce((sum, { value }) => sum + toMillionths(value), ZERO)) };
+}
+
+/** Of one outcome, over every item: how many, and by how much. Without a sign. */
+export function foundOf(figures: ValuationFigures, outcome: FoundOutcome): { items: number; amount: string } {
+    if (outcome === 'ABOVE_SELLING_PRICE') return figures.selling?.above ?? { items: 0, amount: '0' };
+    if (outcome === 'ABOVE_LAST_PURCHASE') return figures.purchases?.above ?? { items: 0, amount: '0' };
+    if (figures.arithmetic === null) return { items: 0, amount: '0' };
+    const { tooHigh, tooLow } = figures.arithmetic;
+    return { items: tooHigh.items + tooLow.items, amount: fromMillionths(toMillionths(tooHigh.amount) + toMillionths(tooLow.amount)) };
+}
+
+export const runFiguresThen = (view: Pick<RunView, 'figures' | 'decided' | 'damaged'>): RunFiguresThen => ({
+    found: Object.fromEntries(VALUATION_FOUND.map((outcome) => [outcome, { ...foundOf(view.figures, outcome), decided: view.decided[outcome] }])) as RunFiguresThen['found'],
+    notTested: notTestedOf(view.figures),
+    damaged: new Set(view.damaged.map(({ code }) => code)).size,
+});
+
+const toConclusion = (one: StoredSignOff, after: readonly StoredSignOff[], named: (id: string) => Person): RunConclusionView => {
+    // Of this one, never of one before or after it.
+    const next = after[0];
+    return {
+        ordinal: one.ordinal,
+        text: one.inventoryConclusion!,
+        by: named(one.concludedByUserId),
+        at: one.signedAt.toISOString(),
+        review: next?.step === 'REVIEWED' ? { by: named(next.reviewedByUserId!), at: next.signedAt.toISOString() } : null,
+        figures: one.figures as unknown as RunFiguresThen,
+    };
+};
+
+export async function toRunView(db: PrismaTx, ctx: RequestContext, run: StoredRun): Promise<RunView> {
+    const audit = await db.audit.findFirstOrThrow({ where: { id: run.auditId, tenantId: ctx.tenantId }, select: { id: true, title: true, status: true } });
+    const [summary] = await toRunSummaries(db, ctx, [run]);
+    const standsOn = (await runsStandOn(db, ctx, [run])).get(run.id)!;
+    const signOffs = await AuditInventoryJudgementRepository.signOffsOfRun(db, ctx, run.id);
+    const damaged = damagedIn(run, await readDamaged(db, ctx, run.auditId, run.stockDatasetHash));
+    const listed = Map.groupBy(await AuditInventoryRunRepository.outcomesOf(db, ctx, run.id, [...new Set(damaged.map(({ code }) => code))], VALUATION_OUTCOMES.length), ({ itemCode }) => itemCode!);
+    const named = await peopleNamed(db, signOffs.flatMap(({ concludedByUserId, reviewedByUserId }) => [concludedByUserId, reviewedByUserId]));
+    const closed = isAuditReadOnly(audit.status);
+    const open = !closed && run.setAsideAt === null;
+    return {
+        ...summary!,
+        audit,
+        closed,
+        newestId: await AuditInventoryRunRepository.newestLive(db, ctx, run.auditId, run.procedure),
+        formulasChanged: run.formulaVersion !== VALUATION_FORMULA_VERSION,
+        damaged: damaged.map((one) => ({ ...one, listed: (listed.get(one.code) ?? []).map(({ outcome, rank }) => ({ outcome: outcome as ValuationOutcome, rank })) })),
+        conclusions: signOffs.flatMap((one, i) => (one.step === 'CONCLUDED' ? [toConclusion(one, signOffs.slice(i + 1), named)] : [])).reverse(),
+        conclusionOutOfDate: signOffStanding(signOffs, standsOn).outOfDate,
+        lastSignOff: signOffs.at(-1)?.ordinal ?? 0,
+        standsOn,
+        can: { record: open && mayRecordInventory(ctx), review: open && mayReviewInventory(ctx), export: mayRecordInventory(ctx) },
+    };
+}
+
+/** These rows of one outcome of a run, with what was decided about each and what a count found damaged. */
+export async function toResultRows(db: PrismaTx, ctx: RequestContext, run: StoredRun, rows: readonly StoredResult[], canDecide: boolean): Promise<ResultRow[]> {
+    if (rows.length === 0) return [];
+    const [first, last] = [rows[0]!, rows.at(-1)!];
+    const decisions = Map.groupBy<number, StoredDecision>(await AuditInventoryJudgementRepository.decisionsOfResults(db, ctx, run.id, first.outcome, { from: first.rank, to: last.rank }), ({ resultRank }) => resultRank!);
+    const named = await peopleNamed(db, [...decisions.values()].flat().map(({ decidedByUserId }) => decidedByUserId));
+    const damaged = Map.groupBy(await readDamaged(db, ctx, run.auditId, run.stockDatasetHash), ({ code }) => code);
+    return rows.map((row) => {
+        const about = differenceOf(row);
+        const decided = decisions.get(row.rank) ?? [];
+        const latest = decided.at(-1);
+        const its = damaged.get(row.itemCode!) ?? [];
+        const [quantity, value, realisable] = [text(row.quantity), text(row.value), text(row.realisable)];
+        return {
+            outcome: row.outcome as ValuationOutcome,
+            rank: row.rank,
+            code: row.itemCode!,
+            name: row.itemName,
+            group: row.productGroup,
+            unit: row.unit,
+            quantity,
+            value,
+            valueEach: eachOf(value, quantity),
+            signs: [...(row.signs as ValuationSign[]), ...(its.length > 0 ? (['DAMAGED_AT_COUNT'] as const) : [])],
+            sellingWhyNot: row.sellingWhyNot as SellingWhyNot | null,
+            purchaseWhyNot: row.purchaseWhyNot as PurchaseWhyNot | null,
+            netPrice: text(row.netPrice),
+            priceOn: isoDay(row.priceOn),
+            laterPrice: text(row.laterPrice),
+            laterPriceOn: isoDay(row.laterPriceOn),
+            realisable,
+            realisableEach: eachOf(realisable, quantity),
+            excess: text(row.excess),
+            quantitySold: text(row.quantitySold),
+            quantityReturned: text(row.quantityReturned),
+            priceLow: text(row.priceLow),
+            priceHigh: text(row.priceHigh),
+            purchaseCost: text(row.purchaseCost),
+            purchaseOn: isoDay(row.purchaseOn),
+            purchaseExcess: text(row.purchaseExcess),
+            multiplied: text(row.multiplied),
+            damaged: its,
+            about,
+            decisions: decided.map((one) => ({ ordinal: one.ordinal, about: one.about.toFixed(), explained: one.explained.toFixed(), code: one.decisionCode as RunDecisionCode, note: one.inventoryDecisionNote, by: named(one.decidedByUserId), at: one.decidedAt.toISOString() })),
+            left: about && fromMillionths(toMillionths(about) - toMillionths(latest ? latest.explained.toFixed() : '0')),
+            canDecide: canDecide && about !== null,
+        };
+    });
+}

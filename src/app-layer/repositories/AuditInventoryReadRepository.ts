@@ -40,6 +40,7 @@ const FACTS_SELECT = {
     periodStart: true,
     periodEnd: true,
     currency: true,
+    vatBasis: true,
     valueTotal: true,
     valueMissingRows: true,
     rowsTotal: true,
