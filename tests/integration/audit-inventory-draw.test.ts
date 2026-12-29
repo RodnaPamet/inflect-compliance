@@ -223,7 +223,7 @@ describe('a draw that is recorded', () => {
         const count = await start({ datasetId: list, places: ['Shop', 'Main'], tolerable: '30000.00' });
         const dataset = await prisma.auditDataset.findUniqueOrThrow({ where: { id: list } });
 
-        expect(Object.keys(count).sort()).toEqual(['audit', 'can', 'closed', 'countMoment', 'countedOn', 'draw', 'drawnAt', 'drawnBy', 'draws', 'drawsFromList', 'id', 'label', 'lines', 'list', 'method', 'newerList', 'number', 'places', 'progress', 'setAside', 'version']);
+        expect(Object.keys(count).sort()).toEqual(['audit', 'can', 'closed', 'conclusion', 'countMoment', 'countedOn', 'draw', 'drawnAt', 'drawnBy', 'draws', 'drawsFromList', 'id', 'label', 'lines', 'list', 'method', 'newerList', 'number', 'places', 'progress', 'setAside', 'version']);
         expect(count).toMatchObject({
             number: 1, label: 'Year end', method: 'VALUE', places: ['Main', 'Shop'], countedOn: '2025-12-31', countMoment: 'END_OF_DAY', drawsFromList: 1, setAside: null, version: 1, closed: false, newerList: null,
             list: { datasetId: list, label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', contentHash: dataset.contentHash, deleted: false },

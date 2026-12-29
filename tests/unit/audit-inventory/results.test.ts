@@ -191,7 +191,7 @@ it('every factor is the smallest with two decimals that is sure enough, worked o
         expect(factors).toHaveLength(ERRORS_JUDGED_MAX + 1);
         expect(factors[0]).toBe(FACTOR_FOR_NO_ERRORS[certainty]);
         factors.forEach((factor, n) => {
-            expect(factor).toMatch(/^\d+\.\d\d$/);
+            expect(/^\d+\.\d\d$/.test(factor)).toBe(true);
             expect(chanceOfMore(n, Number(factor))).toBeGreaterThanOrEqual(certainty / 100);
             expect(chanceOfMore(n, Number(factor) - 0.01)).toBeLessThan(certainty / 100);
         });

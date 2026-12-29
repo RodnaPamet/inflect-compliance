@@ -427,7 +427,7 @@ async function sheetsIn(bytes: Uint8Array): Promise<Record<string, Array<Array<s
     const read = await Promise.all(names.map(async (name, i) => {
         const xml = await zip.file(`xl/worksheets/sheet${i + 1}.xml`)!.async('string');
         // Nothing runs: no formula, and every text is one.
-        expect(xml).not.toMatch(/<f[ >]/);
+        expect(xml.match(/<f[ >]/g)).toBeNull();
         const rows = [...xml.matchAll(/<row [^>]*>([\s\S]*?)<\/row>/g)].map((row) =>
             [...row[1]!.matchAll(/<c r="[A-Z]+\d+"[^>]*?(?:\/>|>([\s\S]*?)<\/c>)/g)].map(({ 1: inside }) => {
                 if (inside === undefined) return null;
@@ -509,7 +509,7 @@ describe('the Excel file', () => {
             for (const id of [view.id, bare.id]) {
                 const text = JSON.stringify(await sheetsIn((await exportInventoryCount(ann(), id, locale)).bytes));
                 // A key without a text is shown as its own path.
-                expect(text).not.toMatch(/countWorkbook|auditInventoryCount|auditDatasets|MISSING/);
+                expect(text.match(/countWorkbook|auditInventoryCount|auditDatasets|MISSING/g)).toBeNull();
             }
         }
     });

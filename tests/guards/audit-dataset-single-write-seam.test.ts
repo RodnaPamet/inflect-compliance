@@ -81,11 +81,13 @@ describe('the tables of imported client data', () => {
     });
 
     it('have what the auditor makes of them beside them, added by one repository, of which only evidence is taken off', () => {
-        const TOUCHES_JUDGEMENT = /\.auditInventory(?:Decision|SignOff|Evidence)\s*\.|"AuditInventory(?:Decision|SignOff|Evidence)"|\b(?:inventoryDecisions|inventorySignOffs|inventoryEvidence|auditInventoryDecisions|auditInventorySignOffs|auditInventoryEvidence|signOffs|inventoryWorkLinks)\s*:\s*(?:true\b|\{)/;
+        const TOUCHES_JUDGEMENT = /\.auditInventory(?:Decision|SignOff|Evidence)\s*\.|"AuditInventory(?:Decision|SignOff|Evidence)"|\b(?:inventoryDecisions|inventorySignOffs|inventoryEvidence|auditInventoryDecisions|auditInventorySignOffs|auditInventoryEvidence|inventoryWorkLinks)\s*:\s*(?:true\b|\{)/;
         const touching = sources.filter(({ rel, code }) => TOUCHES_JUDGEMENT.test(code) && !/route-permissions|encrypted-fields|person-columns/.test(rel)).map(({ rel }) => rel);
         // The register of evidence asks how often a record is attached, and nothing more.
         expect(touching.sort()).toEqual([JUDGEMENT, 'src/app-layer/usecases/evidence.ts'].sort());
         expect(codeOfFile('src/app-layer/usecases/evidence.ts').match(/inventoryWorkLinks\s*:\s*(?:true\b|\{)/g)).toEqual(['inventoryWorkLinks: true']);
+        // Nor from a count, whose own repository leaves them alone.
+        expect(counts.match(/\b(?:decisions|signOffs|evidence)\s*:\s*(?:true\b|\{)/g)).toBeNull();
         expect([...judgement.matchAll(/\.(\w+)\.(update|upsert|delete)\w*\(/g)].map((match) => match[1])).toEqual(['auditInventoryEvidence']);
         expect(judgement.match(/\$executeRaw|\b(?:INSERT|UPDATE|DELETE)\b/g)).toBeNull();
     });
