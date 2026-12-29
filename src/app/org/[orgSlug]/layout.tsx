@@ -119,6 +119,8 @@ export default async function OrgLayout({
                     email: session.user.email,
                     image: session.user.image,
                     memberships: session.user.memberships,
+                    // The switcher's organizations section, here as in a workspace.
+                    orgMemberships: session.user.orgMemberships,
                 }}
                 appName={tc('appName')}
                 // Infleqt Audit's wordmark, as in the firm's workspaces (0d).
