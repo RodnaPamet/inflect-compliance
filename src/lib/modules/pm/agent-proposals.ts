@@ -619,7 +619,7 @@ export function proposalSubject(stored: Readonly<Record<string, unknown>>): Prop
     return { projectId: project?.id ?? '', parentId: parent?.id ?? null };
 }
 
-/** Every proposal action the module declares, in the order a catalogue lists them. */
+/** Every proposal action the module declares, in the order a catalogue lists them. Whatever an agent proposes is named in its session as it is queued (H7). */
 export const PM_AGENT_PROPOSALS: readonly ModuleProposalAction[] = [
     workItemAction as unknown as ModuleProposalAction,
     workItemChangeAction as unknown as ModuleProposalAction,
@@ -628,4 +628,7 @@ export const PM_AGENT_PROPOSALS: readonly ModuleProposalAction[] = [
     planAction as unknown as ModuleProposalAction,
     answerAction as unknown as ModuleProposalAction,
     scheduleChangeAction as unknown as ModuleProposalAction,
-];
+].map((action) => ({
+    ...action,
+    queued: async (db, ctx, stored, at) => (await import('@/app-layer/usecases/pm/delegate-entry')).nameQueuedProposal(db, ctx, proposalSubject(stored), at),
+}));

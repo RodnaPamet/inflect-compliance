@@ -43831,6 +43831,11 @@
             "HELD_BACK": "Its proposal was held back by the workspace's AI safety check",
             "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
           },
+          "said": {
+            "proposed": "Proposed a change.",
+            "waits": "Proposed a change that waits for a person’s approval.",
+            "made": "Made a change by itself, without an approval."
+          },
           "startsHere": "Starts at once",
           "notThisMonth": "Cannot start this month",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
