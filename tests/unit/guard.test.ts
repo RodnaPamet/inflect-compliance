@@ -76,6 +76,7 @@ describe('isPublicPath', () => {
         ['/swagger-ui-other/x.css', false],
         ['/t/acme/manifest.webmanifest', false],
         ['/tenants/new-work-item', false],
+        ['/tenants/new-organization', false],
     ])('"%s" → %s (protected)', (path, expected) => {
         expect(isPublicPath(path)).toBe(expected);
     });

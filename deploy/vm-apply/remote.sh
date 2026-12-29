@@ -52,6 +52,14 @@
 #                                passed — the erasure of that request's
 #                                subject (`--due --confirm`); both refuse a
 #                                request no preflight stamped within 24 hours
+#   audit-firm-preflight         in the app container, whether the one
+#                                organization named in scripts/audit-firm.ts can
+#                                be made an audit firm (`node
+#                                dist/audit-firm.mjs`): its edition, when it was
+#                                created and two counts. Writes nothing
+#   audit-firm                   the same report, then, only if it passed, the
+#                                change (`--confirm`), which is one row on the
+#                                organization's audit trail
 #   prune-images                 #6178: remove every image no container,
 #                                running or stopped, uses, except Docling's
 #                                (its container exists only in the nightly
@@ -240,6 +248,23 @@ dsar_erase_present() {
     compose -f docker-compose.prod.yml exec -T app test -f dist/dsar-erase.mjs 2>&1 | shape \
         || { echo "precondition: the running app image has no dist/dsar-erase.mjs (older than #5940). Nothing was changed." >&2; exit 1; }
     echo "precondition: the app container carries dist/dsar-erase.mjs"
+}
+
+# The audit-firm command, in the running app container; the only word passed is,
+# for the write action, `--confirm`. Its lines start `[audit-firm] ` and carry a
+# slug, a time and counts; anything else is counted and withheld. No such line is
+# a failure: the image is older than this action.
+audit_firm() {
+    compose -f docker-compose.prod.yml exec -T app node dist/audit-firm.mjs "$@" 2>&1 | audit_firm_lines
+}
+audit_firm_lines() {
+    awk '
+        /^\[audit-firm\] / { print; seen = 1; next }
+        { n++ }
+        END {
+            if (n > 0) printf "  [%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no report: the command failed, or the app image is older than this action"; exit 1 }
+        }'
 }
 
 # The knowledge backfill's own lines, and nothing else: with `--totals` every
@@ -746,6 +771,14 @@ dsar-erase)
     dsar_erase --due --confirm
     ;;
 
+audit-firm-preflight)
+    audit_firm
+    ;;
+audit-firm)
+    # The report, then the change only if it passed (set -e).
+    audit_firm
+    audit_firm --confirm
+    ;;
 prune-images)
     # #6178: the disk held images nothing runs. A fixed list, decided here,
     # never an input: every image no container uses, running OR stopped,

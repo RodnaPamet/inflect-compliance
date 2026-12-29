@@ -189,37 +189,31 @@ changed, and it stays taken even if the firm is abandoned.
 
 ### 2.1 Create the organization (operator)
 
-No page does this, so it is typed into the browser's console.
+1. Open <https://app.inflect.bg/tenants/new-organization>, on a computer or a
+   phone, and sign in with your own account: with a password, Google or
+   Microsoft, not through a workspace's single sign-on. The account needs at
+   least one workspace; without one you land on "No access yet".
+2. Type the firm's name and its short name, and click **Create organization**.
 
-1. Sign in at <https://audit.infleqt.io> with your own account: with a password,
-   Google or Microsoft, not through a workspace's single sign-on. Give your
-   sign-in code when asked.
-2. Open the browser's developer console on that page and run:
+Until step 2.2 this is an ordinary organization: it opens in the main app, and
+its address on `audit.infleqt.io` leads there.
 
-   ```js
-   await (await fetch('/api/org', {
-     method: 'POST',
-     headers: { 'Content-Type': 'application/json' },
-     body: JSON.stringify({ name: 'Example Audit', slug: 'example-audit' }),
-   })).json()
-   ```
+**It worked when** the new organization's page opens. "This short name is taken"
+means that you have to choose another.
 
-   Until step 2.2 this is an ordinary organization, so opening it on the audit
-   address sends you to the main app.
-
-**It worked when** the call answers with the organization and
-`role: "ORG_OWNER"`.
-
-| Answer | Meaning |
-| --- | --- |
-| `401` `Unauthorized` | You are signed out |
-| `403` `MFA verification required` | Give your sign-in code, then repeat |
-| `400` "Slug must be lowercase alphanumeric + hyphens" | Correct the short name |
-| `409` "An organization with slug '…' already exists" | The short name is taken. Choose another |
+**When the partner is the operator**, or creates the organization themselves,
+steps 2.3 to 2.7 fall away: they are its owner already.
 
 ### 2.2 Make it an audit firm (operator)
 
-Do this **before you invite anybody**. In a terminal on your own computer:
+Do this **before you invite anybody**. There are two ways.
+
+**With an approval, and no computer.** The short name is written in
+`scripts/audit-firm.ts` (a one-line pull request for each new firm). Once that is
+merged and on the server, run `VM apply` with `audit-firm`. It refuses unless the
+organization has one member, its owner, and no workspace.
+
+**With the platform key**, in a terminal on your own computer:
 
 ```bash
 read -rs PLATFORM_KEY        # paste the key, press Enter; nothing is shown

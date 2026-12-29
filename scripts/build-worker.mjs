@@ -206,6 +206,14 @@ await build({
     outfile: 'dist/dsar-erase.mjs',
 });
 
+// Turns the organization named in it into an audit firm. Run in the `app`
+// container by the `audit-firm-preflight` / `audit-firm` VM apply actions.
+await build({
+    ...common,
+    entryPoints: ['scripts/audit-firm-main.ts'],
+    outfile: 'dist/audit-firm.mjs',
+});
+
 // The knowledge backfill command: offers the index the policy versions and
 // evidence files stored before it was turned on. Run by the
 // `knowledge-backfill*` VM apply actions in a one-off container of the `worker`
@@ -243,4 +251,4 @@ await build({
     outfile: 'dist/files-to-bucket.mjs',
 });
 
-console.log('✓ built dist/files-to-bucket.mjs + dist/file-store-probe.mjs + dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/collab.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
+console.log('✓ built dist/files-to-bucket.mjs + dist/file-store-probe.mjs + dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/audit-firm.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/collab.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');

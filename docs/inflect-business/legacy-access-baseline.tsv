@@ -2944,6 +2944,7 @@ public	pm-share/[token]	-	REFUSE	REFUSE	REFUSE
 public	privacy	-	UNGATED	UNGATED	UNGATED
 public	reset-password	-	UNGATED	UNGATED	UNGATED
 public	tenants	-	UNGATED	UNGATED	UNGATED
+public	tenants/new-organization	-	UNGATED	UNGATED	UNGATED
 public	tenants/new-work-item	-	UNGATED	UNGATED	UNGATED
 public	trust/[slug]	-	ADMIT	ADMIT	REFUSE
 public	vendor-assessment/[assessmentId]	-	ADMIT	ADMIT	REFUSE

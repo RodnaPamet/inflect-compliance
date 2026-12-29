@@ -19106,6 +19106,16 @@
     "goToOrganization": "Open {name}"
   },
   "tenants": {
+    "newOrganization": {
+      "title": "New organization",
+      "subtitle": "You are signed in as {email} and become the owner of the organization.",
+      "nameDesc": "Shown on the organization's pages and in its emails.",
+      "slugLabel": "Short name",
+      "slugDesc": "Lowercase letters, numbers and dashes. It appears in the organization's web address and can never be changed.",
+      "create": "Create organization",
+      "taken": "This short name is taken. Choose another.",
+      "failed": "The organization was not created. Try again."
+    },
     "othersInMainProduct": "Your other workspaces are in Inflect Compliance",
     "chooseWorkspace": "Choose a workspace",
     "multipleWorkspaces": "You are a member of multiple workspaces. Select one to continue.",
