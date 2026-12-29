@@ -256,6 +256,13 @@ describeFn('comment by email', () => {
             expect(mail).toMatchObject({ type: 'PM_WORK_ITEM_MENTIONED', bodyText: expect.stringContaining(`@ivo ${TEXT}`) });
             expect(parseCommentAddress(mail!.replyTo!, DOMAIN)).not.toBeNull();
             await prisma.notificationOutbox.deleteMany({ where: { tenantId } });
+            // Whoever is deactivated is named as on the item's page, and never by an address (8.1d).
+            const set = (status: 'ACTIVE' | 'DEACTIVATED') => prisma.tenantMembership.updateMany({ where: { tenantId, userId: world.users.mia }, data: { status } });
+            await set('DEACTIVATED');
+            await addComment(owner, item.id, { body: `${mention} asks <@${world.users.mia!}>` });
+            await set('ACTIVE');
+            expect((await mailsTo('ivo'))[0]!.bodyText).toContain('@ivo asks @mia');
+            await prisma.notificationOutbox.deleteMany({ where: { tenantId } });
             await updateWorkItem(owner, item.id, { description: `${mention} in the description` }, item.version);
             const [plain] = await mailsTo('ivo');
             expect([plain!.replyTo, plain!.bodyText.includes('in the description of'), plain!.bodyText.includes('Reply to')]).toEqual([null, true, false]);

@@ -6286,7 +6286,7 @@ What this repository already holds for each, from the research:
 | 5.5b Jira | — | Finished in Islestone (decision 801), ported in A39 |
 | 5.5c Linear | — | Built in A40 (A40a, A40b) on the ported framework |
 | 6.1 Engine | High | Not ported: the module runs on this repository's engine (Tool Runner, static driver, Flue, caps, budgets, kill switch, the AI guard, the decision log). Islestone's 6.1 map (`docs/porting/maps/6.1.md`) and its renames (`AgentRun`, `Agent`) are superseded. |
-| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`. **Built (6.2a, the read tools, and 6.2b, proposals; both below)**, on the seam CRM's `crm_propose_task` opened. A proposed plan is Phase 7's (7.1), a proposed schedule 7.5's. |
+| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`. **Built (6.2a, the read tools, 6.2b, proposals, and 6.2c, the rest of an item's fields in one; all below)**, on the seam CRM's `crm_propose_task` opened. A proposed plan is Phase 7's (7.1), a proposed schedule 7.5's. |
 | 6.3 Agents as delegates | Low–medium | Islestone's ADR 0003 (an agent works as a delegate of an accountable person; writes through proposals unless a workspace owner raises a rung and the item's assignee started the session) is module design on Platform proposals and rungs. Waiting on an agent session needs a module key into the engine's run table (decision 831). |
 | 6.4 Assistant | Medium | This repository's assistant surface, given the module's tools and context. |
 | 6.5 Knowledge | Medium | This repository's knowledge store (pgvector, `tei-embed`), with the module's pages and items as sources; its models are GRC's today (decision 831). |
@@ -6358,11 +6358,49 @@ As built (6.2b, proposals; Islestone's ADR 0003 sections 4 and 8, decision 77), 
   And the agent builder saved every version as one that only answers, which withheld from an
   agent's runs the very propose tools it was granted there. A version given one now says it
   proposes; one saved before does when it is saved again.
-- **Not built:** custom fields, estimate, goal, "waiting on", labels, cycle and milestone in a
-  change; a request to the item's assignee rather than the workspace's reviewers; and a canvas
+- **Not built:** a request to the item's assignee rather than the workspace's reviewers; and a canvas
   edit by an agent (decision 397). A stale proposal is made again by the agent, not refreshed
   by its reviewer. The item's Activity shows what was approved as the approver's own act; its
   audit entry names the proposal.
+
+As built (6.2c, the rest of an item's fields in a proposal), 2026-12-29:
+
+- **A change may also name** labels, cycle, milestone, goal, estimate, "waiting on" (a person or a
+  firm) and custom fields; a new item, which had the first three, also a goal, an estimate, "waiting
+  on" and custom fields. Before, an agent could only write such a wish into a comment.
+- **Each field is set by its own write of the module**, whose checks now stand in a function that the
+  proposal asks too (`assertLabelsFit`, `assertCycleFits`, `assertMilestoneFits`, `assertGoalFits`,
+  `assertEstimateFits`, `assertWaitingOnFits`, `assertCustomFieldFits`): a hidden or required field by
+  its name, a cycle or label of another team, a milestone of another project, a number off the
+  team's scale, an open review round, a guest's limits.
+- **Labels are the whole set**, as the item's page and the public API write them: one write, one
+  version, one audit entry, and stale if the set is another by now. Adding and removing would let a
+  proposal be approved onto a set nobody was shown.
+- **An estimate is read as a person types it** in the team's unit (`5`, `2h 30m`) and stored with the
+  unit: a team that estimates otherwise since is refused, never given another number.
+- **All of a proposal is made or none of it.** An approval is spent once, so its fields are written
+  in one transaction with the item's row held, each with its own audit entry. Every field is asked
+  once more before the first is written, because an audit entry is written apart and would stay. A
+  status stays a proposal of its own, and a type goes without these fields, because it decides which
+  of them the item has. Who watches the item gets a bell for each field, as when a person sets them.
+- **What the reviewer reads:** a name on each side; a line for each custom field; and two things of
+  one name with their ids, so that no change reads as none. A link holding characters that the queue
+  would store otherwise is refused to the agent (`PM_VALUE_NOT_KEPT`).
+- **Nobody reads more by it.** Naming or clearing a goal takes the right to read goals, which no
+  scope of a key gives: an agent outside cannot, the assistant can for whoever may. The approver is
+  asked for it too where the proposal names one. After an item moved to another project, the
+  milestones and custom fields of a private project it left read as a dash to whoever does not see
+  it. So do they, and the project's name, in a proposed new item whose parent has moved.
+- **The ids come from the read tools:** a new one, `pm_list_custom_fields` (a project's fields and
+  their options); `pm_get_setup` lists the firms and, for whoever may read them, the first 200 goals
+  by title, saying how many more there are; and `pm_get_work_item` gives the estimate and the goal.
+- **No migration.** The stored proposal has new optional keys and leaves out those it does not name.
+  A container of the release before says of one that names them that its changes cannot be read, and
+  offers no approval; the rest of its queue is as it was.
+- **To do in a workspace that has used the two tools:** their descriptions changed, so each is refused
+  there until an administrator approves it again, on the Tools tab of any agent's page.
+- **Not built:** an item's parent, project, relations and watchers in a change.
+- Held by `tests/unit/pm-agent-proposals.test.ts` and `tests/integration/pm-agent-proposals.test.ts`.
 
 Plan (6.3, agents as delegates; Islestone's ADR 0003), written 2026-12-25:
 
@@ -8315,19 +8353,63 @@ As built (8.1d, first half: somebody without a seat is outside the module everyw
 - **What names them already keeps them**, as it keeps somebody deactivated: a seat is given back in a moment. Their open
   work stays theirs and shows on the Workload page with no capacity, marked "No seat"; a private project keeps them in
   its list with the same mark; a guest still reads their name. Clean-ups that ask who would see a project
-  (`viewersAmong`) ask as if they had one.
+  (`viewersAmong`) ask as if they had one. Not everywhere, though: most pages take names from the list of members, which
+  left them out, so there they read as a former member. "The rest", below, mended it.
 - **One answer to who is seated.** The gate asked it with two queries of its own, which a transaction bound to one
   workspace cannot repeat, since a seat's place in the row depends on people of the organization's other workspaces. It
   is now the function `organization_module_seated_people` (migration `20270325100000_module_seated_people`), asked by the
   gate and by the module alike, for CRM and ERP too. `app_user` is answered about the workspace in its context alone.
-- **At once.** A seat given or taken back is announced as a changed role is (`announceAccessChange`), so an open page or
-  editor ends without waiting for its own next look.
+- **At once.** A seat given or taken back is announced (`announceSeatChange`), so an open page or editor ends without
+  waiting for its own next look.
 - **Left out.** CRM and ERP choose their owners and approvers from the workspace's members in some twenty places of
   their own and have the same gap today, being on sale: issue 6939. A number of seats lowered by a subscription is
   not announced; open pages notice within a minute, as they do a withdrawn module.
 - **Tests.** `tests/integration/pm-people-without-seat.test.ts` (offered, refused, told, still named; the same people as
   the gate, as seats come and go; the database's own answer), `tests/integration/module-seats.test.ts` (who is told of a
   change), the two pages' rendered tests.
+
+As built (8.1d, the rest: names, forms and what waits), 2026-12-29:
+
+- **Named, marked, and offered nowhere.** One rule for whoever has no seat and whoever is deactivated. The list of
+  members (`GET /pm/members` without a project) tells a person of them too, last and marked (`Member.away`: `NO_SEAT`,
+  `DEACTIVATED`). `usePeople` gives a picker those without a mark, and a name to whoever has one. The mark is words
+  where there is room for them ("No seat", "Deactivated": an item's reviewers, the Firms page, a time approver), and
+  in a menu that holds them already. A filter lists them, since their work is looked for. Rows of a list show the name
+  alone.
+- **Nobody learns a new name by it.** Of a deactivated person the list gives the name, no address. No guest is on it.
+  A guest reads of somebody without a seat that they are not offered, never why (`NOT_SAID`), and of a deactivated one
+  nothing, as before. The public API, an agent and every list for one project hold only whoever may be chosen.
+- **A form drops nobody and is not stopped by somebody it names already.** Each sends its whole list, so one that
+  could not show a person took them off unseen, or was refused because of them. It shows them now, marked, to be taken
+  off on purpose, and the server asks only about new names: a project's intake, the review steps of an item and of a
+  type, a checklist's signers, whom a template assigns to, an import's people, as recipient lists did before.
+- **A review goes on naming them** in the round after a return and in the item a type's steps are copied to: each
+  reviewer is asked again as their step opens, and may have a seat by then. Who is deactivated is left out of both, as
+  before.
+- **A name asked for in words means whoever is here.** "Maria's items" opens the list of the one Maria who may be
+  chosen, also when an old account of that name is deactivated; it names somebody who is away when nobody else fits.
+- **One refusal.** "Somebody chosen here has no seat in Islestone. Only people with a seat can be chosen." where that
+  is the cause (`person-refusal.ts`), with the `reason` the caller had. A guest, a key and an agent read the old words.
+- **Taken out of a private project**, they are counted and cleaned up after like anybody else.
+- **A repeat waits and goes on by itself.** Its owner without a seat puts it on hold no longer: a held repeat tells
+  nobody but its own page, and somebody has to come by and resume it. The night's run writes nothing and asks again
+  the next night; the item's page says why no copy was made. The dates that passed meanwhile make one copy, the latest,
+  as after any nights without a run. An owner who left or lost their role holds it, as before.
+- **A rule fails, says why, and is held after ten in a row.** What it was to do belonged to its moment, so nothing is
+  saved up: the execution says that somebody has no seat and can be run again. The bell of the hold says it too. An
+  agent's hand-over whose asker has no seat no longer holds the rule at the first time.
+- **An email that waited is asked again as it leaves** (`email-to-member.ts`), except what an outside requester is
+  told of their own request. A post to a chat channel is made from what is true when it is sent. The bell "your reply
+  was not posted" rings only for somebody the module is open to.
+- **Who is told of a seat.** The module it is of, in the workspaces that hold it. Whoever gives the seat does not wait
+  for it.
+- **The workspace Owner's export asks for no seat** (decided 2026-12-29): it is the way out with one's own data, it
+  asks the Owner's key, and it is audited.
+- **Left out.** An invitation to a guest opens nothing while whoever sent it has no seat, and works again once they
+  do; the list says so. An item copied while its assignee has no seat has no assignee. An import's assignee for rows
+  that name nobody is asked for as before: no form sends it.
+- **Tests.** `tests/integration/pm-people-without-seat.test.ts` (names, forms, repeats, rules, emails),
+  `tests/integration/module-seats.test.ts` (who is told), and the rendered tests of the forms.
 
 As built (6.3b, the delegate where people work):
 

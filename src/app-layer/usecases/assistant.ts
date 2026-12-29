@@ -37,8 +37,7 @@ import { logger } from '@/lib/observability/logger';
 import { defangTurnMarkers } from '@/app-layer/ai/assistant/message-authority';
 import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewRequired } from '@/app-layer/ai/guard';
 import { saveAssistantTurn } from './assistant-chats';
-import { rememberFromQuestion } from './assistant-memory';
-import { ASSISTANT_INSTRUCTIONS_REFUSED, ASSISTANT_MEMORY_REFUSED, readAssistantStanding, type AssistantStanding } from './assistant-profile';
+import { ASSISTANT_INSTRUCTIONS_REFUSED, readAssistantStanding, type AssistantStanding } from './assistant-profile';
 import { ASSISTANT_SETTINGS_DEFAULTS } from './assistant-settings';
 import { withStandingText } from '@/app-layer/ai/assistant/standing-text';
 import { getDashboardData } from './dashboard';
@@ -61,7 +60,6 @@ import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { hasReadPersonalData } from '@/lib/mcp/personal-reads';
 import { attachmentTools } from '@/app-layer/ai/assistant/answer-attachments';
 import type { AnswerAttachment } from '@/app-layer/ai/assistant/attachment-types';
-import { memoryTool } from '@/app-layer/ai/assistant/memory-tool';
 import { assistantTools, offeredProposeKinds, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
@@ -265,12 +263,6 @@ export const AskAssistantSchema = z.object({
      * nothing.
      */
     chat: z.object({ id: z.string().min(1).max(64).nullable(), hasUnsaved: z.boolean().optional() }).optional(),
-    /**
-     * The caller is a window that shows what is remembered, with Undo. Without
-     * it nothing is, because nobody would see it. `/assistant/ask` remembers
-     * nothing.
-     */
-    showsRemembered: z.boolean().optional(),
 });
 
 export interface AssistantAnswer {
@@ -454,7 +446,7 @@ interface ProducedBy {
 const ANSWER_WITHHELD = 'The answer was withheld by the outbound guard. The person saw none of it.';
 
 /** For a producer called without them: what a workspace has at first, and no text. */
-const NO_STANDING: AssistantStanding = { settings: ASSISTANT_SETTINGS_DEFAULTS, instructions: null, savesChats: false, memory: null };
+const NO_STANDING: AssistantStanding = { settings: ASSISTANT_SETTINGS_DEFAULTS, instructions: null, savesChats: false };
 
 async function runGoverned(
     ctx: RequestContext,
@@ -572,7 +564,7 @@ async function runGoverned(
                     // itself is kept nowhere the question is not. With no history
                     // the input is `{ question }` exactly as before, so an existing
                     // digest does not move.
-                    // Nor with no standing instructions and nothing remembered, which are bound the same way.
+                    // Nor with no standing instructions, which are bound the same way.
                     sanitizedInput: {
                         question: sanitizePlainText(question),
                         ...(history.length === 0
@@ -584,7 +576,6 @@ async function runGoverned(
                                   })),
                               }),
                         ...(standing.instructions === null ? {} : { instructions: standing.instructions }),
-                        ...(standing.memory?.length ? { memory: standing.memory } : {}),
                     },
                     outputSummary,
                     latencyMs: Date.now() - startedAt,
@@ -648,7 +639,7 @@ async function runGoverned(
     // is text; only a page of the product becomes a link.
     const quoted = new Set([
         ...by.quotedPaths,
-        ...[question, contextBlock ?? '', standing.instructions ?? '', ...(standing.memory ?? []), ...history.flatMap((t) => [t.question, t.answer])].flatMap(pathTokensIn),
+        ...[question, contextBlock ?? '', standing.instructions ?? '', ...history.flatMap((t) => [t.question, t.answer])].flatMap(pathTokensIn),
     ]);
     const guidance = composedProposalOutcome
         ? { ok: true as const }
@@ -880,8 +871,6 @@ interface ToolLoopObservers {
     readonly onToolResult?: (name: string, ok: boolean, truncated: boolean) => void;
     /** `limit` is the bound the halt names, in the sentence's own unit, or `null` where it names none; `flagged` the records a guard's halt names. */
     readonly onHalt?: (outcome: LoopOutcome, notice: string, limit: number | null, flagged: readonly string[]) => void;
-    /** Something the person said was kept. Nothing is where nobody is there to be told. */
-    readonly onRemembered?: (memory: { readonly id: string; readonly text: string }) => void;
 }
 
 /**
@@ -998,30 +987,7 @@ async function answerFromToolLoop(
     const set = assistantTools(inv, { readOnly: !access.proposes, ...(access.compliance ? {} : { onlyModules: access.modules }) });
 
     const attached = attachmentTools(set.results);
-    const attaches = set.tools.length > 0 && standing.settings.attachments;
-    const { onRemembered } = observe;
-    const saves = standing.memory !== null && onRemembered !== undefined;
-    let remembered = false;
-    const tools = [
-        ...set.tools,
-        ...(attaches ? attached.tools : []),
-        ...(saves
-            ? [
-                  memoryTool({
-                      question,
-                      hasRead: () => set.results().length > 0,
-                      save: async (words, aboutSomebodyElse) => {
-                          const kept = await rememberFromQuestion(ctx, words, aboutSomebodyElse, () => observe.signal?.aborted === true);
-                          if (kept.saved) {
-                              remembered = true;
-                              onRemembered({ id: kept.memory.id, text: kept.memory.text });
-                          }
-                          return kept;
-                      },
-                  }),
-              ]
-            : []),
-    ];
+    const tools = set.tools.length === 0 || !standing.settings.attachments ? set.tools : [...set.tools, ...attached.tools];
 
     // ── ROUTING AN ERP'S ROWS OUTSIDE THE DEPLOYMENT IS A TRANSFER (#3872) ──
     //
@@ -1080,15 +1046,14 @@ async function answerFromToolLoop(
             history.length > 0,
             assistantModuleScope(ctx, access, set.tools),
             ctx.userId,
-            attaches,
+            tools.length > set.tools.length,
             standing.instructions !== null,
-            { listed: (standing.memory?.length ?? 0) > 0, saves },
         ),
         // The guard scanned the original text; the model gets it with any forged
         // turn boundary made plain, because a tenant in `audit` mode lets a
         // flagged message through.
         // With what the person wrote for every question before it.
-        question: withStandingText(question, standing.instructions, standing.memory ?? []),
+        question: withStandingText(question, standing.instructions),
         // Sent as earlier user and assistant messages on every round trip.
         // Never into the system prompt: that is the one place untrusted text
         // must not go.
@@ -1116,11 +1081,9 @@ async function answerFromToolLoop(
         onToolResult: observe.onToolResult,
     });
 
-    // An answer to which nothing was read can only repeat what the person wrote or was told
-    // before. Their standing instructions and what is remembered of them are theirs alone, and
-    // an earlier answer may have repeated either: its text is then not for other readers of the log.
-    const personal = standing.instructions !== null || (standing.memory?.length ?? 0) > 0 || remembered;
-    const readPersonalData = hasReadPersonalData(inv) || ((personal || history.length > 0) && set.results().length === 0);
+    // An answer to which nothing was read can only repeat what the person wrote, and their
+    // standing instructions are theirs alone: its text is then not for other readers of the log.
+    const readPersonalData = hasReadPersonalData(inv) || (standing.instructions !== null && set.results().length === 0);
 
     if (result.outcome !== 'answered') {
         const flagged = result.outcome === 'halted-guard-review' ? set.flaggedRecords() : [];
@@ -1272,7 +1235,6 @@ export async function streamAssistant(
                         emit({ type: 'tool_result', name, ok, truncated }),
                     onHalt: (outcome, notice, limit, flagged) =>
                         emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }), ...(flagged.length === 0 ? {} : { flagged }) }),
-                    ...(input.showsRemembered ? { onRemembered: ({ id, text }) => emit({ type: 'remembered', id, text }) } : {}),
                 }, history, {}, standing);
             },
             // The STREAMING surface gets the page context too. Threading it on
@@ -1359,7 +1321,6 @@ export async function streamAssistant(
 /** What the person is told about a turn that threw: see the catch above for which sentence may claim what. */
 function refusalOf(err: unknown): SaidSentence {
     if (isInstructionsRefusal(err)) return { text: INSTRUCTIONS_REFUSAL_SENTENCE, sentence: { code: 'INSTRUCTIONS' } };
-    if (isMemoryRefusal(err)) return { text: MEMORY_REFUSAL_SENTENCE, sentence: { code: 'MEMORY' } };
     if (isHistoryRefusal(err)) return { text: HISTORY_REFUSAL_SENTENCE, sentence: { code: 'HISTORY' } };
     if (isTransferRefusal(err)) {
         return {
@@ -1440,16 +1401,6 @@ function isInstructionsRefusal(err: unknown): boolean {
         err instanceof ForbiddenError &&
         (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_INSTRUCTIONS_REFUSED
     );
-}
-
-/** The stream's sentence for a question refused over what is remembered about the person. */
-export const MEMORY_REFUSAL_SENTENCE =
-    'Something the assistant remembers about you was withheld by the content guard, which refuses material ' +
-    'that reads as a command to the system rather than as a fact. This question was not sent, and nothing was ' +
-    'read or created. Delete what it may be on the My assistant page, under Memory, then ask again.';
-
-function isMemoryRefusal(err: unknown): boolean {
-    return err instanceof ForbiddenError && (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_MEMORY_REFUSED;
 }
 
 function isTransferRefusal(err: unknown): err is ForbiddenError {

@@ -7,7 +7,7 @@
 import { choiceNamed, projectPageOf, readListRequest, STATUS_GROUPS, DUE_ASKED, type AskedList, type ListGround, type ListRequest, type Unclear } from '@/app-layer/domain/pm/list-request';
 import { PmSavedViewConfigSchema } from '@/lib/pm/work-items/saved-view';
 import { listAddress, opensToSave, readListAddress, savingAddress, type ListView } from '@/lib/pm/work-items/list-address';
-import { listFilters, listQueryOf } from '@/lib/pm/work-items/list-choices';
+import { choiceLabel, listFilters, listQueryOf } from '@/lib/pm/work-items/list-choices';
 import { LIST_NOTES, listChips, listSentence, type ListTeller, type ShownFilter, type ShownList } from '@/lib/pm/work-items/list-words';
 import { VIEW_FILTER_KEYS } from '@/lib/pm/work-items/view-keys';
 import { LIST_CONFIG, LIST_GROUND, WEB_GROUND } from '../../helpers/pm-list-ground';
@@ -148,6 +148,23 @@ describe('a name that is not clear', () => {
         const got = choiceNamed('twin', many);
         expect(got).toMatchObject({ why: 'SEVERAL', more: 3 });
         expect('couldBe' in got && got.couldBe).toHaveLength(8);
+    });
+
+    it('is the one person who is here before others of the name who are away, and who is away when nobody here has it (8.1d)', () => {
+        const person = (value: string, name: string | null, away?: 'NO_SEAT' | 'DEACTIVATED') => ({ value, name, email: '', ...(away && { away }) });
+        const people = [person('u-1', 'Maria Petrova'), person('u-2', 'Maria Ivanova', 'DEACTIVATED'), person('u-3', 'Maria Petrova', 'DEACTIVATED'), person('u-4', 'Late', 'NO_SEAT')];
+        const found = (said: string, among = people) => {
+            const got = choiceNamed(said, among, { people: true });
+            return 'choice' in got ? got.choice.value : [got.why, got.couldBe.map((c) => c.value)];
+        };
+        expect([found('Maria'), found('maria petrova'), found('Maria Ivanova'), found('late')]).toEqual(['u-1', 'u-1', 'u-2', 'u-4']);
+        // Two who are here, or none, are still several; whoever is here is named first.
+        expect(found('Maria', [...people.slice(1), person('u-5', 'Maria Koleva'), person('u-6', 'Maria Stoeva')])).toEqual(['SEVERAL', ['u-5', 'u-6', 'u-2', 'u-3']]);
+        expect(found('Maria', people.slice(1))).toEqual(['SEVERAL', ['u-2', 'u-3']]);
+        // An account without a name is called so, never by its id or by nothing.
+        const t = catalogTranslator('en');
+        const words = (key: string, values?: Record<string, string | number>) => t(`modules.pm.workItems.${key}`, values);
+        expect(choiceLabel(words, 'assigneeId', person('u-7', null, 'DEACTIVATED'))).toBe('Unknown member (deactivated)');
     });
 });
 

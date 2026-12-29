@@ -4,7 +4,7 @@
  * saved chat as it was, to go on from.
  */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { SWRConfig } from 'swr';
 
@@ -82,23 +82,24 @@ function Bringer() {
     );
 }
 const openChat = (id: string) => fireEvent.change(screen.getByTestId('bring'), { target: { value: id } });
-const tree = (shown = true) => (
-    <NextIntlClientProvider locale="en" messages={messages}>
-        <SWRConfig value={{ provider: () => new Map() }}>
-            <KeyboardShortcutProvider>
-                <TooltipProvider>
-                    <TenantProvider value={TENANT}>
-                        <AssistantOpenProvider>
-                            <Bringer />
-                            <AssistantSheet agents open={shown} onClose={jest.fn()} onCloseAutoFocus={jest.fn()} titleId="t" />
-                        </AssistantOpenProvider>
-                    </TenantProvider>
-                </TooltipProvider>
-            </KeyboardShortcutProvider>
-        </SWRConfig>
-    </NextIntlClientProvider>
-);
-const open = () => render(tree());
+function open() {
+    return render(
+        <NextIntlClientProvider locale="en" messages={messages}>
+            <SWRConfig value={{ provider: () => new Map() }}>
+                <KeyboardShortcutProvider>
+                    <TooltipProvider>
+                        <TenantProvider value={TENANT}>
+                            <AssistantOpenProvider>
+                                <Bringer />
+                                <AssistantSheet agents open onClose={jest.fn()} onCloseAutoFocus={jest.fn()} titleId="t" />
+                            </AssistantOpenProvider>
+                        </TenantProvider>
+                    </TooltipProvider>
+                </KeyboardShortcutProvider>
+            </SWRConfig>
+        </NextIntlClientProvider>,
+    );
+}
 async function put(question: string): Promise<void> {
     fireEvent.change(screen.getByTestId('assistant-input'), { target: { value: question } });
     await act(async () => void fireEvent.submit(screen.getByTestId('assistant-input').closest('form') as HTMLFormElement));
@@ -244,44 +245,4 @@ it('an agent\'s answer that did not arrive is asked for again, and never called 
     } finally {
         jest.useRealTimers();
     }
-});
-
-describe('what it remembers of what I said', () => {
-    const remembered = [{ type: 'remembered', id: 'm1', text: 'I look after ISO 27001' }, { type: 'answer', text: 'Two.' }, { type: 'done', truncatedAny: false }];
-
-    it('is shown under my question in my own words, and Undo deletes it', async () => {
-        open();
-        streams = [remembered];
-        await put('I look after ISO 27001. What is late?');
-        expect(asked()[0]).toMatchObject({ showsRemembered: true });
-        const note = await screen.findByTestId('assistant-remembered');
-        expect(note).toHaveTextContent('Remembered: “I look after ISO 27001”');
-        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Undo' })));
-        expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/assistant/memories/m1', { method: 'DELETE' });
-        expect(note).toHaveTextContent('No longer remembered.');
-        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
-    });
-
-    it('and is not said to be remembered again when the window is opened later', async () => {
-        const { rerender } = open();
-        streams = [remembered];
-        await put('I look after ISO 27001. What is late?');
-        await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Undo' })));
-        rerender(tree(false));
-        await waitFor(() => expect(screen.queryByTestId('assistant-remembered')).toBeNull());
-        rerender(tree(true));
-        expect(await screen.findByTestId('assistant-remembered')).toHaveTextContent('No longer remembered.');
-        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
-    });
-
-    it('says when it could not be undone, and lets me try again', async () => {
-        open();
-        streams = [remembered];
-        await put('I look after ISO 27001. What is late?');
-        await screen.findByTestId('assistant-remembered');
-        (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
-        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Undo' })));
-        expect(screen.getByTestId('assistant-remembered')).toHaveTextContent('It could not be undone.');
-        expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
-    });
 });

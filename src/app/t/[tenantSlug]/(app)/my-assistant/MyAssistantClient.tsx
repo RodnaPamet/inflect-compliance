@@ -10,11 +10,8 @@ import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { ChatsSection } from './ChatsSection';
 import { InstructionsSection } from './InstructionsSection';
-import { MemorySection } from './MemorySection';
 
-type Tab = 'chats' | 'instructions' | 'memory';
-
-const SECTION = { chats: ChatsSection, instructions: InstructionsSection, memory: MemorySection } as const satisfies Record<Tab, unknown>;
+type Tab = 'chats' | 'instructions';
 
 /** One person's own page: what the assistant has from them, a part at a time. */
 export function MyAssistantClient({ initial }: { initial: MyAssistant }) {
@@ -45,7 +42,6 @@ export function MyAssistantClient({ initial }: { initial: MyAssistant }) {
         return () => reading.abort();
     }, [seen.visits, apiUrl]);
     const [tab, setTab] = useState<Tab>(initial.chatsAllowed || initial.hasChats ? 'chats' : 'instructions');
-    const Section = SECTION[tab];
     return (
         <EntityDetailLayout<Tab>
             id="my-assistant-page"
@@ -55,12 +51,11 @@ export function MyAssistantClient({ initial }: { initial: MyAssistant }) {
             tabs={[
                 { key: 'chats', label: t('tabs.chats') },
                 { key: 'instructions', label: t('tabs.instructions') },
-                { key: 'memory', label: t('tabs.memory') },
             ]}
             activeTab={tab}
             onTabChange={setTab}
         >
-            <Section mine={mine} visits={seen.visits} onChange={change} />
+            {tab === 'chats' ? <ChatsSection mine={mine} visits={seen.visits} onChange={change} /> : <InstructionsSection mine={mine} onChange={change} />}
         </EntityDetailLayout>
     );
 }

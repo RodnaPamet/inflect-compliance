@@ -609,7 +609,6 @@ model Tenant {
   assistantProfiles             AssistantProfile[]
   assistantChats                AssistantChat[]
   assistantChatTurns            AssistantChatTurn[]
-  assistantMemories             AssistantMemory[]
   crmProducts                   CrmProduct[]
   crmQuoteSettings              CrmQuoteSettings?
   crmQuotes                     CrmQuote[]
@@ -1821,7 +1820,6 @@ model User {
   archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
   assistantProfiles             AssistantProfile[]
   assistantChats                AssistantChat[]
-  assistantMemories             AssistantMemory[]
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]
@@ -2658,8 +2656,6 @@ model TenantSecuritySettings {
   assistantChatsEnabled                      Boolean   @default(false)
   /// Days a saved chat is kept after its last turn: 30, 90 or 365 (CHECK).
   assistantChatKeepDays                      Int       @default(90)
-  /// Whether the assistant may remember what a person tells it about themselves.
-  assistantMemoryEnabled                     Boolean   @default(false)
   /// Whether a holder of the agent inventory VIEW key who lacks the register
   /// key (an AUDITOR, by default) may read each of the three agent assurance
   /// surfaces. Off by default, which is the access those surfaces had before.

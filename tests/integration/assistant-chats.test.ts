@@ -19,7 +19,7 @@ import {
     saveAgentQuestion,
     saveAssistantTurn,
 } from '@/app-layer/usecases/assistant-chats';
-import { getMyAssistant, setMySwitch } from '@/app-layer/usecases/assistant-profile';
+import { getMyAssistant, setMySavesChats } from '@/app-layer/usecases/assistant-profile';
 import { setAssistantSettings } from '@/app-layer/usecases/assistant-settings';
 import { runInTenantContext } from '@/lib/db-context';
 import { withHeldModules } from '@/lib/permissions';
@@ -157,7 +157,7 @@ it("a key and an agent, which carry a person's id, get none of it", async () => 
         await expect(openMyChat(ctx, chat)).rejects.toMatchObject(refused);
         await expect(deleteMyChat(ctx, chat)).rejects.toMatchObject(refused);
         await expect(deleteAllMyChats(ctx)).rejects.toMatchObject(refused);
-        await expect(setMySwitch(ctx, { savesChats: false })).rejects.toMatchObject(refused);
+        await expect(setMySavesChats(ctx, false)).rejects.toMatchObject(refused);
         expect(await saveAgentQuestion(ctx, { chat: { id: null }, question: 'Q', agentId: 'a', runId: 'r' })).toBeNull();
     }
     expect(await kept()).toBe(1);
@@ -173,9 +173,9 @@ it('a question to an agent is kept as a link to its run, and only while both swi
         { question: 'What is late?', askedAt: expect.any(Date), events: [], agent: { id: 'agent-gone', name: null, runId: 'run-1' } },
     ]);
 
-    expect(await setMySwitch(ctx, { savesChats: false })).toMatchObject({ savesChats: false, hasChats: true });
+    expect(await setMySavesChats(ctx, false)).toMatchObject({ savesChats: false, hasChats: true });
     expect(await saveAgentQuestion(ctx, input)).toBeNull();
-    await setMySwitch(ctx, { savesChats: true });
+    await setMySavesChats(ctx, true);
     await setAssistantSettings(ctxOf('OWNER', owner), { chats: false });
     expect(await saveAgentQuestion(ctx, input)).toBeNull();
     // What was saved before stays theirs to read.
@@ -220,21 +220,6 @@ it('an answer that may repeat turns which are in no saved chat is held to all th
     const open = Object.fromEntries((await listMyChats(holding())).chats.map((c) => [c.id, c.mayOpen]));
     expect(open).toEqual({ [begun?.chatId ?? '']: false, [alone?.chatId ?? '']: false, [whole]: true });
     expect((await listMyChats(ctx)).chats.every((c) => c.mayOpen)).toBe(true);
-});
-
-it('a question to an agent that starts a chat in place of a full or deleted one holds it to all that could have been read before', async () => {
-    const [ctx, now] = [holding('CRM'), holding()];
-    const gone = await ask(ctx, 'Which deals are open?', 'Northwind.', null, 'crm_list_deals');
-    await deleteMyChat(ctx, gone);
-    const agent = { question: 'What is late?', agentId: 'a', runId: 'r' };
-    const next = await saveAgentQuestion(ctx, { ...agent, chat: { id: gone } });
-    expect(next?.chatId).not.toBe(gone);
-    // The answer repeats the deal, from the window, and reads nothing.
-    await saveAssistantTurn(ctx, { chat: { id: next?.chatId ?? null }, question: 'As a table', events: [{ type: 'answer', text: 'Northwind.', seal: 's' }], access: COMPLIANCE, withHistory: true });
-    expect((await listMyChats(now)).chats).toMatchObject([{ id: next?.chatId, mayOpen: false }]);
-    // With nothing before it, the chat is held to nothing.
-    const first = await saveAgentQuestion(ctx, { ...agent, chat: { id: null } });
-    expect((await listMyChats(now)).chats.find((c) => c.id === first?.chatId)).toMatchObject({ mayOpen: true });
 });
 
 it('two windows on one chat write one after the other, and a full chat is followed by another', async () => {
@@ -314,7 +299,7 @@ it('nothing is written for somebody whose membership has ended, and an ending wa
     const ctx = ctxOf('EDITOR', editor);
     await prisma.tenantMembership.updateMany({ where: { tenantId: A, userId: editor }, data: { status: 'DEACTIVATED' } });
     expect(await saveAssistantTurn(ctx, { chat: { id: null }, question: 'Q', events: answered('A'), access: COMPLIANCE })).toEqual({ chatId: null });
-    await expect(setMySwitch(ctx, { savesChats: false })).rejects.toMatchObject({ status: 403 });
+    await expect(setMySavesChats(ctx, false)).rejects.toMatchObject({ status: 403 });
     expect(await kept()).toBe(0);
 
     await prisma.tenantMembership.updateMany({ where: { tenantId: A, userId: editor }, data: { status: 'ACTIVE' } });

@@ -297,12 +297,6 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification:
             'repositories/AssistantChatRepository.ts::wordsBefore reads one person\'s turns for a search (the same equality, ORDER BY createdAt desc, id with a keyset cursor, take 100); a chat\'s own turns by the unique [chatId, position].',
     },
-    {
-        model: 'AssistantMemory',
-        fields: ['tenantId', 'userId', 'createdAt'],
-        justification:
-            'repositories/AssistantMemoryRepository.ts::list reads what the assistant remembers about one person with each of their questions (equality on tenantId and userId, ORDER BY createdAt, id, take 50).',
-    },
     // ── A project's status reports (Islestone module 7.4b) ──────────
     {
         model: 'StatusReport',

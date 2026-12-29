@@ -58,10 +58,12 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
 import { isCommerciallyGoverned, type CommercialAccess } from '@/lib/billing/module-plans';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
-import { announceAccessChange } from '@/lib/modules/access-changes';
+import { announceSeatChange } from '@/lib/modules/access-changes';
 import {
     readModuleAccess,
+    readModuleAccessByTenantIds,
     readModuleSeatTerms,
+    readableModulesOf,
     seatHolderMembership,
     type ModuleGrantTenant,
 } from '@/lib/server/module-grants.server';
@@ -421,27 +423,22 @@ async function auditSeatChange(
 const WORKSPACES_TOLD = 500;
 
 /**
- * Tell the modules, in every live workspace of the organization the person is an ACTIVE
- * member of, that what they may open has changed: a connection a module holds open for
- * them ends at once, not at its own next look. After the commit. A hint
- * (`access-changes.ts`), so a read that fails here fails nothing.
+ * Tell the module whose seat it was, in every workspace of the organization that holds
+ * it and where the person is an ACTIVE member, that what they may open has changed: a
+ * connection it holds open for them ends at once, not at its own next look. After the
+ * commit, and whoever gives or takes the seat does not wait for it: the module does work
+ * of its own in each workspace. A hint (`access-changes.ts`), which never throws.
  */
-async function announceSeatChange(organizationId: string, userId: string): Promise<void> {
-    try {
+function tellOfSeatChange(seatModule: GrantedModuleId, organizationId: string, userId: string): void {
+    void announceSeatChange(seatModule, userId, async () => {
         const memberships = await prisma.tenantMembership.findMany({
             where: { userId, ...seatHolderMembership(organizationId) },
             select: { tenantId: true },
             take: WORKSPACES_TOLD,
         });
-        // guardrail-allow: n+1 — no query of its own: each module is told of one workspace at a time.
-        for (const { tenantId } of memberships) await announceAccessChange(tenantId, [userId]);
-    } catch (err) {
-        logger.warn('module-seats.announce_failed', {
-            component: 'module-seats',
-            organizationId,
-            error: err instanceof Error ? err.message : String(err),
-        });
-    }
+        const held = await readModuleAccessByTenantIds(memberships.map((m) => m.tenantId));
+        return [...held].flatMap(([tenantId, access]) => (readableModulesOf(access).includes(seatModule) ? [tenantId] : []));
+    });
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -510,7 +507,7 @@ export async function assignModuleSeat(
 
     if (result.changed) {
         await auditSeatChange(ctx, input.userId, { act: 'ASSIGNED', seatId: result.seatId, module: input.module });
-        await announceSeatChange(ctx.organizationId, input.userId);
+        tellOfSeatChange(input.module, ctx.organizationId, input.userId);
     }
     return result;
 }
@@ -534,7 +531,7 @@ export async function releaseModuleSeat(ctx: OrgContext, input: { readonly seatI
     });
     if (count === 1) {
         await auditSeatChange(ctx, seat.userId, { act: 'RELEASED', seatId: seat.id, module: seatModule, was: seat.state });
-        if (seat.userId) await announceSeatChange(ctx.organizationId, seat.userId);
+        if (seat.userId) tellOfSeatChange(seatModule, ctx.organizationId, seat.userId);
     }
     return { seatId: seat.id, module: seatModule, userId: seat.userId, state: 'RELEASED', changed: count === 1 };
 }

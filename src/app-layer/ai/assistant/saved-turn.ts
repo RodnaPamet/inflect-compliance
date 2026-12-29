@@ -34,8 +34,6 @@ export function savedTurnOf(events: readonly AssistantStreamEvent[]): SavedTurn 
         switch (event.type) {
             case 'thinking':
             case 'saved':
-            // Gone from memory when its person deletes it, and so not kept here.
-            case 'remembered':
                 return [];
             case 'answer': {
                 const { text: _text, seal: _seal, ...rest } = event;

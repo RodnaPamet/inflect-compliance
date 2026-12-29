@@ -64,7 +64,6 @@ import { AnswerPageLink, AnswerText, linkedRecords } from './answer-links';
 import { AssistantStarters } from './AssistantStarters';
 import { useAssistantOpen, type AssistantChatRequest, type AssistantDraft } from './assistant-open-context';
 import { useAssistantPageContext } from './assistant-page-context';
-import { RememberedNote } from './RememberedNote';
 import { MODULE_LISTS, MODULE_RECORDS, MODULE_SUGGESTIONS } from './module-records';
 import {
     type OpenedChatWire,
@@ -106,7 +105,7 @@ export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleI
     const { assistant } = useTenantContext();
     const description = t(assistant?.proposes ? 'description' : 'descriptionAnswersOnly');
     const pageContext = useAssistantPageContext();
-    const { turns, busy: answering, ask, askAgent, cancel, reset, resume, forget } = useAssistantStream(
+    const { turns, busy: answering, ask, askAgent, cancel, reset, resume } = useAssistantStream(
         apiUrl('assistant/stream'),
         apiUrl('agents/questions'),
     );
@@ -347,7 +346,7 @@ export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleI
                     <ol ref={repliesRef} aria-label={t('conversationLabel')} className="flex flex-col gap-section">
                         {turns.map((turn) => (
                             <li key={turn.id} data-testid="assistant-turn">
-                                <AssistantTurnView turn={turn} tenantHref={tenantHref} onFollow={close} onForgotten={forget} />
+                                <AssistantTurnView turn={turn} tenantHref={tenantHref} onFollow={close} />
                             </li>
                         ))}
                     </ol>
@@ -618,14 +617,11 @@ function AssistantTurnView({
     turn,
     tenantHref,
     onFollow,
-    onForgotten,
 }: {
     turn: AssistantTurn;
     tenantHref: (path: string) => string;
     /** A link to a record was followed, to the page under the sheet. */
     onFollow: () => void;
-    /** Something remembered from this question was taken back. */
-    onForgotten: (id: string) => void;
 }) {
     const t = useTranslations('assistant');
     const words = useAssistantWords();
@@ -690,10 +686,6 @@ function AssistantTurnView({
                     ))}
                 </ul>
             ) : null}
-
-            {state.remembered.map((fact) => (
-                <RememberedNote key={fact.id} {...fact} onUndone={onForgotten} />
-            ))}
 
             {/* ── A REFUSAL SHOWS ITS REASON (#3849) ──
                 Rendered as its own block with the reason, never as a blank

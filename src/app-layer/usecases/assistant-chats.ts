@@ -123,8 +123,6 @@ export async function saveAgentQuestion(
         input.chat,
         { question: input.question.trim(), answer: null, replay: null, agent: { id: input.agentId, runId: input.runId } },
         { compliance: false, keys: [] },
-        // The window's chat is full or deleted, and the conversation in it goes on in this one.
-        input.chat.id === null ? undefined : { compliance: true, keys: everyKeyHeldBy(ctx) },
     );
     return { ...saved, keepDays: settings.chatKeepDays };
 }

@@ -13,7 +13,6 @@
  *   · `answer` — the text, in one or more chunks;
  *   · `records` — what the sheet may link in that text, and draw below it;
  *   · `attachments` — the charts and files the answer came with;
- *   · `remembered` — something the person said was kept, for them to see and undo;
  *   · `saved` — which saved chat the turn is in, or that saving it failed;
  *   · `refusal` — a guard said no, WITH its reason. An empty stream that ends
  *     is indistinguishable from a crash, so the user retries, which spends
@@ -95,8 +94,6 @@ export type AssistantStreamEvent =
           /** Of a saved turn only: how many were too large to keep. */
           readonly leftOut?: number;
       }
-    /** As it happens, and before the answer: it is kept whatever becomes of the answer. */
-    | { readonly type: 'remembered'; readonly id: string; readonly text: string }
     /** Where this person's chats are saved: the chat this turn is in, or `null` when it could not be saved, and the days it is kept. */
     | { readonly type: 'saved'; readonly chatId: string | null; readonly keepDays: number }
     | { readonly type: 'refusal'; readonly reason: string; readonly sentence?: AssistantSentence }

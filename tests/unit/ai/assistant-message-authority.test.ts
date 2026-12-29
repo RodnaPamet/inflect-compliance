@@ -50,7 +50,6 @@ jest.mock('@/app-layer/ai/assistant/tools', () => ({
         proposals: () => [],
         quotedPaths: () => new Set<string>(),
         moduleReads: () => [],
-        results: () => [],
     })),
 }));
 

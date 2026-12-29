@@ -64,9 +64,6 @@ it('a person writes, reads, changes and removes their own, and it is sealed wher
     const ctx = ctxOf('EDITOR', editor);
     expect(await getMyAssistant(ctx)).toEqual({
         available: true, instructionsAllowed: true, instructions: '', chatsAllowed: false, chatKeepDays: 90, savesChats: true, hasChats: false,
-        memoryAllowed: false,
-        usesMemory: true,
-        hasMemories: false,
     });
     await setMyInstructions(ctx, '  Answer in Bulgarian. ');
     expect((await getMyAssistant(ctx)).instructions).toBe('Answer in Bulgarian.');

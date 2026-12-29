@@ -64,7 +64,6 @@ Every switch is on until somebody turns it off. The badge says what is actually 
 | --- | --- | --- |
 | {{ui:admin.assistantSettings.setting.attachments.name}} | {{ui:admin.assistantSettings.setting.attachments.description}} | {{ui:admin.assistantSettings.on}} |
 | {{ui:admin.assistantSettings.setting.instructions.name}} | {{ui:admin.assistantSettings.setting.instructions.description}} | {{ui:admin.assistantSettings.off}} |
-| {{ui:admin.assistantSettings.setting.memory.name}} | {{ui:admin.assistantSettings.setting.memory.description}} | {{ui:admin.assistantSettings.off}} |
 | {{ui:admin.assistantSettings.setting.chats.name}} | {{ui:admin.assistantSettings.setting.chats.description}} | {{ui:admin.assistantSettings.off}} |
 | {{ui:admin.assistantSettings.keep.name}} | 30, 90 or 365 days. {{ui:admin.assistantSettings.keep.description}} | 90 days |
 

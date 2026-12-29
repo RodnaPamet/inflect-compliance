@@ -6,6 +6,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 
 import type { MyAssistant } from '@/app-layer/usecases/assistant-profile';
 import { useAssistantOpen } from '@/components/assistant/assistant-open-context';
+import { SettingRow } from '@/components/layout/SettingRow';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -15,11 +16,10 @@ import { useToastWithUndo } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-
-import { OwnSwitch } from './OwnSwitch';
 
 const CHATS = '/assistant/chats';
 
@@ -50,13 +50,28 @@ export function ChatsSection({ mine, visits, onChange }: { mine: MyAssistant; vi
     const [typed, setTyped] = useState('');
     const [query, setQuery] = useState('');
     const [asking, setAsking] = useState(false);
-    const [failed, setFailed] = useState(false);
+    const [failed, setFailed] = useState<'switchFailed' | 'deleteFailed' | null>(null);
+    const [switching, setSwitching] = useState(false);
     const allowed = mine.available && mine.chatsAllowed;
 
+    async function setSaves(savesChats: boolean) {
+        setSwitching(true);
+        setFailed(null);
+        const res = await fetch(apiUrl('/assistant/profile'), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ savesChats }),
+        }).catch(() => null);
+        const saved = res?.ok ? ((await res.json().catch(() => null)) as MyAssistant | null) : null;
+        if (saved === null) setFailed('switchFailed');
+        else onChange(saved);
+        setSwitching(false);
+    }
+
     async function deleteAll() {
-        setFailed(false);
+        setFailed(null);
         const res = await fetch(apiUrl(CHATS), { method: 'DELETE' }).catch(() => null);
-        if (!res?.ok) setFailed(true);
+        if (!res?.ok) setFailed('deleteFailed');
         else onChange((now) => ({ ...now, hasChats: false }));
     }
 
@@ -68,14 +83,25 @@ export function ChatsSection({ mine, visits, onChange }: { mine: MyAssistant; vi
             </div>
 
             {allowed ? (
-                <OwnSwitch mine={mine} onChange={onChange} field="savesChats" title={t('mine.chats.switch')} description={t('mine.chats.switchDescription')} />
+                <ShadedRow padding="xl">
+                    <SettingRow
+                        title={<span className="text-sm font-medium text-content-emphasis">{t('mine.chats.switch')}</span>}
+                        titleAdornment={<StatusBadge variant={mine.savesChats ? 'success' : 'neutral'}>{t(mine.savesChats ? 'mine.chats.on' : 'mine.chats.offState')}</StatusBadge>}
+                        description={t('mine.chats.switchDescription')}
+                        control={
+                            <Button variant="secondary" disabled={switching} onClick={() => void setSaves(!mine.savesChats)} data-testid="my-assistant-saves-toggle">
+                                {t(mine.savesChats ? 'mine.chats.turnOff' : 'mine.chats.turnOn')}
+                            </Button>
+                        }
+                    />
+                </ShadedRow>
             ) : (
                 <InlineNotice variant="info" data-testid="my-assistant-chats-off">
                     {t(mine.hasChats ? 'mine.chats.offKept' : 'mine.chats.off')}
                 </InlineNotice>
             )}
 
-            {failed && <InlineNotice variant="error">{t('mine.chats.deleteFailed')}</InlineNotice>}
+            {failed !== null && <InlineNotice variant="error">{t(`mine.chats.${failed}`)}</InlineNotice>}
 
             {mine.hasChats ? (
                 <>
@@ -105,7 +131,7 @@ export function ChatsSection({ mine, visits, onChange }: { mine: MyAssistant; vi
                             </Button>
                         )}
                     </form>
-                    <ChatRows key={`${visits} ${query}`} query={query} onFailed={() => setFailed(true)} />
+                    <ChatRows key={`${visits} ${query}`} query={query} onFailed={() => setFailed('deleteFailed')} />
                     <Button type="button" variant="secondary" onClick={() => setAsking(true)} data-testid="my-assistant-delete-all">
                         {t('mine.chats.deleteAll')}
                     </Button>

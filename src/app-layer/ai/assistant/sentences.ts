@@ -36,7 +36,6 @@ export const ASSISTANT_SENTENCE_CODES = [
     'GUARD',
     'HISTORY',
     'INSTRUCTIONS',
-    'MEMORY',
     'EXTERNAL_TRANSFER', // connections
     'NOT_COMPLETED',
     'DAILY_LIMIT', // limit, minutes

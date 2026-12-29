@@ -1331,10 +1331,6 @@ const MIGRATED_PAGES = [
     'my-assistant/MyAssistantClient.tsx',
     'my-assistant/ChatsSection.tsx',
     'my-assistant/InstructionsSection.tsx',
-    'my-assistant/MemorySection.tsx',
-    'my-assistant/AddMemoriesDialog.tsx',
-    'my-assistant/EditMemoryDialog.tsx',
-    'my-assistant/OwnSwitch.tsx',
     // AGENTIC UI 1/4 — the register itself, moved out of /admin and reshaped
     // into a standard list page (#2421). Token-clean: semantic
     // content-*/bg-*/border-* only; EntityListPage + DataTable + KpiFilterCard

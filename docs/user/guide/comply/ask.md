@@ -15,7 +15,7 @@ The page is not in the sidebar. Open it from the [agent runs](../manage/agent-ru
 
 Above the text box, **{{ui:assistant.agent.label}}** lists who can answer: the assistant, and the workspace's agents that take questions. Choose one, type your question, and the answer appears in the same window. You can close the window while an agent works; the answer is there when you open it again. The list is not shown when the workspace has no such agent.
 
-To tell the assistant how to answer you every time, or see what it remembers about you, open [{{ui:assistant.mine.title}}](../account/my-assistant.md) from the link at the top of its window.
+To tell the assistant how to answer you every time, open [{{ui:assistant.mine.title}}](../account/my-assistant.md) from the link at the top of its window.
 
 ### Charts and files in the assistant's window
 

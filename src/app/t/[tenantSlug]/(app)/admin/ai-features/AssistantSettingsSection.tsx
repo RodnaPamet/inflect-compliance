@@ -19,7 +19,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 const ROUTE = '/admin/ai-features/assistant';
-const SWITCHES = ['attachments', 'instructions', 'memory', 'chats'] as const satisfies readonly AssistantSettingKey[];
+const SWITCHES = ['attachments', 'instructions', 'chats'] as const satisfies readonly AssistantSettingKey[];
 
 /**
  * What an owner allows the assistant to do. Rendered inside the page's

@@ -48,8 +48,6 @@ export interface AssistantTurnState {
     attachmentsLeftOut: number;
     /** What became of saving this turn: the days it is kept, or that it could not be saved. `null` where nothing is saved. */
     saved: { readonly keepDays: number } | 'failed' | null;
-    /** What the person said in this question that is now remembered. Never of a saved chat. */
-    remembered: ReadonlyArray<{ readonly id: string; readonly text: string; readonly undone?: boolean }>;
     /** A refusal and its reason (#3849). Distinct from an error. */
     refusal: string | null;
     /** The same for `refusal`, or for `error` where the server refused before a stream began. */
@@ -146,7 +144,6 @@ const IDLE: AssistantTurnState = {
     attachments: [],
     attachmentsLeftOut: 0,
     saved: null,
-    remembered: [],
     refusal: null,
     refusalSentence: null,
     halt: null,
@@ -245,8 +242,6 @@ export function applyAssistantEvent(
             return { ...state, records: event.records };
         case 'attachments':
             return { ...state, attachments: event.attachments, attachmentsLeftOut: event.leftOut ?? 0 };
-        case 'remembered':
-            return { ...state, remembered: [...state.remembered, { id: event.id, text: event.text }] };
         case 'saved':
             return { ...state, saved: savedOf(event) };
         case 'refusal':
@@ -467,7 +462,6 @@ export function useAssistantStream(streamUrl: string, questionsUrl: string) {
                         // collections: an old server reads the body unchanged.
                         ...(history.length === 0 ? {} : { history }),
                         chat: { id: chatRef.current, ...(hasUnsaved ? { hasUnsaved } : {}) },
-                        showsRemembered: true,
                     }),
                     signal: abort.signal,
                 });
@@ -605,16 +599,5 @@ export function useAssistantStream(streamUrl: string, questionsUrl: string) {
     const last = turns.length === 0 ? null : turns[turns.length - 1];
     const busy = last !== null && last.state.phase !== 'idle' && last.state.phase !== 'done';
 
-    /** The person took back something remembered in this conversation. */
-    const forget = useCallback((factId: string) => {
-        setTurns((ts) =>
-            ts.map((turn) =>
-                turn.state.remembered.some((fact) => fact.id === factId)
-                    ? { ...turn, state: { ...turn.state, remembered: turn.state.remembered.map((fact) => (fact.id === factId ? { ...fact, undone: true } : fact)) } }
-                    : turn,
-            ),
-        );
-    }, []);
-
-    return { turns, busy, ask, askAgent, cancel, reset, resume, forget };
+    return { turns, busy, ask, askAgent, cancel, reset, resume };
 }
