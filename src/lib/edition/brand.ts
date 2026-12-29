@@ -11,8 +11,9 @@
  *   - a signed-out PAGE's brand follows the host it was asked on (the sign-in
  *     page, an account email), because nobody is signed in to have an edition.
  *
- * A host only ever chooses a name and whether sign-up is offered. It never
- * decides what a signed-in person may reach: that is the edition gate's.
+ * A host chooses a name, whether sign-up is offered, and on which address an
+ * ordinary workspace opens (`audit-address.ts`). It never decides what a
+ * signed-in person may reach: that is the edition gate's.
  */
 import type { ProductEdition } from './edition';
 

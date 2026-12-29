@@ -9,6 +9,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
 import { challengeSlugOf, isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
+import { organizationOpensAt } from '@/lib/server/audit-host.server';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
 import { moduleFlagsAdmittedByEdition, orgModuleFlags } from '@/lib/server/org-modules.server';
 import { OrgProvider } from '@/lib/org-context-provider';
@@ -83,11 +84,17 @@ export default async function OrgLayout({
         notFound();
     }
 
+    // On an Infleqt Audit address, an organization that is not an audit firm
+    // opens in the main product.
+    const requestHeaders = await headers();
+    const pathname = requestHeaders.get(PATHNAME_HEADER);
+    const elsewhere = organizationOpensAt(requestHeaders, orgCtx.organization.slug, orgCtx.edition, pathname);
+    if (elsewhere) redirect(elsewhere);
+
     // An audit firm's console keeps its clients, people, settings and audit
     // log (Infleqt Audit 1a). With no path to judge, an audit firm's page is
     // refused, as the workspace layout refuses one.
     if (orgCtx.edition === 'AUDIT') {
-        const pathname = (await headers()).get(PATHNAME_HEADER);
         if (!pathname || !editionAdmitsOrgPath(orgCtx.edition, pathname)) {
             redirect(orgEditionHome(orgCtx.organization.slug));
         }

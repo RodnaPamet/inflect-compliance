@@ -204,12 +204,11 @@ No page does this, so it is typed into the browser's console.
    })).json()
    ```
 
-3. Open `/org/example-audit`. The first time, it can open "No access yet",
-   because your session does not know the new firm. Click the firm's name on
-   that page: it opens.
+   Until step 2.2 this is an ordinary organization, so opening it on the audit
+   address sends you to the main app.
 
 **It worked when** the call answers with the organization and
-`role: "ORG_OWNER"`, and <https://audit.infleqt.io/org/example-audit> opens.
+`role: "ORG_OWNER"`.
 
 | Answer | Meaning |
 | --- | --- |
@@ -232,7 +231,7 @@ unset PLATFORM_KEY
 
 **It worked when** the answer is `200` with `"edition":"AUDIT"` and
 `"changed":true`. Running it again answers `"changed":false`. Sign out and in
-once more: the firm's console then reads **Dashboard**, **Clients** and
+once more and open <https://audit.infleqt.io/org/example-audit>: the console reads **Dashboard**, **Clients** and
 **Members**, and roles read Partner, Manager and Auditor.
 
 | Answer | Meaning |
