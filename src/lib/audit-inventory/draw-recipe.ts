@@ -1,11 +1,20 @@
 /**
  * The steps that draw the lines of a count again, from the client's file and what the
  * count keeps (Infleqt Audit 7b), in the words and the number signs of whoever reads.
+ * The page and the Excel file give the same ones.
  */
 import type { CountView } from '@/app-layer/usecases/audit-inventory-counts';
 import { toMillionths } from '@/lib/audit-datasets/kinds';
 
-import type { CountWords } from '../_components/count-ui';
+export interface RecipeWords {
+    /** Of `auditInventoryCount`. */
+    t: (key: string, values?: Record<string, string | number>) => string;
+    /** A column of a stock list. */
+    field: (name: string) => string;
+    number: (value: number) => string;
+    /** Decimal text with at least so many decimals. */
+    decimal: (value: string, digits?: number) => string;
+}
 
 /**
  * How many hits lie at or below a running total, less one, as a spreadsheet works it
@@ -17,7 +26,7 @@ export function hitsFormula(cell: 'R' | 'P', start: string, interval: string, lo
     return `INT(ROUND((${cell} - ${start.replace('.', mark)}) * 1000000${separator} 0) / ${toMillionths(interval)})`;
 }
 
-function fileSteps({ draw, list }: CountView, { t, field, number }: CountWords): string[] {
+function fileSteps({ draw, list }: CountView, { t, field, number }: RecipeWords): string[] {
     const open = t('recipe.open', { file: draw!.file?.name ?? list!.label });
     const { reading } = draw!;
     if (!reading) return [open];
@@ -40,7 +49,7 @@ function fileSteps({ draw, list }: CountView, { t, field, number }: CountWords):
     ];
 }
 
-export function recipeOf(count: CountView, words: CountWords, locale: string): string[] {
+export function recipeOf(count: CountView, words: RecipeWords, locale: string): string[] {
     const { t, number, decimal } = words;
     const draw = count.draw!;
     const units = { count: draw.populationUnits, units: number(draw.populationUnits) };

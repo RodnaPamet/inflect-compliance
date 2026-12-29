@@ -106,6 +106,22 @@ export class AuditInventoryCountRepository {
         return new Map(rows.map(({ countId, ...progress }) => [countId, progress]));
     }
 
+    /**
+     * Everything recorded in each count, as one text that is another as soon as there is
+     * one record more. Records are never changed, so their ids are enough.
+     */
+    static async markOfRecords(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<Map<string, string>> {
+        if (countIds.length === 0) return new Map();
+        const ids = [...countIds];
+        const rows = await db.$queryRaw<Array<{ countId: string; mark: string }>>`
+            SELECT "countId", encode(sha256(convert_to(string_agg("id", ' ' ORDER BY "id" COLLATE "C"), 'UTF8')), 'hex') AS "mark"
+              FROM (SELECT "countId", "id" FROM "AuditInventoryCountLine" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${ids}::text[])
+                    UNION ALL SELECT "countId", "id" FROM "AuditInventoryCountEntry" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${ids}::text[])
+                    UNION ALL SELECT "countId", "id" FROM "AuditInventoryCountPlace" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${ids}::text[])) r
+             GROUP BY "countId"`;
+        return new Map(rows.map(({ countId, mark }) => [countId, mark]));
+    }
+
     // ─── Lines ───
 
     static async lines(db: PrismaTx, ctx: Ctx, countId: string): Promise<StoredLine[]> {
@@ -118,6 +134,10 @@ export class AuditInventoryCountRepository {
 
     static async blindLine(db: PrismaTx, ctx: Ctx, countId: string, lineId: string): Promise<BlindLine | null> {
         return db.auditInventoryCountLine.findFirst({ where: { tenantId: ctx.tenantId, countId, id: lineId }, select: BLIND_LINE_SELECT });
+    }
+
+    static async line(db: PrismaTx, ctx: Ctx, countId: string, lineId: string): Promise<StoredLine | null> {
+        return db.auditInventoryCountLine.findFirst({ where: { tenantId: ctx.tenantId, countId, id: lineId } });
     }
 
     static async lineByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredLine | null> {
@@ -155,6 +175,10 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, lineId }, orderBy: { ordinal: 'asc' }, take: ENTRIES_PER_LINE });
     }
 
+    static async hasEntry(db: PrismaTx, ctx: Ctx, countId: string, entryId: string): Promise<boolean> {
+        return (await db.auditInventoryCountEntry.findFirst({ where: { tenantId: ctx.tenantId, countId, id: entryId }, select: { id: true } })) !== null;
+    }
+
     static async entryByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredEntry | null> {
         return db.auditInventoryCountEntry.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } } });
     }
@@ -188,8 +212,8 @@ export class AuditInventoryCountRepository {
 
     // ─── Turns ───
 
-    /** Those who write to one line, one place or the lines of one count wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
-    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `place:${string}` | `lines:${string}`): Promise<void> {
+    /** Those who write to one line, one place, the lines or the evidence of one count wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
+    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}`): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-inventory-count'), hashtext(${`${ctx.tenantId}:${on}`}))`;
     }
 }

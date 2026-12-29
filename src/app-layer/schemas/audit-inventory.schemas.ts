@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { COUNT_MOMENTS, COUNT_NOTE_MAX, ENTRY_KINDS, MEMO_ANSWERS, MEMO_NOTE_MAX, MEMO_QUESTIONS, PLACE_NAMES_MAX, PLACE_NOTE_MAX, PLACE_TEXT_MAX, REASON_MAX, REMARK_CODES, SET_ASIDE_CODES, SPOT_MAX, TYPED_MAX, hasQuantity } from '@/lib/audit-inventory/count';
 import { CERTAINTIES, COUNT_PLACES_CHOSEN_MAX } from '@/lib/audit-inventory/draw';
 import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX } from '@/lib/audit-inventory/ledger';
+import { CONCLUSION_MAX, DECISION_CODES, DECISION_NOTE_MAX } from '@/lib/audit-inventory/results';
 import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice } from '@/lib/audit-inventory/register';
 
 /** Postgres keeps no NUL. */
@@ -194,3 +195,34 @@ export const InventoryPrintQuerySchema = z
     })
     .strict();
 export type InventoryPrintQuery = z.infer<typeof InventoryPrintQuerySchema>;
+
+// ─── The results of a test count (7b-2) ───
+
+export const DecideInventoryDifferenceSchema = z
+    .object({
+        lineId: id,
+        /** The difference the page shows, with its sign: the decision speaks of this one. Decimal text. */
+        about: z.string().regex(/^-?(?:0|[1-9]\d{0,23})(?:\.\d{1,6})?$/),
+        code: z.enum(DECISION_CODES),
+        /** How much of it is no error, as it is typed, without a sign. Null for an `ERROR`, and only then. */
+        explained: typedNumber.nullable().default(null),
+        note: plainText(DECISION_NOTE_MAX),
+        commandKey,
+    })
+    .strict()
+    .refine(({ code, explained }) => (code === 'ERROR') === (explained === null), { path: ['explained'] });
+export type DecideInventoryDifferenceInput = z.infer<typeof DecideInventoryDifferenceSchema>;
+
+/** What the results were when they were read; anything recorded since refuses. */
+const standsOn = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const ConcludeInventoryCountSchema = z.object({ conclusion: plainText(CONCLUSION_MAX), standsOn, commandKey }).strict();
+export type ConcludeInventoryCountInput = z.infer<typeof ConcludeInventoryCountSchema>;
+
+/** `conclusion`: the number of the one that was read. */
+export const ReviewInventoryCountSchema = z.object({ conclusion: z.number().int().min(1), commandKey }).strict();
+export type ReviewInventoryCountInput = z.infer<typeof ReviewInventoryCountSchema>;
+
+/** Without a key of its own: the same evidence is attached to the same thing once. */
+export const AttachInventoryEvidenceSchema = z.object({ evidenceId: id, /** One number of the count; null for all of it. */ entryId: id.nullable().default(null) }).strict();
+export type AttachInventoryEvidenceInput = z.infer<typeof AttachInventoryEvidenceSchema>;

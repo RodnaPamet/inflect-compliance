@@ -240,11 +240,20 @@ interface Wrong {
 
 const hundredths = (factor: string) => BigInt(factor.replace('.', ''));
 
+/** What one line of a draw by value says of the whole. */
+const standsFor = ({ basis, pieces, worth, error }: Wrong, step: bigint) => rounded((basis === 'CERTAIN' ? worth! : step) * error, pieces);
+
+/** The same for a page, after what was explained. Null for every other line, and at random, where the lines say it together. */
+export function projectedOf(draw: Pick<DrawToProject, 'method' | 'interval'> | null, line: BookLine, result: Pick<LineResult, 'error'>): string | null {
+    if (draw?.method !== 'VALUE' || result.error === null || (line.basis !== 'CERTAIN' && line.basis !== 'DRAWN')) return null;
+    return fromMillionths(standsFor({ basis: line.basis, pieces: toMillionths(line.bookQuantity!), worth: toMillionths(line.bookValue!), error: toMillionths(result.error) }, toMillionths(draw.interval!)));
+}
+
 function byValue(draw: DrawToProject, lines: readonly Wrong[], notDrawnFrom: Projection['notDrawnFrom']): ProjectedFigures {
     const step = toMillionths(draw.interval!);
-    const certain = lines.filter(({ basis }) => basis === 'CERTAIN').map(({ worth, error, pieces }) => rounded(worth! * error, pieces));
+    const certain = lines.filter(({ basis }) => basis === 'CERTAIN').map((line) => standsFor(line, step));
     const drawn = lines.filter(({ basis }) => basis === 'DRAWN');
-    const carried = drawn.map(({ error, pieces }) => rounded(step * error, pieces));
+    const carried = drawn.map((line) => standsFor(line, step));
     const both = [...certain, ...carried];
     const [tooHigh, tooLow] = [sumOf(both.filter((amount) => amount < ZERO)), sumOf(both.filter((amount) => amount > ZERO))];
 

@@ -15,11 +15,11 @@ import { TextLink } from '@/components/ui/text-link';
 import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
 import { Heading } from '@/components/ui/typography';
 import type { CountLineView, CountView } from '@/app-layer/usecases/audit-inventory-counts';
+import { recipeOf } from '@/lib/audit-inventory/draw-recipe';
 import { restNotDrawnFrom } from '@/lib/audit-inventory/draw';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
 import { countHref, saidByDraw, useCountWords } from '../_components/count-ui';
-import { recipeOf } from './draw-recipe';
 
 const SHOWN_AT_ONCE = 100;
 

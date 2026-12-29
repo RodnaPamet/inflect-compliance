@@ -46,8 +46,8 @@ import { COUNT_LINES_MAX, type CountMethod } from '@/lib/audit-inventory/draw';
 import { assertCanReadInventory, assertCanRecordInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryCountRepository, type BlindLine, type StoredCount, type StoredEntry, type StoredPlace } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryReadRepository } from '../repositories/AuditInventoryReadRepository';
-import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
+import { holdCount, keyReused } from '../services/audit-inventory-hold';
 import { cleanOrNull, cleanText, drawsLike, peopleNamed, type Person } from '../services/audit-inventory-records';
 import type { AddInventoryLineInput, RecordInventoryEntryInput, RecordInventoryPlaceInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
@@ -353,24 +353,6 @@ function isSameEntry(stored: StoredEntry, ctx: RequestContext, lineId: string, k
         stored.remarkCode === part.remarkCode &&
         stored.stockCountNote === part.stockCountNote
     );
-}
-
-const keyReused = () => new ConflictError('This was already used to record something else.', { reason: 'COMMAND_KEY_REUSED' });
-
-/** The count, with its audit held against being completed and the count against being set aside until the end. */
-async function holdCount(db: PrismaTx, ctx: RequestContext, countId: string): Promise<{ count: StoredCount; assertOpen: () => void }> {
-    const found = await AuditInventoryCountRepository.get(db, ctx, countId);
-    const audit = found && (await AuditRepository.lockStatusShared(db, ctx, found.auditId));
-    const count = audit && (await AuditInventoryCountRepository.get(db, ctx, countId));
-    if (!count) throw notFound('Test count not found');
-    return {
-        count,
-        /** After what was sent before was looked for: a number that is saved stays saved. */
-        assertOpen: () => {
-            if (count.setAsideAt !== null) throw new ConflictError('This count was set aside.', { reason: 'COUNT_SET_ASIDE' });
-            if (isAuditReadOnly(audit!.status)) throw new ConflictError('This audit is completed or cancelled, so nothing can be recorded in it.', { reason: 'AUDIT_CLOSED' });
-        },
-    };
 }
 
 async function namedIn(db: PrismaTx, entries: readonly StoredEntry[]): Promise<Named> {

@@ -1585,11 +1585,12 @@ export const EVIDENCE_FILE_AUDIT_ACTION: Record<EvidenceFilePurpose, string> = {
  */
 /**
  * Is a holder linked to something that makes its file readable to the read
- * tier: a control, or an audit's evidence request (#6038)? A count that is not
+ * tier: a control, an audit's evidence request (#6038), or a test count (Infleqt
+ * Audit 7b-2)? A count that is not
  * there reads as zero, so a missing figure refuses rather than admits.
  */
-function linkedHolder(count: { evidenceControlLinks?: number; evidenceRequestLinks?: number }): boolean {
-    return (count.evidenceControlLinks ?? 0) > 0 || (count.evidenceRequestLinks ?? 0) > 0;
+function linkedHolder(count: { evidenceControlLinks?: number; evidenceRequestLinks?: number; inventoryWorkLinks?: number }): boolean {
+    return (count.evidenceControlLinks ?? 0) > 0 || (count.evidenceRequestLinks ?? 0) > 0 || (count.inventoryWorkLinks ?? 0) > 0;
 }
 
 /** A record holding the file, as the download gates read it. */
@@ -1597,7 +1598,7 @@ export interface EvidenceFileHolder {
     id: string;
     deletedAt: Date | null;
     isArchived: boolean;
-    _count: { evidenceControlLinks: number; evidenceRequestLinks: number };
+    _count: { evidenceControlLinks: number; evidenceRequestLinks: number; inventoryWorkLinks?: number };
 }
 
 /**
@@ -1700,7 +1701,7 @@ export async function serveEvidenceFileInTx(
                     id: true,
                     deletedAt: true,
                     isArchived: true,
-                    _count: { select: { evidenceControlLinks: true, evidenceRequestLinks: true } },
+                    _count: { select: { evidenceControlLinks: true, evidenceRequestLinks: true, inventoryWorkLinks: true } },
                 },
                 orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
                 take: OWNING_EVIDENCE_READ_CAP,
