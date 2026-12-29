@@ -19,10 +19,10 @@ export interface PmAutomationMark {
 
 /** What a change the person did not type in the app carries (`RequestContext.pmVia`): the channel, and the rows it came through, ids only. */
 export type PmViaMark =
-    /** An agent's proposal, applied as the person who approved it (Islestone module 6.2b). */
-    | { readonly via: 'agent-proposal'; readonly agentProposalId: string }
-    /** An agent's proposal, applied at once as the person it works for, with nobody deciding (6.3e). */
-    | { readonly via: 'agent-automatic'; readonly agentProposalId: string; readonly agentId: string }
+    /** An agent's proposal, applied as the person who approved it (Islestone module 6.2b), with the agent session that names it, where one does (H7). */
+    | { readonly via: 'agent-proposal'; readonly agentProposalId: string; readonly delegateSessionId?: string }
+    /** An agent's proposal, applied at once as the person it works for, with nobody deciding (6.3e), always out of a session. */
+    | { readonly via: 'agent-automatic'; readonly agentProposalId: string; readonly agentId: string; readonly delegateSessionId: string }
     | { readonly via: 'email'; readonly emailCommentAddressId: string; readonly inboundCommentEmailId: string }
     | { readonly via: 'slack'; readonly chatConnectionId: string; readonly chatIdentityId: string };
 
