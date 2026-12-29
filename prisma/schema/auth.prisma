@@ -2353,8 +2353,9 @@ model TenantSecuritySettings {
   /// A CHECK refuses a negative value: a limit whose surprising value is the
   /// permissive one is how a typo becomes a bypass.
   agentMonthlyTokenBudget           Int?
-  /// HOW MANY AGENTIC RUNS MAY EXECUTE AT ONCE for this tenant. NULL = no cap,
-  /// which is every tenant until somebody sets one.
+  /// HOW MANY AGENTIC RUNS MAY EXECUTE AT ONCE for this tenant. NULL = nobody
+  /// set a number, and the deployment's default holds, over the runs at work only
+  /// (`AGENT_DEFAULT_CONCURRENT_RUNS`; launch gate H7).
   ///
   /// A SECOND axis, not a second spelling of the budget. The budget bounds
   /// SPEND OVER A MONTH; nothing bounded SIMULTANEITY, so a tenant inside its
@@ -2363,7 +2364,7 @@ model TenantSecuritySettings {
   /// else's queue depth.
   ///
   /// Counted over the statuses a run can still progress from
-  /// (RUNNING / PENDING / PAUSED / AWAITING_APPROVAL), because a cap that
+  /// (RUNNING / PAUSED / AWAITING_APPROVAL), because a cap that
   /// counted terminal runs would refuse a tenant for work that finished.
   /// See `src/lib/agentic/run-concurrency.ts`.
   ///
@@ -2375,9 +2376,9 @@ model TenantSecuritySettings {
   ///
   /// NOT NULLABLE, AND THAT IS THE ONE DIFFERENCE FROM ITS TWO NEIGHBOURS
   /// ABOVE — read it before copying their shape. For `agentMonthlyTokenBudget`
-  /// and `agentMaxConcurrentRuns`, NULL is the configured meaning of "no cap":
-  /// they bound something already authorised, so defaulting every existing
-  /// tenant to a number would refuse work that runs today.
+  /// NULL is the configured meaning of "no budget": it bounds something already
+  /// authorised. For `agentMaxConcurrentRuns` NULL is "nobody set a number", and
+  /// the deployment's default holds (launch gate H7).
   ///
   /// Delegation is the opposite case. Nothing can delegate yet — the `task`
   /// tool is in every run's tool list and has no valid target until a subagent
@@ -2385,7 +2386,7 @@ model TenantSecuritySettings {
   /// the owner's decision (2026-10-15) was a tenant-configurable cap
   /// DEFAULTING LOW. A nullable column could not deliver that: NULL would have
   /// to mean "the product default", and a NULL that means "unlimited" in the
-  /// column above and "3" in this one is how somebody reads the wrong one at
+  /// budget above and "3" in this one is how somebody reads the wrong one at
   /// the wrong moment.
   ///
   /// So the default lives in the DATABASE and every tenant has a value. The

@@ -14768,13 +14768,13 @@
       },
       "concurrency": {
         "heading": "Concurrent runs",
-        "uncapped": "No cap configured — any number of agentic runs may execute at once.",
-        "capped": "Cap {cap}, with {inFlight} in flight.",
+        "uncapped": "No number is set here, so the default of this installation holds: up to {cap} at work at once, with {inFlight} at work now. Runs that wait for a person do not count.",
+        "capped": "Cap {cap}, with {inFlight} open now. Runs that wait for a person count too.",
         "inputLabel": "Concurrent run cap",
-        "placeholder": "No cap",
+        "placeholder": "Default",
         "save": "Save cap",
-        "hint": "Leave empty for no cap, or enter a whole number up to {max}; 0 stops new agentic runs without engaging a kill switch. Separate from the monthly token budget, which bounds spend rather than simultaneity.",
-        "invalid": "Enter a whole number from 0 to {max}, or leave it empty for no cap.",
+        "hint": "Leave empty for the default of this installation ({cap}), or enter a whole number up to {max}; 0 stops new agentic runs without engaging a kill switch. Separate from the monthly token budget, which bounds spend rather than simultaneity.",
+        "invalid": "Enter a whole number from 0 to {max}, or leave it empty for the default.",
         "saveFailed": "Could not save the cap. Try again."
       },
       "budget": {

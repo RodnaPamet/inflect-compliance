@@ -96,6 +96,8 @@ const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
 
+/** Runs at once: enough that only the cases about that number meet it. */
+const MANY = 50;
 const SUITE = randomUUID().slice(0, 8);
 const A = `pm-aag-${SUITE}`;
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
@@ -182,7 +184,7 @@ describeFn('a rule that hands its item to an agent', () => {
         orgId = (await prisma.organization.create({ data: { name: A, slug: A } })).id;
         await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
         await createTenantWithDek({ id: A, name: A, slug: A, organization: { connect: { id: orgId } } });
-        await prisma.tenantSecuritySettings.create({ data: { tenantId: A, agentDriver: 'TOOL_RUNNER' } });
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: A, agentDriver: 'TOOL_RUNNER', agentMaxConcurrentRuns: MANY } });
         for (const [key, [role, pmRole]] of Object.entries(PEOPLE)) {
             const email = `pm-aag-${key}-${SUITE}@example.com`;
             users[key] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: key } })).id;
@@ -482,7 +484,7 @@ describeFn('a rule that hands its item to an agent', () => {
         await item();
         await item();
         await drain();
-        await prisma.tenantSecuritySettings.update({ where: { tenantId: A }, data: { agentMaxConcurrentRuns: null } });
+        await prisma.tenantSecuritySettings.update({ where: { tenantId: A }, data: { agentMaxConcurrentRuns: MANY } });
         const waited = (await executions(r.id)).slice(1);
         expect(waited.map((e) => [e.status, (e.outcomeJson as { waitsForPlace?: boolean }).waitsForPlace ?? false])).toEqual([['SUCCEEDED', false], ['SUCCEEDED', true]]);
     });

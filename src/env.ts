@@ -16,6 +16,7 @@ import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
 import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
+import { MAX_CONCURRENCY_CAP } from '@/lib/agentic/run-concurrency';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
 import { templatePasswordRefusal, templateSecretRefusal } from '@/lib/security/template-secrets';
@@ -680,6 +681,12 @@ export const env = createEnv({
         // human in the loop, so it is a third, separate key: only '1'/'true'
         // turns it on, and without it threshold B raises the finding only.
         AGENT_BEHAVIOUR_DETECTOR_LATCH: z.string().optional(),
+        // How many agent runs may be at work at once in a workspace whose
+        // administrator set no number of their own (launch gate H7). Unset: 2
+        // (`DEFAULT_CONCURRENT_RUNS`, src/lib/agentic/run-concurrency.ts). A
+        // workspace's own number wins, also a higher one. No 0: a workspace is
+        // stopped by its own setting or a kill switch, never by a default.
+        AGENT_DEFAULT_CONCURRENT_RUNS: emptyToUndefined(z.coerce.number().int().min(1).max(MAX_CONCURRENCY_CAP).optional()),
         // RUNS STARTED BY A PERSON IN A BROWSER (#3868 step 2) — opt-in.
         //
         // Every Flue run today is started by a job, a credential or an
@@ -1334,6 +1341,7 @@ export const env = createEnv({
         AGENT_BEHAVIOUR_DETECTOR: process.env.AGENT_BEHAVIOUR_DETECTOR,
         AGENT_BEHAVIOUR_DETECTOR_TENANTS: process.env.AGENT_BEHAVIOUR_DETECTOR_TENANTS,
         AGENT_BEHAVIOUR_DETECTOR_LATCH: process.env.AGENT_BEHAVIOUR_DETECTOR_LATCH,
+        AGENT_DEFAULT_CONCURRENT_RUNS: process.env.AGENT_DEFAULT_CONCURRENT_RUNS,
         AGENT_INTERACTIVE_RUNS: process.env.AGENT_INTERACTIVE_RUNS,
         AGENT_PROFILES: process.env.AGENT_PROFILES,
         AGENT_PROFILES_TENANTS: process.env.AGENT_PROFILES_TENANTS,

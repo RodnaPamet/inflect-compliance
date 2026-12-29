@@ -9509,6 +9509,22 @@ As built (their second release, #6903 and #6913), 2026-12-28:
   library"): its manufacturer, model, width and height are copied with the entry's id in one step to undo. Its gaps, tilt and
   azimuth stay the design's own (Islestone's decision 579).
 
+As built (H7, B: limits on what agents may use), 2026-12-29:
+
+- **The workspace's monthly budget holds as the agent's and the project's do.** It was asked once, before the run existed, of
+  what was recorded; a run that worked or waited for a person had recorded little, so the next start passed too. Now it is
+  asked again as the run's row is written, under the workspace's start lock, over what runs used and what live ones may still
+  use. The pages show what was used, as before. No budget is still no limit, and costs nothing.
+- **Two runs at work at once** where an administrator set no number (`AGENT_DEFAULT_CONCURRENT_RUNS` changes it for the
+  installation). It counts only runs at work, not those that wait for a person: two forgotten approvals must not stop a
+  workspace that never chose a limit. An administrator's own number counts both, as before, and wins, a higher one too. A2A
+  still asks for both numbers to be set.
+- **Agent runs hold at most 3 of a worker's 5 places** (`agent-run-places.ts`). A further one is put back in the queue without
+  spending an attempt; the oldest goes first, however many newer ones ask. While it waits it says that it is alive, so the
+  reaper leaves it, and its hour does not run.
+- **A refused start says what is used up and what to do,** in both languages and without a code in front, on the Runs and the
+  Ask page too. The code travels as the error's `reason`.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

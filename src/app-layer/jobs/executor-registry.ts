@@ -2497,15 +2497,18 @@ executorRegistry.register('agent-run-execute', async (payload) => {
     const { tenantId, runId, clockBase, segment, pausedAt } = payload;
     const forwarded: NamesEveryField<JobPayload<'agent-run-execute'>> = { tenantId, runId, clockBase, segment, pausedAt };
     const r = await runAgentRunExecute(forwarded);
-    return makeResult(
+    const ran = r.wait || r.skipped ? 0 : 1;
+    const result = makeResult(
         'agent-run-execute',
         startedAt,
         startMs,
         1,
-        r.skipped ? 0 : 1,
-        r.skipped ? 1 : 0,
-        { tenantId, runId, ...(r.skipped ? { reason: r.skipped } : { status: r.status }) },
+        ran,
+        1 - ran,
+        { tenantId, runId, ...(r.wait ? { reason: 'NO_PLACE' } : r.skipped ? { reason: r.skipped } : { status: r.status }) },
     );
+    // No place was free (launch gate H7): nothing ran, and its clock goes back with it.
+    return r.wait ? { ...result, putBackMs: r.wait.ms, putBackWith: { clockBase: r.wait.clockBase } } : result;
 });
 
 executorRegistry.register('automation-event-dispatch', async (payload) => {
