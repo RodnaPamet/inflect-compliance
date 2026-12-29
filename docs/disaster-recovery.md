@@ -212,7 +212,9 @@ one such import fills the 2 GB spool by itself. Its summaries
 
 ### Turning it on
 
-Steps 1 and 2 were done on 2026-12-28. **Step 4 has not been done.**
+All four were done on 2026-12-28, and the drill of step 4 passed. The owner had
+decided on 2026-12-26 to turn it on then, rather than with the first customer as
+decided on 2026-12-22.
 
 Each is a run of the `VM apply` workflow from `main`, and waits for the owner's
 approval.
