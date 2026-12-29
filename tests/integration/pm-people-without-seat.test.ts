@@ -87,12 +87,20 @@ describeFn('somebody without a seat', () => {
     const saved = process.env.PM_PROJECT_GUESTS;
     let organizationId = '';
     let planId = '';
-    /** An item assigned to Late from before the module was sold. */
+    /** An item assigned to Late from before the organization had a plan. */
     let theirs = '';
     const owner = () => w.as('owner');
     const id = (key: string) => w.users[key]!;
-    const onSale = <T>(act: () => Promise<T>) => withModuleOnSale('PM', act);
     const plan = (data: { seats?: number | null; status?: 'ACTIVE' | 'PAST_DUE'; graceEndsAt?: Date | null }) => prisma.organizationModuleSubscription.update({ where: { id: planId }, data: { ...data, version: { increment: 1 }, lastEventAt: new Date() } });
+    /** Run `act` on a day when the module is sold and three seats are bought. Outside it no seat is counted, as before the organization had a plan. */
+    async function onSale<T>(act: () => Promise<T>): Promise<T> {
+        await plan({ seats: 3 });
+        try {
+            return await withModuleOnSale('PM', act);
+        } finally {
+            await plan({ seats: null });
+        }
+    }
     let claimed = 0;
     /** Give `key` a seat, each a minute after the one before. */
     const seat = (key: string, org = organizationId, userId = id(key)) =>
@@ -144,12 +152,12 @@ describeFn('somebody without a seat', () => {
         await prisma.projectMember.create({ data: { tenantId: w.tenantId, projectId: w.projectId, userId: id('guest'), addedById: id('owner'), guestLevel: 'COMMENT' } });
         await updateTeam(owner(), w.teamId, { estimateUnit: 'HOURS' });
         theirs = (await createWorkItem(owner(), { projectId: w.projectId, typeId: w.typeId, title: 'Assigned before', assigneeId: id('late'), dueDate: dayFromNow(1), estimateMinutes: 120 })).id;
-        planId = (await prisma.organizationModuleSubscription.create({ data: { organizationId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 3, lastEventAt: new Date(Date.now() - DAY) } })).id;
+        planId = (await prisma.organizationModuleSubscription.create({ data: { organizationId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: null, lastEventAt: new Date(Date.now() - DAY) } })).id;
         for (const key of ['owner', 'admin', 'member']) await seat(key);
     });
 
     beforeEach(async () => {
-        await plan({ seats: 3, status: 'ACTIVE', graceEndsAt: null });
+        await plan({ seats: null, status: 'ACTIVE', graceEndsAt: null });
         await prisma.notification.deleteMany({ where: { tenantId: w.tenantId } });
         await prisma.notificationOutbox.deleteMany({ where: { tenantId: w.tenantId } });
     });
@@ -377,7 +385,8 @@ describeFn('somebody without a seat', () => {
                 const ends = await previewProjectAccess(owner(), projectId, { to: 'WITHOUT', userId: id('late') });
                 expect(ends).toMatchObject({ losing: { count: 1, people: [{ userId: id('late'), name: 'Late' }] }, heldBy: [{ userId: id('late'), name: 'Late', held: { ASSIGNEE: 1 } }] });
                 await takeOutOfProject(owner(), projectId, id('late'));
-                await cleanUpAfterLostSight(await system(), { projectId });
+                // Their work, and the bell that told them of it.
+                expect(await cleanUpAfterLostSight(await system(), { projectId })).toMatchObject({ bells: 1 });
                 expect(await prisma.workItem.findUniqueOrThrow({ where: { id: item }, select: { assigneeId: true } })).toEqual({ assigneeId: null });
             });
         };
