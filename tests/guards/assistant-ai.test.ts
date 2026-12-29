@@ -102,8 +102,10 @@ describe('assistant AI — governance + propose-not-commit', () => {
             // What the owner allows and the asker wrote for every question. The turn takes the read alone (below).
             'assistant-profile',
             'assistant-settings',
+            // Saves the finished turn for the asker, in rows nobody else reads (below).
+            'assistant-chats',
         ]);
-        expect(usecase).not.toMatch(/setMyInstructions|setAssistantSettings/);
+        expect(usecase).not.toMatch(/setMyInstructions|setAssistantSettings|deleteMyChat|deleteAllMyChats|openMyChat/);
         // Match every `from './x'` / `from '../x'` / `@/app-layer/usecases/x` import.
         const importRe = /from\s+['"]((?:\.\.?\/|@\/app-layer\/usecases\/)[^'"]+)['"]/g;
         const offenders: string[] = [];

@@ -10,6 +10,9 @@
 What this feature is for: a person connects their own Google or Microsoft
 calendar, and the compliance deadlines they are responsible for appear in it,
 kept current, and removed when they stop applying or the person disconnects.
+The connection is one for the whole product (owner decisions 825 and 856): a
+module's own calendar entries, today Islestone's work items, are a feed on it
+(see "One connection, and the calendar Inflect makes").
 
 Companion documents: [`calendar-surface-do-not-touch.md`](calendar-surface-do-not-touch.md)
 (the parts of the calendar that are already right and must not be "fixed"),
@@ -77,9 +80,9 @@ argues for a different model):
    built from `url.origin`, and a thrown error that left the admin on a JSON
    body. Step 3 fixed them the same way (see "Admin consent (Microsoft)").
 
-**Google** needs its OAuth app verified for the `calendar.events` scope, which
-Google classes as sensitive (not restricted, so no third-party security
-assessment): a verified domain and privacy policy, a scope justification and a
+**Google** needs its OAuth app verified for the scope it asks,
+`calendar.app.created` (since owner decision 856; `calendar.events` before):
+a verified domain and privacy policy, a scope justification and a
 demonstration video. Until verified, people see the "unverified app" screen
 and the app is capped at 100 external users. A customer's Google Workspace
 admin may also have to mark the app trusted in their API controls. The drafts
@@ -87,6 +90,52 @@ for the request are in
 [`runbooks/google-calendar-oauth-verification.md`](runbooks/google-calendar-oauth-verification.md).
 
 ## Current state (true today)
+
+### One connection, and the calendar Inflect makes
+
+A person has one connection per workspace and provider, for the whole product
+(owner decisions 825 and 856): `UserCalendarConnection` holds the one consent,
+the one token and the one calendar.
+
+- **The calendar "Inflect".** The first connection makes a calendar of that
+  name in the person's account (`own-calendar.ts`), and everything Inflect
+  writes goes into it. So Google is asked for `calendar.app.created` alone: the
+  calendars this app made, and no other. Microsoft has no such permission; it
+  is asked for `Calendars.ReadWrite` as before, and the calendar is a place
+  there, not a boundary. The person may rename or hide it: it is found by its
+  id (`externalCalendarId`). It is deleted only when nothing is left in it,
+  because a person may write events of their own into it.
+- **What uses it.** The deadlines (`deadlinesEnabled`), pushed by the nightly
+  run below, and the modules' feeds (`moduleFeeds`, by the key each has in
+  `src/lib/modules/calendar-feeds.ts`). A feed is the module's: which events,
+  who may have them, when they are pushed. Platform asks it four things through
+  the hook its module declares: whether the person may turn it on, to turn it
+  on, to stop, and which page to go back to. A module reaches the connection
+  through one door, `usecases/module-calendar.ts`.
+- **Two jobs, one token.** The nightly run and a module's run may use the
+  connection at the same time, and Microsoft replaces the refresh token at each
+  refresh. A run therefore asks the database for a newer pair before it
+  refreshes, and once more when its refresh is refused; only a refusal of the
+  pair stored now ends the connection (`calendar-connection-session.ts`).
+- **It ends with its last use.** Whatever stops using it (the deadlines turned
+  off, a feed taken out, a disconnect) asks `endConnectionIfUnused`: with no
+  use and no recorded event left, the empty calendar is deleted, then the token.
+  An ended connection forgets its calendar, so a later one never writes into
+  a calendar that holds events nobody records any more.
+- **The person deleted the calendar.** The provider answers that it is gone; the
+  connection stays, `calendarRemovedAt` is set, nothing is pushed, and the
+  Connect control offers to make it again.
+- **Google's revocation endpoint is not called.** Sign-in and the calendar share
+  one app registration, and revoking a token may withdraw the person's whole
+  grant, their other workspaces' connections included. The token is destroyed
+  here; the person may remove Inflect's access in their Google account.
+
+**Moving out of the first calendar.** Before decision 856 the push wrote into
+the person's primary (Google) or default (Outlook) calendar. Such an event's
+record has no `externalCalendarId`. The nightly run removes those first. An
+Outlook connection then goes on in a calendar of its own. A Google one was
+granted another permission, so it ends as `MOVED` once they are gone, and the
+control asks the person to connect again.
 
 ### Connect
 
@@ -102,9 +151,13 @@ It returns `{ authorizeUrl }`, and sets the sealed flow cookie
 - `inflect_cal_flow`, HttpOnly, SameSite=Lax, Secure in production, scoped to
   `/api/integrations/calendar/callback` only, ten minutes;
 - its body names a random flow id (sent to the provider as `state`), the
-  workspace slug, the provider, the member who started it and the PKCE
-  verifier, and is HMAC-signed with a key derived from `AUTH_SECRET` (its own
-  HKDF label, so an SSO flow never verifies as a calendar flow).
+  workspace slug, the provider, the member who started it, the module's feed
+  they connect for (none for the deadlines) and the PKCE verifier, and is
+  HMAC-signed with a key derived from `AUTH_SECRET` (its own HKDF label, so an
+  SSO flow never verifies as a calendar flow).
+
+A module starts the same flow for its feed from a route of its own
+(`usecases/calendar-connect-start.ts`), and it returns to the same address.
 
 Both providers get an S256 PKCE challenge (`createPkcePair`, `token.ts`); the
 verifier is never in a URL or a response body.
@@ -114,8 +167,15 @@ verifier is never in a URL or a response body.
 `GET /api/integrations/calendar/callback` ends in a redirect on every path, to
 `/t/<slug>/calendar?calendar=<outcome>` (or `/tenants`, the workspace picker,
 when no signed flow names a workspace — an unsigned cookie's slug is never
-trusted). The origin is `resolvePublicOrigin`, the same one the connect route
-built `redirect_uri` from. The flow cookie is spent whatever happens.
+trusted); a flow started for a module's feed returns to the page that module
+names, with the same outcomes. The origin is `resolvePublicOrigin`, the same one
+the connect route built `redirect_uri` from. The flow cookie is spent whatever
+happens.
+
+The calendar comes before the connection: with the new token the callback looks
+for the calendar it had, or makes one, and stores nothing when that fails. A
+permission the person left unticked on Google's screen therefore shows while
+they are still there, as `connect_failed`.
 
 | Outcome | When |
 | --- | --- |
@@ -126,7 +186,8 @@ built `redirect_uri` from. The flow cookie is spent whatever happens.
 | `consent_withdrawn` | Microsoft: the admin consent was withdrawn between connect and callback |
 | `consent_required` | Microsoft: Entra answered that the organisation has not consented — on the redirect, `error=consent_required` or an `error_description` starting `AADSTS65001` or `AADSTS90094`; or at the code exchange, a refusal carrying either number (#5957) |
 | `no_refresh_token` | The exchange issued no refresh token |
-| `connect_failed` | No tenant context (signed out, not a member), or the exchange or the save failed |
+| `feed_refused` | The flow was for a module's feed, and the workspace or the person may no longer have it |
+| `connect_failed` | No tenant context (signed out, not a member), or the exchange, the calendar or the save failed |
 
 The set is `CALENDAR_CONNECT_OUTCOMES` in `usecases/user-calendar-connection.ts`.
 Nothing the provider sent is reflected: not its error code, not its
@@ -162,7 +223,7 @@ is small (no control in the product started a connection before step 4).
 Reading a token needs the workspace's DEK to resolve: a request context
 (`runInTenantContext`), or a job context with a NON-bypass source
 (`runInTenantJobContext`). Under a bypass source the extension hands back the
-ciphertext; `readCalendarToken` refuses it rather than parse it.
+ciphertext, and reading the connection refuses it rather than parse it.
 
 Revoking keeps the row and writes the token as `''`.
 
@@ -257,9 +318,10 @@ the workspace's live connections one person at a time
    DEK resolves — together with, for Microsoft, the directory the token was
    issued in (`TenantCalendarConsent.externalTenantId`, the authority a refresh
    must go to);
-2. builds the provider's writer over it;
-3. runs `sweepUserCalendar` with a Prisma-backed `MappingStore` on
-   `UserCalendarEventMapping` (`usecases/calendar-mapping-store.ts`, one short
+2. moves what an earlier push wrote into the person's first calendar, and makes
+   the calendar "Inflect" when the connection has none yet;
+3. builds the provider's writer over that calendar and runs `sweepUserCalendar`
+   with a Prisma-backed `MappingStore` on `UserCalendarEventMapping` (`usecases/calendar-mapping-store.ts`, one short
    transaction per call, never held across a provider request);
 4. stamps `lastPushedAt`.
 
@@ -333,8 +395,8 @@ freshly refreshed token; a second 401 is the provider's real answer.
 
 | | Google Calendar API v3 | Microsoft Graph v1.0 |
 | --- | --- | --- |
-| Calendar | `primary` | `/me/events` (the default calendar) |
-| Insert | `POST events` with `id = clientEventId` | `POST /me/events` with `transactionId = clientEventId`; every request sends `Prefer: IdType="ImmutableId"` |
+| Calendar | `calendars/{id}`, the one Inflect made (`primary` for what an earlier push left there) | `/me/calendars/{id}`, the one Inflect made (the default calendar for what an earlier push left there) |
+| Insert | `POST events` with `id = clientEventId` | `POST /me/calendars/{id}/events` with `transactionId = clientEventId`; every request sends `Prefer: IdType="ImmutableId"` |
 | A retried insert | `409` → the id is taken: our content is written to it with `status: confirmed` (`remoteEventId = clientEventId`), which also un-cancels an event Inflect deleted earlier under that id | 2xx with an id → that id. `409`, or a `400` whose error code names a duplicate → found by our marker (`$filter` on the single-value extended property); not found → created under a derived id, at most three times, then a per-event failure. **Unverified against a real mailbox** — see the Roadmap |
 | Update | `PATCH events/{id}` with `status: confirmed` (an event deleted by hand is kept by Google as `cancelled`) | `PATCH /me/events/{id}` |
 | Update of a gone event | `404`/`410` → created again under `recreatedClientEventId(old id)`; the sweep records the new id | `404` → the same |
@@ -380,37 +442,45 @@ refusal (`400 invalid_grant`, or `401` after a fresh refresh) is
 `IntegrationAuthError`; `calendar-consent-health.ts` marks the connection
 revoked once, destroys the token and stops scheduling it. Events already pushed
 stay in the calendar while there is no token to reach them; the mapping rows
-are kept, so a reconnect resumes and the next run patches or removes them by
-their stored ids.
+are kept, each with the calendar it is in, so a reconnect with the same account
+resumes and the next run patches or removes them by their stored ids.
 
 The push stops at once when the workspace's Microsoft organisation consent is
 withdrawn in Inflect, or was never recorded (owner decision 2026-11-25): the
 person's run sends nothing and reports `consent-withdrawn`, and the connection
 and its token are kept, so a re-grant resumes it. It does not wait for
 Microsoft to refuse the next refresh. A disconnect is not held: its removals
-take the person's own events out of their calendar, at their request.
+take the person's own events out of their calendar, at their request. A
+module's feed on the connection is held and resumed the same way.
 
 ### Disconnect
 
-`DELETE /calendar/connections?provider=…` (`disconnectCalendar`) removes the
-pushed events FIRST — up to `DISCONNECT_INLINE_REMOVALS` (25) in the request —
-and destroys the token only when none is left; for Google it then revokes the
-grant at `oauth2.googleapis.com/revoke` (best effort; the local token is gone
-whatever Google answers). Microsoft has no per-token revocation for a delegated
-grant, so the token is only destroyed. The answer is `204`.
+`DELETE /calendar/connections?provider=…` (`disconnectCalendar`) ends the whole
+connection. It tells every module's feed on it to take its events out, removes
+the pushed deadlines FIRST — up to `DISCONNECT_INLINE_REMOVALS` (25) in the
+request — then deletes the calendar if nothing else is in it, and destroys the
+token only when all of that is done. The answer is then `204`. Neither provider
+is asked to revoke anything (see "One connection").
 
 When some removals fail or are left over, or the provider throttles, the
 connection is marked as disconnecting (`UserCalendarConnection.disconnectRequestedAt`)
 and KEEPS its token; the answer is `202` with `{ status: 'disconnecting',
 removed, remaining }`. The nightly run retries only the removals for it (no
-generation), and revokes when they are done or after `DISCONNECT_RETRY_DAYS`
-(7) from the first request, whichever is first. What could not be removed stays
+generation), and the connection ends when they and the modules' own are done, or
+after `DISCONNECT_RETRY_DAYS` (7) from the first request, whichever is first. What could not be removed stays
 recorded in the mapping table, and `GET /calendar/connections` reports how
 many per provider (`undeletedEventCount`); the Connect control (step 4) tells
 the person. A token refused during a disconnect can remove nothing, so the
 connection ends at once and the events stay recorded. A reconnect clears the
 disconnecting state. Every disconnect is audited `CALENDAR_DISCONNECTED`
 (provider, outcome, counts — never a token, an event id or a title).
+
+To change what goes into the calendar without ending the connection or signing
+in again, `POST /calendar/connections?provider=…` takes `{ change }`:
+`deadlines_on` (the person connected for a module's feed and wants their
+deadlines there too), `deadlines_off` (they go out, what a module put there
+stays, and with nothing else on it the connection ends) or `recreate` (make the
+calendar the person deleted again). Audited `CALENDAR_CONNECTION_CHANGED`.
 
 ### The Connect control (step 4)
 
@@ -437,19 +507,25 @@ returns:
   (`assertCalendarConnectable`): `NOT_CONFIGURED` is a 409, a consent refusal a
   403, each with the code in `details.reason`, so the page never offers a
   button the route refuses.
-- `state` on each connection: `CONNECTED`, `DISCONNECTING`, `DISCONNECTED` (the
-  person disconnected it) or `STOPPED` (the provider refused the token). Only
-  the stored revocation reason tells the last two apart, so the server decides
+- `state` on each connection: `CONNECTED`, `CALENDAR_REMOVED` (live, but the
+  person deleted the calendar), `DISCONNECTING`, `DISCONNECTED` (the person
+  disconnected it), `STOPPED` (the provider refused the token) or `MOVED` (it
+  has to be made again, for a calendar of its own). Only the stored revocation
+  reason tells the last three apart, so the server decides
   (`calendarConnectionStateOf`) and the page never matches the reason's text.
+- `deadlinesEnabled` and `moduleFeeds` on each connection, so the panel can say
+  whose events are in the calendar.
 
 **Per provider.**
 
 | State | Shows | Action |
 | --- | --- | --- |
 | Not connected / `DISCONNECTED` | the provider's consent model; for a disconnect that left events behind, how many | Connect — or, when not connectable, the refusal and no button |
-| `CONNECTED` | connected since, last updated (or "at the next nightly update"); for Outlook whose organisation consent is gone, that it is not updated meanwhile | Disconnect |
+| `CONNECTED` | connected since, last updated (or "at the next nightly update"); for Outlook whose organisation consent is gone, that it is not updated meanwhile; with a module's feed on it, that those events are there too, or that the deadlines are not | Disconnect; with a feed on it, also Add or Remove my deadlines |
+| `CALENDAR_REMOVED` | that the person deleted the calendar and nothing is added | Make the calendar again; Disconnect |
 | `DISCONNECTING` | how many pushed events are still being removed | none |
 | `STOPPED` | that the provider stopped accepting updates, and what is left behind | Reconnect — or the refusal |
+| `MOVED` | that Inflect now keeps a calendar of its own and asks for that one only | Reconnect — or the refusal |
 
 Connect POSTs and hands the browser to `authorizeUrl`. A refusal the POST
 answers is shown in place of the button and the read is refreshed (the consent
@@ -459,7 +535,7 @@ deletes the events Inflect added; a 204 says they are gone, a 202 says how many
 remain and the row shows `DISCONNECTING`. It is a confirm, not the undo toast:
 `docs/destructive-actions.md` excludes actions with effects outside Inflect,
 and an Undo could not restore events deleted from the person's calendar or a
-Google grant already revoked.
+token already destroyed.
 
 **The result message.** `CalendarConnectOutcome` reads `?calendar=<outcome>`,
 words it (one `calendarConnect.outcome.*` message per
@@ -504,6 +580,18 @@ has its drafts in
 [`runbooks/google-calendar-oauth-verification.md`](runbooks/google-calendar-oauth-verification.md).
 Issue #5957 tracks them.
 
+### The calendar Inflect makes — open items
+
+Built from both providers' documentation, not observed against a real account:
+
+- **What Google answers under `calendar.app.created`** for a calendar the person
+  deleted (`404` is assumed, as the API documents for a calendar that is not
+  there) and for a connection made with another account of theirs.
+- **Whether Outlook shows the new calendar at once**, or only after the person
+  ticks it in the list.
+
+Scenarios f and g of the vendor verification.
+
 ### Step 2 — open items
 
 Step 2 shipped (see "Push" and "Disconnect" above). What it could not settle:
@@ -515,9 +603,11 @@ Step 2 shipped (see "Push" and "Disconnect" above). What it could not settle:
   a duplicate-coded `400` → looked up by our marker, and when no live event
   carries it, created under a derived id at most three times; anything else →
   a per-event failure retried next run). Which shape Graph returns is to be recorded
-  against a real mailbox (scenario c: a reconnect repeats every
-  `transactionId`; the crash form cannot be produced on purpose), and the
-  writer narrowed to it.
+  against a real mailbox (scenario c: a deadline finished and reopened repeats
+  its `transactionId`; the crash form cannot be produced on purpose), and the
+  writer narrowed to it. Graph may know a `transactionId` in the whole mailbox,
+  so the id sent names the calendar too: an event that moves out of the first
+  calendar, or into one made anew, is not a repeat.
 - **Graph all-day events in UTC are unverified.** Events are created with
   `isAllDay` and midnight-to-midnight `UTC`. Whether Outlook shows them on the
   same date for a mailbox in another time zone has not been observed. Reading

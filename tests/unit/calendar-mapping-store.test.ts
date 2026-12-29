@@ -11,8 +11,9 @@ import type { CalendarTenantRun } from '@/app-layer/usecases/user-calendar-conne
 
 const NOW = new Date('2026-11-25T03:00:00.000Z');
 const OWNER = { tenantId: 't1', userId: 'u1', provider: 'outlook-calendar' as const };
+const CALENDAR = 'inflect-cal';
 
-function harness() {
+function harness(calendarId: string | null = CALENDAR) {
     const m = {
         findMany: jest.fn(async () => []),
         upsert: jest.fn(async () => ({})),
@@ -24,23 +25,23 @@ function harness() {
         transactions += 1;
         return cb({ userCalendarEventMapping: m } as never);
     };
-    return { m, run, transactions: () => transactions, store: createPrismaMappingStore(run, OWNER, () => NOW) };
+    return { m, run, transactions: () => transactions, store: createPrismaMappingStore(run, OWNER, calendarId, () => NOW) };
 }
 
 describe('the mapping store', () => {
-    it('reads only this person\'s rows for this provider, bounded', async () => {
-        const h = harness();
+    it.each([CALENDAR, null])('reads only this person\'s rows in this calendar (%s), bounded', async (calendarId) => {
+        const h = harness(calendarId);
         await h.store.list();
-        expect(h.m.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: OWNER, take: MAPPING_READ_CAP }));
+        expect(h.m.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { ...OWNER, externalCalendarId: calendarId }, take: MAPPING_READ_CAP }));
     });
 
-    it('records an insert with its client id, PUSHED, stamped', async () => {
+    it('records an insert with its calendar and client id, PUSHED, stamped', async () => {
         const h = harness();
         await h.store.upsertPushed({ sourceKey: 'task-due', sourceEntityId: 'x', remoteEventId: 'r1', clientEventId: 'c1', contentHash: 'h1' });
         const arg = (h.m.upsert.mock.calls[0] as unknown as [Record<string, Record<string, unknown>>])[0];
         expect(arg.where).toEqual({ tenantId_userId_provider_sourceKey_sourceEntityId: { ...OWNER, sourceKey: 'task-due', sourceEntityId: 'x' } });
-        expect(arg.create).toMatchObject({ ...OWNER, remoteEventId: 'r1', clientEventId: 'c1', state: 'PUSHED', lastPushedAt: NOW });
-        expect(arg.update).toMatchObject({ clientEventId: 'c1', state: 'PUSHED', lastError: null });
+        expect(arg.create).toMatchObject({ ...OWNER, externalCalendarId: CALENDAR, remoteEventId: 'r1', clientEventId: 'c1', state: 'PUSHED', lastPushedAt: NOW });
+        expect(arg.update).toMatchObject({ externalCalendarId: CALENDAR, clientEventId: 'c1', state: 'PUSHED', lastError: null });
     });
 
     it('a patch (empty client id) keeps the client id the insert recorded', async () => {

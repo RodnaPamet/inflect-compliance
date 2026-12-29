@@ -533,6 +533,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIntegrationWebhookEventsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        purgeExpiredAssistantChats,
         finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
         purgeClientFilesPastPeriod,
@@ -580,6 +581,9 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
+
+    // Saved chats with the assistant past the workspace's period.
+    const assistantChatPurge = await purgeExpiredAssistantChats({ tenantId: payload.tenantId, dryRun: payload.dryRun });
 
     // Signed-agent visit counts past their year (web-bot-auth 3.3).
     const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
@@ -702,6 +706,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
+        + assistantChatPurge.scanned
         + agentVisitPurge.scanned
         + clientFilePurge.reduce((s, r) => s + r.scanned, 0)
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
@@ -712,6 +717,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
+        + assistantChatPurge.purged
         + agentVisitPurge.purged
         + clientFilePurge.reduce((s, r) => s + r.purged, 0)
         + retentionResults.reduce((s, r) => s + r.expired, 0)
@@ -725,7 +731,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
-            agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            assistantChatPurge, agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
             storedUploads,
             archiveImports,
@@ -1614,7 +1620,7 @@ executorRegistry.register('pm-file-sweep', async (payload) => {
     const { tenantId } = payload;
     const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmFileSweep({ tenantId });
-    const done = r.queued + r.expired + r.removed + r.pdfs;
+    const done = r.queued + r.expired + r.removed + r.pdfs + r.leftovers;
     return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
 });
 
@@ -1819,8 +1825,8 @@ executorRegistry.register('pm-import-watchdog', async (payload) => {
     const startMs = performance.now();
     const { tenantId } = payload;
     const { runPmImportWatchdog } = await import('@/lib/modules/pm/jobs');
-    const { restarted } = await runPmImportWatchdog({ tenantId });
-    return makeResult('pm-import-watchdog', startedAt, startMs, restarted, restarted, 0, { tenantId, restarted });
+    const { restarted, leftovers } = await runPmImportWatchdog({ tenantId });
+    return makeResult('pm-import-watchdog', startedAt, startMs, restarted + leftovers, restarted + leftovers, 0, { tenantId, restarted, leftovers });
 });
 
 executorRegistry.register('pm-import-staged-purge', async (payload) => {

@@ -4,13 +4,8 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { badRequest } from '@/lib/errors/types';
 import { resolvePublicOrigin } from '@/lib/http/request-origin';
 import { CALENDAR_BASELINE_PERMISSIONS } from '@/app-layer/usecases/compliance-calendar';
-import { buildCalendarAuthorizeUrl } from '@/app-layer/integrations/providers/calendar/token';
-import {
-    CALENDAR_CALLBACK_PATH,
-    prepareCalendarOAuthFlow,
-} from '@/app-layer/integrations/providers/calendar/oauth-flow';
+import { startCalendarSignIn } from '@/app-layer/usecases/calendar-connect-start';
 import { isCalendarProviderId } from '@/app-layer/usecases/user-calendar-connection';
-import { assertCalendarConnectable } from '@/app-layer/usecases/calendar-connectability';
 
 /**
  * A user starts connecting their OWN calendar.
@@ -54,29 +49,16 @@ export const POST = withApiErrorHandling(
             // provider exactly where this route accepts it: a deployment with
             // no OAuth client for the provider is a 409, and Microsoft without
             // the workspace's organisation consent a 403 — refused here rather
-            // than discovered at Entra, as AADSTS65001, after a failed round
-            // trip. For Microsoft it returns the directory the consent was
-            // granted in, the authority the person must be sent to.
-            const { entraTenantId } = await assertCalendarConnectable(ctx, provider);
-
-            // The callback is outside the /t/[tenantSlug] tree and recovers the
-            // tenant, provider, member and verifier from this sealed flow.
-            const flow = prepareCalendarOAuthFlow({
+            // than discovered at Entra, as AADSTS65001, after a failed round trip.
+            const { authorizeUrl, bind } = await startCalendarSignIn(ctx, {
+                provider,
                 tenantSlug: params.tenantSlug,
-                provider,
-                userId: ctx.userId,
-            });
-            const origin = resolvePublicOrigin(req);
-            const authorizeUrl = buildCalendarAuthorizeUrl({
-                provider,
-                redirectUri: `${origin}${CALENDAR_CALLBACK_PATH}`,
-                state: flow.state,
-                codeChallenge: flow.codeChallenge,
-                entraTenantId,
+                origin: resolvePublicOrigin(req),
+                feed: null,
             });
 
             const res = NextResponse.json({ authorizeUrl });
-            flow.bind(res);
+            bind(res);
             return res;
         },
     ),

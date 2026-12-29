@@ -607,6 +607,8 @@ model Tenant {
   crmStageChanges               CrmStageChange[]
   crmPrivateNotes               CrmPrivateNote[]
   assistantProfiles             AssistantProfile[]
+  assistantChats                AssistantChat[]
+  assistantChatTurns            AssistantChatTurn[]
   crmProducts                   CrmProduct[]
   crmQuoteSettings              CrmQuoteSettings?
   crmQuotes                     CrmQuote[]
@@ -1817,6 +1819,7 @@ model User {
   storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
   archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
   assistantProfiles             AssistantProfile[]
+  assistantChats                AssistantChat[]
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]
@@ -2644,11 +2647,15 @@ model TenantSecuritySettings {
   /// owner turns it on.
   agentExactParameterEditNeedsSecondApprover Boolean   @default(false)
   /// THE ASSISTANT: may an answer carry a chart or a file to download? On by
-  /// default. Written only by `assistant-settings.ts`, with the one below.
+  /// default. Written only by `assistant-settings.ts`, with the three below.
   assistantAttachmentsEnabled                Boolean   @default(true)
   /// THE ASSISTANT: may a person give it standing instructions of their own?
   /// Off by default, and turning it off sends none that are already written.
   assistantInstructionsEnabled               Boolean   @default(false)
+  /// THE ASSISTANT: is each person's conversation saved for them? Off by default.
+  assistantChatsEnabled                      Boolean   @default(false)
+  /// Days a saved chat is kept after its last turn: 30, 90 or 365 (CHECK).
+  assistantChatKeepDays                      Int       @default(90)
   /// Whether a holder of the agent inventory VIEW key who lacks the register
   /// key (an AUDITOR, by default) may read each of the three agent assurance
   /// surfaces. Off by default, which is the access those surfaces had before.
@@ -2946,12 +2953,32 @@ model UserCalendarConnection {
   /// `DISCONNECT_RETRY_DAYS`, whichever comes first (#5937 step 2). NULL on a
   /// live connection; cleared by a reconnect.
   disconnectRequestedAt DateTime?
+  /// The calendar "Inflect" that Inflect made in the person's account, which
+  /// holds everything it pushes (owner decision 856). NULL until it is made:
+  /// a connection from before that decision wrote into the person's first
+  /// calendar, and is emptied there before this is set.
+  externalCalendarId    String?
+  /// Set when the person deleted that calendar at the provider. Nothing is
+  /// pushed until they ask for it again ("Recreate"), which clears it.
+  calendarRemovedAt     DateTime?
+  /// The person's own compliance deadlines are wanted in the calendar. A
+  /// connection made for a module's feed alone has this off.
+  deadlinesEnabled      Boolean   @default(true)
+  /// The modules' feeds that have, or may still have, events in the calendar
+  /// (`src/lib/modules/calendar-feeds.ts`). A module adds its feed when it is
+  /// turned on and takes it out when its last event is gone, in the
+  /// transaction that writes its own row, so the token is never destroyed
+  /// while a module still needs it to remove something.
+  moduleFeeds           String[]  @default([])
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The Islestone module's feed on this connection.
+  pmFeeds               CalendarConnection[]
 
   @@unique([tenantId, userId, provider])
+  @@unique([id, tenantId])
   @@index([tenantId])
   @@index([userId])
   @@index([tenantId, provider, revokedAt])
@@ -2999,6 +3026,10 @@ model UserCalendarEventMapping {
   /// reading the remote back. Cheap, and the read would need a scope we do not
   /// request.
   contentHash    String
+  /// The calendar the event was written to (`UserCalendarConnection.externalCalendarId`
+  /// then). NULL is the person's first calendar, where the push wrote until
+  /// owner decision 856: such an event is taken out there, and written again.
+  externalCalendarId String?
   state          CalendarEventSyncState @default(PUSHED)
   /// Truncated, operator-facing. Never a raw provider body.
   lastError      String?

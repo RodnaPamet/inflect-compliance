@@ -40,9 +40,11 @@ A row whose manufacturer and model are in the library replaces that entry.
 
 **Change or delete one** from its row.
 
+**Use one in a drawing.** Open an electrical design, select a symbol of that kind and choose the equipment in **{{ui:modules.pm.electrical.equipment.pick}}**, in the panel beside the drawing. An array layout takes a PV module in the same way: the manufacturer, model, width and height are copied, and the gaps, tilt and azimuth stay as they are. If the entry has no width or no height, the array layout is no longer drawn to scale.
+
 ## What happens next
 
-A drawing copies the values at the moment you choose the equipment. A later change here does not reach drawings that exist. Choose the equipment again there if it should.
+A drawing copies the values at the moment you choose the equipment. A later change here does not reach drawings that exist. If it should, select the symbol or the array layout there and click **{{ui:modules.pm.electrical.equipment.update}}**.
 
 ## Empty and error states
 

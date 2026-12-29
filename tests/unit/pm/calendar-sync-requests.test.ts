@@ -1,31 +1,23 @@
 /**
- * Calendar sync's OAuth pieces and its request layer (Islestone module A18a;
- * Islestone's `tests/unit/calendar-sync/token-and-state.test.ts`, sub-phase
- * 3.3b, same licensor; its decisions 228, 229, 234, 236 and 237), over
- * Platform's token client and transport: the authorize URLs (the module's
- * narrow Google scope, never openid, email or profile), the refresh asking the
- * same scope and persisting a rotated pair before it is used, the statuses told
- * apart, a creation never sent twice inside a call, every request on its
- * provider's fixed origin, what an event carries, the sealed state and its
- * single use, the switch, and the production start-up check.
+ * Calendar sync's request layer (Islestone module A18a; Islestone's
+ * `tests/unit/calendar-sync/token-and-state.test.ts`, sub-phase 3.3b, same
+ * licensor; its decisions 229 and 234), over Platform's transport: the statuses
+ * told apart, a creation never sent twice inside a call, every request on its
+ * provider's fixed origin, what an event carries, the switch, and the production
+ * start-up check. The sign-in, its sealed flow and the token are Platform's
+ * (owner decision 825): `tests/unit/calendar-token.test.ts`,
+ * `calendar-connect-flow.test.ts` and `calendar-push-person.test.ts`.
  *
  * The providers are faked at the fetch seam: no request leaves the process.
  */
-const mockRedisSet = jest.fn();
-let mockRedis: { set: typeof mockRedisSet } | null = { set: mockRedisSet };
-jest.mock('@/lib/redis', () => ({ __esModule: true, getRedis: () => mockRedis }));
-
 import { IntegrationAuthError, IntegrationRateLimitedError } from '@/app-layer/integrations/http-resilience';
 import { ProviderHttpError } from '@/app-layer/integrations/providers/pm-calendar/errors';
 import { providerRequests, providerUrlAllowed } from '@/app-layer/integrations/providers/pm-calendar/provider-http';
-import { calendarAuthorizeUrl, calendarScopesOf, connectionTokens, freshTokens, parseCalendarToken } from '@/app-layer/integrations/providers/pm-calendar/token';
 import { googleEventBody, graphEventBody } from '@/app-layer/integrations/providers/pm-calendar/writer';
-import { claimStateNonce, newStateNonce, sealCalendarState, STATE_MAX_AGE_MS, stateMatches, unsealCalendarState } from '@/lib/pm/calendar-sync/oauth-state';
+import { freshCalendarTokens } from '@/app-layer/usecases/calendar-connection-session';
 import { isPmCalendarSyncOpen } from '@/lib/pm/calendar-sync/switch';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
 
-const DIRECTORY = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
-const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const GOOGLE_EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/c/events';
 const realFetch = global.fetch;
 let calls: Array<{ url: string; init: RequestInit }>;
@@ -41,69 +33,13 @@ function fakeFetch(respond: (url: string, init: RequestInit) => Response) {
     }) as typeof fetch;
 }
 /** Requests over a token used as it is, with no waiting between attempts. */
-const requests = (provider: 'GOOGLE' | 'MICROSOFT', tokens = freshTokens({ accessToken: 'at', refreshToken: 'rt', expiresAt: 0 })) =>
+const requests = (provider: 'GOOGLE' | 'MICROSOFT', tokens = freshCalendarTokens({ accessToken: 'at', refreshToken: 'rt', expiresAt: 0 })) =>
     providerRequests(provider, tokens, { sleepImpl: async () => undefined });
 const failure = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e);
 
 beforeEach(() => fakeFetch(() => answer(200)));
 afterEach(() => {
     global.fetch = realFetch;
-});
-
-describe('the authorize URLs', () => {
-    it('Google: calendar.app.created alone, PKCE S256, offline, and no include_granted_scopes', () => {
-        const url = new URL(calendarAuthorizeUrl({ provider: 'GOOGLE', redirectUri: 'https://isl.test/api/pm-calendar/callback', state: 's', codeChallenge: 'chal' }));
-        expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
-        expect(Object.fromEntries(url.searchParams)).toMatchObject({ scope: GOOGLE_SCOPE, code_challenge: 'chal', code_challenge_method: 'S256', access_type: 'offline', state: 's' });
-        expect(url.searchParams.has('include_granted_scopes')).toBe(false);
-    });
-
-    it("Microsoft: offline_access Calendars.ReadWrite at the organisation's directory", () => {
-        const url = new URL(calendarAuthorizeUrl({ provider: 'MICROSOFT', redirectUri: 'https://isl.test/cb', state: 's', codeChallenge: 'c', entraTenantId: DIRECTORY }));
-        expect(url.origin + url.pathname).toBe(`https://login.microsoftonline.com/${DIRECTORY}/oauth2/v2.0/authorize`);
-        expect(url.searchParams.get('scope')).toBe('offline_access Calendars.ReadWrite');
-    });
-
-    it('never asks openid, email or profile', () => {
-        const asked = [...calendarScopesOf('GOOGLE'), ...calendarScopesOf('MICROSOFT')];
-        expect(asked).toEqual([GOOGLE_SCOPE, 'offline_access', 'Calendars.ReadWrite']);
-    });
-});
-
-describe("a connection's tokens", () => {
-    it('refreshes with the same scope, persists the pair before it is used, and keeps a refresh token Google does not rotate', async () => {
-        fakeFetch(() => answer(200, { access_token: 'new', expires_in: 3600 }));
-        const persisted: unknown[] = [];
-        const tokens = connectionTokens({ accessToken: 'old', refreshToken: 'rt1', expiresAt: 1 }, { provider: 'GOOGLE', persist: async (t) => void persisted.push(t) });
-        expect(await tokens.current()).toBe('new');
-        expect(persisted).toEqual([expect.objectContaining({ accessToken: 'new', refreshToken: 'rt1' })]);
-        expect(new URLSearchParams(String(calls[0]!.init.body)).get('scope')).toBe(GOOGLE_SCOPE);
-        // Fresh now: no second refresh.
-        expect(await tokens.current()).toBe('new');
-        expect(calls).toHaveLength(1);
-    });
-
-    it('a second refresh in one run uses the token Microsoft rotated in, at the directory', async () => {
-        let n = 1;
-        fakeFetch(() => answer(200, { access_token: `at${n}`, refresh_token: `rt${++n}`, expires_in: 3600 }));
-        const tokens = connectionTokens({ accessToken: 'old', refreshToken: 'rt1', expiresAt: 1 }, { provider: 'MICROSOFT', entraTenantId: DIRECTORY, persist: async () => undefined });
-        await tokens.current();
-        await tokens.refresh();
-        expect(calls.map((c) => new URLSearchParams(String(c.init.body)).get('refresh_token'))).toEqual(['rt1', 'rt2']);
-        expect(calls[0]!.url).toBe(`https://login.microsoftonline.com/${DIRECTORY}/oauth2/v2.0/token`);
-    });
-
-    it('a withdrawn grant is terminal, and its message carries nothing of the provider’s text', async () => {
-        fakeFetch(() => answer(400, { error: 'invalid_grant', error_description: 'Token revoked for someone@example.com' }));
-        const err = await failure(connectionTokens({ accessToken: 'a', refreshToken: 'r', expiresAt: 1 }, { provider: 'GOOGLE', persist: async () => undefined }).current());
-        expect(err).toBeInstanceOf(IntegrationAuthError);
-        expect((err as Error).message).not.toMatch(/someone@example\.com|Token revoked/);
-    });
-
-    it('a stored blob parses back; anything else is no token', () => {
-        expect(parseCalendarToken(JSON.stringify({ accessToken: 'a', refreshToken: 'r', expiresAt: 1 }))).toEqual({ accessToken: 'a', refreshToken: 'r', expiresAt: 1 });
-        expect([null, '', '{"accessToken":1}', 'not json'].map(parseCalendarToken)).toEqual([null, null, null, null]);
-    });
 });
 
 describe('the request layer', () => {
@@ -181,42 +117,6 @@ describe('what an event carries', () => {
             sensitivity: 'private',
             showAs: 'free',
         });
-    });
-});
-
-describe('the sealed state', () => {
-    const base = { tenantSlug: 'acme', userId: 'user_1', provider: 'GOOGLE' as const, verifier: 'v'.repeat(64) };
-
-    it('round-trips, and matches its own nonce alone', () => {
-        const nonce = newStateNonce();
-        const state = unsealCalendarState(sealCalendarState({ ...base, nonce }, 1_000), 2_000);
-        expect(state).toMatchObject({ ...base, nonce });
-        expect([nonce, `${nonce}x`, '', null].map((n) => stateMatches(n, state!))).toEqual([true, false, false, false]);
-    });
-
-    it('refuses a tampered payload, an old or future cookie, a missing verifier and garbage', () => {
-        const nonce = newStateNonce();
-        const sealed = sealCalendarState({ ...base, nonce }, 1_000);
-        const [payload, mac] = sealed.split('.');
-        const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload!, 'base64url').toString()), userId: 'user_2' })).toString('base64url');
-        const refused = [
-            unsealCalendarState(`${forged}.${mac}`, 2_000),
-            unsealCalendarState(sealed, 1_000 + STATE_MAX_AGE_MS + 1),
-            unsealCalendarState(sealed, 500),
-            unsealCalendarState(sealCalendarState({ ...base, nonce, verifier: '' }, 1_000), 2_000),
-            unsealCalendarState(sealCalendarState({ ...base, nonce, tenantSlug: '../other' }, 1_000), 2_000),
-            unsealCalendarState('garbage'),
-            unsealCalendarState(undefined),
-        ];
-        expect(refused.filter((s) => s !== null)).toEqual([]);
-    });
-
-    it('its nonce is claimed once; a Redis that says no, fails or is absent refuses', async () => {
-        mockRedisSet.mockResolvedValueOnce('OK').mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('down'));
-        expect([await claimStateNonce('n'), await claimStateNonce('n'), await claimStateNonce('n')]).toEqual([true, false, false]);
-        expect(mockRedisSet).toHaveBeenCalledWith('pm-calendar-oauth-state:n', '1', 'PX', STATE_MAX_AGE_MS, 'NX');
-        mockRedis = null;
-        expect(await claimStateNonce('n')).toBe(false);
     });
 });
 

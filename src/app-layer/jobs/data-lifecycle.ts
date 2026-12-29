@@ -9,6 +9,7 @@
  *   5. finishFileReleases — stored files claimed for deletion whose bytes remain
  *   6. purgeTrustCenterAgentVisitsOlderThan — signed-agent visit counts past a year
  *   7. purgeClientFilesPastPeriod — an audit client's files on finished requests
+ *   8. purgeExpiredAssistantChats — saved chats with the assistant past the workspace's period
  *
  * All operations are:
  *   - Tenant-scoped (never cross-tenant in one pass)
@@ -37,6 +38,8 @@ import {
 } from '../services/stored-file-release';
 import { deleteKnowledgeOfPurgedRow } from '../services/knowledge-purge';
 import { AgentMemoryRepository } from '../repositories/AgentMemoryRepository';
+import { AssistantChatRepository } from '../repositories/AssistantChatRepository';
+import { ASSISTANT_SETTINGS_SELECT, assistantSettingsFrom } from '../usecases/assistant-settings';
 import {
     DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS,
     readAgentMemoryReplacedKeepDays,
@@ -1196,6 +1199,38 @@ export async function purgeRetiredAgentMemories(options: PurgeOptions = {}): Pro
             { model: 'AgentMemory:EXPIRED', scanned: expiredScanned, purged: expiredPurged, blocked: 0, dryRun },
             { model: 'AgentMemory:REPLACED', scanned: replacedScanned, purged: replacedPurged, blocked: 0, dryRun },
         ];
+    }, { tenantId: options.tenantId });
+}
+
+/**
+ * Saved chats with the assistant, `assistantChatKeepDays` after their last
+ * turn. The period is the workspace's as it stands now, also where saving has
+ * been turned off since. The attestation is a count: whose they were, and what
+ * about, was theirs alone.
+ */
+export async function purgeExpiredAssistantChats(options: PurgeOptions = {}): Promise<PurgeResult> {
+    return runJob('purge-assistant-chats', async () => {
+        const now = options.now ?? new Date();
+        const dryRun = options.dryRun ?? false;
+        const db = options.db ?? defaultPrisma;
+        const tenantIds = await AssistantChatRepository.tenantsWithChats(db, options.tenantId);
+        const settings = tenantIds.length === 0
+            ? []
+            : await db.tenantSecuritySettings.findMany({
+                where: { tenantId: { in: tenantIds } },
+                select: { tenantId: true, ...ASSISTANT_SETTINGS_SELECT },
+            });
+        const settingsOf = new Map(settings.map((row) => [row.tenantId, row]));
+        let scanned = 0;
+        for (const tenantId of tenantIds) {
+            const { chatKeepDays } = assistantSettingsFrom(settingsOf.get(tenantId));
+            const cutoff = new Date(now.getTime() - chatKeepDays * 86_400_000);
+            const count = await AssistantChatRepository.purgeOlderThan(db, tenantId, cutoff, dryRun);
+            scanned += count;
+            if (!dryRun && count > 0) await writePurgeAttestation(db, tenantId, 'AssistantChat', count, chatKeepDays, cutoff);
+        }
+        // `blocked` is 0: only a chat's own turns name it, and they go with it.
+        return { model: 'AssistantChat', scanned, purged: dryRun ? 0 : scanned, blocked: 0, dryRun };
     }, { tenantId: options.tenantId });
 }
 

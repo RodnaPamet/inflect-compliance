@@ -104,10 +104,13 @@ Click **{{ui:calendarConnect.open}}**. The **{{ui:calendarConnect.panelTitle}}**
 What Inflect copies, and how:
 
 - Only your own open deadlines: the ones you own or are assigned. Nobody else's are copied.
+- They go into a calendar of their own, called **Inflect**, that Inflect makes in your account. With Google, Inflect can see no other calendar of yours.
 - A deadline that is finished, or that you no longer own, is removed from your calendar.
 - Each event is private and shown as free, so it does not block your time. It has no attendees.
 - Events are written in your workspace's language, whatever language you use Inflect in.
 - Inflect updates your calendar once a night, so a new connection shows your deadlines after the next nightly update.
+
+It is one connection for everything Inflect puts into your calendar. If your workspace uses Islestone, your work items can be in the same calendar: you add them in your notification settings there ({{ui:modules.pm.calendarSync.member.heading}}).
 
 To connect, click the provider's connect button and sign in on the provider's page. How you agree differs:
 
@@ -116,9 +119,13 @@ To connect, click the provider's connect button and sign in on the provider's pa
 
 When you come back, a message above the calendar says whether the connection was made, and if not, why. Close it with its **×**.
 
-For a connected calendar the window shows when you connected it and when it was last updated. To stop, click **{{ui:calendarConnect.disconnect}}** and confirm with **{{ui:calendarConnect.confirmLabel}}**. Inflect removes the events it added, then stops updating the calendar. Events you created yourself are not touched. If some events cannot be removed at once, the provider shows **{{ui:calendarConnect.state.disconnecting}}** with how many are left, and Inflect keeps trying every night for up to seven days.
+For a connected calendar the window shows when you connected it and when it was last updated. Where your work items from Islestone are in it too, you can take only your deadlines out with **{{ui:calendarConnect.removeDeadlines}}**, or put them in with **{{ui:calendarConnect.addDeadlines}}**. To stop altogether, click **{{ui:calendarConnect.disconnect}}** and confirm with **{{ui:calendarConnect.confirmLabel}}**. Inflect removes the events it added, then the calendar Inflect, unless you have put events of your own in it. Events you created yourself are not touched. If your workspace no longer has Islestone, the events of your work items stay; the message says so, and deleting the calendar Inflect removes them. If some events cannot be removed at once, the provider shows **{{ui:calendarConnect.state.disconnecting}}** with how many are left, and Inflect keeps trying every night for up to seven days.
 
 If the provider stops accepting Inflect's updates, for example because access was withdrawn in your Google or Microsoft account, the provider shows **{{ui:calendarConnect.state.stopped}}** and a button to connect it again.
+
+If you delete the calendar Inflect in your account, nothing more is added, and the window shows **{{ui:calendarConnect.state.calendarRemoved}}**. Click **{{ui:calendarConnect.recreate}}** to have it back.
+
+If you connected before Inflect had a calendar of its own, your deadlines were in your main calendar. They are moved. With Google you have to connect once more: the window then shows **{{ui:calendarConnect.state.moved}}**.
 
 ## What happens next
 

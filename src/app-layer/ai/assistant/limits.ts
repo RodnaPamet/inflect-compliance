@@ -52,6 +52,10 @@ export const ASSISTANT_HISTORY_MAX_CHARS = 24_000;
  */
 export const ASSISTANT_INSTRUCTIONS_MAX_CHARS = 2_000;
 
+/** How long an owner may have saved chats kept, in days after the last turn. The database holds the same list. */
+export const CHAT_KEEP_DAYS = [30, 90, 365] as const;
+export type ChatKeepDays = (typeof CHAT_KEEP_DAYS)[number];
+
 /** One UTF-16 code unit encodes to at most this many UTF-8 bytes. */
 export const MAX_UTF8_BYTES_PER_CODE_UNIT = 3;
 
