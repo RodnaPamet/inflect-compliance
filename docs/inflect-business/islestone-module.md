@@ -7614,7 +7614,7 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
 5. **The operator gives each organization its subscription**, in any order and at any time after that, by the route in
    step 3: `{"provider": "OPERATOR", "eventId": "<its own>", "offer": "PM", "kind": "ACTIVATED", "seats": null}`. It costs
    nothing and counts no seats. A number of seats closes the module at once to everybody without one, so people get
-   their seats first, while there is no limit.
+   their seats first, while there is no limit. Whoever has none then is offered and told nothing in it (8.1d).
 6. **Who is left**: `VM check`, `pm-without-subscription` (8.1b). It counts the organizations
    with a live `PM` grant, those of them without a `PM` subscription, and those of these that still have a workspace.
 7. **If a grant without a plan should then open nothing**, as for CRM: when the count is 0, and once the grant writes a
@@ -7894,7 +7894,8 @@ As built (8.4f, a guest of a project: the role, its gates and the list of what t
   answer, no second rule, and nothing to forget in a use case. 8.4g can say it kindlier.
 - **The owner's questions, each in one place.** 37 (three levels for the whole project): `PM_GUEST_LEVELS` and
   `KEYS_OF_LEVEL`. 38 (the words "Firm" and "Project role"): `docs/pm/adr/0006-vocabulary.md`. 39 (no seat):
-  `seatHolderMembership` and the function `organization_module_seat_count`. Five guests to a paid seat is for whoever
+  `seatHolderMembership` and the functions `organization_module_seat_count` and, since 8.1d,
+  `organization_module_seated_people`. Five guests to a paid seat is for whoever
   invites them (8.4g).
 - **What belongs to no project is the workspace's own.** `ProjectVisibility` learnt `projectsOnly`: a private project's
   stranger still reads the workspace's pages and views, a guest does not. The compiler does not find a read that
@@ -7923,7 +7924,7 @@ As built (8.4f, a guest of a project: the role, its gates and the list of what t
   | `lib/server/external-auditor-frame.server.ts`, the `(app)` layout | The listed pages; the frame is the product's until 8.4g |
   | `lib/server/tenant-context.server.ts` | The keys of the page they opened, for what a screen offers |
   | `lib/auth/sign-in-destinations.ts` | Signing in leads to their projects |
-  | `lib/server/module-grants.server.ts`, `organization_module_seat_count` | The module without a seat |
+  | `lib/server/module-grants.server.ts`, `organization_module_seat_count`, `organization_module_seated_people` | The module without a seat |
   | `lib/modules/layered-admin-section.ts` | No admin page of a module |
   | `lib/modules/pm/contract/roles.ts` | GUEST, whatever a row says, and nobody else is |
   | `usecases/tenant-admin.ts`, `member-decision-rules.ts` and `usecases/access-review.ts`, `usecases/tenant-lifecycle.ts` | Their role is not changed by hand or by a campaign, and they are not made the owner: 409. A campaign may revoke them |
@@ -8301,6 +8302,32 @@ As built (8.1c, how much AI the module used in a month, and a limit nobody has y
 - **Tests.** `module-ai-use.test.ts` (the count on real rows, two workspaces, the edge of a month, several workspaces of
   one organization), `pm-ai-use.test.ts` (who reads what, the news once a month, the limit by a stand-in amount),
   `agent-run-budgets.test.ts` and `module-answers.test.ts` (the two doors), `pm-ai-use.test.tsx` rendered.
+
+As built (8.1d, first half: somebody without a seat is outside the module everywhere), 2026-12-29:
+
+- **What was missing.** From the day a plan of this module counts seats, the module gate refuses every page and request
+  of a person who has none. The module's own people did not ask for a seat: they would have been offered as an assignee
+  and accepted as one, and have gone on getting bells, reminders and the daily email about work they cannot open.
+- **Where it is asked.** `PmMemberRepository` is the module's one source of people, so it asks there: whoever may be
+  named, asked or told holds a seat where seats are counted. A guest needs none (question 39). Nothing is read while the
+  module is not sold, which is today: `peopleWithoutSeatInTx` of `src/lib/server/module-grants.server.ts` ends at the
+  list of sold modules.
+- **What names them already keeps them**, as it keeps somebody deactivated: a seat is given back in a moment. Their open
+  work stays theirs and shows on the Workload page with no capacity, marked "No seat"; a private project keeps them in
+  its list with the same mark; a guest still reads their name. Clean-ups that ask who would see a project
+  (`viewersAmong`) ask as if they had one.
+- **One answer to who is seated.** The gate asked it with two queries of its own, which a transaction bound to one
+  workspace cannot repeat, since a seat's place in the row depends on people of the organization's other workspaces. It
+  is now the function `organization_module_seated_people` (migration `20270325100000_module_seated_people`), asked by the
+  gate and by the module alike, for CRM and ERP too. `app_user` is answered about the workspace in its context alone.
+- **At once.** A seat given or taken back is announced as a changed role is (`announceAccessChange`), so an open page or
+  editor ends without waiting for its own next look.
+- **Left out.** CRM and ERP choose their owners and approvers from the workspace's members in some twenty places of
+  their own and have the same gap today, being on sale: issue 6939. A number of seats lowered by a subscription is
+  not announced; open pages notice within a minute, as they do a withdrawn module.
+- **Tests.** `tests/integration/pm-people-without-seat.test.ts` (offered, refused, told, still named; the same people as
+  the gate, as seats come and go; the database's own answer), `tests/integration/module-seats.test.ts` (who is told of a
+  change), the two pages' rendered tests.
 
 As built (6.3b, the delegate where people work):
 
