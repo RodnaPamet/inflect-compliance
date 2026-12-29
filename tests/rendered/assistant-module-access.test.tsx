@@ -94,7 +94,8 @@ async function ask(who: TenantContextValue, ...events: AssistantStreamEvent[]) {
     return view;
 }
 const refused = (code: AssistantSentenceCode): AssistantStreamEvent => ({ type: 'refusal', reason: 'as the server says it', sentence: { code } });
-const links = () => screen.queryAllByRole('link').map((a) => a.getAttribute('href'));
+/** Every link but the window's own, to the person's page. */
+const links = () => screen.queryAllByRole('link').filter((a) => a.dataset.testid !== 'assistant-mine').map((a) => a.getAttribute('href'));
 
 describe.each(['en', 'bg'] as const)('in %s', (language) => {
     beforeEach(() => {

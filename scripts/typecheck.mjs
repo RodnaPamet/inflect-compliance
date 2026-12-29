@@ -34,16 +34,18 @@ import v8 from 'node:v8';
 import ts from 'typescript';
 
 /**
- * How many types a checker may hold: what is left of the heap after loading, less
- * a third for what waits to be collected, at about 3 KB for a type and all that
- * hangs on it. The test sets the number itself, so low that every file gets a
- * checker of its own.
+ * How many types a checker may hold: what is left of the heap once the files are
+ * read and bound, less a third for what waits to be collected, at about 3 KB for
+ * a type and all that hangs on it. The test sets the number itself, so low that
+ * every file gets a checker of its own.
  */
-function typesPerChecker() {
+function typesPerChecker(taken) {
     if (process.env.TYPES_PER_CHECKER) return Number(process.env.TYPES_PER_CHECKER);
-    const room = v8.getHeapStatistics().heap_size_limit - process.memoryUsage().heapUsed;
+    const room = v8.getHeapStatistics().heap_size_limit - taken;
     return Math.max(250_000, Math.round((room * 2) / 3 / 3000));
 }
+
+const inMB = (bytes) => Math.round(bytes / 2 ** 20);
 
 /** Nothing is written, not even a build record: `incremental` keeps one for a single program and checker. */
 const NO_OUTPUT = { noEmit: true, incremental: false, composite: false, tsBuildInfoFile: undefined };
@@ -78,29 +80,35 @@ function typecheck(configPath, say) {
             oldProgram,
         });
 
-    let program = programOver(undefined);
-    const files = program.getSourceFiles();
-    const most = typesPerChecker();
-    say(`${files.length} files loaded; a checker may hold ${most} types`);
-
+    const loaded = programOver(undefined);
+    const files = loaded.getSourceFiles();
     // In the order of `tsc`, which stops at the first kind that finds something.
-    diagnostics.push(...program.getConfigFileParsingDiagnostics(), ...program.getSyntacticDiagnostics());
-    if (diagnostics.length === 0) diagnostics.push(...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics());
+    diagnostics.push(...loaded.getConfigFileParsingDiagnostics(), ...loaded.getSyntacticDiagnostics());
+    // The first checker binds every file, and what that takes stays for all of them.
+    if (diagnostics.length === 0) diagnostics.push(...loaded.getOptionsDiagnostics(), ...loaded.getGlobalDiagnostics());
+
+    const taken = process.memoryUsage().heapUsed;
+    const most = typesPerChecker(taken);
+    say(`${files.length} files loaded: ${inMB(taken)} of ${inMB(v8.getHeapStatistics().heap_size_limit)} MB; a checker may hold ${most} types`);
     if (diagnostics.length > 0) return { diagnostics, checked: files.length };
 
+    // One checker, from this file until it is full. A function of its own, whose end lets go of all of it: with one
+    // variable for them all, the last checker was still in memory after the next program had been made.
+    const checkFrom = (first) => {
+        const program = programOver(loaded);
+        let next = first;
+        do diagnostics.push(...program.getSemanticDiagnostics(files[next++]));
+        while (next < files.length && program.getTypeCount() <= most);
+        diagnostics.push(...program.getGlobalDiagnostics());
+        return { next, types: program.getTypeCount() };
+    };
     let types = 0;
-    let checkers = 1;
-    for (const file of files) {
-        if (program.getTypeCount() > most) {
-            types += program.getTypeCount();
-            diagnostics.push(...program.getGlobalDiagnostics());
-            program = programOver(program);
-            checkers += 1;
-        }
-        diagnostics.push(...program.getSemanticDiagnostics(file));
+    let checkers = 0;
+    for (let next = 0; next < files.length; checkers += 1) {
+        const part = checkFrom(next);
+        next = part.next;
+        types += part.types;
     }
-    types += program.getTypeCount();
-    diagnostics.push(...program.getGlobalDiagnostics());
     say(`${files.length} files checked by ${checkers} ${checkers === 1 ? 'checker' : 'checkers'}, ${types} types`);
     return { diagnostics, checked: files.length };
 }

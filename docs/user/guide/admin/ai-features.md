@@ -16,6 +16,7 @@ Click **{{ui:nav.admin}}** at the bottom of the sidebar. Under {{ui:admin.sectio
 | --- | --- |
 | Open the page | Owner, Admin |
 | Turn AI features on or off | Owner |
+| Change {{ui:admin.assistantSettings.heading}} | Owner |
 | Change {{ui:admin.aiResidency.title}} | Owner, Admin |
 | See whether the {{ui:admin.managedAgentsSwitch.heading}} is on | Owner, Admin |
 | Turn the {{ui:admin.managedAgentsSwitch.heading}} on or off | Owner |
@@ -27,7 +28,7 @@ An Admin sees the sentence **{{ui:admin.aiFeatures.forbidden}}** in place of the
 
 ## What you see
 
-The page has five parts, one under the other.
+The page has six parts, one under the other.
 
 ### The AI switches
 
@@ -54,6 +55,17 @@ Every switch is on until somebody turns it off. The badge says what is actually 
 | {{ui:admin.aiFeatures.status.off-by-tenant}} | Turned off for this workspace |
 | {{ui:admin.aiFeatures.status.off-by-master}} | The feature's own switch is on, but **{{ui:admin.aiFeatures.ai.name}}** is off, so it does not run |
 | {{ui:admin.aiFeatures.status.off-by-platform}} | Turned off for the whole platform. It has no button, because nothing on this page can change it |
+
+### {{ui:admin.assistantSettings.heading}}
+
+{{ui:admin.assistantSettings.intro}} Only an Owner sees this part.
+
+| Setting | What it does | Starts |
+| --- | --- | --- |
+| {{ui:admin.assistantSettings.setting.attachments.name}} | {{ui:admin.assistantSettings.setting.attachments.description}} | {{ui:admin.assistantSettings.on}} |
+| {{ui:admin.assistantSettings.setting.instructions.name}} | {{ui:admin.assistantSettings.setting.instructions.description}} | {{ui:admin.assistantSettings.off}} |
+
+A change is saved at once, applies from each person's next question, and is recorded in the audit log. What people write for the assistant is never recorded there. See [{{ui:assistant.mine.title}}](../account/my-assistant.md).
 
 ### {{ui:admin.aiResidency.title}}
 

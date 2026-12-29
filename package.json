@@ -1,6 +1,6 @@
 {
   "name": "inflect-compliance",
-  "version": "3.658.0",
+  "version": "3.659.0",
   "private": true,
   "license": "BUSL-1.1",
   "workspaces": [
@@ -65,7 +65,7 @@
     "pretypecheck": "node scripts/check-prisma-client-fresh.mjs",
     "typecheck": "cross-env NODE_OPTIONS=--max-old-space-size=14336 node scripts/typecheck.mjs",
     "typecheck:ui-boundary": "tsc --noEmit -p packages/ui/tsconfig.json",
-    "typecheck:rendered": "cross-env NODE_OPTIONS=--max-old-space-size=8192 node scripts/typecheck.mjs tests/rendered/tsconfig.typecheck.json",
+    "typecheck:rendered": "cross-env NODE_OPTIONS=--max-old-space-size=10240 node scripts/typecheck.mjs tests/rendered/tsconfig.typecheck.json",
     "lint": "cross-env ESLINT_USE_FLAT_CONFIG=true eslint .",
     "count-any": "node scripts/count-any.js",
     "ci:local": "node scripts/ci-local.mjs",

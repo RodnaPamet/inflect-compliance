@@ -451,6 +451,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // P05.1b — a private note: B reads none of A's, and inside A nobody but
     // its author reads it, the OWNER included.
     CrmPrivateNote: 'tests/integration/crm-tasks.test.ts',
+    // What a person tells the assistant: B reads none of A's, and inside A
+    // nobody but that person reads it, the OWNER included.
+    AssistantProfile: 'tests/integration/assistant-profile.test.ts',
     // P06.1 — quotes: another workspace holding CRM reads, reprices and
     // borrows none of A's quotes, revisions, lines, products or settings.
     CrmProduct: 'tests/integration/crm-quotes.test.ts',

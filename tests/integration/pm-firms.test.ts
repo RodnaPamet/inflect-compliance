@@ -114,7 +114,10 @@ describeFn('firms', () => {
             expect(rows.filter((r) => !/^v[12]:/.test(r.firmName))).toEqual([]);
             const log = await prisma.auditLog.findMany({ where: { tenantId: w.tenantId, entity: 'Firm' } });
             expect(log.map((e) => e.action)).toEqual(expect.arrayContaining(['FIRM_CREATED', 'FIRM_RENAMED', 'FIRM_RETIRED', 'FIRM_BROUGHT_BACK']));
-            expect(/acme|globex|initech/i.test(JSON.stringify(log))).toBe(false);
+            // Without the ids, whose random letters spell a name now and then.
+            const text = JSON.stringify(log).replace(/\b[a-z0-9]{20,}\b/g, '');
+            expect(text).toContain('FIRM_RENAMED');
+            expect(/acme|globex|initech/i.test(text)).toBe(false);
         });
 
         it('of two people who add one firm at once, one does and the other is told that it is there', async () => {
