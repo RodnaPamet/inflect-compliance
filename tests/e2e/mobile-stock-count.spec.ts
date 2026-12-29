@@ -8,13 +8,16 @@
  *   goes on without a signal, has the page thrown away with three numbers waiting and one
  *   without its Save, and finds the four again;
  *   adds something that is on no card, corrects a number and says why;
- *   fills the memo of a place at the desk, and prints its sheet.
+ *   fills the memo of a place at the desk, and prints its sheet;
+ *   reads the results of a second count, made for the day of the list: decides the one
+ *   difference and concludes, and a manager of the firm reviews it.
  *
  * What the phone keeps has no name, code or place in it, and the page never shows a
  * figure of the book. A client reaches none of it. Every screen is held to the phone
  * invariants, and the four pages to `COUNT_ROUTES`' ratchet at both widths. The client
  * workspace is new for each run and removed after it.
  */
+import { randomUUID } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { safeGoto, trackTenantForTeardown } from './e2e-utils';
@@ -24,6 +27,7 @@ import { created, expectThumbSized, holdScreen, onPhone, tenantApi } from './mob
 import { COUNT_BASELINE, COUNT_ROUTES, MOBILE_E2E_CONFIGS, fixedRouteKey } from './mobile-ratchet';
 import { failingRoutes, holdInvariants, holdRatchet, measureShown } from './mobile-support';
 import { runQueuedImport } from './queued-dataset-import';
+import { addTenantMember } from './tenant-members';
 
 const USER_MENU = '[data-testid="top-chrome-user-menu"]';
 const LONG_NAME = 'Болт шестостенен поцинкован клас 8.8 с пълна резба за метални конструкции и машини';
@@ -39,8 +43,8 @@ function stockFile(): Buffer {
 const on = (page: Page, selector: string) => page.getByRole('main').locator(selector);
 const go = (page: Page, path: string) => safeGoto(page, path, { waitUntil: 'domcontentloaded' });
 
-test('a stock count is drawn, made on a phone without a signal, and written up at the desk', async ({ browser }, testInfo) => {
-    test.setTimeout(12 * 60_000);
+test('a stock count is drawn, made on a phone without a signal, written up at the desk, decided, concluded and reviewed', async ({ browser }, testInfo) => {
+    test.setTimeout(15 * 60_000);
     const uid = Date.now().toString(36);
     const slug = `mobile-count-${uid}`;
     const contexts: BrowserContext[] = [];
@@ -70,6 +74,7 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
         const api = tenantApi(firm, slug);
         const audit = await created(await api('/audits', { title: 'Одит на годишния финансов отчет' }), 'the audit');
 
+        let datasetId = '';
         await test.step('the stock list is sent, accepted, imported and added up', async () => {
             const request = await created(await api('/audits/evidence-requests', { auditId: audit.id, title: 'Наличности', requesteeIds: [person.ownerUserId], open: true }), 'the request');
             const at = `/api/t/${slug}/client/requests/${request.id}`;
@@ -89,6 +94,7 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
                 }),
                 'the import',
             );
+            datasetId = dataset.id;
             expect(await runQueuedImport(tenantId, dataset.id, { addUp: true })).toBe('READY');
         });
 
@@ -217,6 +223,65 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
             expect([pdf.status(), (await pdf.body()).subarray(0, 4).toString()]).toEqual([200, '%PDF']);
         });
 
+        let resultsPath = '';
+        await test.step('decides the difference of a count made for the day of the list, and concludes', async () => {
+            const at = '/audits/inventory/counts';
+            const count = await created<{ id: string; lines: { id: string; code: string; bookQuantity: string }[] }>(
+                await api(at, {
+                    auditId: audit.id, label: 'Към деня на списъка', countedOn: '2025-12-31', countMoment: 'END_OF_DAY', commandKey: randomUUID(),
+                    draw: { method: 'VALUE', datasetId, tolerable: '3000', certainty: 95, redrawReason: 'Първото преброяване е за друг ден' },
+                }),
+                'the second count',
+            );
+            // А-109 is worth 1,000, so it is taken for certain. Two of its ten are not there.
+            for (const { id, code, bookQuantity } of count.lines) {
+                const res = await api(`${at}/${count.id}/entries`, { lineId: id, kind: 'COUNTED', round: 1, knownParts: 0, typed: code === 'А-109' ? '8' : bookQuantity, countedOn: '2025-12-31', commandKey: randomUUID() });
+                expect(res.ok(), `the number of ${code}`).toBe(true);
+            }
+            resultsPath = `/t/${slug}${at}/${count.id}?tab=results`;
+            await go(firm, resultsPath);
+            await expect(on(firm, '#count-verdict')).toContainText('Не е достатъчно', { timeout: 60_000 });
+            await expect(on(firm, '#count-figures')).toContainText(/завишени с 200,00 EUR/);
+            await holdScreen(firm, 'the results of a count');
+            await runA11yScan(firm, 'the results of a count', USER_MENU);
+            await on(firm, '#count-results-table').getByRole('button', { name: 'Артикул 9' }).click();
+            await expect(firm.locator('#count-decision-form')).toBeVisible();
+            await holdScreen(firm, 'one line of the results');
+            await firm.getByText('Стоки на път').click();
+            await firm.fill('#count-decision-note', 'Стокова разписка 41 от 30 декември');
+            await holdScreen(firm, 'a difference being decided');
+            await runA11yScan(firm, 'a difference being decided', USER_MENU);
+            await expectThumbSized(firm.locator('#count-decision-save'), 'saving a decision');
+            await firm.locator('#count-decision-save').click();
+            await expect(firm.locator('#count-line-decision')).toContainText('разписка 41', { timeout: 30_000 });
+            await firm.keyboard.press('Escape');
+            await expect(firm.getByRole('dialog')).toHaveCount(0);
+            await expect(on(firm, '#count-verdict')).toContainText('Извадката е достатъчна');
+            await expect(on(firm, '#count-figures')).toContainText(/Преди вашите решения: .*200,00 EUR/);
+            await firm.fill('#count-conclusion-text', 'Наличностите са верни в рамките на приетото.');
+            await expectThumbSized(on(firm, '#count-conclude'), 'concluding');
+            await on(firm, '#count-conclude').click();
+            await expect(on(firm, '#count-conclusion-last')).toContainText('Непрегледано', { timeout: 30_000 });
+            // Nobody reviews what they concluded themselves.
+            await expect(on(firm, '#count-review')).toHaveCount(0);
+        });
+
+        await test.step('a manager of the firm reviews it', async () => {
+            const manager = await addTenantMember(firm, browser, slug, 'ADMIN', testInfo, 'mobile-count-manager');
+            const session = await signedInContext(browser, testInfo, manager);
+            contexts.push(session.ctx);
+            await onPhone(session.page, '360-light-bg', testInfo);
+            await go(session.page, resultsPath);
+            await on(session.page, '#count-review').click({ timeout: 60_000 });
+            await holdScreen(session.page, 'reviewing a conclusion');
+            await session.page.getByRole('dialog').getByRole('button', { name: 'Отбележете като прегледано' }).click();
+            await expect(on(session.page, '#count-conclusion-last')).toContainText('Прегледано от', { timeout: 30_000 });
+            const workbook = await session.page.request.get(`/api/t/${slug}${resultsPath.replace(`/t/${slug}`, '').replace('?tab=results', '')}/export`, { failOnStatusCode: false });
+            expect([workbook.status(), (await workbook.body()).subarray(0, 2).toString()]).toEqual([200, 'PK']);
+            await go(session.page, `/t/${slug}/audits/inventory?audit=${audit.id}`);
+            await expect(on(session.page, '#counts-to-conclude')).toContainText('1 контролно преброяване е без заключение', { timeout: 60_000 });
+        });
+
         for (const config of MOBILE_E2E_CONFIGS) {
             await test.step(`the pages hold — ${config}`, async () => {
                 await onPhone(firm, config, testInfo);
@@ -224,6 +289,7 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
                     { route: COUNT_ROUTES[0]!, at: `/t/${slug}/audits/inventory/counts?audit=${audit.id}`, has: '#counts-table [data-row-id]' },
                     { route: COUNT_ROUTES[1]!, at: `/t/${slug}/audits/inventory/counts/new?audit=${audit.id}`, has: '#count-tolerable' },
                     { route: COUNT_ROUTES[2]!, at: countPath, has: '#count-lines-table [data-row-id]' },
+                    { route: COUNT_ROUTES[2]!, at: resultsPath, has: '#count-results-table' },
                     { route: COUNT_ROUTES[2]!, at: `${countPath}?tab=draw`, has: '#count-hits-table [data-row-id]' },
                     { route: COUNT_ROUTES[3]!, at: `${countPath}/enter`, has: '[data-testid="count-line"]' },
                 ];

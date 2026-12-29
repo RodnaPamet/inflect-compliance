@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/audits/inventory/counts/[countId]
 
 # One test count
 
-This page shows one of your counts: its lines beside the client's figures, what you saw in each place, and how the lines were chosen. It is for the desk. While you count, use [the page for counting](test-count-enter.md), which does not show the client's figures.
+This page shows one of your counts: its lines beside the client's figures, what the count found, your conclusion, what you saw in each place, and how the lines were chosen. It is for the desk. While you count, use [the page for counting](test-count-enter.md), which does not show the client's figures.
 
 ## Where to find it
 
@@ -12,15 +12,22 @@ Click a count on [{{ui:auditInventoryCount.title}}](test-counts.md).
 
 ## Who can use it
 
-Everyone in the firm who can see this client's audits can read it. People who do audit fieldwork can print it, also after the audit is completed. They can record in it while the audit is planned or in progress and the count is not set aside.
+Everyone in the firm who can see this client's audits can read it. People who do audit fieldwork can print it and download it as Excel, also after the audit is completed. They can record in it, decide and conclude while the audit is planned or in progress and the count is not set aside. A conclusion is reviewed by a partner or a manager who did not write it.
 
 ## What you see
 
-At the top: its state, how many lines have an answer, the day, the method and the stock list. A line below says how many draws exist from the same list. If numbers wait on the device you are using, that is said too.
-
-What was counted is not shown here yet. **Results come with a later update.** Every number is kept until then.
+At the top: its state, whether there is a conclusion, how many lines have an answer, the day, the method and the stock list. A line below says how many draws exist from the same list. If numbers wait on the device you are using, that is said too.
 
 **{{ui:auditInventoryCount.tab.lines}}.** Each item with its place, the quantity and value in the client's list, why it is in the count, and whether it has an answer.
+
+**{{ui:auditInventoryCount.tab.results}}.** What the count found, in four parts:
+
+- **{{ui:auditInventoryCount.results.sample}}.** The {{ui:auditInventoryCount.results.figure.total}} is what the errors you found say about everything the lines were drawn from. The {{ui:auditInventoryCount.results.figure.limit}} is how much too high the books could be at the certainty you chose. Beside them is the tolerable misstatement you wrote, and one sentence says how the three stand to each other. A table gives every figure before and after your decisions, with too high and too low apart. As long as a drawn line has no answer, or cannot be compared, there are no figures and the page says how many lines are missing. A minus always means that something is missing or the books are too high.
+- **{{ui:auditInventoryCount.results.lines}}.** The book quantity, what was counted, the difference and your decision. The page opens on the lines with a difference, the largest first. Under **{{ui:auditInventoryCount.results.show}}** you can choose others: lines that could not be counted, were checked another way, have damaged goods or cannot be compared. Click a name to see everything that was recorded for the line, by whom and when.
+- **{{ui:auditInventoryCount.conclusion.title}}.** The auditor's own words and the review. The program writes neither. If something is recorded afterwards, both stay and read **{{ui:auditInventoryCount.conclusion.outOfDate}}**.
+- **{{ui:auditInventoryCount.results.evidence.title}}.** Files that belong to the count or to one number of it.
+
+A line counted for another day than the day of the list cannot be compared yet.
 
 **{{ui:auditInventoryCount.tab.places}}.** For the whole count and for each place: the last receipt and issue documents, documents seen and not booked yet, who counted, who was there for the client, and eight questions about how the client's own count was made. Each save is a new record. The earlier ones stay. If a colleague saved the same place while you typed, you see their record and yours is kept.
 
@@ -31,5 +38,12 @@ What was counted is not shown here yet. **Results come with a later update.** Ev
 - **{{ui:auditInventoryCount.enter.action}}.** Opens the page for counting.
 - **{{ui:auditInventoryCount.print.all}}.** A PDF with a sheet for each place: code, name, unit and empty boxes, and after it the questions of the memo. Every page names the client, the count and the place. It has no quantities of the client. An empty sheet is under **{{ui:auditInventoryCount.tab.places}}**.
 - **{{ui:auditInventoryCount.enter.paper}}.** For the numbers of a signed sheet.
+- **Decide about a difference.** On **{{ui:auditInventoryCount.tab.results}}**, click the line and say what the difference is, how much of it that explains, and how you know. What you explain is no error. If the line is counted again, the decision reads **{{ui:auditInventoryCount.results.outOfDate}}** and explains nothing until you decide again.
+- **{{ui:auditInventoryCount.enter.askAgain}}.** On the same line. It goes back to those to count, for everybody, and the earlier numbers stay readable.
+- **{{ui:auditInventoryCount.conclusion.save}}** and **{{ui:auditInventoryCount.conclusion.review}}.** Nothing has to be finished first.
+- **{{ui:auditInventoryCount.results.evidence.attach}}.** A new file, or something that is already in Evidence. It belongs to the whole count, or to one number if you attach it on its line.
+- **{{ui:auditInventoryCount.results.excel}}.** The count with every line, number, decision and draw. The page shows cents; the file has every decimal.
 - **{{ui:auditInventoryCount.pick.add}}.** Adds an item that was not drawn. It is kept apart from the sample.
 - **{{ui:auditInventoryCount.aside.action}}.** For a count that will not be used. Say why. It stays readable, it cannot be used again, and it still counts as a draw.
+
+See [Evaluate a count](../../how-to/audit-firm/evaluate-a-count.md) for the steps.

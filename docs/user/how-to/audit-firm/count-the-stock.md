@@ -52,9 +52,9 @@ Open the count and click **{{ui:auditInventoryCount.enter.paper}}**. Set the day
 3. Answer the questions. An answer you do not know stays **{{ui:auditInventoryCount.memo.none}}**.
 4. If a place was counted on another day than the one you recorded, tick **{{ui:auditInventoryCount.place.otherDay}}** and correct it there.
 
-## What comes later
+## What comes next
 
-The comparison of your numbers with the client's list comes with a later update. Everything you record now is kept for it.
+Back at the desk, compare your numbers with the client's list and conclude. See [Evaluate a count](evaluate-a-count.md).
 
 ## If something goes wrong
 
