@@ -37,6 +37,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { admitsMcpEndpoint } from '@/lib/mcp/endpoint-scope';
 import { layerKeysOfScopes, layerOfKeyScope } from '@/lib/modules/role-layers';
 import { KeyProjectsField, type KeyProject } from './KeyProjectsField';
+import { LeftBehindAccess } from '@/components/members/LeftBehindAccess';
 
 // ─── Types ───
 
@@ -854,6 +855,8 @@ export default function ApiKeysPage() {
                     {success}
                 </InlineNotice>
             )}
+
+            <LeftBehindAccess onRevoked={() => void fetchKeys()} />
 
             {/* Created Key Display (show once) */}
             {createdKey && (

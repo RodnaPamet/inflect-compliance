@@ -23,6 +23,7 @@ import { Heading } from '@/components/ui/typography';
 import { isOrgAdminTier, isOrgOwner } from '@/lib/org-roles';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { LeaverAccessNotice } from '@/components/members/LeaverAccessNotice';
 
 interface MemberRow {
     membershipId: string;
@@ -526,6 +527,10 @@ interface RemoveMemberModalProps {
     onSuccess: () => void;
 }
 
+/** What stops in the organization's workspaces when this member is removed or demoted. */
+const leaverAccessUrl = (orgSlug: string, userId: string, act: 'remove' | 'demote') =>
+    `/api/org/${orgSlug}/members/leaver-access?${new URLSearchParams({ userId, act }).toString()}`;
+
 function RemoveMemberModal({
     orgSlug,
     target,
@@ -536,6 +541,7 @@ function RemoveMemberModal({
     const isFirm = useOrgEdition() === 'AUDIT';
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [checking, setChecking] = useState(false);
 
     const open = target !== null;
 
@@ -607,6 +613,7 @@ function RemoveMemberModal({
                                     </p>
                                 </div>
                             )}
+                            <LeaverAccessNotice urls={[leaverAccessUrl(orgSlug, target.userId, 'remove')]} onChecking={setChecking} />
                             {error && (
                                 <p
                                     className="text-content-error"
@@ -635,7 +642,7 @@ function RemoveMemberModal({
                         type="button"
                         variant="destructive"
                         loading={submitting}
-                        disabled={submitting}
+                        disabled={submitting || checking}
                         onClick={onConfirm}
                         data-testid="org-remove-member-confirm"
                         text={submitting ? t('members.removing') : t('common.remove')}
@@ -674,6 +681,7 @@ function ChangeRoleModal({
     const [chosen, setChosen] = useState<MemberRow['role'] | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [checking, setChecking] = useState(false);
 
     const open = target !== null;
 
@@ -834,6 +842,10 @@ function ChangeRoleModal({
                         </div>
                     )}
 
+                    {target && isDemotion && (
+                        <LeaverAccessNotice urls={[leaverAccessUrl(orgSlug, target.userId, 'demote')]} onChecking={setChecking} />
+                    )}
+
                     {error && (
                         <p
                             className="text-sm text-content-error"
@@ -861,7 +873,7 @@ function ChangeRoleModal({
                         form="org-change-role-form"
                         variant="primary"
                         loading={submitting}
-                        disabled={submitting || isNoOp || chosen === null}
+                        disabled={submitting || checking || isNoOp || chosen === null}
                         data-testid="org-change-role-submit"
                         text={submitting ? t('members.saving') : t('members.saveRole')}
                     />
