@@ -11,7 +11,13 @@
  *     listed file, is a decision to make here;
  *   - each of them, or the one caller named for it, uses the shared module;
  *   - the three clear functions are called by the shared module alone, and
- *     each can only take away.
+ *     each can only take away;
+ *   - what the person made that would go on without them stops in the same act
+ *     (`usecases/leaver-access.ts`, owner decision 2026-12-29), and is recorded.
+ *     A file that ends memberships says how many acts it holds;
+ *   - whoever makes one of those things is asked for their ACTIVE membership,
+ *     held, before it is written, so a new way to make one asks too.
+ *     Behaviour: `tests/integration/leaver-keys-and-links.test.ts`.
  */
 import * as fs from 'node:fs';
 
@@ -61,6 +67,28 @@ const CLEARS: Record<string, { file: string; write: RegExp }> = {
     },
 };
 
+/** Files that stop what a leaver made, and in how many acts. The rest of the lists above are held by their caller, or bring somebody back. */
+const STOPS: Record<string, number> = {
+    [`${USECASES}access-review.ts`]: 1,
+    [`${USECASES}firm-client-team.ts`]: 1, // unassigned; its other three are the caller's
+    [`${USECASES}org-members.ts`]: 3, // removed; promoted over an assignment; demoted
+    [`${USECASES}org-tenants.ts`]: 1,
+    [`${USECASES}scim-users.ts`]: 1,
+    [`${USECASES}tenant-admin.ts`]: 2, // deactivated; removed
+};
+const STOPPED_ELSEWHERE = [`${USECASES}org-provisioning.ts`, `${USECASES}tenant-invites.ts`];
+
+/** What creates a row that ends with its maker's membership, and how many of the files' writes ask for the maker. */
+const MAKERS: Record<string, { write: RegExp; asks: string; files: Record<string, number> }> = {
+    'an API key': { write: /\btenantApiKey\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}api-keys.ts`]: 1 } },
+    'an audit pack link': { write: /\bauditPackShare\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}audit-readiness/sharing.ts`]: 1 } },
+    'an invitation': { write: /\btenantInvite\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}tenant-invites.ts`]: 5 } },
+    'a peer invitation': { write: /\bpeerInvitation\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}peer-invitations.ts`]: 1 } },
+    'a quote link': { write: /\bcrmQuoteDocumentLink\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}crm/quote-documents.ts`]: 1 } },
+};
+/** The directory's own invitation names the workspace's system user, which never leaves. */
+const NOBODY_LEAVES: Record<string, number> = { [`${USECASES}tenant-invites.ts`]: 1 };
+
 const sources = new Map(
     repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
         .map(repoRelative)
@@ -96,6 +124,30 @@ describe('an ended membership', () => {
                 .filter(([rel, code]) => rel !== file && new RegExp(`\\b${helper}\\s*\\(`).test(code))
                 .map(([rel]) => rel);
             expect(callers).toEqual([CALLER]);
+        }
+    });
+
+    it('stops what the person made, once per act, and records it', () => {
+        const ending = [...Object.keys(DELETES), ...STATUS_WRITES, CALLER].filter((rel) => !STOPPED_ELSEWHERE.includes(rel));
+        expect([...new Set(ending)].sort()).toEqual(Object.keys(STOPS).sort());
+        const calls = (rel: string, fn: string) => codeIn(rel).match(new RegExp(`\\b${fn}\\s*\\(`, 'g'))?.length ?? 0;
+        for (const [rel, acts] of Object.entries(STOPS)) {
+            expect([rel, calls(rel, 'stopLeaverAccessInTx')]).toEqual([rel, acts]);
+            // The removed workspace's own entry carries it; a role change records its two halves once.
+            const recorded = calls(rel, 'recordStoppedAccess') + calls(rel, 'recordStoppedAccessAcross');
+            const own = rel.endsWith('org-tenants.ts') ? codeIn(rel).includes('accessStopped:') : false;
+            expect([rel, own ? 1 : recorded]).toEqual([rel, rel === CALLER ? 2 : acts]);
+        }
+    });
+
+    it.each(Object.entries(MAKERS))('%s is made only by a member, held while it is written', (_what, { write, asks, files }) => {
+        const found = [...sources]
+            .map(([rel, code]) => [rel, code.match(write)?.length ?? 0] as const)
+            .filter(([, count]) => count > 0);
+        expect(Object.fromEntries(found)).toEqual(files);
+        for (const [rel, writes] of Object.entries(files)) {
+            const asked = codeIn(rel).match(new RegExp(`\\b${asks}\\s*\\(`, 'g'))?.length ?? 0;
+            expect([rel, asked]).toEqual([rel, writes - (NOBODY_LEAVES[rel] ?? 0)]);
         }
     });
 
