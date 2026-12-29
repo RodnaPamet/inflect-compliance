@@ -31,6 +31,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { peopleWithoutSeatInTx, readModuleAccess } from '@/lib/server/module-grants.server';
 
+import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { withModuleOnSale } from '../helpers/module-on-sale';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
@@ -251,6 +252,7 @@ describeFn('somebody without a seat', () => {
                 await prisma.organizationModuleSeat.delete({ where: { id: farSeat } });
                 await prisma.tenant.updateMany({ where: { id: elsewhere }, data: { deletedAt: new Date() } });
                 await prisma.tenantMembership.deleteMany({ where: { tenantId: elsewhere } });
+                await deleteAuditRowsForTenants(prisma, [elsewhere]);
                 await prisma.tenant.deleteMany({ where: { id: elsewhere } });
                 await prisma.user.delete({ where: { id: far } });
             }
