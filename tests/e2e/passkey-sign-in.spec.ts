@@ -29,6 +29,19 @@ async function plugInAuthenticator(page: Page) {
     });
 }
 
+/** Make the workspace ask for a second factor at every sign-in. */
+async function requireSecondFactor(page: Page, slug: string) {
+    const status = await page.evaluate(async (url) => {
+        const res = await fetch(url, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mfaPolicy: 'REQUIRED' }),
+        });
+        return res.status;
+    }, `/api/t/${slug}/security/mfa/policy`);
+    expect(status).toBe(200);
+}
+
 /** Sign in with the password, up to the second factor. */
 async function signInToTheChallenge(page: Page, slug: string, email: string, password: string) {
     await page.context().clearCookies();
@@ -60,15 +73,7 @@ test('a passkey is added, and the next sign-in is held until it is used', async 
     });
 
     await test.step('require a second factor: the passkey counts as the one an owner must hold first', async () => {
-        const status = await page.evaluate(async (url) => {
-            const res = await fetch(url, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mfaPolicy: 'REQUIRED' }),
-            });
-            return res.status;
-        }, `/api/t/${slug}/security/mfa/policy`);
-        expect(status).toBe(200);
+        await requireSecondFactor(page, slug);
     });
 
     await test.step('the password alone opens nothing', async () => {
@@ -127,6 +132,7 @@ test('a passkey on a phone is added and used by a QR code, from a computer that 
         });
 
         await test.step('sign in with it', async () => {
+            await requireSecondFactor(page, slug);
             await signInToTheChallenge(page, slug, ownerEmail, ownerPassword);
             await byPhone(page, phone);
             await page.waitForURL((url) => !url.pathname.includes('/auth/mfa'), {
