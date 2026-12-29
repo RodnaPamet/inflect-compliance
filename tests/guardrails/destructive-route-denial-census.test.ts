@@ -181,6 +181,22 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'refuse. See #2190.',
     },
     {
+        route: 't/[tenantSlug]/assistant/chats/[chatId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes their OWN saved chats with the assistant, and nobody else's exist for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
+        route: 't/[tenantSlug]/assistant/chats/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes their OWN saved chats with the assistant, and nobody else's exist for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
         route: 't/[tenantSlug]/client/requests/[requestId]/items/[itemId]/route.ts',
         disposition: 'exempt',
         reason:

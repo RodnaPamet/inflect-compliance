@@ -77,7 +77,7 @@ import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-event
 import { makeRequestContext } from '../../helpers/make-context';
 
 const ctx = makeRequestContext('ADMIN', { tenantId: 't1', userId: 'u1' });
-const NONE = { settings: ASSISTANT_SETTINGS_DEFAULTS, instructions: null };
+const NONE = { settings: ASSISTANT_SETTINGS_DEFAULTS, instructions: null, savesChats: false };
 
 let sent: { tools: { name: string }[]; system: string; question: string }[];
 
@@ -118,6 +118,18 @@ it('without any, the question and the prompt are what they were', async () => {
     expect(withStandingText('q', null)).toBe('q');
 });
 
+it.each([
+    [null, 0, false],
+    ['I sit in Sofia.', 0, true],
+    ['I sit in Sofia.', 1, false],
+])('an answer that can only repeat them is not for other readers of the log: %j with %i reads', async (instructions, reads, withheld) => {
+    mockStanding.mockResolvedValue({ ...NONE, instructions });
+    const set = (assistantTools as jest.Mock)();
+    (assistantTools as jest.Mock).mockReturnValue({ ...set, results: () => Array.from({ length: reads }, () => ({})) });
+    await askAssistant(ctx, { question: 'What are my instructions?' });
+    expect(logAiDecision).toHaveBeenCalledWith(expect.anything(), ctx, expect.objectContaining({ readPersonalData: withheld }));
+});
+
 it('is bound by the decision log beside the question', async () => {
     mockStanding.mockResolvedValue({ settings: { attachments: true, instructions: true }, instructions: 'Keep it short.' });
     await askAssistant(ctx, { question: 'q' });
@@ -143,7 +155,7 @@ it('a workspace with no settings row has what the columns default to', () => {
     expect(assistantSettingsFrom(null)).toEqual(ASSISTANT_SETTINGS_DEFAULTS);
     const schema = fs.readFileSync(path.join(__dirname, '../../../prisma/schema/auth.prisma'), 'utf8');
     for (const key of Object.keys(ASSISTANT_SETTING_COLUMN) as AssistantSettingKey[]) {
-        const [, said] = new RegExp(`^\\s+${ASSISTANT_SETTING_COLUMN[key]}\\s+Boolean\\s+@default\\((true|false)\\)`, 'm').exec(schema)!;
+        const [, said] = new RegExp(`^\\s+${ASSISTANT_SETTING_COLUMN[key]}\\s+(?:Boolean|Int)\\s+@default\\((\\w+)\\)`, 'm').exec(schema)!;
         expect(said).toBe(String(ASSISTANT_SETTINGS_DEFAULTS[key]));
     }
 });

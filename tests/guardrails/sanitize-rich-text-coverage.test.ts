@@ -421,6 +421,11 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    AssistantChat:
+        "chatTitle is the start of a person's own question to the assistant, shown to that person alone as React text (ChatsSection.tsx). No export reads it.",
+    AssistantChatTurn:
+        'The question, the answer and the events it was drawn from, exactly as that person was shown them: the sanitiser would change figures ' +
+        '("likelihood<impact, 3>2" becomes "likelihood2"). Read by that person alone and drawn by the assistant\'s window, which renders every answer as React text.',
     StoredUpload:
         'uploadDetails is JSON kept only until the file arrives: what a person wrote beside a file sent in pieces. No page renders it; the evidence ' +
         'it becomes is sanitised by recordEvidenceFileInTx, as every upload is.',

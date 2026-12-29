@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 
 import { getTenantCtx } from '@/app-layer/context';
-import { getMyAssistant } from '@/app-layer/usecases/assistant-profile';
+import { getMyAssistant, keepsSomething } from '@/app-layer/usecases/assistant-profile';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 import { MyAssistantClient } from './MyAssistantClient';
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 export default async function MyAssistantPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const mine = await getMyAssistant(await getTenantCtx({ tenantSlug }));
-    if (!mine.available && mine.instructions === '') {
+    if (!mine.available && !keepsSomething(mine)) {
         const t = await getTranslations('assistant.mine');
         return <ForbiddenPage title={t('unavailableTitle')} message={t('unavailableMessage')} />;
     }

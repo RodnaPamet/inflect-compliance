@@ -606,6 +606,8 @@ model Tenant {
   crmStageChanges               CrmStageChange[]
   crmPrivateNotes               CrmPrivateNote[]
   assistantProfiles             AssistantProfile[]
+  assistantChats                AssistantChat[]
+  assistantChatTurns            AssistantChatTurn[]
   crmProducts                   CrmProduct[]
   crmQuoteSettings              CrmQuoteSettings?
   crmQuotes                     CrmQuote[]
@@ -1816,6 +1818,7 @@ model User {
   storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
   archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
   assistantProfiles             AssistantProfile[]
+  assistantChats                AssistantChat[]
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]
@@ -2643,11 +2646,15 @@ model TenantSecuritySettings {
   /// owner turns it on.
   agentExactParameterEditNeedsSecondApprover Boolean   @default(false)
   /// THE ASSISTANT: may an answer carry a chart or a file to download? On by
-  /// default. Written only by `assistant-settings.ts`, with the one below.
+  /// default. Written only by `assistant-settings.ts`, with the three below.
   assistantAttachmentsEnabled                Boolean   @default(true)
   /// THE ASSISTANT: may a person give it standing instructions of their own?
   /// Off by default, and turning it off sends none that are already written.
   assistantInstructionsEnabled               Boolean   @default(false)
+  /// THE ASSISTANT: is each person's conversation saved for them? Off by default.
+  assistantChatsEnabled                      Boolean   @default(false)
+  /// Days a saved chat is kept after its last turn: 30, 90 or 365 (CHECK).
+  assistantChatKeepDays                      Int       @default(90)
   /// Whether a holder of the agent inventory VIEW key who lacks the register
   /// key (an AUDITOR, by default) may read each of the three agent assurance
   /// surfaces. Off by default, which is the access those surfaces had before.

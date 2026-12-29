@@ -3,29 +3,48 @@
  * what each offers, what it sends, and what it says when the server refuses.
  */
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { MyAssistant } from '@/app-layer/usecases/assistant-profile';
 
 let mockLocale: 'en' | 'bg' = 'en';
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock(() => mockLocale));
+jest.mock('next/navigation', () => ({
+    useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+    usePathname: () => '/t/acme/my-assistant',
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useSearchParams: () => new URLSearchParams(),
+}));
 jest.mock('@/lib/tenant-context-provider', () => ({
-    useTenantApiUrl: () => (p: string) => `/api/t/acme${p}`,
+    useTenantApiUrl: () => mockApiUrl,
     useTenantHref: () => (p: string) => `/t/acme${p}`,
 }));
 const mockSwr = jest.fn();
+const mockApiUrl = (p: string) => `/api/t/acme${p}`;
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (key: string) => mockSwr(key) }));
 
 import { AssistantSettingsSection } from '@/app/t/[tenantSlug]/(app)/admin/ai-features/AssistantSettingsSection';
 import { MyAssistantClient } from '@/app/t/[tenantSlug]/(app)/my-assistant/MyAssistantClient';
 
-const on: MyAssistant = { available: true, instructionsAllowed: true, instructions: '' };
+const on: MyAssistant = {
+    available: true, instructionsAllowed: true, instructions: '', chatsAllowed: false, chatKeepDays: 90, savesChats: true, hasChats: false,
+};
+const mockOpenChat = jest.fn();
+let mockWindow = false;
+jest.mock('@/components/assistant/assistant-open-context', () => ({ useAssistantOpen: () => ({ available: true, open: mockWindow, openChat: mockOpenChat }) }));
+let mockUndo: { action: () => Promise<void>; undoAction: () => void; onError: () => void; removedFrom?: { key: (key: string) => boolean; without: (list: object) => object }[] } | null = null;
+jest.mock('@/components/ui/hooks', () => ({
+    ...jest.requireActual('@/components/ui/hooks'),
+    useToastWithUndo: () => (toast: NonNullable<typeof mockUndo>) => void (mockUndo = toast),
+}));
+
 const fetchMock = jest.fn();
 const answers = (body: unknown, ok = true) => fetchMock.mockResolvedValue({ ok, status: ok ? 200 : 403, json: async () => body });
 const sent = () => JSON.parse(fetchMock.mock.calls.at(-1)[1].body);
 
 beforeEach(() => {
     mockLocale = 'en';
+    mockWindow = false;
     fetchMock.mockReset();
     globalThis.fetch = fetchMock;
 });
@@ -78,6 +97,161 @@ describe('my page', () => {
     });
 });
 
+describe('my saved chats', () => {
+    const chat = (id: string, over: object = {}) => ({ id, title: `Chat ${id}`, lastTurnAt: '2026-12-20T10:00:00.000Z', turnCount: 2, mayOpen: true, ...over });
+    const has: MyAssistant = { ...on, chatsAllowed: true, hasChats: true };
+    const list = (chats: object[], over: object = {}) => mockSwr.mockReturnValue({ data: { chats, complete: true, ...over }, mutate: jest.fn() });
+
+    it('are the first thing on the page, and one opens in the assistant\'s window', () => {
+        list([chat('a'), chat('b', { mayOpen: false })]);
+        render(<MyAssistantClient initial={has} />);
+        expect(within(screen.getByTestId('my-assistant-chat-list')).getAllByRole('listitem')).toHaveLength(2);
+        fireEvent.click(screen.getByRole('button', { name: 'Open: Chat a' }));
+        expect(mockOpenChat).toHaveBeenCalledWith('a');
+        expect(screen.queryByRole('button', { name: 'Open: Chat b' })).toBeNull();
+        expect(screen.getByText(/access here has changed/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Delete “Chat b”' })).toBeInTheDocument();
+    });
+
+    it('a chat held in the window over this page is here once the window closes', async () => {
+        list([chat('a')]);
+        const { rerender } = render(<MyAssistantClient initial={{ ...has, hasChats: false }} />);
+        expect(screen.getByText('No saved chats yet')).toBeInTheDocument();
+        mockWindow = true;
+        rerender(<MyAssistantClient initial={has} />);
+        expect(fetchMock).not.toHaveBeenCalled();
+        answers(has);
+        mockWindow = false;
+        rerender(<MyAssistantClient initial={has} />);
+        expect(await screen.findByText('Chat a')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('are searched when asked, not with each letter, and say when the search stopped early', () => {
+        list([chat('a', { excerpt: '…the backup words…' })], { complete: false });
+        render(<MyAssistantClient initial={has} />);
+        fireEvent.change(screen.getByLabelText('Search your chats'), { target: { value: ' backup & more ' } });
+        expect(mockSwr).not.toHaveBeenCalledWith(expect.stringContaining('?q='));
+        fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+        expect(mockSwr).toHaveBeenLastCalledWith('/assistant/chats?q=backup%20%26%20more');
+        expect(screen.getByText('…the backup words…')).toBeInTheDocument();
+        expect(screen.getByText(/stopped before your oldest chats/)).toBeInTheDocument();
+    });
+
+    it('one deleted goes at once, comes back with Undo, and is deleted when the time is up', async () => {
+        list([chat('a'), chat('b')]);
+        render(<MyAssistantClient initial={has} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Delete “Chat a”' }));
+        expect(screen.queryByText('Chat a')).toBeNull();
+        expect(fetchMock).not.toHaveBeenCalled();
+        act(() => mockUndo?.undoAction());
+        expect(screen.getByText('Chat a')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Delete “Chat a”' }));
+        answers({ deleted: 1 });
+        await act(async () => mockUndo?.action());
+        expect(fetchMock).toHaveBeenCalledWith('/api/t/acme/assistant/chats/a', { method: 'DELETE' });
+        act(() => mockUndo?.onError());
+        expect(screen.getByText('The chat was not deleted. Try again.')).toBeInTheDocument();
+    });
+
+    it('one deleted stays away from every list it could be in until the time is up, a search and the list without one', () => {
+        list([chat('a'), chat('b')]);
+        render(<MyAssistantClient initial={has} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Delete “Chat a”' }));
+        const [removal] = mockUndo?.removedFrom ?? [];
+        const keys = ['/api/t/acme/assistant/chats', '/api/t/acme/assistant/chats?q=x', '/api/t/acme/assistant/chats-other', '/api/t/acme/assistant/memories'];
+        expect(keys.map((k) => removal.key(k))).toEqual([true, true, false, false]);
+        expect(removal.without({ chats: [chat('a'), chat('b')], complete: true })).toEqual({ chats: [chat('b')], complete: true });
+    });
+
+    it('leaves no chat out when the first page is read again and ends elsewhere', async () => {
+        list([chat('a'), chat('b')], { next: '5.b' });
+        const { rerender } = render(<MyAssistantClient initial={has} />);
+        answers({ chats: [chat('c')], complete: true });
+        fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(await screen.findByText('Chat c')).toBeInTheDocument();
+        // A new chat came first, so `b` is no longer on the first page.
+        list([chat('new'), chat('a')], { next: '6.a' });
+        rerender(<MyAssistantClient initial={has} />);
+        expect(screen.queryByText('Chat c')).toBeNull();
+        answers({ chats: [chat('b'), chat('c')], complete: true });
+        fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(await screen.findByText('Chat b')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenLastCalledWith('/api/t/acme/assistant/chats?after=6.a');
+    });
+
+    it('what was held in the window is known here whichever part is open', async () => {
+        list([chat('a')]);
+        const { rerender } = render(<MyAssistantClient initial={{ ...has, hasChats: false }} />);
+        fireEvent.click(screen.getByRole('tab', { name: 'My instructions' }));
+        mockWindow = true;
+        rerender(<MyAssistantClient initial={has} />);
+        answers(has);
+        mockWindow = false;
+        rerender(<MyAssistantClient initial={has} />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        await act(async () => {});
+        fireEvent.click(screen.getByRole('tab', { name: 'Saved chats' }));
+        expect(screen.getByText('Chat a')).toBeInTheDocument();
+    });
+
+    it('what I change while the page is being read again stays as I set it', async () => {
+        list([chat('a')]);
+        const { rerender } = render(<MyAssistantClient initial={has} />);
+        let arrive: (value: unknown) => void = () => {};
+        fetchMock.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+        mockWindow = true;
+        rerender(<MyAssistantClient initial={has} />);
+        mockWindow = false;
+        rerender(<MyAssistantClient initial={has} />);
+        answers({ ...has, savesChats: false });
+        fireEvent.click(screen.getByTestId('my-assistant-saves-toggle'));
+        await waitFor(() => expect(screen.getByTestId('my-assistant-saves-toggle')).toHaveTextContent('Turn on'));
+        await act(async () => arrive({ ok: true, json: async () => has }));
+        expect(screen.getByTestId('my-assistant-saves-toggle')).toHaveTextContent('Turn on');
+    });
+
+    it('all are deleted only after it was confirmed', async () => {
+        list([chat('a')]);
+        render(<MyAssistantClient initial={has} />);
+        fireEvent.click(screen.getByTestId('my-assistant-delete-all'));
+        const dialog = await screen.findByRole('dialog');
+        expect(fetchMock).not.toHaveBeenCalled();
+        answers({ deleted: 1 });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Delete all chats' }));
+        await waitFor(() => expect(screen.queryByTestId('my-assistant-chat-list')).toBeNull());
+        expect(fetchMock).toHaveBeenCalledWith('/api/t/acme/assistant/chats', { method: 'DELETE' });
+    });
+
+    it('the rest of a long list is read on request, and no chat is shown twice', async () => {
+        list([chat('a'), chat('b')], { next: '5.b' });
+        render(<MyAssistantClient initial={has} />);
+        answers({ chats: [chat('b'), chat('c')], complete: true });
+        fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(await screen.findByText('Chat c')).toBeInTheDocument();
+        expect(within(screen.getByTestId('my-assistant-chat-list')).getAllByRole('listitem')).toHaveLength(3);
+        expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    });
+
+    it('I turn saving off for myself, and those I have stay', async () => {
+        list([chat('a')]);
+        render(<MyAssistantClient initial={has} />);
+        answers({ ...has, savesChats: false });
+        fireEvent.click(screen.getByTestId('my-assistant-saves-toggle'));
+        await waitFor(() => expect(screen.getByTestId('my-assistant-saves-toggle')).toHaveTextContent('Turn on'));
+        expect(sent()).toEqual({ savesChats: false });
+        expect(screen.getByText('Chat a')).toBeInTheDocument();
+    });
+
+    it('off for the workspace, there is no switch, and what is kept can still be read', () => {
+        list([chat('a')]);
+        render(<MyAssistantClient initial={{ ...has, chatsAllowed: false }} />);
+        expect(screen.getByTestId('my-assistant-chats-off')).toHaveTextContent('No new chats are being saved');
+        expect(screen.queryByTestId('my-assistant-saves-toggle')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Open: Chat a' })).toBeInTheDocument();
+    });
+});
+
 describe('the owner\'s switches', () => {
     it('show how each stands, and send only the one that is pressed', async () => {
         const mutate = jest.fn();
@@ -97,5 +271,22 @@ describe('the owner\'s switches', () => {
         fetchMock.mockRejectedValue(new Error('offline'));
         fireEvent.click(screen.getByTestId('assistant-setting-toggle-attachments'));
         expect(await screen.findByTestId('assistant-settings-save-failed')).toHaveTextContent('Try again.');
+    });
+
+    it('a longer period is saved at once; a shorter one, which deletes, asks first', async () => {
+        const mutate = jest.fn();
+        mockSwr.mockReturnValue({ data: { attachments: true, instructions: false, chats: true, chatKeepDays: 90 }, mutate });
+        render(<AssistantSettingsSection />);
+        answers({});
+        fireEvent.click(screen.getByRole('radio', { name: '365 days' }));
+        await waitFor(() => expect(sent()).toEqual({ chatKeepDays: 365 }));
+
+        await waitFor(() => expect(screen.getByRole('radio', { name: '30 days' })).toBeEnabled());
+        fetchMock.mockClear();
+        fireEvent.click(screen.getByRole('radio', { name: '30 days' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(fetchMock).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Delete older chats' }));
+        await waitFor(() => expect(sent()).toEqual({ chatKeepDays: 30 }));
     });
 });

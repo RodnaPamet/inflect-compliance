@@ -10951,7 +10951,20 @@
         "instructions": {
           "name": "Personal instructions",
           "description": "Each person can tell the assistant how to answer them, on their My assistant page. Off, the assistant uses none, and what people have written waits until this is on again."
+        },
+        "chats": {
+          "name": "Saved chats",
+          "description": "Each person’s chats with the assistant are saved for them to find, read and go on from. Only they can read them, and each person can turn it off for themselves. Off, nothing more is saved, and chats already saved stay with their person until they expire."
         }
+      },
+      "keep": {
+        "name": "Keep saved chats for",
+        "description": "Counted from the last question in each chat. After that the chat is deleted.",
+        "days": "{days} days",
+        "confirmTitle": "Keep chats for {days} days only?",
+        "confirmBody": "Everybody’s chats with no question in the last {days} days are deleted tonight. This cannot be undone.",
+        "confirm": "Delete older chats",
+        "cancel": "Cancel"
       }
     },
     "agentOversight": {
@@ -21752,14 +21765,15 @@
         "withoutAnswer": "The agent finished without an answer.",
         "timedOut": "The agent has not finished, and this window has stopped waiting. Ask again later.",
         "unfinished": "The agent did not finish. If there is text above, it is not a complete answer.",
-        "unreachable": "Your question did not reach the agent. Check your connection and ask again."
+        "unreachable": "Your question did not reach the agent. Check your connection and ask again.",
+        "gone": "The agent’s answer can no longer be read here.",
+        "unread": "The agent’s answer could not be read just now. Open the chat again to see it."
       },
       "truncated": "The list shows the first {count} agents."
     },
     "topBarLabel": "Ask",
     "mine": {
       "title": "My assistant",
-      "description": "What the assistant in this workspace has from you.",
       "instructionsHeading": "My instructions",
       "instructionsIntro": "Tell the assistant how to answer you and what you work on. It reads this before each of your questions. It gives the assistant no extra access and never replaces a look at the records.",
       "instructionsLabel": "Instructions",
@@ -21774,9 +21788,50 @@
       "failed": "Not saved. Try again.",
       "instructionsOff": "Personal instructions are off in this workspace. An owner can turn them on in Administration, under AI features.",
       "instructionsOffKept": "The assistant is not using these now, because personal instructions are off in this workspace or you no longer have the assistant here. You can still remove them.",
-      "privacy": "Only you can see this page. Not even an owner can. Your instructions are sent to the AI model with your questions, and are deleted when you leave the workspace.",
+      "privacy": "Only you can see this page. Not even an owner can. Your instructions are sent to the AI model with your questions, and are deleted when you leave the workspace. The AI decision log keeps a short record of each answer. An answer may repeat your instructions, so where nothing was read for it, its text there is shown to you alone. If something was read, people who may read that log see it too.",
       "unavailableTitle": "You do not have the assistant here",
-      "unavailableMessage": "This page is for people who use the assistant in this workspace. Ask an owner or an administrator if you should have it."
+      "unavailableMessage": "This page is for people who use the assistant in this workspace. Ask an owner or an administrator if you should have it.",
+      "tabs": {
+        "chats": "Saved chats",
+        "instructions": "My instructions"
+      },
+      "chats": {
+        "heading": "Saved chats",
+        "intro": "What you asked in the assistant’s window and what it answered. Each chat is deleted {days} days after its last question, and all of them when you leave the workspace.",
+        "privacy": "Only you can read these. Not even an owner can. The AI decision log still keeps its own short record of each answer, as it does without saved chats.",
+        "off": "Saved chats are off in this workspace. An owner can turn them on in Administration, under AI features.",
+        "offKept": "No new chats are being saved, because saved chats are off in this workspace or you no longer have the assistant here. Those you have stay until they expire.",
+        "switch": "Save my chats",
+        "switchDescription": "Turned off, nothing more is saved. Chats you already have stay until they expire or you delete them.",
+        "on": "On",
+        "offState": "Off",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "switchFailed": "Not changed. Try again.",
+        "searchLabel": "Search your chats",
+        "searchPlaceholder": "Search chats…",
+        "search": "Search",
+        "clear": "Clear",
+        "partial": "The search stopped before your oldest chats. Use a more exact word to find more.",
+        "count": "{count, plural, one {# question} other {# questions}}",
+        "closed": "Your access here has changed since this chat, so it stays closed. You can still delete it.",
+        "open": "Open",
+        "delete": "Delete",
+        "deleteNamed": "Delete “{title}”",
+        "deleted": "Chat deleted",
+        "undo": "Undo",
+        "deleteFailed": "The chat was not deleted. Try again.",
+        "more": "Show more",
+        "loadFailed": "Your chats could not be loaded.",
+        "emptyTitle": "No saved chats yet",
+        "emptyDescription": "Ask the assistant something and the chat is saved here.",
+        "noneTitle": "Nothing found",
+        "noneDescription": "None of your chats has these words.",
+        "deleteAll": "Delete all chats",
+        "deleteAllTitle": "Delete all your saved chats?",
+        "deleteAllBody": "Every chat you have saved in this workspace is deleted now. This cannot be undone.",
+        "cancel": "Cancel"
+      }
     },
     "attachment": {
       "counted": "Counted from {count, plural, one {# record} other {# records}}.",
@@ -21792,6 +21847,16 @@
       "excel": "Download Excel",
       "csv": "Download CSV",
       "failed": "The file could not be made. Try again."
+    },
+    "saved": {
+      "on": "Your chats here are saved for {days} days. Only you can read them.",
+      "opened": "A saved chat from {date}. Its answers are as they were then, so ask again for what is true today.",
+      "earlier": "{count, plural, one {# earlier question is not shown.} other {# earlier questions are not shown.}}",
+      "loading": "Opening your saved chat…",
+      "failed": "This chat could not be opened. It may have been deleted, or your access may have changed since.",
+      "leftOut": "{count, plural, one {# chart or file was too large to keep with the chat.} other {# charts or files were too large to keep with the chat.}}",
+      "not": "This answer was not saved. You can still read it here until you reload the page.",
+      "agentGone": "an agent that is no longer here"
     }
   },
   "agentCanvas": {
@@ -24520,7 +24585,9 @@
       "pm_plan_result_record": "Work item or milestone of an approved plan",
       "automation_review_step_addition": "Review step added by an automation rule",
       "tenant_automation_settings": "Automation limits",
-      "tenant_automation_usage": "Automation runs in an hour"
+      "tenant_automation_usage": "Automation runs in an hour",
+      "assistant_chat": "Saved chat with the assistant",
+      "assistant_chat_turn": "Question in a saved chat"
     }
   },
   "workspaceText": {
@@ -49199,7 +49266,7 @@
           "timeOffDay": "{date} ({value})",
           "wholeDay": "whole day",
           "inactive": "Deactivated: no capacity until reactivated.",
-          "noSeat": "Has no seat in Islestone: no capacity until they are given one.",
+          "withoutSeat": "Has no seat in Islestone: no capacity until they are given one.",
           "itemsHeading": "Items filling this week",
           "empty": "No counted work in this week",
           "moreItems": "{count, plural, one {# more item} other {# more items}} not listed.",

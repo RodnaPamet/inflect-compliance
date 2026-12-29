@@ -804,6 +804,10 @@ api	assets/bulk/import	POST	ADMIT	ADMIT	REFUSE
 api	assets/bulk/status	POST	ADMIT	ADMIT	REFUSE
 api	assistant/agents	GET	ADMIT	ADMIT	REFUSE
 api	assistant/ask	POST	ADMIT	ADMIT	REFUSE
+api	assistant/chats	GET	ADMIT	ADMIT	REFUSE
+api	assistant/chats	DELETE	ADMIT	ADMIT	REFUSE
+api	assistant/chats/[chatId]	GET	ADMIT	ADMIT	REFUSE
+api	assistant/chats/[chatId]	DELETE	ADMIT	ADMIT	REFUSE
 api	assistant/profile	GET	ADMIT	ADMIT	REFUSE
 api	assistant/profile	PUT	ADMIT	ADMIT	REFUSE
 api	assistant/stream	POST	ADMIT	ADMIT	REFUSE
