@@ -130,6 +130,10 @@ export const PROPOSAL_FIELD_NAMES = [
     'startDate',
     'cycle',
     'milestone',
+    'goal',
+    'estimate',
+    'waitingOn',
+    'customFields',
     'comment',
     // A PM plan (7.1a): `title`, `project`, `milestones`' dates and `items`, the
     // days it was laid out on, and what the agent says beside it.

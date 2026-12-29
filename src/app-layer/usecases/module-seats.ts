@@ -58,6 +58,7 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
 import { isCommerciallyGoverned, type CommercialAccess } from '@/lib/billing/module-plans';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import { announceAccessChange } from '@/lib/modules/access-changes';
 import {
     readModuleAccess,
     readModuleSeatTerms,
@@ -416,6 +417,33 @@ async function auditSeatChange(
     }
 }
 
+/** More workspaces of one organization than one person belongs to. */
+const WORKSPACES_TOLD = 500;
+
+/**
+ * Tell the modules, in every live workspace of the organization the person is an ACTIVE
+ * member of, that what they may open has changed: a connection a module holds open for
+ * them ends at once, not at its own next look. After the commit. A hint
+ * (`access-changes.ts`), so a read that fails here fails nothing.
+ */
+async function announceSeatChange(organizationId: string, userId: string): Promise<void> {
+    try {
+        const memberships = await prisma.tenantMembership.findMany({
+            where: { userId, ...seatHolderMembership(organizationId) },
+            select: { tenantId: true },
+            take: WORKSPACES_TOLD,
+        });
+        // guardrail-allow: n+1 — no query of its own: each module is told of one workspace at a time.
+        for (const { tenantId } of memberships) await announceAccessChange(tenantId, [userId]);
+    } catch (err) {
+        logger.warn('module-seats.announce_failed', {
+            component: 'module-seats',
+            organizationId,
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
+
 function isUniqueViolation(err: unknown): boolean {
     return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
@@ -482,6 +510,7 @@ export async function assignModuleSeat(
 
     if (result.changed) {
         await auditSeatChange(ctx, input.userId, { act: 'ASSIGNED', seatId: result.seatId, module: input.module });
+        await announceSeatChange(ctx.organizationId, input.userId);
     }
     return result;
 }
@@ -505,6 +534,7 @@ export async function releaseModuleSeat(ctx: OrgContext, input: { readonly seatI
     });
     if (count === 1) {
         await auditSeatChange(ctx, seat.userId, { act: 'RELEASED', seatId: seat.id, module: seatModule, was: seat.state });
+        if (seat.userId) await announceSeatChange(ctx.organizationId, seat.userId);
     }
     return { seatId: seat.id, module: seatModule, userId: seat.userId, state: 'RELEASED', changed: count === 1 };
 }

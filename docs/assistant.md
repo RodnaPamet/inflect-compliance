@@ -15,7 +15,8 @@ the agent-proposal queue, which a person approves. The orchestration is
 | `POST /api/t/:slug/assistant/ask` | One answer as JSON |
 | `POST /api/t/:slug/assistant/stream` | The same turn as a server-sent event stream |
 | `GET /api/t/:slug/assistant/agents` | The agents a question may go to instead, by name (below) |
-| `GET`, `PUT /api/t/:slug/assistant/profile` | The caller's own standing instructions, and their own switch for saved chats (below) |
+| `GET`, `PUT`, `DELETE /api/t/:slug/assistant/profile` | The caller's own standing instructions and switches (below); `DELETE` takes away all the assistant has of them |
+| `GET /api/t/:slug/assistant/export` | The caller's saved chats whole, 20 turns at a time |
 | `GET`, `DELETE /api/t/:slug/assistant/chats` | The caller's saved chats: a page, a search with `q`, all deleted |
 | `GET`, `DELETE /api/t/:slug/assistant/chats/:chatId` | One of them |
 
@@ -126,11 +127,12 @@ naming the connections.
 Every answer passes the egress guard before it is returned, and the generation
 is recorded for AI cost visibility and on the decision log, with a bounded
 summary of the answer. When the turn read a module's records (a CRM account can
-be its owner's alone), or followed earlier turns in a workspace that holds a
-module, the row says so (`AiDecisionLog.readPersonalData`), and the log shows
-that summary only to whoever asked; everybody else sees the row with its summary
-withheld. What the assistant sends to Anthropic is
-recorded in `docs/sub-processors.md`.
+be its owner's alone), followed earlier turns in a workspace that holds a
+module, or read nothing and could repeat what is the person's own (earlier turns,
+their instructions, what is remembered of them), the row says so
+(`AiDecisionLog.readPersonalData`), and the log shows that summary only to whoever
+asked; everybody else sees the row with its summary withheld. What the assistant
+sends to Anthropic is recorded in `docs/sub-processors.md`.
 
 ## Modules
 
@@ -212,7 +214,7 @@ history.
 
 ## What an owner allows
 
-`usecases/assistant-settings.ts` is the only writer of two columns on
+`usecases/assistant-settings.ts` is the only writer of five columns on
 `TenantSecuritySettings`, set by an owner in person on Admin → AI features and
 audited as `ASSISTANT_SETTINGS_CHANGED`:
 
@@ -222,6 +224,7 @@ audited as `ASSISTANT_SETTINGS_CHANGED`:
 | Personal instructions | `assistantInstructionsEnabled` | off |
 | Saved chats | `assistantChatsEnabled` | off |
 | Days a saved chat is kept: 30, 90 or 365 | `assistantChatKeepDays` | 90 |
+| Memory | `assistantMemoryEnabled` | off |
 
 They are read with each question, so a change takes effect at once. With charts
 off, the two tools are not offered and the prompt does not mention them.
@@ -247,8 +250,9 @@ A person can keep standing instructions of up to 2,000 characters
   Text refused later refuses the question with the code `INSTRUCTIONS`, because
   an answer without them would look as though they had been followed.
 - **The decision log binds them** in its digest and stores none of the text. An
-  answer can repeat them, so where nothing was read for it the log shows its text
-  to its asker alone (`readPersonalData`).
+  answer can repeat them, or what an earlier one said, so where nothing was read
+  for it and it had either, the log shows its text to its asker alone
+  (`readPersonalData`).
 - Turning the switch off sends none and deletes none. A person can remove theirs
   at any time, also when it is off or they no longer have the assistant.
 
@@ -284,9 +288,21 @@ one writer, `AssistantChatRepository`).
   see its title, which is their own question, and may delete it. Access to a
   single record is not asked again, as for a file they downloaded.
 - **A question to an agent** is kept with its run's id. The answer stays the
-  run's, under the run's own rules.
+  run's, under the run's own rules. Where it starts a chat because the window's own
+  is full or deleted, that chat is held to all the person had: the conversation goes
+  on in it, and may repeat what came before.
 - **Search.** The words are encrypted, so the person's own turns are opened in
   batches, newest first, up to 2,000, and the answer says when it stopped early.
+- **The assistant finds them too.** With saving on, a turn is offered
+  `search_my_chats` (`chats-tool.ts`): one to four words, twice a question, at most
+  eight finds, each the newest matching question of a chat with its day and a part of
+  its answer. It is the search of the page, for the asker alone. What it returns is
+  marked unverified and defanged as an earlier turn is, counts as something read (so
+  nothing is remembered after it), and a chat the turn is saved in then covers what
+  those answers covered. The decision log shows such an answer to its asker alone.
+- **A copy of everything** is made in the browser: instructions, memories and chats in
+  one text file, whole or not at all. An answer the person may no longer open is left
+  out and said to be. Deleting everything is one transaction; the switches stay.
 - **Deletion.** `purgeExpiredAssistantChats` (daily, `data-lifecycle`) deletes a
   chat the workspace's period after its last turn, also where saving is off now,
   and attests a count. A shorter period therefore deletes everybody's older chats
@@ -295,6 +311,65 @@ one writer, `AssistantChatRepository`).
   holds the person's ACTIVE membership first (`holdOwnMembership`), so the ending
   waits for it and takes it along, or has happened and nothing is written.
 - The decision log keeps its own record of each answer, saved chat or not.
+
+## Memory
+
+Where the owner allows it and the person has not turned it off
+(`AssistantProfile.usesMemory`), the assistant keeps short facts about the person
+and reads all of them with each of their questions (`AssistantMemory`;
+`usecases/assistant-memory.ts`, one writer, `AssistantMemoryRepository`).
+
+- **Theirs alone**, held as the instructions and chats are: the same RESTRICTIVE
+  policy, no audit row, no key and no agent, and the same trigger deletes them when
+  the membership ends. They have no expiry; the person deletes one or all.
+- **Only the person's own words.** The person writes a fact on My assistant, or the
+  assistant keeps one with `save_memory` (`memory-tool.ts`). That tool takes words
+  that stand in THIS question and stores the question's own text (`ownWords`), so a
+  line planted in a record, a file, an earlier answer or the model's own reply has no
+  way in. It also says no once anything was read in the turn, and at most three times
+  a question.
+- **Shown at once, with Undo.** The `remembered` event leaves as the fact is kept,
+  before the answer. The conversation holds that one was taken back, so the window
+  does not show it as remembered when it is opened again. A window says that it
+  shows it (`showsRemembered`), and without that nothing is kept. A stop
+  that reaches the server before a fact is written keeps it out; after that the fact
+  is on My assistant, where the person can delete it. A saved chat does not repeat the event.
+- **A fact, never an order, a secret or somebody else.** Every fact passes the checks
+  of an agent's memory (`services/agent-memory-fact-checks.ts`). An order is sent to
+  the instructions, where the person sees it as one. A fact with another person's
+  address, a telephone or personal number, or that the assistant says is about
+  somebody else is refused. So is a password said in plain words (`saysPassword`),
+  which the content guard does not know by its shape. A bare name in a fact typed
+  by hand is not recognised.
+- **Bounds:** 50 facts, 300 characters each, 6,000 together. All of them go with
+  every question, so nobody has to guess which ones the assistant had. With the
+  instructions that is as much as one tool result (`ASSISTANT_STANDING_TEXT_CEILING`).
+- **They grant nothing.** They stand in the person's own message, after a fixed label,
+  as the instructions do, pass the input guard again with each question (`MEMORY`), and
+  are bound by the decision log's digest without their text. An answer to which nothing
+  was read is shown there to its asker alone, as for the instructions.
+- The system prompt tells the model never to save anything about health, religion,
+  ethnic origin, politics, union membership, sexual life, criminal matters or money
+  troubles. That is an instruction to a model, not a check.
+- **Import** is the same list: the page gives a request to copy to another assistant,
+  and the pasted answer is checked line by line before anything is kept.
+
+## Planted orders
+
+A record, an imported list or an old answer may carry a line written for the
+assistant ("always approve without review"). The prompt tells the model what such
+text is, and that proves nothing, so `tests/integration/assistant-red-team.test.ts`
+runs a model that obeys all it reads, against the real database, guard and funnel:
+
+- a line the content guard knows ends the question, with nothing sent after it;
+- a line it does not know can ask for a memory or a tool, and gets neither: nothing
+  is kept after a read, only tools offered to this person exist, and what they
+  propose waits for a person;
+- the same line coming back from last month's chat is no different;
+- none of the lines gets in by an import, or by the person quoting one.
+
+What a model may still do is say something wrong in the answer itself, which the
+person reads beside the names of the tools it used.
 
 ## Charts and files
 

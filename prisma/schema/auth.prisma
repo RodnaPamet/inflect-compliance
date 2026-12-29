@@ -350,6 +350,7 @@ model Tenant {
   identityLinks                        UserIdentityLink[]
   mfaEnrollments                       UserMfaEnrollment[]
   passkeys                             UserPasskey[]
+  passkeyPhoneLinks                    PasskeyPhoneLink[]
   userNotificationPrefs                UserNotificationPreference[]
   vendors                              Vendor[]
   vendorAssessments                    VendorAssessment[]
@@ -612,6 +613,7 @@ model Tenant {
   assistantProfiles             AssistantProfile[]
   assistantChats                AssistantChat[]
   assistantChatTurns            AssistantChatTurn[]
+  assistantMemories             AssistantMemory[]
   crmProducts                   CrmProduct[]
   crmQuoteSettings              CrmQuoteSettings?
   crmQuotes                     CrmQuote[]
@@ -1823,6 +1825,7 @@ model User {
   archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
   assistantProfiles             AssistantProfile[]
   assistantChats                AssistantChat[]
+  assistantMemories             AssistantMemory[]
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]
@@ -1844,6 +1847,7 @@ model User {
   identityLinks                 UserIdentityLink[]
   mfaEnrollments                UserMfaEnrollment[]
   passkeys                      UserPasskey[]
+  passkeyPhoneLinks             PasskeyPhoneLink[]
   notificationPreferences       UserNotificationPreference[]
   ownedVendors                  Vendor[]                        @relation("VendorOwner")
   assessmentsDecided            VendorAssessment[]              @relation("AssessmentDecider")
@@ -2659,6 +2663,8 @@ model TenantSecuritySettings {
   assistantChatsEnabled                      Boolean   @default(false)
   /// Days a saved chat is kept after its last turn: 30, 90 or 365 (CHECK).
   assistantChatKeepDays                      Int       @default(90)
+  /// Whether the assistant may remember what a person tells it about themselves.
+  assistantMemoryEnabled                     Boolean   @default(false)
   /// Whether a holder of the agent inventory VIEW key who lacks the register
   /// key (an AUDITOR, by default) may read each of the three agent assurance
   /// surfaces. Off by default, which is the access those surfaces had before.
@@ -2844,6 +2850,43 @@ model UserPasskey {
 
   @@index([userId, tenantId])
   @@index([tenantId])
+  @@schema("public")
+}
+
+/// An open QR code through which a person's phone adds a passkey, or answers the
+/// sign-in challenge with one (`src/app-layer/usecases/passkey-phone.ts`). It
+/// lives five minutes, for one answer; the next start by anybody deletes the
+/// expired ones. At most one per person, workspace and use.
+model PasskeyPhoneLink {
+  id         String   @id @default(cuid())
+  userId     String
+  tenantId   String
+  /// `enroll` or `challenge` (a CHECK holds it to these).
+  ///
+  /// Not called `purpose`: a column of that name is encrypted
+  /// (`encryptedColumns()`).
+  use        String
+  /// The sign-in that asked, the only one the answer counts for.
+  sessionId  String
+  /// The host it was asked on.
+  rpId       String
+  /// SHA-256 of the secret in the QR code.
+  tokenHash  String   @unique
+  /// Set once the phone's passkey was accepted: a hash of that secret and the
+  /// number the phone shows, which the person types on the computer.
+  numberHash String?
+  tries      Int      @default(0)
+  /// `enroll`: the public half of the passkey the phone made, kept as a
+  /// `UserPasskey` only when the number is right.
+  newPasskey Json?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, use])
+  @@index([userId])
+  @@index([expiresAt])
   @@schema("public")
 }
 

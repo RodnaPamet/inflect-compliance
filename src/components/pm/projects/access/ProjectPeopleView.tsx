@@ -94,11 +94,11 @@ export function ProjectPeopleView({
                                     {p.firm && <span className="text-content-muted wrap-anywhere">{p.firm}</span>}
                                     {p.userId === me && <span className="text-content-muted">{t('you')}</span>}
                                     {p.isOwner && <StatusBadge variant="neutral" icon={null} size="sm">{t('owner')}</StatusBadge>}
-                                    {p.isAway && <StatusBadge variant="neutral" icon={null} size="sm">{t('away')}</StatusBadge>}
+                                    {p.isAway && <StatusBadge variant="neutral" icon={null} size="sm">{t(p.withoutSeat ? 'noSeat' : 'away')}</StatusBadge>}
                                 </p>
                                 {p.name && <p className="text-content-muted wrap-anywhere">{p.email}</p>}
                                 {!p.isIn && <p className="text-content-muted">{t('seesAsOwner')}</p>}
-                                {p.isAway && <p className="text-content-muted">{t('awayHint')}</p>}
+                                {p.isAway && <p className="text-content-muted">{t(p.withoutSeat ? 'noSeatHint' : 'awayHint')}</p>}
                             </div>
                             {p.isIn && (canManage || p.userId === me) && (
                                 <Button

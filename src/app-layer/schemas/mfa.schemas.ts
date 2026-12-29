@@ -65,6 +65,15 @@ export type PasskeyAssertion = z.infer<typeof PasskeyAssertionSchema>;
 export const FinishPasskeyEnrollmentInput = z.object({ response: PasskeyAttestationSchema });
 export const VerifyPasskeyChallengeInput = z.object({ response: PasskeyAssertionSchema });
 
+/** The secret of a phone link (`passkey-phone.ts`): 32 bytes, base64url. */
+const phoneLinkToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const OpenPhonePasskeyInput = z.object({ token: phoneLinkToken });
+export const AnswerPhonePasskeyInput = z.object({
+    token: phoneLinkToken,
+    response: z.union([PasskeyAttestationSchema, PasskeyAssertionSchema]),
+});
+export const FinishPhonePasskeyInput = z.object({ token: phoneLinkToken, number: z.string().regex(/^\d{6}$/) });
+
 // ─── Session Revocation ─────────────────────────────────────────────
 
 export const RevokeSessionsInput = z.object({

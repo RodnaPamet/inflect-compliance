@@ -31,6 +31,8 @@ export interface WorkloadRow {
     userId: string;
     name: string;
     active: boolean;
+    /** Not `active` for want of a seat in Islestone. */
+    withoutSeat?: true;
     /** The "Unassigned" row: no capacity, never over. */
     unassigned: boolean;
     cells: WorkloadCell[];
@@ -49,6 +51,7 @@ export function workloadRows(data: Pick<WorkloadData, 'weeks' | 'people'> & Part
         userId: p.userId,
         name: p.name?.trim() || labels.unnamed,
         active: p.active,
+        ...(p.withoutSeat && { withoutSeat: true as const }),
         unassigned: false,
         cells: data.weeks.map((week, i) => ({
             week,

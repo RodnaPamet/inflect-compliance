@@ -62,9 +62,13 @@
  * rule's actor, the navigation and a module's layout. A question about the
  * workspace alone (a job's own context, a public link's workspace, the
  * organization's console) is the workspace's, as before. This file is the
- * only reader of the seat table for access
- * (`tests/guards/module-seat-single-seam.test.ts`); its only writer is
+ * only one that asks who is seated
+ * (`tests/guards/module-seat-single-seam.test.ts`); the table's only writer is
  * `src/app-layer/usecases/module-seats.ts`.
+ *
+ * A module that chooses, asks and tells people by itself asks the same question of
+ * several at once, in its own transaction (`peopleWithoutSeatInTx`): somebody the module
+ * is closed to is offered nowhere in it and hears nothing from it.
  *
  * The flag is asked first and with no database, so a workspace the flag does
  * not name (every workspace in production today) costs no query. A workspace
@@ -97,6 +101,7 @@
 import type { NextRequest } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import type { PrismaTx } from '@/lib/db-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { getBillingMode } from '@/lib/billing/billing-mode';
 import { CONFINED_ROLES } from '@/lib/roles';
@@ -184,8 +189,8 @@ export function readableModulesOf(access: WorkspaceModuleAccess): GrantedModuleI
  * an offer this build does not know, and the read must meet it and fail, not
  * leave out the one row that says a module is suspended.
  */
-function readOrganizationSubscriptions(organizationId: string) {
-    return prisma.organizationModuleSubscription.findMany({
+function readOrganizationSubscriptions(organizationId: string, db: Pick<PrismaTx, 'organizationModuleSubscription'> = prisma) {
+    return db.organizationModuleSubscription.findMany({
         where: { organizationId },
         select: { offer: true, status: true, seats: true, trialEndsAt: true, graceEndsAt: true, endedAt: true, exportUntil: true },
         take: MODULE_OFFERS.length + 1,
@@ -201,13 +206,14 @@ function readOrganizationSubscriptions(organizationId: string) {
 async function commercialAccessOf(
     organizationId: string,
     modules: readonly GrantedModuleId[],
+    db?: Pick<PrismaTx, 'organizationModuleSubscription'>,
 ): Promise<Map<GrantedModuleId, { readonly access: CommercialAccess; readonly seats: number | null }>> {
     const access = new Map<GrantedModuleId, { readonly access: CommercialAccess; readonly seats: number | null }>(
         modules.map((m) => [m, { access: 'FULL', seats: null }]),
     );
     const governed = modules.filter(isCommerciallyGoverned);
     if (governed.length === 0) return access;
-    const subscriptions = await readOrganizationSubscriptions(organizationId);
+    const subscriptions = await readOrganizationSubscriptions(organizationId, db);
     for (const term of commercialTermsOf(subscriptions, new Date(), getBillingMode(), governed)) {
         access.set(term.module, { access: term.access, seats: term.access === 'FULL' ? term.seats : null });
     }
@@ -282,47 +288,70 @@ async function organizationAccessOf(
 }
 
 /**
- * The modules of `full` that `person` does not hold a seat for, among those
- * the organization buys a finite number of seats of (P12.1c). One bounded
- * read of the person's claimed seats, then one count per seat they hold: the
- * seats claimed before theirs whose holder is still an ACTIVE member of a
- * live workspace of the organization. Ranked earliest claimed first, the
- * seat's id breaking a tie, so the answer is the same on every read.
+ * Of `people`, those who hold one of the `seats` seats of `seatModule` the organization
+ * of workspace `tenantId` buys: the one place a seat's rank is asked, and the database's
+ * to say (`organization_module_seated_people`, migration `20270325100000`). Earliest
+ * claimed first, the seat's id breaking a tie, counting only the seats whose holder is
+ * still an ACTIVE member of a live workspace of the organization, so the answer is the
+ * same on every read. SECURITY DEFINER, so a transaction bound to one workspace gets the
+ * same answer as the module gate.
+ */
+async function seatedAmong(
+    db: Pick<PrismaTx, '$queryRaw'>,
+    tenantId: string,
+    seatModule: GrantedModuleId,
+    seats: number,
+    people: readonly string[],
+): Promise<Set<string>> {
+    const rows = await db.$queryRaw<Array<{ userId: string }>>`
+        SELECT organization_module_seated_people(${tenantId}, ${seatModule}, ${seats}::int, ${[...people]}::text[]) AS "userId"`;
+    return new Set(rows.map((r) => r.userId));
+}
+
+/**
+ * The modules of `full` that `person` does not hold a seat for in workspace
+ * `tenantId`, among those its organization buys a finite number of seats of
+ * (P12.1c): one read per such module.
  */
 async function unseatedModulesOf(
-    organizationId: string,
+    tenantId: string,
     person: SeatPerson,
     full: readonly GrantedModuleId[],
     seatCapacity: ReadonlyMap<GrantedModuleId, number>,
 ): Promise<GrantedModuleId[]> {
-    const bySeat = full.filter((m) => seatCapacity.has(m));
-    if (bySeat.length === 0) return [];
-    const seats = await prisma.organizationModuleSeat.findMany({
-        where: { organizationId, userId: person.userId, state: 'CLAIMED', module: { in: [...bySeat] } },
-        select: { id: true, module: true, claimedAt: true },
-        take: bySeat.length,
-    });
     const unseated: GrantedModuleId[] = [];
-    for (const m of bySeat) {
-        const seat = seats.find((s) => s.module === m);
-        const capacity = seatCapacity.get(m) ?? 0;
-        if (!seat || !seat.claimedAt) {
-            unseated.push(m);
-            continue;
-        }
-        // guardrail-allow: n+1 — at most one count per module the organization sells by the seat (two today).
-        const ahead = await prisma.organizationModuleSeat.count({
-            where: {
-                organizationId,
-                module: m,
-                state: 'CLAIMED',
-                OR: [{ claimedAt: { lt: seat.claimedAt } }, { claimedAt: seat.claimedAt, id: { lt: seat.id } }],
-                user: { tenantMemberships: { some: seatHolderMembership(organizationId) } },
-            },
-        });
-        if (ahead >= capacity) unseated.push(m);
+    for (const m of full) {
+        const seats = seatCapacity.get(m);
+        if (seats === undefined) continue;
+        // guardrail-allow: n+1 — at most one read per module the organization buys by the seat (three modules).
+        if (!(await seatedAmong(prisma, tenantId, m, seats, [person.userId])).has(person.userId)) unseated.push(m);
     }
     return unseated;
+}
+
+/**
+ * Of `people`, those for whom `seatModule` is closed in workspace `tenantId` because its
+ * organization buys a finite number of seats and they hold none within it (module map,
+ * 8.1d). For a module that chooses, asks and tells people by itself, in its own
+ * transaction: a person it is closed to can open none of it. Empty, and read from nothing,
+ * while no subscription governs the module; empty where seats are unlimited and where the
+ * module is held read-only or not at all, which `readModuleAccess` says of everybody.
+ *
+ * Whoever needs no seat (a project's guest) is the caller's to leave out.
+ */
+export async function peopleWithoutSeatInTx(
+    db: PrismaTx,
+    tenantId: string,
+    seatModule: GrantedModuleId,
+    people: readonly string[],
+): Promise<Set<string>> {
+    if (people.length === 0 || !isCommerciallyGoverned(seatModule)) return new Set();
+    const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { organizationId: true } });
+    if (!tenant?.organizationId) return new Set();
+    const terms = (await commercialAccessOf(tenant.organizationId, [seatModule], db)).get(seatModule);
+    if (!terms || terms.access !== 'FULL' || terms.seats === null) return new Set();
+    const seated = await seatedAmong(db, tenantId, seatModule, terms.seats, people);
+    return new Set(people.filter((id) => !seated.has(id)));
 }
 
 /**
@@ -584,7 +613,7 @@ export async function readModuleAccess(tenant: ModuleGrantTenant, person?: SeatP
     ]);
     const access = byWorkspace.get(tenant.id) ?? noAccess();
     if (!person) return access;
-    const without = await unseatedModulesOf(tenant.organizationId, person, access.full, seatCapacity);
+    const without = await unseatedModulesOf(tenant.id, person, access.full, seatCapacity);
     const unseated = without.includes('PM') && (await isGuestOfProjects(tenant.id, person)) ? without.filter((m) => m !== 'PM') : without;
     return { full: access.full.filter((m) => !unseated.includes(m)), readOnly: access.readOnly, unseated };
 }

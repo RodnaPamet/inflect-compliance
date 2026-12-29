@@ -154,7 +154,7 @@ describe("the person's own text is bounded by the budget the loop already accept
 });
 
 it('a person\'s standing instructions are never larger, in bytes, than one tool result', () => {
-    expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerRequest).toBe(6_000);
-    expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerTurn).toBe(36_000);
+    expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerRequest).toBe(24_000);
+    expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerTurn).toBe(144_000);
     expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerRequest).toBeLessThanOrEqual(DEFAULT_LOOP_BOUNDS.resultBytes);
 });

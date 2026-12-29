@@ -1,9 +1,11 @@
 #
 # Caddy reverse proxy for inflect-compliance.
 #
-# THREE hostnames reach the same app, and they are NOT interchangeable:
+# FOUR hostnames reach the same app, and they are NOT interchangeable:
 #
 #   app.inflect.bg                        the real production domain
+#   app.infleqt.io                        the domain the product moves to
+#                                         (docs/runbooks/app-domain-move.md)
 #   audit.infleqt.io                      Infleqt Audit's domain (5a, owner
 #                                         decision 180): the same app, which
 #                                         brands the sign-in page and ends a
@@ -166,15 +168,24 @@ app.inflect.bg {
     import app_site
 }
 
+# ── app.infleqt.io — where the product moves to ─────────────────────────────
+#
+# Served beside app.inflect.bg before the switch, so that sign-in can be tried
+# on it, and after it. The app names both hosts itself (`APP_HOSTS`,
+# src/lib/http/own-hosts.ts). Which of the two its links use is `APP_URL`, never
+# this file. The steps are in docs/runbooks/app-domain-move.md.
+app.infleqt.io {
+    import app_site
+}
+
 # ── audit.infleqt.io — Infleqt Audit (Infleqt Audit 5a, #6246) ────────────
 #
 # The audit edition is the same deployment: the app reads the host
 # (`AUDIT_EDITION_HOSTS`, `audit.infleqt.io` by default) for the sign-in page's
 # name, the sign-in's return address and account email links. What a
 # signed-in person reaches is still their organization's edition, never the
-# host. Its DNS A record does not exist yet (2026-12-27), so `DNS_PENDING` in
-# deploy/apply.sh lists it: until the record appears an apply leaves this host
-# unchecked, and Caddy cannot get its certificate.
+# host. Its DNS A record exists since 2026-12-29, so an apply checks this host
+# like any other.
 audit.infleqt.io {
     import app_site
 }

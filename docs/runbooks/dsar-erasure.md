@@ -105,6 +105,9 @@ with a named reason. Steps 5, 8, 9 and 10 are yours to check.
       for the person, on **My assistant**, and to delete what they find.
     - What nobody deletes goes by itself when the period since the chat's last
       question is over.
+    - Where **Memory** is on there, ask them to look through **Memory** on the same
+      page too. The assistant refuses a fact with somebody else's address or number,
+      but does not recognise a bare name typed by hand, and a memory never expires.
 
 ## Run it in production
 

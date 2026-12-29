@@ -41,6 +41,7 @@ const CHOOSES_NOBODY: Readonly<Record<string, string>> = {
     contactsOf: 'the name and address of people already chosen, or who did something',
     namedIn: "the names of people a guest's own projects name already and who see them (8.4f)",
     partiesOf: 'the names of people a record names already',
+    withoutSeat: 'people named already: for whom the module is closed for want of a seat (8.1d)',
     viewersAmong: 'people a project names already, with their roles: who of them does not see it (8.4d)',
     workloadPeople: "the workspace's people and their hours; those of a project the reader does not see have no name (C 12 of the plan)",
 };

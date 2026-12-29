@@ -205,8 +205,12 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
         // Word for word what the person's own reads answer, whether an item is named by its key or its id.
         const olive = as('olive');
         const own = async (answer: Promise<unknown>) => JSON.parse(JSON.stringify(await answer)) as unknown;
-        expect(setup).toEqual(await own(getAgentWorkSetup(olive)));
-        expect(one).toEqual(await own(getAgentWorkItem(olive, item.one!.id)));
+        // Goals are for a person: no API key may read them, so an agent's is not told of any (6.2c).
+        const { goals, ...hers } = (await own(getAgentWorkSetup(olive))) as Record<string, unknown>;
+        const { goalId, ...hersOfOne } = (await own(getAgentWorkItem(olive, item.one!.id))) as Record<string, unknown>;
+        expect([goals, goalId]).toEqual([[], null]);
+        expect(setup).toEqual(hers);
+        expect(one).toEqual(hersOfOne);
         expect(comments).toEqual(await own(listAgentWorkItemComments(olive, item.one!.key, {})));
     });
 

@@ -872,6 +872,21 @@ jobs:
           fi
           echo "✓ Found $COUNT migration(s)"
 
+      # ── The database is thrown away with the job, so it need not outlive a crash ──
+      # Left as it comes, every commit waits until the disk has it. On hosted runners
+      # that took up to half a second in ordinary runs, and once 4.5 s (merge-queue run
+      # 52426270654): a test that has two people write at once then passed the 5 s that a
+      # transaction may take, and its pull request left the queue. Locally the data is in
+      # memory anyway (docker-compose.test.yml).
+      - name: "Test database: a commit does not wait for the disk"
+        run: |
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER SYSTEM SET fsync = off;
+          ALTER SYSTEM SET synchronous_commit = off;
+          ALTER SYSTEM SET full_page_writes = off;
+          SELECT pg_reload_conf();
+          SQL
+
       # ── Create roles required by RLS migrations ──
       - name: Create PostgreSQL roles for RLS
         run: |
@@ -2367,6 +2382,16 @@ jobs:
         uses: ./.github/actions/setup-node-prisma
         with:
           node-version: ${{ env.NODE_VERSION }}
+
+      # As in the Test job: thrown away with the job, so no commit waits for the disk.
+      - name: "Test database: a commit does not wait for the disk"
+        run: |
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER SYSTEM SET fsync = off;
+          ALTER SYSTEM SET synchronous_commit = off;
+          ALTER SYSTEM SET full_page_writes = off;
+          SELECT pg_reload_conf();
+          SQL
 
       # ── Create roles required by RLS migrations ──
       - name: Create PostgreSQL roles for RLS

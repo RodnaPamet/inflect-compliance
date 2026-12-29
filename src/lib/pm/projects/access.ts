@@ -54,8 +54,10 @@ export interface ProjectPersonData extends PersonInProject {
     /** They were put in; an Owner who was not sees the project all the same. */
     isIn: boolean;
     isOwner: boolean;
-    /** Their membership is deactivated: they see the project again once they are back. */
+    /** Their membership is deactivated, or they have no seat: they see the project again once they are back. */
     isAway: boolean;
+    /** Away for want of a seat in Islestone (8.1d). */
+    withoutSeat?: true;
     /** The firm they are from, where they are from one (8.4h). */
     firm: string | null;
 }

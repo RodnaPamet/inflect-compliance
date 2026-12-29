@@ -426,6 +426,11 @@ export const env = createEnv({
         // picks the sign-in page's name and switches public sign-up off: what
         // a signed-in person may reach is the organization's edition.
         AUDIT_EDITION_HOSTS: z.string().optional(),
+        // The host names the main product is served on besides the one in
+        // APP_URL, comma-separated and exact (lib/http/own-hosts.ts); unset
+        // means the default there. A sign-in, a passkey and a page's editing
+        // connection then work on each of them, not only on APP_URL's.
+        APP_HOSTS: z.string().optional(),
         // The address an audit-edition workspace's own email is sent from
         // when the workspace has saved none. Unset falls back to SMTP_FROM.
         // It must be an address the mail provider has verified.
@@ -1285,6 +1290,7 @@ export const env = createEnv({
         SMTP_PASS: process.env.SMTP_PASS,
         SMTP_FROM: process.env.SMTP_FROM,
         AUDIT_EDITION_HOSTS: process.env.AUDIT_EDITION_HOSTS,
+        APP_HOSTS: process.env.APP_HOSTS,
         AUDIT_EDITION_SMTP_FROM: process.env.AUDIT_EDITION_SMTP_FROM,
 
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,

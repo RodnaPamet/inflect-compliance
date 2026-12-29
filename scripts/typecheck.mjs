@@ -33,6 +33,8 @@ import v8 from 'node:v8';
 
 import ts from 'typescript';
 
+import { PRISMA_TYPES, sayOnce } from './prisma-types.mjs';
+
 /**
  * How many types a checker may hold: what is left of the heap once the files are
  * read and bound, less a third for what waits to be collected, at about 3 KB for
@@ -62,6 +64,15 @@ function typecheck(configPath, say) {
     const host = ts.createCompilerHost(config.options);
     // As `tsc` does: JSDoc is parsed only where it can change a type.
     host.jsDocParsingMode = ts.JSDocParsingMode.ParseForTypeErrors;
+    // Two thirds of the generated Prisma client are copies of types it holds already (scripts/prisma-types.mjs).
+    const readFile = host.readFile.bind(host);
+    host.readFile = (name) => {
+        const written = readFile(name);
+        if (written === undefined || !PRISMA_TYPES.test(name)) return written;
+        const { text, copies } = sayOnce(written);
+        say(`the Prisma client: ${copies} copied types read as what they copy, ${inMB(written.length)} to ${inMB(text.length)} MB of text`);
+        return text;
+    };
     // Every program is given the same parsed files, so they are parsed and bound once.
     const parsed = new Map();
     const read = host.getSourceFile.bind(host);

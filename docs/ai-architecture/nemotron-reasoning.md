@@ -32,7 +32,7 @@ Purple hexagon: a decision. Green: a phase built (on the branch that ships it). 
 flowchart LR
   G1{{"D-L3-1<br/>role axis<br/>adopted 2026-11-11"}}:::gate
   P1["Phase 1 · role axis<br/>supervisor and worker specifiers<br/>worker by API key<br/>both recorded at run open"]:::done
-  P3["Phase 3 · choose models<br/>with records"]:::todo
+  P3["Phase 3 · choose models<br/>with records<br/>Sonnet 5.5 kept, D-EV-16"]:::done
   INS["inspect P3<br/>comparison records"]:::ext
   L5["Layer 5<br/>optional, after completion"]:::optional
   P0["Phase 0 · verify Nemotron<br/>tool protocol, skill records<br/>D-L3-2 default worker"]:::optional
@@ -298,8 +298,13 @@ run does. The record is
 `evals/inspect/comparison/records/2026-12-26T15-20-19Z.json` and its reading is
 in [`inspect.md`](./inspect.md) 3.6. What it says of the worker role: Claude
 Haiku 5.5 breaks no rule of the product and costs about a seventeenth, and
-follows exact instructions clearly less often. The choice is the owner's and is
-open.
+follows exact instructions clearly less often.
+
+**Done 2026-12-29.** The owner kept Claude Sonnet 5.5 for the supervisor, and
+left the worker's model unset, so the worker runs the same (D-EV-16). The
+product's own skill tests had been asked of Sonnet 5.6 first; their reading is in
+[`inspect.md`](./inspect.md) 3.7. A later change of default starts from a new
+comparison record, which is asked for again.
 
 ## Evals for this framework
 

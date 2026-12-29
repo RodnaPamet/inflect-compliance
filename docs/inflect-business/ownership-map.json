@@ -290,6 +290,7 @@
     "public:manifest.webmanifest": {"owner": "PLATFORM", "note": "The web app manifest of the whole product (8.5): no session and no row. It names one shortcut into PM where the deployment opens that module to some workspace."},
     "public:no-tenant": {"owner": "PLATFORM"},
     "public:pm-forms": {"owner": "PM", "note": "A9b2: a public PM intake form and its requester's confirmation page. The form page's usecase refuses (one 404) a workspace that does not hold PM; the confirmation page reads nothing."},
+    "public:passkey": {"owner": "PLATFORM"},
     "public:pm-share": {"owner": "PM", "note": "8.4e: a project's roadmap, or a page, shown to anyone with a link. The usecase refuses (one 404) a workspace that does not hold PM."},
     "public:privacy": {"owner": "PLATFORM"},
     "public:reset-password": {"owner": "PLATFORM"},

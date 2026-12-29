@@ -63,7 +63,7 @@ One seat is enough for all workspaces of the organization where the module is on
 
 ### Release a seat
 
-Click **{{ui:org.modules.seats.release}}** on the person's row, then **{{ui:org.modules.seats.releaseConfirm.confirm}}**. The dialog says what the person loses. They lose the module at once and keep the rest of Inflect; what they wrote stays. You can give the seat to somebody else, or to them again.
+Click **{{ui:org.modules.seats.release}}** on the person's row, then **{{ui:org.modules.seats.releaseConfirm.confirm}}**. The dialog says what the person loses. They lose the module at once and keep the rest of Inflect; what they wrote stays. In {{ui:modules.names.PM}} nobody can give them new work, and it writes to them no more; the work they have stays theirs until somebody else takes it. You can give the seat to somebody else, or to them again.
 
 A row marked **{{ui:org.modules.seats.reserved}}** belongs to an invitation nobody has accepted yet. Released, the invitation still works, and whoever accepts it gets no seat until you give one.
 

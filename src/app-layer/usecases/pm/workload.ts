@@ -168,6 +168,7 @@ function personRow(p: WorkloadPersonRecord, figures: WorkloadRowFigures, unplace
         userId: p.userId,
         name: p.name,
         active: p.active,
+        ...(p.withoutSeat && { withoutSeat: true as const }),
         capacity: figures.capacity.map((w) => w.capacityMinutes),
         weeklyMinutes: figures.capacity.map((w) => w.weeklyMinutes),
         timeOffMinutes: figures.capacity.map((w) => w.timeOffMinutes),
@@ -204,7 +205,7 @@ export async function getWorkload(ctx: RequestContext, query: WorkloadQuery): Pr
         const only = await namedPeople(db, ctx, userIds, query.recipientListId);
 
         // The unplaced counts first: every assignee with open work is a row of them, so the one read of people can
-        // also take the deactivated members who still hold some.
+        // also take the members who are deactivated or have no seat, and still hold some.
         const counts = await WorkItemRepository.workloadUnplacedCounts(db, ctx, v, { assigneeIds: only ?? undefined, take: UNPLACED_GROUPS_TAKE });
         const people = await PmMemberRepository.workloadPeople(db, ctx, { active: only ?? 'all', holders: counts.map((c) => c.assigneeId) }, WORKLOAD_LIMITS.personLimit + 1 + counts.length);
         assertPeopleBound(people.filter((p) => p.active).length);
@@ -392,6 +393,7 @@ export async function getWorkloadCell(ctx: RequestContext, query: WorkloadCellQu
             userId: record ? userId : UNASSIGNED_CELL,
             name: record?.name ?? null,
             active: record?.active ?? true,
+            ...(record?.withoutSeat && { withoutSeat: true as const }),
             week: fromEpochDay(win.first),
             capacityMinutes: week?.capacityMinutes ?? null,
             weeklyMinutes: week?.weeklyMinutes ?? null,

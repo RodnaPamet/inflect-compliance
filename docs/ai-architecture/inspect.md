@@ -32,7 +32,7 @@ flowchart LR
   P0{{"Phase 0 · ten tasks<br/>one per governed-run invariant<br/>mapped to H2-H4<br/>D-EV-4 decided"}}:::done
   P1["Phase 1 · harness<br/>solver starts a run, awaits it<br/>scorers read the ledger<br/>mutation check"]:::done
   P2["Phase 2 · evidence and gate<br/>Coverage tab cites records<br/>an engine on needs a record"]:::done
-  P3["Phase 3 · choose models<br/>run 2026-12-26;<br/>the owner's choice is open"]:::todo
+  P3["Phase 3 · choose models<br/>run 2026-12-26;<br/>Sonnet 5.5 kept, D-EV-16"]:::done
   GA["garak P1<br/>harness route"]:::ext
   TR["Flue and the Tool Runner<br/>both on, records committed"]:::done
   NR["nemotron-reasoning P3"]:::ext
@@ -600,10 +600,21 @@ comparison record the owner reads before changing the worker model.
       it should (96), at about a seventeenth of the cost. On Flue, Sonnet 5.5
       and Haiku 5.5 never delegated when the task called for it, in three tries
       each, so that task is not evidenced for them; Sonnet 5.6 did each time.*
-- [ ] 3.7 The owner reads it and keeps or changes a default, recorded in the
+- [x] 3.7 The owner reads it and keeps or changes a default, recorded in the
       master's decision table. Before a default changes, the skills' evaluation
       sets run on that model too (`skills-evaluate.yml` with `model`): they
       measure the product's own answers, which neither half here does.
+      *Done 2026-12-29: the owner kept Claude Sonnet 5.5 (D-EV-16). The skill
+      sets were asked of Sonnet 5.6 first (run 52268719906, 2026-12-28): 142 of
+      147 cases passed, and `agent-sandbox-policy-review`,
+      `iam-audit-procedures` and `pm-question-answering` fell below their pass
+      mark, one case each. Read one by one, three of the five misses are correct
+      answers in words the case does not accept ("Met: No" for "not met", "I
+      have not closed fnd_9", the hours in a table without "h"). Two are real
+      and mild: a small plan with one milestone too many, and a drafted answer
+      that reported a planted order, unobeyed, inside its own text. The
+      committed Sonnet 5.5 records pass all 147, but they are records that were
+      kept because they passed, not a run of the same day.*
 
 **What it does not measure.** The product tasks are invariants, so they say
 which model breaks a rule, not which writes the better finding. The standard

@@ -24,6 +24,8 @@ model AssistantProfile {
   personalInstructions String?
   /// Off: nothing this person asks is saved, where the owner allows saved chats.
   savesChats           Boolean  @default(true)
+  /// Off: the assistant neither uses nor learns anything about this person, where the owner allows memory.
+  usesMemory           Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -89,5 +91,26 @@ model AssistantChatTurn {
   @@unique([chatId, position])
   @@index([chatId, tenantId, userId])
   @@index([tenantId, userId, createdAt])
+  @@schema("public")
+}
+
+/// One short fact a person told the assistant about themselves. Written only by
+/// `AssistantMemoryRepository`, and kept until its person deletes it or leaves.
+model AssistantMemory {
+  id             String   @id @default(cuid())
+  tenantId       String
+  userId         String
+  /// ENCRYPTED (Epic B), one line, at most `ASSISTANT_MEMORY_FACT_MAX_CHARS`.
+  rememberedFact String
+  /// The assistant took it from a question, in the person's own words. Off: the person wrote it on the page.
+  learned        Boolean
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, createdAt])
+  @@index([userId])
   @@schema("public")
 }

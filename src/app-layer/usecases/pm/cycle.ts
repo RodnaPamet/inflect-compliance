@@ -45,7 +45,7 @@ import { CycleRepository, type CycleRow, type CycleScheduleRow } from '@/app-lay
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { BURN_UP_ITEM_CAP, WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -570,33 +570,41 @@ export async function assertCycleTakesItems(db: PrismaTx, ctx: RequestContext, c
     return cycle;
 }
 
+/** What putting an item in this cycle, or in none, refuses, read and never written; answers the cycle. Asked by the write, and by an agent's proposal of one (6.2c). */
+export async function assertCycleFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, cycleId: string | null): Promise<CycleRow | null> {
+    await assertFieldWrite(db, ctx, item, { cycleId });
+    return cycleId ? assertCycleTakesItems(db, ctx, cycleId, item.teamId) : null;
+}
+
 /**
  * Put an item in a cycle of its own team, or take it out (`null`). A
  * single-field change: `If-Match` optional, the version increases.
  */
 export async function setWorkItemCycle(ctx: RequestContext, id: string, input: { cycleId: string | null }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
-    await runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, id);
-        await WorkItemRepository.lockForWrite(db, ctx, [id]);
-        const item = await loadWritableItem(db, ctx, v, id);
-        if (item.cycleId === input.cycleId) return;
-        await assertFieldWrite(db, ctx, item, { cycleId: input.cycleId });
-        const to = input.cycleId ? await assertCycleTakesItems(db, ctx, input.cycleId, item.teamId) : null;
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { cycleId: to?.id ?? null });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        const say = await auditWords(db, ctx, item.projectId);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_CYCLE_CHANGED',
-            entityType: 'WorkItem',
-            entityId: id,
-            details: to ? `Put ${keyOf(item)} in ${say(cycleLabel(to))}` : `Took ${keyOf(item)} out of its cycle`,
-            detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
-            metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
-        });
-        recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', item, { fromCycleId: item.cycleId, toCycleId: to?.id ?? null });
-        ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
-    });
+    await runInPmContext(ctx, (db) => setCycleInTx(db, ctx, id, input, expectedVersion));
     return getWorkItem(ctx, id);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setCycleInTx(db: PrismaTx, ctx: RequestContext, id: string, input: { cycleId: string | null }, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, id);
+    await WorkItemRepository.lockForWrite(db, ctx, [id]);
+    const item = await loadWritableItem(db, ctx, v, id);
+    if (item.cycleId === input.cycleId) return;
+    const to = await assertCycleFits(db, ctx, item, input.cycleId);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { cycleId: to?.id ?? null });
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    const say = await auditWords(db, ctx, item.projectId);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_CYCLE_CHANGED',
+        entityType: 'WorkItem',
+        entityId: id,
+        details: to ? `Put ${keyOf(item)} in ${say(cycleLabel(to))}` : `Took ${keyOf(item)} out of its cycle`,
+        detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
+        metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
+    });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', item, { fromCycleId: item.cycleId, toCycleId: to?.id ?? null });
+    ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
 }

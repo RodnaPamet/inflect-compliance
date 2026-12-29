@@ -111,8 +111,10 @@ export interface WorkloadPointsWork {
 export interface WorkloadPersonRow {
     userId: string;
     name: string | null;
-    /** False for a deactivated member who still holds open work: zero capacity, so any work is over. */
+    /** False for a deactivated member, or one without a seat, who still holds open work: zero capacity, so any work is over. */
     active: boolean;
+    /** Not `active` for want of a seat in Islestone (8.1d). */
+    withoutSeat?: true;
     capacity: number[];
     weeklyMinutes: number[];
     /** Minutes time off removed, per week. */
@@ -194,6 +196,8 @@ export interface WorkloadCellData {
     userId: string;
     name: string | null;
     active: boolean;
+    /** Not `active` for want of a seat in Islestone (8.1d). */
+    withoutSeat?: true;
     week: string;
     /** NULL for the unassigned. */
     capacityMinutes: number | null;

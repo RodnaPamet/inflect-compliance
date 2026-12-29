@@ -22,6 +22,8 @@
  */
 import 'dotenv/config';
 
+import { parseAuditEditionHosts } from '../src/lib/edition/brand';
+import { parseAppHosts } from '../src/lib/http/own-hosts';
 import { createProcessLogger } from '../src/lib/observability/process-logger';
 import { SHUTDOWN_AUDIT_FLUSH_MS, SHUTDOWN_COLLAB_STORE_MS, SHUTDOWN_OTEL_MS } from '../src/lib/observability/shutdown-budget';
 
@@ -30,10 +32,12 @@ const log = createProcessLogger('collab');
 const PORT = Number(process.env.COLLAB_PORT || 1234);
 const INTERNAL_PORT = Number(process.env.COLLAB_INTERNAL_PORT || 1235);
 
-/** The origins the app is served at: what a browser's upgrade must name. */
+/** The origins the app is served at: what a browser's upgrade must name. The configured URLs name one host; `APP_HOSTS` and `AUDIT_EDITION_HOSTS` name the others Caddy serves the same app on. */
 function appOrigins(): string[] {
     const named = [process.env.APP_URL, process.env.AUTH_URL, process.env.NEXTAUTH_URL].filter((u): u is string => !!u);
-    return [...new Set(named.map((u) => new URL(u).origin))];
+    if (named.length === 0) return [];
+    const listed = [...parseAppHosts(process.env.APP_HOSTS), ...parseAuditEditionHosts(process.env.AUDIT_EDITION_HOSTS)];
+    return [...new Set([...named.map((u) => new URL(u).origin), ...listed.map((host) => `https://${host}`)])];
 }
 
 async function main(): Promise<void> {

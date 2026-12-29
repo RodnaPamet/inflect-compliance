@@ -87,6 +87,10 @@
 #                        size a file inside an evidence ZIP may have
 #                        (uploads have no limit) and how many file types
 #                        are allowed; plus the scanner container's health
+#   app-domain           the move to app.infleqt.io (docs/runbooks/app-domain-move.md):
+#                        the same questions about that name, and how many
+#                        passkeys, customer sign-in set-ups, connections and
+#                        waiting emails are tied to the old one. Counts only
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are
@@ -734,6 +738,29 @@ const rows = [
 ];
 rows.forEach(function (r) { console.log("| " + r[0] + " | " + r[1] + " |"); });
 '
+
+# Whether a name points at this VM and answers, beside app.inflect.bg: a table of
+# addresses and status codes. audit-domain and app-domain both ask it.
+domain_table() {
+    local domain="$1" vm_ip addrs points origin code
+    vm_ip="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip' | grep -oE '^[0-9]+(\.[0-9]+){3}$' || true)"
+    # Written without an interval expression: mawk, Debian's awk, has none.
+    addrs="$({ getent ahostsv4 "$domain" || true; } | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $1 }' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    if [ -z "$addrs" ]; then points="no: the name does not resolve"
+    elif [ -z "$vm_ip" ]; then points="unknown: this VM's address could not be read"
+    elif [ "$addrs" = "$vm_ip" ]; then points="yes"
+    else points="no"
+    fi
+    echo "| Question | Answer |"
+    echo "| --- | --- |"
+    echo "| A records for $domain | ${addrs:-none} |"
+    echo "| This VM's external address | ${vm_ip:-unreadable} |"
+    echo "| Points at this VM | $points |"
+    for origin in "https://$domain" "https://app.inflect.bg"; do
+        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$origin/api/readyz" || true)"
+        echo "| HTTPS $origin/api/readyz | ${code:-no answer} |"
+    done
+}
 
 case "$CHECK" in
 containers)
@@ -1599,26 +1626,9 @@ audit-domain)
     # limited. Prints addresses, status codes and shapes; never a
     # value that could be a secret (a sender is reduced to its domain, a
     # scanner host to set or unset).
-    domain="audit.infleqt.io"
     echo "## The audit domain"
     echo
-    vm_ip="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip' | grep -oE '^[0-9]+(\.[0-9]+){3}$' || true)"
-    # Written without an interval expression: mawk, Debian's awk, has none.
-    addrs="$({ getent ahostsv4 "$domain" || true; } | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $1 }' | sort -u | tr '\n' ' ' | sed 's/ $//')"
-    if [ -z "$addrs" ]; then points="no: the name does not resolve"
-    elif [ -z "$vm_ip" ]; then points="unknown: this VM's address could not be read"
-    elif [ "$addrs" = "$vm_ip" ]; then points="yes"
-    else points="no"
-    fi
-    echo "| Question | Answer |"
-    echo "| --- | --- |"
-    echo "| A records for $domain | ${addrs:-none} |"
-    echo "| This VM's external address | ${vm_ip:-unreadable} |"
-    echo "| Points at this VM | $points |"
-    for origin in "https://$domain" "https://app.inflect.bg"; do
-        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$origin/api/readyz" || true)"
-        echo "| HTTPS $origin/api/readyz | ${code:-no answer} |"
-    done
+    domain_table audit.infleqt.io
     echo
     echo "## The app's settings for the domain and for client files"
     echo
@@ -1632,6 +1642,44 @@ audit-domain)
     if [ -z "$id" ]; then echo "no running clamav container"
     else echo "clamav health: $(docker inspect -f '{{.State.Health.Status}}' "$id")"
     fi
+    ;;
+
+app-domain)
+    # The move to app.infleqt.io: is the new name served, and what is tied to the
+    # old one. A passkey works only on the host it was made on; a customer's SAML
+    # or OIDC set-up holds our callback address; a SharePoint subscription and a
+    # peer agent keep the address they were given. One row of counts over every
+    # workspace that is not deleted: none is named, and no address is printed.
+    echo "## The new address"
+    echo
+    domain_table app.infleqt.io
+    echo
+    echo "## What is tied to the old address"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -x -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(*) FILTER (WHERE held.old_host) AS passkeys_on_the_old_host,
+  count(*) FILTER (WHERE held.new_host) AS passkeys_on_the_new_host,
+  count(DISTINCT (held."userId", held."tenantId")) FILTER (WHERE held.old_host AND NOT held.other_way) AS people_with_only_an_old_passkey,
+  (SELECT count(*) FROM "TenantIdentityProvider" p JOIN "Tenant" t ON t.id = p."tenantId" AND t."deletedAt" IS NULL
+    WHERE p."isEnabled" AND p.type = 'SAML') AS saml_sign_ins,
+  (SELECT count(*) FROM "TenantIdentityProvider" p JOIN "Tenant" t ON t.id = p."tenantId" AND t."deletedAt" IS NULL
+    WHERE p."isEnabled" AND p.type = 'OIDC') AS oidc_sign_ins,
+  (SELECT count(*) FROM "TenantScimToken" c JOIN "Tenant" t ON t.id = c."tenantId" AND t."deletedAt" IS NULL
+    WHERE c."revokedAt" IS NULL) AS scim_tokens,
+  (SELECT count(*) FROM "Policy" d JOIN "Tenant" t ON t.id = d."tenantId" AND t."deletedAt" IS NULL
+    WHERE d."spSubscriptionId" IS NOT NULL) AS sharepoint_subscriptions,
+  (SELECT count(*) FROM "A2aPeer" a JOIN "Tenant" t ON t.id = a."tenantId" AND t."deletedAt" IS NULL) AS peer_agents,
+  (SELECT count(*) FROM "NotificationOutbox" n WHERE n.status = 'PENDING') AS emails_waiting
+FROM (
+  SELECT k."userId", k."tenantId", k."rpId" = 'app.inflect.bg' AS old_host, k."rpId" = 'app.infleqt.io' AS new_host,
+    EXISTS (SELECT 1 FROM "UserMfaEnrollment" e
+      WHERE e."userId" = k."userId" AND e."tenantId" = k."tenantId" AND e."isVerified")
+    OR EXISTS (SELECT 1 FROM "UserPasskey" o
+      WHERE o."userId" = k."userId" AND o."tenantId" = k."tenantId" AND o."rpId" = 'app.infleqt.io') AS other_way
+  FROM "UserPasskey" k JOIN "Tenant" t ON t.id = k."tenantId" AND t."deletedAt" IS NULL
+) held;
+SQL
     ;;
 
 pm-without-subscription)

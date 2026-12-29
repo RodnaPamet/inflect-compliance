@@ -46,9 +46,9 @@ Add no `AAAA` record for the name.
 **It worked when** `dig +short A audit.infleqt.io` prints that address and
 nothing else.
 
-Until the record exists, `caddy-apply` and the full `apply` say that
-`audit.infleqt.io` waits for its DNS record and was not checked. Everything else
-is applied, but nobody can reach the audit site. Do this step first.
+The record was added on 2026-12-29, and step 1.2 gave the site its certificate.
+If the record is ever removed, nobody can reach the audit site, and `caddy-apply`
+and the full `apply` fail until it is back.
 
 ### 1.2 The web server and its certificate (owner)
 
@@ -171,9 +171,10 @@ recent times for the newest change, the whole copy and the file copy. Until the
 drill passes, it is on and not proved. To turn it off, run
 `continuous-backup-off`.
 
-No backup holds `DATA_ENCRYPTION_KEY`. Confirm that a second copy of it is kept
-outside the VM: without it, a restored database cannot be read. The details are
-in [disaster-recovery.md](../disaster-recovery.md#continuous-backup).
+No backup holds `DATA_ENCRYPTION_KEY`: without it, a restored database cannot be
+read. A copy has been in Google Secret Manager since 2026-12-29. Confirm that the
+key has not been rotated since the copy was last saved
+([disaster-recovery.md](../disaster-recovery.md#the-copy-of-the-encryption-key)).
 
 ---
 
@@ -396,7 +397,7 @@ Once per deployment:
 - [ ] The relay shows `infleqt.io` verified, and the sender row names it. Or both are left alone.
 - [ ] The keyless platform call answers `401`.
 - [ ] Continuous backup on, and its `continuous` drill passed.
-- [ ] A second copy of `DATA_ENCRYPTION_KEY` is kept outside the VM.
+- [ ] The copy of `DATA_ENCRYPTION_KEY` outside the VM is of the key in use now.
 
 Per firm:
 
@@ -448,7 +449,7 @@ apart from records kept for good, such as the audit trail.
 
 | What you see | Cause | What to do |
 | --- | --- | --- |
-| `VM apply` fails with `audit.infleqt.io -> 000` | The name has a record, but no certificate was issued or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
+| `VM apply` fails with `audit.infleqt.io -> 000` | The DNS record is gone, or no certificate was issued, or the site did not answer | The old file is back in place. Fix 1.1, wait for the DNS to spread, run `caddy-apply` again |
 | `/org/<firm>` opens "No access yet" for somebody who belongs to the firm | Their session is older than the membership | Click the firm's name on that page |
 | "Invite not available", or "This invitation has already been used", and the person is in no list | The invitation was accepted with another address, or it was revoked | Invite the same address again. The new link works once |
 | "This invitation was sent to a different email address…" | They were signed in as somebody else. The invitation is used up | They sign out. Invite again. They sign in with the invited address |

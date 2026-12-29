@@ -94,6 +94,7 @@ const workload: WorkloadData = {
         // His day off is a Saturday, so it takes no hours.
         person({ userId: 'u-bob', name: 'Bob', capacity: [1440, 1440], weeklyMinutes: [1440, 1440], timeOffDays: [['2026-11-28'], []] }),
         person({ userId: 'u-cy', name: 'Cy', active: false, capacity: [0, 0], allocated: [60, 0], over: [60, 0] }),
+        person({ userId: 'u-di', name: 'Di', active: false, withoutSeat: true, capacity: [0, 0], allocated: [60, 0], over: [60, 0] }),
     ],
     unassigned: { allocated: [300, 0], share: null, later: 0, noDates: { count: 0, minutes: 0 } },
     calendars: [{ id: 'workspace-default', timeZone: 'Europe/Sofia' }],
@@ -210,6 +211,10 @@ describe('the Workload page', () => {
         // A deactivated member with work, and the work assigned to nobody.
         expect(within(grid).getByRole('gridcell', { name: 'Cy, week of 23 Nov 2026, allocated: 1h of 0h, over by 1h' })).toBeInTheDocument();
         expect(within(grid).getByTestId('pm-workload-row-u-cy')).toHaveTextContent('Deactivated');
+        expect(within(grid).getByTestId('pm-workload-row-u-cy')).not.toHaveTextContent('No seat');
+        // Somebody who has no seat in the module is not said to be deactivated.
+        expect(within(grid).getByTestId('pm-workload-row-u-di')).toHaveTextContent('No seat');
+        expect(within(grid).getByTestId('pm-workload-row-u-di')).not.toHaveTextContent('Deactivated');
         expect(within(grid).getByRole('gridcell', { name: 'Unassigned, week of 23 Nov 2026, allocated: 5h' })).toBeInTheDocument();
         act(() => first.focus());
         fireEvent.keyDown(first, { key: 'ArrowRight' });

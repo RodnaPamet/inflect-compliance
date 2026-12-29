@@ -264,7 +264,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
                             audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a, 7b)
                             audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
-                            assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn: what one person tells the in-product assistant and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
+                            assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory: what one person tells the in-product assistant, what it remembers of them and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
@@ -1940,7 +1940,8 @@ next-auth's public handler in its Pages Router form (`NextAuth(req, res,
 options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
 reading as `signInOrigin`'s choice while it computes its origin: the request's
 host when it is EXACTLY one
-of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+of `AUDIT_EDITION_HOSTS` or `APP_HOSTS` (the product's own two addresses during
+and after its move to `app.infleqt.io`, `docs/runbooks/app-domain-move.md`), the configured origin for any other host. Google and
 Microsoft are sent back to that host, and the four SSO routes build their
 callbacks from `signInBaseUrl`. Every await happens before the swap and the
 variable is restored as the call returns, because `AuthHandler` reads it in its
@@ -7921,7 +7922,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   person)`), a module whose seats are finite moves from `full` to `unseated`
   unless they hold a CLAIMED seat ranked (claimedAt, then id, counting only
   seats whose holder still keeps one, `seatHolderMembership`) within the
-  count, so a lowered count takes the module from the latest seats first and
+  count: the SECURITY DEFINER `organization_module_seated_people` says who,
+  asked in that file alone (`seatedAmong`). A module that offers, asks or
+  tells people by itself leaves out those without one, in its own transaction
+  (`peopleWithoutSeatInTx`; Islestone's `PmMemberRepository` does). So a
+  lowered count takes the module from the latest seats first and
   gives it back when raised, with no sweep. A person is named by a session,
   an API key (its creator's seat), a member's or initiator's job, a rule's
   actor, the navigation and the module layouts; a workspace-only question (a

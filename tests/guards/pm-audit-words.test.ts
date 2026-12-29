@@ -89,7 +89,7 @@ const MAY_STAND: Readonly<Record<string, string>> = {
     'usecases/pm/team.ts#deleteUnusedTeamInTx: team.name': WORKSPACE,
     'usecases/pm/team.ts#updateTeam: before.name, data.name': WORKSPACE,
     'usecases/pm/time-entry.ts#auditEntry: extra.metadata': NO_WORDS,
-    'usecases/pm/work-item-estimate.ts#setWorkItemEstimate: input.value': 'the estimate, a number',
+    'usecases/pm/work-item-estimate.ts#setEstimateInTx: input.value': 'the estimate, a number',
     'usecases/pm/work-item-reschedule.ts#writeDatesOfLocked: details, metadata': "a sentence with the items' keys, and ids: its two callers write both out",
     'usecases/pm/work-item-review-defaults.ts#setTypeReviewSteps: type.name': WORKSPACE,
     'usecases/pm/work-item-type.ts#addQuestionType: sanitizePlainText(input.name ?? QUESTION_TYPE_PRESET.name)': WORKSPACE,

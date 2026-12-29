@@ -1,7 +1,7 @@
 /**
  * GET / PUT /api/t/[tenantSlug]/admin/ai-features/assistant — what an owner
  * allows the assistant to do: charts and files, personal instructions, saved
- * chats and how long they are kept. The settings only; no route here returns what a person wrote.
+ * chats and how long they are kept, and memory. The settings only; no route here returns what a person wrote.
  */
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -19,6 +19,7 @@ const Body = z
         instructions: z.boolean().optional(),
         chats: z.boolean().optional(),
         chatKeepDays: z.union(CHAT_KEEP_DAYS.map((days) => z.literal(days))).optional(),
+        memory: z.boolean().optional(),
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, { message: 'Specify at least one setting to change' });

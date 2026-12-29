@@ -132,6 +132,12 @@ describe('Risk creation', () => {
 });
 ```
 
+**A test file waits for everything it starts.** Where a wait may end in two ways, end the
+one that was not needed too: a `Promise.race` leaves the loser running, past the end of the
+file, and Jest then ends the whole run red with every test passed (#6941).
+`tests/setup/exit-code.ts` fails the file that runs at that moment and says what to look
+for. `untilWaiting` in `tests/helpers/two-at-once.ts` takes the act that may end the wait.
+
 ### Guard Test Pattern (architectural scan)
 
 Guard tests scan source code for forbidden patterns:

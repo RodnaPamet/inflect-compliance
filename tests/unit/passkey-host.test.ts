@@ -5,7 +5,7 @@
  */
 import { passkeyHostOf } from '@/lib/auth/passkey-host';
 
-const NAMES = ['NEXTAUTH_URL', 'AUTH_URL', 'APP_URL', 'AUDIT_EDITION_HOSTS'] as const;
+const NAMES = ['NEXTAUTH_URL', 'AUTH_URL', 'APP_URL', 'APP_HOSTS', 'AUDIT_EDITION_HOSTS'] as const;
 const before = Object.fromEntries(NAMES.map((name) => [name, process.env[name]]));
 
 function deployment(over: Partial<Record<(typeof NAMES)[number], string>>) {
@@ -35,6 +35,19 @@ describe('passkeyHostOf', () => {
             rpId: 'audit.example.com',
             origins: ['https://audit.example.com'],
         });
+    });
+
+    it('is each address the product is served on, whichever one APP_URL names', () => {
+        for (const url of ['https://app.inflect.bg', 'https://app.infleqt.io']) {
+            deployment({ NEXTAUTH_URL: url, APP_URL: url });
+            for (const host of ['app.inflect.bg', 'app.infleqt.io']) {
+                expect(from('app:3000', host)).toEqual({ rpId: host, origins: [`https://${host}`] });
+            }
+        }
+        // A list of its own replaces the default one.
+        deployment({ NEXTAUTH_URL: 'https://app.example.com', APP_HOSTS: 'old.example.com' });
+        expect(from('old.example.com')?.rpId).toBe('old.example.com');
+        expect(from('app.infleqt.io')).toBeNull();
     });
 
     it('is never a host the deployment does not name', () => {
