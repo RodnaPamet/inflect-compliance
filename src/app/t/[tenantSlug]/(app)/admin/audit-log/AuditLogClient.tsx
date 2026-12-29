@@ -23,6 +23,7 @@ export interface AuditLogRow {
     action: string;
     entity: string;
     details: string | null;
+    /** Whose rights the change was made with, and the agent behind it (`auditLogActor`). */
     userName: string | null;
     /**
      * Who the row is about: the name or address the read resolved from the id

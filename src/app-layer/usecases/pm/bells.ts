@@ -45,7 +45,7 @@ import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailRecordCompl
 import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
-import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, seesTheWorkspacesOwn, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { ChecklistRecordRepository, type SignOffFacts } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import type { DelegateSessionRow } from '@/app-layer/repositories/pm/DelegateRepository';
@@ -66,7 +66,7 @@ import { env } from '@/env';
 import type { AutomationRuleHold } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import type { PmPermissionSet } from '@/lib/modules/pm/contract/roles';
-import { A_WORK_ITEM, PM_BELLS, SOMEBODY, checklistRecordLabel, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, PM_BELLS, SOMEBODY, agentForPerson, checklistRecordLabel, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
 import { logger } from '@/lib/observability/logger';
@@ -311,11 +311,11 @@ export function ringWatchers(
     gather(db, ctx, { kind: 'PM_WORK_ITEM_WATCH_UPDATE', workItemId, activity, detail, ...(eventId ? { eventId } : {}), ...(skip?.length ? { skip } : {}) });
 }
 
-/** Who did it, as a bell and its mail name them: the person, and before them the agent that did it for them by itself (6.3e). */
-async function whoDidIt(db: PrismaTx, ctx: RequestContext, person: string | null): Promise<string | null> {
-    if (ctx.pmVia?.via !== 'agent-automatic') return person;
-    const agent = (await readModuleAgentNames(db, ctx, [ctx.pmVia.agentId])).get(ctx.pmVia.agentId);
-    return agent && person ? `${agent} (${person})` : (agent ?? person);
+/** Who did it, as a bell and its mail name them to a reader: the person, and before them the agent that did it for them by itself (6.3e), without its name to a guest (8.4f). */
+async function whoDidIt(db: PrismaTx, ctx: RequestContext, person: string | null, isGuest: (userId: string) => boolean): Promise<(userId: string) => string | null> {
+    if (ctx.pmVia?.via !== 'agent-automatic') return () => person;
+    const agent = (await readModuleAgentNames(db, ctx, [ctx.pmVia.agentId])).get(ctx.pmVia.agentId) ?? null;
+    return (userId) => agentForPerson(isGuest(userId) ? null : agent, person);
 }
 
 async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItemEvent[]): Promise<void> {
@@ -344,7 +344,11 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const comments = await commentsToTell(db, ctx, events.flatMap((e) => (items.has(e.workItemId) ? [{ event: e, item: items.get(e.workItemId)! }] : [])), reaches, watchersOf);
         const mailedWatchers = [...comments.values()].flatMap((c) => c.mailed);
         const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
-        const by = await whoDidIt(db, ctx, contacts.get(ctx.userId)?.name ?? null);
+        const isGuest = (userId: string) => {
+            const seen = sight.get(userId);
+            return seen !== undefined && !seesTheWorkspacesOwn(seen);
+        };
+        const by = await whoDidIt(db, ctx, contacts.get(ctx.userId)?.name ?? null, isGuest);
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
         const rules = await AutomationRuleRepository.namesByIds(db, ctx, { kind: 'ALL' }, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
@@ -366,11 +370,11 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 bells.push({
                     kind: e.commentId ? 'PM_WORK_ITEM_MENTIONED_COMMENT' : 'PM_WORK_ITEM_MENTIONED_DESCRIPTION',
                     userId: e.userId,
-                    params: { who: by ?? SOMEBODY, label },
+                    params: { who: by(e.userId) ?? SOMEBODY, label },
                     linkUrl,
                     dedupeKey: bellKeys.mentioned(ctx.tenantId, item.id, e.commentId ?? 'description', e.userId, day),
                 });
-                mails.push({ kind: e.kind, ...mailed, who: by, commentId: e.commentId, ...carried(comments.get(e.commentId ?? ''), e.userId) });
+                mails.push({ kind: e.kind, ...mailed, who: by(e.userId), commentId: e.commentId, ...carried(comments.get(e.commentId ?? ''), e.userId) });
                 continue;
             }
             if (e.kind === 'PM_WORK_ITEM_REVIEW') {
@@ -385,16 +389,17 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 continue;
             }
             if (e.kind === 'PM_DELEGATE') {
-                const agent = agents.get(e.session.agentId)?.name.trim();
+                const named = agents.get(e.session.agentId)?.name.trim();
                 // Ended, with proposals that wait (6.3e): its assignee decides them, so they are told of those, and
                 // not also how it ended, which the page they open says. One end, one bell.
                 const left = e.type === 'PM_DELEGATE_ENDED' ? (waiting.get(e.session.id) ?? 0) : 0;
                 for (const userId of delegatePeople(e, item)) {
                     if (!reaches(item, userId)) continue;
+                    const agent = isGuest(userId) ? undefined : named;
                     const decides = left > 0 && userId === item.assigneeId;
                     const sentence = decides ? ('PM_DELEGATE_ENDED_PROPOSALS' as const) : e.sentence;
                     const kind: PmBellKind = agent ? sentence : `${sentence}_UNNAMED`;
-                    const params: Record<string, string> = { ...(agent ? { agent } : {}), ...(decides ? { count: String(left) } : e.byUserId ? { who: by ?? SOMEBODY } : {}) };
+                    const params: Record<string, string> = { ...(agent ? { agent } : {}), ...(decides ? { count: String(left) } : e.byUserId ? { who: by(userId) ?? SOMEBODY } : {}) };
                     // A rule is archived and never deleted, so it has its name.
                     if (e.sentence === 'PM_DELEGATE_STARTED_RULE') params.rule = rules.get(e.session.startedByRuleId ?? '') ?? '-';
                     // The email names the item apart, with its type, as every other does.
@@ -407,18 +412,18 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
             if (e.kind !== 'PM_WORK_ITEM_WATCH_UPDATE') {
                 if (!reaches(item, e.userId)) continue;
                 bells.push({ kind: e.kind, userId: e.userId, params: { label }, linkUrl, dedupeKey: bellKeys.named(ctx.tenantId, e.kind, item.id, e.userId, day) });
-                mails.push({ kind: e.kind, ...mailed, who: isPersonContext(ctx) && !e.unattended ? by : null });
+                mails.push({ kind: e.kind, ...mailed, who: isPersonContext(ctx) && !e.unattended ? by(e.userId) : null });
                 continue;
             }
             const comment = e.activity === 'commented' && e.eventId ? { id: e.eventId, told: comments.get(e.eventId) } : null;
             const handedOver = events.flatMap((x) => (x.kind === 'PM_DELEGATE' && x.type === 'PM_DELEGATE_STARTED' && x.workItemId === item.id ? delegatePeople(x, item) : []));
             for (const userId of watchersOf(e)) {
                 if (comment?.told?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED').inApp) {
-                    bells.push({ kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) });
+                    bells.push({ kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by(userId) ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) });
                 } else if (!comment || !handedOver.includes(userId)) {
                     bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? changeOf(e, item.version)) });
                 }
-                if (comment?.told?.mailed.includes(userId)) mails.push({ kind: 'PM_WORK_ITEM_COMMENTED', ...mailed, userId, who: by, commentId: comment.id, ...carried(comment.told, userId) });
+                if (comment?.told?.mailed.includes(userId)) mails.push({ kind: 'PM_WORK_ITEM_COMMENTED', ...mailed, userId, who: by(userId), commentId: comment.id, ...carried(comment.told, userId) });
             }
         }
         const { deliveryOf } = await writePmBells(db, ctx.tenantId, bells);
