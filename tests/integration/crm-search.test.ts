@@ -23,7 +23,7 @@ import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmPerson } from '@/app-layer/usecases/crm/people';
 import { createCrmLead, listCrmLeads } from '@/app-layer/usecases/crm/leads';
 import { getCrmOverview } from '@/app-layer/usecases/crm/overview';
-import { searchCrm, type CrmSearchResult } from '@/app-layer/usecases/crm/search';
+import { searchCrm, searchCrmForPalette, type CrmSearchResult } from '@/app-layer/usecases/crm/search';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -192,6 +192,34 @@ describe('names', () => {
         const empty = { accounts: [], people: [], leads: [], truncated: { accounts: false, people: false, leads: false } };
         expect(await searchCrm(seller1, '')).toEqual({ query: '', ...empty });
         expect(await searchCrm(seller1, 'п')).toEqual({ query: 'п', ...empty });
+    });
+});
+
+describe('in the command palette', () => {
+    it('gives the same records, accounts first, each with the address of its page and nothing else of it', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const { hits, meta } = await searchCrmForPalette(seller1, 'петров');
+        const found = await searchCrm(seller1, 'петров');
+        const at = (path: string, of: { id: string }[]) => of.map((h) => `/t/${T1}/crm/${path}/${h.id}`);
+        expect(found.accounts.length * found.people.length * found.leads.length).toBeGreaterThan(0);
+        expect(hits.map((h) => h.href)).toEqual([...at('accounts', found.accounts), ...at('people', found.people), ...at('leads', found.leads)]);
+        expect(hits.at(-1)).toEqual({
+            type: 'lead',
+            id: id.lead,
+            title: 'Георги Петров',
+            subtitle: 'Петров Консулт',
+            href: `/t/${T1}/crm/leads/${id.lead}`,
+            matchedIn: 'title',
+            snippet: null,
+        });
+        expect(meta).toEqual({});
+    });
+
+    it('shows nobody else a private record, and nothing where CRM is not held', async () => {
+        const seller2 = await ctxOf(T1, user.seller2);
+        expect((await searchCrmForPalette(seller2, 'петров')).hits.map((h) => h.id)).toEqual([id.petrovT1, id.maria]);
+        expect((await searchCrmForPalette(seller2, 'тайна')).hits).toEqual([]);
+        await expect(searchCrmForPalette(await ctxOf(T3, user.owner3), 'петров')).rejects.toMatchObject({ details: { reason: 'MODULE_NOT_GRANTED' } });
     });
 });
 

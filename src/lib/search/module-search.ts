@@ -10,10 +10,29 @@
  * page and the manifests are too heavy for its bundle;
  * `tests/unit/module-search-providers.test.ts` holds the two equal.
  */
+import { holdsDottedKey } from '@/lib/modules/dotted-key';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /** Each module's providers, as its manifest names them. */
-export const MODULE_SEARCH_PROVIDERS: Partial<Record<GrantedModuleId, readonly string[]>> = { PM: ['pm.search', 'pm.search.pages', 'pm.search.files', 'pm.search.page-files'] };
+export const MODULE_SEARCH_PROVIDERS: Partial<Record<GrantedModuleId, readonly string[]>> = {
+    CRM: ['crm.search.palette'],
+    PM: ['pm.search', 'pm.search.pages', 'pm.search.files', 'pm.search.page-files'],
+};
+
+/**
+ * The key without which none of a module's providers answers. The palette asks
+ * on every pause in the typing, and a refusal is written to the audit trail, so
+ * it never asks for somebody who is sure to be refused (an auditor without CRM).
+ */
+const MODULE_SEARCH_KEY: Partial<Record<GrantedModuleId, string>> = { CRM: 'crm.view', PM: 'pm.view' };
+
+/** Of the modules a person holds, those whose search answers them. */
+export function modulesSearchedBy(held: readonly GrantedModuleId[], permissions: unknown): GrantedModuleId[] {
+    return held.filter((module) => {
+        const key = MODULE_SEARCH_KEY[module];
+        return key !== undefined && holdsDottedKey(permissions, key);
+    });
+}
 
 /** The API path under `/api/t/<slug>/` a provider answers on. */
 export const moduleSearchPath = (provider: string): string => provider.replaceAll('.', '/');

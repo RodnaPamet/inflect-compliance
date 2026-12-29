@@ -9529,8 +9529,12 @@ is withdrawn takes nothing from the others. Seats, plans and the count of AI are
 `module-ai-use`), and a person who uses two holds a seat in each. Where a plan counts seats, somebody has a module only
 with a seat that an administrator of the organization gave them, so who of a workspace sees which is decided there.
 
-Left, and not of the combination: ERP has no owner export (#6956), the palette finds nothing of CRM or ERP but their
-tasks (#6957), and the assistant is offered CRM's tools while its scope rule does not name sales (#6958).
+**The command palette finds CRM's records too** (#6957): accounts, people and leads, by CRM's own search
+(`searchCrmForPalette`), so a private record is its owner's alone and a contact detail is never in a hit. A module is asked only for somebody
+who holds its key: a refusal is an entry in the audit trail, and the palette asks while a person types.
+
+Left, and not of the combination: ERP has no owner export (#6956) and no search (#6957), and the assistant is offered
+CRM's tools while its scope rule does not name sales (#6958).
 
 **The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,
 `MODULE_PREVIEW_ERP_TENANTS`, `MODULE_PREVIEW_PM_TENANTS`), so all of the ones granted have to.
