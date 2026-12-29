@@ -221,18 +221,14 @@ const PALETTE_PER_TYPE = 5;
  */
 export async function searchCrmForPalette(ctx: RequestContext, rawQuery: string): Promise<ModuleSearchAnswer> {
     const found = await searchCrm(ctx, rawQuery, { perType: PALETTE_PER_TYPE });
-    const hitsOf = (type: string, path: string, hits: readonly CrmSearchHit[]): ModuleSearchHit[] =>
-        hits.map(({ id, title, subtitle }) => ({
-            type,
-            id,
-            title,
-            subtitle,
-            href: `/t/${ctx.tenantSlug}/crm/${path}/${id}`,
-            matchedIn: 'title',
-            snippet: null,
-        }));
+    const hitsOf = (type: string, hits: readonly CrmSearchHit[], hrefOf: (id: string) => string): ModuleSearchHit[] =>
+        hits.map(({ id, title, subtitle }) => ({ type, id, title, subtitle, href: hrefOf(id), matchedIn: 'title', snippet: null }));
     return {
-        hits: [...hitsOf('account', 'accounts', found.accounts), ...hitsOf('person', 'people', found.people), ...hitsOf('lead', 'leads', found.leads)],
+        hits: [
+            ...hitsOf('account', found.accounts, (id) => `/t/${ctx.tenantSlug}/crm/accounts/${id}`),
+            ...hitsOf('person', found.people, (id) => `/t/${ctx.tenantSlug}/crm/people/${id}`),
+            ...hitsOf('lead', found.leads, (id) => `/t/${ctx.tenantSlug}/crm/leads/${id}`),
+        ],
         meta: {},
     };
 }

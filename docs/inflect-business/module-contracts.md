@@ -154,8 +154,8 @@ stays isolated, and what each module may assume about the others.
   that key is refused. CRM search finds accounts, people and leads by name in
   any script and case, by a whole address, number or company number, never
   by part of a contact detail, and never shows a private record to anyone but
-  its owner or one workspace's records to another. It is not part of the
-  product-wide search yet.
+  its owner or one workspace's records to another. The command palette asks
+  it too, for whoever holds `crm.view` (#6957).
 - **CRM imports customers and contacts from a file (P03.3a).** A file is
   staged under a stable import key (the same file under the key is the import
   it made; another file under it is refused), read with its encoding detected
