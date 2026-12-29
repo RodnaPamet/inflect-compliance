@@ -1932,8 +1932,10 @@ from a fixed word list, never read from the stack: 20 calls of one 20-token
 query (`query: ` prefix), then three runs each of 8, 16, 32 and 64 passages of
 512 tokens (`passage: ` prefix; the passages are longer and `--auto-truncate`
 cuts them), one request at a time, each cut at 60 s. It prints the query's
-min/p50/p95/max, each batch size's min/median/p95/max, a line per batch size
-saying whether its slowest run is within the seam's 15 s deadline
+min/p50/p95/max, a line saying whether its p95 is within the 250 ms limit for
+the first step of a search (D-L4-10; "not judged" unless all 20 calls answered,
+and no search is refused by it), each batch size's min/median/p95/max, a line
+per batch size saying whether its slowest run is within the seam's 15 s deadline
 (`TEI_DEADLINE_MS`), and the container's cgroup before and after: `memory.current`,
 `memory.peak` (since the container started, so a rise means the load set it),
 anon and file memory, OOM kills, and the CPU used and throttled during the load.

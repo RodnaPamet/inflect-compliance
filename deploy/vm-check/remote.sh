@@ -28,9 +28,10 @@
 #                        one: what AUTOMATION_WEB_EVENTS_ENABLED would wake
 #   tei-embed-timing     tei-embed's latency and memory under a small, serial,
 #                        synthetic load (Retriever Phase 0.5): a query's
-#                        p50/p95, passage batches of 8/16/32/64 against the
-#                        seam's 15 s deadline, the cgroup's memory and CPU
-#                        throttling before and after
+#                        p50/p95 against its 250 ms limit (D-L4-10), passage
+#                        batches of 8/16/32/64 against the seam's 15 s
+#                        deadline, the cgroup's memory and CPU throttling
+#                        before and after
 #   migrate-role         the database role `prisma migrate deploy` runs as in
 #                        the app container, whether it is a superuser, and
 #                        whether the vector extension is available and
@@ -219,6 +220,9 @@ TEI_DEADLINE_S=15
 TEI_TIMEOUT_S=60
 TEI_BUDGET_S=480
 TEI_QUERY_CALLS=20
+# D-L4-10 (owner, 2026-12-29): the p95 of turning one question into numbers.
+# It is what this check judges, not a deadline: no search is refused by it.
+TEI_QUERY_LIMIT_MS=250
 TEI_BATCH_SIZES="8 16 32 64"
 TEI_BATCH_REPS=3
 TEI_PASSAGE_WORDS=600
@@ -275,6 +279,18 @@ tei_snapshot() {
     echo "$(cg_read "$1/memory.current") $(cg_read "$1/memory.peak") $(cg_field "$1/memory.stat" anon) $(cg_field "$1/memory.stat" file) $(cg_field "$1/memory.events" oom_kill) $(cg_field "$1/cpu.stat" usage_usec) $(cg_field "$1/cpu.stat" nr_periods) $(cg_field "$1/cpu.stat" nr_throttled) $(cg_field "$1/cpu.stat" throttled_usec)"
 }
 
+# The query's p95 against its limit. Judged only on every planned call: a run
+# cut short, or one that measured nothing, reads "not judged", never "within".
+tei_query_verdict() { # $1 = calls answered, $2 = p95 in ms, $3 = why it stopped, if it did
+    if [ "$1" -lt "$TEI_QUERY_CALLS" ]; then
+        echo "- Query p95: not judged against ${TEI_QUERY_LIMIT_MS} ms ($1 of $TEI_QUERY_CALLS calls answered${3:+, $3})"
+    elif awk -v p="$2" -v l="$TEI_QUERY_LIMIT_MS" 'BEGIN { exit !(p <= l) }'; then
+        echo "- Query p95: within ${TEI_QUERY_LIMIT_MS} ms ($2 ms of $1 calls)"
+    else
+        echo "- Query p95: over ${TEI_QUERY_LIMIT_MS} ms ($2 ms of $1 calls)"
+    fi
+}
+
 tei_timing() {
     local id health cg c started tokens start code secs i n r times ok why skip slowest
     local b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu
@@ -322,8 +338,13 @@ tei_timing() {
     done
     echo "| Calls | Min ms | p50 ms | p95 ms | Max ms |"
     echo "| --- | --- | --- | --- | --- |"
-    echo "| $(printf '%s' "$times" | grep -c . || true) | $(printf '%s' "$times" | tei_stats 1000 %.1f | tr ' ' '|' | sed 's/|/ | /g') |"
+    ok="$(printf '%s' "$times" | grep -c . || true)"
+    echo "| $ok | $(printf '%s' "$times" | tei_stats 1000 %.1f | tr ' ' '|' | sed 's/|/ | /g') |"
     [ -z "$why" ] || echo "Stopped early: $why."
+    echo
+    echo "Against the limit for the first step of a search (D-L4-10):"
+    echo
+    tei_query_verdict "$ok" "$(printf '%s' "$times" | tei_stats 1000 %.1f | cut -d' ' -f3)" "$why"
     echo
 
     echo "## Passage batches (512 tokens each, \"passage: \" prefix)"

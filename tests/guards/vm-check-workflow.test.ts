@@ -675,7 +675,13 @@ exec)
         printf 'usage_usec 90000000\\nnr_periods 900\\nnr_throttled 300\\nthrottled_usec 4000000\\n' > "$FAKE_CG/cpu.stat"
     fi
     if [ "$n" = "\${FAKE_TIMEOUT_AT:-none}" ]; then printf '000 60.001\\n'; exit 28; fi
-    awk -v n="$n" 'BEGIN { printf "200 %.6f\\n", (n == 0 ? 0.0123 : n * 0.3) }'
+    if [ "$n" = 0 ]; then
+        q="$(( $(cat "$FAKE_ROOT/queries" 2>/dev/null || echo 0) + 1 ))"; echo "$q" > "$FAKE_ROOT/queries"
+        # The warm-up is the first query, so counted call k is query k + 1.
+        if [ "$q" -gt "\${FAKE_QUERY_FAILS_AFTER:-999}" ]; then printf '503 0.001\\n'; exit 0; fi
+        if [ "$q" -gt "\${FAKE_QUERY_SLOW_AFTER:-999}" ]; then printf '200 0.250100\\n'; exit 0; fi
+    fi
+    awk -v n="$n" -v s="\${FAKE_QUERY_S:-0.0123}" 'BEGIN { printf "200 %.6f\\n", (n == 0 ? s : n * 0.3) }'
     ;;
 *) echo "fake docker: $1" >&2; exit 2 ;;
 esac
@@ -728,6 +734,27 @@ esac
         expect(rows).toContain('| 20 | 12.3 | 12.3 | 12.3 | 12.3 |');
         expect(rows).toContain('| 64 | 3 | 19.20 | 19.20 | 19.20 | 19.20 |');
         expect(rows).toContain('| Tokens in one synthetic passage | 600 (the model reads 512; --auto-truncate cuts the rest) |');
+    });
+
+    // D-L4-10: the limit is on the p95 of the 20 counted calls.
+    const queryVerdict = (stdout: string) => stdout.split('\n').filter((l) => l.startsWith('- Query p95'));
+
+    it('judges the query’s p95 against the 250 ms limit, and the limit itself is within it', () => {
+        expect(queryVerdict(ok.stdout)).toEqual(['- Query p95: within 250 ms (12.3 ms of 20 calls)']);
+        expect(queryVerdict(run({ FAKE_QUERY_S: '0.25' }).stdout)).toEqual(['- Query p95: within 250 ms (250.0 ms of 20 calls)']);
+        // One slow call in 20 is above the p95; two are not.
+        expect(queryVerdict(run({ FAKE_QUERY_SLOW_AFTER: '20' }).stdout)).toEqual(['- Query p95: within 250 ms (12.3 ms of 20 calls)']);
+        expect(queryVerdict(run({ FAKE_QUERY_SLOW_AFTER: '19' }).stdout)).toEqual(['- Query p95: over 250 ms (250.1 ms of 20 calls)']);
+    });
+
+    it('never says a query is within the limit when the calls were not all answered', () => {
+        // The warm-up answers, then nothing does: no figure at all.
+        expect(queryVerdict(run({ FAKE_QUERY_FAILS_AFTER: '1' }).stdout)).toEqual([
+            '- Query p95: not judged against 250 ms (0 of 20 calls answered, HTTP 503)',
+        ]);
+        expect(queryVerdict(run({ FAKE_QUERY_FAILS_AFTER: '6' }).stdout)).toEqual([
+            '- Query p95: not judged against 250 ms (5 of 20 calls answered, HTTP 503)',
+        ]);
     });
 
     it('reads the cgroup before and after: memory.peak and CPU throttling', () => {

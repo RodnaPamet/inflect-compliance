@@ -20,7 +20,7 @@ inflect · ai architecture · nemotron retriever · roadmap v1 · 2026-10-29
 | Wave | 1 for the CPU embedding and rerank arms (Phases 0–2, zero-GPU). The GPU arm (Phase 3) is optional Layer 5 work, after every other roadmap is complete |
 | Depends on | nothing for Phases 0–2; Layer 5 ([`modal-inference.md`](./modal-inference.md)), optional and last, for Phase 3 |
 | Unblocks | [`weaviate.md`](./weaviate.md) Phase 2 (nothing to index without a vector), [`ragas.md`](./ragas.md) |
-| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13, reranker amended 2026-12-11**, owner: the pipeline is `intfloat/multilingual-e5-small` + `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a 50-passage pool, the reranker replacing `BAAI/bge-reranker-base` after the one-core measurement of Phase 2.4; chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the rerank budget decided 2026-12-11: about 6 s p50 on one core for the 50-passage pool; the other latency budgets are open), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
+| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13, reranker amended 2026-12-11**, owner: the pipeline is `intfloat/multilingual-e5-small` + `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a 50-passage pool, the reranker replacing `BAAI/bge-reranker-base` after the one-core measurement of Phase 2.4; chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the rerank budget decided 2026-12-11: about 6 s p50 on one core for the 50-passage pool; the query budget decided 2026-12-29: at most 250 ms at p95 to embed one question on the VM; growing the Bulgarian slice is open), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
 | Complete at | Phase 2: embeddings and rerank on CPU, in the deployment. Phase 3 is optional Layer 5 work |
 
 ## At a glance
@@ -257,8 +257,10 @@ the measurements are still to run.
       pipeline (`multilingual-e5-small` + `bge-reranker-base`), through a dispatch-only
       workflow modelled on `VM capacity`: a temporary TEI container at 1.0 CPU,
       p50/p95 for a 20-token query, 32 × 512-token passages and a 1 × 50
-      rerank, plus `memory.peak` and the host CPU's flags. Proposed budgets
-      (not agreed): query p95 ≤ 250 ms, rerank p95 ≤ 2 s.
+      rerank, plus `memory.peak` and the host CPU's flags. The budgets are
+      D-L4-10's: query p95 ≤ 250 ms (2026-12-29) and about 6 s p50 for the
+      50-passage rerank on one core (2026-12-11, in place of the 2 s p95 first
+      proposed here).
       **The embedder half runs on the live service, not a temporary
       container**, which runs on the VM since 2026-11-15: dispatch
       `VM check` with the check `tei-embed-timing` (owner approves the run in
@@ -294,7 +296,8 @@ the measurements are still to run.
         towards the deadline. The 58 s run at 32 overlapped a concurrent
         `VM apply` preflight (run 43761627105, 23:33:57–23:37:07 UTC) on the
         same VM; the other two runs at 32 are 21–22 s, already over. The query
-        p95 is inside the proposed (not agreed) 250 ms budget. The CI runners'
+        p95 is inside the 250 ms budget (D-L4-10, decided 2026-12-29), and
+        the check now prints that verdict itself. The CI runners'
         figures for 64 passages were 10.3–23.7 s, so this VM's CPU is about two
         to four times slower for this load.
         Memory: `memory.current` 880 → 1,269 MiB (anonymous 858 → 1,240, page
