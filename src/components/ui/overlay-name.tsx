@@ -12,10 +12,10 @@
  *
  * So the hidden title stands where the surface was given a `title` prop, or
  * where nothing else names it. A visible title says that it is there
- * (`OverlayTitle`), and the stand-in goes. The hidden description goes wherever
- * a visible one is shown, `description` prop or not, or the same sentence would
- * be read twice. Vaul's Title and Description are Radix's own, so one pair
- * serves a dialog and a drawer.
+ * (`OverlayTitle`), and the stand-in goes. Where the surface was given a
+ * `description` prop, that one describes it, and the header's is an ordinary
+ * paragraph: with both, the same sentence would be read twice. Vaul's Title and
+ * Description are Radix's own, so one pair serves a dialog and a drawer.
  */
 import * as Dialog from "@radix-ui/react-dialog";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
@@ -33,6 +33,9 @@ type Named = "title" | "description";
 
 const Shows = createContext<((part: Named) => () => void) | null>(null);
 
+/** Whether the surface describes itself, by its `description` prop. */
+const Described = createContext(false);
+
 function useShows(part: Named): void {
     const shows = useContext(Shows);
     // Before the paint, and before Radix looks for the title.
@@ -46,9 +49,10 @@ export function OverlayTitle(props: ComponentProps<typeof Dialog.Title>) {
 }
 
 /** The visible description of a dialog or a sheet. */
-export function OverlayDescription(props: ComponentProps<typeof Dialog.Description>) {
+export function OverlayDescription({ asChild, ...props }: ComponentProps<typeof Dialog.Description>) {
     useShows("description");
-    return <Dialog.Description {...props} />;
+    if (!useContext(Described)) return <Dialog.Description asChild={asChild} {...props} />;
+    return asChild ? <>{props.children}</> : <p {...props} />;
 }
 
 /**
@@ -67,9 +71,13 @@ export function useOverlayName({ title, description, fallback }: { title?: strin
         hiddenName: (
             <VisuallyHidden.Root>
                 {title === undefined && shown.title > 0 ? null : <Dialog.Title>{title ?? fallback}</Dialog.Title>}
-                {shown.description > 0 ? null : <Dialog.Description>{description ?? ""}</Dialog.Description>}
+                {description === undefined && shown.description > 0 ? null : <Dialog.Description>{description ?? ""}</Dialog.Description>}
             </VisuallyHidden.Root>
         ),
-        named: (children: ReactNode) => <Shows.Provider value={shows}>{children}</Shows.Provider>,
+        named: (children: ReactNode) => (
+            <Shows.Provider value={shows}>
+                <Described.Provider value={description !== undefined}>{children}</Described.Provider>
+            </Shows.Provider>
+        ),
     };
 }
