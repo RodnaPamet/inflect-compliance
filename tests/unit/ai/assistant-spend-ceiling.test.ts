@@ -22,6 +22,7 @@
 import {
     ASSISTANT_SPEND_CEILING,
     ASSISTANT_SPEND_CEILING_INPUTS,
+    ASSISTANT_STANDING_TEXT_CEILING,
     ASSISTANT_USER_INPUT_CEILING,
     CEILING_DAYS_PER_MONTH,
 } from '@/app-layer/ai/assistant/spend-ceiling';
@@ -150,4 +151,10 @@ describe("the person's own text is bounded by the budget the loop already accept
         expect(ASSISTANT_USER_INPUT_CEILING.toolResultBytesPerTurn).toBe(576_000);
         expect(ASSISTANT_USER_INPUT_CEILING.bytesPerTenantDay).toBe(28_800_000);
     });
+});
+
+it('a person\'s standing instructions are never larger, in bytes, than one tool result', () => {
+    expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerRequest).toBe(6_000);
+    expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerTurn).toBe(36_000);
+    expect(ASSISTANT_STANDING_TEXT_CEILING.bytesPerRequest).toBeLessThanOrEqual(DEFAULT_LOOP_BOUNDS.resultBytes);
 });

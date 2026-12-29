@@ -606,6 +606,7 @@ model Tenant {
   crmDeals                      CrmDeal[]
   crmStageChanges               CrmStageChange[]
   crmPrivateNotes               CrmPrivateNote[]
+  assistantProfiles             AssistantProfile[]
   crmProducts                   CrmProduct[]
   crmQuoteSettings              CrmQuoteSettings?
   crmQuotes                     CrmQuote[]
@@ -1815,6 +1816,7 @@ model User {
   uploadedFiles                 FileRecord[]                    @relation("FileUploader")
   storedUploads                 StoredUpload[]                  @relation("StoredUploadUploader")
   archiveImports                ArchiveImport[]                 @relation("ArchiveImportStarter")
+  assistantProfiles             AssistantProfile[]
   notifications                 Notification[]
   ownedPolicies                 Policy[]                        @relation("PolicyOwner")
   policyAcknowledgements        PolicyAcknowledgement[]
@@ -2641,6 +2643,12 @@ model TenantSecuritySettings {
   /// exact-value edit did not, which is the behaviour this keeps until an
   /// owner turns it on.
   agentExactParameterEditNeedsSecondApprover Boolean   @default(false)
+  /// THE ASSISTANT: may an answer carry a chart or a file to download? On by
+  /// default. Written only by `assistant-settings.ts`, with the one below.
+  assistantAttachmentsEnabled                Boolean   @default(true)
+  /// THE ASSISTANT: may a person give it standing instructions of their own?
+  /// Off by default, and turning it off sends none that are already written.
+  assistantInstructionsEnabled               Boolean   @default(false)
   /// Whether a holder of the agent inventory VIEW key who lacks the register
   /// key (an AUDITOR, by default) may read each of the three agent assurance
   /// surfaces. Off by default, which is the access those surfaces had before.

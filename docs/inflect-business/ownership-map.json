@@ -263,6 +263,7 @@
     "page:frameworks": {"owner": "GRC", "shared": ["AUDIT"]},
     "page:incidents": {"owner": "GRC"},
     "page:issues": {"owner": "GRC"},
+    "page:my-assistant": {"owner": "PLATFORM", "note": "What the one assistant (api:assistant) has from a person, theirs alone. Opened from its window."},
     "page:notifications": {"owner": "PLATFORM"},
     "page:onboarding": {"owner": "GRC"},
     "page:pm": {"owner": "PM", "note": "Behind the module gate: refused unless the workspace holds PM."},
@@ -572,6 +573,7 @@
   },
   "schemaFiles": {
     "agentic.prisma": "GRC",
+    "assistant.prisma": "PLATFORM",
     "ai-governance.prisma": "GRC",
     "analytics.prisma": "GRC",
     "assets.prisma": "GRC",

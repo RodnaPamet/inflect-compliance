@@ -80,13 +80,15 @@ function typecheck(configPath, say) {
 
     let program = programOver(undefined);
     const files = program.getSourceFiles();
-    const most = typesPerChecker();
-    say(`${files.length} files loaded; a checker may hold ${most} types`);
 
     // In the order of `tsc`, which stops at the first kind that finds something.
     diagnostics.push(...program.getConfigFileParsingDiagnostics(), ...program.getSyntacticDiagnostics());
     if (diagnostics.length === 0) diagnostics.push(...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics());
     if (diagnostics.length > 0) return { diagnostics, checked: files.length };
+
+    // Asked only now: the files are bound when the first checker is made, and that takes a quarter of what they hold.
+    const most = typesPerChecker();
+    say(`${files.length} files loaded; a checker may hold ${most} types`);
 
     let types = 0;
     let checkers = 1;

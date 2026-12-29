@@ -612,6 +612,8 @@ export const SUBPAGES: readonly string[] = [
     '/risks/scenarios',
 
     // Security (self-service)
+    // One person's own page, opened from the assistant's window.
+    '/my-assistant',
     '/security/mfa',
 
     // Security posture — reached from Risks (vulnerabilities) / the

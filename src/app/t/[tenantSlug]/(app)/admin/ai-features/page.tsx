@@ -47,6 +47,7 @@ import { AiResidencySection } from './AiResidencySection';
 import { AgentBuilderSection } from './AgentBuilderSection';
 import { AgentEnginesSection } from './AgentEnginesSection';
 import { AgentOversightSection } from './AgentOversightSection';
+import { AssistantSettingsSection } from './AssistantSettingsSection';
 import { Agent365TelemetrySection } from './Agent365TelemetrySection';
 import { HostedAgentsSection } from './HostedAgentsSection';
 import { ManagedAgentsSwitchSection } from './ManagedAgentsSwitchSection';
@@ -83,6 +84,12 @@ export default function AiFeaturesPage() {
                 }
             >
                 <AiFeaturesClient />
+            </RequirePermission>
+
+            {/* No second sentence for an administrator: the notice above already
+                says that these switches are an owner's. */}
+            <RequirePermission resource="admin" action="tenant_lifecycle">
+                <AssistantSettingsSection />
             </RequirePermission>
 
             <RequirePermission

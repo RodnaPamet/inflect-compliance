@@ -707,6 +707,8 @@ jobs:
       # error injected into a rendered suite is caught, and so is one injected
       # into `src/`. A zero from a program that included nothing would look
       # identical without that.
+      # 10240 since 2026-12-29: the loaded files alone had grown to 6.2 GB of
+      # its 8192, and main ended at it twice in one evening with no type error.
       - name: "Type check (rendered suites)"
         run: npm run typecheck:rendered
 

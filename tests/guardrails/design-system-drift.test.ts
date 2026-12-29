@@ -1325,6 +1325,10 @@ const MIGRATED_PAGES = [
     'agents/[agentId]/page.tsx',
     'agents/[agentId]/AgentDetailClient.tsx',
     'agents/[agentId]/loading.tsx',
+    // One person's own page for the assistant: semantic tokens and shared
+    // primitives only, listed on landing.
+    'my-assistant/page.tsx',
+    'my-assistant/MyAssistantClient.tsx',
     // AGENTIC UI 1/4 — the register itself, moved out of /admin and reshaped
     // into a standard list page (#2421). Token-clean: semantic
     // content-*/bg-*/border-* only; EntityListPage + DataTable + KpiFilterCard

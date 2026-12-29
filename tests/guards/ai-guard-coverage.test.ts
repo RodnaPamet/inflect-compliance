@@ -94,6 +94,8 @@ const AI_GUARD_COVERAGE: Readonly<Record<string, readonly GuardFn[]>> = {
     'src/app-layer/usecases/agent-proposals.ts': ['guardUntrustedInput', 'guardEgress'],
     'src/app-layer/usecases/questionnaire.ts': ['guardUntrustedInput', 'guardEgress'],
     'src/app-layer/usecases/assistant.ts': ['guardUntrustedInput', 'guardEgress'],
+    // What a person writes for every question, when it is written and with each question. It generates no text.
+    'src/app-layer/usecases/assistant-profile.ts': ['guardUntrustedInput'],
     // INPUT ONLY, and the asymmetry is the design's rather than an omission:
     // "No output scan. `guardEgress` exists to scan generated text, and nothing
     // but probabilities comes back." A System One model emits no free text, so
@@ -160,6 +162,12 @@ const AI_GUARD_ENFORCEMENT: Readonly<Record<string, { symbol: string; why: strin
             + 'same reason: `reviewRequired` covers the `flag` that a `malicious` '
             + 'INPUT verdict resolves to under the default mode. The refusal is a '
             + 'REFUSED ledger row carrying GUARD_REFUSED.',
+    },
+    'src/app-layer/usecases/assistant-profile.ts': {
+        symbol: 'assertNoReviewRequired',
+        why:
+            'The predicate the question itself passes in assistant.ts: a person\'s standing text goes into the same '
+            + 'message, so a flag refuses it too.',
     },
     'src/app-layer/usecases/module-answers.ts': {
         symbol: 'assertNoReviewRequired',
