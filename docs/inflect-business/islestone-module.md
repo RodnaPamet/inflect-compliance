@@ -9526,7 +9526,8 @@ What changed for it:
 What already held, now with a test: a role gives the same keys in the module whatever stands beside it; a work item is
 in no list of tasks, and a task in no list of work items; the palette asks each module for its own; a module that lapses or
 is withdrawn takes nothing from the others. Seats, plans and the count of AI are kept per module (`module-seats`,
-`module-ai-use`), and a person who uses two holds a seat in each.
+`module-ai-use`), and a person who uses two holds a seat in each. Where a plan counts seats, somebody has a module only
+with a seat that an administrator of the organization gave them, so who of a workspace sees which is decided there.
 
 Left, and not of the combination: ERP has no owner export (#6956), the palette finds nothing of CRM or ERP but their
 tasks (#6957), and the assistant is offered CRM's tools while its scope rule does not name sales (#6958).
