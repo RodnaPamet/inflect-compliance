@@ -206,16 +206,16 @@ export async function readDamaged(db: PrismaTx, ctx: RequestContext, auditId: st
     const ids = counts.map(({ id }) => id);
     const codes = [...new Set((await AuditInventoryCountRepository.linesWithDamage(db, ctx, ids)).map(({ itemCode }) => itemCode!))];
     // The whole of an item, in all its places, is what the damaged part is said of.
-    const judged = Map.groupBy(await judgeStoredLines(db, ctx, counts, await AuditInventoryCountRepository.linesOfItems(db, ctx, ids, codes)), ({ line }) => line.countId);
+    const judged = await judgeStoredLines(db, ctx, counts, await AuditInventoryCountRepository.linesOfItems(db, ctx, ids, codes));
+    const countOf = new Map(counts.map((count) => [count.id, count]));
     const sum = (amounts: ReadonlyArray<string | null>) => amounts.reduce((all, amount) => all + toMillionths(amount ?? '0'), ZERO);
-    const found = counts.flatMap(({ id, number, label, countedOn }): DamagedAtCount[] =>
-        [...Map.groupBy(judged.get(id) ?? [], ({ line }) => line.itemCode!)].flatMap(([code, lines]) => {
-            const damaged = sum(lines.map(({ result }) => result.damaged));
-            if (damaged === ZERO) return [];
-            const { itemName, productGroup, unit } = lines[0]!.line;
-            return { code, name: itemName, group: productGroup, unit, count: { id, number, label, countedOn: isoDay(countedOn)! }, damaged: fromMillionths(damaged), counted: fromMillionths(sum(lines.map(({ result }) => result.counted))) };
-        }),
-    );
+    const found = [...Map.groupBy(judged, ({ line }) => JSON.stringify([line.countId, line.itemCode])).values()].flatMap((lines): DamagedAtCount[] => {
+        const damaged = sum(lines.map(({ result }) => result.damaged));
+        if (damaged === ZERO) return [];
+        const { countId, itemCode, itemName, productGroup, unit } = lines[0]!.line;
+        const { number, label, countedOn } = countOf.get(countId)!;
+        return [{ code: itemCode!, name: itemName, group: productGroup, unit, count: { id: countId, number, label, countedOn: isoDay(countedOn)! }, damaged: fromMillionths(damaged), counted: fromMillionths(sum(lines.map(({ result }) => result.counted))) }];
+    });
     return found.sort((a, b) => Buffer.compare(Buffer.from(a.code), Buffer.from(b.code)) || a.count.number - b.count.number);
 }
 
