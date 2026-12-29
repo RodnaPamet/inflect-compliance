@@ -2488,6 +2488,30 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'audits.fieldwork',
         note: 'Record the balance of the inventory accounts for one or more stock lists. Records are added, never changed.',
     },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/(places|counts|counts\\/[^/]+|counts\\/[^/]+\\/sheet)$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The places of a stock list, the test counts of an audit, one of them with how it was drawn, and its blind sheet (Infleqt Audit 7b).',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+\\/print$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'The blind count sheet as a PDF.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts(\\/[^/]+\\/(places|lines|entries))?$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Draw a test count, and record what was counted. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'Set a test count aside, once.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is

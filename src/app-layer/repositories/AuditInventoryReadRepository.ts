@@ -14,8 +14,10 @@
  */
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
-import { DATASET_KIND_SPECS, columnTypeOf, type DatasetColumn } from '@/lib/audit-datasets/kinds';
+import { DATASET_KIND_SPECS, columnTypeOf, valueSql, type DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { DATASETS_PER_AUDIT } from '@/lib/audit-datasets/limits';
+import { UNIT_KEY } from '@/lib/audit-datasets/summaries';
+import { COUNT_LINES_MAX, type DrawRound, type LeftOut } from '@/lib/audit-inventory/draw';
 import { likeText, type RegisterLook, type RegisterOrder, type RegisterSearch, type StoredItem } from '@/lib/audit-inventory/register';
 import type { RequestContext } from '../types';
 
@@ -42,6 +44,8 @@ const FACTS_SELECT = {
     valueMissingRows: true,
     rowsTotal: true,
     contentHash: true,
+    sourceFileSha256: true,
+    sheetName: true,
     sourceItemId: true,
     createdAt: true,
     sourceItem: { select: { fileRecordId: true, fileDeletedAt: true } },
@@ -101,6 +105,99 @@ export interface ItemElsewhere {
     latestUnitValue: string | null;
     latestUnitValueOn: string | null;
 }
+
+// ─── The draw of a test count (7b) ───
+
+/** The lines of a stock list that may be read, in all its places or in these. */
+const linesOf = (ctx: Ctx, datasetId: string, places: readonly string[]) => sql`
+    "AuditDatasetStockRow" l WHERE l."tenantId" = ${ctx.tenantId} AND l."datasetId" = ${datasetId}
+      AND EXISTS (SELECT 1 FROM "AuditDataset" d WHERE d."tenantId" = ${ctx.tenantId} AND d."id" = ${datasetId}
+                     AND d."datasetKind" = 'STOCK_LIST' AND d."status" = 'COMPLETE' AND d."linesRemovedAt" IS NULL)
+      ${places.length === 0 ? empty : sql`AND COALESCE(l."warehouse", '') = ANY (${[...places]}::text[])`}`;
+
+const VALUE = valueSql(DATASET_KIND_SPECS.STOCK_LIST.value!);
+const placeOf = (byPlace: boolean) => raw(byPlace ? `COALESCE(l."warehouse", '')` : `''::text`);
+/** Each unit of the sample, an item or an item in a place, with its figures in the list. */
+const unitsOf = (ctx: Ctx, from: ListToDraw, more: Prisma.Sql = empty) => sql`
+    SELECT l."itemCode" AS "code", ${placeOf(from.byPlace)} AS "place", min(l."lineNo") AS "line", sum(l."quantity") AS "quantity",
+           sum(${raw(VALUE)}) AS "value", count(${raw(VALUE)}) = count(*) AS "whole", min(${raw(UNIT_KEY)} COLLATE "C") <> max(${raw(UNIT_KEY)} COLLATE "C") AS "several",
+           min(l."unit" COLLATE "C") AS "unit"${more}
+      FROM ${linesOf(ctx, from.datasetId, from.places)}
+     GROUP BY 1, 2`;
+/** Why one cannot be drawn: the reasons of `LEFT_OUT_REASONS`, in their order. */
+const WHY_LEFT_OUT = `WHEN u."several" THEN 'SEVERAL_UNITS' WHEN u."quantity" <= 0 THEN 'QUANTITY_NOT_POSITIVE'`;
+const WHY_LEFT_OUT_BY_VALUE = `${WHY_LEFT_OUT} WHEN NOT u."whole" THEN 'NO_VALUE' WHEN u."value" <= 0 THEN 'VALUE_NOT_POSITIVE'`;
+/** What was left out, per reason, and how many of the places chosen the list has. */
+const summedUp = (from: ListToDraw) => sql`
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object('reason', o."why", 'units', o."units", 'value', trim_scale(o."value")::text)), '[]')
+       FROM (SELECT "why", count(*)::int AS "units", sum("value") AS "value" FROM units WHERE "why" IS NOT NULL GROUP BY "why") o) AS "leftOut",
+    ${from.places.length === 0 ? sql`0` : sql`(SELECT count(*)::int FROM (SELECT DISTINCT "place" FROM units) f)`} AS "placesFound"`;
+/** The lines drawn, with the names the register shows them under, in the order of the client's file. */
+const drawnLines = (ctx: Ctx, from: ListToDraw) => sql`
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object('basis', d."basis", 'code', d."code", 'place', d."place", 'line', d."line", 'name', i."itemName", 'group', i."productGroup", 'unit', d."unit",
+                'quantity', trim_scale(d."quantity")::text, 'value', CASE WHEN d."whole" THEN trim_scale(d."value")::text END,
+                'hitAt', trim_scale(d."hitAt")::text, 'runningTo', trim_scale(d."runningTo")::text) ORDER BY d."line"), '[]')
+       FROM drawn d LEFT JOIN "AuditDatasetItem" i ON i."tenantId" = ${ctx.tenantId} AND i."datasetId" = ${from.datasetId} AND i."itemCode" = d."code") AS "lines"`;
+
+export interface ListToDraw {
+    datasetId: string;
+    byPlace: boolean;
+    /** Empty: all of them. */
+    places: readonly string[];
+}
+
+/** One line drawn. Amounts are decimal text. */
+export interface DrawnLine {
+    basis: 'CERTAIN' | 'DRAWN';
+    code: string;
+    place: string;
+    /** Its first line in the client's file. */
+    line: number;
+    name: string | null;
+    group: string | null;
+    unit: string | null;
+    quantity: string;
+    value: string | null;
+    hitAt: string | null;
+    runningTo: string | null;
+}
+
+export interface Drawn {
+    /** What could be drawn. */
+    units: number;
+    /** Null: a value is missing in it. */
+    value: string | null;
+    leftOut: LeftOut[];
+    placesFound: number;
+    /** Not read when there are more than a count holds. */
+    lines: DrawnLine[];
+    /** Exact, also then. */
+    linesDrawn: number;
+}
+
+export interface DrawnByValue extends Drawn {
+    rounds: DrawRound[];
+    interval: string;
+    /** Null: everything was certain. */
+    startAt: string | null;
+}
+
+/** What can be drawn by value. */
+export interface Drawable {
+    units: number;
+    /** Decimal text. */
+    value: string;
+}
+/** `lines`, `value` and `linesWithoutValue` are of all its rows in the file. */
+export interface PlaceOfList {
+    place: string;
+    lines: number;
+    value: string | null;
+    linesWithoutValue: number;
+    drawable: Drawable;
+}
+
+const FILE_SELECT = { sourceFileName: true, sourceFileSha256: true, sheetName: true, readingJson: true, mappingJson: true, leftOutAbove: true, leftOutBelow: true } as const satisfies Prisma.AuditDatasetSelect;
 
 /** Until the transaction ends. Off for what an index holds in the order asked: until the statistics know a new list the planner would read it all and sort it. */
 async function setSorting(db: PrismaTx, on: boolean): Promise<void> {
@@ -222,5 +319,122 @@ export class AuditInventoryReadRepository {
              WHERE d."tenantId" = ${ctx.tenantId} AND d."auditId" = ${auditId} AND d."id" <> ${datasetId}
                AND d."datasetKind" <> 'STOCK_LIST' AND d."status" = 'COMPLETE' AND d."summaryStatus" IN ('READY', 'PARTIAL')
              ORDER BY d."datasetKind", d."periodEnd" DESC, d."id" LIMIT ${DATASETS_PER_AUDIT}`;
+    }
+
+    // ─── The draw of a test count (7b) ───
+
+    /** One draw at a time in a workspace: false while another works. Held until the transaction ends. */
+    static async takeDrawTurn(db: PrismaTx, ctx: Ctx): Promise<boolean> {
+        const [turn] = await db.$queryRaw<Array<{ taken: boolean }>>`SELECT pg_try_advisory_xact_lock(hashtext('audit-inventory-draw'), hashtext(${ctx.tenantId})) AS "taken"`;
+        return turn!.taken;
+    }
+
+    /**
+     * Draw by value (`lib/audit-inventory/draw.ts`), in one pass over the list. `size`
+     * is the interval the misstatement gave, or the number asked for. `random` is a
+     * whole number far larger than any interval, from a secure source: the start is
+     * its remainder. Every division is of whole numbers, so none is rounded up.
+     */
+    static async drawByValue(db: PrismaTx, ctx: Ctx, from: ListToDraw, size: { interval: string } | { asked: number }, random: bigint): Promise<DrawnByValue> {
+        const asked = 'asked' in size ? size.asked : null;
+        const interval = 'interval' in size ? size.interval : null;
+        // No number typed can make more certain than this: `J` is at least half of what an equal share would be.
+        const top = COUNT_LINES_MAX + 1;
+        const [found] = await db.$queryRaw<Array<Omit<DrawnByValue, 'rounds'> & { rounds: DrawRound[] }>>`
+            WITH RECURSIVE units AS MATERIALIZED (SELECT u.*, CASE ${raw(WHY_LEFT_OUT_BY_VALUE)} END AS "why" FROM (${unitsOf(ctx, from)}) u),
+            population AS MATERIALIZED (SELECT count(*)::int AS "units", COALESCE(sum("value"), 0) AS "total" FROM units WHERE "why" IS NULL),
+            largest AS MATERIALIZED (
+                SELECT "value", row_number() OVER (ORDER BY "value" DESC) AS "rank"
+                  FROM (SELECT "value" FROM units WHERE "why" IS NULL AND ${asked}::int IS NOT NULL ORDER BY "value" DESC LIMIT ${top}) t),
+            rounds AS (
+                SELECT 1 AS "round", p."total", ${asked}::int AS "asked", j."interval", t."taken", t."worth", 0::bigint AS "before"
+                  FROM population p,
+                       LATERAL (SELECT COALESCE(${interval}::numeric, greatest(div(p."total" * 100, ${asked}::int) / 100, 0.01))::numeric AS "interval") j,
+                       LATERAL (SELECT count(*) AS "taken", COALESCE(sum("value"), 0) AS "worth" FROM units WHERE "why" IS NULL AND "value" >= j."interval") t
+                UNION ALL
+                SELECT r."round" + 1, r."total" - r."worth", r."asked" - r."taken"::int, j."interval", t."taken", t."worth", r."before" + r."taken"
+                  FROM rounds r,
+                       LATERAL (SELECT greatest(div((r."total" - r."worth") * 100, r."asked" - r."taken") / 100, 0.01)::numeric AS "interval") j,
+                       LATERAL (SELECT count(*) AS "taken", COALESCE(sum("value"), 0) AS "worth" FROM largest WHERE "rank" > r."before" + r."taken" AND "value" >= j."interval") t
+                 WHERE r."asked" > r."taken" AND r."taken" > 0 AND r."total" > r."worth"),
+            plan AS MATERIALIZED (
+                SELECT e.*, e."rest" > 0 AND (e."asked" IS NULL OR e."asked" > e."taken") AS "draws",
+                       mod(${random.toString()}::numeric, e."interval" * 100) / 100 + 0.01 AS "start"
+                  FROM (SELECT r."asked", r."taken", r."interval", r."total" - r."worth" AS "rest",
+                               (SELECT min("interval") FROM rounds WHERE "taken" > 0) AS "certainFrom", (SELECT sum("taken") FROM rounds) AS "certain"
+                          FROM rounds r ORDER BY r."round" DESC LIMIT 1) e),
+            running AS (
+                SELECT u.*, p."start", p."interval", sum(u."value") OVER (ORDER BY u."line" ROWS UNBOUNDED PRECEDING) AS "upTo"
+                  FROM units u, plan p WHERE p."draws" AND u."why" IS NULL AND (p."certainFrom" IS NULL OR u."value" < p."certainFrom")),
+            -- How many hits lie at or below an amount: div(amount - start + interval, interval).
+            hit AS (
+                SELECT r.*, div(r."upTo" - r."start" + r."interval", r."interval") AS "hits" FROM running r
+                 WHERE div(r."upTo" - r."start" + r."interval", r."interval") > div(r."upTo" - r."value" - r."start" + r."interval", r."interval")),
+            drawn AS (
+                (SELECT 'CERTAIN' AS "basis", "code", "place", "line", "unit", "quantity", "value", "whole", NULL::numeric AS "hitAt", NULL::numeric AS "runningTo"
+                  FROM units WHERE "why" IS NULL AND "value" >= (SELECT "certainFrom" FROM plan) LIMIT ${COUNT_LINES_MAX})
+                UNION ALL
+                (SELECT 'DRAWN', "code", "place", "line", "unit", "quantity", "value", "whole", "start" + "interval" * ("hits" - 1), "upTo" FROM hit LIMIT ${COUNT_LINES_MAX}))
+            SELECT p."units", trim_scale(p."total")::text AS "value", ${summedUp(from)},
+                   (SELECT jsonb_agg(jsonb_build_object('total', trim_scale("total")::text, 'asked', "asked", 'interval', round("interval", 2)::text,
+                                                        'taken', "taken", 'takenValue', trim_scale("worth")::text) ORDER BY "round") FROM rounds) AS "rounds",
+                   round(plan."interval", 2)::text AS "interval", CASE WHEN plan."draws" THEN round(plan."start", 2)::text END AS "startAt",
+                   (plan."certain" + CASE WHEN plan."draws" THEN div(plan."rest" - plan."start" + plan."interval", plan."interval") ELSE 0 END)::int AS "linesDrawn",
+                   ${drawnLines(ctx, from)}
+              FROM population p, plan`;
+        return found!;
+    }
+
+    /** Draw at random (`lib/audit-inventory/draw.ts`), in one pass over the list. */
+    static async drawAtRandom(db: PrismaTx, ctx: Ctx, from: ListToDraw, asked: number, seed: string): Promise<Drawn> {
+        const [found] = await db.$queryRaw<Drawn[]>`
+            WITH units AS MATERIALIZED (SELECT u.*, CASE ${raw(WHY_LEFT_OUT)} END AS "why" FROM (${unitsOf(ctx, from)}) u),
+            drawn AS MATERIALIZED (
+                SELECT 'DRAWN' AS "basis", "code", "place", "line", "unit", "quantity", "value", "whole", NULL::numeric AS "hitAt", NULL::numeric AS "runningTo"
+                  FROM units WHERE "why" IS NULL
+                 ORDER BY sha256(convert_to(${seed} || chr(10) || "code" || chr(10) || "place", 'UTF8')) LIMIT ${asked})
+            SELECT p."units", CASE WHEN p."whole" THEN trim_scale(p."total")::text END AS "value", ${summedUp(from)}, (SELECT count(*)::int FROM drawn) AS "linesDrawn", ${drawnLines(ctx, from)}
+              FROM (SELECT count(*)::int AS "units", sum("value") AS "total", bool_and("whole") AS "whole" FROM units WHERE "why" IS NULL) p`;
+        return found!;
+    }
+
+    /** One item in one place, as the list has it, for a line added by hand. `elsewhere`: the list has the item, but not there. */
+    static async unitInList(db: PrismaTx, ctx: Ctx, from: ListToDraw, code: string, place: string): Promise<{ unit: Omit<DrawnLine, 'basis' | 'hitAt' | 'runningTo' | 'quantity'> & { quantity: string | null } | null; elsewhere: boolean }> {
+        const lines = linesOf(ctx, from.datasetId, []);
+        const [unit] = await db.$queryRaw<Array<Omit<DrawnLine, 'basis' | 'hitAt' | 'runningTo' | 'quantity'> & { quantity: string | null }>>`
+            SELECT l."itemCode" AS "code", ${place} AS "place", min(l."lineNo") AS "line", min(l."itemName" COLLATE "C") AS "name", min(l."productGroup" COLLATE "C") AS "group",
+                   min(l."unit" COLLATE "C") AS "unit",
+                   -- Pieces added to boxes are no quantity.
+                   CASE WHEN min(${raw(UNIT_KEY)} COLLATE "C") <> max(${raw(UNIT_KEY)} COLLATE "C") THEN NULL ELSE trim_scale(sum(l."quantity"))::text END AS "quantity",
+                   CASE WHEN count(${raw(VALUE)}) = count(*) THEN trim_scale(sum(${raw(VALUE)}))::text END AS "value"
+              FROM ${lines} AND l."itemCode" = ${code} AND ${placeOf(from.byPlace)} = ${place}
+             GROUP BY l."itemCode"`;
+        if (unit) return { unit, elsewhere: false };
+        const [other] = await db.$queryRaw<Array<{ one: number }>>`SELECT 1 AS "one" FROM ${lines} AND l."itemCode" = ${code} LIMIT 1`;
+        return { unit: null, elsewhere: other !== undefined };
+    }
+
+    /** What can be drawn from a list by value, whole and in each place, `''` for what has none. By the rules of the draw itself, in one pass over it. */
+    static async drawableOf(db: PrismaTx, ctx: Ctx, from: ListToDraw, placesShown: number): Promise<{ whole: Drawable; places: PlaceOfList[]; cut: boolean }> {
+        const rows = await db.$queryRaw<Array<Omit<PlaceOfList, 'drawable'> & { units: number; canBeDrawn: string }>>`
+            WITH units AS MATERIALIZED (
+                SELECT u.*, CASE ${raw(WHY_LEFT_OUT_BY_VALUE)} END AS "why"
+                  FROM (${unitsOf(ctx, from, sql`, count(*) AS "lines", count(${raw(VALUE)}) AS "valued"`)}) u)
+            SELECT "place", COALESCE(sum("lines"), 0)::int AS "lines", trim_scale(sum("value"))::text AS "value", COALESCE(sum("lines" - "valued"), 0)::int AS "linesWithoutValue",
+                   count(*) FILTER (WHERE "why" IS NULL)::int AS "units", trim_scale(COALESCE(sum("value") FILTER (WHERE "why" IS NULL), 0))::text AS "canBeDrawn"
+              FROM units GROUP BY GROUPING SETS ((), ("place"))
+             ORDER BY GROUPING("place") DESC, "place" COLLATE "C" LIMIT ${placesShown + 2}`;
+        const [whole, ...places] = rows.map(({ units, canBeDrawn, ...row }) => ({ ...row, drawable: { units, value: canBeDrawn } }));
+        return { whole: whole!.drawable, places: places.slice(0, placesShown), cut: places.length > placesShown };
+    }
+
+    static async hasPlace(db: PrismaTx, ctx: Ctx, datasetId: string, place: string): Promise<boolean> {
+        const found = await db.$queryRaw<unknown[]>`SELECT 1 FROM ${linesOf(ctx, datasetId, [place])} LIMIT 1`;
+        return found.length > 0;
+    }
+
+    /** The client's file a list came from and how it was read. Both are known also once the list was deleted. */
+    static async fileOf(db: PrismaTx, ctx: Ctx, datasetId: string): Promise<Prisma.AuditDatasetGetPayload<{ select: typeof FILE_SELECT }> | null> {
+        return db.auditDataset.findFirst({ where: { id: datasetId, tenantId: ctx.tenantId }, select: FILE_SELECT });
     }
 }

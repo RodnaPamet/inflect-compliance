@@ -483,6 +483,24 @@ describeFn('CSV imports into the PM module', () => {
             expect(await prisma.notification.count({ where: { tenantId: w.tenantId } })).toBe(before + 1);
         });
 
+        it('a match that stands is saved again with somebody deactivated since, and they are matched to nobody new (8.1d)', async () => {
+            const imp = await checked(rows(), mappingFor(intoPlatform(), columns));
+            const [known, stranger] = (await listImportPeople(owner, imp.id)).sort((a, b) => Number(b.suggestedUserId !== null) - Number(a.suggestedUserId !== null));
+            const save = (strangerIs: string | null, version: number) =>
+                setImportPeople(owner, imp.id, [{ sourceUserId: known!.sourceUserId, userId: w.users.member! }, { sourceUserId: stranger!.sourceUserId, userId: strangerIs }], version);
+            const first = await save(null, imp.version);
+            const set = (status: 'ACTIVE' | 'DEACTIVATED') => prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: w.users.member }, data: { status } });
+            await set('DEACTIVATED');
+            try {
+                const again = await save(null, first.version);
+                expect((await listImportPeople(owner, imp.id)).map((p) => p.matchedUserId).filter(Boolean)).toEqual([w.users.member]);
+                expect(await reason(save(w.users.member!, again.version))).toBe('400 NOT_A_MEMBER');
+                await cancelImport(owner, imp.id, again.version);
+            } finally {
+                await set('ACTIVE');
+            }
+        });
+
         /** What a member's removal and an import again ask for: an item of theirs, and their membership (#6908). */
         it.each<[string, ...string[][]]>([
             ['changes an item of theirs', ['LVG-1', 'First, changed', 'LEAVER', '', '']],

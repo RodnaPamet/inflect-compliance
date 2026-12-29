@@ -291,6 +291,11 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // seed's Compliance workspace is not; the browser suite measures this page.
     [`${T}/audits/datasets/[datasetId]`]: async ({ db, tenantId }) =>
         one('datasetId', 'imported client data', (await db.auditDataset.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    // Infleqt Audit 7b: the same, and `mobile-stock-count.spec.ts` measures both pages.
+    [`${T}/audits/inventory/counts/[countId]`]: async ({ db, tenantId }) =>
+        one('countId', 'test count', (await db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    [`${T}/audits/inventory/counts/[countId]/enter`]: async ({ db, tenantId }) =>
+        one('countId', 'test count', (await db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/external/[assessmentId]`]: async ({ db, tenantId }) =>
         one('assessmentId', 'external NIS2 assessment', (await db.nis2ExternalAssessment.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/respond/[assignmentId]`]: async ({ db, tenantId }) =>

@@ -330,6 +330,7 @@ model Tenant {
   auditDatasets                        AuditDataset[]
   auditDatasetMappings                 AuditDatasetMapping[]
   auditInventoryLedgerBalances         AuditInventoryLedgerBalance[]
+  auditInventoryCounts                 AuditInventoryCount[]
   taskLinks                            TaskLink[]
   taskWatchers                         TaskWatcher[]
   identityProviders                    TenantIdentityProvider[]

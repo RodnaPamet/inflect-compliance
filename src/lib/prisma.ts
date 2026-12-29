@@ -85,6 +85,9 @@ const EXCLUDED_MODELS = new Set([
     // amounts are the client's; `INVENTORY_LEDGER_BALANCE_RECORDED` says who recorded one, for which audit, and
     // whether it agrees.
     'AuditInventoryLedgerBalance', 'AuditInventoryLedgerBalanceList',
+    // The auditor's test counts (Infleqt Audit 7b): added and never changed. The automatic row would hold the client's
+    // items, places and quantities, so each writes its own `INVENTORY_…` row with ids, codes and counts.
+    'AuditInventoryCount', 'AuditInventoryCountPlace', 'AuditInventoryCountLine', 'AuditInventoryCountEntry',
     // The knowledge store's passages: cut from a record by the index job and made again at will, so an entry named no
     // person and no record ("batch"), once for every text indexed. What is done to the record, its purge among it, has
     // its own entries, and the purges remove the passages with raw SQL, which was never told here.

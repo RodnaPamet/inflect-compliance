@@ -485,6 +485,13 @@ auditor concluded from; they go with the audit.
 A record names who made it by a plain id with no foreign key, so it never blocks an
 erasure. After it, the id resolves to nobody.
 
+**A test count names people** (`AuditInventoryCountPlace`, Infleqt Audit 7b): who
+counted at a place and who stood by for the client, as the auditor typed it. Those
+two texts are encrypted and are not searched, and a warehouse, an item or a note can
+name a person too. The erasure finds none of them and changes nothing: like the
+rest, the record is what the auditor concluded from. Each workspace looks for the
+person in its own counts and decides about them.
+
 ## Employment records kept by law
 
 An employer keeps payroll and employment records for fifty years, so Art.

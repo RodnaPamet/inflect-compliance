@@ -18,9 +18,9 @@ import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { failureCode } from '@/lib/errors/failure-code';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { DATASET_KIND_SPECS, isDatasetKind, type DatasetColumn } from '@/lib/audit-datasets/kinds';
-import { isTriedAgain } from '@/lib/audit-datasets/summaries';
-import { filledColumns, inventoryReadiness, whyNoItems, type DatasetFacts, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
+import { DATASET_KIND_SPECS, type DatasetColumn } from '@/lib/audit-datasets/kinds';
+import { inventoryReadiness, whyNoItems, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
+import { fileKeyOf } from '@/lib/audit-inventory/draw';
 import {
     REGISTER_BY_VALUE_MAX,
     REGISTER_GROUPS_SHOWN,
@@ -38,8 +38,10 @@ import {
 } from '@/lib/audit-inventory/register';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
+import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
 import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
+import { factsOf } from '../services/audit-inventory-facts';
 import type { RequestContext } from '../types';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -52,24 +54,6 @@ async function assertInEdition(ctx: RequestContext): Promise<void> {
 export async function assertInventoryAccess(ctx: RequestContext): Promise<void> {
     assertCanReadInventory(ctx);
     await assertInEdition(ctx);
-}
-
-const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
-
-/** Null: not a kind this release knows, so nothing is judged by it. */
-function factsOf(dataset: DatasetForInventory): DatasetFacts | null {
-    if (!isDatasetKind(dataset.datasetKind)) return null;
-    return {
-        id: dataset.id,
-        kind: dataset.datasetKind,
-        status: dataset.status,
-        summaryStatus: dataset.summaryStatus,
-        summaryGivenUp: dataset.summaryStatus === 'FAILED' && !isTriedAgain(dataset),
-        linesRemoved: dataset.linesRemovedAt !== null,
-        filledColumns: filledColumns(dataset.presentColumns, dataset.blankCells, dataset.rowsTotal),
-        periodStart: isoDay(dataset.periodStart),
-        periodEnd: isoDay(dataset.periodEnd)!,
-    };
 }
 
 /** One of the audit's stock lists. */
@@ -87,6 +71,8 @@ export interface StockListView {
     why: NotEnough | null;
     /** The same data imported again has the same one. */
     contentHash: string | null;
+    /** The client's file and the sheet of it, as `ofOneList` compares them. */
+    fileKey: string;
     importedAt: string;
     /** Its rows were removed after the audit was completed. */
     rowsRemoved: null | {
@@ -143,6 +129,7 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
                     linesWithoutValue: list.valueMissingRows,
                     why: whyNoItems(its),
                     contentHash: list.contentHash,
+                    fileKey: fileKeyOf(list),
                     importedAt: list.createdAt.toISOString(),
                     rowsRemoved: list.linesRemovedAt && {
                         at: list.linesRemovedAt.toISOString(),
@@ -280,6 +267,17 @@ export interface InventoryItemView {
     rows: { columns: DatasetColumn[]; lines: Array<{ lineNo: number; values: (string | null)[] }>; more: boolean; removed: boolean };
     /** What the audit's other data says of this code. */
     elsewhere: ItemElsewhere[];
+    /** The audit's test counts that have a line of this code, the newest first. */
+    counts: Array<{ id: string; number: number; label: string; places: string[]; setAside: boolean }>;
+}
+
+async function countsOfItem(db: PrismaTx, ctx: RequestContext, auditId: string, code: string): Promise<InventoryItemView['counts']> {
+    const counts = await AuditInventoryCountRepository.listForAudit(db, ctx, auditId);
+    const lines = Map.groupBy(await AuditInventoryCountRepository.linesOfItem(db, ctx, counts.map(({ id }) => id), code), ({ countId }) => countId);
+    return counts.flatMap(({ id, number, label, setAsideAt }) => {
+        const its = lines.get(id);
+        return its ? [{ id, number, label, places: its.map(({ place }) => place), setAside: setAsideAt !== null }] : [];
+    });
 }
 
 export async function getInventoryItem(ctx: RequestContext, query: { datasetId: string; code: string }): Promise<InventoryItemView> {
@@ -309,6 +307,7 @@ export async function getInventoryItem(ctx: RequestContext, query: { datasetId: 
                 removed,
             },
             elsewhere: await AuditInventoryReadRepository.itemElsewhere(db, ctx, list.auditId, list.id, query.code),
+            counts: await countsOfItem(db, ctx, list.auditId, query.code),
         };
     });
 }

@@ -19,6 +19,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 
 import { useDatasetCell } from '../../datasets/_components/dataset-cell';
 import { datasetHref } from '../../datasets/_components/dataset-ui';
+import { countHref } from '../counts/_components/count-ui';
 import { itemPath, useInventoryWords, type InventoryWords } from './inventory-ui';
 
 type Item = InventoryItemView['item'];
@@ -112,6 +113,24 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
                                 )}
                                 {data.rows.more && <p className="text-sm text-content-muted">{t('item.moreRows', { shown: number(REGISTER_ITEM_LINES), all: number(item.lines) })}</p>}
                             </section>
+
+                            {data.counts.length > 0 && (
+                                <section className="space-y-tight" aria-labelledby="inventory-item-counts-heading">
+                                    <Heading level={3} id="inventory-item-counts-heading">
+                                        {t('testCounts')}
+                                    </Heading>
+                                    <ul className="space-y-1 text-sm wrap-anywhere" id="inventory-item-counts">
+                                        {data.counts.map((count) => (
+                                            <li key={count.id}>
+                                                <TextLink href={countHref(tenantSlug, count.id)}>{`${number(count.number)}. ${count.label}`}</TextLink>
+                                                <span className="text-content-muted">
+                                                    {[...count.places.filter(Boolean), ...(count.setAside ? [t('item.countSetAside')] : [])].map((said) => `, ${said}`).join('')}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </section>
+                            )}
 
                             <section className="space-y-tight" aria-labelledby="inventory-item-elsewhere-heading">
                                 <Heading level={3} id="inventory-item-elsewhere-heading">

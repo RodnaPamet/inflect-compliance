@@ -44,6 +44,7 @@ import { BalanceModal } from './_components/BalanceModal';
 import { ItemSheet, quantityText } from './_components/ItemSheet';
 import { ReadinessPanel } from './_components/ReadinessPanel';
 import { RowsRemovedNotice } from './_components/RowsRemovedNotice';
+import { countsHref } from './counts/_components/count-ui';
 import { askHref, facetsPath, inventoryHref, keepInAddress, ledgerPath, readinessPath, useInventoryWords, type ItemsQuery } from './_components/inventory-ui';
 import { useItems } from './_components/use-items';
 import { INVENTORY_FILTER_KEYS, buildInventoryFilters, isRegisterLook } from './filter-defs';
@@ -223,12 +224,19 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                 title: t('title'),
                 description: t('description'),
                 actions:
-                    view?.can.import && list ? (
-                        <Link href={chooseHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-import">
-                            <Upload className="size-4 shrink-0" aria-hidden="true" />
-                            {tData('importAction')}
-                        </Link>
-                    ) : undefined,
+                    view && (
+                        <>
+                            <Link href={countsHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-counts">
+                                {t('testCounts')}
+                            </Link>
+                            {view.can.import && list && (
+                                <Link href={chooseHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-import">
+                                    <Upload className="size-4 shrink-0" aria-hidden="true" />
+                                    {tData('importAction')}
+                                </Link>
+                            )}
+                        </>
+                    ),
             }}
             kpis={
                 noAudits ? undefined : (

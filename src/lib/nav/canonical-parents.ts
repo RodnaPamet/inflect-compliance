@@ -58,6 +58,9 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditWorkpapers',
     'parentLabels.auditEvidenceRequests',
     'parentLabels.auditClientData',
+    'parentLabels.auditInventory',
+    'parentLabels.auditTestCounts',
+    'parentLabels.auditTestCount',
     'parentLabels.businessContinuity',
     'parentLabels.crmAccounts',
     'parentLabels.crmLeads',
@@ -368,6 +371,10 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/requests/[requestId]/edit': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // 4Uc
     '/audits/datasets': { href: '/audits', labelKey: 'sections.audits' }, // Infleqt Audit 6b
     '/audits/inventory': { href: '/audits', labelKey: 'sections.audits' }, // Infleqt Audit 7a
+    '/audits/inventory/counts': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // 7b
+    '/audits/inventory/counts/new': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
+    '/audits/inventory/counts/[countId]': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
+    '/audits/inventory/counts/[countId]/enter': { href: '/audits/inventory/counts/[countId]', labelKey: 'parentLabels.auditTestCount' }, // 7b
     '/audits/datasets/new': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
     '/audits/datasets/[datasetId]': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
 

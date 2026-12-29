@@ -25,6 +25,7 @@ import { auth, signOut } from '@/auth';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { directDestination, readSignInDestinations, workspaceHome } from '@/lib/auth/sign-in-destinations';
+import { SignOutForm } from '@/components/auth/SignOutForm';
 import { Heading } from '@/components/ui/typography';
 
 import { PickerRow } from './PickerRow';
@@ -92,7 +93,7 @@ export default async function TenantsPage() {
                     </section>
                 )}
                 <div className="mt-6 text-center">
-                    <form
+                    <SignOutForm
                         action={async () => {
                             'use server';
                             await signOut({ redirectTo: '/login' });
@@ -104,7 +105,7 @@ export default async function TenantsPage() {
                         >
                             {t('signOut')}
                         </button>
-                    </form>
+                    </SignOutForm>
                 </div>
             </div>
         </main>

@@ -82,6 +82,20 @@ export class AuditRepository {
         return rows[0] ?? null;
     }
 
+    /**
+     * The audit's status, held against a change of it and shared with everybody
+     * else who only adds to it (Infleqt Audit 7b): people counting side by side do
+     * not wait for each other, and completing the audit waits for them.
+     */
+    static async lockStatusShared(db: PrismaTx, ctx: RequestContext, id: string): Promise<{ status: string } | null> {
+        const rows = await db.$queryRaw<Array<{ status: string }>>`
+            SELECT "status"::text AS "status"
+              FROM "Audit"
+             WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId}
+               FOR SHARE`;
+        return rows[0] ?? null;
+    }
+
     static async update(db: PrismaTx, ctx: RequestContext, id: string, data: Omit<Prisma.AuditUncheckedUpdateInput, 'tenantId'>) {
         const existing = await this.getById(db, ctx, id);
         if (!existing) return null;

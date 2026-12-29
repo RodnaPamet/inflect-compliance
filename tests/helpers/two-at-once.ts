@@ -56,20 +56,24 @@ export async function reaches(stop: Stop, act: Promise<string>): Promise<void> {
 }
 
 /**
- * Until `count` transactions of this database wait for a lock another one holds, or until
- * `orOver` has ended, for an act that may also pass without waiting. Say so here, never
- * with a race around this call: what lost the race went on asking the database for ten
- * seconds, past the end of its test file, and Jest ended the whole run red for it (#6941).
+ * Until `count` transactions of this database wait for a lock another one holds, or
+ * until `act` has ended, for one that may wait and may as well pass. Never race this
+ * against the act: the side that lost would go on asking after the suite has ended,
+ * and Jest then exits 1 although every test passed.
  */
-export async function untilWaiting(prisma: PrismaClient, count: number, orOver?: Promise<string>): Promise<void> {
-    let over = false;
-    void orOver?.then(() => (over = true));
-    for (let i = 0; i < 400 && !over; i += 1) {
+export async function untilWaiting(prisma: PrismaClient, count: number, act?: Promise<unknown>): Promise<void> {
+    let ended = false;
+    const end = () => {
+        ended = true;
+    };
+    act?.then(end, end);
+    for (let i = 0; i < 400; i += 1) {
+        if (ended) return;
         const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
             SELECT count(*)::int AS waiting FROM pg_stat_activity
              WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
         if (row!.waiting >= count) return;
         await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    if (!over) throw new Error(`never saw ${count} transaction(s) wait`);
+    throw new Error(`never saw ${count} transaction(s) wait`);
 }

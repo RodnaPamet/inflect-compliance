@@ -201,6 +201,7 @@ export const TOOL_ARGS: Readonly<Record<string, (m: CanaryIds, s: CanaryIds, wor
     pm_get_setup: () => [{}],
     pm_list_projects: () => [{}, { includeArchived: true }],
     pm_list_milestones: (m) => [{ projectId: m.projectId }],
+    pm_list_custom_fields: (m) => [{ projectId: m.projectId }],
     pm_list_cycles: () => [{}],
     pm_search: (_m, _s, word) => [{ query: word }],
     pm_find_related: (_m, _s, word) => [{ query: word }],
@@ -224,7 +225,7 @@ export const TOOLS_ONLY_THE_ID: Readonly<Record<string, OnlyTheId>> = { pm_get_w
 
 /** Tools that say nothing of a project's records to anybody, with what they do say. */
 export const TOOLS_SAY_NOTHING: Readonly<Record<string, string>> = {
-    pm_get_setup: "The workspace's teams, statuses, types, labels and people.",
+    pm_get_setup: "The workspace's teams, statuses, types, labels, people, firms and goals.",
     pm_list_cycles: 'The same cycles as their route, which `NUMBERS` compares.',
     pm_get_cycle_progress: 'The same numbers as its route, which `NUMBERS` compares.',
     pm_find_related: 'It searches by meaning, in an index this world does not build.',

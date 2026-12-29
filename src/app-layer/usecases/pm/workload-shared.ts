@@ -13,6 +13,7 @@ import { AppError, badRequest, notFound } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
 import { WORKLOAD_LIMITS } from '@/lib/pm/workload/time-off';
 
+import { refuseForSeat } from './person-refusal';
 import { resolveWorkingCalendars, type WorkingCalendarSet } from './working-calendar';
 
 /** Minutes a week of a member with no capacity of their own, while no settings row is saved (40 hours). */
@@ -57,5 +58,6 @@ export function assertPeopleBound(count: number): void {
  */
 export async function lockActivePerson(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, null, [userId]);
+    if (!active.has(userId)) await refuseForSeat(db, ctx, [userId], { reason: 'NOT_A_MEMBER' });
     if (!active.has(userId)) throw badRequest('That person is not an active member of this workspace.', { reason: 'NOT_A_MEMBER' });
 }

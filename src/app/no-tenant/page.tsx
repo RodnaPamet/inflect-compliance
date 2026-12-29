@@ -30,6 +30,7 @@ import { auth, signOut } from '@/auth';
 import { redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { AppIcon } from '@/components/icons/AppIcon';
+import { SignOutForm } from '@/components/auth/SignOutForm';
 import { Heading } from '@/components/ui/typography';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -141,7 +142,7 @@ export default async function NoTenantPage() {
                         <RefreshAccessButton />
                     </div>
                 )}
-                <form
+                <SignOutForm
                     action={async () => {
                         'use server';
                         await signOut({ redirectTo: '/login' });
@@ -150,7 +151,7 @@ export default async function NoTenantPage() {
                     <Button type="submit" variant="secondary" className="w-full">
                         {t('signOut')}
                     </Button>
-                </form>
+                </SignOutForm>
             </Card>
         </main>
     );

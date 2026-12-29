@@ -86,7 +86,7 @@ describeFn("a member's removal beside whoever writes what names them", () => {
         return agent.id;
     }
 
-    const waiting = (count: number, orOver?: Promise<string>) => untilWaiting(prisma, count, orOver);
+    const waiting = (count: number, act?: Promise<unknown>) => untilWaiting(prisma, count, act);
 
     beforeAll(async () => {
         await w.open();

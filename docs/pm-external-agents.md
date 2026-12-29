@@ -13,8 +13,8 @@ and token exchange are in the [API consumer guide](./api-consumer-guide.md).
 
 - It works **for a person**. The item keeps its assignee, who answers for the
   work. The agent stands beside them.
-- It **reads** work items, comments, projects, milestones and cycles, as far as
-  its key reaches.
+- It **reads** work items, comments, projects, milestones, cycles and custom
+  fields, as far as its key reaches.
 - It **changes nothing by itself**. A new item, a changed field, an assignment
   and a comment are proposals. A person approves each, and it is then made in
   that person's name.
@@ -50,8 +50,8 @@ An administrator does this once.
 2. **Create an API key** under **Admin → API Keys**, bound to that agent. A key's
    agent is chosen when it is created and never changes. Give it the scopes
    `mcp:read` and `pm_work_items:read`; `mcp:propose` if it proposes changes;
-   `pm:read` if it lists projects, milestones or cycles. No scope that writes is
-   needed.
+   `pm:read` if it lists projects, milestones, cycles or custom fields. No scope
+   that writes is needed.
 3. **Limit the key to projects** if the agent should not see the others. A
    session on an item the key cannot see is counted in `hidden` and never shown.
 
@@ -181,6 +181,52 @@ decides whether it is the answer.
 
 A proposal's outcome is not sent to the agent. Read the item again if you need to
 know whether a change was made.
+
+## Proposing a change of a work item
+
+`pm_propose_work_item_change` takes one or more items, each with what should
+change. A person sees what the item holds now beside what is proposed, and
+approves or rejects each one.
+
+```json
+{
+  "items": [
+    {
+      "workItem": "WEB-42",
+      "estimate": "2h 30m",
+      "cycleId": "cmc…",
+      "labelIds": ["cml…", "cmm…"],
+      "customFields": { "cmf…": "cmo…" }
+    }
+  ]
+}
+```
+
+| Field | What it takes |
+|---|---|
+| `title`, `description`, `priority`, `startDate`, `dueDate` | The new value. The description replaces the whole text |
+| `labelIds` | All the labels the item should have. One you leave out is taken off |
+| `cycleId`, `milestoneId`, `goalId` | An id. A cycle of the item's team, a milestone of its project |
+| `estimate` | A number in the team's `estimateUnit`: whole points, or hours as `2.5` or `2h 30m` |
+| `waitingOnId` or `waitingOnFirmId` | A member, or a firm. One of the two |
+| `customFields` | By the field's id, a value of its type. An option by its id |
+| `statusId` | Alone, without any other field |
+| `typeId` | Without any field from `labelIds` to `customFields` |
+
+`null` clears a date, the description, `cycleId`, `milestoneId`, `goalId`,
+`estimate`, `waitingOnId` (a firm too) or a custom field.
+
+- **Read first.** `pm_get_work_item` gives what the item holds, `pm_get_setup` the
+  labels, members, firms and each team's `estimateUnit`, `pm_list_custom_fields` a
+  project's fields and their options.
+- **A key names no goal.** No scope of an API key reads goals, so a call with a
+  `goalId` is refused.
+- **A proposal grows old.** Once somebody changes a value that it would replace, it
+  can no longer be approved. What else changed on the item does not matter.
+
+`pm_propose_work_item` takes the same fields for a new item, all in one call:
+`projectId`, `typeId` and `title` are required, and `assigneeId` and `parent` may
+stand beside the rest.
 
 ## Proposing a plan of a project
 

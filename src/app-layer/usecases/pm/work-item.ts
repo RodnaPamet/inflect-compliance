@@ -105,6 +105,7 @@ import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
 import { offeredFirmInTx } from './firms';
 import { noteFirstItemOf } from './first-item';
+import { refuseForSeat } from './person-refusal';
 import { estimateWriteFor } from './work-item-estimate';
 import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
@@ -112,7 +113,7 @@ import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextIn
 import { takeOutsidersOffItems } from './project-outsiders';
 import { refusePm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
-import { recordWaitingOn } from './waiting-on';
+import { recordWaitingOn, type WaitsOn } from './waiting-on';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
@@ -170,6 +171,7 @@ function uniqueIds(ids: readonly string[]): string[] {
 export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, projectId: OfProjects, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, [userId]);
     if (active.has(userId)) return;
+    await refuseForSeat(db, ctx, [userId], { reason: 'NOT_A_MEMBER' });
     if (who === 'assignee') throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
     if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
     throw badRequest(`${who.fieldName} must be an active member who can see this project.`, { reason: 'NOT_A_MEMBER' });
@@ -1257,6 +1259,11 @@ export async function updateImportedWorkItemInTx(db: PrismaTx, ctx: RequestConte
     return updateWorkItemInTx(db, ctx, id, input, plannedUpdate(ctx, input, origin), expectedVersion, origin);
 }
 
+/** The same edit in the caller's transaction, which has asked the key and holds the item's row (an approved proposal, 6.2c). */
+export async function editWorkItemInTx(db: PrismaTx, ctx: RequestContext, id: string, input: UpdateWorkItemInput) {
+    return updateWorkItemInTx(db, ctx, id, input, plannedUpdate(ctx, input), undefined, undefined);
+}
+
 /** An edit's values, cleaned before any transaction. An import's text names nobody (Islestone's decision 129): it is not the importer's own. */
 function plannedUpdate(ctx: RequestContext, input: UpdateWorkItemInput, origin?: UpdateWorkItemVia | ImportUpdateVia) {
     const patch: WorkItemPatch = {};
@@ -1479,28 +1486,50 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
     await assertCanEditWorkItems(ctx, id);
     if (input.firmId && !namesFirms(ctx)) await refusePm(ctx, 'WorkItem', id, 'FIRM_WAIT_GUEST', refuseFirmWait().message);
     return runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, id);
-        // The item's row first, then the person's membership (a removal's order).
-        await WorkItemRepository.lockForWrite(db, ctx, [id]);
-        const item = await loadWritableItem(db, ctx, v, id);
-        const to = { userId: input.userId ?? null, firmId: input.firmId ?? null };
-        if (item.waitingOnUserId === to.userId && item.waitingOnFirmId === to.firmId) return readWorkItem(db, ctx, v, id);
-        if (item.waitingOnFirmId && !namesFirms(ctx)) throw refuseFirmWait();
-        // Read under the item's lock, which a round's opening takes too.
-        if (await ReviewRepository.hasOpenRound(db, ctx, id)) throw refuseWaitingOnReviewed();
-        await assertFieldWrite(db, ctx, item, { waitingOnUserId: to.firmId ? firmKey(to.firmId) : to.userId });
-        if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
-        if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
-        if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: to.userId, waitingOnFirmId: to.firmId });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await recordWaitingOn(db, ctx, item, to);
-        ringWaitingOn(db, ctx, id, to.userId);
-        if (to.userId) ringDue(db, ctx, id, item.dueDate);
-        ringWatchers(db, ctx, id, 'updated', watchPhrase(to.userId || to.firmId ? 'waitingOnChanged' : 'waitingOnCleared'));
-        return readWorkItem(db, ctx, v, id);
+        await setWaitingOnInTx(db, ctx, id, input, expectedVersion);
+        return readWorkItem(db, ctx, await visibleProjects(ctx, db), id);
     });
+}
+
+/**
+ * What saying that an item waits on somebody, a firm or nobody refuses, read and
+ * never written: what `setWorkItemWaitingOn` says above. Asked by the write, and
+ * by an agent's proposal of one (6.2c).
+ */
+export async function assertWaitingOnFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, to: WaitsOn): Promise<void> {
+    if ((to.firmId || item.waitingOnFirmId) && !namesFirms(ctx)) throw refuseFirmWait();
+    // Read under the item's lock where it is written, which a round's opening takes too.
+    if (await ReviewRepository.hasOpenRound(db, ctx, item.id)) throw refuseWaitingOnReviewed();
+    await assertFieldWrite(db, ctx, item, { waitingOnUserId: to.firmId ? firmKey(to.firmId) : to.userId });
+    if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+    if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
+    if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
+}
+
+/** The same of an item about to be made in this state, beside its field set: what `createWorkItemInTx` refuses of whom it waits on. Asked by an agent's proposal of one (6.2c). */
+export async function assertNewItemMayWaitOn(db: PrismaTx, ctx: RequestContext, item: { projectId: string; stateCategory: WorkflowStateCategory }, to: WaitsOn): Promise<void> {
+    if (to.firmId && !namesFirms(ctx)) throw refuseFirmWait();
+    if ((to.userId || to.firmId) && isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+    if (to.userId) await assertActiveMember(db, ctx, item.projectId, to.userId, 'waitingOn');
+    if (to.firmId) await offeredFirmInTx(db, ctx, to.firmId);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setWaitingOnInTx(db: PrismaTx, ctx: RequestContext, id: string, input: WaitingOnInput, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, id);
+    // The item's row first, then the person's membership (a removal's order).
+    await WorkItemRepository.lockForWrite(db, ctx, [id]);
+    const item = await loadWritableItem(db, ctx, v, id);
+    const to = { userId: input.userId ?? null, firmId: input.firmId ?? null };
+    if (item.waitingOnUserId === to.userId && item.waitingOnFirmId === to.firmId) return;
+    await assertWaitingOnFits(db, ctx, item, to);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: to.userId, waitingOnFirmId: to.firmId });
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    await recordWaitingOn(db, ctx, item, to);
+    ringWaitingOn(db, ctx, id, to.userId);
+    if (to.userId) ringDue(db, ctx, id, item.dueDate);
+    ringWatchers(db, ctx, id, 'updated', watchPhrase(to.userId || to.firmId ? 'waitingOnChanged' : 'waitingOnCleared'));
 }
 
 // ─── Delete / restore ─────────────────────────────────────────────────────

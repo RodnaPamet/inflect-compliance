@@ -42,6 +42,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     TenantInvite: ['email'],
     OrgInvite: ['email'],
 
+    // ─── A test count: who counted, and who stood by for the client (Infleqt Audit 7b) ───
+    AuditInventoryCountPlace: ['countedByNames', 'attendedByNames'],
+
     // ─── Outbound mail: the recipient ───
     NotificationOutbox: ['toEmail', 'toEmailEncrypted'],
 
@@ -340,6 +343,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'AuditDatasetCostRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
     'AuditDatasetPriceRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
     'AuditDatasetItem.itemName': "A product's name in the client's file, one of those its lines give (Infleqt Audit 6d).",
+    'AuditInventoryCountLine.itemName': "A product's name, from the client's file or as somebody typed it in the store (Infleqt Audit 7b).",
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */

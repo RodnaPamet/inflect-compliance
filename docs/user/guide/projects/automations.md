@@ -65,7 +65,7 @@ Each rule with what starts it, what it does, its project, who made it, its statu
 
 A rule acts moments after the change, or on its day. A rule for a date is checked shortly after midnight. Each time is recorded in the [{{ui:modules.pm.automations.tabs.executions}}](automation-executions.md), also when the rule decided to do nothing.
 
-A rule that fails ten times in a row is put on hold, and so is one whose project is archived or that names something that is gone. Rules cannot run in a circle.
+A rule that fails ten times in a row is put on hold, and so is one whose project is archived or that names something that is gone. Somebody has to turn it on again. Rules cannot run in a circle.
 
 ## Empty and error states
 
@@ -76,6 +76,7 @@ A rule that fails ten times in a row is put on hold, and so is one whose project
 | {{ui:modules.pm.automations.builder.stillNeeded}} | The form is not complete. The missing parts are listed | Fill them in |
 | {{ui:modules.pm.automations.hold.REPEATED_FAILURES}} | The rule could not do its work | Read the reason in its last executions |
 | {{ui:modules.pm.automations.hold.SETTING_GONE}} | Something was deleted | Choose something else in the rule |
+| {{ui:modules.pm.automations.reason.PERSON_WITHOUT_SEAT}} | The rule names somebody who has no seat in {{ui:modules.names.PM}} | Give them a seat, or name somebody else. Then turn the rule on again if it is on hold |
 
 ## Related
 

@@ -16,7 +16,7 @@ import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import { TextLink } from '@/components/ui/text-link';
-import type { DatasetDetailView } from '@/app-layer/usecases/audit-datasets';
+import type { DatasetDetailView, DatasetUse } from '@/app-layer/usecases/audit-datasets';
 import { apiDelete } from '@/lib/api-client';
 import { DATASET_MAX_ROWS } from '@/lib/audit-datasets/limits';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
@@ -26,6 +26,7 @@ import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { cn } from '@inflect/ui/lib/cn';
 
+import { countHref } from '../../inventory/counts/_components/count-ui';
 import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, pollWhileSummarised, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
 import { CompletePanel } from './CompletePanel';
 import { DatasetFacts } from './DatasetFacts';
@@ -43,6 +44,8 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
     const push = useGuardedPush();
     const toast = useToast();
     const [asking, setAsking] = useState(false);
+    /** The work that keeps it from being deleted. */
+    const [uses, setUses] = useState<DatasetUse[]>([]);
     const { data: dataset, error, isLoading, mutate } = useTenantSWR<DatasetDetailView>(datasetPath(datasetId), { refreshInterval: (latest) => (latest ? pollWhileRunning([latest]) || pollWhileSummarised(latest.summary) : 0), dedupingInterval: 0 });
 
     const complete = dataset?.status === 'COMPLETE';
@@ -58,6 +61,11 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
             await apiDelete(apiUrl(datasetPath(datasetId)));
         } catch (err) {
             const because = refusedBecause(err);
+            if (because?.reason === 'DATASET_IN_USE' && because.uses?.length) {
+                // Named on the page, where each can be opened.
+                setUses(because.uses);
+                return;
+            }
             toast.error(because ? words.problem(because.reason, because) : extractMutationError(err, t('problemElsewhere')));
             // Kept open: what is said is about this very question.
             throw err;
@@ -140,6 +148,17 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                     <p className="sr-only" role="status" id="client-data-announcement">
                         {announcement}
                     </p>
+                    {uses.length > 0 && (
+                        <InlineNotice variant="warning" title={words.problem('DATASET_IN_USE')} id="client-data-in-use">
+                            <ul>
+                                {uses.map(({ id, number }) => (
+                                    <li key={id}>
+                                        <TextLink href={countHref(tenantSlug, id)}>{t('detail.usedByCount', { number })}</TextLink>
+                                    </li>
+                                ))}
+                            </ul>
+                        </InlineNotice>
+                    )}
                     {isRunningDataset(dataset.status) && <RunningPanel dataset={dataset} />}
                     {(dataset.status === 'REFUSED' || dataset.status === 'FAILED') && (
                         <InlineNotice variant="error" title={dataset.status === 'REFUSED' ? t('detail.refusedTitle') : t('detail.failedTitle')} id="client-data-why">

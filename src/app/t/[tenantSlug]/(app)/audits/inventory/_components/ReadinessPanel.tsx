@@ -14,6 +14,7 @@ import { TextLink } from '@/components/ui/text-link';
 import type { Readiness } from '@/lib/audit-datasets/column-uses';
 import { askFor } from '@/lib/audit-inventory/asks';
 
+import { countsHref } from '../counts/_components/count-ui';
 import { askHref, useInventoryWords } from './inventory-ui';
 
 export function ReadinessPanel({ tenantSlug, auditId, listId, readiness, mayRequest, closed }: { tenantSlug: string; auditId: string; listId?: string; readiness: readonly Readiness[]; mayRequest: boolean; closed: boolean }) {
@@ -47,6 +48,11 @@ export function ReadinessPanel({ tenantSlug, auditId, listId, readiness, mayRequ
                                             {t(`without.${lacks}`)}
                                         </p>
                                     ))}
+                                    {procedure === 'COUNT' && (
+                                        <TextLink href={countsHref(tenantSlug, auditId)} id="inventory-ready-counts" className="inline-flex min-h-11 items-center text-sm">
+                                            {t('readiness.toCounts')}
+                                        </TextLink>
+                                    )}
                                     {ask && (
                                         <TextLink href={askHref(tenantSlug, auditId, ask, listId)} id={`inventory-ask-${procedure}`} className="inline-flex min-h-11 items-center gap-1 text-sm">
                                             {t(`askAction.${ask}`)}
