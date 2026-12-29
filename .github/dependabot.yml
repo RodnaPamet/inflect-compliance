@@ -112,7 +112,7 @@ updates:
       - dependency-name: "semantic-release"
         versions: [">=26.0.0"]
 
-      # The seven plugins `semantic-release` loads are held with it, each below
+      # The six plugins `semantic-release` loads are held with it, each below
       # the major that needs the same Node (`>=26.13`) and that swaps its peer
       # from `semantic-release` to `@semantic-release/core`, which belongs to 26.
       # Most of #6614 to #6620 (2026-12-21) passed every test job, because
@@ -123,7 +123,10 @@ updates:
       #
       # DELETE THESE TOGETHER WITH THE ENTRY ABOVE, in the change that moves the
       # release job to Node 26.13 or later. They move as one, and the preset's
-      # entry at the top of this list goes with them.
+      # entry at the top of this list goes with them. `@semantic-release/npm` is
+      # not on the list because it is not installed: the workspace
+      # `packages/semantic-release-npm-unused` stands in for it, and its version
+      # has to follow whatever range `semantic-release` 26 asks for.
       - dependency-name: "@semantic-release/changelog"
         versions: [">=8.0.0"]
       - dependency-name: "@semantic-release/commit-analyzer"
@@ -134,8 +137,6 @@ updates:
         versions: [">=12.0.0"]
       - dependency-name: "@semantic-release/github"
         versions: [">=13.0.0"]
-      - dependency-name: "@semantic-release/npm"
-        versions: [">=14.0.0"]
       - dependency-name: "@semantic-release/release-notes-generator"
         versions: [">=15.0.0"]
 
