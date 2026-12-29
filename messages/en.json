@@ -18253,7 +18253,8 @@
       "failed": {
         "cancelled": "The passkey was not used. Try again when you are ready.",
         "alreadyAdded": "This phone already has a passkey for this workspace.",
-        "refused": "That passkey was not accepted. Please try again."
+        "refused": "That passkey was not accepted. Please try again.",
+        "madeElsewhere": "This phone cannot use that passkey here. On your computer, sign in at {host} instead."
       },
       "pageEnroll": "Add a passkey on this phone",
       "pageChallenge": "Sign in with your passkey",

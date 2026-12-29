@@ -87,7 +87,7 @@ export async function startPhoneEnrollment(
 export async function startPhoneChallenge(asker: Asker): Promise<{ token: string }> {
     assertPasskeysAvailable(asker.host);
     // Refuses somebody with no passkey here before they reach for their phone.
-    await passkeyRequestOptions(asker, asker.host.rpId);
+    await passkeyRequestOptions(asker, asker.host);
     return startPhoneLink('challenge', asker);
 }
 
@@ -142,7 +142,7 @@ export async function openPhoneLink(args: {
     productName: string;
 }): Promise<OpenedPhoneLink | null> {
     const link = await unansweredLink(args.token, args.host);
-    if (!link) return null;
+    if (!link || !args.host) return null;
     const [user, tenant] = await Promise.all([
         prisma.user.findUniqueOrThrow({ where: { id: link.userId }, select: { email: true } }),
         prisma.tenant.findUniqueOrThrow({ where: { id: link.tenantId }, select: { name: true } }),
@@ -151,7 +151,7 @@ export async function openPhoneLink(args: {
     const opened: OpenedPhoneLink =
         link.use === 'enroll'
             ? { ...whose, purpose: 'enroll', options: await passkeyCreationOptions(link, link.rpId, args.productName) }
-            : { ...whose, purpose: 'challenge', options: await passkeyRequestOptions(link, link.rpId) };
+            : { ...whose, purpose: 'challenge', options: await passkeyRequestOptions(link, args.host) };
     await keepPasskeyChallenge(challengeOf(link), opened.options.challenge);
     return opened;
 }

@@ -237,6 +237,30 @@ describe('the sign-in challenge', () => {
         expect(calls).not.toContain('GET /api/auth/session');
     });
 
+    describe('when the browser refuses a passkey made on another address', () => {
+        const elsewhere = { 'POST challenge/passkey/start': { body: { options: { challenge: 'c', rpId: 'old.example.com' } } } };
+        beforeEach(() => {
+            startAuthentication.mockRejectedValue(Object.assign(new Error('refused'), { name: 'SecurityError' }));
+        });
+
+        it('points there somebody who has nothing else', async () => {
+            server(() => ({ passkeys: [passkey({ madeOn: 'old.example.com' })] }), elsewhere);
+            show(<MfaChallengePage />);
+            await press(await button(mfa.usePasskey));
+            expect(await screen.findByRole('link', { name: 'Go to old.example.com' })).toHaveAttribute('href', 'https://old.example.com/login');
+            // Their phone's browser may still take it.
+            expect(await button(mfa.phonePasskey.use)).toBeEnabled();
+        });
+
+        it('leaves the code to somebody who has the app, and says why', async () => {
+            server(() => ({ isEnrolled: true, isVerified: true, passkeys: [passkey({ madeOn: 'old.example.com' })] }), elsewhere);
+            show(<MfaChallengePage />);
+            await press(await button(mfa.usePasskey));
+            expect(await screen.findByTestId('mfa-challenge-error')).toHaveTextContent('You added your passkey on old.example.com');
+            expect(screen.getByLabelText(mfa.codeLabel)).toBeInTheDocument();
+        });
+    });
+
     it('points to the address the passkey was made on', async () => {
         server(() => ({ passkeys: [passkey({ madeOn: 'audit.example.com', usableHere: false })] }));
         show(<MfaChallengePage />);
@@ -345,6 +369,15 @@ describe('a passkey on the phone, by our own QR code', () => {
             await press(await button(text.challengeGo));
             expect(await screen.findByText(text.failed.refused)).toBeInTheDocument();
             expect(await button(text.challengeGo)).toBeEnabled();
+        });
+
+        it('names the address of a passkey this phone refuses here', async () => {
+            const options = { challenge: 'c', rpId: 'old.example.com' };
+            startAuthentication.mockRejectedValue(Object.assign(new Error('refused'), { name: 'SecurityError' }));
+            server(() => ({}), { [open]: { body: { link: { ...link, options } } } });
+            load();
+            await press(await button(text.challengeGo));
+            expect(await screen.findByText(/sign in at old\.example\.com/)).toBeInTheDocument();
         });
 
         it.each([

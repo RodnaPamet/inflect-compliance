@@ -58,7 +58,7 @@ const MAX_SIGN_COUNT = 2_147_483_647;
 
 /** A refusal reason: this address cannot use passkeys at all. */
 export const PASSKEYS_NOT_AVAILABLE_HERE = 'PASSKEYS_NOT_AVAILABLE_HERE' as const;
-/** A refusal reason: the person has no passkey made on this address. */
+/** A refusal reason: the person has no passkey that may be asked for on this address. */
 export const NO_PASSKEY_ON_THIS_ADDRESS = 'NO_PASSKEY_ON_THIS_ADDRESS' as const;
 
 export interface PasskeySummary {
@@ -67,9 +67,9 @@ export interface PasskeySummary {
     lastUsedAt: Date | null;
     /** Backed up to its provider's account, so it survives a lost device. */
     synced: boolean;
-    /** The host it was made on, the only one it works on. */
+    /** The host it was made on. */
     madeOn: string;
-    /** Whether that is the host the request came to. */
+    /** Whether it may be asked for on the host the request came to: made there, or on another of this deployment's hosts. */
     usableHere: boolean;
 }
 
@@ -228,17 +228,26 @@ export async function keepNewPasskey(ctx: RequestContext, rpId: string, made: Ne
 
 // ─── Answer the challenge ───────────────────────────────────────────
 
-/** The options for using one, for a browser here or on the person's phone (`passkey-phone.ts`). */
+/**
+ * The options for using one on a page of `host`, for a browser here or on the
+ * person's phone (`passkey-phone.ts`).
+ */
 export async function passkeyRequestOptions(
     person: { userId: string; tenantId: string },
-    rpId: string,
+    host: PasskeyHost,
 ): Promise<PublicKeyCredentialRequestOptionsJSON> {
-    const passkeys = await prisma.userPasskey.findMany({
-        where: { userId: person.userId, tenantId: person.tenantId, rpId },
-        select: { credentialId: true, transports: true },
+    const held = await prisma.userPasskey.findMany({
+        where: { userId: person.userId, tenantId: person.tenantId, rpId: { in: rpIdsOf(host) } },
+        select: { credentialId: true, transports: true, rpId: true },
+        orderBy: { createdAt: 'desc' },
         take: MAX_PASSKEYS_PER_WORKSPACE,
     });
-    if (passkeys.length === 0) {
+    // A browser is asked for the passkeys of ONE host: this one's when the
+    // person has any, because every browser offers those, else the host their
+    // newest was made on.
+    const rpId = held.some((p) => p.rpId === host.rpId) ? host.rpId : held[0]?.rpId;
+    const passkeys = held.filter((p) => p.rpId === rpId);
+    if (rpId === undefined) {
         throw badRequest('You have no passkey that works on this address.', {
             reason: NO_PASSKEY_ON_THIS_ADDRESS,
         });
@@ -259,12 +268,12 @@ export async function startPasskeyChallenge(args: {
     host: PasskeyHost | null;
 }): Promise<PublicKeyCredentialRequestOptionsJSON> {
     assertPasskeysAvailable(args.host);
-    const { rpId } = args.host;
     const sessionId = await assertLiveSession(args.userId, args.sessionId);
 
-    const options = await passkeyRequestOptions(args, rpId);
+    const options = await passkeyRequestOptions(args, args.host);
+    // Kept for the page's own host, whichever host's passkey is asked for.
     await keepPasskeyChallenge(
-        { purpose: 'challenge', userId: args.userId, tenantId: args.tenantId, sessionId, rpId },
+        { purpose: 'challenge', userId: args.userId, tenantId: args.tenantId, sessionId, rpId: args.host.rpId },
         options.challenge,
     );
     return options;
@@ -309,10 +318,11 @@ export async function checkPasskeyAnswer(
     expectedChallenge: (challenge: string) => Promise<boolean>,
 ): Promise<string | null> {
     const { userId, tenantId } = person;
-    // Only one of this person's own passkeys, in this workspace, made here.
+    // Only one of this person's own passkeys, in this workspace, made on one of
+    // this deployment's hosts. The answer must still come from a page on THIS host.
     const passkey = await prisma.userPasskey.findFirst({
-        where: { credentialId: response.id, userId, tenantId, rpId: host.rpId },
-        select: { id: true, credentialId: true, publicKey: true, signCount: true, transports: true },
+        where: { credentialId: response.id, userId, tenantId, rpId: { in: rpIdsOf(host) } },
+        select: { id: true, rpId: true, credentialId: true, publicKey: true, signCount: true, transports: true },
     });
     if (!passkey) return null;
     const answer = await verified(userId, () =>
@@ -320,7 +330,7 @@ export async function checkPasskeyAnswer(
             response: { ...response, clientExtensionResults: {} },
             expectedChallenge,
             expectedOrigin: host.origins,
-            expectedRPID: host.rpId,
+            expectedRPID: passkey.rpId,
             requireUserVerification: true,
             credential: {
                 id: passkey.credentialId,
@@ -354,7 +364,8 @@ export async function listPasskeys(ctx: RequestContext, host: PasskeyHost | null
         orderBy: { createdAt: 'desc' },
         take: MAX_PASSKEYS_PER_WORKSPACE,
     });
-    return rows.map(({ rpId, ...row }) => ({ ...row, madeOn: rpId, usableHere: rpId === host?.rpId }));
+    const here = host ? rpIdsOf(host) : [];
+    return rows.map(({ rpId, ...row }) => ({ ...row, madeOn: rpId, usableHere: here.includes(rpId) }));
 }
 
 /** Remove one of the caller's own passkeys. An admin's reset is `removeMfaEnrollment`. */
@@ -372,6 +383,11 @@ export async function removePasskey(ctx: RequestContext, passkeyId: string): Pro
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────
+
+/** The hosts whose passkeys may be asked for on a page of `host`. */
+function rpIdsOf(host: PasskeyHost): string[] {
+    return [host.rpId, ...host.related];
+}
 
 /** A challenge belongs to a sign-in, so a request that names no live one gets none. */
 export async function assertLiveSession(userId: string, sessionId: string | null): Promise<string> {
