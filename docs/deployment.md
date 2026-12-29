@@ -363,6 +363,12 @@ Until all of step 1 and step 2 are done every scheduled nightly is off and its
 run says why in a warning; that is the fail-closed direction, not a fault.
 Rotating the token is the same two edits, `.env.prod` first.
 
+**To see which are on**, run the **Evaluation switches** workflow
+(`evaluation-switches.yml`, Actions, "Run workflow"). It asks the same endpoint
+once and prints on or off for each of the three, starts no evaluation and costs
+nothing. It fails when it could not read them. Run it after moving a switch: a
+scheduled run that is skipped ends green, so the runs list does not show it.
+
 ### The Managed Agents engine (`AGENT_MANAGED_AGENTS`), an operator override
 
 Whether a workspace may run agents on the Managed Agents engine, in its own
@@ -2066,6 +2072,8 @@ owner's to make.
 | `retire-tei-rerank` | the same, for the `tei-rerank` service and its `inflect_tei-rerank-data` volume (one function, `retire_tei_service`, carries both) |
 | `dsar-erase-preflight` | `deploy/vm-apply/remote.sh`: checks the running app image carries `dist/dsar-erase.mjs`, then `docker compose exec -T app node dist/dsar-erase.mjs --due`: the DSAR erasure's plan for the ONE erasure request the register holds as due, writing nothing but the preflight stamp on that request, and failing unless exactly one is due and the erasure would be admitted (#5940) |
 | `dsar-erase` | the same image check, then `--due --check` (the erase's own decision, writing nothing), then — only if it passed — `--due --confirm`: the erasure of that request's subject, which completes the request. Both refuse a request the preflight did not stamp in the last 24 hours. The runbook is `docs/runbooks/dsar-erasure.md` |
+| `audit-firm-preflight` | `deploy/vm-apply/remote.sh`: `docker compose exec -T app node dist/audit-firm.mjs`: whether the one organization named in `scripts/audit-firm.ts` can be made an audit firm. Refuses unless it exists, has one member, its owner, and no workspace. Prints its edition, when it was created and the two counts; changes nothing |
+| `audit-firm` | the same report, then, only if it passed, the same command with `--confirm`: the organization's edition becomes `AUDIT`, with one row on its audit trail. A firm already set up is left as it is. See `docs/runbooks/infleqt-audit-first-firm.md` |
 | `postgres-refresh-preflight` | `deploy/vm-apply/remote.sh`: the running `postgres` container's image digest (its `RepoDigests`) and the digest `ghcr.io/rodnapamet/postgres-pgvector:16-alpine` names in the registry (`docker buildx imagetools inspect`); pulls nothing, changes nothing |
 | `postgres-refresh` | `deploy/vm-apply/remote.sh`: the same report, then, only if the digests differ, `docker compose pull postgres` and `docker compose up -d --no-deps postgres` on the same volume (never `down`, never `-v`); fails unless `postgres` is healthy within 90 s on the digest it pulled. See "Reaching the VM" under the Postgres image |
 | `audit-entity-index-preflight` | `deploy/vm-apply/remote.sh` (decision 846): whether `AuditLog_tenantId_entityId_createdAt_idx` exists and is valid, and `AuditLog`'s estimated row count; changes nothing |

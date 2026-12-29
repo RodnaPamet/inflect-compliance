@@ -39,6 +39,8 @@ export interface WorkspaceDestination {
 export interface OrganizationDestination {
     slug: string;
     name: string;
+    /** The organization's product edition. Absent reads as the whole product. */
+    edition?: ProductEdition;
 }
 
 export interface SignInDestinations {
@@ -80,7 +82,7 @@ export async function readSignInDestinations(
                   where: { userId },
                   orderBy: { createdAt: 'asc' },
                   take: 100,
-                  include: { organization: { select: { slug: true, name: true } } },
+                  include: { organization: { select: { slug: true, name: true, productEdition: true } } },
               }),
     ]);
     return {
@@ -94,7 +96,11 @@ export async function readSignInDestinations(
                 edition: coerceEdition(m.tenant.organization?.productEdition ?? null),
             })),
         entraRefusedWorkspaces: active.filter((m) => entraDenied.has(m.tenant.id)).map((m) => m.tenant.name),
-        organizations: orgs.map((m) => ({ slug: m.organization.slug, name: m.organization.name })),
+        organizations: orgs.map((m) => ({
+            slug: m.organization.slug,
+            name: m.organization.name,
+            edition: coerceEdition(m.organization.productEdition ?? null),
+        })),
         deactivatedWorkspaces: deactivated.map((m) => m.tenant.name),
     };
 }

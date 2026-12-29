@@ -19123,6 +19123,9 @@
     "returnToDashboard": "Return to Dashboard"
   },
   "noTenant": {
+    "titleNoAuditFirm": "You are not in an audit firm yet",
+    "auditAddressHelp": "This address is for audit firms and their clients, and you do not belong to one yet. Your workspaces are in Inflect Compliance, where you sign in separately.",
+    "openMainProduct": "Open Inflect Compliance",
     "refreshAccess": "I was just given access — check again",
     "refreshingAccess": "Checking…",
     "refreshStale": "Your session was opened before this access was granted, so it is not visible yet. Check again to pick it up without signing out.",
@@ -19144,6 +19147,17 @@
     "goToOrganization": "Open {name}"
   },
   "tenants": {
+    "newOrganization": {
+      "title": "New organization",
+      "subtitle": "You are signed in as {email} and become the owner of the organization.",
+      "nameDesc": "Shown on the organization's pages and in its emails.",
+      "slugLabel": "Short name",
+      "slugDesc": "Lowercase letters, numbers and dashes. It appears in the organization's web address and can never be changed.",
+      "create": "Create organization",
+      "taken": "This short name is taken. Choose another.",
+      "failed": "The organization was not created. Try again."
+    },
+    "othersInMainProduct": "Your other workspaces are in Inflect Compliance",
     "chooseWorkspace": "Choose a workspace",
     "multipleWorkspaces": "You are a member of multiple workspaces. Select one to continue.",
     "forNewWorkItem": "Where should the new work item go?",

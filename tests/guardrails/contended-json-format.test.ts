@@ -238,7 +238,10 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
         // mid-file insert, +5/-0.
         // Both are in the digest, recomputed over the merged file.
-        keyOrderSha: '418d56ed2bbd0a4965d459292520ea6c22b44ea981aa6740b9d376bb2fdf147f',
+        //
+        // Updated 2026-12-29: one entry added for `evaluation-switches.yml:read`,
+        // the dispatch-only read of the three evaluation switches. 61 keys, +5/-0.
+        keyOrderSha: '24b3ca5125450f028265c156a2664e03d30cc51036f27b2d7a11592ed789ac28',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
