@@ -59,7 +59,8 @@ export function LeftBehindAccess({ onRevoked }: { onRevoked?: () => void }) {
     const [asking, setAsking] = useState<LeftBehindItem | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
 
-    if (error && !data) {
+    // A page around this must not fall with it: an answer it cannot read is said, like none.
+    if (data ? !Array.isArray(data.items) : error) {
         return (
             <InlineNotice variant="warning" data-testid="left-behind-unread">
                 <span>{t('left.unread')}</span>{' '}

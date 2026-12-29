@@ -1644,6 +1644,27 @@ new tenant-membership creation path).
   one-writer file holds a clear-only function that only that module calls. Take
   `lockAuditorIndependence` first, before the owner lock.
   `tests/guards/ended-membership-clears-its-standing.test.ts` lists every such act.
+- **What a leaver made that would go on without them stops with the membership**
+  (owner decisions, 2026-12-29; `usecases/leaver-access.ts`): their API keys,
+  shared audit pack links, open invitations, peer invitations, quote links,
+  public PM links and import connections, on every path, in the transaction that
+  ends the membership, once, after all of its membership writes. It is decided by
+  "no ACTIVE membership of the workspace is left", never by "a row was deleted":
+  a promotion in an organization deletes and remakes one. Nothing brings them
+  back. SCIM and device tokens, supplier links and the agents' own keys
+  (`STAYING_KINDS`) go on, with a warning. Rules that are easy to undo:
+  - `readLeaverAccess` is the one read, and the dialogs' preview words its answer
+    (`usecases/leaver-access-views.ts`): never compute what stops anywhere else.
+  - Whoever makes one of these holds their own ACTIVE membership first
+    (`lockActiveMaker`, `usecases/active-maker.ts`); a new way to make one asks too.
+  - NO check at use on ordinary keys: it would stop at once the keys of people who
+    left before the rule, which an administrator stops one at a time from the list
+    on the Members and API keys pages. For the same reason a directory that repeats
+    itself about somebody already deactivated stops nothing.
+  - A module declares its own (`src/lib/modules/<m>/leaver-access.ts`, a SEAM), and
+    its records are counted, never named.
+  - One audit row per person and workspace, `MEMBER_KEYS_AND_LINKS_STOPPED`, with
+    ids; a removed workspace's are in its `TENANT_REMOVED` row (`accessStopped`).
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:

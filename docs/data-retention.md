@@ -741,7 +741,7 @@ a `userId` but stores no contact PII).
 | `TenantModuleRole` | Configuration | No | Cascade on the membership's delete (member removal, tenant purge); withdrawing the module leaves it | Lives with the membership. A member's role within a role-layered module (owner decision 802; today the PM module's OWNER, ADMIN, MEMBER, VIEWER or GUEST), and whether a directory group gave it; names the member by their membership key, holds no other personal data |
 | `TenantNotificationSettings` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion |
 | `TenantOnboarding` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
-| `TenantScimToken` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
+| `TenantScimToken` | Security ephemeral | Yes: names who made it by user id (`createdByUserId`, no foreign key; NULL on a token made before 2026-12-29) | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
 | `TenantSecuritySettings` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion |
 | `TreatmentMilestone` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `TrustCenter` | Configuration | No | Cascade on tenant delete; `enabled=false` by default (no public page until published) | Lives with tenant; purged on tenant deletion. Public projection only — no PII unless the tenant types it |

@@ -51,6 +51,8 @@ Use the page to decide who can reach this workspace and what each person can do 
 
 **Messages.** A green message confirms each change. A red message says why a change did not go through. Close either with its cross.
 
+**{{ui:leaverAccess.left.heading}}.** Shown only when there are some: API keys, shared links, tokens and invitations that work, made by people who are no longer members. Each row says who made it, when, and when it was last used, if Inflect knows.
+
 **The members table.** One row per member, active or deactivated. Removed members are not listed, and the page has no search box.
 
 | Column | What it shows |
@@ -148,6 +150,17 @@ Choose **{{ui:admin.members.deactivate}}** or **{{ui:admin.members.remove}}** in
 
 Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the row off the page. An Admin is not offered either action on an Owner's or an AI admin's row, and nobody is offered them on their own row. Removing a {{ui:roles.PROJECT_GUEST}} ends their access to every project they are in, and the dialog says so. When you deactivate several members at once, the confirmation says they lose access and keep their records.
 
+The dialog also lists, by name, what the person made here:
+
+- **What stops at once, for good:** their API keys, the audit pack links they shared, the invitations they sent that nobody has accepted, links to quotes, public links to projects and pages, and import connections. Inviting the person back does not bring any of it back.
+- **What goes on working:** the directory sync (SCIM) token, device tokens, questionnaire links sent to suppliers, and keys of connected agents and scanners. The workspace, a supplier or another system needs these. If the person may still hold a copy, replace or revoke them on their own page.
+
+If the dialog cannot read the list, it says so. The keys and links still stop when you continue. Changing a member's role stops nothing.
+
+### Stop what people who left still have
+
+Keys and links made by people who left before 29 December 2026 did not stop by themselves. Under **{{ui:leaverAccess.left.heading}}**, click **{{ui:leaverAccess.left.revoke}}** beside each one you do not need, then confirm. **{{ui:leaverAccess.left.open}}** takes you to the page where the others are stopped. Before you stop an API key, check that no system still needs it.
+
 ## What happens next
 
 - Every invite, revoked invite, role change, custom-role change, line-of-defence change, deactivation, removal and revoked session is recorded in the workspace's audit log, naming who made it. Open it from **{{ui:admin.auditLog}}** on the {{ui:admin.title}} page.
@@ -155,7 +168,7 @@ Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the 
 - A deactivated member loses access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they carried before. That custom role, not the invite's role, then decides what they can do, so the invite is refused if it grants permissions you do not have. If they were an Admin carrying a custom role only an Admin member can carry, invite them as an Admin, or the invite is refused.
 - What an Owner or Admin gave the member beyond their role does not come back with them: their line of defence, their payroll and bank access, and any role in a module, such as a project management role. All three are cleared when the member is deactivated, and also when your company directory or an access review ends their access. The audit log entry says what was cleared. Give the member what they still need once they are back.
 - A removed member's Inflect account is not deleted, only their place in this workspace. To bring them back, invite them again.
-- Deactivating or removing a member does not revoke the API keys they created. A key of theirs that is bound to an agent stops working. Their other keys keep working until someone revokes them on the {{ui:admin.nav.apiKeys}} page.
+- The member's API keys and shared links stop however their membership ends: on this page, through your company directory, when an access review closes, or when they leave the organization. The audit log entry **Keys and links of a leaver stopped** says how many and which.
 
 ## Empty and error states
 

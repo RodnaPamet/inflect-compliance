@@ -16,6 +16,7 @@ jest.setTimeout(60_000);
 
 type UndoInput = { action: () => Promise<unknown>; undoAction?: () => void; onError?: (e: unknown) => void };
 const undoCalls: UndoInput[] = [];
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn() }), usePathname: () => '/org/firm/tenants' }));
 jest.mock('@/components/ui/hooks', () => ({
     ...jest.requireActual('@/components/ui/hooks'),
     useToastWithUndo: () => (input: UndoInput) => {
@@ -57,12 +58,16 @@ const BASE = '/api/org/firm/tenants/t-acme/team';
 
 type Call = { url: string; method: string; body?: string };
 let calls: Call[] = [];
+/** What the person made in the client's workspace, as the server answers. */
+let leaves: { status: number; body: unknown };
+const NOTHING = { status: 200, body: { people: 1, stops: [], staying: [] } };
 
 function mockFetch(handler: (call: Call) => { status: number; body: unknown }) {
     (globalThis as { fetch?: unknown }).fetch = jest.fn(async (url: string, init?: RequestInit) => {
         const call = { url, method: init?.method ?? 'GET', body: init?.body as string | undefined };
-        calls.push(call);
-        const { status, body } = handler(call);
+        const asksWhatStops = url.includes('/members/leaver-access');
+        if (!asksWhatStops) calls.push(call);
+        const { status, body } = asksWhatStops ? leaves : handler(call);
         return {
             ok: status >= 200 && status < 300,
             status,
@@ -79,6 +84,7 @@ function renderSheet() {
 
 beforeEach(() => {
     calls = [];
+    leaves = NOTHING;
     undoCalls.length = 0;
     mockCanManage = true;
 });
@@ -129,6 +135,29 @@ describe('the Team panel', () => {
         expect(undoCalls).toHaveLength(1);
         await undoCalls[0].action();
         expect(calls.find((c) => c.method === 'DELETE')?.url).toBe(`${BASE}?userId=u-alice`);
+    });
+
+    it('says first what stops there, when something does or it cannot be read', async () => {
+        mockFetch(() => ({ status: 200, body: { tenantId: 't-acme', clientName: 'Acme', assigned: [ALICE], available: [] } }));
+        const user = userEvent.setup();
+        renderSheet();
+        for (const [answer, says] of [
+            [{ status: 200, body: { people: 1, stops: [{ kind: 'AUDIT_PACK_LINK', count: 1, names: ['Year end'] }], staying: [] } }, 'Year end'],
+            [{ status: 500, body: { error: { code: 'INTERNAL', message: 'no' } } }, 'We could not check'],
+        ] as const) {
+            leaves = answer;
+            await user.click(await screen.findByTestId('client-team-remove-u-alice'));
+            expect((await screen.findAllByText('Remove Alice Auditor from Acme?')).length).toBeGreaterThan(0);
+            expect(await screen.findByText(new RegExp(says))).toBeTruthy();
+            expect(undoCalls).toHaveLength(0);
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        }
+        leaves = { status: 200, body: { people: 1, stops: [{ kind: 'API_KEY', count: 1, names: ['Backup'] }], staying: [] } };
+        await user.click(await screen.findByTestId('client-team-remove-u-alice'));
+        await screen.findByText(/Backup/);
+        await user.click(screen.getByRole('button', { name: 'Remove' }));
+        expect(undoCalls).toHaveLength(1);
+        expect(screen.getByTestId('client-team-none')).toBeTruthy();
     });
 
     it('Undo puts the staff member back, and so does a refusal, with the server’s sentence', async () => {

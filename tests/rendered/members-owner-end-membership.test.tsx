@@ -209,6 +209,37 @@ describe("members page — ending a membership asks in the app's dialog (#4989)"
         confirmSpy.mockRestore();
     });
 
+    it.each(['deactivate', 'remove'] as const)('%s says what stops with the membership before it can be confirmed', async (action) => {
+        renderAs('ADMIN');
+        const page = global.fetch as jest.Mock;
+        const asked: string[] = [];
+        let answer: () => void = () => {};
+        const held = new Promise<void>((resolve) => { answer = resolve; });
+        global.fetch = jest.fn(async (url: unknown, init?: RequestInit) => {
+            if (!String(url).includes('/leaver-access')) return page(url, init);
+            asked.push(String(url));
+            await held;
+            const body = { people: 1, stops: [{ kind: 'API_KEY', count: 1, names: ['Nightly export'] }], staying: [{ kind: 'SCIM_TOKEN', count: 1, names: ['Okta'] }] };
+            return { ok: true, status: 200, headers: new Headers(), json: async () => body } as unknown as Response;
+        }) as unknown as typeof fetch;
+        await waitFor(() => expect(page.mock.calls.length).toBeGreaterThanOrEqual(3));
+        await waitFor(() => {
+            if (!byId(`action-${action}-m-editor`)) {
+                fireEvent.click(byId('member-menu-m-editor')!);
+                throw new Error('the menu did not open yet');
+            }
+        });
+        fireEvent.click(byId(`action-${action}-m-editor`)!);
+        const confirm = await waitFor(() => document.querySelector<HTMLButtonElement>('[data-modal-confirm]') ?? Promise.reject(new Error('no dialog yet')));
+        await waitFor(() => expect(confirm.disabled).toBe(true));
+        expect(document.querySelector('[data-testid="leaver-access-checking"]')).not.toBeNull();
+        answer();
+        await waitFor(() => expect(document.querySelector('[data-testid="leaver-access-stops"]')?.textContent).toContain('Nightly export'));
+        expect(document.querySelector('[data-testid="leaver-access-staying"]')?.textContent).toContain('Okta');
+        await waitFor(() => expect(confirm.disabled).toBe(false));
+        expect(asked).toEqual(['/api/t/acme/admin/members/leaver-access?membershipId=m-editor']);
+    });
+
     it('Deactivate asks first too, and Cancel sends nothing', async () => {
         renderAs('ADMIN');
         expect(await menuItems('m-editor')).toContain('deactivate');

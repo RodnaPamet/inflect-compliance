@@ -1908,7 +1908,7 @@ export function AccessReviewDetailClient({
             {closing ? (
                 <CloseDialog
                     apiBase={apiBase}
-                    endsMemberships={isMemberScope(review.scope)}
+                    endsMemberships={isMemberScope(review.scope) && review.decisions.some((d) => d.decision === 'REVOKE')}
                     onClose={() => setClosing(false)}
                     onSuccess={() => {
                         setClosing(false);
@@ -2324,7 +2324,7 @@ function CloseDialog({
     onSuccess,
 }: {
     apiBase: string;
-    /** A review of members: closing it ends the memberships it revokes. */
+    /** A review of members that revokes one: closing it ends their membership. */
     endsMemberships: boolean;
     onClose: () => void;
     onSuccess: () => void;

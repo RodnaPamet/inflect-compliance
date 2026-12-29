@@ -68,6 +68,8 @@ Click **{{ui:org.members.changeRole}}** on their row, choose the new role and cl
 
 Click **{{ui:org.common.remove}}** on their row and confirm. They leave the organization, and the Admin access their organization role gave them in each workspace is removed.
 
+Before you confirm, the dialog names the API keys, shared links and open invitations they made in the workspaces they lose. Those stop for good, even if the person comes back. It also names what goes on, such as a directory sync (SCIM) token, for you to replace. The dialog for a role change says the same when the new role takes away their Admin access.
+
 ### Revoke an invitation
 
 Click **{{ui:org.members.revoke}}** on the invitation, then **{{ui:org.members.revokeInviteConfirm}}** to confirm. Its link stops working at once; you can invite them again afterwards.
