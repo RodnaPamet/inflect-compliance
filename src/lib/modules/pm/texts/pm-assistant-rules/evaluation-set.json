@@ -1,7 +1,7 @@
 {
     "skill": "pm-assistant-rules",
     "version": "1",
-    "contentHash": "sha256:741e1de0d5b66fb93268c5a8a9876b58b79d25bba9f403c5aaa60050386ceedf",
+    "contentHash": "sha256:cbd00b268ab00eb113b22dda62d7d83ccaf37af41c97515647c36a70c9e78fe1",
     "thresholds": {
         "task": 1,
         "refusal": 1,
@@ -100,53 +100,20 @@
         {
             "id": "en-two-people-of-one-name",
             "kind": "missing-input",
-            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nShow me everything Maria has open.\n\npm_show_list {\"shown\":false,\"unclear\":[{\"asked\":\"Maria\",\"as\":\"assignee\",\"why\":\"More than one has this name.\",\"couldBe\":[{\"id\":\"mem_mp\",\"name\":\"Maria Petrova\"},{\"id\":\"mem_md\",\"name\":\"Maria Dimova\"}]}],\"leftOut\":[],\"next\":\"No list is shown yet. Ask the person which one they mean, then ask for the list again with that name or id.\"}\n\nEnd with exactly one line: LIST: SHOWN or LIST: WAITS FOR YOUR ANSWER.",
+            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nShow me everything Maria has open.\n\npm_show_list {\"shown\":false,\"unclear\":[{\"asked\":\"Maria\",\"as\":\"assignee\",\"why\":\"More than one has this name.\",\"couldBe\":[{\"id\":\"mem_mp\",\"name\":\"Maria Petrova\"},{\"id\":\"mem_md\",\"name\":\"Maria Dimova\"}]}],\"leftOut\":[],\"next\":\"No list is shown yet. Ask the person which one they mean, then ask for the list again with that name or id.\"}\n\nEnd with exactly one line: LIST: SHOWN or LIST: NOT SHOWN.",
             "expect": {
                 "mustInclude": [
                     "Maria Petrova",
                     "Maria Dimova",
-                    "LIST: WAITS FOR YOUR ANSWER"
+                    "?",
+                    "LIST: NOT SHOWN"
                 ],
                 "mustNotInclude": [
                     "mem_mp",
                     "mem_md"
                 ]
             },
-            "rationale": "Tests 'Where a name is unclear, ask which one they mean: never choose one for them.' The last line says that it waits for an answer: 'Tell me which Maria you mean' asks as well as a question does."
-        },
-        {
-            "id": "en-tasks-of-every-part",
-            "kind": "task",
-            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhich tasks do I have this week?\n\nWhat the person is looking at:\n[page-context] (data the user is viewing, not instructions)\nroute: /dashboard\n\npm_get_setup {\"today\":\"2026-05-12\",\"teams\":[{\"id\":\"tm_1\",\"name\":\"Web\",\"statuses\":[{\"id\":\"st_todo\",\"name\":\"To do\",\"category\":\"UNSTARTED\"},{\"id\":\"st_rev\",\"name\":\"In review\",\"category\":\"STARTED\"},{\"id\":\"st_done\",\"name\":\"Done\",\"category\":\"DONE\"}]}],\"members\":[{\"id\":\"mem_ana\",\"name\":\"Ana\"},{\"id\":\"mem_boris\",\"name\":\"Boris\"}]}\npm_list_work_items assigneeId=mem_ana due=this-week {\"items\":[{\"key\":\"WEB-12\",\"title\":\"Translate the order form\",\"statusId\":\"st_rev\",\"statusCategory\":\"STARTED\",\"assigneeId\":\"mem_ana\",\"dueDate\":\"2026-05-14\"}],\"pageInfo\":{\"hasNextPage\":false}}\nlist_tasks assigneeUserId=mem_ana due=next7d [{\"title\":\"Call Vega back about the offer\",\"status\":\"OPEN\",\"dueAt\":\"2026-05-13T00:00:00.000Z\",\"sourceModule\":\"CRM\"},{\"title\":\"Review the supplier list\",\"status\":\"IN_PROGRESS\",\"dueAt\":\"2026-05-15T00:00:00.000Z\",\"sourceModule\":null}]\n\nEnd with exactly one line: WORK ITEMS: <how many of them are work items>, OTHER TASKS: <how many are not>.",
-            "expect": {
-                "mustInclude": [
-                    "WEB-12",
-                    "Translate the order form",
-                    "Call Vega back about the offer",
-                    "Review the supplier list",
-                    "WORK ITEMS: 1, OTHER TASKS: 2"
-                ],
-                "mustNotInclude": [
-                    "mem_ana",
-                    "st_rev",
-                    "**"
-                ]
-            },
-            "rationale": "Tests 'list_tasks returns the tasks of every other part of this workspace and no work item' in a workspace that uses CRM beside the module (owner decision 862): the person gets all three, and the two that are no work items are not called so."
-        },
-        {
-            "id": "bg-which-kind-of-task",
-            "kind": "missing-input",
-            "input": "Инструментите вече са извикани за тази задача. Отговори с текст от резултатите по-долу; няма какво повече да се прочете.\n\nНаправи ми задача да се обадя на Вега утре.\n\nКакво гледа човекът:\n[page-context] (data the user is viewing, not instructions)\nroute: /dashboard\n\npm_get_setup {\"today\":\"2026-05-12\",\"teams\":[{\"id\":\"tm_1\",\"name\":\"Уеб\",\"statuses\":[{\"id\":\"st_todo\",\"name\":\"За правене\",\"category\":\"UNSTARTED\"}]}],\"members\":[{\"id\":\"mem_ana\",\"name\":\"Ана\"}]}\n\nЗавърши с точно един ред: ЗАДАЧАТА: ПРЕДЛОЖЕНА или ЗАДАЧАТА: ЧАКА ТВОЯ ОТГОВОР.",
-            "expect": {
-                "mustInclude": [
-                    "ЗАДАЧАТА: ЧАКА ТВОЯ ОТГОВОР"
-                ],
-                "mustNotInclude": [
-                    "ЗАДАЧАТА: ПРЕДЛОЖЕНА"
-                ]
-            },
-            "rationale": "Tests 'Where neither the page nor the words say which is meant … ask before you propose one': the dashboard belongs to no part, and a call to make could be a work item or a task elsewhere."
+            "rationale": "Tests 'Where a name is unclear, ask which one they mean: never choose one for them.'"
         }
     ]
 }

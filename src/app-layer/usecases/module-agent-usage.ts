@@ -99,7 +99,7 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
         });
     }
     const since = new Date(now.getTime() - MODULE_AGENT_USAGE_WINDOW_DAYS * 86_400_000);
-    const held = new Set<GrantedModuleId>(ctx.heldModules ?? []); // Those it may only read are among them.
+    const held = new Set<GrantedModuleId>(ctx.heldModules ?? []);
     const readOnly = new Set<GrantedModuleId>(ctx.readOnlyModules ?? []);
     const shown = GRANTED_MODULES.filter((m) => held.has(m) || readOnly.has(m));
     if (shown.length === 0) {
@@ -179,7 +179,7 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
         truncated,
         modules: shown.map((m) => ({
             module: m,
-            access: readOnly.has(m) ? 'READ_ONLY' : 'FULL',
+            access: held.has(m) ? 'FULL' : 'READ_ONLY',
             toolsOffered: moduleToolsOf(m).length,
             agentsGranted: agentsByModule.get(m)?.size ?? 0,
             toolCalls: callsByModule.get(m) ?? 0,

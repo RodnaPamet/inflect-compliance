@@ -19,7 +19,6 @@ import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository
 import type { RequestContext } from '@/app-layer/types';
 import { readModuleAiStanding, readModuleAiUse, type ModuleAiUseRow } from '@/app-layer/usecases/module-ai-use';
 import { failureCode } from '@/lib/errors/failure-code';
-import { MODULE_NAMES } from '@/lib/modules/gate';
 import { logger } from '@/lib/observability/logger';
 import { AI_USE_PROJECTS, type AiUseData, type AiUseMonth, type AiUsePart, type AiUseProject } from '@/lib/pm/ai-use/types';
 import { runInPmReadContext } from '@/lib/pm/db-context';
@@ -73,7 +72,7 @@ export async function tellOfAiUse(ctx: RequestContext, now: Date = new Date()): 
             userIds: await PmMemberRepository.holdersOf(db, ctx, null, (p) => p.pm_admin.manage, LOOKING_AFTER_TOLD),
             linkUrl: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), '/admin/pm/ai-use'),
         }));
-        await notifyModuleAiNearLimit({ tenantId: ctx.tenantId, userIds, module: 'PM', moduleName: MODULE_NAMES.PM, renewsAt: month.renewsAt, linkUrl });
+        await notifyModuleAiNearLimit({ tenantId: ctx.tenantId, userIds, module: 'PM', moduleName: 'Islestone', renewsAt: month.renewsAt, linkUrl });
     } catch (err) {
         logger.warn('nobody could be told of a month of AI that is nearly used up', { component: 'pm-ai-use', tenantId: ctx.tenantId, error: failureCode(err) });
     }

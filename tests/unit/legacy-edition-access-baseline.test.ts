@@ -382,8 +382,4 @@ describe('the new workspace profiles (P02.1b, explicit module policy)', () => {
     it('PM only: reaches PM and Platform, refuses every GRC, Audit, CRM and ERP route (owner decision 798)', () => {
         expectProfile(['PM']);
     });
-
-    it.each([[['CRM', 'PM']], [['ERP', 'PM']], [['CRM', 'ERP', 'PM']]] as const)('PM beside %s: reaches each held module and Platform, refuses the rest (owner decision 862)', (held) => {
-        expectProfile([...held]);
-    });
 });

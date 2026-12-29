@@ -168,11 +168,6 @@ describe('getTenantCtx', () => {
 
     it('holds nothing where the workspace does not hold the module, and only the reading keys where it holds it read-only', async () => {
         const write = () => getTenantCtx({ tenantSlug: 'acme' }, api('/api/t/acme/pm/work-items', 'POST'));
-        // CRM and ERP beside it (owner decision 862) add nothing to a guest.
-        const alone = keysOf((await write()).appPermissions);
-        heldModules = ['CRM', 'ERP', 'PM'];
-        expect(keysOf((await write()).appPermissions)).toEqual(alone);
-        heldModules = ['PM'];
         readOnlyModules = ['PM'];
         expect(keysOf((await write()).appPermissions)).toEqual(READING);
         heldModules = [];

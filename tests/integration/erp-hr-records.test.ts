@@ -73,7 +73,7 @@ let f: HrWorkspace;
 let other: HrWorkspace;
 let off: HrWorkspace;
 
-const people = { payroll: '', bank: '', owner: '', editor: '', reader: '', stranger: '', worker: '', guest: '' };
+const people = { payroll: '', bank: '', owner: '', editor: '', reader: '', stranger: '', worker: '' };
 const fixturePeople = { payroll: '', owner: '' };
 let offOwner = '';
 
@@ -88,7 +88,6 @@ beforeAll(async () => {
     people.editor = await w.addMember('editor', Role.EDITOR);
     people.reader = await w.addMember('reader', Role.READER);
     people.worker = await w.addMember('worker', Role.EDITOR);
-    people.guest = await w.addMember('guest', Role.PROJECT_GUEST);
     people.stranger = await other.addMember('stranger', Role.OWNER, ['erp.payroll_view', 'erp.bank_view']);
     fixturePeople.payroll = await f.addMember('payroll', Role.ADMIN, ['erp.payroll_view']);
     fixturePeople.owner = await f.addMember('owner', Role.OWNER);
@@ -217,8 +216,6 @@ describe('opening an employment', () => {
         expect(await attempt({ bookId: other.bookId })).toBe('ERP_HR_NOT_FOUND');
         expect(await attempt({ employeeId: await other.addEmployee('Elsewhere') })).toBe('ERP_HR_NOT_FOUND');
         expect(await attempt({ accountUserId: people.stranger })).toBe('ERP_HR_ACCOUNT_NOT_A_MEMBER');
-        // A guest of an Islestone project is a member here, and nobody's employee.
-        expect(await attempt({ accountUserId: people.guest })).toBe('ERP_HR_ACCOUNT_NOT_A_MEMBER');
         expect(await attempt({ statutory: { ...input.statutory!, bankIban: IBAN } })).toBe('ERP_BANK_VIEW_REQUIRED');
         expect(await attempt({ statutory: { ...input.statutory!, personalIdentifier: '8507151010' } })).toBe('ERP_FIELD_INVALID');
         expect(await contract({ baseSalary: undefined })).toBe('ERP_FIELD_INVALID');

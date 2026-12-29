@@ -187,7 +187,7 @@ async function assertTaskInTenant(db: PrismaTx, ctx: RequestContext, taskId: str
     return task;
 }
 
-/** Assert every supplied user id is an ACTIVE member of this tenant, and not a guest of its projects, who can open no task. */
+/** Assert every supplied user id is an ACTIVE member of this tenant. */
 async function assertActiveMembers(
     db: PrismaTx,
     ctx: RequestContext,
@@ -196,7 +196,7 @@ async function assertActiveMembers(
     const ids = [...new Set(userIds.filter((x): x is string => Boolean(x)))];
     if (ids.length === 0) return;
     const members = await db.tenantMembership.findMany({
-        where: { userId: { in: ids }, tenantId: ctx.tenantId, status: 'ACTIVE', role: { not: 'PROJECT_GUEST' } },
+        where: { userId: { in: ids }, tenantId: ctx.tenantId, status: 'ACTIVE' },
         select: { userId: true },
     });
     const ok = new Set(members.map((m) => m.userId));

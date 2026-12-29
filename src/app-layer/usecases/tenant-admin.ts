@@ -189,14 +189,12 @@ export async function listAssignableUsers(
     } = {},
 ): Promise<AssignableUser[]> {
     assertCanRead(ctx);
-    // A guest of a project is there for its projects alone: no task, deal or account is theirs.
     const edition = options.evidenceRequesteesOnly ? await readTenantEdition({ tenantId: ctx.tenantId }) : null;
     const memberships = await runInTenantContext(ctx, (db) =>
         db.tenantMembership.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 status: 'ACTIVE',
-                role: { not: 'PROJECT_GUEST' },
             },
             select: {
                 ...REVIEWER_ELIGIBILITY_SELECT,

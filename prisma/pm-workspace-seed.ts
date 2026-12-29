@@ -8,9 +8,8 @@
  * The nightly security scan and the browser suite both run on `prisma/seed.ts`,
  * and a module is granted to an ORGANIZATION. `acme-org` stays without one:
  *
- *   - when this was written PM could not stand beside CRM or ERP (owner
- *     decision 836, changed by 862), and a grant to `acme-org` would have kept
- *     both of them out of the seed;
+ *   - PM is not combined with CRM or ERP (owner decision 836), so a grant to
+ *     `acme-org` would keep both of them out of the seed for good;
  *   - the four other scan roles, and every spec that reads `acme-corp`, reach
  *     exactly what they reached before.
  *

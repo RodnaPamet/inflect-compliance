@@ -3376,6 +3376,7 @@
   "The workspace is already held for this module.": "Работното пространство вече е задържано за този модул.",
   "The workspace total is above what this deployment allows.": "Общото за работното пространство е над позволеното в тази инсталация.",
   "The {0} module has no roles of its own.": "Модулът {0} няма собствени роли.",
+  "The {0} module is not offered together with {1} yet.": "Модулът {0} все още не се предлага заедно с {1}.",
   "The {0} module is not offered yet.": "Модулът {0} все още не се предлага.",
   "The {0} operator takes no value.": "Операторът {0} не приема стойност.",
   "There are more requests than one export holds.": "Заявките са повече, отколкото побира един експорт.",

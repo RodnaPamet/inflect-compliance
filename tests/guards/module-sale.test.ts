@@ -10,8 +10,8 @@
  *   - every module organizations held before it was sold keeps its protection
  *     (`MODULES_HELD_BEFORE_SALE`), asked of the real rule and not of the list: put on sale,
  *     it stays in full where no subscription covers it;
- *   - PM is known and not sold. Selling it is the owner's to decide (its price is 859; the monthly AI
- *     limit is open), and the order of the releases is written down in
+ *   - PM is known and not sold. Selling it is the owner's to decide (decision 836 and the open
+ *     question on price), and the order of the releases is written down in
  *     `docs/inflect-business/islestone-module.md`, "How the module goes on sale". Whoever
  *     follows it changes this test in the same diff;
  *   - what comes from outside, and what a page lists, asks the offers that are SOLD, and the one

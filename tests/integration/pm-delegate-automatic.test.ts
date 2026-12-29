@@ -334,22 +334,6 @@ describeFn('what an agent writes by itself', () => {
             expect(await makeProposalAutomatically(agent(), await withRow(at, { runId }, 'Another'))).toEqual({ made: false, because: 'READ_ELSEWHERE' });
             expect(await commentsOf(at.item.id)).toHaveLength(1);
         });
-
-        it('through its own key while no tool it has could read somebody’s own data elsewhere, since no ledger says what it read', async () => {
-            await turnOn(COMMENT);
-            const { item } = await handed();
-            expect(await propose(COMMENT, { workItem: item.key, comment: 'The delivery is late.' })).toMatchObject({ made: 1 });
-            const data = { tenantId: A, agentId, toolName: 'crm_get_sales_metrics', grantedByUserId: users.olive! };
-            const { id } = await prisma.registeredAgentTool.create({ data });
-            try {
-                const reply = await propose(COMMENT, { workItem: item.key, comment: 'Vega ordered nothing this month.' });
-                expect(reply).not.toHaveProperty('made');
-                expect(await makeProposalAutomatically(agent(), reply.proposalIds[0]!)).toEqual({ made: false, because: 'READ_ELSEWHERE' });
-            } finally {
-                await prisma.registeredAgentTool.delete({ where: { id } });
-            }
-            expect(await commentsOf(item.id)).toHaveLength(1);
-        });
     });
 
     /** A comment's proposal on the item, proposed while the switch was off, then as something else would have left it. */

@@ -508,7 +508,7 @@ describe('the agent session', () => {
         it.each([
             ['RUN_FAILED', /: the agent's run failed$/],
             ['RUN_STOPPED', /: the agent's run was stopped$/],
-            ['ANSWER_WITHHELD', /: the workspace's AI safety check stopped the agent, or its answer is held back because it holds a secret or the agent read personal data outside Islestone$/],
+            ['ANSWER_WITHHELD', /: the workspace's AI safety check stopped the agent or held back its answer$/],
             ['NOT_STARTED', /: the agent could not start$/],
         ] as const)('says how it ended: %s', async (endReason, words) => {
             await shown(ended({ runsHere: true, status: 'ERROR', endReason }));

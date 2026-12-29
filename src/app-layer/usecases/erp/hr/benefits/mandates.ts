@@ -11,7 +11,6 @@ import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
-import { CONFINED_ROLES } from '@/lib/roles';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { MANDATE_REVOCATION_CODES, type MandateRevocationCode } from '@/lib/erp/benefits/contract';
 import type { MandateState, NoiMandateView, RequestMandateInput } from '@/lib/erp/benefits/wire';
@@ -96,7 +95,7 @@ export async function requestNoiMandate(ctx: RequestContext, input: RequestManda
             return { ...(await viewsInTx(db, ctx, [before], now))[0], replayed: true };
         }
         const book = await readPayrollBookInTx(db, ctx, input.bookId, true);
-        const signer = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, userId: input.signerUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { id: true } });
+        const signer = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, userId: input.signerUserId, status: 'ACTIVE' }, select: { id: true } });
         if (!signer) throw badRequest('Choose an active member of this workspace.', invalidField('signerUserId'));
         const made = await db.erpNoiMandate.create({
             data: {

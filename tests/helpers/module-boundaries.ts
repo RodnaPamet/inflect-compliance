@@ -292,7 +292,7 @@ export function judgeRelations(
             }
             if (target.owner === 'PLATFORM') continue;
             if (isPathModule(target.owner)) {
-                problems.push(`${desc}: the modules hold no foreign key to each other; carry a contract reference instead`);
+                problems.push(`${desc}: CRM and ERP hold no foreign key to each other; carry a contract reference instead`);
                 continue;
             }
             if (!target.shared.includes(holder.owner)) {

@@ -7,7 +7,6 @@ import type { Prisma, CrmContactChannel, CrmTimelineKind } from '@prisma/client'
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { badRequest, ConflictError } from '@/lib/errors/types';
-import { CONFINED_ROLES } from '@/lib/roles';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { hashForLookup } from '@/lib/security/encryption';
 import { emailForLookup, phoneForLookup } from '@/lib/crm/normalize';
@@ -63,10 +62,10 @@ export async function appendTimeline(
     });
 }
 
-/** Refuse a person who is not an ACTIVE member of this workspace, or whose role opens no module (a guest of a project). */
+/** Refuse a person who is not an ACTIVE member of this workspace. */
 export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     const member = await db.tenantMembership.findFirst({
-        where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
+        where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE' },
         select: { id: true },
     });
     if (!member) {
