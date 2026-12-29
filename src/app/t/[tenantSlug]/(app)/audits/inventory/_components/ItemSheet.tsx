@@ -57,12 +57,13 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
     };
 
     /** What a test count found of the item in one place. */
-    const counted = ({ state, counted: found, unit, bookQuantity, why, difference, differenceValue }: CountedLine, currency: string | null): string => {
+    const counted = ({ state, counted: found, unit, bookQuantity, why, difference, differenceValue, decision, error }: CountedLine, currency: string | null): string => {
         if (state !== 'COUNTED') return tCount.t(`lineState.${state}`);
         const said = t('item.counted', { counted: tCount.pieces(found!, unit) }) + (bookQuantity === null ? '' : `, ${t('item.ofBook', { book: tCount.pieces(bookQuantity, unit) })}`);
         if (difference === null) return `${said}. ${tCount.t(`results.notCompared.${why ?? 'NO_LIST'}`)}`;
         const way = wayOf(difference);
-        return `${said}; ${tCount.t(`results.way.${way}`)}${way === 'NONE' ? '' : `: ${tCount.pieces(withoutSign(difference), unit)}${differenceValue === null ? '' : `, ${tCount.cents(withoutSign(differenceValue), currency)}`}`}`;
+        const decided = decision === null ? '' : `; ${t('item.countExplained', { decision: tCount.t(`results.decision.${decision}`) })}${error === null || error === '0' ? '' : `, ${t('item.countLeft', { quantity: tCount.pieces(withoutSign(error), unit) })}`}`;
+        return `${said}; ${tCount.t(`results.way.${way}`)}${way === 'NONE' ? '' : `: ${tCount.pieces(withoutSign(difference), unit)}${differenceValue === null ? '' : `, ${tCount.cents(withoutSign(differenceValue), currency)}`}`}${decided}`;
     };
 
     return (

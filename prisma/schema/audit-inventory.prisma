@@ -329,6 +329,10 @@ model AuditInventorySignOff {
   reviewedByUserId    String?
   /// SHA-256 of what it was given on: every record of the work, as it was then.
   standsOn            String   @db.VarChar(64)
+  /// `RESULTS_VERSION` then. A later one makes no conclusion out of date by itself.
+  rulesVersion        Int
+  /// Of a conclusion: what it was given on, as it read then (`FiguresThen`). Amounts as text.
+  figures             Json?
   commandKey          String   @db.VarChar(64)
   signedAt            DateTime @default(now())
 
@@ -343,8 +347,8 @@ model AuditInventorySignOff {
 }
 
 /// An Evidence record that belongs to the work: the signed sheet, a photo, a
-/// holder's confirmation. The one record here that is taken off again; the evidence
-/// itself stays where it is, under its own keys.
+/// holder's confirmation. It can be taken off once, and the record of it stays; the
+/// evidence itself stays where it is, under its own keys.
 model AuditInventoryEvidence {
   id               String   @id @default(cuid())
   tenantId         String
@@ -355,6 +359,8 @@ model AuditInventoryEvidence {
   evidenceId       String
   attachedByUserId String
   attachedAt       DateTime @default(now())
+  takenOffAt       DateTime?
+  takenOffByUserId String?
 
   tenant   Tenant                    @relation(fields: [tenantId], references: [id])
   audit    Audit                     @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
@@ -362,8 +368,9 @@ model AuditInventoryEvidence {
   entry    AuditInventoryCountEntry? @relation(fields: [tenantId, countId, entryId], references: [tenantId, countId, id], onDelete: Cascade)
   evidence Evidence                  @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
-  /// The migration has it hold for an absent entry too.
-  @@unique([tenantId, countId, entryId, evidenceId])
+  /// The same evidence on the same thing once, while it is not taken off: a partial
+  /// unique index of the migration (`AuditInventoryEvidence_attached_once`).
+  @@index([tenantId, countId])
   @@index([tenantId, evidenceId])
   @@index([tenantId, entryId])
   @@index([tenantId, auditId])

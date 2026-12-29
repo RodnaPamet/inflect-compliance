@@ -60,7 +60,7 @@ interface Props {
 }
 
 type RegisterItem = InventoryItemsView['items'][number];
-const TESTED: Record<NonNullable<RegisterItem['tested']>, StatusBadgeVariant> = { DIFFERENCE: 'warning', TO_COUNT: 'neutral', NOT_COMPARED: 'neutral', NO_DIFFERENCE: 'success' };
+const TESTED: Record<NonNullable<RegisterItem['tested']>, StatusBadgeVariant> = { DIFFERENCE: 'warning', EXPLAINED: 'info', TO_COUNT: 'neutral', NOT_COMPARED: 'neutral', NO_DIFFERENCE: 'success' };
 
 /** While a list is imported or added up the page asks again by itself. */
 const POLL_MS = 15_000;

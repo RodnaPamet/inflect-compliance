@@ -62,7 +62,7 @@ const list = (over: Partial<StockListView> = {}): StockListView => ({
 const view = (over: Partial<InventoryReadinessView> = {}): InventoryReadinessView => ({
     audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [list()], withoutList: [], counts: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, can: { record: true, import: true, request: true }, ...over,
 });
-const lineFound = (over: Partial<InventoryItemView['counts'][number]['lines'][number]>): InventoryItemView['counts'][number]['lines'][number] => ({ place: 'Main', unit: 'pcs', bookQuantity: '7', state: 'COUNTED', counted: null, why: null, difference: null, differenceValue: null, decision: null, ...over });
+const lineFound = (over: Partial<InventoryItemView['counts'][number]['lines'][number]>): InventoryItemView['counts'][number]['lines'][number] => ({ place: 'Main', unit: 'pcs', bookQuantity: '7', state: 'COUNTED', counted: null, why: null, difference: null, differenceValue: null, error: null, decision: null, ...over });
 const balance = (over: Partial<LedgerBalanceView> = {}): LedgerBalanceView => ({
     id: 'b-1', number: 1, day: '2025-12-31', currency: 'EUR', balance: '2512000', accounts: '302, 303', readFrom: 'TB 31.12', note: null, recordedAt: '2026-01-11T10:00:00.000Z', recordedBy: { id: 'u', name: 'Ana' },
     lists: [{ datasetId: 'd-1', label: 'Stock at year end', contentHash: 'h1', total: '2500000', linesWithoutValue: 0, deleted: false }], listTotal: '2500000', difference: '-12000', ...over,

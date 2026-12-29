@@ -11,7 +11,7 @@ import { refusedBecause } from '../../../../datasets/_components/dataset-ui';
 import { ANSWER_MS, countPath, useCountWords } from '../../_components/count-ui';
 
 /** What the page shows is no longer so. It is read again, and the person decides on what it says then. */
-const STALE: ReadonlySet<string> = new Set(['DIFFERENCE_CHANGED', 'NO_DIFFERENCE', 'COUNT_LINE_NOT_COUNTED', 'RESULTS_CHANGED', 'NOT_CONCLUDED', 'CONCLUSION_CHANGED', 'CONCLUSION_OUT_OF_DATE', 'ALREADY_REVIEWED', 'COUNT_SET_ASIDE', 'AUDIT_CLOSED']);
+const STALE: ReadonlySet<string> = new Set(['DIFFERENCE_CHANGED', 'DECISION_CHANGED', 'NO_DIFFERENCE', 'COUNT_LINE_NOT_COUNTED', 'RESULTS_CHANGED', 'NOT_CONCLUDED', 'CONCLUSION_CHANGED', 'CONCLUSION_OUT_OF_DATE', 'ALREADY_REVIEWED', 'COUNT_SET_ASIDE', 'AUDIT_CLOSED']);
 
 export interface ResultsAt {
     results: CountResultsView;

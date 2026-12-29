@@ -23,7 +23,7 @@ import { dayOf, standingOf, type CountEntry, type CountMoment, type LineState } 
 import { restNotDrawnFrom, type Certainty, type CountMethod, type DrawRound } from './draw';
 import { ERRORS_JUDGED_MAX, FACTORS } from './factors';
 
-/** Of the rules below. A conclusion stands on them too, so a change of one makes it older than the results. */
+/** Of the rules below. A conclusion keeps the one it was given under, and says so when it is not this one. */
 export const RESULTS_VERSION = 1;
 
 const ZERO = BigInt(0);
@@ -41,11 +41,19 @@ function rounded(of: bigint, by: bigint): bigint {
 
 export const DECISION_CODES = ['ERROR', 'GOODS_IN_TRANSIT', 'MOVED_DURING_COUNT', 'UNIT_DIFFERENCE', 'CORRECTED_AFTER_COUNT', 'OTHER'] as const;
 export type DecisionCode = (typeof DECISION_CODES)[number];
+/**
+ * Those that can be chosen. `CORRECTED_AFTER_COUNT` is for a list that already holds
+ * what the client corrected after a count of an earlier day, and such a count cannot be
+ * compared yet (7e). A correction the client makes because of this count is still an
+ * error: a drawn line stands for others that nobody looked at.
+ */
+export const DECISION_CODES_OFFERED = ['ERROR', 'GOODS_IN_TRANSIT', 'MOVED_DURING_COUNT', 'UNIT_DIFFERENCE', 'OTHER'] as const satisfies readonly DecisionCode[];
 export const DECISION_NOTE_MAX = 1_000;
 export const DECISIONS_PER_LINE = 50;
 export const CONCLUSION_MAX = 4_000;
 /** Conclusions and reviews of one count. */
 export const SIGN_OFFS_PER_COUNT = 100;
+/** Those taken off again included. */
 export const ATTACHMENTS_PER_COUNT = 200;
 
 // ─── One line ───
@@ -98,11 +106,24 @@ export interface LineResult {
     /** What is left of the difference after what was explained. */
     error: string | null;
     errorValue: string | null;
+    /** A part of what counts was not counted but checked another way. */
+    checkedOtherwise: boolean;
+    /** An earlier number of it, which no longer counts, said something else. */
+    saidOtherwise: boolean;
 }
 
 /** Of the client's goods, in the parts that count. */
 export const countedOf = (parts: ReadonlyArray<Pick<CountedEntry, 'quantity' | 'notClients'>>) =>
     fromMillionths(sumOf(parts.map(({ quantity, notClients }) => toMillionths(quantity ?? '0') - toMillionths(notClients))));
+
+/** Whether a number of a counted line that was corrected, or replaced by another count, was another one. */
+function saidOtherwise(entries: readonly CountedEntry[], counted: string, round: number): boolean {
+    const correctedBy = new Map(entries.flatMap((entry) => (entry.replacesEntryId === null ? [] : [[entry.replacesEntryId, entry]])));
+    const net = (entry: CountedEntry) => (entry.quantity === null ? null : countedOf([entry]));
+    const wasCorrected = entries.some((entry) => entry.quantity !== null && correctedBy.has(entry.id) && net(correctedBy.get(entry.id)!) !== net(entry));
+    const rounds = Map.groupBy(entries.filter((entry) => entry.round < round && entry.quantity !== null && !correctedBy.has(entry.id)), (entry) => entry.round);
+    return wasCorrected || [...rounds.values()].some((parts) => countedOf(parts) !== counted);
+}
 
 /** The part of the book's value that goes with a part of its quantity. */
 function worthOf(line: BookLine, quantity: bigint): bigint | null {
@@ -119,7 +140,7 @@ export function judgeLine(
     placeRecords: ReadonlyArray<{ countedOn: string | null; countMoment: CountMoment | null; recordedAt: string }>,
     decision: { about: string; explained: string } | null,
 ): LineResult {
-    const { state, parts } = standingOf(entries);
+    const { state, parts, round } = standingOf(entries);
     const total = (field: 'notClients' | 'damaged') => fromMillionths(sumOf(parts.map((part) => toMillionths(part[field]))));
     const counted = state === 'COUNTED' ? countedOf(parts) : state === 'NOT_COUNTED' ? '0' : null;
     const isAtTheLists = (part: CountedEntry) => {
@@ -138,11 +159,20 @@ export function judgeLine(
                   : parts.every(isAtTheLists)
                     ? null
                     : 'COUNT_NEEDS_COMPARISON';
-    const said = { state, counted, notClients: total('notClients'), damaged: total('damaged'), why };
+    const said = {
+        state,
+        counted,
+        notClients: total('notClients'),
+        damaged: total('damaged'),
+        why,
+        checkedOtherwise: parts.some(({ kind }) => kind === 'CHECKED_OTHERWISE'),
+        saidOtherwise: state === 'COUNTED' && saidOtherwise(entries, counted!, round),
+    };
     if (why !== null) return { ...said, difference: null, differenceValue: null, decision: decision && 'OUT_OF_DATE', error: null, errorValue: null };
 
     const difference = toMillionths(counted!) - toMillionths(line.bookQuantity!);
-    const stands = decision !== null && toMillionths(decision.about) === difference;
+    // Goods nobody saw are a whole error, whatever was decided while there was a number for them.
+    const stands = decision !== null && state === 'COUNTED' && toMillionths(decision.about) === difference;
     const error = stands ? difference - toMillionths(decision.explained) : difference;
     const inMoney = (quantity: bigint) => {
         const worth = worthOf(line, quantity);
@@ -209,7 +239,15 @@ export type NoProjection =
 export interface Projection {
     why: NoProjection | null;
     /** The lines that were taken for certain or drawn; those added by hand say nothing of the rest. */
-    lines: { all: number; toCount: number; notComparable: number; notCounted: number };
+    lines: {
+        all: number;
+        toCount: number;
+        notComparable: number;
+        notCounted: number;
+        /** What makes a shortage go without a decision, so it is said beside the figures. */
+        checkedOtherwise: number;
+        saidOtherwise: number;
+    };
     /** What was neither taken nor drawn from, because the largest items used up the lines asked for. */
     notDrawnFrom: { units: number; value: string } | null;
     /** Null exactly when there is a `why`. */
@@ -308,6 +346,8 @@ export function projectionOf(draw: DrawToProject | null, all: ReadonlyArray<{ li
         toCount: sample.filter(({ result }) => result.state === 'TO_COUNT').length,
         notComparable: sample.filter(({ result }) => result.state !== 'TO_COUNT' && result.difference === null).length,
         notCounted: sample.filter(({ result }) => result.state === 'NOT_COUNTED').length,
+        checkedOtherwise: sample.filter(({ result }) => result.checkedOtherwise).length,
+        saidOtherwise: sample.filter(({ result }) => result.saidOtherwise).length,
     };
     const notDrawnFrom = draw?.method === 'VALUE' ? restNotDrawnFrom(draw) : null;
     const none = (why: NoProjection): Projection => ({ why, lines, notDrawnFrom, before: null, after: null });
@@ -325,3 +365,65 @@ export function projectionOf(draw: DrawToProject | null, all: ReadonlyArray<{ li
     }
     return { why: null, lines, notDrawnFrom, before: byValue(draw, before, notDrawnFrom), after: byValue(draw, wrong('error'), notDrawnFrom) };
 }
+
+// ─── What was added by hand ───
+
+/** The errors of the lines nobody drew. They are known misstatements, and no part of what the sample says. */
+export interface ErrorsByHand {
+    /** Lines with an error, after what was explained. */
+    errors: number;
+    /** Of them, those without an amount. */
+    withoutValue: number;
+    /** Minus. */
+    tooHigh: string;
+    tooLow: string;
+}
+
+export function errorsByHand(all: ReadonlyArray<{ line: BookLine; result: LineResult }>): ErrorsByHand {
+    const wrong = all.filter(({ line, result }) => (line.basis === 'PICKED' || line.basis === 'FLOOR') && result.error !== null && result.error !== '0');
+    const amounts = wrong.flatMap(({ result }) => (result.errorValue === null ? [] : [toMillionths(result.errorValue)]));
+    return {
+        errors: wrong.length,
+        withoutValue: wrong.length - amounts.length,
+        tooHigh: fromMillionths(sumOf(amounts.filter((amount) => amount < ZERO))),
+        tooLow: fromMillionths(sumOf(amounts.filter((amount) => amount > ZERO))),
+    };
+}
+
+// ─── What a conclusion was given on ───
+
+/** Lines that ask for something, whatever they were added for. */
+export interface OpenLines {
+    toCount: number;
+    /** With a difference and no decision that stands. */
+    undecided: number;
+    notCounted: number;
+    needsComparison: number;
+    /** Goods that were found, and the list does not have them there. */
+    notInList: number;
+    /** With goods that were found damaged or expired. */
+    damaged: number;
+}
+
+/** Kept with a conclusion as they were then: what is recorded later changes the figures on the page, and not these. */
+export interface FiguresThen {
+    why: NoProjection | null;
+    /** After what was explained. Null exactly when there is a `why`. */
+    said: Pick<ProjectedFigures, 'total' | 'tooHigh' | 'tooLow' | 'errors' | 'verdict'> & { limit: string | null } | null;
+    open: OpenLines;
+    /** How many of each record there were. They are only ever added, so what came later is known by its number. */
+    records: Records;
+}
+export interface Records {
+    lines: number;
+    entries: number;
+    places: number;
+    decisions: number;
+}
+
+export const figuresThen = ({ why, after }: Projection, open: OpenLines, records: Records): FiguresThen => ({
+    why,
+    said: after && { total: after.total, tooHigh: after.tooHigh, tooLow: after.tooLow, errors: after.errors, limit: after.limit && after.limit.amount, verdict: after.verdict },
+    open,
+    records,
+});

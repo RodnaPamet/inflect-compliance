@@ -36,7 +36,7 @@ import {
     type RegisterLook,
     type RegisterSearch,
 } from '@/lib/audit-inventory/register';
-import type { LineResult } from '@/lib/audit-inventory/results';
+import type { DecisionCode, LineResult } from '@/lib/audit-inventory/results';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
@@ -211,15 +211,17 @@ async function readRegister<T>(ctx: RequestContext, read: (db: PrismaTx) => Prom
 }
 
 /** What the audit's test counts found of an item, those set aside left out; the first that is so of any of its lines. */
-export type ItemTested = 'DIFFERENCE' | 'TO_COUNT' | 'NOT_COMPARED' | 'NO_DIFFERENCE';
+export type ItemTested = 'DIFFERENCE' | 'EXPLAINED' | 'TO_COUNT' | 'NOT_COMPARED' | 'NO_DIFFERENCE';
 
-/** Null: it is in no test count. */
+const isSome = (amount: string | null) => amount !== null && amount !== '0';
+/** Null: it is in no test count. `DIFFERENCE`: some of it is left as an error; `EXPLAINED`: there is one, and nothing of it is. */
 const testedAs = (results: readonly LineResult[]): ItemTested | null =>
     results.length === 0 ? null
-        : results.some(({ difference }) => difference !== null && difference !== '0') ? 'DIFFERENCE'
+        : results.some(({ error }) => isSome(error)) ? 'DIFFERENCE'
           : results.some(({ state }) => state === 'TO_COUNT') ? 'TO_COUNT'
             : results.some(({ difference }) => difference === null) ? 'NOT_COMPARED'
-              : 'NO_DIFFERENCE';
+              : results.some(({ difference }) => isSome(difference)) ? 'EXPLAINED'
+                : 'NO_DIFFERENCE';
 
 export interface InventoryItemsView {
     items: Array<RegisterItem & { tested: ItemTested | null }>;
@@ -320,7 +322,7 @@ export interface InventoryItemView {
         /** Of the list the count was drawn from, which can be another one of this audit. */
         currency: string | null;
         /** By place. */
-        lines: Array<{ place: string; unit: string | null; bookQuantity: string | null } & Pick<LineResult, 'state' | 'counted' | 'why' | 'difference' | 'differenceValue' | 'decision'>>;
+        lines: Array<{ place: string; unit: string | null; bookQuantity: string | null } & Pick<LineResult, 'state' | 'counted' | 'why' | 'difference' | 'differenceValue' | 'error'> & { /** The code of the one that stands. */ decision: DecisionCode | null }>;
     }>;
 }
 
@@ -328,7 +330,7 @@ async function countsOfItem(db: PrismaTx, ctx: RequestContext, auditId: string, 
     const counts = await AuditInventoryCountRepository.listForAudit(db, ctx, auditId);
     const judged = Map.groupBy(await judgeStoredLines(db, ctx, counts, await AuditInventoryCountRepository.linesOfItems(db, ctx, counts.map(({ id }) => id), [code])), ({ line }) => line.countId);
     return counts.flatMap(({ id, number, label, setAsideAt, currency }) => {
-        const lines = judged.get(id)?.map(({ line: { place, unit, bookQuantity }, result: { state, counted, why, difference, differenceValue, decision } }) => ({ place, unit, bookQuantity: bookQuantity && bookQuantity.toFixed(), state, counted, why, difference, differenceValue, decision }));
+        const lines = judged.get(id)?.map(({ line: { place, unit, bookQuantity }, decided, result: { state, counted, why, difference, differenceValue, error, decision } }) => ({ place, unit, bookQuantity: bookQuantity && bookQuantity.toFixed(), state, counted, why, difference, differenceValue, error, decision: decision === 'STANDS' ? decided : null }));
         return lines ? [{ id, number, label, setAside: setAsideAt !== null, currency, lines }] : [];
     });
 }

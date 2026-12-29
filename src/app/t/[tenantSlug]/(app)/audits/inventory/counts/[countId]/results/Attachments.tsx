@@ -58,7 +58,7 @@ export function AttachmentList({ at, attachments, of }: { at: ResultsAt; attachm
     return (
         <ul className="space-y-tight text-sm" data-testid="count-attachments">
             {its.map((attachment) => {
-                const { id, evidence, by, at: when } = attachment;
+                const { id, evidence, by, at: when, takenOff } = attachment;
                 const about = of?.(attachment) ?? null;
                 return (
                     <li key={id} className="flex flex-wrap items-center justify-between gap-tight pointer-coarse:min-h-11">
@@ -73,10 +73,10 @@ export function AttachmentList({ at, attachments, of }: { at: ResultsAt; attachm
                                 </TextLink>
                             )}
                             <span className="block text-xs text-content-muted">
-                                {[evidence?.deleted ? t('results.evidence.deleted') : null, about, t('results.evidence.by', { name: by.name ?? tData('someone'), at: moment(when) })].filter(Boolean).join('. ')}
+                                {[evidence?.deleted ? t('results.evidence.deleted') : null, about, t('results.evidence.by', { name: by.name ?? tData('someone'), at: moment(when) }), takenOff && t('results.evidence.takenOffBy', { name: takenOff.by.name ?? tData('someone'), at: moment(takenOff.at) })].filter(Boolean).join('. ')}
                             </span>
                         </span>
-                        {results.can.record && (
+                        {results.can.record && takenOff === null && (
                             <Button variant="ghost" size="sm" onClick={() => remove(attachment)}>
                                 {t('results.evidence.remove')}
                             </Button>

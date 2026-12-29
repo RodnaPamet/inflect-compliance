@@ -121,6 +121,7 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
                     {rest && <p className="text-sm text-content-default">{t('draw.rest', { count: rest.units, units: number(rest.units), value: money(rest.value, currency) })}</p>}
                     {!rest && <p className="text-sm text-content-default">{saidByDraw(count, words)?.text ?? t('draw.limitAll')}</p>}
                     <p className="text-sm text-content-muted">{t('draw.notUnderstated')}</p>
+                    {draw.startAt !== null && <p className="text-sm text-content-muted" id="count-repeats">{t('draw.repeats')}</p>}
                 </Section>
             )}
 

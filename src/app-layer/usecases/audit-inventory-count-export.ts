@@ -1,8 +1,10 @@
 /**
  * A TEST COUNT AS A SPREADSHEET (Infleqt Audit 7b-2), for the audit file: how the lines
  * were drawn, with the steps to draw them again from the client's file, the results and
- * what was concluded; every line; every number that was typed; every decision; and every
- * draw made from the same list. It can be made of a completed audit and of a count set
+ * what stood out in them; every line; every number that was typed; every decision; every
+ * record of a place; every conclusion and review with what the results said then; every
+ * piece of evidence, those taken off too; and every draw made from the same list with
+ * what it found. It can be made of a completed audit and of a count set
  * aside too: it changes nothing.
  *
  *   - A number of more than 15 digits is written as text, because a spreadsheet would
@@ -21,11 +23,14 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { recipeOf } from '@/lib/audit-inventory/draw-recipe';
 import { ERRORS_JUDGED_MAX } from '@/lib/audit-inventory/factors';
 import type { ProjectedFigures } from '@/lib/audit-inventory/results';
+import { scopeSaid, thenSaid, verdictSaid, type ResultsWords } from '@/lib/audit-inventory/results-words';
+import { MEMO_QUESTIONS } from '@/lib/audit-inventory/count';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import type { Locale } from '@/lib/locale-constants';
 import { writeXlsx, type XlsxCell, type XlsxColumn, type XlsxSheet } from '@/lib/xlsx/write-xlsx';
 import { assertCanRecordInventory } from '../policies/audit-inventory.policies';
 import { logEvent } from '../events/audit';
+import { readPlaceRecords, type AttachmentView, type ConclusionView, type PlaceRecordView } from '../services/audit-inventory-count-results';
 import type { Person } from '../services/audit-inventory-records';
 import type { RequestContext } from '../types';
 import { getInventoryCountResults, type CountResultsView, type DecisionView, type ResultEntry, type ResultLine } from './audit-inventory-count-results';
@@ -59,7 +64,19 @@ interface Workbook {
     firm: string | null;
     view: CountView;
     results: CountResultsView;
+    places: PlaceRecordView[];
     madeAt: Date;
+}
+
+/** What the sentences about the results are worded with, the same ones as on the page. */
+function saidIn({ tCount, locale }: Words, currency: string | null): ResultsWords {
+    const cents = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return {
+        t: tCount,
+        number: (value) => new Intl.NumberFormat(locale).format(value),
+        cents: (amount) => `${cents.format(amount as unknown as number)}${currency === null ? '' : ` ${currency}`}`,
+        place: (place) => place || tCount('noPlace'),
+    };
 }
 
 const atUtc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
@@ -67,12 +84,14 @@ const nameOf = ({ name }: Person) => name ?? '';
 
 interface Column<R> {
     key: string;
+    /** Instead of the file's own word for `key`. */
+    header?: string;
     width?: number;
     wrap?: boolean;
     cell: (row: R) => XlsxCell;
 }
 function sheetOf<R>({ t }: Words, name: string, columns: ReadonlyArray<Column<R>>, rows: readonly R[]): XlsxSheet {
-    return { name: t(`sheets.${name}`), columns: columns.map(({ key, width, wrap }): XlsxColumn => ({ header: t(`columns.${key}`), width, wrap })), rows: rows.map((row) => columns.map(({ cell }) => cell(row))) };
+    return { name: t(`sheets.${name}`), columns: columns.map(({ key, header, width, wrap }): XlsxColumn => ({ header: header ?? t(`columns.${key}`), width, wrap })), rows: rows.map((row) => columns.map(({ cell }) => cell(row))) };
 }
 
 // ─── Record ───
@@ -129,10 +148,13 @@ function howItWasDrawn({ view }: Workbook, words: Words): Row[] {
     ];
 }
 
-function whatItSays({ results }: Workbook, { t, tCount }: Words): Row[] {
+function whatItSays({ results, view }: Workbook, words: Words): Row[] {
+    const { t, tCount } = words;
+    const said = saidIn(words, view.list?.currency ?? null);
     const r = (key: string, values?: Record<string, string | number>) => t(`record.${key}`, values);
-    const { projection, open, draw } = results;
-    const figures = (when: 'before' | 'after', { total, tooHigh, tooLow, certain, limit, verdict }: ProjectedFigures): Row[] => {
+    const { projection, open, draw, byHand, since, evidenceSince } = results;
+    const figures = (when: 'before' | 'after', all: ProjectedFigures): Row[] => {
+        const { total, tooHigh, tooLow, certain, limit, verdict } = all;
         const row = (figure: string, value: XlsxCell): Row => [r(when, { figure: r(figure) }), value];
         return [
             ...(Object.entries({ total, tooHigh, tooLow }) as Array<[string, string]>).map(([figure, amount]) => row(figure, amountCell(amount))),
@@ -143,7 +165,7 @@ function whatItSays({ results }: Workbook, { t, tCount }: Words): Row[] {
                       ...(limit === null
                           ? [row('limit', r('noLimit', { max: ERRORS_JUDGED_MAX }))]
                           : [row('limit', amountCell(limit.amount)), row('limitNoErrors', amountCell(limit.noErrors)), row('limitForErrors', amountCell(limit.forErrors)), row('limitCertain', amountCell(limit.certain)), row('limitNotDrawnFrom', amountCell(limit.notDrawnFrom))]),
-                      row('verdict', tCount(`results.verdict.${verdict}`, { percent: draw!.certainty! })),
+                      row('verdict', verdictSaid(verdict, { ...all, limit: limit && limit.amount }, { certainty: draw!.certainty!, tolerable: draw!.tolerable! }, said)),
                   ]),
         ];
     };
@@ -152,13 +174,27 @@ function whatItSays({ results }: Workbook, { t, tCount }: Words): Row[] {
     return [
         [r('toCount'), open.toCount],
         [r('undecided'), open.undecided],
+        ...([[r('needsComparison'), open.needsComparison], [r('notInList'), open.notInList]] as Row[]).filter(([, count]) => count !== 0),
+        ...(draw === null ? [] : scopeSaid(draw, view.places, said).map((one): Row => [r('scope'), one])),
         ...(projection.why === null
-            ? ([[r('notCounted'), projection.lines.notCounted], [r('sign'), r('signText')], ...figures('before', projection.before!), ...figures('after', projection.after!)] as Row[])
+            ? ([[r('notCounted'), projection.lines.notCounted], [r('checkedOtherwise'), projection.lines.checkedOtherwise], [r('saidOtherwise'), projection.lines.saidOtherwise], [r('sign'), r('signText')], ...figures('before', projection.before!), ...figures('after', projection.after!)] as Row[])
             : [[r('noProjection'), tCount(`results.noProjection.${projection.why}`)] as Row]),
+        ...(draw !== null && byHand.errors > 0
+            ? ([['byHandHigh', amountCell(byHand.tooHigh)], ['byHandLow', amountCell(byHand.tooLow)], ['byHandWithoutValue', byHand.withoutValue]] as Row[]).map(([key, value]): Row => [`${r(key)}. ${r('byHandNote')}`, value])
+            : []),
         ...(last
             ? ([[r('conclusion'), last.text], [r('conclusionBy'), byAt(last)], [r('outOfDate'), t(results.conclusionOutOfDate ? 'yes' : 'no')], [r('reviewed'), last.review ? byAt(last.review) : r('notReviewed')]] as Row[])
             : [[r('conclusion'), r('noConclusion')] as Row]),
-        ...results.attachments.flatMap(({ evidence }): Row[] => (evidence ? [[r('evidence'), evidence.title]] : [])),
+        ...(results.conclusions.length > 1 ? [[r('conclusionsApart'), results.conclusions.length] as Row] : []),
+        ...(since
+            ? [
+                  ...since.numbers.map(({ name }): Row => [r('since'), r('sinceNumber', { name })]),
+                  ...since.decisions.map(({ name }): Row => [r('since'), r('sinceDecision', { name })]),
+                  ...since.lines.map(({ name }): Row => [r('since'), r('sinceLine', { name })]),
+                  ...since.places.map((place): Row => [r('since'), r('sincePlace', { name: said.place(place) })]),
+              ]
+            : []),
+        ...(evidenceSince.takenOff > 0 ? [[r('evidenceTakenOff'), evidenceSince.takenOff] as Row] : []),
     ];
 }
 
@@ -172,6 +208,9 @@ function recordSheet(book: Workbook, words: Words): XlsxSheet {
         [r('audit'), view.audit.title],
         [r('count'), tCount('name', { number: view.number, label: view.label })],
         [r('state'), r(view.setAside ? 'setAside' : 'inUse')],
+        ...(view.setAside
+            ? ([[r('setAsideBy'), r('byAt', { name: nameOf(view.setAside.by), at: `${atUtc(view.setAside.at)} UTC` })], [r('setAsideWhy'), [tCount(`aside.code.${view.setAside.code}`), view.setAside.note].filter(Boolean).join('. ')]] as Row[])
+            : []),
         [r('countedOn'), `${view.countedOn}, ${tCount(`moment.${view.countMoment}`)}`],
         [r('drawn'), r('byAt', { name: nameOf(view.drawnBy), at: `${atUtc(view.drawnAt)} UTC` })],
         ...howItWasDrawn(book, words),
@@ -196,8 +235,23 @@ const itsLine = <T,>({ tCount }: Words): Array<Column<OfLine<T>>> => [
     { key: 'place', width: 18, cell: ({ line }) => line.place || tCount('noPlace') },
 ];
 
-function sheetsOfLines({ view, results }: Workbook, words: Words): XlsxSheet[] {
+function sheetsOfLines({ view, results, places }: Workbook, words: Words): XlsxSheet[] {
     const { t, tCount } = words;
+    const said = saidIn(words, view.list?.currency ?? null);
+    const lineOf = new Map(results.lines.flatMap((line) => line.entries.map(({ id }) => [id, line] as const)));
+    const sample = results.lines.filter(({ basis }) => basis === 'CERTAIN' || basis === 'DRAWN');
+    /** What a draw found: this one as it is on the other sheets, the others as the page shows them. */
+    const found = (id: string) => {
+        const other = results.otherDraws.find((one) => one.id === id);
+        const lines = other?.lines ?? (id === view.id ? { all: sample.length, answered: sample.length - results.projection.lines.toCount, errors: sample.filter(({ error }) => error !== null && error !== '0').length } : null);
+        const { certainty, tolerable, figures } = other ?? { ...results.draw, figures: results.projection.after };
+        if (lines === null) return null;
+        return {
+            lines,
+            said: figures?.verdict != null && certainty != null && tolerable != null ? verdictSaid(figures.verdict, { ...figures, limit: figures.limit && figures.limit.amount }, { certainty, tolerable }, said) : null,
+            aside: other?.setAside ? [tCount(`aside.code.${other.setAside.code}`), other.setAside.note].filter(Boolean).join('. ') : null,
+        };
+    };
     const yesNo = (is: boolean) => t(is ? 'yes' : 'no');
     const drawn = new Map(view.lines.map((line) => [line.id, line]));
     const lines = results.lines.map((line): Drawn => ({ ...line, hitAt: drawn.get(line.id)?.hitAt ?? null, runningTo: drawn.get(line.id)?.runningTo ?? null }));
@@ -222,7 +276,7 @@ function sheetsOfLines({ view, results }: Workbook, words: Words): XlsxSheet[] {
             { key: 'damaged', cell: ({ damaged }) => amountCell(damaged) },
             { key: 'difference', width: 14, cell: ({ difference }) => amountCell(difference) },
             { key: 'differenceValue', width: 16, cell: ({ differenceValue }) => amountCell(differenceValue) },
-            { key: 'why', width: 34, wrap: true, cell: ({ why }) => why && tCount(`results.notCompared.${why}`) },
+            { key: 'why', width: 34, wrap: true, cell: ({ why, state }) => (state === 'NOT_COUNTED' ? t('columns.takenAsMissing') : why && tCount(`results.notCompared.${why}`)) },
             { key: 'error', width: 14, cell: ({ error }) => amountCell(error) },
             { key: 'errorValue', width: 16, cell: ({ errorValue }) => amountCell(errorValue) },
             { key: 'projected', width: 16, cell: ({ projected }) => amountCell(projected) },
@@ -262,13 +316,61 @@ function sheetsOfLines({ view, results }: Workbook, words: Words): XlsxSheet[] {
             { key: 'by', width: 24, cell: ({ one }) => nameOf(one.by) },
             { key: 'at', width: 18, cell: ({ one }) => atUtc(one.at) },
         ], results.lines.flatMap((line) => line.decisions.map((one) => ({ line, one })))),
+        sheetOf<PlaceRecordView>(words, 'places', [
+            { key: 'place', width: 24, cell: ({ place }) => place || tCount('noPlace') },
+            { key: 'number', cell: ({ number }) => number },
+            { key: 'correctedDay', width: 30, cell: ({ correctedDay }) => correctedDay && `${correctedDay.countedOn}, ${tCount(`momentShort.${correctedDay.countMoment}`)}` },
+            { key: 'lastReceiptNo', width: 22, cell: ({ lastReceiptNo }) => lastReceiptNo },
+            { key: 'lastIssueNo', width: 22, cell: ({ lastIssueNo }) => lastIssueNo },
+            { key: 'notBookedYet', width: 34, wrap: true, cell: ({ notBookedYet }) => notBookedYet },
+            { key: 'countedByNames', width: 28, wrap: true, cell: ({ countedByNames }) => countedByNames },
+            { key: 'attendedByNames', width: 28, wrap: true, cell: ({ attendedByNames }) => attendedByNames },
+            ...MEMO_QUESTIONS.map((question) => ({
+                key: question,
+                header: tCount(`memo.question.${question}`),
+                width: 34,
+                wrap: true,
+                cell: ({ memo }: PlaceRecordView) => {
+                    const said = memo.find((line) => line.question === question);
+                    return [said?.answer && tCount(`memo.answer.${said.answer}`), said?.note].filter(Boolean).join('. ') || null;
+                },
+            })),
+            { key: 'by', width: 24, cell: ({ by }) => nameOf(by) },
+            { key: 'at', width: 18, cell: ({ at }) => atUtc(at) },
+        ], places),
+        sheetOf<ConclusionView>(words, 'conclusions', [
+            { key: 'number', cell: ({ ordinal }) => ordinal },
+            { key: 'conclusion', width: 70, wrap: true, cell: ({ text }) => text },
+            { key: 'by', width: 24, cell: ({ by }) => nameOf(by) },
+            { key: 'at', width: 18, cell: ({ at }) => atUtc(at) },
+            { key: 'reviewedBy', width: 24, cell: ({ review }) => review && nameOf(review.by) },
+            { key: 'reviewedAt', width: 18, cell: ({ review }) => review && atUtc(review.at) },
+            { key: 'standing', width: 32, wrap: true, cell: (one) => t(`columns.${one !== results.conclusions[0] ? 'replaced' : results.conclusionOutOfDate ? 'lastOld' : 'last'}`) },
+            { key: 'givenOn', width: 70, wrap: true, cell: ({ figures }) => thenSaid(figures, results.draw, said).join('\n') },
+        ], [...results.conclusions].reverse()),
+        sheetOf<AttachmentView>(words, 'evidence', [
+            { key: 'title', width: 40, wrap: true, cell: ({ evidence }) => evidence?.title ?? t('notYours') },
+            { key: 'file', width: 34, wrap: true, cell: ({ evidence }) => evidence?.file?.name ?? null },
+            { key: 'ofLine', width: 34, wrap: true, cell: ({ entryId }) => (entryId === null ? t('columns.wholeCount') : (lineOf.get(entryId)?.name ?? lineOf.get(entryId)?.code ?? null)) },
+            { key: 'ofNumber', cell: ({ entryId }) => (entryId === null ? null : (ordinals.get(entryId) ?? null)) },
+            { key: 'by', width: 24, cell: ({ by }) => nameOf(by) },
+            { key: 'at', width: 18, cell: ({ at }) => atUtc(at) },
+            { key: 'takenOffBy', width: 24, cell: ({ takenOff }) => takenOff && nameOf(takenOff.by) },
+            { key: 'takenOffAt', width: 18, cell: ({ takenOff }) => takenOff && atUtc(takenOff.at) },
+            { key: 'deleted', cell: ({ evidence }) => evidence && yesNo(evidence.deleted) },
+        ], results.attachments),
         sheetOf<CountView['draws'][number]>(words, 'draws', [
             { key: 'draw', cell: ({ number }) => number },
             { key: 'label', width: 34, cell: ({ label }) => label },
             { key: 'method', width: 24, cell: ({ method }) => tCount(`method.${method}`) },
             { key: 'by', width: 24, cell: ({ drawnBy }) => nameOf(drawnBy) },
             { key: 'at', width: 18, cell: ({ drawnAt }) => atUtc(drawnAt) },
+            { key: 'answered', cell: ({ id }) => found(id)?.lines.answered ?? null },
+            { key: 'all', cell: ({ id }) => found(id)?.lines.all ?? null },
+            { key: 'errors', cell: ({ id }) => found(id)?.lines.errors ?? null },
+            { key: 'said', width: 60, wrap: true, cell: ({ id }) => found(id)?.said ?? null },
             { key: 'setAside', cell: ({ setAside }) => yesNo(setAside) },
+            { key: 'why', header: t('record.setAsideWhy'), width: 34, wrap: true, cell: ({ id }) => found(id)?.aside ?? null },
         ], view.draws),
     ];
 }
@@ -282,6 +384,7 @@ export async function exportInventoryCount(ctx: RequestContext, countId: string,
     const [t, tCount, field] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.countWorkbook'), workspaceTranslator(locale, 'auditInventoryCount'), workspaceTranslator(locale, 'auditDatasets.field')]);
     const words: Words = { t, tCount, field, locale };
     const { client, firm } = await readPartyNames(ctx.tenantId);
+    const places = await runInTenantContext(ctx, (db) => readPlaceRecords(db, ctx, view.id));
     await runInTenantContext(ctx, (db) =>
         logEvent(db, ctx, {
             action: 'INVENTORY_EXPORTED',
@@ -290,6 +393,6 @@ export async function exportInventoryCount(ctx: RequestContext, countId: string,
             detailsJson: { category: 'custom', event: 'inventory_exported', auditId: view.audit.id, what: 'COUNT_WORKBOOK', number: view.number, lines: results.lines.length },
         }),
     );
-    const book: Workbook = { client, firm, view, results, madeAt: new Date() };
+    const book: Workbook = { client, firm, view, results, places, madeAt: new Date() };
     return { bytes: await writeXlsx([recordSheet(book, words), ...sheetsOfLines(book, words)]), fileName: `test-count-${view.number}.xlsx` };
 }

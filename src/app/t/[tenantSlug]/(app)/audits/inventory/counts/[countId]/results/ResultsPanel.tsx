@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Heading } from '@/components/ui/typography';
 import type { AttachmentView, CountResultsView } from '@/app-layer/usecases/audit-inventory-count-results';
 import type { CountView } from '@/app-layer/usecases/audit-inventory-counts';
-import type { ResultGroup } from '@/lib/audit-inventory/result-groups';
+import { firstGroup, type ResultGroup } from '@/lib/audit-inventory/result-groups';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 import { useUploadSaved } from '@/lib/upload/use-upload-saved';
@@ -22,14 +22,16 @@ import { AttachEvidence, AttachmentList } from './Attachments';
 import { ConclusionSection } from './ConclusionSection';
 import { ExportCount } from './ExportCount';
 import { LineSheet } from './LineSheet';
+import { OtherDraws } from './OtherDraws';
 import { ResultLines } from './ResultLines';
 import { SampleSays } from './SampleSays';
 
-export function ResultsPanel({ tenantSlug, count, onChanged }: { tenantSlug: string; count: CountView; onChanged: () => void }) {
+export function ResultsPanel({ tenantSlug, count, onChanged, onPlaces }: { tenantSlug: string; count: CountView; onChanged: () => void; onPlaces: () => void }) {
     const words = useCountWords();
     const { t, tData } = words;
     const { data: results, error, mutate } = useTenantSWR<CountResultsView>(resultsPath(count.id), { keepPreviousData: false });
-    const [group, setGroup] = useState<ResultGroup>('DIFFERENCE');
+    /** Null: what the lines themselves ask for first. */
+    const [chosen, setGroup] = useState<ResultGroup | null>(null);
     const [shown, setShown] = useState(1);
     const [openLine, setOpenLine] = useState<string | null>(null);
     const onResults = useCallback(
@@ -60,7 +62,9 @@ export function ResultsPanel({ tenantSlug, count, onChanged }: { tenantSlug: str
     if (!results) return <Skeleton className="h-48" />;
     const at = { results, onResults, readAgain };
     const currency = count.list?.currency ?? null;
+    const group = chosen ?? firstGroup(results.lines);
     const line = results.lines.find(({ id }) => id === openLine);
+    const [attached, takenOff] = [results.attachments.filter((one) => one.takenOff === null), results.attachments.filter((one) => one.takenOff !== null)];
     const of = ({ entryId }: AttachmentView) => {
         const its = entryId === null ? undefined : results.lines.find(({ entries }) => entries.some(({ id }) => id === entryId));
         return its ? t('results.evidence.of', { name: its.name ?? its.code ?? '' }) : null;
@@ -75,21 +79,31 @@ export function ResultsPanel({ tenantSlug, count, onChanged }: { tenantSlug: str
             <SampleSays
                 results={results}
                 currency={currency}
+                onPlaces={onPlaces}
                 onShow={(next) => {
                     show(next);
                     document.getElementById('count-result-lines')?.scrollIntoView({ block: 'start' });
                 }}
             />
+            <OtherDraws tenantSlug={tenantSlug} draws={results.otherDraws} />
             <ResultLines lines={results.lines} currency={currency} hasBook={count.list !== null} group={group} shown={shown} onGroup={show} onMore={() => setShown((now) => now + 1)} onOpen={setOpenLine} />
-            <ConclusionSection at={at} counted={results.open.toCount === 0 && results.lines.length > 0} />
+            <ConclusionSection at={at} counted={results.open.toCount === 0 && results.lines.length > 0} currency={currency} onOpen={setOpenLine} />
             <section className="space-y-default" aria-labelledby="count-evidence-heading" id="count-evidence">
                 <Heading level={2} id="count-evidence-heading">
                     {t('results.evidence.title')}
                 </Heading>
                 <p className="text-sm text-content-muted">{t('results.evidence.text')}</p>
-                {results.attachments.length === 0 && <p className="text-sm text-content-muted">{t('results.evidence.none')}</p>}
-                <AttachmentList at={at} attachments={results.attachments} of={of} />
+                {attached.length === 0 && <p className="text-sm text-content-muted">{t('results.evidence.none')}</p>}
+                <AttachmentList at={at} attachments={attached} of={of} />
                 <AttachEvidence at={at} entryId={null} id="count-attach" />
+                {takenOff.length > 0 && (
+                    <div className="space-y-tight" id="count-evidence-off">
+                        <Heading level={3} className="text-sm">
+                            {t('results.evidence.takenOffTitle')}
+                        </Heading>
+                        <AttachmentList at={at} attachments={takenOff} of={of} />
+                    </div>
+                )}
             </section>
             {line && (
                 <LineSheet

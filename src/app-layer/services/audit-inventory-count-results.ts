@@ -4,16 +4,19 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
-import { dayOf, standingOf, type CountMoment, type EntryKind, type RemarkCode } from '@/lib/audit-inventory/count';
-import type { Certainty, CountMethod, DrawRound } from '@/lib/audit-inventory/draw';
-import { judgeLine, projectedOf, projectionOf, type BookLine, type CountedEntry, type DecisionCode, type DrawToProject, type LineResult, type Projection } from '@/lib/audit-inventory/results';
+import { dayOf, readMemo, standingOf, type CountMoment, type EntryKind, type MemoLine, type RemarkCode, type SetAsideCode } from '@/lib/audit-inventory/count';
+import type { Certainty, CountMethod, DrawRound, LeftOut } from '@/lib/audit-inventory/draw';
+import {
+    RESULTS_VERSION, errorsByHand, judgeLine, projectedOf, projectionOf,
+    type BookLine, type CountedEntry, type DecisionCode, type DrawToProject, type ErrorsByHand, type FiguresThen, type LineResult, type OpenLines, type ProjectedFigures, type Projection, type Records,
+} from '@/lib/audit-inventory/results';
 import { mayRecordInventory, mayReviewInventory } from '../policies/audit-inventory.policies';
 import { canReadEvidence } from '../policies/evidence.policies';
-import { AuditInventoryCountRepository, type StoredCount, type StoredEntry, type StoredLine, type StoredPlace } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryCountRepository, type StoredCount, type StoredDraw, type StoredEntry, type StoredLine, type StoredPlace } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryJudgementRepository, type StoredDecision, type StoredSignOff } from '../repositories/AuditInventoryJudgementRepository';
 import type { RequestContext } from '../types';
 import { toSummaries, type CountSummary } from './audit-inventory-count-summary';
-import { peopleNamed, type Person } from './audit-inventory-records';
+import { drawsLike, peopleNamed, type Person } from './audit-inventory-records';
 import { signOffStanding, standingOn } from './audit-inventory-sign-off';
 
 const isoDay = (day: Date) => day.toISOString().slice(0, 10);
@@ -96,6 +99,40 @@ export interface ConclusionView {
     by: Person;
     at: string;
     review: null | { by: Person; at: string };
+    /** What the results said when it was given. */
+    figures: FiguresThen;
+    /** It was given under other rules of working the figures out than those of this page. */
+    rulesChanged: boolean;
+}
+
+/** A line, as something said about it names it. */
+export interface LineNamed {
+    lineId: string;
+    name: string;
+}
+
+/** What was recorded after the last conclusion, the newest first. */
+export interface SinceConclusion {
+    lines: LineNamed[];
+    numbers: LineNamed[];
+    decisions: LineNamed[];
+    /** `''`: the whole count, or what has no place. */
+    places: string[];
+}
+
+/** Another draw from the same list, with what it found: errors that are known do not go with a new draw. */
+export interface OtherDraw {
+    id: string;
+    number: number;
+    label: string;
+    setAside: null | { code: SetAsideCode; note: string | null };
+    /** Of what was taken for certain or drawn. */
+    lines: { all: number; answered: number; errors: number };
+    currency: string | null;
+    certainty: Certainty | null;
+    tolerable: string | null;
+    /** After decisions. Null while nothing can be said of the whole. */
+    figures: ProjectedFigures | null;
 }
 
 export interface AttachmentView {
@@ -112,6 +149,8 @@ export interface AttachmentView {
     };
     by: Person;
     at: string;
+    /** It is attached no more; that it was stays to be seen. */
+    takenOff: null | { by: Person; at: string };
 }
 
 /** Amounts are decimal text, days `YYYY-MM-DD`. Minus: a shortage, or books that are too high. */
@@ -120,24 +159,28 @@ export interface CountResultsView {
     audit: { id: string; title: string; status: string };
     closed: boolean;
     /** What the sample was drawn with. Null for a count without a list. */
-    draw: null | { method: CountMethod; tolerable: string | null; certainty: Certainty | null; interval: string | null; populationUnits: number; populationValue: string | null };
+    draw: null | { method: CountMethod; tolerable: string | null; certainty: Certainty | null; interval: string | null; populationUnits: number; populationValue: string | null; /** The sample says nothing about these. */ leftOut: LeftOut[] };
     projection: Projection;
-    /** Lines that ask for something, whatever they were added for. */
-    open: {
-        toCount: number;
-        /** With a difference and no decision that stands. */
-        undecided: number;
-        needsComparison: number;
-        /** With goods that were found damaged or expired. */
-        damaged: number;
-    };
+    byHand: ErrorsByHand;
+    /** The first one first. */
+    otherDraws: OtherDraw[];
+    open: OpenLines;
     /** By place, then by code; what has no code comes last. */
     lines: ResultLine[];
     /** Every one, the last one first. Only the first one counts. */
     conclusions: ConclusionView[];
     /** Something was recorded after the last conclusion. */
     conclusionOutOfDate: boolean;
+    /** What it was. Null while the last conclusion is not out of date. */
+    since: SinceConclusion | null;
+    /** The number of the last conclusion or review, 0 when there is none; sent with a conclusion. */
+    lastSignOff: number;
+    /** Those that are attached, and those taken off again. */
     attachments: AttachmentView[];
+    /** Evidence attached and taken off after the last conclusion. It makes no conclusion out of date. */
+    evidenceSince: { attached: number; takenOff: number };
+    /** How many of each record there are. */
+    records: Records;
     /** What a conclusion given now is given on; sent with it. */
     standsOn: string;
     can: {
@@ -185,29 +228,85 @@ const toDraw = (count: StoredCount): DrawToProject | null =>
 /** What was not counted is a whole error. It is explained by checking it another way, not by a decision. */
 const isDecidable = ({ state, difference }: LineResult) => state === 'COUNTED' && difference !== null && difference !== '0';
 
-/** What some lines of several counts say, by the rules of the results of their count. */
-export async function judgeStoredLines(db: PrismaTx, ctx: RequestContext, counts: readonly StoredCount[], lines: readonly StoredLine[]): Promise<Array<{ count: StoredCount; line: StoredLine; result: LineResult }>> {
+interface Recorded {
+    entries: readonly StoredEntry[];
+    decisions: readonly StoredDecision[];
+    corrections: readonly StoredPlace[];
+}
+
+interface Judged {
+    count: StoredCount;
+    line: StoredLine;
+    result: LineResult;
+    /** The code of the last decision, whether or not it still stands. */
+    decided: DecisionCode | null;
+}
+
+function judgeAll(counts: readonly StoredCount[], lines: readonly StoredLine[], recorded: Recorded): Judged[] {
     const byId = new Map(counts.map((count) => [count.id, count]));
-    const ids = lines.map(({ id }) => id);
-    const entries = Map.groupBy(await AuditInventoryCountRepository.entriesOfLines(db, ctx, ids), ({ lineId }) => lineId);
-    const decisions = Map.groupBy(await AuditInventoryJudgementRepository.decisionsOfLines(db, ctx, ids), ({ countLineId }) => countLineId!);
-    const corrections = await AuditInventoryCountRepository.dayCorrections(db, ctx, [...new Set(lines.map(({ countId }) => countId))]);
+    const entries = Map.groupBy(recorded.entries, ({ lineId }) => lineId);
+    const decisions = Map.groupBy(recorded.decisions, ({ countLineId }) => countLineId!);
+    // The day of one place says nothing of another.
+    const placeOf = (of: { countId: string; place: string }) => JSON.stringify([of.countId, of.place]);
+    const corrections = Map.groupBy(recorded.corrections, placeOf);
     return lines.map((line) => {
         const count = byId.get(line.countId)!;
-        const days = corrections.filter(({ countId, place }) => countId === line.countId && place === line.place).map(toPlaceDay);
         const last = decisions.get(line.id)?.at(-1);
-        return { count, line, result: judgeLine(toBookLine(line), (entries.get(line.id) ?? []).map(toCountedEntry), theDay(count), days, last ? toDecision(last) : null) };
+        return { count, line, decided: last ? (last.decisionCode as DecisionCode) : null, result: judgeLine(toBookLine(line), (entries.get(line.id) ?? []).map(toCountedEntry), theDay(count), (corrections.get(placeOf(line)) ?? []).map(toPlaceDay), last ? toDecision(last) : null) };
     });
 }
+
+/** What some lines of several counts say, by the rules of the results of their count. */
+export async function judgeStoredLines(db: PrismaTx, ctx: RequestContext, counts: readonly StoredCount[], lines: readonly StoredLine[]): Promise<Judged[]> {
+    const ids = lines.map(({ id }) => id);
+    return judgeAll(counts, lines, {
+        entries: await AuditInventoryCountRepository.entriesOfLines(db, ctx, ids),
+        decisions: await AuditInventoryJudgementRepository.decisionsOfLines(db, ctx, ids),
+        corrections: await AuditInventoryCountRepository.dayCorrections(db, ctx, [...new Set(lines.map(({ countId }) => countId))]),
+    });
+}
+
+async function readOtherDraws(db: PrismaTx, ctx: RequestContext, draws: readonly StoredDraw[]): Promise<OtherDraw[]> {
+    const ids = draws.map(({ id }) => id);
+    const judged = Map.groupBy(
+        judgeAll(draws, await AuditInventoryCountRepository.sampleOf(db, ctx, ids), {
+            entries: await AuditInventoryCountRepository.entriesOfCounts(db, ctx, ids),
+            decisions: await AuditInventoryJudgementRepository.decisionsOfCounts(db, ctx, ids),
+            corrections: await AuditInventoryCountRepository.dayCorrections(db, ctx, ids),
+        }),
+        ({ count }) => count.id,
+    );
+    return draws.map((count) => {
+        const its = (judged.get(count.id) ?? []).map(({ line, result }) => ({ line: toBookLine(line), result }));
+        const draw = toDraw(count)!;
+        const { lines, after } = projectionOf(draw, its);
+        return {
+            id: count.id,
+            number: count.number,
+            label: count.label,
+            setAside: count.setAsideAt && { code: count.setAsideCode as SetAsideCode, note: count.setAsideNote },
+            lines: { all: lines.all, answered: lines.all - lines.toCount, errors: its.filter(({ result: { error } }) => error !== null && error !== '0').length },
+            currency: count.currency,
+            certainty: draw.certainty,
+            tolerable: draw.tolerable,
+            figures: after,
+        };
+    });
+}
+
+/** Of these, the last `count` that were recorded, the newest first. */
+const newest = <T extends { id: string }>(records: readonly T[], at: (record: T) => Date, count: number): T[] =>
+    count <= 0 ? [] : [...records].sort((a, b) => at(b).getTime() - at(a).getTime() || inByteOrder(b.id, a.id)).slice(0, count);
 
 export async function readResults(db: PrismaTx, ctx: RequestContext, count: StoredCount): Promise<CountResultsView> {
     // Read first: whatever is added while the rest is read refuses a conclusion on it.
     const standsOn = (await standingOn(db, ctx, [count.id])).get(count.id)!;
     const audit = await db.audit.findFirstOrThrow({ where: { id: count.auditId, tenantId: ctx.tenantId }, select: { id: true, title: true, status: true } });
-    const [summary] = await toSummaries(db, ctx, [count], count.datasetId === null ? [] : await AuditInventoryCountRepository.drawsOf(db, ctx, count.auditId));
+    const draws = count.datasetId === null ? [] : await AuditInventoryCountRepository.drawsOf(db, ctx, count.auditId);
+    const [summary] = await toSummaries(db, ctx, [count], draws);
     const lines = await AuditInventoryCountRepository.lines(db, ctx, count.id);
     const entries = await AuditInventoryCountRepository.entries(db, ctx, count.id);
-    const records = await AuditInventoryCountRepository.placeRecords(db, ctx, count.id);
+    const places = await AuditInventoryCountRepository.placeRecords(db, ctx, count.id);
     const decisions = await AuditInventoryJudgementRepository.decisions(db, ctx, count.id);
     const signOffs = await AuditInventoryJudgementRepository.signOffs(db, ctx, count.id);
     const attachments = await AuditInventoryJudgementRepository.attachments(db, ctx, count.id);
@@ -215,14 +314,14 @@ export async function readResults(db: PrismaTx, ctx: RequestContext, count: Stor
         ...entries.map(({ recordedByUserId }) => recordedByUserId),
         ...decisions.map(({ decidedByUserId }) => decidedByUserId),
         ...signOffs.flatMap(({ concludedByUserId, reviewedByUserId }) => [concludedByUserId, reviewedByUserId]),
-        ...attachments.map(({ attachedByUserId }) => attachedByUserId),
+        ...attachments.flatMap(({ attachedByUserId, takenOffByUserId }) => [attachedByUserId, takenOffByUserId]),
     ]);
 
     const closed = isAuditReadOnly(audit.status);
     const open = !closed && count.setAsideAt === null;
     const record = open && mayRecordInventory(ctx);
     const draw = toDraw(count);
-    const [ofLine, ofPlace, decisionsOf] = [Map.groupBy(entries, ({ lineId }) => lineId), Map.groupBy(records, ({ place }) => place), Map.groupBy(decisions, ({ countLineId }) => countLineId!)];
+    const [ofLine, ofPlace, decisionsOf] = [Map.groupBy(entries, ({ lineId }) => lineId), Map.groupBy(places, ({ place }) => place), Map.groupBy(decisions, ({ countLineId }) => countLineId!)];
     const judged = lines.map((stored) => {
         const [line, its, days] = [toBookLine(stored), ofLine.get(stored.id) ?? [], (ofPlace.get(stored.place) ?? []).map(toPlaceDay)];
         const counted = its.map(toCountedEntry);
@@ -279,33 +378,63 @@ export async function readResults(db: PrismaTx, ctx: RequestContext, count: Stor
         };
         return { line, result, view };
     });
-    const howMany = (is: (result: LineResult) => boolean) => judged.filter(({ result }) => is(result)).length;
     const { conclusion, outOfDate, review } = signOffStanding(signOffs, standsOn);
+    const concludedAt = conclusion && conclusion.signedAt;
     const maySeeEvidence = canReadEvidence(ctx);
     return {
         count: summary!,
         audit,
         closed,
-        draw: draw && { method: draw.method, tolerable: draw.tolerable, certainty: draw.certainty, interval: draw.interval, populationUnits: draw.populationUnits, populationValue: draw.populationValue },
+        draw: draw && { method: draw.method, tolerable: draw.tolerable, certainty: draw.certainty, interval: draw.interval, populationUnits: draw.populationUnits, populationValue: draw.populationValue, leftOut: count.leftOut as unknown as LeftOut[] },
         projection: projectionOf(draw, judged),
-        open: {
-            toCount: howMany(({ state }) => state === 'TO_COUNT'),
-            undecided: howMany((result) => isDecidable(result) && result.decision !== 'STANDS'),
-            needsComparison: howMany(({ why }) => why === 'COUNT_NEEDS_COMPARISON'),
-            damaged: howMany(({ damaged }) => damaged !== '0'),
-        },
+        byHand: errorsByHand(judged),
+        otherDraws: await readOtherDraws(db, ctx, drawsLike(count.id, draws).filter(({ id }) => id !== count.id)),
+        open: openLinesOf(judged.map(({ result }) => result)),
         lines: judged.map(({ view }) => view).sort((a, b) => inByteOrder(a.place, b.place) || Number(a.code === null) - Number(b.code === null) || inByteOrder(a.code ?? '', b.code ?? '') || inByteOrder(a.name ?? '', b.name ?? '')),
         conclusions: signOffs.flatMap((one, i) => (one.step === 'CONCLUDED' ? [toConclusion(one, signOffs.slice(i + 1), named)] : [])).reverse(),
         conclusionOutOfDate: outOfDate,
-        attachments: attachments.map(({ id, entryId, evidenceId, evidence, attachedByUserId, attachedAt }) => ({
+        since: conclusion && outOfDate ? sinceThen((conclusion.figures as unknown as FiguresThen).records, { lines, entries, places, decisions }) : null,
+        lastSignOff: signOffs.at(-1)?.ordinal ?? 0,
+        attachments: attachments.map(({ id, entryId, evidenceId, evidence, attachedByUserId, attachedAt, takenOffAt, takenOffByUserId }) => ({
             id,
             entryId,
             evidence: maySeeEvidence ? { id: evidenceId, title: evidence.title, file: evidence.fileRecordId === null ? null : { fileId: evidence.fileRecordId, name: evidence.fileName }, deleted: evidence.deletedAt !== null } : null,
             by: named(attachedByUserId),
             at: attachedAt.toISOString(),
+            takenOff: takenOffAt && { by: named(takenOffByUserId!), at: takenOffAt.toISOString() },
         })),
+        evidenceSince: {
+            attached: attachments.filter(({ attachedAt, takenOffAt }) => concludedAt !== null && takenOffAt === null && attachedAt > concludedAt).length,
+            // Attached and taken off after it, it was never there for whoever concluded.
+            takenOff: attachments.filter(({ attachedAt, takenOffAt }) => concludedAt !== null && takenOffAt !== null && takenOffAt > concludedAt && attachedAt <= concludedAt).length,
+        },
+        records: { lines: lines.length, entries: entries.length, places: places.length, decisions: decisions.length },
         standsOn,
         can: { record, review: open && mayReviewInventory(ctx) && conclusion !== null && !outOfDate && review === null && conclusion.concludedByUserId !== ctx.userId, export: mayRecordInventory(ctx) },
+    };
+}
+
+function openLinesOf(results: readonly LineResult[]): OpenLines {
+    const howMany = (is: (result: LineResult) => boolean) => results.filter(is).length;
+    return {
+        toCount: howMany(({ state }) => state === 'TO_COUNT'),
+        undecided: howMany((result) => isDecidable(result) && result.decision !== 'STANDS'),
+        notCounted: howMany(({ state }) => state === 'NOT_COUNTED'),
+        needsComparison: howMany(({ why }) => why === 'COUNT_NEEDS_COMPARISON'),
+        notInList: howMany(({ why, state, counted }) => why === 'NOT_IN_LIST' && state === 'COUNTED' && counted !== '0'),
+        damaged: howMany(({ damaged }) => damaged !== '0'),
+    };
+}
+
+/** What came after so many records of each kind. A record is never changed or deleted, so their number says which are new. */
+function sinceThen(then: Records, now: { lines: readonly StoredLine[]; entries: readonly StoredEntry[]; places: readonly StoredPlace[]; decisions: readonly StoredDecision[] }): SinceConclusion {
+    const names = new Map(now.lines.map(({ id, itemName, itemCode }) => [id, itemName ?? itemCode ?? '']));
+    const line = (lineId: string): LineNamed => ({ lineId, name: names.get(lineId) ?? '' });
+    return {
+        lines: newest(now.lines, ({ createdAt }) => createdAt, now.lines.length - then.lines).map(({ id }) => line(id)),
+        numbers: newest(now.entries, ({ recordedAt }) => recordedAt, now.entries.length - then.entries).map(({ lineId }) => line(lineId)),
+        decisions: newest(now.decisions, ({ decidedAt }) => decidedAt, now.decisions.length - then.decisions).map(({ countLineId }) => line(countLineId!)),
+        places: newest(now.places, ({ recordedAt }) => recordedAt, now.places.length - then.places).map(({ place }) => place),
     };
 }
 
@@ -318,5 +447,45 @@ function toConclusion(one: StoredSignOff, after: readonly StoredSignOff[], named
         by: named(one.concludedByUserId),
         at: one.signedAt.toISOString(),
         review: next?.step === 'REVIEWED' ? { by: named(next.reviewedByUserId!), at: next.signedAt.toISOString() } : null,
+        figures: one.figures as unknown as FiguresThen,
+        rulesChanged: one.rulesVersion !== RESULTS_VERSION,
     };
+}
+
+/** One record of a place, as it was saved. */
+export interface PlaceRecordView {
+    /** `''`: the whole count, or what has no place. */
+    place: string;
+    number: number;
+    /** It corrects the day of everything recorded there before it. */
+    correctedDay: { countedOn: string; countMoment: CountMoment } | null;
+    lastReceiptNo: string | null;
+    lastIssueNo: string | null;
+    notBookedYet: string | null;
+    countedByNames: string | null;
+    attendedByNames: string | null;
+    memo: MemoLine[];
+    by: Person;
+    at: string;
+}
+
+/** Every record of the places of a count, by place, of each the first one first: for its Excel file. */
+export async function readPlaceRecords(db: PrismaTx, ctx: RequestContext, countId: string): Promise<PlaceRecordView[]> {
+    const records = await AuditInventoryCountRepository.placeRecords(db, ctx, countId);
+    const named = await peopleNamed(db, records.map(({ recordedByUserId }) => recordedByUserId));
+    return records
+        .map((record) => ({
+            place: record.place,
+            number: record.ordinal,
+            correctedDay: record.countedOn && { countedOn: isoDay(record.countedOn), countMoment: record.countMoment as CountMoment },
+            lastReceiptNo: record.lastReceiptNo,
+            lastIssueNo: record.lastIssueNo,
+            notBookedYet: record.notBookedYet,
+            countedByNames: record.countedByNames,
+            attendedByNames: record.attendedByNames,
+            memo: readMemo(record.countMemo),
+            by: named(record.recordedByUserId),
+            at: record.recordedAt.toISOString(),
+        }))
+        .sort((a, b) => inByteOrder(a.place, b.place) || a.number - b.number);
 }

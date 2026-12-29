@@ -15,13 +15,14 @@
  * nothing of it in what a person counting reads. Fieldwork, while the audit is planned
  * or in progress; a review asks for `audits.manage`. Audit edition only.
  */
+import type { Prisma } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { readQuantity } from '@/lib/audit-inventory/count';
-import { CONCLUSION_MAX, DECISIONS_PER_LINE, DECISION_NOTE_MAX, SIGN_OFFS_PER_COUNT, judgeLine } from '@/lib/audit-inventory/results';
+import { CONCLUSION_MAX, DECISIONS_PER_LINE, DECISION_NOTE_MAX, RESULTS_VERSION, SIGN_OFFS_PER_COUNT, figuresThen, judgeLine } from '@/lib/audit-inventory/results';
 import { assertCanReadInventory, assertCanRecordInventory, assertCanReviewInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryCountRepository, type StoredCount, type StoredLine } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryJudgementRepository, type StoredSignOff } from '../repositories/AuditInventoryJudgementRepository';
@@ -88,6 +89,8 @@ export async function decideInventoryDifference(ctx: RequestContext, countId: st
         const { count, assertOpen } = await holdCount(db, ctx, countId);
         const line = await AuditInventoryCountRepository.line(db, ctx, count.id, input.lineId);
         if (!line) throw notFound('Line not found');
+        // One command for two lines at once: the second one finds the first.
+        await AuditInventoryCountRepository.waitTurn(db, ctx, `command:${commandKey}`);
         // The turn of those who count it too, so its difference stays as it is meanwhile.
         await AuditInventoryCountRepository.waitTurn(db, ctx, `line:${line.id}`);
         const before = await AuditInventoryJudgementRepository.decisionByCommand(db, ctx, commandKey);
@@ -103,6 +106,7 @@ export async function decideInventoryDifference(ctx: RequestContext, countId: st
         if (toMillionths(difference) !== about) throw new ConflictError('The difference of this line has just changed. Reload the page.', { reason: 'DIFFERENCE_CHANGED' });
         if (size > (about < BigInt(0) ? -about : about)) throw badRequest('This explains more than the whole difference.', { reason: 'EXPLAINED_TOO_MUCH' });
         const last = (await AuditInventoryJudgementRepository.decisionsOfLine(db, ctx, line.id)).at(-1)?.ordinal ?? 0;
+        if (last !== input.after) throw new ConflictError('Somebody decided about this line since you opened the page. Reload it and read their decision.', { reason: 'DECISION_CHANGED' });
         if (last >= DECISIONS_PER_LINE) throw new ConflictError(`A line holds up to ${DECISIONS_PER_LINE} decisions.`, { reason: 'DECISIONS_MAX', max: DECISIONS_PER_LINE });
         const stored = await AuditInventoryJudgementRepository.addDecision(db, ctx, {
             auditId: count.auditId,
@@ -141,6 +145,7 @@ export async function concludeInventoryCount(ctx: RequestContext, countId: strin
     if (conclusion === null) throw badRequest('Write what you conclude.', { reason: 'CONCLUSION_NEEDED' });
     return runInTenantContext(ctx, async (db) => {
         const { count, assertOpen } = await holdCount(db, ctx, countId, 'ALONE');
+        await AuditInventoryCountRepository.waitTurn(db, ctx, `command:${input.commandKey}`);
         const before = await AuditInventoryJudgementRepository.signOffByCommand(db, ctx, input.commandKey);
         if (before) {
             if (before.countId !== count.id || before.step !== 'CONCLUDED' || before.concludedByUserId !== ctx.userId || before.inventoryConclusion !== conclusion) throw keyReused();
@@ -149,8 +154,12 @@ export async function concludeInventoryCount(ctx: RequestContext, countId: strin
         assertOpen();
         const now = (await standingOn(db, ctx, [count.id])).get(count.id)!;
         if (now !== input.standsOn) throw new ConflictError('Something was recorded in this count since you opened the page. Reload it and read the results again.', { reason: 'RESULTS_CHANGED' });
+        // The results as they are under this lock, which are those that were read.
+        const read = await readResults(db, ctx, count);
+        if (read.lastSignOff !== input.after) throw new ConflictError('Somebody concluded or reviewed since you opened the page. Reload it and read that first.', { reason: 'CONCLUSION_CHANGED' });
         const ordinal = nextSignOff(await AuditInventoryJudgementRepository.signOffs(db, ctx, count.id));
-        const stored = await AuditInventoryJudgementRepository.addSignOff(db, ctx, { auditId: count.auditId, source: 'COUNT', countId: count.id, ordinal, step: 'CONCLUDED', inventoryConclusion: conclusion, concludedByUserId: ctx.userId, standsOn: now, commandKey: input.commandKey });
+        const figures = figuresThen(read.projection, read.open, read.records);
+        const stored = await AuditInventoryJudgementRepository.addSignOff(db, ctx, { auditId: count.auditId, source: 'COUNT', countId: count.id, ordinal, step: 'CONCLUDED', inventoryConclusion: conclusion, concludedByUserId: ctx.userId, standsOn: now, rulesVersion: RESULTS_VERSION, figures: figures as unknown as Prisma.InputJsonValue, commandKey: input.commandKey });
         const view = await readResults(db, ctx, count);
         await logEvent(db, ctx, {
             action: 'INVENTORY_CONCLUDED',
@@ -168,6 +177,7 @@ export async function reviewInventoryCount(ctx: RequestContext, countId: string,
     await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const { count, assertOpen } = await holdCount(db, ctx, countId, 'ALONE');
+        await AuditInventoryCountRepository.waitTurn(db, ctx, `command:${input.commandKey}`);
         const signOffs = await AuditInventoryJudgementRepository.signOffs(db, ctx, count.id);
         const before = await AuditInventoryJudgementRepository.signOffByCommand(db, ctx, input.commandKey);
         if (before) {
@@ -184,7 +194,7 @@ export async function reviewInventoryCount(ctx: RequestContext, countId: string,
         if (outOfDate) throw new ConflictError('This conclusion was given before the last change. It has to be given again first.', { reason: 'CONCLUSION_OUT_OF_DATE' });
         if (review !== null) throw new ConflictError('This conclusion was already reviewed.', { reason: 'ALREADY_REVIEWED' });
         const ordinal = nextSignOff(signOffs);
-        const stored = await AuditInventoryJudgementRepository.addSignOff(db, ctx, { auditId: count.auditId, source: 'COUNT', countId: count.id, ordinal, step: 'REVIEWED', concludedByUserId: conclusion.concludedByUserId, reviewedByUserId: ctx.userId, standsOn: now, commandKey: input.commandKey });
+        const stored = await AuditInventoryJudgementRepository.addSignOff(db, ctx, { auditId: count.auditId, source: 'COUNT', countId: count.id, ordinal, step: 'REVIEWED', concludedByUserId: conclusion.concludedByUserId, reviewedByUserId: ctx.userId, standsOn: now, rulesVersion: conclusion.rulesVersion, commandKey: input.commandKey });
         await logEvent(db, ctx, {
             action: 'INVENTORY_REVIEWED',
             entityType: 'AuditInventorySignOff',

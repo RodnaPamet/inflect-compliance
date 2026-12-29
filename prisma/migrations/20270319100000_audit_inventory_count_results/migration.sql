@@ -36,6 +36,8 @@ CREATE TABLE "AuditInventorySignOff" (
     "concludedByUserId" TEXT NOT NULL,
     "reviewedByUserId" TEXT,
     "standsOn" VARCHAR(64) NOT NULL,
+    "rulesVersion" INTEGER NOT NULL,
+    "figures" JSONB,
     "commandKey" VARCHAR(64) NOT NULL,
     "signedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -52,6 +54,8 @@ CREATE TABLE "AuditInventoryEvidence" (
     "evidenceId" TEXT NOT NULL,
     "attachedByUserId" TEXT NOT NULL,
     "attachedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "takenOffAt" TIMESTAMP(3),
+    "takenOffByUserId" TEXT,
 
     CONSTRAINT "AuditInventoryEvidence_pkey" PRIMARY KEY ("id")
 );
@@ -87,8 +91,11 @@ CREATE INDEX "AuditInventoryEvidence_tenantId_entryId_idx" ON "AuditInventoryEvi
 CREATE INDEX "AuditInventoryEvidence_tenantId_auditId_idx" ON "AuditInventoryEvidence"("tenantId", "auditId");
 
 -- CreateIndex
--- The same evidence once for the count as a whole, and once for each number of it.
-CREATE UNIQUE INDEX "AuditInventoryEvidence_tenantId_countId_entryId_evidenceId_key" ON "AuditInventoryEvidence"("tenantId", "countId", "entryId", "evidenceId") NULLS NOT DISTINCT;
+CREATE INDEX "AuditInventoryEvidence_tenantId_countId_idx" ON "AuditInventoryEvidence"("tenantId", "countId");
+
+-- The same evidence once for the count as a whole, and once for each number of it;
+-- again after it was taken off. Prisma cannot say "WHERE", so it is only here.
+CREATE UNIQUE INDEX "AuditInventoryEvidence_attached_once" ON "AuditInventoryEvidence"("tenantId", "countId", "entryId", "evidenceId") NULLS NOT DISTINCT WHERE "takenOffAt" IS NULL;
 
 -- CreateIndex
 CREATE UNIQUE INDEX "AuditInventoryCountEntry_tenantId_countId_id_key" ON "AuditInventoryCountEntry"("tenantId", "countId", "id");
@@ -142,14 +149,15 @@ ALTER TABLE "AuditInventoryDecision"
 
 ALTER TABLE "AuditInventorySignOff"
     ADD CONSTRAINT "AuditInventorySignOff_source_known" CHECK ("source" IN ('COUNT')),
-    ADD CONSTRAINT "AuditInventorySignOff_count_shape" CHECK ("source" <> 'COUNT' OR "countId" IS NOT NULL),
+    ADD CONSTRAINT "AuditInventorySignOff_count_shape" CHECK ("source" <> 'COUNT' OR ("countId" IS NOT NULL AND ("step" = 'CONCLUDED') = ("figures" IS NOT NULL))),
     ADD CONSTRAINT "AuditInventorySignOff_step_shape" CHECK (
         ("step" = 'CONCLUDED' AND "inventoryConclusion" IS NOT NULL AND "reviewedByUserId" IS NULL)
         OR ("step" = 'REVIEWED' AND "inventoryConclusion" IS NULL AND "reviewedByUserId" IS NOT NULL AND "reviewedByUserId" <> "concludedByUserId")),
-    ADD CONSTRAINT "AuditInventorySignOff_order" CHECK ("ordinal" >= 1);
+    ADD CONSTRAINT "AuditInventorySignOff_order" CHECK ("ordinal" >= 1 AND "rulesVersion" >= 1);
 
 ALTER TABLE "AuditInventoryEvidence"
-    ADD CONSTRAINT "AuditInventoryEvidence_of_something" CHECK ("countId" IS NOT NULL);
+    ADD CONSTRAINT "AuditInventoryEvidence_of_something" CHECK ("countId" IS NOT NULL),
+    ADD CONSTRAINT "AuditInventoryEvidence_taken_off_by_somebody" CHECK (("takenOffAt" IS NULL) = ("takenOffByUserId" IS NULL));
 
 -- ─── Added to ──────────────────────────────────────────────────────────────
 
@@ -158,7 +166,21 @@ CREATE TRIGGER audit_inventory_added_only BEFORE UPDATE ON "AuditInventoryDecisi
 CREATE TRIGGER audit_inventory_added_only BEFORE UPDATE ON "AuditInventorySignOff"
     FOR EACH ROW EXECUTE FUNCTION audit_inventory_added_only('inventoryConclusion');
 CREATE TRIGGER audit_inventory_added_only BEFORE UPDATE ON "AuditInventoryEvidence"
-    FOR EACH ROW EXECUTE FUNCTION audit_inventory_added_only();
+    FOR EACH ROW WHEN (NOT (OLD."takenOffAt" IS NULL AND NEW."takenOffAt" IS NOT NULL))
+    EXECUTE FUNCTION audit_inventory_added_only();
+
+-- Taken off once, and nothing else of it is another then. The record stays: a
+-- confirmation that was there when somebody reviewed must not go without a trace.
+CREATE FUNCTION audit_inventory_taken_off() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF to_jsonb(OLD) - 'takenOffAt' - 'takenOffByUserId' IS DISTINCT FROM to_jsonb(NEW) - 'takenOffAt' - 'takenOffByUserId' THEN
+        RAISE EXCEPTION 'AUDIT_INVENTORY_ADDED_ONLY: % % is only ever taken off', TG_TABLE_NAME, OLD."id";
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER audit_inventory_taken_off BEFORE UPDATE ON "AuditInventoryEvidence"
+    FOR EACH ROW WHEN (OLD."takenOffAt" IS NULL AND NEW."takenOffAt" IS NOT NULL)
+    EXECUTE FUNCTION audit_inventory_taken_off();
 
 DO $$
 DECLARE
@@ -175,8 +197,8 @@ BEGIN
         EXECUTE format('GRANT SELECT, INSERT ON %I TO app_user', t);
     END LOOP;
 END $$;
--- An attachment is taken off again.
-GRANT DELETE ON "AuditInventoryEvidence" TO app_user;
+-- To take an attachment off.
+GRANT UPDATE ("takenOffAt", "takenOffByUserId") ON "AuditInventoryEvidence" TO app_user;
 
 -- ─── A large file for it ──────────────────────────────────────────────────
 -- One more thing a file sent in pieces may be for; it names the count, which

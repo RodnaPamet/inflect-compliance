@@ -1,21 +1,21 @@
 /** What the conclusions and reviews of test counts say now (Infleqt Audit 7b-2). */
 import { createHash } from 'crypto';
 import type { PrismaTx } from '@/lib/db-context';
-import { RESULTS_VERSION } from '@/lib/audit-inventory/results';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryJudgementRepository, type SignOffMark } from '../repositories/AuditInventoryJudgementRepository';
 import type { RequestContext } from '../types';
 
 /**
  * What a conclusion about each of these counts would stand on: every line, number,
- * record of a place and decision, and the rules they are judged by. Another one as soon
- * as anything is added. Read before the results it goes with: what is added between
+ * record of a place and decision. Another one as soon as anything is added. The rules
+ * they are judged by are no part of it: a new version of those is nothing that somebody
+ * recorded, and is said apart (`rulesVersion`). Read before the results it goes with: what is added between
  * the two then refuses a conclusion rather than slipping into it.
  */
 export async function standingOn(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, countIds: readonly string[]): Promise<Map<string, string>> {
     const records = await AuditInventoryCountRepository.markOfRecords(db, ctx, countIds);
     const decisions = await AuditInventoryJudgementRepository.markOfDecisions(db, ctx, countIds);
-    return new Map(countIds.map((id) => [id, createHash('sha256').update(JSON.stringify([RESULTS_VERSION, records.get(id) ?? '', decisions.get(id) ?? ''])).digest('hex')]));
+    return new Map(countIds.map((id) => [id, createHash('sha256').update(JSON.stringify([records.get(id) ?? '', decisions.get(id) ?? ''])).digest('hex')]));
 }
 
 export interface SignOffStanding<T extends SignOffMark> {

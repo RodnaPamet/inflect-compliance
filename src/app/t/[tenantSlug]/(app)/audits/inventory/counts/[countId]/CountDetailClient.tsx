@@ -44,8 +44,11 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
     const crumbs = useCountCrumbs(tenantSlug, count?.audit);
     const [tab, setTab] = useState<Tab>(TABS.find((one) => one === initialTab) ?? 'lines');
     const [settingAside, setSettingAside] = useState(false);
+    /** Tabs that hold what a person types stay on the page once they were opened, so that looking something up on another one loses nothing. */
+    const [kept, setKept] = useState<ReadonlySet<Tab>>(new Set([tab]));
     const openTab = (next: Tab) => {
         setTab(next);
+        setKept((now) => new Set(now).add(next));
         keepInAddress({ tab: next === 'lines' ? null : next });
     };
     const standing = count && standingOfCount(count);
@@ -158,8 +161,16 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                         </p>
                     )}
                     {tab === 'lines' && <LinesPanel count={count} onChanged={changed} />}
-                    {tab === 'results' && <ResultsPanel tenantSlug={tenantSlug} count={count} onChanged={changed} />}
-                    {tab === 'places' && <PlacesPanel count={count} />}
+                    {kept.has('results') && (
+                        <div hidden={tab !== 'results'}>
+                            <ResultsPanel tenantSlug={tenantSlug} count={count} onChanged={changed} onPlaces={() => openTab('places')} />
+                        </div>
+                    )}
+                    {kept.has('places') && (
+                        <div hidden={tab !== 'places'}>
+                            <PlacesPanel count={count} />
+                        </div>
+                    )}
                     {tab === 'draw' && <DrawPanel tenantSlug={tenantSlug} count={count} />}
                     {settingAside && (
                         <SetAsideModal

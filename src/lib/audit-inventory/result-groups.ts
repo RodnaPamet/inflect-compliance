@@ -5,11 +5,11 @@
  * Pure, and of what the server worked out: nothing is worked out here.
  */
 import { toMillionths } from '@/lib/audit-datasets/kinds';
-import type { EntryKind, LineState } from './count';
+import type { LineState } from './count';
 import type { NotCompared } from './results';
 
 /** In the order a page offers them. */
-export const RESULT_GROUPS = ['DIFFERENCE', 'UNDECIDED', 'NOT_COUNTED', 'CHECKED_OTHERWISE', 'DAMAGED', 'NOT_COMPARED', 'TO_COUNT', 'ALL'] as const;
+export const RESULT_GROUPS = ['DIFFERENCE', 'UNDECIDED', 'NOT_COUNTED', 'CHECKED_OTHERWISE', 'SAID_OTHERWISE', 'DAMAGED', 'NOT_COMPARED', 'TO_COUNT', 'ALL'] as const;
 export type ResultGroup = (typeof RESULT_GROUPS)[number];
 
 interface GroupedLine {
@@ -19,7 +19,8 @@ interface GroupedLine {
     difference: string | null;
     differenceValue: string | null;
     decision: null | 'STANDS' | 'OUT_OF_DATE';
-    entries: ReadonlyArray<{ kind: EntryKind; counts: boolean }>;
+    checkedOtherwise: boolean;
+    saidOtherwise: boolean;
 }
 
 const ZERO = BigInt(0);
@@ -33,7 +34,8 @@ const IS_IN: Record<ResultGroup, (line: GroupedLine) => boolean> = {
     DIFFERENCE: differs,
     UNDECIDED: (line) => line.state === 'COUNTED' && differs(line) && line.decision !== 'STANDS',
     NOT_COUNTED: ({ state }) => state === 'NOT_COUNTED',
-    CHECKED_OTHERWISE: ({ entries }) => entries.some(({ kind, counts }) => counts && kind === 'CHECKED_OTHERWISE'),
+    CHECKED_OTHERWISE: ({ checkedOtherwise }) => checkedOtherwise,
+    SAID_OTHERWISE: ({ saidOtherwise }) => saidOtherwise,
     DAMAGED: ({ damaged }) => damaged !== '0',
     /** Counted, and there is nothing to set it against, now or ever; the line says which. */
     NOT_COMPARED: ({ state, why }) => state !== 'TO_COUNT' && state !== 'WITHDRAWN' && why !== null,
@@ -42,6 +44,9 @@ const IS_IN: Record<ResultGroup, (line: GroupedLine) => boolean> = {
 };
 
 export const howManyIn = (group: ResultGroup, lines: readonly GroupedLine[]) => lines.filter(IS_IN[group]).length;
+
+/** What a page opens on: the differences, or what there is instead of an answer when no line has one. */
+export const firstGroup = (lines: readonly GroupedLine[]): ResultGroup => (['DIFFERENCE', 'NOT_COMPARED', 'TO_COUNT'] as const).find((group) => howManyIn(group, lines) > 0) ?? 'DIFFERENCE';
 
 /** The lines of one kind. Those that differ come by what they are worth, then those without a value by how much is missing; the rest as they were given. */
 export function linesOf<T extends GroupedLine>(group: ResultGroup, lines: readonly T[]): T[] {

@@ -6,7 +6,7 @@
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { FACTOR_FOR_NO_ERRORS, limitWithNoErrors } from '@/lib/audit-inventory/draw';
 import { ERRORS_JUDGED_MAX, FACTORS } from '@/lib/audit-inventory/factors';
-import { countedOf, judgeLine, projectionOf, type BookLine, type CountedEntry, type DrawToProject } from '@/lib/audit-inventory/results';
+import { countedOf, errorsByHand, figuresThen, judgeLine, projectionOf, type BookLine, type CountedEntry, type DrawToProject } from '@/lib/audit-inventory/results';
 import { differenceText, differenceValue, plainAtRandom, plainByValue, type PlainLine } from '../../helpers/inventory-results-reference';
 import { mulberry32 } from '../../helpers/pm-seeded-random';
 
@@ -33,7 +33,7 @@ describe('the worked example, S = 4,321 and a step of 10,000', () => {
     it('books too high by 950, and 31,525 is above 30,000: not enough', () => {
         expect(projectionOf(VALUE, [lines.A02(), lines.A06(), lines.A05(), lines.A03(), lines.A09()])).toEqual({
             why: null,
-            lines: { all: 5, toCount: 0, notComparable: 0, notCounted: 0 },
+            lines: { all: 5, toCount: 0, notComparable: 0, notCounted: 0, checkedOtherwise: 0, saidOtherwise: 0 },
             notDrawnFrom: null,
             before: {
                 certain: '-650', drawn: '-300', total: '-950', tooHigh: '-1150', tooLow: '200', errors: 3,
@@ -132,6 +132,27 @@ describe('one line', () => {
         // `-10.000000`, as the database may give it, is the same difference.
         expect(judge(book('PICKED', '100', '1000'), [part('90')], { about: '-10.000000', explained: '0.000000' }).result).toMatchObject({ decision: 'STANDS', error: '-10' });
     });
+    it('a decision about goods that were counted explains nothing once they could not be counted', () => {
+        const decision = { about: '-990', explained: '-990' };
+        const zero = part('0');
+        expect(judge(book('DRAWN', '990', '9900'), [zero], decision).result).toMatchObject({ decision: 'STANDS', error: '0' });
+        // The same difference, and nobody saw anything.
+        const asked = [zero, part(null, { kind: 'ASKED_AGAIN', round: 2 }), part(null, { kind: 'NOT_COUNTED', round: 2 })];
+        expect(judge(book('DRAWN', '990', '9900'), asked, decision).result).toMatchObject({ state: 'NOT_COUNTED', difference: '-990', decision: 'OUT_OF_DATE', error: '-990', errorValue: '-9900' });
+    });
+    it('knows when a number was not counted, and when another number stood there before', () => {
+        const flags = (...entries: CountedEntry[]) => {
+            const { checkedOtherwise, saidOtherwise } = judge(book('PICKED', '700', '7000'), entries).result;
+            return [checkedOtherwise, saidOtherwise];
+        };
+        const zero = part('0');
+        expect(flags(part('700'))).toEqual([false, false]);
+        expect(flags(part('700', { kind: 'CHECKED_OTHERWISE' }))).toEqual([true, false]);
+        expect(flags(zero, part('700', { kind: 'CHECKED_OTHERWISE', replacesEntryId: zero.id }))).toEqual([true, true]);
+        expect(flags(zero, part(null, { kind: 'ASKED_AGAIN', round: 2 }), part('700', { round: 2 }))).toEqual([false, true]);
+        // The same number again, or in two parts, is no other one.
+        expect(flags(part('700'), part(null, { kind: 'ASKED_AGAIN', round: 2 }), part('300', { round: 2 }), part('400', { round: 2 }))).toEqual([false, false]);
+    });
     it('adds up the client\'s goods', () => expect(countedOf([part('40', { notClients: '1.5' }), part('60')])).toBe('98.5'));
 });
 
@@ -146,6 +167,22 @@ describe('the whole', () => {
         const byHand = [judge(book('PICKED', '10', '100'), []), judge(book('FLOOR', '10', '100'), [part('1')])];
         expect(projectionOf(VALUE, [equal(), ...byHand])).toMatchObject({ why: null, lines: { all: 1 }, before: { errors: 0, total: '0' } });
         expect(projectionOf(null, byHand)).toMatchObject({ why: 'NO_LIST', before: null });
+    });
+    it('says how many of its lines were checked another way or had another number, and adds up the errors it does not project', () => {
+        const zero = part('0');
+        const lines = [
+            equal(),
+            judge(book('DRAWN', '10', '100'), [zero, part('10', { kind: 'CHECKED_OTHERWISE', replacesEntryId: zero.id })]),
+            judge(book('PICKED', '10', '100'), [part('7', { kind: 'CHECKED_OTHERWISE' })]),
+            judge(book('FLOOR', '10', '100'), [part('12')]),
+            judge(book('FLOOR', '10', null), [part('9')]),
+        ];
+        const projection = projectionOf(VALUE, lines);
+        expect(projection.lines).toMatchObject({ all: 2, checkedOtherwise: 1, saidOtherwise: 1 });
+        expect(errorsByHand(lines)).toEqual({ errors: 3, withoutValue: 1, tooHigh: '-30', tooLow: '20' });
+        const [open, records] = [{ toCount: 0, undecided: 3, notCounted: 0, needsComparison: 0, notInList: 0, damaged: 0 }, { lines: 5, entries: 6, places: 0, decisions: 0 }];
+        expect(figuresThen(projection, open, records)).toEqual({ why: null, said: { total: '0', tooHigh: '0', tooLow: '0', errors: 0, limit: '30000', verdict: 'ENOUGH' }, open, records });
+        expect(figuresThen(projectionOf(null, lines), open, records)).toMatchObject({ why: 'NO_LIST', said: null });
     });
     it('a line that could not be counted is in it as a whole error, by name', () => {
         expect(projectionOf(VALUE, [equal(), judge(book('DRAWN', '10', '100'), [part(null, { kind: 'NOT_COUNTED' })])])).toMatchObject({ lines: { notCounted: 1 }, before: { total: '-10000' } });

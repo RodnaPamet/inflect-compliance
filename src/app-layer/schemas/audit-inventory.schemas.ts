@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { COUNT_MOMENTS, COUNT_NOTE_MAX, ENTRY_KINDS, MEMO_ANSWERS, MEMO_NOTE_MAX, MEMO_QUESTIONS, PLACE_NAMES_MAX, PLACE_NOTE_MAX, PLACE_TEXT_MAX, REASON_MAX, REMARK_CODES, SET_ASIDE_CODES, SPOT_MAX, TYPED_MAX, hasQuantity } from '@/lib/audit-inventory/count';
 import { CERTAINTIES, COUNT_PLACES_CHOSEN_MAX } from '@/lib/audit-inventory/draw';
 import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX } from '@/lib/audit-inventory/ledger';
-import { CONCLUSION_MAX, DECISION_CODES, DECISION_NOTE_MAX } from '@/lib/audit-inventory/results';
+import { CONCLUSION_MAX, DECISION_CODES_OFFERED, DECISION_NOTE_MAX } from '@/lib/audit-inventory/results';
 import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice } from '@/lib/audit-inventory/register';
 
 /** Postgres keeps no NUL. */
@@ -203,7 +203,9 @@ export const DecideInventoryDifferenceSchema = z
         lineId: id,
         /** The difference the page shows, with its sign: the decision speaks of this one. Decimal text. */
         about: z.string().regex(/^-?(?:0|[1-9]\d{0,23})(?:\.\d{1,6})?$/),
-        code: z.enum(DECISION_CODES),
+        /** The number of the last decision about this line that the page shows, 0 when there is none. */
+        after: z.number().int().min(0),
+        code: z.enum(DECISION_CODES_OFFERED),
         /** How much of it is no error, as it is typed, without a sign. Null for an `ERROR`, and only then. */
         explained: typedNumber.nullable().default(null),
         note: plainText(DECISION_NOTE_MAX),
@@ -216,7 +218,15 @@ export type DecideInventoryDifferenceInput = z.infer<typeof DecideInventoryDiffe
 /** What the results were when they were read; anything recorded since refuses. */
 const standsOn = z.string().regex(/^[0-9a-f]{64}$/);
 
-export const ConcludeInventoryCountSchema = z.object({ conclusion: plainText(CONCLUSION_MAX), standsOn, commandKey }).strict();
+export const ConcludeInventoryCountSchema = z
+    .object({
+        conclusion: plainText(CONCLUSION_MAX),
+        standsOn,
+        /** `lastSignOff` of the results that were read: the last conclusion or review, 0 when there is none. */
+        after: z.number().int().min(0),
+        commandKey,
+    })
+    .strict();
 export type ConcludeInventoryCountInput = z.infer<typeof ConcludeInventoryCountSchema>;
 
 /** `conclusion`: the number of the one that was read. */

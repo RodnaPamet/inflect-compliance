@@ -3,7 +3,8 @@
 /**
  * What the sample says of everything it was drawn from (Infleqt Audit 7b-2): the
  * projected misstatement, the upper limit and the tolerable one side by side, and one
- * sentence. The page concludes nothing.
+ * sentence with what it is about. Whatever makes a shortage go without a decision is
+ * said beside them. The page concludes nothing.
  */
 import type { ReactNode } from 'react';
 
@@ -16,6 +17,7 @@ import { Heading } from '@/components/ui/typography';
 import type { CountResultsView } from '@/app-layer/usecases/audit-inventory-count-results';
 import type { ResultGroup } from '@/lib/audit-inventory/result-groups';
 import type { ProjectedFigures, Verdict } from '@/lib/audit-inventory/results';
+import { booksSaid, otherwiseSaid, scopeSaid, verdictSaid } from '@/lib/audit-inventory/results-words';
 
 import { useCountWords } from '../../_components/count-ui';
 
@@ -31,6 +33,43 @@ function Fact({ label, value, notes }: { label: string; value: string; notes: Re
     );
 }
 
+const Scope = ({ said }: { said: readonly string[] }) => (
+    <div id="count-scope">
+        {said.map((one) => (
+            <p key={one} className="wrap-anywhere">
+                {one}
+            </p>
+        ))}
+    </div>
+);
+
+function Asked({ id, text, onShow }: { id: string; text: string; onShow: () => void }) {
+    const { t } = useCountWords();
+    return (
+        <p id={id}>
+            {text}{' '}
+            <Button variant="ghost" size="sm" onClick={onShow}>
+                {t('results.showThem')}
+            </Button>
+        </p>
+    );
+}
+
+/** What is known beside the sample: errors in lines nobody drew. They are in none of its figures. */
+function OutsideTheSample({ results, currency }: { results: CountResultsView; currency: string | null }) {
+    const words = useCountWords();
+    const { t, number } = words;
+    const { byHand, lines } = results;
+    if (results.draw === null || !lines.some(({ basis, state }) => (basis === 'PICKED' || basis === 'FLOOR') && state !== 'WITHDRAWN')) return null;
+    return (
+        <div className="space-y-tight text-sm" id="count-by-hand">
+            <p className="text-content-muted">{t('results.byHandApart')}</p>
+            {byHand.errors > byHand.withoutValue && <p className="text-content-default">{t('results.byHandErrors', { said: booksSaid(byHand, words.said(currency)) })}</p>}
+            {byHand.withoutValue > 0 && <p className="text-content-default">{t('results.byHandWithoutValue', { count: number(byHand.withoutValue) })}</p>}
+        </div>
+    );
+}
+
 /** One figure, before and after what the auditor explained. */
 interface Row {
     id: string;
@@ -39,9 +78,10 @@ interface Row {
     after: ReactNode;
 }
 
-export function SampleSays({ results, currency, onShow }: { results: CountResultsView; currency: string | null; onShow: (group: ResultGroup) => void }) {
+export function SampleSays({ results, currency, onShow, onPlaces }: { results: CountResultsView; currency: string | null; onShow: (group: ResultGroup) => void; onPlaces: () => void }) {
     const words = useCountWords();
-    const { t, number, cents, booksBy } = words;
+    const { t, number, cents } = words;
+    const said = words.said(currency);
     const { projection, draw } = results;
     const { before, after, lines, why } = projection;
     const signed = (amount: string) => cents(amount, currency);
@@ -69,8 +109,17 @@ export function SampleSays({ results, currency, onShow }: { results: CountResult
                                 </p>
                             ),
                         )}
+                        {why === 'COUNT_NEEDS_COMPARISON' && (
+                            <p id="count-what-to-compare">
+                                {t('results.whatToCompare')}{' '}
+                                <Button variant="ghost" size="sm" onClick={onPlaces}>
+                                    {t('results.toPlaces')}
+                                </Button>
+                            </p>
+                        )}
                     </div>
                 </InlineNotice>
+                <OutsideTheSample results={results} currency={currency} />
             </section>
         );
     }
@@ -98,52 +147,73 @@ export function SampleSays({ results, currency, onShow }: { results: CountResult
         { id: 'after', header: t('results.figure.after'), accessorFn: (r) => r.id, cell: ({ row: { original: r } }) => <span className="tabular-nums text-content-emphasis">{r.after}</span> },
     ]);
     const table = (rows: Row[], id: string) => <DataTable data-testid={id} data={rows} columns={columns} getRowId={(r) => r.id} selectionEnabled={false} resourceName={() => t('results.figure.name')} />;
-    const byHand = results.lines.some(({ basis, state }) => (basis === 'PICKED' || basis === 'FLOOR') && state !== 'WITHDRAWN');
+    const limitText = ({ limit }: ProjectedFigures) => limit && limit.amount;
+    const changed = [before, after].map((figures) => JSON.stringify([figures.total, figures.tooHigh, figures.tooLow, limitText(figures)]));
+    const sentence = (figures: ProjectedFigures) =>
+        figures.verdict === null || draw?.certainty == null || draw.tolerable === null ? null : verdictSaid(figures.verdict, { ...figures, limit: limitText(figures) }, { certainty: draw.certainty, tolerable: draw.tolerable }, said);
+    const verdict = after.verdict && sentence(after);
+    /** The decisions are what makes it enough, or not enough. */
+    const turned = before.verdict !== after.verdict;
+    const scope = draw === null ? [] : scopeSaid(draw, results.count.places, said);
 
     return (
         <section className="space-y-default" aria-labelledby="count-sample-heading" id="count-sample">
             <Heading level={2} id="count-sample-heading">
                 {t('results.sample')}
             </Heading>
-            {after.verdict !== null && draw?.certainty != null && (
-                <InlineNotice variant={SAID[after.verdict]} id="count-verdict">
-                    {t(`results.verdict.${after.verdict}`, { percent: draw.certainty })}
+            {verdict ? (
+                <InlineNotice variant={turned && after.verdict === 'ENOUGH' ? 'info' : SAID[after.verdict!]} id="count-verdict">
+                    <div className="space-y-tight">
+                        <p>
+                            {turned && `${t('results.verdictAfter')} `}
+                            {verdict}
+                        </p>
+                        {turned && <p id="count-verdict-before">{`${t('results.verdictBefore')} ${sentence(before)}`}</p>}
+                        {after.verdict !== 'ENOUGH' && <p>{t('results.whatNow')}</p>}
+                        <Scope said={scope} />
+                    </div>
                 </InlineNotice>
+            ) : (
+                <div className="text-sm text-content-default">
+                    <Scope said={scope} />
+                </div>
             )}
             <dl className="grid grid-cols-1 gap-compact md:grid-cols-3" id="count-figures">
-                <Fact label={t('results.figure.total')} value={signed(after.total)} notes={[booksBy(after.total, currency), before.total === after.total ? null : t('results.beforeDecisions', { said: booksBy(before.total, currency) })]} />
-                {byValue && <Fact label={t('results.figure.limit')} value={limitOf(after)} notes={[draw.certainty === null ? null : t('results.limitHint', { percent: draw.certainty })]} />}
+                <Fact label={t('results.figure.total')} value={signed(after.total)} notes={[booksSaid(after, said), changed[0] === changed[1] ? null : t('results.beforeDecisions', { said: `${signed(before.total)}, ${booksSaid(before, said)}` })]} />
+                {byValue && (
+                    <Fact
+                        label={t('results.figure.limit')}
+                        value={limitOf(after)}
+                        notes={[after.limit === null || draw.certainty === null ? null : t('results.limitHint', { percent: draw.certainty }), limitText(before) === limitText(after) ? null : t('results.beforeDecisionsLimit', { amount: limitOf(before) })]}
+                    />
+                )}
                 {draw?.tolerable != null && <Fact label={t('results.tolerable')} value={signed(draw.tolerable)} notes={[t('results.tolerableHint')]} />}
             </dl>
-            <div className="space-y-tight text-sm text-content-muted">
-                {!byValue && <p id="count-no-limit">{t('results.randomNoLimit')}</p>}
-                {lines.notCounted > 0 && (
-                    <p id="count-not-counted" className="text-content-default">
-                        {t('results.takenAsNothing', { count: number(lines.notCounted) })}{' '}
-                        <Button variant="ghost" size="sm" onClick={() => onShow('NOT_COUNTED')}>
-                            {t('results.showThem')}
-                        </Button>
-                    </p>
-                )}
+            <div className="space-y-tight text-sm text-content-default">
+                {lines.notCounted > 0 && <Asked id="count-not-counted" text={t('results.takenAsNothing', { count: number(lines.notCounted) })} onShow={() => onShow('NOT_COUNTED')} />}
+                {otherwiseSaid(lines, said).map(({ group, text }) => (
+                    <Asked key={group} id={group === 'CHECKED_OTHERWISE' ? 'count-checked-otherwise' : 'count-said-otherwise'} text={text} onShow={() => onShow(group)} />
+                ))}
                 {projection.notDrawnFrom !== null && projection.notDrawnFrom.units > 0 && <p>{t('draw.rest', { count: projection.notDrawnFrom.units, units: number(projection.notDrawnFrom.units), value: cents(projection.notDrawnFrom.value, currency) })}</p>}
-                {byHand && <p>{t('results.byHandApart')}</p>}
+                <OutsideTheSample results={results} currency={currency} />
+                <p className="text-content-muted" id={byValue ? 'count-not-understated' : 'count-no-limit'}>
+                    {t(byValue ? 'draw.notUnderstated' : 'results.randomNoLimit')}
+                </p>
             </div>
-            {table(figures, 'count-figures-table')}
-            {parts.length > 0 && (
-                <Accordion type="single" collapsible className="rounded-lg border border-border-subtle px-4">
-                    <AccordionItem value="parts" density="compact">
-                        <AccordionTrigger size="sm" id="count-parts-open" className="min-h-11">
-                            <span className="text-left">{t('results.howLimit')}</span>
-                        </AccordionTrigger>
-                        <AccordionContent size="sm">
-                            <div className="space-y-compact pt-1">
-                                <p className="text-sm text-content-muted">{t('results.howLimitText')}</p>
-                                {table(parts, 'count-parts-table')}
-                            </div>
-                        </AccordionContent>
-                    </AccordionItem>
-                </Accordion>
-            )}
+            <Accordion type="single" collapsible className="rounded-lg border border-border-subtle px-4">
+                <AccordionItem value="parts" density="compact">
+                    <AccordionTrigger size="sm" id="count-parts-open" className="min-h-11">
+                        <span className="text-left">{t('results.howLimit')}</span>
+                    </AccordionTrigger>
+                    <AccordionContent size="sm">
+                        <div className="space-y-compact pt-1">
+                            <p className="text-sm text-content-muted">{t('results.howLimitText')}</p>
+                            {table(figures, 'count-figures-table')}
+                            {parts.length > 0 && table(parts, 'count-parts-table')}
+                        </div>
+                    </AccordionContent>
+                </AccordionItem>
+            </Accordion>
         </section>
     );
 }

@@ -11,7 +11,7 @@ import { DataTable, createColumns } from '@/components/ui/table';
 import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { Heading } from '@/components/ui/typography';
 import type { ResultLine } from '@/app-layer/usecases/audit-inventory-count-results';
-import { RESULT_GROUPS, howManyIn, linesOf, wayOf, type ResultGroup } from '@/lib/audit-inventory/result-groups';
+import { RESULT_GROUPS, howManyIn, linesOf, wayOf, withoutSign, type ResultGroup } from '@/lib/audit-inventory/result-groups';
 
 import { wholeChoice } from '../../../../datasets/_components/dataset-ui';
 import { useCountWords } from '../../_components/count-ui';
@@ -19,7 +19,7 @@ import { useCountWords } from '../../_components/count-ui';
 const SHOWN_AT_ONCE = 100;
 
 /** What a line's difference is, or why it has none. */
-export function DifferenceSaid({ line, currency }: { line: Pick<ResultLine, 'difference' | 'differenceValue' | 'why' | 'unit'>; currency: string | null }) {
+export function DifferenceSaid({ line, currency }: { line: Pick<ResultLine, 'state' | 'difference' | 'differenceValue' | 'why' | 'unit'>; currency: string | null }) {
     const { t, pieces, cents } = useCountWords();
     if (line.difference === null) return <span className="text-content-muted">{line.why === 'TO_COUNT' ? '—' : t(`results.notCompared.${line.why ?? 'NO_LIST'}`)}</span>;
     const way = wayOf(line.difference);
@@ -27,10 +27,53 @@ export function DifferenceSaid({ line, currency }: { line: Pick<ResultLine, 'dif
     return (
         <span className="tabular-nums">
             <span className="text-content-emphasis">
-                {pieces(line.difference, line.unit)}, {t(`results.way.${way}`)}
+                {pieces(line.difference, line.unit)}, {t(line.state === 'NOT_COUNTED' ? 'results.way.MISSING' : `results.way.${way}`)}
             </span>
             {line.differenceValue !== null && <span className="block text-xs text-content-muted">{cents(line.differenceValue, currency)}</span>}
         </span>
+    );
+}
+
+/** The last decision in a few words; how much it explains when that is not all of it. */
+export function DecisionSaid({ line }: { line: ResultLine }) {
+    const { t, decimal } = useCountWords();
+    const last = line.decisions.at(-1);
+    if (last && line.decision === 'OUT_OF_DATE' && line.state !== 'NOT_COUNTED') {
+        return (
+            <StatusBadge size="sm" variant="warning">
+                {t('results.outOfDate')}
+            </StatusBadge>
+        );
+    }
+    if (last && line.decision === 'STANDS') {
+        const decision = t(`results.decision.${last.code}`);
+        const isPart = last.code !== 'ERROR' && last.explained !== last.about;
+        return <span className="text-content-default wrap-anywhere">{isPart ? t('results.partExplained', { decision, explained: decimal(withoutSign(last.explained)), all: decimal(withoutSign(last.about)) }) : decision}</span>;
+    }
+    if (line.state === 'NOT_COUNTED') return <span className="text-content-default">{t('results.checkIt')}</span>;
+    return <span className="text-content-muted">{line.state === 'COUNTED' && line.difference !== null && line.difference !== '0' ? t('results.undecided') : '—'}</span>;
+}
+
+/** Why the list is empty. "No difference" is said only when every line was compared: nothing compared is nothing known. */
+function NoneToShow({ lines, group, onGroup }: { lines: readonly ResultLine[]; group: ResultGroup; onGroup: (group: ResultGroup) => void }) {
+    const { t, number } = useCountWords();
+    const its = lines.filter(({ state }) => state !== 'WITHDRAWN');
+    const compared = its.filter(({ difference }) => difference !== null).length;
+    const others = (['NOT_COMPARED', 'TO_COUNT'] as const).find((one) => howManyIn(one, lines) > 0);
+    const said =
+        its.length === 0 ? t('lines.none')
+            : group !== 'DIFFERENCE' ? t('results.nothingHere')
+              : compared === its.length ? t('results.allTheSame')
+                : compared === 0 ? t('results.noneCompared') : t('results.noneAmong', { compared: number(compared), all: number(its.length) });
+    return (
+        <div className="space-y-tight p-default text-center text-sm text-content-muted" id="count-none-to-show">
+            <p>{said}</p>
+            {group === 'DIFFERENCE' && others && (
+                <Button variant="secondary" size="sm" onClick={() => onGroup(others)}>
+                    {t('results.showOthers')}
+                </Button>
+            )}
+        </div>
     );
 }
 
@@ -39,7 +82,7 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
     const { t, tInventory, number, pieces } = words;
     const its = useMemo(() => linesOf(group, lines), [group, lines]);
     const options = RESULT_GROUPS.map((value) => ({ value, count: howManyIn(value, lines) }))
-        .filter(({ value, count }) => count > 0 || value === group || value === 'ALL')
+        .filter(({ value, count }) => count > 0 || value === group || value === 'ALL' || value === 'DIFFERENCE')
         .map(({ value, count }) => ({ value, label: t(`results.group.${value}`, { count: number(count) }) }));
     const chosen = options.find(({ value }) => value === group) ?? null;
     const columns = useMemo(
@@ -50,14 +93,13 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                     header: words.field('itemName'),
                     accessorFn: (l) => l.name ?? l.code ?? '',
                     cell: ({ row: { original: l } }) => (
-                        <span className="block min-w-0 wrap-anywhere">
+                        <span className="block min-w-0 wrap-anywhere md:min-w-48 md:max-w-80 md:whitespace-normal">
                             <TableTitleButton onClick={() => onOpen(l.id)}>{l.name ?? l.code}</TableTitleButton>
-                            {l.name && l.code && <span className="block text-xs text-content-muted">{l.code}</span>}
+                            {((l.name && l.code) || l.place) && <span className="block text-xs text-content-muted">{[l.name && l.code, l.place].filter(Boolean).join(', ')}</span>}
                         </span>
                     ),
                 },
-                { id: 'place', header: words.field('warehouse'), accessorFn: (l) => l.place, cell: ({ row: { original: l } }) => <span className="wrap-anywhere text-content-muted">{words.place(l.place)}</span> },
-                ...(hasBook ? [{ id: 'quantity', header: t('lines.bookQuantity'), accessorFn: (l: ResultLine) => l.bookQuantity ?? '', cell: ({ row: { original: l } }: { row: { original: ResultLine } }) => <span className="tabular-nums text-content-default">{l.bookQuantity === null ? '—' : pieces(l.bookQuantity, l.unit)}</span> }] : []),
+                ...(hasBook ? [{ id: 'quantity', header: t('results.inTheBooks'), accessorFn: (l: ResultLine) => l.bookQuantity ?? '', cell: ({ row: { original: l } }: { row: { original: ResultLine } }) => <span className="tabular-nums text-content-default">{l.bookQuantity === null ? '—' : pieces(l.bookQuantity, l.unit)}</span> }] : []),
                 {
                     id: 'counted',
                     header: t('results.counted'),
@@ -69,16 +111,7 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                     id: 'decision',
                     header: t('results.decisionColumn'),
                     accessorFn: (l) => l.decision ?? '',
-                    cell: ({ row: { original: l } }) =>
-                        l.decision === 'OUT_OF_DATE' ? (
-                            <StatusBadge size="sm" variant="warning">
-                                {t('results.outOfDate')}
-                            </StatusBadge>
-                        ) : l.decision === 'STANDS' ? (
-                            <span className="text-content-default">{t(`results.decision.${l.decisions.at(-1)!.code}`)}</span>
-                        ) : (
-                            <span className="text-content-muted">{l.state === 'COUNTED' && l.difference !== null && l.difference !== '0' ? t('results.undecided') : '—'}</span>
-                        ),
+                    cell: ({ row: { original: l } }) => <DecisionSaid line={l} />,
                 },
             ]),
         [words, t, pieces, currency, hasBook, onOpen],
@@ -101,7 +134,7 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                 onRowClick={(row) => onOpen(row.original.id)}
                 selectionEnabled={false}
                 resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')}
-                emptyState={<p className="p-default text-center text-sm text-content-muted">{t(lines.length === 0 ? 'lines.none' : group === 'DIFFERENCE' ? 'results.allTheSame' : 'results.nothingHere')}</p>}
+                emptyState={<NoneToShow lines={lines} group={group} onGroup={onGroup} />}
             />
             {its.length > shown * SHOWN_AT_ONCE && (
                 <Button variant="secondary" size="sm" onClick={onMore}>

@@ -4,6 +4,8 @@
  *
  *   - It is an ordinary Evidence record, added by the evidence upload and under its
  *     own keys. Here it is attached, and taken off again; it is never deleted here.
+ *   - What was taken off stays to be seen, with who and when: a confirmation that was
+ *     there when somebody reviewed does not go without a trace.
  *   - The same evidence is attached to the same thing once, so sending it again
  *     changes nothing and needs no key of its own.
  *   - It is no part of what a conclusion stands on: a signed sheet scanned a week later
@@ -47,7 +49,7 @@ async function assertTakesOneMore(db: PrismaTx, ctx: RequestContext, { count, as
     assertOpen();
     if (entryId !== null && !(await AuditInventoryCountRepository.hasEntry(db, ctx, count.id, entryId))) throw notFound('The number to attach this to was not found');
     if ((await AuditInventoryJudgementRepository.howManyAttachments(db, ctx, count.id)) >= ATTACHMENTS_PER_COUNT) {
-        throw new ConflictError(`A count holds up to ${ATTACHMENTS_PER_COUNT} pieces of evidence.`, { reason: 'ATTACHMENTS_MAX', max: ATTACHMENTS_PER_COUNT });
+        throw new ConflictError(`A count holds up to ${ATTACHMENTS_PER_COUNT} pieces of evidence, those taken off included.`, { reason: 'ATTACHMENTS_MAX', max: ATTACHMENTS_PER_COUNT });
     }
 }
 
@@ -113,7 +115,7 @@ export async function detachInventoryEvidence(ctx: RequestContext, countId: stri
     return runInTenantContext(ctx, async (db) => {
         const { count, assertOpen } = await holdCount(db, ctx, countId);
         assertOpen();
-        const taken = await AuditInventoryJudgementRepository.detach(db, ctx, count.id, attachmentId);
+        const taken = await AuditInventoryJudgementRepository.takeOff(db, ctx, count.id, attachmentId);
         if (!taken) throw notFound('This evidence is not attached to the count');
         await logEvent(db, ctx, {
             action: 'INVENTORY_EVIDENCE_DETACHED',

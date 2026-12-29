@@ -25384,11 +25384,14 @@
       },
       "countWorkbook": {
         "sheets": {
-          "record": "Record",
+          "record": "Summary",
           "lines": "Lines",
           "entries": "Entries",
           "decisions": "Decisions",
-          "draws": "Draws"
+          "draws": "Draws",
+          "conclusions": "Conclusions",
+          "places": "Places",
+          "evidence": "Evidence"
         },
         "yes": "Yes",
         "no": "No",
@@ -25474,8 +25477,25 @@
           "outOfDate": "Given before the last change",
           "reviewed": "Reviewed by",
           "notReviewed": "Not reviewed",
-          "evidence": "Evidence attached",
-          "made": "This file was made"
+          "made": "This file was made",
+          "setAsideBy": "Set aside by",
+          "setAsideWhy": "Why it was set aside",
+          "scope": "What the sample is about",
+          "checkedOtherwise": "Lines of the sample checked another way and not counted",
+          "saidOtherwise": "Lines of the sample that had another number before",
+          "byHandHigh": "Errors in lines added by hand: books too high",
+          "byHandLow": "Errors in lines added by hand: books too low",
+          "byHandWithoutValue": "Errors in lines added by hand that have no amount",
+          "byHandNote": "They are in no figure above.",
+          "notInList": "Goods found that the list does not have there",
+          "needsComparison": "Lines counted for another day than the list’s",
+          "since": "Recorded after the last conclusion",
+          "sinceLine": "line added: {name}",
+          "sinceNumber": "number: {name}",
+          "sinceDecision": "decision: {name}",
+          "sincePlace": "record of a place: {name}",
+          "evidenceTakenOff": "Evidence taken off after the last conclusion",
+          "conclusionsApart": "Every conclusion and review is on its own sheet"
         },
         "columns": {
           "code": "Code",
@@ -25487,7 +25507,7 @@
           "inList": "In the list",
           "listLineNo": "First row in the file",
           "runningTo": "Running total",
-          "hitAt": "Drawn by",
+          "hitAt": "Point that drew it",
           "bookQuantity": "Book quantity",
           "bookValue": "Book value",
           "state": "State",
@@ -25496,11 +25516,11 @@
           "damaged": "Damaged or expired",
           "difference": "Difference in quantity",
           "differenceValue": "Difference in value",
-          "why": "Why there is no difference",
+          "why": "Note on the difference",
           "explained": "Explained",
           "error": "Error in quantity",
           "errorValue": "Error in value",
-          "projected": "Projected to the whole list",
+          "projected": "Projected",
           "round": "Round",
           "number": "Number",
           "kind": "What happened",
@@ -25526,8 +25546,36 @@
           "draw": "Test count",
           "label": "Name of the count",
           "method": "Method",
-          "setAside": "Set aside"
-        }
+          "setAside": "Set aside",
+          "takenAsMissing": "Taken as missing, because it could not be counted",
+          "conclusion": "Conclusion",
+          "standing": "Now",
+          "last": "The last one",
+          "lastOld": "The last one, given before the last change",
+          "replaced": "A later one replaced it",
+          "givenOn": "What the results said then",
+          "reviewedBy": "Reviewed by",
+          "reviewedAt": "Reviewed, UTC",
+          "lastReceiptNo": "Last receipt document",
+          "lastIssueNo": "Last issue document",
+          "notBookedYet": "Seen and not booked yet",
+          "countedByNames": "Who counted",
+          "attendedByNames": "There for the client",
+          "correctedDay": "Day corrected to",
+          "title": "Evidence",
+          "file": "File",
+          "ofLine": "Belongs to",
+          "wholeCount": "The whole count",
+          "ofNumber": "Its number",
+          "takenOffBy": "Taken off by",
+          "takenOffAt": "Taken off, UTC",
+          "deleted": "Deleted from Evidence",
+          "answered": "Lines with an answer",
+          "all": "Lines drawn",
+          "errors": "Lines with an error",
+          "said": "What the sample says"
+        },
+        "notYours": "Something you may not open"
       }
     },
     "erpStockException": {
@@ -27045,7 +27093,9 @@
         "QUANTITY_NOT_ABOVE_ZERO": "The quantity is not above zero"
       },
       "counted": "Counted {counted}",
-      "ofBook": "book quantity {book}"
+      "ofBook": "book quantity {book}",
+      "countExplained": "explained: {decision}",
+      "countLeft": "left as an error: {quantity}"
     },
     "ledger": {
       "title": "The list and the accounts",
@@ -27202,7 +27252,8 @@
       "DIFFERENCE": "Difference",
       "TO_COUNT": "To count",
       "NOT_COMPARED": "Not compared",
-      "NO_DIFFERENCE": "No difference"
+      "NO_DIFFERENCE": "No difference",
+      "EXPLAINED": "Difference explained"
     }
   },
   "auditInventoryCount": {
@@ -27641,7 +27692,8 @@
       "limitAll": "Every item that could be drawn was taken, so nothing of them is left to chance.",
       "rest": "Not drawn from: {count, plural, one {{units} item} other {{units} items}} worth {value}. The largest items used up the lines asked for.",
       "limitAbove": "This is more than the tolerable misstatement of {amount}. So few lines are not enough for it, even with no error found.",
-      "notUnderstated": "A sample by value finds what is written too high. It says little about goods that are written too low or not at all; for those, count things you find in the store."
+      "notUnderstated": "A sample by value finds what is written too high. It says little about goods that are written too low or not at all; for those, count things you find in the store.",
+      "repeats": "If the list repeats in a fixed order, for example the same items for one shop after another, check that the step does not match it. If it does, draw at random or count the places apart."
     },
     "recipe": {
       "title": "Repeat it in a spreadsheet",
@@ -27734,10 +27786,11 @@
       "RESULTS_CHANGED": "Something was recorded meanwhile. Read the results again, then save.",
       "SIGN_OFFS_MAX": "This count already holds {max} conclusions and reviews, the most it can.",
       "NOT_CONCLUDED": "There is no conclusion to review.",
-      "CONCLUSION_CHANGED": "There is a newer conclusion. Read that one.",
+      "CONCLUSION_CHANGED": "Somebody gave a conclusion or a review meanwhile. Read it first.",
       "CONCLUSION_OUT_OF_DATE": "Something was recorded after this conclusion, so it cannot be reviewed. Somebody has to conclude again.",
       "ALREADY_REVIEWED": "This conclusion is already reviewed.",
-      "ATTACHMENTS_MAX": "A count holds up to {max} pieces of evidence."
+      "ATTACHMENTS_MAX": "A count holds up to {max} pieces of evidence, those taken off included.",
+      "DECISION_CHANGED": "Somebody decided about this line meanwhile. Read their decision first."
     },
     "results": {
       "decision": {
@@ -27745,13 +27798,13 @@
         "GOODS_IN_TRANSIT": "Goods on the way",
         "MOVED_DURING_COUNT": "Goods moved during the count",
         "UNIT_DIFFERENCE": "Another unit of measure",
-        "CORRECTED_AFTER_COUNT": "The client corrected it after the count",
+        "CORRECTED_AFTER_COUNT": "The list already holds a correction made after the count",
         "OTHER": "Another reason"
       },
       "verdict": {
-        "ENOUGH": "The sample is enough: at {percent}% the books are not too high by more than your limit.",
-        "NOT_ENOUGH": "Not enough. Count more, or do other work.",
-        "PROJECTED_ABOVE": "The projected error alone is above your limit.",
+        "ENOUGH": "For books that are too high the sample is enough: at {percent}% certainty they are not too high by more than the tolerable misstatement, {tolerable}.",
+        "NOT_ENOUGH": "The sample is not enough: the upper limit, {limit}, is above the tolerable misstatement, {tolerable}.",
+        "PROJECTED_ABOVE": "The projected misstatement alone is above the tolerable one, {tolerable}: {said}.",
         "TOO_MANY_ERRORS": "There are far too many errors for a sample to say anything about the rest."
       },
       "notCompared": {
@@ -27760,12 +27813,12 @@
         "NO_LIST": "There is no list to compare with",
         "NOT_IN_LIST": "The list does not have it there",
         "NO_BOOK_QUANTITY": "The list has no quantity in this unit of measure",
-        "COUNT_NEEDS_COMPARISON": "Counted at another moment than the day of the list, so it cannot be compared yet"
+        "COUNT_NEEDS_COMPARISON": "Counted at another moment than the day of the list"
       },
       "noProjection": {
         "NO_LIST": "Nothing was drawn, so the lines say nothing about anything else.",
         "LINES_TO_COUNT": "Some of the lines that were drawn still have no answer.",
-        "COUNT_NEEDS_COMPARISON": "Some of the lines that were drawn were counted at another moment than the day of the list, so they cannot be compared yet.",
+        "COUNT_NEEDS_COMPARISON": "Some of the lines that were drawn cannot be compared with the list, because they were counted at another moment than its day.",
         "VALUE_MISSING": "Some items of the list have no value, so the errors cannot be carried to the whole list.",
         "NOTHING_OF_VALUE": "What was drawn, or the list itself, is worth nothing, so the errors cannot be carried to the whole list."
       },
@@ -27776,7 +27829,9 @@
       "books": {
         "BELOW": "books too high by {amount}",
         "ABOVE": "books too low by {amount}",
-        "NONE": "no error"
+        "NONE": "no error",
+        "BOTH": "books too high by {high} and too low by {low}",
+        "WITHOUT_VALUE": "the errors found are in goods without a value"
       },
       "beforeDecisions": "Before your decisions: {said}",
       "tolerable": "Tolerable misstatement",
@@ -27814,7 +27869,8 @@
         "DAMAGED": "Damaged or expired goods ({count})",
         "NOT_COMPARED": "Cannot be compared ({count})",
         "TO_COUNT": "Still to count ({count})",
-        "ALL": "All lines ({count})"
+        "ALL": "All lines ({count})",
+        "SAID_OTHERWISE": "Another number before ({count})"
       },
       "counted": "Counted",
       "askedAgain": "To count again",
@@ -27822,22 +27878,23 @@
       "way": {
         "BELOW": "shortage",
         "ABOVE": "surplus",
-        "NONE": "no difference"
+        "NONE": "no difference",
+        "MISSING": "taken as missing"
       },
       "decisionColumn": "Decision",
       "undecided": "Not decided",
       "outOfDate": "Decision out of date",
-      "allTheSame": "No line has a difference.",
+      "allTheSame": "Every line was compared, and none has a difference.",
       "nothingHere": "There are no such lines.",
       "damaged": "Damaged or expired",
       "damagedNote": "Part of what was counted. It changes no difference.",
       "withoutNotClients": "Without {quantity} that is not the client’s",
       "standsFor": "What it says of the whole",
       "standsForItself": "Taken for certain, so it stands for itself",
-      "standsForStep": "Drawn, so it stands for one whole step of the draw",
+      "standsForStep": "Drawn, so it stands for one whole step of the draw, {step}",
       "notCountedText": "This line could not be counted, so it is taken as if nothing were there. A written confirmation, shipping documents or a later sale can show that the goods exist.",
       "checkOtherwise": "Record how it was checked",
-      "outOfDateText": "The line was counted again after the last decision, so that decision explains nothing any more.",
+      "outOfDateText": "Something was recorded for this line after the last decision, so that decision explains nothing now. It counts again only if the difference becomes the same one.",
       "decideAgain": "Decide again",
       "earlierDecisions": "Earlier decisions",
       "explainedAll": "explains all of it, {quantity}",
@@ -27861,7 +27918,6 @@
       "nothingRecorded": "Nothing is recorded of this line yet.",
       "round": "Count {number}",
       "typedAs": "Typed as {sum}",
-      "noLongerCounts": "It no longer counts",
       "forDay": "For {day}",
       "forDayCorrected": "For {day}, corrected later",
       "leaveTitle": "Discard what you typed?",
@@ -27893,8 +27949,51 @@
         "refused": {
           "WRONG_TYPE": "This kind of file cannot be attached.",
           "INFECTED": "This file was found to be unsafe before, so it was not kept."
-        }
-      }
+        },
+        "takenOffTitle": "Taken off",
+        "takenOffBy": "Taken off by {name} on {at}"
+      },
+      "whatNow": "Lines you add by hand do not change these figures. A new, larger draw does, and the errors found here still count. Or do other work.",
+      "verdictAfter": "After your decisions:",
+      "verdictBefore": "Before them:",
+      "scope": {
+        "from": "This is only about what was drawn from: {units} worth {value}.",
+        "fromItems": "This is only about what was drawn from: {units}.",
+        "places": "Only these places were chosen: {places}.",
+        "leftOut": "The sample says nothing about what was left out of the draw. {what}."
+      },
+      "lessThan": "less than {amount}",
+      "beforeDecisionsLimit": "Before your decisions: {amount}",
+      "checkedOtherwise": "Checked another way and not counted: {count}.",
+      "saidOtherwise": "Another number stood here before: {count}.",
+      "byHandErrors": "Errors in lines added by hand: {said}. They are known errors, so add them to the projected misstatement when you conclude.",
+      "byHandWithoutValue": "Of the errors in lines added by hand, those without an amount: {count}.",
+      "otherDraws": {
+        "title": "Other draws from this list",
+        "text": "The errors found in one draw stay when another is made. Take them into account when you conclude.",
+        "lines": "Lines with an answer: {answered} of {all}. Lines with an error: {errors}.",
+        "aside": "Set aside: {why}."
+      },
+      "whatToCompare": "If the day was recorded wrongly, correct it under Places and memo. Otherwise compare these lines yourself with the movements between the two days, and write it in your conclusion.",
+      "toPlaces": "Open Places and memo",
+      "inTheBooks": "In the books",
+      "noneAmong": "No difference in the lines that could be compared: {compared} of {all}. The rest were not compared, so this is not the same as no difference.",
+      "noneCompared": "No line has been compared with the list yet, so nothing can be said about differences.",
+      "showOthers": "Show what was not compared",
+      "checkIt": "Check it another way",
+      "partExplained": "{decision}: {explained} of {all}",
+      "leftAsError": "Left as an error: {said}.",
+      "correctedByClient": "If the client corrects an error because you found it, it is still an error here. A drawn line stands for items that were not drawn.",
+      "decidedWhile": "{name} decided about this line meanwhile: {decision}. Save yours only if you see it differently.",
+      "decideAllTheSame": "I read it, mine differs",
+      "nothingToDecide": {
+        "TO_COUNT": "Another count of this line was asked for, so there is nothing to decide until it is counted."
+      },
+      "typedStays": "What you wrote stays here until you close the line.",
+      "askAgainDiscards": "The decision you began to write is not saved and will be discarded.",
+      "correctedBy": "Corrected by {name} on {at}, to {quantity}",
+      "correctedToNone": "Corrected by {name} on {at}",
+      "replacedByCount": "Another count replaced it"
     },
     "conclusion": {
       "title": "Conclusion",
@@ -27907,8 +28006,8 @@
       "by": "Concluded by {name} on {at}.",
       "reviewedBy": "Reviewed by {name} on {at}.",
       "outOfDate": "Given before the last change",
-      "outOfDateText": "Something was recorded after this conclusion. Read the results again, and conclude again if it still holds.",
-      "outOfDateReviewedText": "Something was recorded after this conclusion and its review. Read the results again, conclude again if it still holds, and have it reviewed again.",
+      "outOfDateText": "Something was recorded after this conclusion. Read the results again and give a new conclusion, the same one or another.",
+      "outOfDateReviewedText": "Something was recorded after this conclusion and its review. Read the results again, give a new conclusion, the same one or another, and have it reviewed.",
       "notReviewed": "Not reviewed",
       "reviewed": "Reviewed",
       "whoReviews": "A partner or a manager reviews it, but not the person who concluded. In a firm of one person it stays not reviewed, and that stops nothing.",
@@ -27918,7 +28017,9 @@
       "open": {
         "toCount": "Still to count: {count}.",
         "undecided": "Differences not decided: {count}.",
-        "needsComparison": "Cannot be compared yet: {count}."
+        "needsComparison": "Counted for another day than the list’s: {count}.",
+        "notCounted": "Could not be counted: {count}.",
+        "notInList": "Found, and the list does not have them there: {count}."
       },
       "allTheSame": "You can conclude all the same.",
       "changedWhile": "Something was recorded since you began to write. Read the results again before you save.",
@@ -27933,7 +28034,24 @@
         "withoutConclusion": "{count, plural, one {# test count has no conclusion.} other {# test counts have no conclusion.}}",
         "conclusionOutOfDate": "{count, plural, one {# conclusion was given before the last change.} other {# conclusions were given before the last change.}}",
         "notReviewed": "{count, plural, one {# conclusion is not reviewed.} other {# conclusions are not reviewed.}}"
-      }
+      },
+      "outOfDateClosed": "Something was recorded after this conclusion, and no new one was given.",
+      "since": {
+        "title": "Recorded after it:",
+        "lines": "lines added: {count}",
+        "numbers": "numbers: {count}",
+        "decisions": "decisions: {count}",
+        "places": "records of places: {count}",
+        "more": "and {count} more"
+      },
+      "evidenceTakenOff": "Evidence taken off after this conclusion: {count}. See it under Evidence.",
+      "evidenceAttached": "Evidence attached after this conclusion: {count}.",
+      "givenOn": "What the results said then",
+      "rulesChanged": "The way the figures are worked out has changed since. Those the conclusion was given on are kept here.",
+      "nowOpen": "Open now:",
+      "concludedWhile": "{name} gave a conclusion meanwhile. Read it above, and save yours only if you see it differently.",
+      "reviewedWhile": "{name} reviewed the conclusion meanwhile. If you save a new one, it has to be reviewed again.",
+      "cannotSave": "What you wrote cannot be saved any more. It stays here so that you can copy it."
     }
   },
   "externalAudit": {

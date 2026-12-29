@@ -1,6 +1,7 @@
 /** A test count, its results and its blind sheet as the routes answer them (Infleqt Audit 7b), for the tests of the pages. */
 import type { CountLineView, CountView } from '@/app-layer/usecases/audit-inventory-counts';
-import type { CountResultsView, ResultEntry, ResultLine } from '@/app-layer/usecases/audit-inventory-count-results';
+import type { ConclusionView, CountResultsView, ResultEntry, ResultLine } from '@/app-layer/usecases/audit-inventory-count-results';
+import type { OpenLines } from '@/lib/audit-inventory/results';
 import type { CountSheetView, OwnEntry, SheetLine } from '@/app-layer/usecases/audit-inventory-counting';
 
 export const bookLine = (over: Partial<CountLineView> = {}): CountLineView => ({
@@ -54,8 +55,15 @@ export const resultEntry = (over: Partial<ResultEntry> = {}): ResultEntry => ({
 /** 990 in the books, 940.5 counted: 49.5 too few, worth 495, which stands for 500 of a step of 10,000. */
 export const resultLine = (over: Partial<ResultLine> = {}): ResultLine => ({
     id: 'l-1', basis: 'DRAWN', code: 'A05', name: 'Copper kettle', group: null, unit: 'pcs', place: 'Main hall', bookQuantity: '990', bookValue: '9900', inList: 'YES', listLineNo: 6,
-    state: 'COUNTED', counted: '940.5', notClients: '0', damaged: '0', why: null, difference: '-49.5', differenceValue: '-495', decision: null, error: '-49.5', errorValue: '-495', projected: '-500',
+    state: 'COUNTED', counted: '940.5', notClients: '0', damaged: '0', why: null, difference: '-49.5', differenceValue: '-495', decision: null, error: '-49.5', errorValue: '-495', projected: '-500', checkedOtherwise: false, saidOtherwise: false,
     round: 1, parts: 1, askedAgain: false, entries: [resultEntry()], decisions: [], canDecide: true, ...over,
+});
+
+export const openLines = (over: Partial<OpenLines> = {}): OpenLines => ({ toCount: 0, undecided: 0, notCounted: 0, needsComparison: 0, notInList: 0, damaged: 0, ...over });
+export const conclusionView = (over: Partial<ConclusionView> = {}): ConclusionView => ({
+    ordinal: 1, text: 'Right', by: ANA, at: '2026-01-03T09:00:00.000Z', review: null, rulesChanged: false,
+    figures: { why: null, said: { total: '-950', tooHigh: '-1150', tooLow: '200', errors: 3, limit: '31525', verdict: 'NOT_ENOUGH' }, open: openLines({ undecided: 2 }), records: { lines: 3, entries: 3, places: 0, decisions: 0 } },
+    ...over,
 });
 
 const summaryOf = ({ lines: _lines, draws: _draws, draw: _draw, audit: _audit, closed: _closed, newerList: _newerList, can: _can, ...summary }: CountView) => summary;
@@ -65,14 +73,15 @@ export const resultsView = (over: Partial<CountResultsView> = {}): CountResultsV
     const figures = { certain: '-650', drawn: '-300', total: '-950', tooHigh: '-1150', tooLow: '200', errors: 3, limit: { amount: '31525', noErrors: '30000', forErrors: '875', certain: '650', notDrawnFrom: '0' }, verdict: 'NOT_ENOUGH' as const };
     return {
         count: summaryOf(countView()), audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false,
-        draw: { method: 'VALUE', tolerable: '30000', certainty: 95, interval: '10000.00', populationUnits: 10, populationValue: '70000' },
-        projection: { why: null, lines: { all: 3, toCount: 0, notComparable: 0, notCounted: 0 }, notDrawnFrom: null, before: figures, after: figures },
-        open: { toCount: 0, undecided: 2, needsComparison: 0, damaged: 0 },
+        draw: { method: 'VALUE', tolerable: '30000', certainty: 95, interval: '10000.00', populationUnits: 10, populationValue: '70000', leftOut: [] },
+        projection: { why: null, lines: { all: 3, toCount: 0, notComparable: 0, notCounted: 0, checkedOtherwise: 0, saidOtherwise: 0 }, notDrawnFrom: null, before: figures, after: figures },
+        byHand: { errors: 0, withoutValue: 0, tooHigh: '0', tooLow: '0' }, otherDraws: [],
+        open: openLines({ undecided: 2 }),
         lines: [
             resultLine(),
             resultLine({ id: 'l-2', basis: 'CERTAIN', code: 'A02', name: 'Iron pan', bookQuantity: '1300', bookValue: '26000', counted: '1267.5', difference: '-32.5', differenceValue: '-650', error: '-32.5', errorValue: '-650', projected: '-650', entries: [resultEntry({ id: 'e-2', quantity: '1267.5' })] }),
             resultLine({ id: 'l-3', code: 'A09', name: 'Tin pan', place: '', bookQuantity: '700', bookValue: '7000', counted: '700', difference: '0', differenceValue: '0', error: '0', errorValue: '0', projected: '0', canDecide: false, entries: [resultEntry({ id: 'e-3', quantity: '700' })] }),
         ],
-        conclusions: [], conclusionOutOfDate: false, attachments: [], standsOn: 'f'.repeat(64), can: { record: true, review: false, export: true }, ...over,
+        conclusions: [], conclusionOutOfDate: false, since: null, lastSignOff: 0, attachments: [], evidenceSince: { attached: 0, takenOff: 0 }, records: { lines: 3, entries: 3, places: 0, decisions: 0 }, standsOn: 'f'.repeat(64), can: { record: true, review: false, export: true }, ...over,
     };
 };

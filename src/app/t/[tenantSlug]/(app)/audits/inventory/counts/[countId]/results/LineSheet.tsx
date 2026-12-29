@@ -26,7 +26,7 @@ import { DecisionForm } from './DecisionForm';
 import { DifferenceSaid } from './ResultLines';
 import type { ResultsAt } from './use-act';
 
-function Decided({ decision, unit }: { decision: DecisionView; unit: string | null }) {
+function Decided({ decision, unit, left }: { decision: DecisionView; unit: string | null; /** What of the difference stays an error, for the decision that stands. */ left?: string | null }) {
     const { t, tData, moment, pieces } = useCountWords();
     const { about, explained, code, note, by, at } = decision;
     return (
@@ -35,16 +35,20 @@ function Decided({ decision, unit }: { decision: DecisionView; unit: string | nu
                 {t(`results.decision.${code}`)}
                 {code !== 'ERROR' && `: ${t(about === explained ? 'results.explainedAll' : 'results.explainedPart', { quantity: pieces(withoutSign(explained), unit), all: pieces(withoutSign(about), unit) })}`}
             </p>
+            {left && <p className="text-content-emphasis">{t('results.leftAsError', { said: left })}</p>}
             <p className="whitespace-pre-line text-content-default wrap-anywhere">{note}</p>
             <p className="text-xs text-content-muted">{t('results.decidedBy', { name: by.name ?? tData('someone'), at: moment(at), difference: `${pieces(about, unit)}, ${t(`results.way.${wayOf(about)}`)}` })}</p>
         </div>
     );
 }
 
-function Entry({ entry, unit }: { entry: ResultEntry; unit: string | null }) {
+function Entry({ entry, unit, correctedBy }: { entry: ResultEntry; unit: string | null; correctedBy: ResultEntry | undefined }) {
     const words = useCountWords();
     const { t, tData, moment, pieces, decimal } = words;
     const { kind, quantity, counts } = entry;
+    const by = correctedBy && { name: correctedBy.by.name ?? tData('someone'), at: moment(correctedBy.at) };
+    /** Why it no longer counts. */
+    const gone = !by ? t('results.replacedByCount') : correctedBy!.quantity === null ? t('results.correctedToNone', by) : t('results.correctedBy', { ...by, quantity: pieces(correctedBy!.quantity, unit) });
     const parts = [
         entry.typedAs && t('results.typedAs', { sum: entry.typedAs }),
         entry.notClients !== '0' && `${t('enter.detail.notClients')}: ${decimal(entry.notClients)}`,
@@ -62,7 +66,7 @@ function Entry({ entry, unit }: { entry: ResultEntry; unit: string | null }) {
                 {t(`enter.recorded.${kind}`)}
                 {quantity !== null && <span className="tabular-nums">: {pieces(quantity, unit)}</span>}
             </p>
-            {quantity !== null && !counts && <p className="text-xs text-content-muted">{t('results.noLongerCounts')}</p>}
+            {quantity !== null && !counts && <p className="text-xs text-content-muted">{gone}</p>}
             {parts.length > 0 && <p className="text-content-default wrap-anywhere">{parts.join('. ')}</p>}
             <p className="text-xs text-content-muted">
                 {t('place.recordedBy', { name: entry.by.name ?? tData('someone'), at: moment(entry.at) })}
@@ -86,6 +90,9 @@ export function LineSheet({ tenantSlug, line, currency, at, onClose, onAsked }: 
     const name = line.name ?? line.code ?? '';
     const last = line.decisions.at(-1);
     const earlier = line.decisions.slice(0, line.decision === 'STANDS' ? -1 : undefined).reverse();
+    const left = line.error === null || line.error === '0' || last?.code === 'ERROR' ? null : [pieces(withoutSign(line.error), line.unit), line.errorValue && cents(withoutSign(line.errorValue), currency)].filter(Boolean).join(', ');
+    /** What was typed stays on the screen whatever a colleague does to the line. */
+    const writing = touched || (line.canDecide && (deciding || line.decision !== 'STANDS'));
     const mayAskAgain = results.can.record && (line.state === 'COUNTED' || line.state === 'NOT_COUNTED');
     const others = [...new Set(line.entries.filter(({ counts }) => counts).map(({ by }) => by.name ?? words.tData('someone')))].join(', ');
 
@@ -109,7 +116,7 @@ export function LineSheet({ tenantSlug, line, currency, at, onClose, onAsked }: 
         ...(line.damaged === '0' ? [] : [{ label: t('results.damaged'), value: pieces(line.damaged, line.unit), note: t('results.damagedNote') }]),
         { label: words.field('warehouse'), value: words.place(line.place) },
         { label: t('lines.basis'), value: t(`basis.${line.basis}`), note: line.basis === 'FLOOR' && line.inList !== 'NO_LIST' ? t(`inList.${line.inList}`) : null },
-        ...(line.projected === null || line.projected === '0' ? [] : [{ label: t('results.standsFor'), value: cents(line.projected, currency), note: t(line.basis === 'CERTAIN' ? 'results.standsForItself' : 'results.standsForStep') }]),
+        ...(line.projected === null || line.projected === '0' ? [] : [{ label: t('results.standsFor'), value: cents(line.projected, currency), note: line.basis === 'CERTAIN' ? t('results.standsForItself') : t('results.standsForStep', { step: cents(results.draw?.interval ?? '0', currency) }) }]),
     ];
     return (
         <Sheet open onOpenChange={(next) => !next && (touched ? setLeaving(true) : onClose())} size="lg" title={name}>
@@ -148,22 +155,23 @@ export function LineSheet({ tenantSlug, line, currency, at, onClose, onAsked }: 
                         )}
                         {last && line.decision === 'STANDS' && (
                             <ShadedRow id="count-line-decision">
-                                <Decided decision={last} unit={line.unit} />
+                                <Decided decision={last} unit={line.unit} left={left} />
                             </ShadedRow>
                         )}
-                        {last && line.decision === 'OUT_OF_DATE' && (
+                        {last && line.decision === 'OUT_OF_DATE' && line.state !== 'TO_COUNT' && (
                             <InlineNotice variant="warning" id="count-line-decision-old">
                                 {t('results.outOfDateText')}
                             </InlineNotice>
                         )}
-                        {line.canDecide &&
-                            (deciding || line.decision !== 'STANDS' ? (
-                                <DecisionForm key={line.decisions.length} line={line} at={at} onTouched={setTouched} onDecided={() => setDeciding(false)} />
-                            ) : (
+                        {writing ? (
+                            <DecisionForm line={line} at={at} onTouched={setTouched} onDecided={() => setDeciding(false)} />
+                        ) : (
+                            line.canDecide && (
                                 <Button variant="secondary" size="sm" onClick={() => setDeciding(true)} id="count-decide-again">
                                     {t('results.decideAgain')}
                                 </Button>
-                            ))}
+                            )
+                        )}
                         {earlier.length > 0 && (
                             <div className="space-y-tight" id="count-line-earlier-decisions">
                                 <Heading level={3} className="text-sm">
@@ -189,8 +197,8 @@ export function LineSheet({ tenantSlug, line, currency, at, onClose, onAsked }: 
                             {line.entries.map((entry, i) => (
                                 <ShadedRow as="li" key={entry.id} className="space-y-tight">
                                     {line.round > 1 && entry.round !== line.entries[i - 1]?.round && <p className="text-xs font-medium text-content-muted">{t('results.round', { number: entry.round })}</p>}
-                                    <Entry entry={entry} unit={line.unit} />
-                                    <AttachmentList at={at} attachments={results.attachments.filter(({ entryId }) => entryId === entry.id)} />
+                                    <Entry entry={entry} unit={line.unit} correctedBy={line.entries.find(({ replacesEntryId }) => replacesEntryId === entry.id)} />
+                                    <AttachmentList at={at} attachments={results.attachments.filter(({ entryId, takenOff }) => entryId === entry.id && takenOff === null)} />
                                     {entry.quantity !== null && <AttachEvidence at={at} entryId={entry.id} id={`count-attach-${entry.ordinal}`} />}
                                 </ShadedRow>
                             ))}
@@ -217,7 +225,7 @@ export function LineSheet({ tenantSlug, line, currency, at, onClose, onAsked }: 
                     setShowModal={setAsking}
                     tone="warning"
                     title={t('enter.askAgainTitle', { name })}
-                    description={`${t('enter.askAgainText')}${others ? ` ${t('enter.stopsOthers', { names: others })}` : ''}`}
+                    description={[t('enter.askAgainText'), others && t('enter.stopsOthers', { names: others }), touched && t('results.askAgainDiscards')].filter(Boolean).join(' ')}
                     confirmLabel={t('enter.askAgain')}
                     cancelLabel={t('enter.cancel')}
                     onConfirm={askAgain}

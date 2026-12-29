@@ -8,7 +8,7 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { CountSummary, CountView } from '@/app-layer/usecases/audit-inventory-counts';
 import { toMillionths } from '@/lib/audit-datasets/kinds';
 import { limitWithNoErrors } from '@/lib/audit-inventory/draw';
-import { wayOf, withoutSign } from '@/lib/audit-inventory/result-groups';
+import type { ResultsWords } from '@/lib/audit-inventory/results-words';
 
 import { refusedBecause } from '../../../datasets/_components/dataset-ui';
 import { inventoryHref, useInventoryWords } from '../../_components/inventory-ui';
@@ -56,8 +56,8 @@ export function useCountWords() {
             cents,
             /** A quantity with its unit. */
             pieces: (quantity: string, unit: string | null) => `${words.decimal(quantity)}${unit ? ` ${unit}` : ''}`,
-            /** Which way the books are wrong, and by how much. */
-            booksBy: (amount: string, currency: string | null) => t(`results.books.${wayOf(amount)}`, { amount: cents(withoutSign(amount), currency) }),
+            /** What the sentences about the results are worded with. */
+            said: (currency: string | null): ResultsWords => ({ t, number: words.number, cents: (amount) => cents(amount, currency), place: (place) => place || t('noPlace') }),
             name: (count: { number: number; label: string }) => t('name', { number: count.number, label: count.label }),
             /** Why a request was refused, in one sentence. The figures in it are the server's. */
             refusal: (err: unknown): string => {

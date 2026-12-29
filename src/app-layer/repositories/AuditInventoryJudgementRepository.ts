@@ -1,8 +1,8 @@
 /**
  * THE ONLY WRITER of what the auditor makes of the inventory work (Infleqt Audit
  * 7b-2): decisions on differences, conclusions and reviews, and the evidence attached
- * (`tests/guards/audit-dataset-single-write-seam.test.ts`). It adds; the one thing it
- * takes away again is an attachment. The callers hold the audit's row, for themselves
+ * (`tests/guards/audit-dataset-single-write-seam.test.ts`). It adds, and marks an
+ * attachment as taken off; it deletes nothing. The callers hold the audit's row, for themselves
  * to sign, and shared for the rest.
  */
 import { Prisma } from '@prisma/client';
@@ -16,9 +16,9 @@ type Actor = Pick<RequestContext, 'tenantId' | 'userId'>;
 
 export type StoredDecision = Prisma.AuditInventoryDecisionGetPayload<object>;
 export type StoredSignOff = Prisma.AuditInventorySignOffGetPayload<object>;
-/** All of one but its words, which a list of counts has no use for. */
-const WITHOUT_WORDS = { inventoryConclusion: true } as const satisfies Prisma.AuditInventorySignOffOmit;
-export type SignOffMark = Omit<StoredSignOff, 'inventoryConclusion'>;
+/** All of one but its words and figures, which a list of counts has no use for. */
+const WITHOUT_WORDS = { inventoryConclusion: true, figures: true } as const satisfies Prisma.AuditInventorySignOffOmit;
+export type SignOffMark = Omit<StoredSignOff, 'inventoryConclusion' | 'figures'>;
 const WITH_EVIDENCE = { evidence: { select: { title: true, deletedAt: true, fileRecordId: true, fileName: true } } } as const satisfies Prisma.AuditInventoryEvidenceInclude;
 export type StoredAttachment = Prisma.AuditInventoryEvidenceGetPayload<{ include: typeof WITH_EVIDENCE }>;
 
@@ -38,6 +38,12 @@ export class AuditInventoryJudgementRepository {
     static async decisionsOfLines(db: PrismaTx, ctx: Ctx, countLineIds: readonly string[]): Promise<StoredDecision[]> {
         if (countLineIds.length === 0) return [];
         return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, countLineId: { in: [...countLineIds] }, source: 'COUNT_LINE' }, orderBy: [{ countLineId: 'asc' }, { ordinal: 'asc' }], take: countLineIds.length * DECISIONS_PER_LINE });
+    }
+
+    /** Of every line of each of these counts, of each line the first one first. */
+    static async decisionsOfCounts(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredDecision[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, source: 'COUNT_LINE' }, orderBy: [{ countLineId: 'asc' }, { ordinal: 'asc' }], take: countIds.length * COUNT_LINES_MAX * DECISIONS_PER_LINE });
     }
 
     static async decisionByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredDecision | null> {
@@ -81,14 +87,17 @@ export class AuditInventoryJudgementRepository {
 
     // ─── Evidence ───
 
+    /** Every one, those taken off too. */
     static async attachments(db: PrismaTx, ctx: Ctx, countId: string): Promise<StoredAttachment[]> {
         return db.auditInventoryEvidence.findMany({ where: { tenantId: ctx.tenantId, countId }, orderBy: [{ attachedAt: 'asc' }, { id: 'asc' }], take: ATTACHMENTS_PER_COUNT, include: WITH_EVIDENCE });
     }
 
+    /** One that is still attached. */
     static async attachmentOf(db: PrismaTx, ctx: Ctx, countId: string, entryId: string | null, evidenceId: string): Promise<{ id: string } | null> {
-        return db.auditInventoryEvidence.findFirst({ where: { tenantId: ctx.tenantId, countId, entryId, evidenceId }, select: { id: true } });
+        return db.auditInventoryEvidence.findFirst({ where: { tenantId: ctx.tenantId, countId, entryId, evidenceId, takenOffAt: null }, select: { id: true } });
     }
 
+    /** Those taken off too. */
     static async howManyAttachments(db: PrismaTx, ctx: Ctx, countId: string): Promise<number> {
         return db.auditInventoryEvidence.count({ where: { tenantId: ctx.tenantId, countId } });
     }
@@ -97,11 +106,11 @@ export class AuditInventoryJudgementRepository {
         return db.auditInventoryEvidence.create({ data: { ...to, tenantId: ctx.tenantId, attachedByUserId: ctx.userId }, select: { id: true } });
     }
 
-    /** What it was attached to, or null when it is no longer there. */
-    static async detach(db: PrismaTx, ctx: Ctx, countId: string, attachmentId: string): Promise<{ evidenceId: string; entryId: string | null } | null> {
-        const found = await db.auditInventoryEvidence.findFirst({ where: { tenantId: ctx.tenantId, countId, id: attachmentId }, select: { evidenceId: true, entryId: true } });
-        if (!found) return null;
-        await db.auditInventoryEvidence.deleteMany({ where: { tenantId: ctx.tenantId, countId, id: attachmentId } });
-        return found;
+    /** What it was attached to, or null when it is no longer attached. The record of it stays. */
+    static async takeOff(db: PrismaTx, ctx: Actor, countId: string, attachmentId: string): Promise<{ evidenceId: string; entryId: string | null } | null> {
+        const attached = { tenantId: ctx.tenantId, countId, id: attachmentId, takenOffAt: null };
+        const found = await db.auditInventoryEvidence.findFirst({ where: attached, select: { evidenceId: true, entryId: true } });
+        const { count } = await db.auditInventoryEvidence.updateMany({ where: attached, data: { takenOffAt: new Date(), takenOffByUserId: ctx.userId } });
+        return count === 1 ? found : null;
     }
 }

@@ -128,6 +128,12 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId }, orderBy: [{ listLineNo: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }], take: COUNT_LINES_MAX });
     }
 
+    /** What was taken for certain or drawn, of each of these counts. */
+    static async sampleOf(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredLine[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, basis: { in: ['CERTAIN', 'DRAWN'] } }, orderBy: [{ countId: 'asc' }, { id: 'asc' }], take: countIds.length * COUNT_LINES_MAX });
+    }
+
     static async blindLines(db: PrismaTx, ctx: Ctx, countId: string): Promise<BlindLine[]> {
         return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId }, orderBy: { id: 'asc' }, take: COUNT_LINES_MAX, select: BLIND_LINE_SELECT });
     }
@@ -182,6 +188,12 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, lineId: { in: [...lineIds] } }, orderBy: [{ lineId: 'asc' }, { ordinal: 'asc' }], take: lineIds.length * ENTRIES_PER_LINE });
     }
 
+    /** Of every line of each of these counts, of each line the first one first. */
+    static async entriesOfCounts(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredEntry[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] } }, orderBy: [{ lineId: 'asc' }, { ordinal: 'asc' }], take: countIds.length * COUNT_LINES_MAX * ENTRIES_PER_LINE });
+    }
+
     static async hasEntry(db: PrismaTx, ctx: Ctx, countId: string, entryId: string): Promise<boolean> {
         return (await db.auditInventoryCountEntry.findFirst({ where: { tenantId: ctx.tenantId, countId, id: entryId }, select: { id: true } })) !== null;
     }
@@ -225,8 +237,8 @@ export class AuditInventoryCountRepository {
 
     // ─── Turns ───
 
-    /** Those who write to one line, one place, the lines or the evidence of one count wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
-    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}`): Promise<void> {
+    /** Those who write to one line, one place, the lines or the evidence of one count and those who send one command twice wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
+    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}` | `command:${string}`): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-inventory-count'), hashtext(${`${ctx.tenantId}:${on}`}))`;
     }
 }
