@@ -86,7 +86,7 @@ describeFn("a member's removal beside whoever writes what names them", () => {
         return agent.id;
     }
 
-    const waiting = (count: number) => untilWaiting(prisma, count);
+    const waiting = (count: number, orOver?: Promise<string>) => untilWaiting(prisma, count, orOver);
 
     beforeAll(async () => {
         await w.open();
@@ -227,7 +227,7 @@ describeFn("a member's removal beside whoever writes what names them", () => {
             await reaches(reads!, made);
             // Whether it waits for the goal or passes it.
             const removal = p.leaves();
-            await Promise.race([removal, waiting(1)]);
+            await waiting(1, removal);
             reads!.goOn();
             expect([await made, await removal]).toEqual(['done', 'done']);
             expect([await p.isGone(), await named(parentId)]).toEqual([true, [null, null]]);
