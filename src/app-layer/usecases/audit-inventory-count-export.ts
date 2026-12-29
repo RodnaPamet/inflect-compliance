@@ -23,7 +23,7 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { recipeOf } from '@/lib/audit-inventory/draw-recipe';
 import { ERRORS_JUDGED_MAX } from '@/lib/audit-inventory/factors';
 import type { ProjectedFigures } from '@/lib/audit-inventory/results';
-import { scopeSaid, thenSaid, verdictSaid, type ResultsWords } from '@/lib/audit-inventory/results-words';
+import { drawnTwiceSaid, scopeSaid, thenSaid, verdictSaid, type ResultsWords } from '@/lib/audit-inventory/results-words';
 import { MEMO_QUESTIONS } from '@/lib/audit-inventory/count';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import type { Locale } from '@/lib/locale-constants';
@@ -105,6 +105,7 @@ function howItWasDrawn({ view }: Workbook, words: Words): Row[] {
     if (!draw || !list) return [[r('method'), tCount(`method.${view.method}`)], ...view.places.map((place): Row => [r('place'), place || r('noPlace')])];
     const { reading } = draw;
     const [wide, plain] = [{ minimumFractionDigits: 0, maximumFractionDigits: 6 }, new Intl.NumberFormat(locale)];
+    const twice = drawnTwiceSaid(view.lines.filter(({ secondHitAt }) => secondHitAt !== null).length, saidIn(words, list.currency));
     const steps = recipeOf(view, {
         t: tCount,
         field,
@@ -141,7 +142,8 @@ function howItWasDrawn({ view }: Workbook, words: Words): Row[] {
             const number = i + 1;
             return [[r('roundTotal', { number }), amountCell(total)], ...(asked === null ? [] : [[r('roundAsked', { number }), asked] as Row]), [r('roundInterval', { number }), amountCell(interval)], [r('roundTaken', { number }), taken], [r('roundValue', { number }), amountCell(takenValue)]];
         }),
-        ...(view.method === 'VALUE' ? ([[r('interval'), amountCell(draw.interval)], [r('start'), draw.startAt === null ? r('allCertain') : amountCell(draw.startAt)]] as Row[]) : [[r('seed'), draw.seed] as Row]),
+        ...(view.method === 'VALUE' ? ([[r('interval'), amountCell(draw.interval)], draw.methodVersion === 1 ? [r('start'), draw.startAt === null ? r('allCertain') : amountCell(draw.startAt)] : [r('seed'), draw.seed ?? r('allCertain')]] as Row[]) : [[r('seed'), draw.seed] as Row]),
+        ...(twice === null ? [] : [[r('drawnTwice'), twice] as Row]),
         ...(draw.redrawReason === null ? [] : [[r('redrawReason'), draw.redrawReason] as Row]),
         [r('drawsFromList'), view.drawsFromList],
         ...steps.map((step, i): Row => [r('step', { number: i + 1 }), step]),
@@ -222,7 +224,7 @@ function recordSheet(book: Workbook, words: Words): XlsxSheet {
 
 // ─── The rest ───
 
-type Drawn = ResultLine & Pick<CountLineView, 'hitAt' | 'runningTo'>;
+type Drawn = ResultLine & Pick<CountLineView, 'hitAt' | 'secondHitAt' | 'runningTo'>;
 interface OfLine<T> {
     line: ResultLine;
     one: T;
@@ -254,7 +256,7 @@ function sheetsOfLines({ view, results, places }: Workbook, words: Words): XlsxS
     };
     const yesNo = (is: boolean) => t(is ? 'yes' : 'no');
     const drawn = new Map(view.lines.map((line) => [line.id, line]));
-    const lines = results.lines.map((line): Drawn => ({ ...line, hitAt: drawn.get(line.id)?.hitAt ?? null, runningTo: drawn.get(line.id)?.runningTo ?? null }));
+    const lines = results.lines.map((line): Drawn => ({ ...line, hitAt: drawn.get(line.id)?.hitAt ?? null, secondHitAt: drawn.get(line.id)?.secondHitAt ?? null, runningTo: drawn.get(line.id)?.runningTo ?? null }));
     const ordinals = new Map(results.lines.flatMap(({ entries }) => entries.map(({ id, ordinal }) => [id, ordinal])));
     return [
         sheetOf<Drawn>(words, 'lines', [
@@ -268,6 +270,7 @@ function sheetsOfLines({ view, results, places }: Workbook, words: Words): XlsxS
             { key: 'listLineNo', cell: ({ listLineNo }) => listLineNo },
             { key: 'runningTo', width: 16, cell: ({ runningTo }) => amountCell(runningTo) },
             { key: 'hitAt', width: 14, cell: ({ hitAt }) => amountCell(hitAt) },
+            ...(lines.some(({ secondHitAt }) => secondHitAt !== null) ? [{ key: 'secondHitAt', width: 14, cell: ({ secondHitAt }: Drawn) => amountCell(secondHitAt) }] : []),
             { key: 'bookQuantity', width: 14, cell: ({ bookQuantity }) => amountCell(bookQuantity) },
             { key: 'bookValue', width: 16, cell: ({ bookValue }) => amountCell(bookValue) },
             { key: 'state', width: 20, cell: ({ state }) => tCount(`lineState.${state}`) },

@@ -41,7 +41,7 @@ it('draws what exact arithmetic draws, also where a running total falls exactly 
         expect(plain.certain).toEqual([]);
         const cells = { R: inASpreadsheet(hitsFormula('R', plain.startAt!, interval, 'en'), 'R'), P: inASpreadsheet(hitsFormula('P', plain.startAt!, interval, 'en'), 'P') };
         expect({ run, drawn: drawnWith(lines, (cell, amount) => cells[cell](amount)) }).toEqual({ run, drawn: plain.drawn.map(([code]) => code) });
-        onAHit += plain.drawn.filter(([, hitAt, runningTo]) => hitAt === runningTo).length;
+        onAHit += plain.drawn.filter(([, hitAt, , runningTo]) => hitAt === runningTo).length;
         const naive = drawnWith(lines, (_, amount) => Math.floor((amount - Number(plain.startAt)) / Number(interval)));
         if (naive.join() !== plain.drawn.map(([code]) => code).join()) wrongBefore++;
     }

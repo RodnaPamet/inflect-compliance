@@ -8,8 +8,9 @@
  *   - What the auditor explained of a difference is no error. Each figure is given
  *     before and after that.
  *   - A line taken for certain stands for itself. A drawn one stands for a whole step
- *     of the draw, in the proportion it was wrong; at random the errors found are
- *     carried to the whole by value.
+ *     of the draw, in the proportion it was wrong, and for two when the hits of two
+ *     steps fell on it: in the upper limit it is then two errors. At random the errors
+ *     found are carried to the whole by value.
  *   - Too high and too low are never set against each other when the sample is judged.
  *   - Nothing is said of the whole while a line it needs has no answer, or was counted
  *     at a moment that is not the list's.
@@ -23,7 +24,11 @@ import { dayOf, standingOf, type CountEntry, type CountMoment, type LineState } 
 import { restNotDrawnFrom, type Certainty, type CountMethod, type DrawRound } from './draw';
 import { ERRORS_JUDGED_MAX, FACTORS } from './factors';
 
-/** Of the rules below. A conclusion keeps the one it was given under, and says so when it is not this one. */
+/**
+ * Of the rules below. A conclusion keeps the one it was given under, and says so when it
+ * is not this one. What a line with two hits stands for came with the first counts that
+ * can have one, so it changed no figure of any count and is no new version.
+ */
 export const RESULTS_VERSION = 1;
 
 const ZERO = BigInt(0);
@@ -71,6 +76,8 @@ export interface CountedEntry extends CountEntry {
 
 export interface BookLine {
     basis: 'CERTAIN' | 'DRAWN' | 'PICKED' | 'FLOOR';
+    /** How many hits of a draw by value fell on it: 2 when the next step's did too, else 1. */
+    hits: 1 | 2;
     bookQuantity: string | null;
     bookValue: string | null;
     inList: 'YES' | 'OTHER_PLACE' | 'NO' | 'NO_LIST';
@@ -270,6 +277,7 @@ export interface DrawToProject {
 /** One line of the sample with the error it is taken to have, in whole millionths. */
 interface Wrong {
     basis: BookLine['basis'];
+    hits: BookLine['hits'];
     pieces: bigint;
     /** Null: the list has none for it. */
     worth: bigint | null;
@@ -279,12 +287,12 @@ interface Wrong {
 const hundredths = (factor: string) => BigInt(factor.replace('.', ''));
 
 /** What one line of a draw by value says of the whole. */
-const standsFor = ({ basis, pieces, worth, error }: Wrong, step: bigint) => rounded((basis === 'CERTAIN' ? worth! : step) * error, pieces);
+const standsFor = ({ basis, hits, pieces, worth, error }: Wrong, step: bigint) => rounded((basis === 'CERTAIN' ? worth! : step * BigInt(hits)) * error, pieces);
 
 /** The same for a page, after what was explained. Null for every other line, and at random, where the lines say it together. */
 export function projectedOf(draw: Pick<DrawToProject, 'method' | 'interval'> | null, line: BookLine, result: Pick<LineResult, 'error'>): string | null {
     if (draw?.method !== 'VALUE' || result.error === null || (line.basis !== 'CERTAIN' && line.basis !== 'DRAWN')) return null;
-    return fromMillionths(standsFor({ basis: line.basis, pieces: toMillionths(line.bookQuantity!), worth: toMillionths(line.bookValue!), error: toMillionths(result.error) }, toMillionths(draw.interval!)));
+    return fromMillionths(standsFor({ basis: line.basis, hits: line.hits, pieces: toMillionths(line.bookQuantity!), worth: toMillionths(line.bookValue!), error: toMillionths(result.error) }, toMillionths(draw.interval!)));
 }
 
 function byValue(draw: DrawToProject, lines: readonly Wrong[], notDrawnFrom: Projection['notDrawnFrom']): ProjectedFigures {
@@ -295,8 +303,8 @@ function byValue(draw: DrawToProject, lines: readonly Wrong[], notDrawnFrom: Pro
     const both = [...certain, ...carried];
     const [tooHigh, tooLow] = [sumOf(both.filter((amount) => amount < ZERO)), sumOf(both.filter((amount) => amount > ZERO))];
 
-    // The largest share first: the factors grow by less with each error, so this order gives the most.
-    const high = drawn.filter(({ error }) => error < ZERO).sort((a, b) => {
+    // An error for each hit. The largest share first: the factors grow by less with each error, so this order gives the most.
+    const high = drawn.filter(({ error }) => error < ZERO).flatMap((line) => Array.from({ length: line.hits }, () => line)).sort((a, b) => {
         const [one, other] = [a.error * b.pieces, b.error * a.pieces];
         return one < other ? -1 : one > other ? 1 : 0;
     });
@@ -356,7 +364,7 @@ export function projectionOf(draw: DrawToProject | null, all: ReadonlyArray<{ li
     // None is left out in silence: what one of them would say is not known.
     if (comparable.length < sample.length) return none('COUNT_NEEDS_COMPARISON');
     const wrong = (of: 'difference' | 'error') =>
-        sample.map(({ line, result }): Wrong => ({ basis: line.basis, pieces: toMillionths(line.bookQuantity!), worth: line.bookValue === null ? null : toMillionths(line.bookValue), error: toMillionths(result[of]!) }));
+        sample.map(({ line, result }): Wrong => ({ basis: line.basis, hits: line.hits, pieces: toMillionths(line.bookQuantity!), worth: line.bookValue === null ? null : toMillionths(line.bookValue), error: toMillionths(result[of]!) }));
     const before = wrong('difference');
     if (draw.method === 'RANDOM') {
         if (draw.populationValue === null || before.some(({ worth }) => worth === null)) return none('VALUE_MISSING');

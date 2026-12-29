@@ -3,8 +3,9 @@
  * count keeps (Infleqt Audit 7b), in the words and the number signs of whoever reads.
  * The page and the Excel file give the same ones.
  */
-import type { CountView } from '@/app-layer/usecases/audit-inventory-counts';
-import { toMillionths } from '@/lib/audit-datasets/kinds';
+import type { CountView, DrawRecord } from '@/app-layer/usecases/audit-inventory-counts';
+import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import { aboutHowMany } from './draw';
 
 export interface RecipeWords {
     /** Of `auditInventoryCount`. */
@@ -17,9 +18,19 @@ export interface RecipeWords {
 }
 
 /**
+ * How many hits fell on an item, as a spreadsheet counts them (version 2). The hits are in
+ * column H. Everything compared was rounded as the steps say, so what is equal is equal
+ * while the list is worth less than a billion.
+ */
+export function hitsOnFormula(locale: string): string {
+    const separator = locale === 'bg' ? ';' : ',';
+    return `COUNTIFS(${['H:H', '">"&P', 'H:H', '"<="&R'].join(`${separator} `)})`;
+}
+
+/**
  * How many hits lie at or below a running total, less one, as a spreadsheet works it
  * out. A spreadsheet holds amounts in twos, where 0.1 has no end, so both sides are
- * whole millionths: it is right to the last one while the list is worth less than a billion.
+ * whole millionths: it is right to the last one while the list is worth less than a billion. For version 1.
  */
 export function hitsFormula(cell: 'R' | 'P', start: string, interval: string, locale: string): string {
     const [mark, separator] = locale === 'bg' ? [',', ';'] : ['.', ','];
@@ -49,6 +60,18 @@ function fileSteps({ draw, list }: CountView, { t, field, number }: RecipeWords)
     ];
 }
 
+/** From the running totals on: the hits, and what they fell on. */
+function hitSteps({ methodVersion, seed, rounds }: DrawRecord, start: string, interval: string, { t, number, decimal }: RecipeWords, locale: string): string[] {
+    if (methodVersion === 1) return [t('recipe.formula', { ofR: hitsFormula('R', start, interval, locale), ofP: hitsFormula('P', start, interval, locale), millions: String(toMillionths(interval)) })];
+    const last = rounds.at(-1)!;
+    const steps = aboutHowMany(fromMillionths(toMillionths(last.total) - toMillionths(last.takenValue)), interval);
+    return [
+        t('recipe.steps', { interval: decimal(interval, 2), count: steps, steps: number(steps) }),
+        t('recipe.stepHash', { seed: seed!, cents: interval.replace('.', '').replace(/^0+/, ''), first: decimal(start, 2) }),
+        t('recipe.hitsOn', { formula: hitsOnFormula(locale) }),
+    ];
+}
+
 export function recipeOf(count: CountView, words: RecipeWords, locale: string): string[] {
     const { t, number, decimal } = words;
     const draw = count.draw!;
@@ -64,7 +87,7 @@ export function recipeOf(count: CountView, words: RecipeWords, locale: string): 
                   t('recipe.leaveOutValue', units),
                   t(draw.asked === null ? 'recipe.certain' : 'recipe.certainRounds', { interval: decimal(interval, 2), count: certain, units: number(certain), asked: number(draw.asked ?? 0), rounds: draw.rounds.length }),
                   // Without a start nothing was left to draw from by chance.
-                  ...(start === null ? [] : [t('recipe.running'), t('recipe.formula', { ofR: hitsFormula('R', start, interval, locale), ofP: hitsFormula('P', start, interval, locale), millions: String(toMillionths(interval)) })]),
+                  ...(start === null ? [] : [t('recipe.running'), ...hitSteps(draw, start, interval, words, locale)]),
               ]
             : [t('recipe.leaveOutRandom', units), t('recipe.hash', { seed: draw.seed ?? '' }), t('recipe.first', { count: draw.asked ?? 0, units: number(draw.asked ?? 0) })]),
     ];

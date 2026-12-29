@@ -2,8 +2,11 @@
  * Drawing a test count from a stock list (Infleqt Audit 7b), against a real
  * database:
  *
- *   - the worked example of the design, word for word;
- *   - the SQL draws what a plain walk over the lines draws, on random lists;
+ *   - the worked examples of the design, word for word: by value of version 1, which
+ *     counts drawn before are repeated with, and of version 2, which is drawn now;
+ *   - the SQL draws what a plain walk over the lines draws, on random lists, in both;
+ *   - a list that repeats in the rhythm of the step gives a one-sided sample with one
+ *     start for all of it, and none with a new one in each step;
  *   - what is needed to draw the same again is kept and shown, and drawing again
  *     is seen;
  *   - the audit is not held while a draw works, and is asked again at its end;
@@ -24,11 +27,12 @@ jest.mock('@/lib/audit-inventory/draw', () =>
 import { prismaTestClient } from '../helpers/db';
 import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal, refusalDetails, type StockLine } from '../helpers/inventory-world';
-import { drawAtRandomPlainly, drawByValuePlainly } from '../helpers/inventory-draw-reference';
+import { drawAtRandomPlainly, drawByValuePlainly, drawInStepsPlainly } from '../helpers/inventory-draw-reference';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { intervalFromMisstatement, type Certainty } from '@/lib/audit-inventory/draw';
-import { AuditInventoryReadRepository, type DrawnLine } from '@/app-layer/repositories/AuditInventoryReadRepository';
+import { AuditInventoryCountRepository } from '@/app-layer/repositories/AuditInventoryCountRepository';
+import { AuditInventoryReadRepository, type DrawnLine, type HitsOf } from '@/app-layer/repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '@/app-layer/repositories/AuditRepository';
 import { deleteAuditDataset, removeAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryCount, listInventoryCounts, listInventoryPlaces, setInventoryCountAside, startInventoryCount } from '@/app-layer/usecases/audit-inventory-counts';
@@ -52,12 +56,12 @@ afterAll(async () => {
 });
 
 const inTenant = <T>(work: (db: PrismaTx) => Promise<T>) => runInTenantContext(ctxOf(A), work);
-/** What becomes this start, in cents. The remainder and one. */
-const startingAt = (start: string) => toMillionths(start) / BigInt(10_000) - BigInt(1);
 const names = (lines: readonly DrawnLine[], basis?: DrawnLine['basis']) => lines.filter((line) => basis === undefined || line.basis === basis).map(({ code, place }) => (place ? `${code}@${place}` : code));
 
-const byValue = (datasetId: string, size: { interval: string } | { asked: number }, start = '0.01', places: string[] = [], byPlace = false) =>
-    inTenant((db) => AuditInventoryReadRepository.drawByValue(db, { tenantId: A }, { datasetId, byPlace, places }, size, startingAt(start)));
+type Size = { interval: string } | { asked: number };
+const drawn = (datasetId: string, size: Size, hits: HitsOf, places: string[] = [], byPlace = false) => inTenant((db) => AuditInventoryReadRepository.drawByValue(db, { tenantId: A }, { datasetId, byPlace, places }, size, hits));
+/** By value of version 1, from its start. */
+const byValue = (datasetId: string, size: Size, start = '0.01') => drawn(datasetId, size, { start });
 const atRandom = (datasetId: string, asked: number, seed: string, places: string[] = [], byPlace = false) => inTenant((db) => AuditInventoryReadRepository.drawAtRandom(db, { tenantId: A }, { datasetId, byPlace, places }, asked, seed));
 
 type Draw = Record<string, unknown> & { method?: string };
@@ -84,7 +88,22 @@ const VALUES: Array<[string, string, string | null]> = [
 const EXAMPLE: StockLine[] = VALUES.map(([itemCode, quantity, unitCost]) => ({ itemCode, quantity, unitCost, itemName: `Item ${itemCode}`, unit: 'pcs' }));
 
 describe('the worked example', () => {
-    it('from a tolerable misstatement of 30,000 at 95%', async () => {
+    it('with a new start in each step, from the seed 0123456789abcdef0123456789abcdef', async () => {
+        const list = await stockList(EXAMPLE);
+        // Worked out apart, in another language, from what the page says of the method.
+        for (const size of [{ interval: '10000.00' }, { asked: 5 }]) {
+            const found = await drawn(list, size, { seed: '0123456789abcdef0123456789abcdef' });
+            expect(names(found.lines, 'CERTAIN')).toEqual(['A02', 'A06']);
+            // Three steps and two lines: the hits of steps 0 and 1 both fall on A05, which goes from 5,450 to 15,350.
+            expect(found.lines.filter(({ basis }) => basis === 'DRAWN').map(({ code, hitAt, secondHitAt, runningTo }) => [code, hitAt, secondHitAt, runningTo])).toEqual([
+                ['A05', '9829.47', '14544.71', '15350'],
+                ['A09', '24158.26', null, '28000'],
+            ]);
+            expect(found).toMatchObject({ startAt: '9829.47', interval: '10000.00', linesDrawn: 4 });
+        }
+    });
+
+    it('of version 1, from a tolerable misstatement of 30,000 at 95%', async () => {
         const list = await stockList(EXAMPLE);
         const interval = intervalFromMisstatement('30000', 95);
         const TABLE: Array<[string, string[]]> = [
@@ -130,7 +149,7 @@ describe('the worked example', () => {
         expect(await refusalDetails(start({ datasetId: list, tolerable: '300000' }))).toMatchObject({ reason: 'LIST_SMALLER_THAN_INTERVAL', interval: '100000.00', value: '70000' });
     });
 
-    it('ten units of 1.004 with 3 typed give four, and twelve of the first ten make everything certain', async () => {
+    it('of version 1: ten units of 1.004 with 3 typed give four, and twelve of the first ten make everything certain', async () => {
         const small = await stockList(Array.from({ length: 10 }, (_, i) => ({ itemCode: `S${i + 1}`, quantity: '1', unitCost: '1.004' })));
         const four = await byValue(small, { asked: 3 });
         expect([four.interval, names(four.lines)]).toEqual(['3.34', ['S1', 'S4', 'S7', 'S10']]);
@@ -157,6 +176,17 @@ describe('the worked example', () => {
     });
 });
 
+type Found = Awaited<ReturnType<typeof drawn>>;
+/** What the SQL gave, as the plain walks say it. */
+const asPlain = (found: Found) => ({
+    population: found.value,
+    rounds: found.rounds.map(({ interval, taken }) => ({ interval: fromMillionths(toMillionths(interval)), taken })),
+    startAt: found.startAt && fromMillionths(toMillionths(found.startAt)),
+    certain: names(found.lines, 'CERTAIN').sort(),
+    drawn: found.lines.filter(({ basis }) => basis === 'DRAWN').map((line) => [names([line])[0], line.hitAt, line.secondHitAt, line.runningTo]),
+    leftOut: Object.fromEntries(found.leftOut.map(({ reason, units }) => [reason, units])),
+});
+
 describe('the SQL against a plain walk over the lines', () => {
     /** The same lists in every run. */
     let seed = 11;
@@ -177,8 +207,8 @@ describe('the SQL against a plain walk over the lines', () => {
         return lines;
     }
 
-    it('draws the same lines, hit for hit, by value and at random', async () => {
-        let compared = 0;
+    it('draws the same lines, hit for hit, by value of both versions and at random', async () => {
+        const seen = { lines: 0, pastTheEnd: 0 };
         for (let run = 0; run < 14; run++) {
             const lines = population(5 + next(run < 10 ? 60 : 900));
             const list = await stockList(lines);
@@ -187,23 +217,19 @@ describe('the SQL against a plain walk over the lines', () => {
                 const from = { datasetId: list, byPlace, places };
                 for (const size of [{ asked: 1 }, { asked: 1 + next(12) }, { asked: 500 }, { interval: intervalFromMisstatement(['1', '250', '40000'][next(3)]!, [95, 90, 80][next(3)] as Certainty) }]) {
                     const random = BigInt(next(1_000_000_000)) * BigInt(next(1_000_000_000));
-                    const plain = drawByValuePlainly(lines, from, size, random);
-                    const found = await inTenant((db) => AuditInventoryReadRepository.drawByValue(db, { tenantId: A }, from, size, random));
-                    if (found.linesDrawn > 1_000) continue;
-                    const what = { run, byPlace, places, size: JSON.stringify(size) };
-                    expect({
-                        ...what,
-                        population: found.value,
-                        rounds: found.rounds.map(({ interval, taken }) => ({ interval: fromMillionths(toMillionths(interval)), taken })),
-                        startAt: found.startAt && fromMillionths(toMillionths(found.startAt)),
-                        certain: names(found.lines, 'CERTAIN').sort(),
-                        drawn: found.lines.filter(({ basis }) => basis === 'DRAWN').map((line) => [names([line])[0], line.hitAt, line.runningTo]),
-                        leftOut: Object.fromEntries(found.leftOut.map(({ reason, units }) => [reason, units])),
-                    }).toEqual({ ...what, ...plain });
-                    expect(found.linesDrawn).toBe(found.lines.length);
-                    // None is hit twice, whatever its value.
-                    expect(new Set(names(found.lines)).size).toBe(found.lines.length);
-                    compared += found.lines.length;
+                    const one = drawByValuePlainly(lines, from, size, random);
+                    const { hits: _hits, pastTheEnd, ...inSteps } = drawInStepsPlainly(lines, from, size, `seed-${random}`);
+                    for (const [version, plain, hits] of [[1, one, { start: one.startAt ?? '0.01' }], [2, inSteps, { seed: `seed-${random}` }]] as const) {
+                        const found = await drawn(list, size, hits, places, byPlace);
+                        const what = { version, run, byPlace, places, size: JSON.stringify(size) };
+                        // Exact also when there are more than are read.
+                        expect({ ...what, lines: found.linesDrawn }).toEqual({ ...what, lines: plain.certain.length + plain.drawn.length });
+                        if (found.linesDrawn > 1_000) continue;
+                        expect({ ...what, ...asPlain(found) }).toEqual({ ...what, ...plain });
+                        expect(new Set(names(found.lines)).size).toBe(found.lines.length);
+                        seen.lines += found.lines.length;
+                    }
+                    seen.pastTheEnd += pastTheEnd;
                 }
                 const asked = 1 + next(20);
                 const plain = drawAtRandomPlainly(lines, from, asked, `seed-${run}`);
@@ -212,7 +238,49 @@ describe('the SQL against a plain walk over the lines', () => {
             }
             await world.clearWork();
         }
-        expect(compared).toBeGreaterThan(1_000);
+        expect(seen.lines).toBeGreaterThan(2_000);
+        expect(seen.pastTheEnd).toBeGreaterThan(20);
+    });
+
+    it('also in steps of one cent, with amounts as large as the list can hold, and to the end of a step', async () => {
+        const line = (itemCode: string, unitCost: string): StockLine => ({ itemCode, quantity: '1', unitCost: fromMillionths(toMillionths(unitCost)) });
+        const lists: Array<[StockLine[], Size]> = [
+            // Below a cent each, so that none is certain: every step has room for one hit alone, its last cent.
+            [Array.from({ length: 300 }, (_, i) => line(`C${i}`, fromMillionths(BigInt(1 + next(9_999))))), { interval: '0.01' }],
+            [Array.from({ length: 40 }, (_, i) => line(`H${i}`, `${1 + next(9)}${'7'.repeat(14)}.${100_000 + next(899_999)}`)), { asked: 12 }],
+            // Each nearly a whole step, so that many are drawn twice.
+            [Array.from({ length: 60 }, (_, i) => line(`T${i}`, `${800_000 + next(99_999)}${'9'.repeat(9)}.${100_000 + next(899_999)}`)), { interval: '900000000000000.01' }],
+            // The list ends where a step does, and some items end where one begins.
+            [Array.from({ length: 60 }, (_, i) => line(`E${i}`, ['25', '50', '99.99', '0.01', '75'][i % 5]!)), { interval: '100.00' }],
+        ];
+        let twice = 0;
+        for (const [lines, size] of lists) {
+            const list = await stockList(lines);
+            for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+                const { hits: _hits, pastTheEnd: _past, ...plain } = drawInStepsPlainly(lines, { byPlace: false, places: [] }, size, seed);
+                const found = await drawn(list, size, { seed });
+                expect(plain.drawn.length).toBeGreaterThan(0);
+                expect({ seed, ...asPlain(found) }).toEqual({ seed, ...plain });
+                twice += plain.drawn.filter(([, , second]) => second !== null).length;
+            }
+        }
+        expect(twice).toBeGreaterThan(50);
+    });
+
+    it('a list that repeats in the rhythm of the step', async () => {
+        // Forty shops, each with the same four items worth one step together. Only the first is wrong in the books.
+        const lines = Array.from({ length: 40 }, (_, shop) => ['WRONG', 'B', 'C', 'D'].map((what): StockLine => ({ itemCode: `${what}-${shop}`, quantity: '1', unitCost: '25' }))).flat();
+        const list = await stockList(lines);
+        const wrong = (found: { lines: readonly DrawnLine[] }) => names(found.lines).filter((name) => name!.startsWith('WRONG')).length;
+        // One start: all of the forty lines or none, whatever the start is, where a quarter is right.
+        const oneStart = await Promise.all(['0.01', '20', '25', '25.01', '60', '100'].map((at) => byValue(list, { interval: '100.00' }, at)));
+        expect(oneStart.map(wrong)).toEqual([40, 40, 40, 0, 0, 0]);
+        const inSteps: number[] = [];
+        for (let i = 0; i < 20; i++) inSteps.push(wrong(await drawn(list, { interval: '100.00' }, { seed: `rhythm-${i}` })));
+        // Forty throws of one in four: 10, give or take 2.7. Never one-sided, and right on average.
+        expect(Math.min(...inSteps)).toBeGreaterThan(1);
+        expect(Math.max(...inSteps)).toBeLessThan(22);
+        expect(Math.abs(inSteps.reduce((a, b) => a + b) / 20 - 10)).toBeLessThan(2.5);
     });
 });
 
@@ -232,18 +300,17 @@ describe('a draw that is recorded', () => {
             can: { count: true, setAside: true },
             draw: {
                 file: { name: 'stock.csv', sha256: dataset.sourceFileSha256 },
-                byPlace: true, methodVersion: 1, tolerable: '30000', certainty: 95, factor: '3.00', asked: null, sizeReason: null, populationUnits: 10, populationValue: '70000', interval: '10000.00', seed: null, redrawReason: null,
+                byPlace: true, methodVersion: 2, tolerable: '30000', certainty: 95, factor: '3.00', asked: null, sizeReason: null, populationUnits: 10, populationValue: '70000', interval: '10000.00', seed: expect.stringMatching(/^[0-9a-f]{32}$/), redrawReason: null,
                 rounds: [{ total: '70000', asked: null, interval: '10000.00', taken: 2, takenValue: '40000' }],
                 leftOut: [{ reason: 'QUANTITY_NOT_POSITIVE', units: 1, value: '-350' }, { reason: 'NO_VALUE', units: 1, value: null }, { reason: 'VALUE_NOT_POSITIVE', units: 1, value: '0' }],
             },
         });
-        const { startAt } = count.draw!;
-        expect(Number(startAt)).toBeGreaterThan(0);
-        expect(Number(startAt)).toBeLessThanOrEqual(10_000);
+        const { startAt, seed, interval } = count.draw!;
         // From what is shown alone, a plain walk over the file finds the same lines.
-        const plain = drawByValuePlainly(lines, { byPlace: true, places: count.places }, { interval: count.draw!.interval! }, startingAt(startAt!));
-        expect(count.lines.filter(({ basis }) => basis === 'DRAWN').map(({ code, place, hitAt, runningTo }) => [`${code}@${place}`, hitAt, runningTo])).toEqual(plain.drawn);
-        expect(count.lines.find(({ code }) => code === 'A02')).toMatchObject({ basis: 'CERTAIN', name: 'Item A02', unit: 'pcs', place: 'Shop', bookQuantity: '1300', bookValue: '26000', inList: 'YES', listLineNo: 3, hitAt: null, runningTo: null, addedBy: null, state: 'TO_COUNT' });
+        const plain = drawInStepsPlainly(lines, { byPlace: true, places: count.places }, { interval: interval! }, seed!);
+        expect(count.lines.filter(({ basis }) => basis === 'DRAWN').map(({ code, place, hitAt, secondHitAt, runningTo }) => [`${code}@${place}`, hitAt, secondHitAt, runningTo])).toEqual(plain.drawn);
+        expect(toMillionths(startAt!)).toBe(toMillionths(plain.startAt!));
+        expect(count.lines.find(({ code }) => code === 'A02')).toMatchObject({ basis: 'CERTAIN', name: 'Item A02', unit: 'pcs', place: 'Shop', bookQuantity: '1300', bookValue: '26000', inList: 'YES', listLineNo: 3, hitAt: null, secondHitAt: null, runningTo: null, addedBy: null, state: 'TO_COUNT' });
         expect(count.progress).toEqual({ all: count.lines.length, toCount: count.lines.length, counted: 0, notCounted: 0, withdrawn: 0 });
         expect(await getInventoryCount(ctxOf(A), count.id)).toEqual(count);
 
@@ -256,13 +323,16 @@ describe('a draw that is recorded', () => {
     it('at random keeps its seed, and one without a list has neither a size nor lines', async () => {
         const list = await stockList(EXAMPLE);
         const random = await start({ method: 'RANDOM', datasetId: list, asked: 4, sizeReason: 'A small shop' });
-        expect(random).toMatchObject({ method: 'RANDOM', draw: { asked: 4, sizeReason: 'A small shop', tolerable: null, certainty: null, factor: null, rounds: [], interval: null, startAt: null, populationValue: null, seed: expect.stringMatching(/^[0-9a-f]{32}$/) } });
+        expect(random).toMatchObject({ method: 'RANDOM', draw: { methodVersion: 1, asked: 4, sizeReason: 'A small shop', tolerable: null, certainty: null, factor: null, rounds: [], interval: null, startAt: null, populationValue: null, seed: expect.stringMatching(/^[0-9a-f]{32}$/) } });
         expect(random.lines.map(({ code }) => code)).toEqual([...drawAtRandomPlainly(EXAMPLE, { byPlace: false, places: [] }, 4, random.draw!.seed!).drawn].sort());
+        // By value, a seed only when something was left to chance.
+        const certain = await start({ datasetId: list, tolerable: '1500', redrawReason: 'x' });
+        expect(certain).toMatchObject({ draw: { methodVersion: 2, interval: '500.00', startAt: null, seed: null } });
         const [raw] = await prisma.$queryRaw<{ reason: string }[]>`SELECT "sizeReason" AS "reason" FROM "AuditInventoryCount" WHERE "id" = ${random.id}`;
         expect(raw!.reason).toMatch(/^v[12]:/);
 
         const bare = await start({ method: 'NO_LIST', places: ['Yard', 'Cold room'] });
-        expect(bare).toMatchObject({ number: 2, method: 'NO_LIST', list: null, draw: null, draws: [], drawsFromList: 0, places: ['Cold room', 'Yard'], lines: [], progress: { all: 0 } });
+        expect(bare).toMatchObject({ number: 3, method: 'NO_LIST', list: null, draw: null, draws: [], drawsFromList: 0, places: ['Cold room', 'Yard'], lines: [], progress: { all: 0 } });
     });
 
     it('says how many draws exist from its list, also from the same file imported again, and asks why', async () => {
@@ -366,6 +436,19 @@ describe('a draw is refused', () => {
         // 0.33 of 70,000 would be more than 200,000 lines; A01 to A10 are all it has.
         const long = await stockList(Array.from({ length: 1_200 }, (_, i) => ({ itemCode: `L${i}`, quantity: '1', unitCost: '1' })));
         expect(await refusalDetails(start({ datasetId: long, tolerable: '3' }))).toEqual({ reason: 'SAMPLE_TOO_LARGE', lines: 1_200, max: 1_000 });
+        // Lines are counted, not hits: each of these holds nearly a whole step, so many of them are drawn twice.
+        const nearly = (count: number): StockLine[] => Array.from({ length: count }, (_, i) => ({ itemCode: `N${i}`, quantity: '1', unitCost: '0.97' }));
+        const some = nearly(1_100);
+        const fits = await start({ datasetId: await stockList(some), tolerable: '3' });
+        const { hits, drawn: plainly } = drawInStepsPlainly(some, { byPlace: false, places: [] }, { interval: '1.00' }, fits.draw!.seed!);
+        expect([hits.length, fits.lines.length]).toEqual([1_067, plainly.length]);
+        expect(fits.lines.length).toBeLessThanOrEqual(1_000);
+        const more = await refusalDetails(start({ datasetId: await stockList(nearly(1_400)), tolerable: '3' }));
+        expect(more).toMatchObject({ reason: 'SAMPLE_TOO_LARGE', max: 1_000 });
+        // 1,358 hits; about one line in six has two.
+        expect(more!.lines).toBeGreaterThan(1_050);
+        expect(more!.lines).toBeLessThan(1_250);
+        await prisma.auditInventoryCount.deleteMany({ where: { tenantId: A } });
         for (const tolerable of ['0', '0.00', '-5', '1.234', '1e3', '']) expect(StartInventoryCountSchema.safeParse({ ...asked({ datasetId: list }), draw: { method: 'VALUE', datasetId: list, tolerable, certainty: 95 } }).success).toBe(false);
         expect(StartInventoryCountSchema.safeParse({ ...asked({ datasetId: list }), countedOn: '2025-02-30' }).success).toBe(false);
         expect(await prisma.auditInventoryCount.count({ where: { tenantId: A } })).toBe(0);
@@ -495,7 +578,45 @@ describe('a count set aside', () => {
     });
 });
 
+describe('a count drawn before each step had a start of its own', () => {
+    it('is read as it was, beside one drawn now', async () => {
+        const list = await stockList(EXAMPLE);
+        const now = await start({ datasetId: list });
+        const old = await byValue(list, { interval: '10000.00' }, '4321.00');
+        // As the build before this one writes it, which may still run beside it.
+        const { id } = await inTenant((db) =>
+            AuditInventoryCountRepository.add(
+                db,
+                ctxOf(A),
+                {
+                    auditId: at[A]!.audit, number: 2, label: 'Before', places: [], byPlace: false, method: 'VALUE', methodVersion: 1, countedOn: new Date('2025-12-31'), countMoment: 'END_OF_DAY', commandKey: randomUUID(),
+                    datasetId: list, datasetHash: now.list!.contentHash, listDay: new Date('2025-12-31'), currency: 'EUR', sizeBasis: 'FROM_MISSTATEMENT', tolerable: '30000', certainty: 95, factor: '3.00',
+                    populationUnits: old.units, populationValue: old.value, leftOut: old.leftOut as unknown as object[], steps: old.rounds as unknown as object[], interval: old.interval, startAt: old.startAt,
+                },
+                old.lines.map((line) => ({ basis: line.basis, itemCode: line.code, place: line.place, unit: line.unit, bookQuantity: line.quantity, bookValue: line.value, inList: 'YES', listLineNo: line.line, hitAt: line.hitAt, runningTo: line.runningTo })),
+            ),
+        );
+        const read = await getInventoryCount(ctxOf(A), id);
+        expect(read.draw).toMatchObject({ methodVersion: 1, startAt: '4321.00', seed: null, interval: '10000.00' });
+        expect(read.lines.filter(({ basis }) => basis === 'DRAWN').map(({ code, hitAt, secondHitAt, runningTo }) => [code, hitAt, secondHitAt, runningTo])).toEqual([['A03', '4321', null, '4650'], ['A05', '14321', null, '15350'], ['A09', '24321', null, '28000']]);
+        expect(read.draws.map(({ number }) => number)).toEqual([1, 2]);
+        expect(await getInventoryCount(ctxOf(A), now.id)).toMatchObject({ draw: now.draw, lines: now.lines });
+    });
+});
+
 describe('the database itself', () => {
+    it('holds a seed exactly where chance was made from one, and a second hit only after a first', async () => {
+        const list = await stockList(EXAMPLE);
+        const { id } = await start({ datasetId: list });
+        const { id: _id, leftOut, steps, ...count } = await prisma.auditInventoryCount.findUniqueOrThrow({ where: { id } });
+        const line = await prisma.auditInventoryCountLine.findFirstOrThrow({ where: { countId: id, basis: 'DRAWN' } });
+        const store = (over: object) => prisma.auditInventoryCount.create({ data: { ...count, leftOut: leftOut!, steps: steps!, number: 9, commandKey: randomUUID(), ...over } });
+        const again = (over: object) => prisma.auditInventoryCountLine.create({ data: { ...line, id: randomUUID(), itemCode: randomUUID(), ...over } });
+        for (const over of [{ seed: null }, { startAt: null }, { methodVersion: 1 }, { methodVersion: 3 }]) await expect(store(over)).rejects.toThrow('AuditInventoryCount_chance_shape');
+        for (const over of [{ secondHitAt: line.hitAt }, { secondHitAt: '99999999' }, { hitAt: null, runningTo: null, secondHitAt: '5' }]) await expect(again(over)).rejects.toThrow('AuditInventoryCountLine_second_hit_shape');
+        await store({ seed: null, methodVersion: 1 });
+    });
+
     it('changes no count but to set it aside once, for every role', async () => {
         const list = await stockList(EXAMPLE);
         const { id } = await start({ datasetId: list });

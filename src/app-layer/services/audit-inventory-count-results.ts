@@ -70,6 +70,8 @@ export interface DecisionView {
 export interface ResultLine extends LineResult {
     id: string;
     basis: BookLine['basis'];
+    /** Drawn by the hits of two steps in a row, it stands for both. */
+    hits: BookLine['hits'];
     code: string | null;
     name: string | null;
     group: string | null;
@@ -208,7 +210,7 @@ export const toCountedEntry = (entry: StoredEntry): CountedEntry => ({
     recordedAt: entry.recordedAt.toISOString(),
 });
 
-export const toBookLine = (line: StoredLine): BookLine => ({ basis: line.basis as BookLine['basis'], bookQuantity: text(line.bookQuantity), bookValue: text(line.bookValue), inList: line.inList as BookLine['inList'] });
+export const toBookLine = (line: StoredLine): BookLine => ({ basis: line.basis as BookLine['basis'], hits: line.secondHitAt === null ? 1 : 2, bookQuantity: text(line.bookQuantity), bookValue: text(line.bookValue), inList: line.inList as BookLine['inList'] });
 export const theDay = (count: StoredCount) => ({ countMoment: count.countMoment as CountMoment, listDay: count.listDay && isoDay(count.listDay) });
 export const toPlaceDay = (record: StoredPlace) => ({ countedOn: record.countedOn && isoDay(record.countedOn), countMoment: record.countMoment as CountMoment | null, recordedAt: record.recordedAt.toISOString() });
 const toDecision = ({ about, explained }: StoredDecision) => ({ about: about.toFixed(), explained: explained.toFixed() });
@@ -332,6 +334,7 @@ export async function readResults(db: PrismaTx, ctx: RequestContext, count: Stor
         const view: ResultLine = {
             id: stored.id,
             basis: line.basis,
+            hits: line.hits,
             code: stored.itemCode,
             name: stored.itemName,
             group: stored.productGroup,
