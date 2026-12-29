@@ -37,8 +37,6 @@
  * `tests/guards/ended-membership-clears-its-standing.test.ts` holds every file
  * that ends a membership to both.
  */
-import type { Prisma } from '@prisma/client';
-
 import { appendAuditEntry } from '@/lib/audit';
 import { getAuditContext, runWithAuditContext } from '@/lib/audit-context';
 import type { PrismaTx } from '@/lib/db-context';
@@ -49,6 +47,7 @@ import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import { leaverAccessHooks } from './leaver-access-hooks';
 import type { LeaverAccessRow, LeaverScope } from './leaver-access-types';
+import { revokeInvitationsOfLeaverInTx } from './peer-invitations';
 import { revokePendingInviteInTx } from './tenant-invites';
 
 /** What one person made in one workspace that an act stopped, by id. */
@@ -287,8 +286,7 @@ async function stopRows(
         done.push(...(await db.auditPackShare.updateManyAndReturn({ where: live('AUDIT_PACK_LINK'), data: { revokedAt: now }, select: { id: true } })));
     }
     if (of('PEER_INVITATION').length > 0) {
-        const data = { status: 'REVOKED', revokedAt: now, revokedByUserId: actor.userId } satisfies Prisma.PeerInvitationUncheckedUpdateManyInput;
-        done.push(...(await db.peerInvitation.updateManyAndReturn({ where: { ...live('PEER_INVITATION'), status: 'PENDING' }, data, select: { id: true } })));
+        done.push(...(await revokeInvitationsOfLeaverInTx(db, tenantId, of('PEER_INVITATION').map((r) => r.id), actor.userId, now)));
     }
     for (const invite of of('INVITATION')) {
         // One at a time: each hands back the module seat it reserved.
@@ -314,8 +312,8 @@ const entryOf = (act: LeaverAct, { userId, stopped }: StoppedAccess) => ({
 /** One entry per person, naming each thing by its id. Inside a workspace's own transaction, after the writes. */
 export async function recordStoppedAccess(db: PrismaTx, ctx: RequestContext, act: LeaverAct, stopped: readonly StoppedAccess[]): Promise<void> {
     for (const person of stopped) {
-        const { entity, entityId, ...entry } = entryOf(act, person);
-        await logEvent(db, ctx, { ...entry, entityType: entity, entityId });
+        const { entity, detailsJson, ...entry } = entryOf(act, person);
+        await logEvent(db, ctx, { ...entry, entityType: entity, detailsJson });
     }
 }
 

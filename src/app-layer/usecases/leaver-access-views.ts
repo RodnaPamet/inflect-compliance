@@ -142,8 +142,8 @@ export async function listLeftBehindAccess(ctx: RequestContext): Promise<LeftBeh
         const rows = [...(await readLeaverAccess(db, scope, now)), ...(await readStayingAccess(db, scope, now))]
             .flatMap((r) => (r.userId === null || DORMANT_WITHOUT_MAKER.has(r.kind) ? [] : [{ ...r, userId: r.userId }]))
             .filter((r) => {
-                const module = MODULE_OF[r.kind];
-                return !module || (ctx.heldModules ?? []).includes(module);
+                const held = MODULE_OF[r.kind];
+                return !held || (ctx.heldModules ?? []).includes(held);
             })
             .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
         const shown = rows.slice(0, LEFT_BEHIND_MAX);

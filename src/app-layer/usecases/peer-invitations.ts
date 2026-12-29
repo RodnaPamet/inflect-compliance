@@ -43,7 +43,7 @@ import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { z } from 'zod';
 
 import type { RequestContext } from '../types';
-import { runInGlobalContext, runInTenantContext } from '@/lib/db-context';
+import { runInGlobalContext, runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { logEvent } from '../events/audit';
@@ -306,6 +306,19 @@ export async function revokePeerInvitation(ctx: RequestContext, invitationId: st
             detailsJson: { category: 'access', entityName: 'PeerInvitation', operation: 'revoked' },
         });
         return { id: invitationId, status: 'REVOKED' as const };
+    });
+}
+
+/**
+ * Revoke the pending invitations of somebody whose membership ends; answers with
+ * the ones this revoked. Only `leaver-access.ts` calls it, inside the act, which
+ * writes the audit row.
+ */
+export async function revokeInvitationsOfLeaverInTx(db: PrismaTx, tenantId: string, ids: string[], revokedByUserId: string, now: Date): Promise<Array<{ id: string }>> {
+    return db.peerInvitation.updateManyAndReturn({
+        where: { id: { in: ids }, tenantId, status: 'PENDING' },
+        data: { status: 'REVOKED', revokedAt: now, revokedByUserId },
+        select: { id: true },
     });
 }
 

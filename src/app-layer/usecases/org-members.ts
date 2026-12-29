@@ -1149,7 +1149,7 @@ export async function previewOrgMemberLeaving(ctx: OrgContext, asked: OrgLeaverA
     const { userId } = asked;
     return prisma.$transaction(async (tx) => {
         const member = await tx.orgMembership.findUnique({ where: { organizationId_userId: { organizationId, userId } }, select: { role: true } });
-        if (!member) throw notFound('Org membership not found');
+        if (!member) throw new NotFoundError('Org membership not found');
         const ending: Prisma.TenantMembershipWhereInput[] = [];
         if (asked.act === 'unassign') {
             ending.push({ ...staffAssignmentsWhere(organizationId, userId, edition), tenantId: asked.tenantId });

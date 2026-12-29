@@ -177,6 +177,7 @@ record's own write scope.
      scope grants
    → generateApiKey() produces plaintext + SHA-256 hash
    → Hash stored in DB, plaintext returned ONCE to the UI
+   → The maker's own ACTIVE membership is held while the row is written
    → UI shows plaintext in a copy-once warning box
 
 2. Machine uses key
@@ -185,8 +186,8 @@ record's own write scope.
    → Checks revokedAt, expiresAt
    → Builds RequestContext with scopes
 
-3. Admin revokes key
-   → Sets revokedAt = now()
+3. Admin revokes key, or its maker's membership of the workspace ends
+   → Sets revokedAt = now(); final, also when the maker comes back
    → All future auth attempts fail immediately
    → An evidence ZIP import the key queued is refused when the worker runs it
 ```

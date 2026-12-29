@@ -101,6 +101,10 @@ changes the role they were invited at.
 2. Update your IdP with the new token
 3. Revoke the old token
 
+A token goes on working when the person who made it leaves, so rotate it then. The
+page names who made each token (`TenantScimToken.createdByUserId`, recorded since
+2026-12-29) and says when they have left.
+
 ### Role Mapping
 
 | SCIM Role Value | Local Role | Status |
@@ -202,6 +206,11 @@ nothing is *not* refused — a full IdP sync re-pushes it every cycle.
   (`detailsJson.standingCleared`), and reactivation brings none of it back. If
   the person owned an auditor agent, each ACTIVE one raises an independence
   finding (`usecases/membership-standing.ts`)
+- The API keys, shared audit pack links and other links the person made here stop,
+  in the same transaction and for good; SCIM tokens and device tokens go on
+  (`usecases/leaver-access.ts`; audit row `MEMBER_KEYS_AND_LINKS_STOPPED`). A push
+  that repeats itself about somebody already deactivated stops nothing: what they
+  still have is listed on `/admin/members` and `/admin/api-keys`
 - Historical records preserved (audit trail, task ownership, evidence)
 - Re-provisioning the same user reactivates their membership — unless it is a
   protected membership (see above). A member who was **removed** on
