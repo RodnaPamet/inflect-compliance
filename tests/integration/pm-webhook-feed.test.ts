@@ -124,6 +124,18 @@ describeFn("what feeds the PM module's webhooks", () => {
         expect((await getWebhook(owner, held.id)).heldEventCount).toBe(1);
     });
 
+    it('what an agent did by itself says so beside the member it did it for; what one approved does not', async () => {
+        const made = await hook();
+        const via = (pmVia: RequestContext['pmVia']) => createWorkItem({ ...owner, pmVia }, { projectId: world.a.projectId, typeId: world.a.typeId, title: 'Order boards' });
+        await via({ via: 'agent-automatic', agentProposalId: 'p1', agentId: 'ag1', delegateSessionId: 's1' });
+        await via({ via: 'agent-proposal', agentProposalId: 'p2' });
+        await dispatch();
+        const [byItself, approved] = await Promise.all((await deliveries(made.id)).map((d: { id: string }) => payload(d.id)));
+        expect(byItself!.actor).toEqual({ kind: 'member', memberId: owner.userId, via: 'agent', agentId: 'ag1' });
+        expect(byItself!.data).not.toHaveProperty('viaAgentId');
+        expect(approved!.actor).toEqual({ kind: 'member', memberId: owner.userId });
+    });
+
     it("what a rule changed is an automation's", async () => {
         const made = await hook(['COMMENT_ADDED']);
         await rule('WORK_ITEM_CREATED', 'Welcome');

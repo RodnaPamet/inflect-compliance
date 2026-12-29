@@ -1,6 +1,7 @@
 import { RequestContext } from '../types';
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
 import { assertCanAudit } from '../policies/common';
+import { readModuleAgentNames } from './module-agents';
 import { runInTenantContext } from '@/lib/db-context';
 import { auditPersonKey, auditPersonRef, type AuditPersonRef } from '@/lib/audit/audit-person';
 
@@ -32,12 +33,18 @@ export async function listAuditLogPage(ctx: RequestContext, input: { cursor?: st
             ctx,
             refs.filter((ref): ref is AuditPersonRef => ref !== null),
         );
+        // A row's user is whose rights a change was made with. Where an agent stood
+        // behind it, by itself or with that person's approval, the page says so (H7).
+        const behind = await AuditLogRepository.agentsBehind(db, ctx, page.rows.map((r) => r.id));
+        const names = await readModuleAgentNames(db, ctx, [...behind.values()].flatMap((b) => b.agentId ?? []));
         return {
             nextCursor: page.nextCursor,
             rows: page.rows.map((r, i) => {
                 const ref = refs[i];
+                const by = behind.get(r.id);
                 return {
                     ...r,
+                    agent: by === undefined ? null : { approved: by.agentId === null, name: names.get(by.agentId ?? '') ?? null },
                     person: ref === null ? null : { kind: ref.kind, id: ref.id, label: labels.get(auditPersonKey(ref)) ?? null },
                 };
             }),
