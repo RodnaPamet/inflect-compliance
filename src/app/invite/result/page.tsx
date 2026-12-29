@@ -30,6 +30,7 @@ import { inviteSignInOutcome } from '@/app-layer/usecases/tenant-invites';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
+import { SignOutForm } from '@/components/auth/SignOutForm';
 import { Heading } from '@/components/ui/typography';
 import { readSignInDestinations } from '@/lib/auth/sign-in-destinations';
 
@@ -86,7 +87,7 @@ export default async function InviteResultPage() {
                         {t('result.noWorkspaceHelp')}
                     </p>
                 )}
-                <form
+                <SignOutForm
                     action={async () => {
                         'use server';
                         await signOut({ redirectTo: '/login' });
@@ -95,7 +96,7 @@ export default async function InviteResultPage() {
                     <Button id="invite-result-switch-account" type="submit" variant="secondary" className="w-full">
                         {t('result.switchAccount')}
                     </Button>
-                </form>
+                </SignOutForm>
             </div>
         </main>
     );

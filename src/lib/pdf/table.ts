@@ -16,6 +16,7 @@ const DEFAULTS: Required<TableRenderOptions> = {
     rowPadding: 6,
     startY: 0,
     wrapHeader: false,
+    columnLines: false,
 };
 
 /**
@@ -73,6 +74,13 @@ export function renderTable(
         // Row bottom border
         doc.moveTo(x0, y + height).lineTo(x0 + CONTENT_WIDTH, y + height)
             .strokeColor(BRAND.medGray).lineWidth(0.3).stroke();
+        if (o.columnLines) {
+            let x = x0;
+            for (const { width } of [{ width: 0 }, ...columns]) {
+                x += width;
+                doc.moveTo(x, y).lineTo(x, y + height).stroke();
+            }
+        }
 
         y += height;
         doc.y = y;

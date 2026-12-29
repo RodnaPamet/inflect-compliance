@@ -195,6 +195,10 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) one refused import (Infleqt Audit 6b) — four fixed columns under the kinds of mistake.',
     'audits/datasets/[datasetId]/CompletePanel.tsx':
         '(b) one import (Infleqt Audit 6b) — the rows as evidence of what was read, under its totals; the columns are the file’s own.',
+    'audits/inventory/counts/[countId]/LinesPanel.tsx':
+        '(b) one test count (Infleqt Audit 7b) — a section of its page; which columns there are follows from how it was drawn and from who reads it.',
+    'audits/inventory/counts/[countId]/DrawPanel.tsx':
+        '(b) one test count (Infleqt Audit 7b) — the lines its draw took; every column is part of how it was drawn.',
     'risks/import/page.tsx':
         '(b) risk import wizard — staged workflow, each step has its own controls.',
     'assets/import/page.tsx':

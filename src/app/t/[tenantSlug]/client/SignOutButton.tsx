@@ -1,8 +1,8 @@
 'use client';
 
-import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 
 /**
  * Sign out from the Client's frame, which has no product shell to carry one. A
@@ -12,8 +12,9 @@ import { Button } from '@/components/ui/button';
  */
 export function SignOutButton() {
     const t = useTranslations('clientArea');
+    const signOut = useSignOut();
     return (
-        <Button type="button" variant="secondary" onClick={() => void signOut({ callbackUrl: '/login' })}>
+        <Button type="button" variant="secondary" onClick={() => void signOut()}>
             {t('signOut')}
         </Button>
     );

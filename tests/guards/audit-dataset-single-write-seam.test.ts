@@ -10,8 +10,9 @@
  *   2. Inside it, the statements that name a table of lines are listed, each
  *      with the state it asks for.
  *   3. What a line is worth is spelled in `kinds.ts` alone.
- *   4. What the auditor adds to it, the balance in the accounts, is added by one
- *      repository and never changed.
+ *   4. What the auditor adds to it is added by one repository each and never
+ *      changed: the balance in the accounts, and the test counts (7b), of which a
+ *      count is set aside once.
  *   5. No log line, thrown sentence or audit row of the dataset files names a
  *      cell, a header, a file or an error's own message: a database error
  *      quotes the row it refused.
@@ -25,6 +26,7 @@ const REPOSITORY = 'src/app-layer/repositories/AuditDatasetRepository.ts';
 const SUMMARIES = 'src/app-layer/repositories/AuditDatasetSummaryRepository.ts';
 const READS = 'src/app-layer/repositories/AuditInventoryReadRepository.ts';
 const LEDGER = 'src/app-layer/repositories/AuditInventoryLedgerRepository.ts';
+const COUNTS = 'src/app-layer/repositories/AuditInventoryCountRepository.ts';
 const TOUCHES = /\.auditDataset(?:Item|ItemMonth|GroupMonth|StockRow|MovementRow|SalesRow|CostRow|PriceRow|Refusal|Mapping)?\s*\.|\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:ONLY\s+)?(?:public\.)?"AuditDataset\w*"/;
 
 /** The way in from another model: `include: { datasets: … }` on an audit, `salesRows` on a dataset. */
@@ -33,7 +35,7 @@ const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
 const datasetFiles = sources.filter(({ rel }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(rel));
 const codeOfFile = (path: string) => sources.find(({ rel }) => rel === path)!.code;
-const [repository, summaries, reads, ledger] = [REPOSITORY, SUMMARIES, READS, LEDGER].map(codeOfFile) as [string, string, string, string];
+const [repository, summaries, reads, ledger, counts] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS].map(codeOfFile) as [string, string, string, string, string];
 
 describe('the tables of imported client data', () => {
     it('are touched by three repositories and nothing else', () => {
@@ -46,6 +48,12 @@ describe('the tables of imported client data', () => {
         const naming = reads.split('static async ').slice(1).filter((text) => /"AuditDataset(?:Item|StockRow)"/.test(text));
         expect(naming.map((text) => /^\w+/.exec(text)![0])).toEqual(['listsWithValue', 'items', 'facets', 'item', 'itemLines', 'itemElsewhere']);
         expect(naming.filter((text) => !/\$\{itemsOf\(ctx, datasetId\)\}|d\."status" = 'COMPLETE'/.test(text))).toEqual([]);
+        // The draw of a test count reads the lines through one condition, and joins the names of what it drew.
+        const [before] = reads.split('static async ');
+        expect(before!.match(/"AuditDatasetStockRow"/g)).toHaveLength(1);
+        expect(before).toMatch(/const linesOf = [^`]*`\s*"AuditDatasetStockRow" l WHERE [^`]*d\."datasetKind" = 'STOCK_LIST' AND d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL/);
+        expect(before!.match(/"AuditDatasetItem"/g)).toHaveLength(1);
+        expect(before).toMatch(/FROM drawn d LEFT JOIN "AuditDatasetItem" i/);
         expect(reads).toMatch(/const itemsOf = [^`]*`[^`]*d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/);
         // A line, only while the lines are there.
         expect(naming.find((text) => text.startsWith('itemLines'))).toMatch(/d\."linesRemovedAt" IS NULL/);
@@ -57,6 +65,17 @@ describe('the tables of imported client data', () => {
         expect(touching.sort()).toEqual([LEDGER].sort());
         expect(ledger).toMatch(/\.create\(/);
         expect(ledger).not.toMatch(/\.(?:update|upsert|delete)(?:Many)?\(|\$executeRaw|\$queryRaw/);
+    });
+
+    it('have the test counts beside them, added by one repository, of which one is only set aside', () => {
+        const TOUCHES_COUNTS = /\.auditInventoryCount(?:Place|Line|Entry)?\s*\.|"AuditInventoryCount(?:Place|Line|Entry)?"|\b(?:inventoryCounts|auditInventoryCounts|placeRecords)\s*:\s*(?:true\b|\{)/;
+        const touching = sources.filter(({ rel, code }) => TOUCHES_COUNTS.test(code) && !/route-permissions|encrypted-fields|person-columns/.test(rel)).map(({ rel }) => rel);
+        expect(touching).toEqual([COUNTS]);
+        // One update in all: of a count that was not set aside yet, to set it aside.
+        expect([...counts.matchAll(/\.(update|upsert|delete)\w*\(/g)].map((match) => match[0])).toEqual(['.updateMany(']);
+        expect(counts).toMatch(/\.auditInventoryCount\.updateMany\(\{\s*where: \{ id: countId, tenantId: ctx\.tenantId, version, setAsideAt: null \}/);
+        expect([...counts.matchAll(/\$executeRaw`([^`]*)/g)].map((match) => match[1])).toEqual([expect.stringMatching(/^SELECT pg_advisory_xact_lock\(/)]);
+        expect(counts).not.toMatch(/\b(?:INSERT|UPDATE|DELETE)\b/);
     });
 
     it('are shared between the two that write: one writes imports and lines, the other the summaries', () => {

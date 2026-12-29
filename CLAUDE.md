@@ -262,7 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers: the auditor's inventory work, added and never changed (Infleqt Audit 7a)
+                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries: the auditor's inventory work, added and never changed (Infleqt Audit 7a, 7b)
                             audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
                             assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn: what one person tells the in-product assistant and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -1411,6 +1411,36 @@ new tenant-membership creation path).
   matched to a list by its content hash. In the side menu the longest address
   that fits is marked (`lib/nav/active-href.ts`), because the page is under
   `/audits`.
+  **A test count** (7b, #6256;
+  `docs/implementation-notes/2026-12-28-audit-inventory-count-day.md`) is drawn by
+  one SQL statement held to a plain walk over the lines
+  (`tests/helpers/inventory-draw-reference.ts`), and keeps all that is needed to draw
+  it again. A draw never holds the audit while it reads; it takes the row at the end
+  and asks everything again. Counting holds it shared (`lockStatusShared`). Whatever
+  a person counting reads is BLIND: `…/counts/[countId]/sheet`, every answer and every
+  refusal of `audit-inventory-counting.ts`, and the PDF have no figure of the book, no
+  number of another person, and do not say whether something found is in the list;
+  `audit-inventory-count.test.ts` holds their exact keys. What a line's entries say is
+  `standingOf` (`lib/audit-inventory/count.ts`), which the SQL of `progressOf`
+  repeats. `readDatasetUses` names the counts not set aside, and a new kind of work
+  on a dataset names itself there.
+  The desk's own rules: every estimate reads what CAN be drawn (`drawableOf`), never the
+  list's total, and two lists are one when their content or their file and sheet are the
+  same (`ofOneList`), which is when a second draw needs a reason.
+  A number is kept on the phone before it is sent (`lib/audit-inventory/waiting-numbers.ts`
+  over the neutral `lib/hooks/unsent-work.ts`), and so is what has no Save yet
+  (`typing-numbers.ts`, never sent), per workspace, person and count, and what is
+  stored holds only their declared fields: never a name, code, place,
+  note, spot or figure of the book (`tests/rendered/stock-count-waiting-numbers.test.tsx`).
+  It goes again with the same key; a refused one holds back its own line and is
+  discarded only by the person. A number is measured against what the person KNEW when
+  they began to type (`knew` in `CountEnterClient`), and a saved one passes on what it
+  knew plus itself, never the total of the server's answer, so a colleague's part saved
+  meanwhile is asked about and never added to in silence. A part of their OWN they did
+  not know of (`areMine`: a lost answer) is corrected, not added. The entry is on the page,
+  never in a window (#6915). Every sign-out goes through `useSignOut` or
+  `SignOutForm`, which ask while anything waits; the lint rule
+  `local/sign-out-single-seam` holds that.
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its

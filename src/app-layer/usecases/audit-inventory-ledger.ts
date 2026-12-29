@@ -17,14 +17,14 @@ import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { sanitizePlainText } from '@/lib/security/sanitize';
-import { canonicalText, fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { LEDGER_BALANCES_PER_AUDIT, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX, agreementOf, differenceOf, sumOf, whyNotOneBalance } from '@/lib/audit-inventory/ledger';
 import { assertCanReadInventory, assertCanRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryLedgerRepository, type StoredBalance } from '../repositories/AuditInventoryLedgerRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory } from '../repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
+import { cleanText, peopleNamed, type Person } from '../services/audit-inventory-records';
 import type { RecordLedgerBalanceInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
 
@@ -46,7 +46,7 @@ export interface LedgerBalanceView {
     readFrom: string;
     note: string | null;
     recordedAt: string;
-    recordedBy: { id: string; name: string | null };
+    recordedBy: Person;
     lists: Array<{ datasetId: string; label: string; contentHash: string; total: string; linesWithoutValue: number; deleted: boolean }>;
     listTotal: string;
     /** The lists less the accounts. */
@@ -54,9 +54,7 @@ export interface LedgerBalanceView {
 }
 
 async function toViews(db: PrismaTx, ctx: RequestContext, balances: readonly StoredBalance[]): Promise<LedgerBalanceView[]> {
-    const people = [...new Set(balances.map(({ recordedByUserId }) => recordedByUserId))];
-    const users = people.length ? await db.user.findMany({ where: { id: { in: people } }, select: { id: true, name: true }, take: people.length }) : [];
-    const names = new Map(users.map(({ id, name }) => [id, name]));
+    const named = await peopleNamed(db, balances.map(({ recordedByUserId }) => recordedByUserId));
     const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(balances.flatMap(({ lists }) => lists.map(({ datasetId }) => datasetId)))]);
     return balances.map((row) => {
         const totals = row.lists.map(({ listTotal }) => listTotal.toFixed());
@@ -71,7 +69,7 @@ async function toViews(db: PrismaTx, ctx: RequestContext, balances: readonly Sto
             readFrom: row.readFrom,
             note: row.ledgerDifferenceNote,
             recordedAt: row.recordedAt.toISOString(),
-            recordedBy: { id: row.recordedByUserId, name: names.get(row.recordedByUserId) ?? null },
+            recordedBy: named(row.recordedByUserId),
             lists: row.lists
                 .map(({ datasetId, datasetHash, linesWithoutValue }, i) => ({ datasetId, label: called.get(datasetId)?.label ?? '', contentHash: datasetHash, total: totals[i]!, linesWithoutValue, deleted: called.get(datasetId)?.deleted ?? true }))
                 .sort((a, b) => (a.label < b.label ? -1 : 1)),
@@ -90,13 +88,6 @@ export async function listLedgerBalances(ctx: RequestContext, query: { auditId: 
         if (!audit) throw notFound('Audit not found');
         return { balances: await toViews(db, ctx, await AuditInventoryLedgerRepository.listForAudit(db, ctx, audit.id)) };
     });
-}
-
-/** Text as it is stored: no markup, in its one form. Refused rather than cut. */
-function clean(text: string, max: number): string {
-    const kept = canonicalText(sanitizePlainText(text));
-    if (kept.length > max) throw badRequest('This text is too long.', { reason: 'TEXT_TOO_LONG' });
-    return kept;
 }
 
 type Cleaned = { balance: string; accounts: string; readFrom: string; note: string | null };
@@ -141,9 +132,9 @@ export async function recordLedgerBalance(ctx: RequestContext, input: RecordLedg
     await assertInEdition(ctx);
     const cleaned: Cleaned = {
         balance: fromMillionths(toMillionths(input.balance)),
-        accounts: clean(input.accounts, LEDGER_TEXT_MAX),
-        readFrom: clean(input.readFrom, LEDGER_TEXT_MAX),
-        note: clean(input.note ?? '', LEDGER_NOTE_MAX) || null,
+        accounts: cleanText(input.accounts, LEDGER_TEXT_MAX),
+        readFrom: cleanText(input.readFrom, LEDGER_TEXT_MAX),
+        note: cleanText(input.note ?? '', LEDGER_NOTE_MAX) || null,
     };
     if (cleaned.accounts === '' || cleaned.readFrom === '') throw badRequest('Say which accounts and which trial balance this is from.', { reason: 'SOURCE_NEEDED' });
     return runInTenantContext(ctx, async (db) => {

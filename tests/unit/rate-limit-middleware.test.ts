@@ -59,6 +59,7 @@ import {
     CRM_BOOKING_LINK_READ_LIMIT,
     CRM_BOOKING_LINK_ACT_LIMIT,
     WEBHOOK_INBOUND_LIMIT,
+    INVENTORY_COUNT_ENTRY_LIMIT,
     PM_INTAKE_PUBLIC_SUBMIT_LIMIT,
     PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT,
     PM_INTAKE_CONFIRM_LIMIT,
@@ -576,6 +577,8 @@ describe('Preset policy sanity', () => {
         // A ceiling for a provider that delivers for all its customers from a
         // few addresses; the signature decides who sent a delivery.
         ['WEBHOOK_INBOUND_LIMIT', WEBHOOK_INBOUND_LIMIT, 600, 60 * 1000, undefined],
+        // Several people count behind one address, and a phone sends all that waited at once.
+        ['INVENTORY_COUNT_ENTRY_LIMIT', INVENTORY_COUNT_ENTRY_LIMIT, 300, 60 * 1000, undefined],
         // Islestone module A9b — a PM public intake form, Islestone's decision
         // 88: 5 a minute and 30 an hour per address and form, and 10 a minute
         // for the emailed confirmation. The daily caps are the database's.

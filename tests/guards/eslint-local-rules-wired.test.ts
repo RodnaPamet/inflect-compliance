@@ -34,6 +34,7 @@ const LOCAL_RULES = [
     'require-mcp-tool-authorization',
     'no-raw-prompt-logging',
     'no-router-push-in-row-click',
+    'sign-out-single-seam',
     'no-brand-focus-indicator',
     'no-translucent-focus-indicator',
     'regex-within-ts-target',

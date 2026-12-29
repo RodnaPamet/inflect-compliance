@@ -55,9 +55,20 @@ export async function reaches(stop: Stop, act: Promise<string>): Promise<void> {
     if (ended !== null) throw new Error(`never got there: ${ended}`);
 }
 
-/** Until `count` transactions of this database wait for a lock another one holds. */
-export async function untilWaiting(prisma: PrismaClient, count: number): Promise<void> {
+/**
+ * Until `count` transactions of this database wait for a lock another one holds, or
+ * until `act` has ended, for one that may wait and may as well pass. Never race this
+ * against the act: the side that lost would go on asking after the suite has ended,
+ * and Jest then exits 1 although every test passed.
+ */
+export async function untilWaiting(prisma: PrismaClient, count: number, act?: Promise<unknown>): Promise<void> {
+    let ended = false;
+    const end = () => {
+        ended = true;
+    };
+    act?.then(end, end);
     for (let i = 0; i < 400; i += 1) {
+        if (ended) return;
         const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
             SELECT count(*)::int AS waiting FROM pg_stat_activity
              WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;

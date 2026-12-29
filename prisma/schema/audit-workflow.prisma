@@ -60,6 +60,8 @@ model Audit {
   datasets         AuditDataset[]
   // Infleqt Audit 7a — the balance in the client's accounts. Cascades with it.
   inventoryLedgerBalances AuditInventoryLedgerBalance[]
+  // Infleqt Audit 7b — the auditor's test counts of the client's stock. Cascade with it.
+  inventoryCounts AuditInventoryCount[]
 
   @@unique([id, tenantId])
   @@index([tenantId])

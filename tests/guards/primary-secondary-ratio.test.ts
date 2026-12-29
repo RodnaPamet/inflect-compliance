@@ -866,7 +866,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // other act of the page.
 // 2026-12-28 — My assistant: 342 -> 343. One primary is earned: "Save
 // instructions", the page's one commit. Removing them is secondary.
-const MAX_PRIMARY_COUNT = 343;
+// 2026-12-28 — Infleqt Audit 7b test counts: 343 -> 346. Three are earned, never
+// two on one view: "Draw the sample", the one submit of the form that begins a
+// count; "Save" on the one card a number is being typed into (secondary while
+// nothing is); and "Set aside" in the window that commits it. "Count", the act of
+// the count's own page, is a link; everything else is secondary or ghost.
+const MAX_PRIMARY_COUNT = 346;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
