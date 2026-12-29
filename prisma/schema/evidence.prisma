@@ -85,6 +85,8 @@ model Evidence {
   evidenceRequestLinks    AuditEvidenceRequestEvidence[]
   /// Infleqt Audit 3b — the client item this record was promoted from.
   promotedFromClientItems AuditEvidenceRequestClientItem[]
+  /// Infleqt Audit 7b-2 — the stock counts this belongs to, as a signed sheet does.
+  inventoryWorkLinks      AuditInventoryEvidence[]
   reviews                 EvidenceReview[]
   findingLinks            FindingEvidence[]
   incidentLinks           IncidentEvidence[]

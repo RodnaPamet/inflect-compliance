@@ -134,6 +134,8 @@ model AuditInventoryCount {
   dataset      AuditDataset?              @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: NoAction)
   placeRecords AuditInventoryCountPlace[]
   lines        AuditInventoryCountLine[]
+  signOffs     AuditInventorySignOff[]
+  evidence     AuditInventoryEvidence[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, auditId, number])
@@ -206,8 +208,9 @@ model AuditInventoryCountLine {
   commandKey    String?  @db.VarChar(64)
   createdAt     DateTime @default(now())
 
-  count   AuditInventoryCount        @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
-  entries AuditInventoryCountEntry[]
+  count     AuditInventoryCount        @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  entries   AuditInventoryCountEntry[]
+  decisions AuditInventoryDecision[]
 
   @@unique([tenantId, countId, id])
   @@unique([tenantId, countId, itemCode, place])
@@ -253,11 +256,116 @@ model AuditInventoryCountEntry {
   recordedByUserId String
   recordedAt       DateTime  @default(now())
 
-  line AuditInventoryCountLine @relation(fields: [tenantId, countId, lineId], references: [tenantId, countId, id], onDelete: Cascade)
+  line     AuditInventoryCountLine  @relation(fields: [tenantId, countId, lineId], references: [tenantId, countId, id], onDelete: Cascade)
+  evidence AuditInventoryEvidence[]
 
+  @@unique([tenantId, countId, id])
   @@unique([tenantId, lineId, ordinal])
   @@unique([tenantId, replacesEntryId])
   @@unique([tenantId, commandKey])
   @@index([tenantId, countId, lineId])
+  @@schema("public")
+}
+
+// What the auditor makes of the work (7b-2). These three serve the calculations of
+// 7c and the cut-off tests of 7e too: a `source` says what a row is about, and each
+// of them brings its own columns beside `countId`, with its own CHECK.
+
+/// What the auditor decided about one difference: that it is an error, or how much of
+/// it is none, and why. The last one of a line counts, while the difference is still
+/// the one it speaks of. Added and never changed.
+model AuditInventoryDecision {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  auditId               String
+  /// `COUNT_LINE`.
+  source                String
+  countId               String?
+  countLineId           String?
+  /// 1, 2, 3 of what it is about.
+  ordinal               Int
+  /// The difference it speaks of; of a count line, in quantity. Minus: a shortage.
+  about                 Decimal  @db.Decimal(30, 6)
+  /// How much of it is no error, with the same sign: 0 says it is one.
+  explained             Decimal  @db.Decimal(30, 6)
+  /// `ERROR`, or why it is none: `GOODS_IN_TRANSIT`, `MOVED_DURING_COUNT`,
+  /// `UNIT_DIFFERENCE`, `CORRECTED_AFTER_COUNT` or `OTHER`.
+  decisionCode          String
+  /// Encrypted.
+  inventoryDecisionNote String
+  commandKey            String   @db.VarChar(64)
+  decidedByUserId       String
+  decidedAt             DateTime @default(now())
+
+  tenant Tenant                   @relation(fields: [tenantId], references: [id])
+  audit  Audit                    @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  line   AuditInventoryCountLine? @relation(fields: [tenantId, countId, countLineId], references: [tenantId, countId, id], onDelete: Cascade)
+
+  @@unique([tenantId, countLineId, source, ordinal])
+  @@unique([tenantId, commandKey])
+  @@index([tenantId, countId])
+  @@index([tenantId, auditId])
+  @@schema("public")
+}
+
+/// The auditor's conclusion in words, or the stamp of another person who reviewed it.
+/// The last conclusion counts, and a review counts for the conclusion before it.
+/// Added and never changed.
+model AuditInventorySignOff {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  auditId             String
+  /// `COUNT`.
+  source              String
+  countId             String?
+  /// 1, 2, 3 of what it is about, both steps in one row of numbers.
+  ordinal             Int
+  /// `CONCLUDED` or `REVIEWED`.
+  step                String
+  /// Of a conclusion only. Encrypted.
+  inventoryConclusion String?
+  concludedByUserId   String
+  /// Of a review only, and never the one who concluded.
+  reviewedByUserId    String?
+  /// SHA-256 of what it was given on: every record of the work, as it was then.
+  standsOn            String   @db.VarChar(64)
+  commandKey          String   @db.VarChar(64)
+  signedAt            DateTime @default(now())
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id])
+  audit  Audit                @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  count  AuditInventoryCount? @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, countId, ordinal])
+  @@unique([tenantId, commandKey])
+  @@index([tenantId, auditId])
+  @@schema("public")
+}
+
+/// An Evidence record that belongs to the work: the signed sheet, a photo, a
+/// holder's confirmation. The one record here that is taken off again; the evidence
+/// itself stays where it is, under its own keys.
+model AuditInventoryEvidence {
+  id               String   @id @default(cuid())
+  tenantId         String
+  auditId          String
+  countId          String?
+  /// The one number it belongs to; NULL for the count as a whole.
+  entryId          String?
+  evidenceId       String
+  attachedByUserId String
+  attachedAt       DateTime @default(now())
+
+  tenant   Tenant                    @relation(fields: [tenantId], references: [id])
+  audit    Audit                     @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  count    AuditInventoryCount?      @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  entry    AuditInventoryCountEntry? @relation(fields: [tenantId, countId, entryId], references: [tenantId, countId, id], onDelete: Cascade)
+  evidence Evidence                  @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The migration has it hold for an absent entry too.
+  @@unique([tenantId, countId, entryId, evidenceId])
+  @@index([tenantId, evidenceId])
+  @@index([tenantId, entryId])
+  @@index([tenantId, auditId])
   @@schema("public")
 }
