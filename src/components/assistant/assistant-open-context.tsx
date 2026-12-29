@@ -45,6 +45,11 @@ export interface AssistantDraft {
     readonly text: string;
 }
 
+/** A saved chat to open in the window. The object is what makes it new, as a draft's is. */
+export interface AssistantChatRequest {
+    readonly id: string;
+}
+
 interface AssistantOpenValue {
     open: boolean;
     setOpen: (next: boolean) => void;
@@ -55,6 +60,10 @@ interface AssistantOpenValue {
     draft: AssistantDraft | null;
     /** Open with `text` in the question box. Never sent: the person reads it, and presses Ask. */
     openWith: (text: string) => void;
+    /** The saved chat last asked for by `openChat`, for the sheet to show. */
+    chat: AssistantChatRequest | null;
+    /** Open with a saved chat in place of what is in the window. */
+    openChat: (id: string) => void;
     /**
      * Where focus returns when the sheet closes, when that is not the
      * floating launcher (#5813).
@@ -76,20 +85,27 @@ export function AssistantOpenProvider({ children }: { children: React.ReactNode 
     const [open, setOpenState] = useState(false);
     const [available, setAvailable] = useState(false);
     const [draft, setDraft] = useState<AssistantDraft | null>(null);
+    const [chat, setChat] = useState<AssistantChatRequest | null>(null);
     // A draft lives while the assistant is open: this provider outlives a change
     // of workspace, and what was typed in one is not brought to the next.
     const setOpen = useCallback((next: boolean) => {
         setOpenState(next);
-        if (!next) setDraft(null);
+        if (next) return;
+        setDraft(null);
+        setChat(null);
     }, []);
     const openWith = useCallback((text: string) => {
         setDraft({ text });
         setOpenState(true);
     }, []);
+    const openChat = useCallback((id: string) => {
+        setChat({ id });
+        setOpenState(true);
+    }, []);
     const returnFocusRef = useRef<HTMLElement | null>(null);
     const value = useMemo<AssistantOpenValue>(
-        () => ({ open, setOpen, available, setAvailable, draft, openWith, returnFocusRef }),
-        [open, setOpen, available, draft, openWith],
+        () => ({ open, setOpen, available, setAvailable, draft, openWith, chat, openChat, returnFocusRef }),
+        [open, setOpen, available, draft, openWith, chat, openChat],
     );
     return <AssistantOpenCtx.Provider value={value}>{children}</AssistantOpenCtx.Provider>;
 }
@@ -117,6 +133,8 @@ export function useAssistantOpen(): AssistantOpenValue {
             setAvailable: noopSet,
             draft: null,
             openWith: noopSet,
+            chat: null,
+            openChat: noopSet,
             returnFocusRef: inertRef,
         }),
         [noopSet],

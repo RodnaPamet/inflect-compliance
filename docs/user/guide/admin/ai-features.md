@@ -64,8 +64,10 @@ Every switch is on until somebody turns it off. The badge says what is actually 
 | --- | --- | --- |
 | {{ui:admin.assistantSettings.setting.attachments.name}} | {{ui:admin.assistantSettings.setting.attachments.description}} | {{ui:admin.assistantSettings.on}} |
 | {{ui:admin.assistantSettings.setting.instructions.name}} | {{ui:admin.assistantSettings.setting.instructions.description}} | {{ui:admin.assistantSettings.off}} |
+| {{ui:admin.assistantSettings.setting.chats.name}} | {{ui:admin.assistantSettings.setting.chats.description}} | {{ui:admin.assistantSettings.off}} |
+| {{ui:admin.assistantSettings.keep.name}} | 30, 90 or 365 days. {{ui:admin.assistantSettings.keep.description}} | 90 days |
 
-A change is saved at once, applies from each person's next question, and is recorded in the audit log. What people write for the assistant is never recorded there. See [{{ui:assistant.mine.title}}](../account/my-assistant.md).
+A change is saved at once, applies from each person's next question, and is recorded in the audit log. What people write for the assistant, and what it answers them, is never recorded there. A shorter time deletes everybody's older chats the next night, so you are asked first. See [{{ui:assistant.mine.title}}](../account/my-assistant.md).
 
 ### {{ui:admin.aiResidency.title}}
 

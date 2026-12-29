@@ -284,6 +284,19 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── One person's saved chats with the assistant ─────────────────
+    {
+        model: 'AssistantChat',
+        fields: ['tenantId', 'userId', 'lastTurnAt'],
+        justification:
+            'repositories/AssistantChatRepository.ts::list reads one person\'s chats (equality on tenantId and userId, ORDER BY lastTurnAt desc, id with a keyset cursor, take 31).',
+    },
+    {
+        model: 'AssistantChatTurn',
+        fields: ['tenantId', 'userId', 'createdAt'],
+        justification:
+            'repositories/AssistantChatRepository.ts::wordsBefore reads one person\'s turns for a search (the same equality, ORDER BY createdAt desc, id with a keyset cursor, take 100); a chat\'s own turns by the unique [chatId, position].',
+    },
     // ── A project's status reports (Islestone module 7.4b) ──────────
     {
         model: 'StatusReport',

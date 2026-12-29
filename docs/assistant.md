@@ -15,7 +15,9 @@ the agent-proposal queue, which a person approves. The orchestration is
 | `POST /api/t/:slug/assistant/ask` | One answer as JSON |
 | `POST /api/t/:slug/assistant/stream` | The same turn as a server-sent event stream |
 | `GET /api/t/:slug/assistant/agents` | The agents a question may go to instead, by name (below) |
-| `GET`, `PUT /api/t/:slug/assistant/profile` | The caller's own standing instructions (below) |
+| `GET`, `PUT /api/t/:slug/assistant/profile` | The caller's own standing instructions, and their own switch for saved chats (below) |
+| `GET`, `DELETE /api/t/:slug/assistant/chats` | The caller's saved chats: a page, a search with `q`, all deleted |
+| `GET`, `DELETE /api/t/:slug/assistant/chats/:chatId` | One of them |
 
 Both answering routes take `controls.view` or `pm.view`, and a turn then passes, in order:
 
@@ -218,8 +220,10 @@ audited as `ASSISTANT_SETTINGS_CHANGED`:
 |---|---|---|
 | Charts and files in answers | `assistantAttachmentsEnabled` | on |
 | Personal instructions | `assistantInstructionsEnabled` | off |
+| Saved chats | `assistantChatsEnabled` | off |
+| Days a saved chat is kept: 30, 90 or 365 | `assistantChatKeepDays` | 90 |
 
-Both are read with each question, so a change takes effect at once. With charts
+They are read with each question, so a change takes effect at once. With charts
 off, the two tools are not offered and the prompt does not mention them.
 
 ## What is one person's own
@@ -242,9 +246,55 @@ A person can keep standing instructions of up to 2,000 characters
 - **They pass the input guard** when they are saved and again with each question.
   Text refused later refuses the question with the code `INSTRUCTIONS`, because
   an answer without them would look as though they had been followed.
-- **The decision log binds them** in its digest and stores none of the text.
+- **The decision log binds them** in its digest and stores none of the text. An
+  answer can repeat them, so where nothing was read for it the log shows its text
+  to its asker alone (`readPersonalData`).
 - Turning the switch off sends none and deletes none. A person can remove theirs
   at any time, also when it is off or they no longer have the assistant.
+
+## Saved chats
+
+Where the owner allows it and the person has not turned it off
+(`AssistantProfile.savesChats`), each question asked in the window is saved with
+its answer (`AssistantChat`, `AssistantChatTurn`; `usecases/assistant-chats.ts`,
+one writer, `AssistantChatRepository`).
+
+- **Theirs alone**, held as the instructions are: the same RESTRICTIVE policy, no
+  audit row, no key and no agent, and the same trigger deletes them when the
+  membership ends. A turn's foreign key carries the workspace and the person, so
+  one cannot be put into somebody else's chat, and `app_user` may not change one.
+- **A saved turn is the events the window was sent** (`saved-turn.ts`). Opening a
+  chat reads them through the same reducer, so there is one code that draws an
+  answer. The words are stored apart, so a search opens no charts. The seal is not
+  stored: opening makes a new one, so the next question carries the answer as the
+  server's own words. Text is stored exactly as shown and drawn as text only.
+- **Saving comes last and never costs an answer.** `streamAssistant` saves after
+  every check, before `done`, and sends `saved` with the chat's id, or `null` when
+  it failed, which the window says. A refused question, a turn the person stopped
+  and `/assistant/ask` save nothing. Charts and files over 300,000 characters are
+  left out and counted.
+- **A chat repeats what was read**, so it records whether the assistant covered
+  the compliance product, and every permission its person had in the product its
+  tools read from (`tool-keys.ts`): the compliance product or a module, and for
+  `list_tasks` also whose tasks they saw. A tool's own key would not do, because
+  many a read returns more to somebody who holds more. An answer that may repeat
+  earlier turns which are in no saved chat is held to all they had. Somebody
+  without one of these now does not open it (403,
+  `ASSISTANT_CHAT_CLOSED`) and a search does not look at its answers. They still
+  see its title, which is their own question, and may delete it. Access to a
+  single record is not asked again, as for a file they downloaded.
+- **A question to an agent** is kept with its run's id. The answer stays the
+  run's, under the run's own rules.
+- **Search.** The words are encrypted, so the person's own turns are opened in
+  batches, newest first, up to 2,000, and the answer says when it stopped early.
+- **Deletion.** `purgeExpiredAssistantChats` (daily, `data-lifecycle`) deletes a
+  chat the workspace's period after its last turn, also where saving is off now,
+  and attests a count. A shorter period therefore deletes everybody's older chats
+  the next night, which the owner confirms first.
+- **A membership that ends during an answer** leaves nothing behind: each write
+  holds the person's ACTIVE membership first (`holdOwnMembership`), so the ending
+  waits for it and takes it along, or has happened and nothing is written.
+- The decision log keeps its own record of each answer, saved chat or not.
 
 ## Charts and files
 
@@ -270,7 +320,7 @@ wrong thing, which its title and note make visible, but never a made-up number.
 - **They leave with the answer or not at all.** Both pass the egress guard in one
   payload with the message. An answer the server replaces with its own words, and
   a turn that ends in a proposal, carries neither.
-- **Nothing is stored.** The stream sends them in an `attachments` event, and the
+- **Nothing is stored,** except with a saved chat (above). The stream sends them in an `attachments` event, and the
   browser writes the Excel or CSV file (`AnswerAttachments.tsx`, loaded when the
   first one arrives). A CSV cell that would run as a formula is made text.
 - They are not part of the history sent back with the next question.

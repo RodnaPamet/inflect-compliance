@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/my-assistant
 
 # {{ui:assistant.mine.title}}
 
-The {{ui:assistant.mine.title}} page is where you tell the assistant how to answer you: in which language, how long, and what you work on. The assistant reads it before each of your questions, so you do not have to say it every time.
+The {{ui:assistant.mine.title}} page holds what the assistant has from you: your saved chats, and your instructions about how it should answer you. It has two parts, **{{ui:assistant.mine.tabs.chats}}** and **{{ui:assistant.mine.tabs.instructions}}**.
 
 ## Where to find it
 
@@ -15,13 +15,36 @@ Open the assistant's window and click **{{ui:assistant.mine.title}}** at the top
 
 ## Who can use it
 
-Everyone who has the assistant in the workspace, for themselves. Nobody else can read what you write here, not even an Owner. The page is about one workspace: if you belong to several, you write your instructions in each.
+Everyone who has the assistant in the workspace, for themselves. Nobody else can read what is here, not even an Owner. The page is about one workspace: if you belong to several, each has its own.
 
-An Owner decides whether the workspace has personal instructions at all, on [{{ui:admin.aiFeatures.heading}}](../admin/ai-features.md). They are off until an Owner turns them on.
+An Owner decides whether the workspace has saved chats and personal instructions at all, on [{{ui:admin.aiFeatures.heading}}](../admin/ai-features.md). Both are off until an Owner turns them on.
 
 ## What you can do
 
+### Find a chat and go on from it
+
+Each question you ask in the assistant's window is saved with its answer. The window says so, and for how long.
+
+1. Open **{{ui:assistant.mine.tabs.chats}}**. Your newest chats are at the top.
+2. To find an older one, type a word from it in **{{ui:assistant.mine.chats.searchLabel}}** and click **{{ui:assistant.mine.chats.search}}**. It looks in your questions and in the answers.
+3. Click **{{ui:assistant.mine.chats.open}}**. The chat opens in the assistant's window, and you can ask the next question.
+
+The answers are as they were that day. Ask again for what is true now.
+
+A question you asked an agent is there too, with the agent's answer.
+
+### Delete chats
+
+- **One:** click **{{ui:assistant.mine.chats.delete}}** beside it. You have a few seconds to undo.
+- **All:** click **{{ui:assistant.mine.chats.deleteAll}}** and confirm. This cannot be undone.
+
+### Stop saving
+
+Under **{{ui:assistant.mine.chats.switch}}**, click **{{ui:assistant.mine.chats.turnOff}}**. {{ui:assistant.mine.chats.switchDescription}}
+
 ### Write your instructions
+
+The assistant reads them before each of your questions, so you do not have to say it every time.
 
 1. Type in **{{ui:assistant.mine.instructionsLabel}}**, in your own words. For example: "Answer in Bulgarian and keep it short. I look after supplier risk."
 2. Click **{{ui:assistant.mine.save}}**.
@@ -40,14 +63,20 @@ Click **{{ui:assistant.mine.remove}}**. You can do this at any time, also when p
 
 ## What happens to what you write
 
-- It is sent to the AI model together with your questions.
-- It is stored encrypted, and it is not in the audit log.
-- It is deleted when you leave the workspace or are removed from it.
+- Your instructions are sent to the AI model together with your questions. A saved chat is sent only when you go on from it.
+- Everything here is stored encrypted, and is not in the audit log. The AI decision log keeps its own short record of each answer, as it does without saved chats.
+- Each chat is deleted 30, 90 or 365 days after its last question, as the Owner chose. The page says which.
+- All of it is deleted when you leave the workspace or are removed from it.
 
 ## Empty and error states
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
+| **{{ui:assistant.mine.chats.off}}** | No Owner has turned this on | Ask an Owner |
+| **{{ui:assistant.mine.chats.offKept}}** | Your chats are kept, and new ones are not | Read or delete them |
+| **{{ui:assistant.mine.chats.closed}}** | Something you could see or do in that part of the product when you had the chat is no longer yours | Ask an Owner or Admin if you should have it, or delete the chat |
+| **{{ui:assistant.mine.chats.partial}}** | You have more chats than one search looks through | Use a more exact word |
+| **{{ui:assistant.saved.not}}** | The answer is on your screen only | Copy what you need |
 | **{{ui:assistant.mine.instructionsOff}}** | No Owner has turned this on | Ask an Owner |
 | **{{ui:assistant.mine.instructionsOffKept}}** | Your text is kept but not used now | Ask an Owner, or remove it |
 | **{{ui:assistant.mine.refused}}** | The content guard did not accept the text | Reword it |

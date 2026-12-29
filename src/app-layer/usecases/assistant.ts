@@ -36,6 +36,7 @@ import { recordAiGeneration } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 import { defangTurnMarkers } from '@/app-layer/ai/assistant/message-authority';
 import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewRequired } from '@/app-layer/ai/guard';
+import { saveAssistantTurn } from './assistant-chats';
 import { ASSISTANT_INSTRUCTIONS_REFUSED, readAssistantStanding, type AssistantStanding } from './assistant-profile';
 import { ASSISTANT_SETTINGS_DEFAULTS } from './assistant-settings';
 import { withStandingText } from '@/app-layer/ai/assistant/standing-text';
@@ -255,6 +256,13 @@ export const AskAssistantSchema = z.object({
      * "answer" included, and is guarded as such in `runGoverned`.
      */
     history: AssistantHistorySchema.optional(),
+    /**
+     * The window's saved chat, `null` before its first saved turn. Its presence
+     * says that the caller is a window that shows saved chats; whether anything
+     * is saved is decided here (`assistant-chats.ts`). `/assistant/ask` saves
+     * nothing.
+     */
+    chat: z.object({ id: z.string().min(1).max(64).nullable(), hasUnsaved: z.boolean().optional() }).optional(),
 });
 
 export interface AssistantAnswer {
@@ -438,7 +446,7 @@ interface ProducedBy {
 const ANSWER_WITHHELD = 'The answer was withheld by the outbound guard. The person saw none of it.';
 
 /** For a producer called without them: what a workspace has at first, and no text. */
-const NO_STANDING: AssistantStanding = { settings: ASSISTANT_SETTINGS_DEFAULTS, instructions: null };
+const NO_STANDING: AssistantStanding = { settings: ASSISTANT_SETTINGS_DEFAULTS, instructions: null, savesChats: false };
 
 async function runGoverned(
     ctx: RequestContext,
@@ -1073,6 +1081,10 @@ async function answerFromToolLoop(
         onToolResult: observe.onToolResult,
     });
 
+    // An answer to which nothing was read can only repeat what the person wrote, and their
+    // standing instructions are theirs alone: its text is then not for other readers of the log.
+    const readPersonalData = hasReadPersonalData(inv) || (standing.instructions !== null && set.results().length === 0);
+
     if (result.outcome !== 'answered') {
         const flagged = result.outcome === 'halted-guard-review' ? set.flaggedRecords() : [];
         const notice = haltNotice(result.outcome, DEFAULT_LOOP_BOUNDS, flagged);
@@ -1119,7 +1131,7 @@ async function answerFromToolLoop(
                 toolCalls: result.calls.length,
                 tokensIn: result.tokensIn,
                 tokensOut: result.tokensOut,
-                readPersonalData: hasReadPersonalData(inv),
+                readPersonalData,
                 quotedPaths: set.quotedPaths(),
                 moduleReads: [],
             },
@@ -1135,7 +1147,7 @@ async function answerFromToolLoop(
         toolCalls: result.calls.length,
         tokensIn: result.tokensIn,
         tokensOut: result.tokensOut,
-        readPersonalData: hasReadPersonalData(inv),
+        readPersonalData,
         quotedPaths: set.quotedPaths(),
         moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
     };
@@ -1193,12 +1205,20 @@ export async function streamAssistant(
     input: z.infer<typeof AskAssistantSchema>,
     opts: StreamAssistantOptions,
 ): Promise<void> {
+    // What the window is sent, kept for as long as the turn: it is what a saved turn holds.
+    const sent: AssistantStreamEvent[] = [];
+    const emit = (event: AssistantStreamEvent): void => {
+        sent.push(event);
+        opts.emit(event);
+    };
+    const asked: { access?: AssistantAccess; standing?: AssistantStanding } = {};
     try {
         const answer = await runGoverned(
             ctx,
             input.question,
             async (question, contextBlock, history, access, standing) => {
-                opts.emit({ type: 'thinking' });
+                Object.assign(asked, { access, standing });
+                emit({ type: 'thinking' });
                 // `produceAnswer`, NOT a re-implementation of part of it (#3899).
                 //
                 // This used to call `answerFromToolLoop` and fall back to
@@ -1210,11 +1230,11 @@ export async function streamAssistant(
                 // the only path that could, with no caller.
                 return produceAnswer(ctx, access, question, contextBlock, {
                     signal: opts.signal,
-                    onToolCall: (name) => opts.emit({ type: 'tool_call', name }),
+                    onToolCall: (name) => emit({ type: 'tool_call', name }),
                     onToolResult: (name, ok, truncated) =>
-                        opts.emit({ type: 'tool_result', name, ok, truncated }),
+                        emit({ type: 'tool_result', name, ok, truncated }),
                     onHalt: (outcome, notice, limit, flagged) =>
-                        opts.emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }), ...(flagged.length === 0 ? {} : { flagged }) }),
+                        emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }), ...(flagged.length === 0 ? {} : { flagged }) }),
                 }, history, {}, standing);
             },
             // The STREAMING surface gets the page context too. Threading it on
@@ -1225,7 +1245,7 @@ export async function streamAssistant(
             input.history ?? [],
         );
 
-        opts.emit({
+        emit({
             type: 'answer',
             text: answer.message,
             ...(answer.answerSeal === undefined ? {} : { seal: answer.answerSeal }),
@@ -1245,9 +1265,14 @@ export async function streamAssistant(
                 : {}),
             ...(answer.proposals === undefined ? {} : { proposals: answer.proposals }),
         });
-        if (answer.records !== undefined) opts.emit({ type: 'records', records: answer.records });
-        if (answer.attachments !== undefined) opts.emit({ type: 'attachments', attachments: answer.attachments });
-        opts.emit({ type: 'done', truncatedAny: false });
+        if (answer.records !== undefined) emit({ type: 'records', records: answer.records });
+        if (answer.attachments !== undefined) emit({ type: 'attachments', attachments: answer.attachments });
+        const { access, standing } = asked;
+        if (input.chat !== undefined && access !== undefined && standing?.savesChats && !opts.signal?.aborted) {
+            const saved = await saveAssistantTurn(ctx, { chat: input.chat, question: input.question, events: sent, access, withHistory: (input.history?.length ?? 0) > 0 });
+            if (saved !== null) emit({ type: 'saved', chatId: saved.chatId, keepDays: standing.settings.chatKeepDays });
+        }
+        emit({ type: 'done', truncatedAny: false });
     } catch (err) {
         // A GUARD refusal reaches here as a thrown `forbidden(...)`, and it must
         // arrive as a visible refusal with a reason (#3826). An empty stream
@@ -1288,8 +1313,8 @@ export async function streamAssistant(
         // called, no tool ran and no proposal exists. It names the connections
         // because the remedy is an administrator's, and they must know which.
         const refusal = refusalOf(err);
-        opts.emit({ type: 'refusal', reason: refusal.text, sentence: refusal.sentence });
-        opts.emit({ type: 'done', truncatedAny: false });
+        emit({ type: 'refusal', reason: refusal.text, sentence: refusal.sentence });
+        emit({ type: 'done', truncatedAny: false });
     }
 }
 

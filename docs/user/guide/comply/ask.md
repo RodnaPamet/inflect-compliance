@@ -25,7 +25,7 @@ Ask the assistant for a chart or a file in your own words, for example "Show our
 - **A file** appears with two buttons, **{{ui:assistant.attachment.excel}}** and **{{ui:assistant.attachment.csv}}**. It holds at most 1,000 rows.
 - If you see **{{ui:assistant.attachment.partial}}**, the assistant read only part of a long list. Ask for something narrower, or use the export on the list's own page.
 
-Charts and files are not kept: they are gone when you reload the page, so download what you need. Only the assistant makes them, not an agent you choose from the list.
+Charts and files are gone when you reload the page, so download what you need. Where your workspace has saved chats, they stay with the chat on [{{ui:assistant.mine.title}}](../account/my-assistant.md). Only the assistant makes them, not an agent you choose from the list.
 
 ## Who can use it
 
