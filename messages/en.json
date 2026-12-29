@@ -26937,8 +26937,8 @@
       "refused": "{count, plural, one {# number was not accepted and needs your answer.} other {# numbers were not accepted and need your answer.}}",
       "toCards": "Open them",
       "send": "Send now",
-      "offline": "{count, plural, one {No connection. # number waits on this device and goes by itself.} other {No connection. # numbers wait on this device and go by themselves.}}",
-      "busy": "{count, plural, one {The server is busy. # number waits on this device and goes by itself.} other {The server is busy. # numbers wait on this device and go by themselves.}}",
+      "offline": "{count, plural, one {No connection. # number waits here and goes by itself.} other {No connection. # numbers wait here and go by themselves.}}",
+      "busy": "{count, plural, one {The server is busy. # number waits here and goes by itself.} other {The server is busy. # numbers wait here and go by themselves.}}",
       "typing": "{count, plural, one {# number is typed and not saved yet.} other {# numbers are typed and not saved yet.}}",
       "show": "Show"
     },

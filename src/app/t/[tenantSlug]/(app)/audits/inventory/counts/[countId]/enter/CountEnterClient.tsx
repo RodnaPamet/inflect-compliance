@@ -2,9 +2,9 @@
 
 /**
  * COUNTING IN THE STORE (Infleqt Audit 7b): a card for each line, by place and then by
- * code, with one large number. It works while the signal comes and goes: what is typed
- * is on the phone as it is typed, and until it is saved. The same page types numbers from a signed sheet,
- * with one day for all of them.
+ * code, with one large number. It works while the signal comes and goes: a figure is on
+ * the phone from its first digit until the server has it. The same page types numbers
+ * from a signed sheet, with one day for all of them.
  *
  * It is blind. It reads the sheet of the count, which has nothing of the book in it and
  * nothing that anybody else counted.

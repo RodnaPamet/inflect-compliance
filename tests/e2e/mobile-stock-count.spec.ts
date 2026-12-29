@@ -191,12 +191,14 @@ test('a stock count is drawn, made on a phone without a signal, and written up a
             await expect(on(firm, '#count-found')).toHaveCount(0, { timeout: 30_000 });
             await firm.fill('#count-search', 'Х-999');
             await expect(cards).toHaveCount(1);
-            await cards.first().getByRole('button', { name: 'Коригирайте' }).click();
-            await cards.first().locator('input[inputmode="decimal"]').first().fill('3');
-            await cards.first().getByText('Грешка при въвеждането').click();
+            // Saving empties the search, so the first card is then another one.
+            const box = cards.filter({ hasText: 'Х-999' });
+            await box.getByRole('button', { name: 'Коригирайте' }).click();
+            await box.locator('input[inputmode="decimal"]').first().fill('3');
+            await box.getByText('Грешка при въвеждането').click();
             await holdScreen(firm, 'a number being corrected');
-            await cards.first().getByRole('button', { name: 'Запишете' }).click();
-            await expect(cards.first()).toContainText('Грешка при въвеждането', { timeout: 30_000 });
+            await box.getByRole('button', { name: 'Запишете' }).click();
+            await expect(box).toContainText('Грешка при въвеждането', { timeout: 30_000 });
             await expect(on(firm, '#count-waiting')).toHaveCount(0, { timeout: 30_000 });
         });
 

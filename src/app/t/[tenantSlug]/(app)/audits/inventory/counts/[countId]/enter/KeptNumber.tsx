@@ -38,13 +38,15 @@ export interface KeptNumberProps {
     kept: Kept;
     /** No later one of the line stands on it. */
     isLast: boolean;
+    /** Nothing else is being typed into the line: taken back into the field, it would replace that. */
+    isFree: boolean;
     line: SheetLine;
     waiting: Waiting;
     onTakeBack: (number: WaitingNumber, said: WaitingWords | null) => void;
     rightDay: RightDay | null;
 }
 
-export function KeptNumber({ kept: { number, words: said }, isLast, line, waiting, onTakeBack, rightDay }: KeptNumberProps) {
+export function KeptNumber({ kept: { number, words: said }, isLast, isFree, line, waiting, onTakeBack, rightDay }: KeptNumberProps) {
     const words = useCountWords();
     const { t, decimal, number: figure } = words;
     const { scope, keep, sending } = waiting;
@@ -86,7 +88,7 @@ export function KeptNumber({ kept: { number, words: said }, isLast, line, waitin
         </Button>
     );
     const change = isTypedKind(number.kind) && (
-        <Button key="change" variant={refused ? 'secondary' : 'ghost'} size="sm" disabled={sending} onClick={() => onTakeBack(number, said)}>
+        <Button key="change" variant={refused ? 'secondary' : 'ghost'} size="sm" disabled={sending || !isFree} onClick={() => onTakeBack(number, said)}>
             {t('enter.change')}
         </Button>
     );

@@ -1423,14 +1423,20 @@ new tenant-membership creation path).
   `standingOf` (`lib/audit-inventory/count.ts`), which the SQL of `progressOf`
   repeats. `readDatasetUses` names the counts not set aside, and a new kind of work
   on a dataset names itself there.
+  The desk's own rules: every estimate reads what CAN be drawn (`drawableOf`), never the
+  list's total, and two lists are one when their content or their file and sheet are the
+  same (`ofOneList`), which is when a second draw needs a reason.
   A number is kept on the phone before it is sent (`lib/audit-inventory/waiting-numbers.ts`
-  over the neutral `lib/hooks/unsent-work.ts`), per workspace, person and count, and
-  what is stored holds only the fields of `WaitingNumber`: never a name, code, place,
+  over the neutral `lib/hooks/unsent-work.ts`), and so is what has no Save yet
+  (`typing-numbers.ts`, never sent), per workspace, person and count, and what is
+  stored holds only their declared fields: never a name, code, place,
   note, spot or figure of the book (`tests/rendered/stock-count-waiting-numbers.test.tsx`).
   It goes again with the same key; a refused one holds back its own line and is
   discarded only by the person. A number is measured against what the person KNEW when
-  they began to type (`knew` in `CountEnterClient`), so a colleague's part saved
-  meanwhile is asked about and never added to in silence. The entry is on the page,
+  they began to type (`knew` in `CountEnterClient`), and a saved one passes on what it
+  knew plus itself, never the total of the server's answer, so a colleague's part saved
+  meanwhile is asked about and never added to in silence. A part of their OWN they did
+  not know of (`areMine`: a lost answer) is corrected, not added. The entry is on the page,
   never in a window (#6915). Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.

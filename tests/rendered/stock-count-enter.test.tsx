@@ -140,7 +140,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(cards()).toEqual(['l-1', 'l-2', 'l-3']);
         expect(card('l-1').getAllByText(words().enter.waiting).length).toBeGreaterThan(0);
         expect(document.activeElement).toBe(field('l-2'));
-        expect(byId('count-waiting')!.textContent).toMatch(locale === 'en' ? /^No connection\. 1 number waits on this device and goes by itself\./ : /^Няма връзка\. 1 число чака на това устройство и ще се изпрати само\./);
+        expect(byId('count-waiting')!.textContent).toMatch(locale === 'en' ? /^No connection\. 1 number waits here and goes by itself\./ : /^Няма връзка\. 1 число чака тук и ще се изпрати само\./);
         const stored = JSON.stringify(window.localStorage);
         for (const name of ['Copper', 'K-100', 'Main hall', 'Yard', 'pcs']) expect(stored).not.toContain(name);
         noKeys();
@@ -332,6 +332,23 @@ it('keeps what is typed without Save on the device, and has it when the page ope
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toMatchObject({ typed: '3*12', damaged: '2', knownParts: 0 });
     await waitFor(() => expect(window.localStorage.length).toBe(0));
+});
+
+it('does not let one number of a line replace another that is being typed', async () => {
+    reply = () => 'NO_SIGNAL';
+    mockSheet = sheetView({ lines: [sheetLine({ state: 'COUNTED', parts: 1, mine: [ownEntry()] })] });
+    show();
+    fireEvent.click(screen.getAllByRole('radio').at(-1)!);
+    fireEvent.click(card('l-1').getByText(enWords.enter.anotherPart));
+    type('count-quantity-l-1', '60');
+    save('l-1');
+    await settle();
+    const change = () => card('l-1').getByText(enWords.enter.change).closest('button')!;
+    expect(change().disabled).toBe(false);
+    fireEvent.click(card('l-1').getByText(enWords.enter.anotherPart));
+    type('count-quantity-l-1', '70');
+    expect(change().disabled).toBe(true);
+    expect(card('l-1').queryByText(enWords.enter.correct)).toBeNull();
 });
 
 it('forgets what is erased again', () => {

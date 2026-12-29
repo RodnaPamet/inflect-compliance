@@ -96,7 +96,8 @@ export function aboutHowMany(total: string, interval: string): number {
  * a draw with this interval: the interval times the factor. Of what was drawn from.
  */
 export function limitWithNoErrors(interval: string, certainty: Certainty): string {
-    return fromMillionths((toMillionths(interval) * hundredths(FACTOR_FOR_NO_ERRORS[certainty])) / BigInt(100));
+    const step = toMillionths(interval);
+    return fromMillionths((step * hundredths(FACTOR_FOR_NO_ERRORS[certainty])) / BigInt(100));
 }
 
 /**

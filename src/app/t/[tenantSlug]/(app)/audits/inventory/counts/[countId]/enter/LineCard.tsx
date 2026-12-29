@@ -116,7 +116,7 @@ export const LineCard = memo(function LineCard({ line, kept, draft, wordsLost, c
             </div>
             {line.askedAgain && state === 'TO_COUNT' && <p className="text-sm text-content-default">{t('enter.askedAgain')}</p>}
             {kept.map((one, i) => (
-                <KeptNumber key={one.number.commandKey} kept={one} isLast={i === kept.length - 1} line={line} waiting={waiting} rightDay={rightDay} onTakeBack={(number, said) => onTakeBack(line, number, said)} />
+                <KeptNumber key={one.number.commandKey} kept={one} isLast={i === kept.length - 1} isFree={draft === undefined} line={line} waiting={waiting} rightDay={rightDay} onTakeBack={(number, said) => onTakeBack(line, number, said)} />
             ))}
             {line.mine.map((entry) => (
                 <Own
@@ -124,7 +124,7 @@ export const LineCard = memo(function LineCard({ line, kept, draft, wordsLost, c
                     entry={entry}
                     unit={line.unit}
                     countMoment={countMoment}
-                    onCorrect={mayCount && !stopped && draft?.corrects !== entry.id && !kept.some(({ number }) => number.replacesEntryId === entry.id) ? () => onDraft(line.id, draftOfEntry(entry)) : undefined}
+                    onCorrect={mayCount && !stopped && draft === undefined && !kept.some(({ number }) => number.replacesEntryId === entry.id) ? () => onDraft(line.id, draftOfEntry(entry)) : undefined}
                 />
             ))}
             {line.earlier.length > 0 && (
