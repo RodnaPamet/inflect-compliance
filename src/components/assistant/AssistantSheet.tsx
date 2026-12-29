@@ -51,6 +51,7 @@ import { useQuestionRefusalText } from '@/components/agentic/question-run';
 import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue-href';
 import { AD_HOC_QUESTION_MAX_CHARS } from '@/lib/agentic/workflows/ad-hoc-question';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { MODULE_NAMES } from '@/lib/modules/gate';
 import { TextLink } from '@/components/ui/text-link';
 import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -331,6 +332,8 @@ export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleI
                                 : assistant?.proposes
                                   ? 'emptyDescriptionModule'
                                   : 'emptyDescriptionAnswersOnly',
+                            // By name: the page behind it may be of a module it does not read.
+                            { modules: (assistant?.modules ?? []).map((m) => MODULE_NAMES[m]).join(', ') },
                         )}
                         data-testid="assistant-empty"
                     >

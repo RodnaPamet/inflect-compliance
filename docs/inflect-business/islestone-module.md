@@ -99,9 +99,8 @@ What decides how a module joins, as it stands:
   and the held-module flags (`HeldModuleFlags`, `heldModuleFlagsOf`) derive
   from the gate's list. Since P3 the grant and the workspace opt-out take PM
   as they take CRM and ERP (`MODULES_NOT_OFFERED_YET` is empty), an
-  audit-edition organization is refused it, and PM is not granted beside CRM
-  or ERP, either way round (409 `MODULE_COMBINATION_NOT_OFFERED`, decision
-  836).
+  audit-edition organization is refused it, and since decision 862 it is
+  granted beside CRM, ERP or both.
 - **D11 holds today.** `tests/guardrails/module-task-engine.test.ts` refuses
   any model outside `tasks.prisma` whose name says task or work item, or that
   has both a due date and an assignee, and any enum outside the engine whose
@@ -295,7 +294,7 @@ and `vector/`, a Platform subdirectory of the repositories layer, as found):
   `pm-…` jobs (the Platform ones drop), declared in the manifest and admitted
   by `readModuleJobAdmission`. Islestone's own automation outbox is decided by
   decision 811.
-- **U16** (combinations): rows for the module are decision 836.
+- **U16** (combinations): rows for the module are decisions 836 and 862.
 - **U19** (no staging, flags in production on internal workspaces): the
   module runs behind `MODULE_PREVIEW_PM_TENANTS` and its organization's grant,
   and every external effect (public forms, inbound email, calendar sync,
@@ -409,18 +408,15 @@ workspace opt-out accept `PM` for a Compliance organization (an audit-edition
 one stays refused, D14, decision 836).
 
 As built (P3): `MODULES_NOT_OFFERED_YET` is empty and kept for the next module
-that ships readers first. Decision 836's third row is `MODULES_NOT_COMBINED`
-(`PM` beside `CRM` or `ERP`, either way round): a grant naming a module while
-one it may not sit beside is live is 409 `MODULE_COMBINATION_NOT_OFFERED`,
-naming the module held. The check and the grant's write share one transaction
-under a per-organization advisory lock (`org-module-grant:<organizationId>`),
-so two grants at once cannot both pass it; a withdrawal never asks it, and a
-workspace's opt-out never does either (it only narrows). The audit-edition
-refusal names the module it refuses. Tests:
-`tests/unit/org-module-grants-pm.test.ts` and the PM block of
-`tests/integration/org-module-grants.test.ts` (the round trip through the
-route, a workspace's switch, the combination both ways, the lock held by
-another grant, and the audit edition).
+that ships readers first. Decision 836's third row, that
+PM stands beside neither CRM nor ERP, was a refusal of the grant until decision
+862 took it out. The grant's reads and its write share one transaction under a
+per-organization advisory lock (`org-module-grant:<organizationId>`), so two
+grants of one module at once make one row. The audit-edition refusal names the
+module it refuses. Tests: `tests/unit/org-module-grants-pm.test.ts` and the PM
+block of `tests/integration/org-module-grants.test.ts` (the round trip through
+the route, a workspace's switch, the module beside CRM and ERP, the lock held
+by another grant, and the audit edition).
 
 ## 3. Every Islestone subsystem
 
@@ -6182,7 +6178,7 @@ No module was in the scans or in the browser suite before: CRM and ERP are grant
 seeded workspace. The seed now has one that holds PM (`prisma/pm-workspace-seed.ts`):
 
 - **An organization of its own**, `acme-pm`, and not a grant to `acme-org`: PM is not combined
-  with CRM or ERP (836), so that grant would have kept both out of the seed, and every scan
+  with CRM or ERP then (836), so that grant would have kept both out of the seed, and every scan
   and spec over `acme-corp` stays as it was. It is in EXPLICIT mode, as the module is sold
   alone, so its workspace `acme-projects` reaches the Platform's pages and PM, and a scan
   spends its minutes there. Owner `pm-owner@acme.com`, reader `pm-reader@acme.com`, and one
@@ -7634,8 +7630,8 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
    decided (853), and so is the price, EUR 12 a month before VAT (859); the use is counted and the limit is one constant
    with no amount in it (8.1c).
    A guest costs none, up to five for each paid seat (860).
-   Also who may start a workspace alone (42), and whether the module may stand
-   beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
+   A company starts by invitation at first: the operator grants it the module, and without a grant a trial is
+   refused (861). The module may stand beside CRM and ERP (862). U07 is the same question for CRM and ERP.
 2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
    rolled back past it.
 3. **See whether production is hosted.** It is where `STRIPE_SECRET_KEY` is set; the operator's read of an organization
@@ -8766,8 +8762,9 @@ As built (6.3e2, the Owner's switch, and the write):
   after it is stopped starts without it.
 - **A run that read a person's own data outside the module writes nothing by itself** (`READ_ELSEWHERE`):
   a CRM record or mail could reach whoever reads the item. It is the question the module already asks
-  before it shows a run's answer. An agent that works elsewhere through its own key may have
-  read anything there, and nothing here can know it.
+  before it shows a run's answer. An agent that works elsewhere through its own key leaves no
+  record of what it read for which work, so its proposals wait as soon as one of its tools could read such
+  data (decision 862; until then CRM and ERP were never beside the module).
 - **Once.** The same thing asked again in one session waits for a person, whatever became of the
   first: made, rejected, or undone by somebody. Two calls at once make one, since the claim holds the
   grant's row. After a hundred proposals of one kind in a session, the rest wait.
@@ -9504,6 +9501,39 @@ As built (their second release, #6903 and #6913), 2026-12-28:
   library"): its manufacturer, model, width and height are copied with the entry's id in one step to undo. Its gaps, tilt and
   azimuth stay the design's own (Islestone's decision 579).
 
+### Beside CRM and ERP
+
+As built (decision 862): an organization may hold the module with CRM, ERP or both, with GRC or without. The
+refusal is gone from the grant (`MODULES_NOT_COMBINED`); its lock stays, so that two grants of one module at
+once make one row. `tests/integration/pm-beside-business-modules.test.ts` holds all three in one workspace.
+
+What changed for it:
+
+- **A guest of a project is nobody's owner outside the module.** CRM, the books, HR and the tasks refused a client and
+  an external auditor by hand here and there, and knew no `PROJECT_GUEST`. Now each write that names a
+  member refuses every confined role, and the picker of people leaves a guest out.
+- **An agent with a key of its own** writes nothing without an approval once one of its tools could read a person's
+  data outside the module (6.3e2, `READ_ELSEWHERE`). What it says in its session (`pm_report_delegated_work`) is
+  shown as its own words, as before: a mail or knowledge tool could stand beside the module's already.
+- **A held-back answer says why**: the safety check, a secret, or personal data from outside Islestone.
+- **The assistant** is told that `list_tasks` returns the tasks of every other part of the workspace and no work item,
+  and to ask which is meant where neither the page nor the words say. Its set has a case for each. Where it is
+  there through this module alone, its window names what it reads, since the page behind it may be CRM's.
+- **Small faults that two modules show and one does not**: the page of agents called a lapsed module full; the
+  organization's audit log and the notices about a plan wrote `PM`; the hours kept for the reminders of CRM's and
+  ERP's tasks were offered to whoever holds this module alone, which has its own.
+
+What already held, now with a test: a role gives the same keys in the module whatever stands beside it; a work item is
+in no list of tasks, and a task in no list of work items; the palette asks each module for its own; a module that lapses or
+is withdrawn takes nothing from the others. Seats, plans and the count of AI are kept per module (`module-seats`,
+`module-ai-use`), and a person who uses two holds a seat in each.
+
+Left, and not of the combination: ERP has no owner export (#6956), the palette finds nothing of CRM or ERP but their
+tasks (#6957), and the assistant is offered CRM's tools while its scope rule does not name sales (#6958).
+
+**The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,
+`MODULE_PREVIEW_ERP_TENANTS`, `MODULE_PREVIEW_PM_TENANTS`), so all of the ones granted have to.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
@@ -9951,3 +9981,15 @@ a redirect with a long body.
 - B. Yes, every guest needs a seat.
 - C. No, and without a limit.
 - *Decided on 29 December 2026, as recommended: A.*
+
+**861. Whether a company may start using the module on its own from the launch day (question 42).**
+- A. No, by invitation at first: the operator turns it on for each new company. Nothing to build:
+  without the operator's grant a trial is refused (`NOT_GRANTED`, `src/lib/billing/module-trial.ts`).
+- B. Yes, open to everyone, with the 30-day trial. Paying in the product has to be built first.
+- *Decided on 29 December 2026, as recommended: A.*
+
+**862. Whether one company may use the module together with CRM or ERP before the launch (question 43).**
+Changes 836, whose third row waited for it.
+- A. Not yet: it stays refused, and is asked again after the launch.
+- B. Yes, before the launch, once every role, the assistant, search and billing are tested with all of them on.
+- *Decided on 29 December 2026: B,* against the recommendation, which was A. See "Beside CRM and ERP".

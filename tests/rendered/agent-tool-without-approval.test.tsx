@@ -71,7 +71,7 @@ describe('a tool an agent may use without an approval', () => {
         show();
         fireEvent.click(turnOn()!);
         const dialog = await screen.findByRole('dialog');
-        expect(dialog).toHaveTextContent('Nobody sees it first.');
+        expect(dialog).toHaveTextContent('Nobody sees it first');
         expect(dialog).toHaveTextContent(TOOL);
         expect(fetched).not.toHaveBeenCalled();
         fireEvent.click(within(dialog).getByRole('button', { name: words('en').turnOn }));
