@@ -268,10 +268,7 @@ describe('the people who may be given a seat', () => {
             });
         }
 
-        // PM is not sold by the seat, and a reader of the organization lists nobody.
-        await expect(listModuleSeatCandidates(orgCtx('ORG_ADMIN'), { module: 'PM' })).rejects.toMatchObject({
-            details: { reason: MODULE_SEAT_NOT_OFFERED },
-        });
+        // A reader of the organization lists nobody.
         await expect(listModuleSeatCandidates(orgCtx('ORG_READER'), { module: 'CRM' })).rejects.toMatchObject({
             status: 403,
         });
@@ -309,7 +306,7 @@ describe('the organization admin gives and takes back seats', () => {
                 details: { reason: MODULE_SEAT_HOLDER_NOT_MEMBER },
             });
         }
-        // PM is not sold by the seat.
+        // The organization does not hold PM.
         await expect(assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'PM', userId: users.bob })).rejects.toMatchObject({
             details: { reason: MODULE_SEAT_NOT_OFFERED },
         });
@@ -429,7 +426,7 @@ describe('an invitation reserves, redemption claims, revoking releases', () => {
         await expect(assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: users.bob })).rejects.toMatchObject({
             details: { reason: MODULE_SEATS_EXHAUSTED },
         });
-        // PM is not sold by the seat: the invitation is refused, not sent without it.
+        // The organization does not hold PM: the invitation is refused, not sent without it.
         await expect(
             createInviteToken(owner, { email: addr('hal'), role: Role.EDITOR, seatModules: ['PM'] }),
         ).rejects.toMatchObject({ details: { reason: MODULE_SEAT_NOT_OFFERED } });

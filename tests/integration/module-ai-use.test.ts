@@ -205,9 +205,7 @@ describeFn('what a module’s AI came to', () => {
         it('limits nobody who does not buy the module by the seat, and no server its operator runs', async () => {
             await here.run(at('2027-01-05T09:00:00'), 1_000_000, { group: 'p1' });
             await withAiAllowance('PM', 1, async () => {
-                // Not sold: as today.
                 await subscribe(1);
-                expect(await standing()).toBeNull();
                 await withModuleOnSale('PM', async () => {
                     expect(await standing()).toMatchObject({ allowance: 1, standing: 'USED_UP' });
                     mockMode = 'SELFHOSTED';
