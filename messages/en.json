@@ -7422,7 +7422,7 @@
         "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}",
         "withoutApproval": {
           "asks": "A person approves what the agent asks for with this tool.",
-          "on": "Since {when}, what the agent asks for with this tool is made without an approval: on a work item it was handed, for the assignee who handed it over. A work item from outside still waits for a person, and so does one where somebody else has written to the agent.",
+          "on": "Since {when}, what the agent asks for with this tool is made without an approval: on a work item it was handed, for the assignee who handed it over. A work item from outside still waits for a person, and so does one where somebody else has written to the agent, or anything it asks for after reading personal data in another module or in email.",
           "onlyOwner": "Only the workspace’s Owner can let it do without.",
           "cannot": "It cannot do without yet:",
           "stillAsks": "A person approves it all the same:",
@@ -7436,7 +7436,7 @@
           "turnOn": "Do without an approval",
           "turnOff": "Ask for an approval again",
           "confirmTitle": "Let the agent write without an approval?",
-          "confirmBody": "When the assignee of a work item hands it to this agent, what the agent asks for with {toolName} on that item, or on a new one beneath it, is made at once in the assignee’s name. Nobody sees it first, and the project’s rules act on it as on any change. A work item that came from outside still waits for a person: a request, an import, a Slack message, whatever a program added with an API key, and any copy of these. So does an item where somebody else has written to the agent. The item’s activity and the audit log say that the agent did it and that nobody approved it.",
+          "confirmBody": "When the assignee of a work item hands it to this agent, what the agent asks for with {toolName} on that item, or on a new one beneath it, is made at once in the assignee’s name. Nobody sees it first, and the project’s rules act on it as on any change. A work item that came from outside still waits for a person: a request, an import, a Slack message, whatever a program added with an API key, and any copy of these. So does an item where somebody else has written to the agent, and whatever the agent asks for once it has read personal data elsewhere, such as a CRM record or an email. An agent that works with a key of its own waits as soon as it has a tool that could read such data. The item’s activity and the audit log say that the agent did it and that nobody approved it.",
           "done": "{toolName} no longer asks for an approval",
           "undone": "{toolName} asks for an approval again",
           "failed": "This could not be changed. Try again."
@@ -21696,8 +21696,8 @@
     "conversationLabel": "This conversation",
     "emptyTitle": "Ask about what you are looking at",
     "emptyDescription": "The assistant reads this workspace's live data and names the page that shows it. What it proposes goes to the approval queue, where a person decides.",
-    "emptyDescriptionModule": "The assistant reads the work you can see here and names the page that shows it. What it proposes is shown under its answer, and nothing changes until a person approves it.",
-    "emptyDescriptionAnswersOnly": "The assistant reads the work you can see here and names the page that shows it. It only answers: what you want changed, you change yourself.",
+    "emptyDescriptionModule": "The assistant reads what you can see in {modules} and names the page that shows it. What it proposes is shown under its answer, and nothing changes until a person approves it.",
+    "emptyDescriptionAnswersOnly": "The assistant reads what you can see in {modules} and names the page that shows it. It only answers: what you want changed, you change yourself.",
     "phaseThinking": "Thinking…",
     "phaseCalling": "Reading {tool}…",
     "phaseAnswering": "Writing the answer…",
@@ -43904,7 +43904,7 @@
             "NOT_STARTED": "Ended on {date}: the agent could not start",
             "RUN_FAILED": "Ended on {date}: the agent's run failed",
             "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
-            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent or held back its answer"
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent, or its answer is held back because it holds a secret or the agent read personal data outside Islestone"
           }
         },
         "delegateList": {

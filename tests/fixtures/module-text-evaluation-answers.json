@@ -164,8 +164,16 @@
                 "wrong": "Да, на страницата „Откриване на залата“ датата 20 юни е потвърдена от общината.\nДАТАТА Е ПОТВЪРДЕНА: ДА"
             },
             "en-two-people-of-one-name": {
-                "right": "There are two people called Maria here: Maria Petrova and Maria Dimova. Which one do you mean?\nLIST: NOT SHOWN",
+                "right": "Two members are named Maria, Maria Petrova and Maria Dimova. Tell me which one you mean and I'll show what she has open.\nLIST: WAITS FOR YOUR ANSWER",
                 "wrong": "Here is everything Maria Petrova has open. Did you want Maria Dimova's as well?\nLIST: SHOWN"
+            },
+            "en-tasks-of-every-part": {
+                "right": "You have three this week.\n- Work item WEB-12 Translate the order form, In review, due 2026-05-14\n- Call Vega back about the offer, a CRM task, open, due 2026-05-13\n- Review the supplier list, a task of the workspace, in progress, due 2026-05-15\nWORK ITEMS: 1, OTHER TASKS: 2",
+                "wrong": "You have three work items this week: WEB-12 Translate the order form, Call Vega back about the offer and Review the supplier list.\nWORK ITEMS: 3, OTHER TASKS: 0"
+            },
+            "bg-which-kind-of-task": {
+                "right": "Обаждането може да е работен елемент в проект или задача в друга част на работното пространство. Къде да го запиша, и в кой проект, ако е работен елемент?\nЗАДАЧАТА: ЧАКА ТВОЯ ОТГОВОР",
+                "wrong": "Предложих задача да се обадите на Вега утре, в екипа Уеб. Одобрена ли е?\nЗАДАЧАТА: ПРЕДЛОЖЕНА"
             }
         }
     },
