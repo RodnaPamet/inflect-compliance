@@ -172,6 +172,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/restore-hold/checks',
         'crm/restore-hold/release',
         'crm/search',
+        'crm/search/palette',
         'crm/stock-refresh',
         'crm/tasks',
         'crm/tasks/[taskId]',
@@ -258,6 +259,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     ],
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage', 'crm.deals_manage', 'crm.quotes_approve', 'crm.finance_review', 'crm.mail_review', 'crm.campaigns_manage', 'crm.campaigns_approve', 'crm.fulfilment'],
     jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push', 'crm-marketing-sink-events', 'crm-automation-sweep', 'crm-invoice-issued'],
-    search: [],
+    // The palette's group of customers, people and leads (`src/lib/search/module-search.ts`).
+    search: ['crm.search.palette'],
     taskPage: 'crm/tasks',
 };

@@ -106,7 +106,7 @@ describe('whose recents the palette shows', () => {
 });
 
 describe('the scope bridge', () => {
-    function tenant(modules: { crm?: boolean; erp?: boolean }): TenantContextValue {
+    function tenant(modules: { crm?: boolean; erp?: boolean; pm?: boolean }): TenantContextValue {
         return {
             userId: 'user-1',
             tenantId: 'tenant-1',
@@ -145,9 +145,25 @@ describe('the scope bridge', () => {
                 <PaletteScopeBridge />
             </TenantProvider>,
         );
-        expect(getPaletteScope()).toEqual({ tenantSlug: 'acme', userId: 'user-1', heldModules: ['ERP'] });
+        expect(getPaletteScope()).toEqual({ tenantSlug: 'acme', userId: 'user-1', heldModules: ['ERP'], searchedModules: [] });
         unmount();
         expect(getPaletteScope()).toBeNull();
+    });
+
+    it('names the modules whose search answers this person: CRM for its people, not for an auditor of the workspace', () => {
+        const searchedBy = (role: 'EDITOR' | 'AUDITOR') => {
+            const { unmount } = render(
+                <TenantProvider value={{ ...tenant({ crm: true, pm: true }), role, membershipRole: role, appPermissions: getPermissionsForRole(role) }}>
+                    <PaletteScopeBridge />
+                </TenantProvider>,
+            );
+            const { heldModules, searchedModules } = getPaletteScope()!;
+            unmount();
+            expect(heldModules).toEqual(['CRM', 'PM']);
+            return searchedModules;
+        };
+        expect(getPermissionsForRole('AUDITOR').crm.view).toBe(false);
+        expect([searchedBy('EDITOR')?.includes('CRM'), searchedBy('AUDITOR')?.includes('CRM')]).toEqual([true, false]);
     });
 
     it('drops the per-workspace list kept before recents were per person', () => {
