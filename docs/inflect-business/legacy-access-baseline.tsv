@@ -2929,6 +2929,7 @@ public	.well-known/http-message-signatures-directory	GET	UNGATED	UNGATED	UNGATED
 public	.well-known/oauth-authorization-server	GET	UNGATED	UNGATED	UNGATED
 public	.well-known/oauth-protected-resource	GET	UNGATED	UNGATED	UNGATED
 public	.well-known/oauth-protected-resource/api/mcp	GET	UNGATED	UNGATED	UNGATED
+public	.well-known/webauthn	GET	UNGATED	UNGATED	UNGATED
 public	about	-	UNGATED	UNGATED	UNGATED
 public	account/profile	-	UNGATED	UNGATED	UNGATED
 public	account/security	-	UNGATED	UNGATED	UNGATED

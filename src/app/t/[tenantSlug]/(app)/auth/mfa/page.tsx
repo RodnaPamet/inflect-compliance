@@ -28,6 +28,8 @@ import { sanitizeRedirectPath } from '@/lib/auth/redirect-path';
 interface Factors {
     app: boolean;
     passkey: boolean;
+    /** Their phone may be asked for it: also when the browser here has refused it. */
+    phone: boolean;
     /** The host their passkey works on, when that is not this one. */
     passkeyElsewhere: string | null;
 }
@@ -37,9 +39,11 @@ function factorsOf(status: {
     passkeys?: { usableHere: boolean; madeOn: string }[];
 }): Factors {
     const passkeys = status.passkeys ?? [];
+    const usable = passkeys.some((p) => p.usableHere);
     return {
         app: status.isVerified,
-        passkey: passkeys.some((p) => p.usableHere),
+        passkey: usable,
+        phone: usable,
         passkeyElsewhere: passkeys.find((p) => !p.usableHere)?.madeOn ?? null,
     };
 }
@@ -118,6 +122,10 @@ export default function MfaChallengePage() {
                 await carryOn();
             } else if (outcome.why === 'refused' && outcome.status === 429) {
                 showLockout(outcome.body as { retryAfterMs?: unknown } | null);
+            } else if (outcome.why === 'madeElsewhere') {
+                // With no authenticator app, this draws the way to that address.
+                setFactors((had) => ({ app: had?.app ?? false, passkey: false, phone: true, passkeyElsewhere: outcome.madeOn }));
+                if (factors?.app) setError(t('passkeyElsewhereBody', { host: outcome.madeOn }));
             } else {
                 setError(t(outcome.why === 'refused' ? 'passkeyFailed' : 'passkeyCancelled'));
             }
@@ -190,8 +198,26 @@ export default function MfaChallengePage() {
         );
     }
 
-    // A browser offers a passkey only on the address it was made on. Setting up
-    // another factor needs this one first, so point to where it works.
+    const errorNotice = error && (
+        <InlineNotice variant="error" data-testid="mfa-challenge-error">
+            {error}
+        </InlineNotice>
+    );
+
+    const phone = factors.phone && (
+        <PhonePasskey
+            use="challenge"
+            disabled={submitting}
+            onDone={carryOn}
+            onRefused={(body, status) => {
+                if (status === 429) showLockout(body as { retryAfterMs?: unknown } | null);
+                else setError(t('passkeyFailed'));
+            }}
+        />
+    );
+
+    // This browser offers the passkey only on the address it was made on. Setting
+    // up another factor needs this one first, so point to where it works.
     if (!factors.app && !factors.passkey && factors.passkeyElsewhere) {
         const host = factors.passkeyElsewhere;
         return (
@@ -205,6 +231,8 @@ export default function MfaChallengePage() {
                     >
                         {t('passkeyElsewhereGo', { host })}
                     </a>
+                    {errorNotice}
+                    {phone}
                     <p className="text-xs text-content-subtle">{t('cantAccess')}</p>
                     {switchAccount}
                 </Card>
@@ -268,11 +296,7 @@ export default function MfaChallengePage() {
                     </InlineNotice>
                 )}
 
-                {error && (
-                    <InlineNotice variant="error" data-testid="mfa-challenge-error">
-                        {error}
-                    </InlineNotice>
-                )}
+                {errorNotice}
 
                 {factors.passkey && (
                     <Button
@@ -287,17 +311,7 @@ export default function MfaChallengePage() {
                     </Button>
                 )}
 
-                {factors.passkey && (
-                    <PhonePasskey
-                        use="challenge"
-                        disabled={submitting}
-                        onDone={carryOn}
-                        onRefused={(body, status) => {
-                            if (status === 429) showLockout(body as { retryAfterMs?: unknown } | null);
-                            else setError(t('passkeyFailed'));
-                        }}
-                    />
-                )}
+                {phone}
 
                 {factors.passkey && factors.app && (
                     <p className="text-xs text-content-subtle text-center">{t('orUseCode')}</p>
