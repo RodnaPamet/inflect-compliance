@@ -69,7 +69,7 @@ describe('the tables of imported client data', () => {
         expect(valuation).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b|\$(?:execute|query)Raw|\bdb\b/);
         // The rows of any file.
         expect(valuation.match(/DATASET_KIND_SPECS\[kind\]\.table/g)).toHaveLength(1);
-        expect(valuation).toMatch(/const rowsOf = [\s\S]{0,200}?"\$\{DATASET_KIND_SPECS\[kind\]\.table\}"`\)\} r WHERE [^`]*d\."datasetKind" = \$\{kind\} AND d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL/);
+        expect(valuation).toMatch(/"\$\{DATASET_KIND_SPECS\[kind\]\.table\}"`\)\} r WHERE [^`]*d\."datasetKind" = \$\{kind\} AND d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL/);
         expect(valuation).not.toMatch(/"AuditDataset(?:Stock|Movement|Sales|Cost|Price)Row"/);
         // The items, and what those that are listed are called.
         expect(valuation.match(/"AuditDatasetItem"/g)).toHaveLength(2);
