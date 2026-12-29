@@ -40,6 +40,7 @@ import { RECIPIENT_LIST_DESCRIPTION_MAX, RECIPIENT_LIST_MEMBERS_MAX, RECIPIENT_L
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { auditWords } from './audit-words';
+import { refuseForSeat } from './person-refusal';
 import { assertProjectWritable, keyOf, loadVisibleItem } from './work-item-shared';
 
 // ─── Shapes and checks ────────────────────────────────────────────────────
@@ -86,6 +87,7 @@ function assertListOpen(list: RecipientListRow): void {
 async function assertActiveMembers(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[]): Promise<void> {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, projectId, userIds);
     if (userIds.every((id) => active.has(id))) return;
+    await refuseForSeat(db, ctx, userIds);
     if (projectId !== null) throw badRequest('Only active members who can see this project can be on its recipient list.');
     throw badRequest('Only active members who use Islestone can be on a recipient list.');
 }

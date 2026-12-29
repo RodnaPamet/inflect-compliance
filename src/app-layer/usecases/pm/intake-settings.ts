@@ -31,6 +31,8 @@ import { intakeAddress, mintAddressToken } from '@/lib/pm/intake/email/address';
 import { isPmInboundEmailOpen, pmIntakeEmailDomain } from '@/lib/pm/intake/email/switch';
 import type { ProjectIntakeSettings } from '@/lib/pm/intake/types';
 
+import { refuseForSeat } from './person-refusal';
+
 /** Every visible, live project with its intake (off when it has none), its notify list and its new requests. */
 export async function listProjectIntakeSettings(ctx: RequestContext): Promise<ProjectIntakeSettings[]> {
     await assertCanManageIntake(ctx);
@@ -88,10 +90,15 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
         let notify = input.notifyUserIds ? [...new Set(input.notifyUserIds)] : current;
         // The people's memberships are read FOR KEY SHARE before the rows that
         // name them are written, so a removal in flight is waited for and seen
-        // (a 400, as naming any non-member), never met by the foreign key.
+        // (a 400, as naming any non-member), never met by the foreign key. Somebody
+        // on the list already stays, also who may not be chosen any more: each save
+        // sends the whole list, and one refused for them would hold up every other (8.1d).
         if (input.notifyUserIds) {
-            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, notify);
-            const missing = notify.filter((id) => !active.has(id));
+            const staying = await PmMemberRepository.lockMembers(db, ctx, notify.filter((id) => current.includes(id)));
+            const added = notify.filter((id) => !staying.has(id));
+            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, added);
+            const missing = added.filter((id) => !active.has(id));
+            if (missing.length > 0) await refuseForSeat(db, ctx, missing);
             if (missing.length > 0) throw badRequest('Only active members who can see this project can be on its notify list.');
         } else if (!before && input.enabled && current.length === 0) {
             notify = (await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [ctx.userId])).has(ctx.userId) ? [ctx.userId] : [];

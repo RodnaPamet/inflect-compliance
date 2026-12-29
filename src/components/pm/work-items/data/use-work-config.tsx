@@ -10,7 +10,8 @@
  * second.
  */
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
 import { useChangeNotices } from '@/components/pm/live/live-updates';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -18,7 +19,7 @@ import { withFirm } from '@/lib/pm/firms/firm';
 import { PEOPLE_OF_MANY_MAX } from '@/lib/pm/projects/access';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { statesByTeam } from '@/lib/pm/work-items/list-choices';
-import { type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
+import { type Member, type MemberAway, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 export interface WorkConfigIndex extends WorkItemViewConfig {
     projectById: Map<string, WorkItemViewConfig['projects'][number]>;
@@ -162,11 +163,63 @@ export function useMembers(enabled = true) {
     return usePeople(enabled ? '/pm/members' : null);
 }
 
+/**
+ * One answer read two ways (8.1d). `members` are those who may be chosen, which every
+ * picker offers. `byId` and `named` also hold whoever has no seat or is deactivated, so
+ * that what names them already says who they are.
+ */
 function usePeople(path: string | null) {
     const { data, error, isLoading } = useTenantSWR<Member[]>(path);
-    const members = useMemo(() => data ?? [], [data]);
-    const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
-    return { members, byId, error, isLoading };
+    const named = useMemo(() => data ?? [], [data]);
+    const members = useMemo(() => named.filter((m) => !m.away), [named]);
+    const byId = useMemo(() => new Map(named.map((m) => [m.id, m])), [named]);
+    return { members, named, byId, error, isLoading };
+}
+
+/** A person as a picker shows them. */
+export interface PersonOption {
+    value: string;
+    label: string;
+}
+
+/**
+ * What a person picker shows: whoever may be chosen there, then those of `chosen` who may
+ * not be any more, each with why (8.1d). A form that shows only the first half would drop
+ * the others from what it saves, without a word; so they stay, and somebody can take them
+ * off. Until both are read there are no options, and nothing reads as chosen.
+ */
+export function usePersonOptions(of: PeopleOf, chosen: readonly (string | null | undefined)[], enabled = true): { options: PersonOption[]; isLoading: boolean } {
+    const tPerson = useTranslations('modules.pm.workItems');
+    const offered = useMembersOf(of, enabled);
+    const everybody = useMembers(enabled);
+    const words = useAwayWords();
+    const isLoading = offered.isLoading || everybody.isLoading;
+    const key = [...new Set(chosen)].filter(Boolean).join(',');
+    const options = useMemo<PersonOption[]>(() => {
+        const labelOf = (m: Member | undefined) => memberChoice(m) ?? tPerson('detail.unknownMember');
+        const kept = isLoading || key === '' ? [] : key.split(',').filter((id) => !offered.members.some((m) => m.id === id));
+        return [
+            ...offered.members.map((m) => ({ value: m.id, label: labelOf(m) })),
+            ...kept.map((id) => {
+                const person = everybody.byId.get(id) ?? offered.byId.get(id);
+                return { value: id, label: person ? words(labelOf(person), person.away ?? 'NOT_SAID') : tPerson('detail.formerMember') };
+            }),
+        ];
+    }, [offered.members, offered.byId, everybody.byId, isLoading, key, words, tPerson]);
+    return { options, isLoading };
+}
+
+/** Everybody a filter may find the work of: whoever may be chosen, then, marked, whoever may not be any more (8.1d). A filter gives nobody anything. */
+export function usePersonFilterOptions(enabled = true): PersonOption[] {
+    const { named } = useMembers(enabled);
+    const words = useAwayWords();
+    return useMemo(() => named.map((m) => ({ value: m.id, label: words(memberLabel(m) ?? m.id, m.away) })), [named, words]);
+}
+
+/** A name with what is so beside it, "No seat" or "Deactivated", where there is room for it. Of somebody who may not be chosen for another reason, the name alone. */
+export function useAwayWords(): (name: string, away: MemberAway | undefined) => string {
+    const tAway = useTranslations('modules.pm.workItems.people');
+    return useCallback((name, away) => (away === undefined || away === 'NOT_SAID' ? name : tAway(away, { name })), [tAway]);
 }
 
 /** A member where one is chosen: their name with their firm beside it (8.4h), so that two people of one name are told apart. */

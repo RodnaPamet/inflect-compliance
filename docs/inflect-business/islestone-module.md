@@ -8351,19 +8351,58 @@ As built (8.1d, first half: somebody without a seat is outside the module everyw
 - **What names them already keeps them**, as it keeps somebody deactivated: a seat is given back in a moment. Their open
   work stays theirs and shows on the Workload page with no capacity, marked "No seat"; a private project keeps them in
   its list with the same mark; a guest still reads their name. Clean-ups that ask who would see a project
-  (`viewersAmong`) ask as if they had one.
+  (`viewersAmong`) ask as if they had one. Not everywhere, though: most pages take names from the list of members, which
+  left them out, so there they read as a former member. "The rest", below, mended it.
 - **One answer to who is seated.** The gate asked it with two queries of its own, which a transaction bound to one
   workspace cannot repeat, since a seat's place in the row depends on people of the organization's other workspaces. It
   is now the function `organization_module_seated_people` (migration `20270325100000_module_seated_people`), asked by the
   gate and by the module alike, for CRM and ERP too. `app_user` is answered about the workspace in its context alone.
-- **At once.** A seat given or taken back is announced as a changed role is (`announceAccessChange`), so an open page or
-  editor ends without waiting for its own next look.
+- **At once.** A seat given or taken back is announced (`announceSeatChange`), so an open page or editor ends without
+  waiting for its own next look.
 - **Left out.** CRM and ERP choose their owners and approvers from the workspace's members in some twenty places of
   their own and have the same gap today, being on sale: issue 6939. A number of seats lowered by a subscription is
   not announced; open pages notice within a minute, as they do a withdrawn module.
 - **Tests.** `tests/integration/pm-people-without-seat.test.ts` (offered, refused, told, still named; the same people as
   the gate, as seats come and go; the database's own answer), `tests/integration/module-seats.test.ts` (who is told of a
   change), the two pages' rendered tests.
+
+As built (8.1d, the rest: names, forms and what waits), 2026-12-29:
+
+- **Named, marked, and offered nowhere.** One rule for whoever has no seat and whoever is deactivated. The list of
+  members (`GET /pm/members` without a project) tells a person of them too, last and marked (`Member.away`: `NO_SEAT`,
+  `DEACTIVATED`). `usePeople` gives a picker those without a mark, and a name to whoever has one. The mark is words
+  where there is room for them ("No seat", "Deactivated": an item's reviewers, the Firms page, a time approver), and
+  in a menu that holds them already. A filter lists them, since their work is looked for. Rows of a list show the name
+  alone.
+- **Nobody learns a new name by it.** Of a deactivated person the list gives the name, no address. No guest is on it.
+  A guest reads of somebody without a seat that they are not offered, never why (`NOT_SAID`), and of a deactivated one
+  nothing, as before. The public API, an agent and every list for one project hold only whoever may be chosen.
+- **A form drops nobody and is not stopped by somebody it names already.** Each sends its whole list, so one that
+  could not show a person took them off unseen, or was refused because of them. It shows them now, marked, to be taken
+  off on purpose, and the server asks only about new names: a project's intake, the review steps of an item and of a
+  type, a checklist's signers, whom a template assigns to, an import's people, as recipient lists did before.
+- **One refusal.** "Somebody chosen here has no seat in Islestone" where that is the cause (`person-refusal.ts`), with
+  the `reason` the caller had. A guest, a key and an agent read the old words.
+- **Taken out of a private project**, they are counted and cleaned up after like anybody else.
+- **A repeat waits and goes on by itself.** Its owner without a seat puts it on hold no longer: a held repeat tells
+  nobody but its own page, and somebody has to come by and resume it. The night's run writes nothing and asks again
+  the next night; the item's page says why no copy was made. The dates that passed meanwhile make one copy, the latest,
+  as after any nights without a run. An owner who left or lost their role holds it, as before.
+- **A rule fails, says why, and is held after ten in a row.** What it was to do belonged to its moment, so nothing is
+  saved up: the execution says that somebody has no seat and can be run again. The bell of the hold says it too. An
+  agent's hand-over whose asker has no seat no longer holds the rule at the first time.
+- **An email that waited is asked again as it leaves** (`email-to-member.ts`), except what an outside requester is
+  told of their own request. A post to a chat channel is made from what is true when it is sent. The bell "your reply
+  was not posted" rings only for somebody the module is open to.
+- **Who is told of a seat.** The module it is of, in the workspaces that hold it. Whoever gives the seat does not wait
+  for it.
+- **The workspace Owner's export asks for no seat** (decided 2026-12-29): it is the way out with one's own data, it
+  asks the Owner's key, and it is audited.
+- **Left out.** An invitation to a guest opens nothing while whoever sent it has no seat, and works again once they
+  do; the list says so. An item copied while its assignee has no seat has no assignee. An import's assignee for rows
+  that name nobody is asked for as before: no form sends it.
+- **Tests.** `tests/integration/pm-people-without-seat.test.ts` (names, forms, repeats, rules, emails),
+  `tests/integration/module-seats.test.ts` (who is told), and the rendered tests of the forms.
 
 As built (6.3b, the delegate where people work):
 
