@@ -812,6 +812,7 @@ api	assistant/chats	GET	ADMIT	ADMIT	REFUSE
 api	assistant/chats	DELETE	ADMIT	ADMIT	REFUSE
 api	assistant/chats/[chatId]	GET	ADMIT	ADMIT	REFUSE
 api	assistant/chats/[chatId]	DELETE	ADMIT	ADMIT	REFUSE
+api	assistant/export	GET	ADMIT	ADMIT	REFUSE
 api	assistant/memories	GET	ADMIT	ADMIT	REFUSE
 api	assistant/memories	POST	ADMIT	ADMIT	REFUSE
 api	assistant/memories	DELETE	ADMIT	ADMIT	REFUSE
@@ -819,6 +820,7 @@ api	assistant/memories/[memoryId]	PATCH	ADMIT	ADMIT	REFUSE
 api	assistant/memories/[memoryId]	DELETE	ADMIT	ADMIT	REFUSE
 api	assistant/profile	GET	ADMIT	ADMIT	REFUSE
 api	assistant/profile	PUT	ADMIT	ADMIT	REFUSE
+api	assistant/profile	DELETE	ADMIT	ADMIT	REFUSE
 api	assistant/stream	POST	ADMIT	ADMIT	REFUSE
 api	audit-log	GET	ADMIT	ADMIT	ADMIT
 api	audit-log/verify	GET	ADMIT	ADMIT	ADMIT

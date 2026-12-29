@@ -36,7 +36,7 @@ import { recordAiGeneration } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 import { defangTurnMarkers } from '@/app-layer/ai/assistant/message-authority';
 import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewRequired } from '@/app-layer/ai/guard';
-import { saveAssistantTurn } from './assistant-chats';
+import { findInMyChats, saveAssistantTurn } from './assistant-chats';
 import { rememberFromQuestion } from './assistant-memory';
 import { ASSISTANT_INSTRUCTIONS_REFUSED, ASSISTANT_MEMORY_REFUSED, readAssistantStanding, type AssistantStanding } from './assistant-profile';
 import { ASSISTANT_SETTINGS_DEFAULTS } from './assistant-settings';
@@ -61,7 +61,9 @@ import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { hasReadPersonalData } from '@/lib/mcp/personal-reads';
 import { attachmentTools } from '@/app-layer/ai/assistant/answer-attachments';
 import type { AnswerAttachment } from '@/app-layer/ai/assistant/attachment-types';
+import { chatsTool } from '@/app-layer/ai/assistant/chats-tool';
 import { memoryTool } from '@/app-layer/ai/assistant/memory-tool';
+import { joinedCover, type ChatCover } from '@/app-layer/ai/assistant/saved-turn';
 import { assistantTools, offeredProposeKinds, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
@@ -882,6 +884,10 @@ interface ToolLoopObservers {
     readonly onHalt?: (outcome: LoopOutcome, notice: string, limit: number | null, flagged: readonly string[]) => void;
     /** Something the person said was kept. Nothing is where nobody is there to be told. */
     readonly onRemembered?: (memory: { readonly id: string; readonly text: string }) => void;
+    /** The saved chat the question is in, which a search of the others leaves out. */
+    readonly chatId?: string | null;
+    /** Earlier chats were given to the model, and what they may repeat. */
+    readonly onRecalled?: (cover: ChatCover) => void;
 }
 
 /**
@@ -1002,6 +1008,8 @@ async function answerFromToolLoop(
     const { onRemembered } = observe;
     const saves = standing.memory !== null && onRemembered !== undefined;
     let remembered = false;
+    /** The text of earlier chats this turn was given. */
+    const recalled: string[] = [];
     const tools = [
         ...set.tools,
         ...(attaches ? attached.tools : []),
@@ -1009,7 +1017,7 @@ async function answerFromToolLoop(
             ? [
                   memoryTool({
                       question,
-                      hasRead: () => set.results().length > 0,
+                      hasRead: () => set.results().length > 0 || recalled.length > 0,
                       save: async (words, aboutSomebodyElse) => {
                           const kept = await rememberFromQuestion(ctx, words, aboutSomebodyElse, () => observe.signal?.aborted === true);
                           if (kept.saved) {
@@ -1018,6 +1026,16 @@ async function answerFromToolLoop(
                           }
                           return kept;
                       },
+                  }),
+              ]
+            : []),
+        ...(standing.savesChats
+            ? [
+                  chatsTool(async (words) => {
+                      const { cover, ...earlier } = await findInMyChats(ctx, access, words, observe.chatId ?? null);
+                      recalled.push(...earlier.found.flatMap((f) => [f.question, f.answer ?? '']));
+                      observe.onRecalled?.(cover);
+                      return earlier;
                   }),
               ]
             : []),
@@ -1083,6 +1101,7 @@ async function answerFromToolLoop(
             attaches,
             standing.instructions !== null,
             { listed: (standing.memory?.length ?? 0) > 0, saves },
+            standing.savesChats,
         ),
         // The guard scanned the original text; the model gets it with any forged
         // turn boundary made plain, because a tenant in `audit` mode lets a
@@ -1116,11 +1135,14 @@ async function answerFromToolLoop(
         onToolResult: observe.onToolResult,
     });
 
+    // What an earlier chat says may repeat a record of one person's, and is that person's own.
     // An answer to which nothing was read can only repeat what the person wrote or was told
     // before. Their standing instructions and what is remembered of them are theirs alone, and
     // an earlier answer may have repeated either: its text is then not for other readers of the log.
     const personal = standing.instructions !== null || (standing.memory?.length ?? 0) > 0 || remembered;
-    const readPersonalData = hasReadPersonalData(inv) || ((personal || history.length > 0) && set.results().length === 0);
+    const readPersonalData = hasReadPersonalData(inv) || recalled.length > 0 || ((personal || history.length > 0) && set.results().length === 0);
+    // A path an earlier chat names is repeated, not invented.
+    const quotedPaths = new Set([...set.quotedPaths(), ...recalled.flatMap(pathTokensIn)]);
 
     if (result.outcome !== 'answered') {
         const flagged = result.outcome === 'halted-guard-review' ? set.flaggedRecords() : [];
@@ -1169,7 +1191,7 @@ async function answerFromToolLoop(
                 tokensIn: result.tokensIn,
                 tokensOut: result.tokensOut,
                 readPersonalData,
-                quotedPaths: set.quotedPaths(),
+                quotedPaths,
                 moduleReads: [],
             },
         };
@@ -1185,7 +1207,7 @@ async function answerFromToolLoop(
         tokensIn: result.tokensIn,
         tokensOut: result.tokensOut,
         readPersonalData,
-        quotedPaths: set.quotedPaths(),
+        quotedPaths,
         moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
     };
     if (result.text.trim() === '') return { answer: null, by: { ...by, moduleReads: [] } };
@@ -1248,7 +1270,7 @@ export async function streamAssistant(
         sent.push(event);
         opts.emit(event);
     };
-    const asked: { access?: AssistantAccess; standing?: AssistantStanding } = {};
+    const asked: { access?: AssistantAccess; standing?: AssistantStanding; recalled?: ChatCover } = {};
     try {
         const answer = await runGoverned(
             ctx,
@@ -1272,6 +1294,8 @@ export async function streamAssistant(
                         emit({ type: 'tool_result', name, ok, truncated }),
                     onHalt: (outcome, notice, limit, flagged) =>
                         emit({ type: 'halt', outcome, notice, ...(limit === null ? {} : { limit }), ...(flagged.length === 0 ? {} : { flagged }) }),
+                    chatId: input.chat?.id,
+                    onRecalled: (cover) => (asked.recalled = asked.recalled === undefined ? cover : joinedCover(asked.recalled, cover)),
                     ...(input.showsRemembered ? { onRemembered: ({ id, text }) => emit({ type: 'remembered', id, text }) } : {}),
                 }, history, {}, standing);
             },
@@ -1307,7 +1331,7 @@ export async function streamAssistant(
         if (answer.attachments !== undefined) emit({ type: 'attachments', attachments: answer.attachments });
         const { access, standing } = asked;
         if (input.chat !== undefined && access !== undefined && standing?.savesChats && !opts.signal?.aborted) {
-            const saved = await saveAssistantTurn(ctx, { chat: input.chat, question: input.question, events: sent, access, withHistory: (input.history?.length ?? 0) > 0 });
+            const saved = await saveAssistantTurn(ctx, { chat: input.chat, question: input.question, events: sent, access, recalled: asked.recalled, withHistory: (input.history?.length ?? 0) > 0 });
             if (saved !== null) emit({ type: 'saved', chatId: saved.chatId, keepDays: standing.settings.chatKeepDays });
         }
         emit({ type: 'done', truncatedAny: false });

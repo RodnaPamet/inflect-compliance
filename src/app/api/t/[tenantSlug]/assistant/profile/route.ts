@@ -1,7 +1,8 @@
 /**
- * GET / PUT /api/t/[tenantSlug]/assistant/profile — the caller's own standing
+ * GET / PUT / DELETE /api/t/[tenantSlug]/assistant/profile — the caller's own standing
  * instructions to the assistant, whether their chats with it are saved,
- * and whether it remembers what they say about themselves. Each person's own: there is no id to name
+ * and whether it remembers what they say about themselves.
+ * DELETE takes away all it has of them: instructions, memories and chats. Each person's own: there is no id to name
  * somebody else by, and an API key and an agent are refused.
  */
 import { NextRequest } from 'next/server';
@@ -9,7 +10,7 @@ import { z } from 'zod';
 
 import { getTenantCtx } from '@/app-layer/context';
 import { ASSISTANT_INSTRUCTIONS_MAX_CHARS } from '@/app-layer/ai/assistant/limits';
-import { getMyAssistant, setMyInstructions, setMySwitch } from '@/app-layer/usecases/assistant-profile';
+import { deleteMyAssistantData, getMyAssistant, setMyInstructions, setMySwitch } from '@/app-layer/usecases/assistant-profile';
 import { jsonResponse } from '@/lib/api-response';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { parseJsonBody } from '@/lib/validation/route';
@@ -31,3 +32,7 @@ export const PUT = withApiErrorHandling(async (req: NextRequest, { params }: { p
     const body = await parseJsonBody(req, Body);
     return jsonResponse('instructions' in body ? await setMyInstructions(ctx, body.instructions) : await setMySwitch(ctx, body));
 });
+
+export const DELETE = withApiErrorHandling(async (req: NextRequest, { params }: { params: Promise<Params> }) =>
+    jsonResponse(await deleteMyAssistantData(await getTenantCtx(await params, req))),
+);
