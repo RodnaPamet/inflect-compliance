@@ -331,6 +331,7 @@ model Tenant {
   auditDatasetMappings                 AuditDatasetMapping[]
   auditInventoryLedgerBalances         AuditInventoryLedgerBalance[]
   auditInventoryCounts                 AuditInventoryCount[]
+  auditInventoryRuns                   AuditInventoryRun[]
   auditInventoryDecisions              AuditInventoryDecision[]
   auditInventorySignOffs               AuditInventorySignOff[]
   auditInventoryEvidence               AuditInventoryEvidence[]
