@@ -78,21 +78,19 @@ updates:
       # so writer@8 throws `Missing helper` while writer@9 ignores it.
       #
       # `@semantic-release/release-notes-generator` depends on
-      # `conventional-changelog-writer@^8` at EVERY published version through
-      # 14.1.1 (its current latest — there is no 15). So there is no
-      # combination of released versions in which preset 10.4.0 renders. Both
-      # halves of the pin — the exact `10.3.0` in devDependencies and the
-      # `@conventional-changelog/template: 1.3.0` override — have to move
-      # together, and cannot move at all until release-notes-generator ships
-      # writer@9 support.
+      # `conventional-changelog-writer@^8` at every 14.x version. 15 moved to
+      # writer@9, and needs Node `>=26.13`, so it is held below with the rest of
+      # the release tooling. So no combination of versions this repository can
+      # run renders preset 10.4.0. Both halves of the pin — the exact `10.3.0` in
+      # devDependencies and the `@conventional-changelog/template: 1.3.0`
+      # override — have to move together, and move with that tooling.
       #
       # Without this entry Dependabot re-proposes 10.4.0 every cycle. Each
       # attempt is caught by `scripts/check-release-notes-render.mjs` and each
       # costs a red CI run plus a triage — #2120 landed the break, #2198 is
       # the re-proposal. The floor is scoped rather than blanket so a 10.3.x
-      # patch still comes through, and so the entry lifts itself the moment
-      # upstream moves: delete it when release-notes-generator depends on
-      # writer@9, and let the next PR raise both halves of the pin together.
+      # patch still comes through. Delete it in the change that takes
+      # release-notes-generator 15, and raise both halves of the pin there.
       - dependency-name: "conventional-changelog-conventionalcommits"
         versions: [">=10.4.0"]
 
@@ -113,6 +111,46 @@ updates:
       # Dependabot run propose 26.x. 25.x patches still come through.
       - dependency-name: "semantic-release"
         versions: [">=26.0.0"]
+
+      # The seven plugins `semantic-release` loads are held with it, each below
+      # the major that needs the same Node (`>=26.13`) and that swaps its peer
+      # from `semantic-release` to `@semantic-release/core`, which belongs to 26.
+      # Most of #6614 to #6620 (2026-12-21) passed every test job, because
+      # nothing there runs a release: a break would show on the next push to
+      # main, as missing version tags. `commit-analyzer` 14 and
+      # `release-notes-generator` 15 did fail, in `minor-cap.test.ts` and in the
+      # release-notes check of the Lint job.
+      #
+      # DELETE THESE TOGETHER WITH THE ENTRY ABOVE, in the change that moves the
+      # release job to Node 26.13 or later. They move as one, and the preset's
+      # entry at the top of this list goes with them.
+      - dependency-name: "@semantic-release/changelog"
+        versions: [">=8.0.0"]
+      - dependency-name: "@semantic-release/commit-analyzer"
+        versions: [">=14.0.0"]
+      - dependency-name: "@semantic-release/exec"
+        versions: [">=8.0.0"]
+      - dependency-name: "@semantic-release/git"
+        versions: [">=12.0.0"]
+      - dependency-name: "@semantic-release/github"
+        versions: [">=13.0.0"]
+      - dependency-name: "@semantic-release/npm"
+        versions: [">=14.0.0"]
+      - dependency-name: "@semantic-release/release-notes-generator"
+        versions: [">=15.0.0"]
+
+      # `typescript` is held below 6.1.0 because the linter cannot read a newer
+      # one. The newest `@typescript-eslint` (8.79.0) asks for
+      # `typescript >=4.8.4 <6.1.0`, so `npm ci` refuses the tree and every job
+      # stops there (#6621, 7.1.2). It is more than a range: 7 is the native
+      # compiler, and its package's main export is a version number, not the
+      # compiler API that `@typescript-eslint` and our own source-reading tests
+      # and scripts call (`ts.createSourceFile`).
+      #
+      # 6.0.x still comes through. DELETE THIS ENTRY when `@typescript-eslint`
+      # accepts 7; the change that takes it also moves those tests and scripts.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
 
       # `tldraw` is held below 4.0.0 because its LICENCE changes there, not
       # because the bump is noisy and not because anything breaks.
