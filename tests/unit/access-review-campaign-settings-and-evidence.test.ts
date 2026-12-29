@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test doubles that stand
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
  * in for a Prisma client; the file-level disable is this repo's standard for
  * the shape. */
 /**

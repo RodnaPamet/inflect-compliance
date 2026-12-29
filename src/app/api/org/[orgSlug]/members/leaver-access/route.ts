@@ -9,7 +9,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { previewOrgMemberLeaving } from '@/app-layer/usecases/leaver-access-views';
+import { previewOrgMemberLeaving } from '@/app-layer/usecases/org-members';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requireOrgPermission } from '@/lib/security/org-permission-middleware';
 

@@ -62,8 +62,10 @@
 
 import {
     handOverLeaverClientOwnership,
+    leaverClientsWhere,
     releaseFirmStaffAssignments,
     releaseLeaverClients,
+    staffAssignmentsWhere,
     type ClientOwnershipHandover,
     type ReleasedAssignment,
 } from './firm-client-team';
@@ -77,10 +79,13 @@ import {
     type HeldStanding,
 } from './membership-standing';
 import { recordStoppedAccessAcross, stopLeaverAccessInTx, type StoppedAccess } from './leaver-access';
+import { previewOf } from './leaver-access-views';
+import type { LeaverAccessPreview } from '@/lib/leaver-access/kinds';
 import prisma from '@/lib/prisma';
 import {
     provisionOrgAdminToTenants,
     deprovisionOrgAdmin,
+    fanOutWhere,
     type ProvisionResult,
     type DeprovisionResult,
 } from './org-provisioning';
@@ -1122,4 +1127,38 @@ export async function changeOrgMemberRole(
         deprovision: result.deprovision,
         ...(handedOver.length > 0 ? { handedOver } : {}),
     };
+}
+
+// ── What stops with a membership ──────────────────────────────────────
+
+/** What is about to be done to a member of the organization. */
+export type OrgLeaverAct =
+    | { readonly act: 'remove' | 'demote'; readonly userId: string }
+    | { readonly act: 'unassign'; readonly userId: string; readonly tenantId: string };
+
+/**
+ * Organization page: before a member is removed, loses the organization's
+ * administration, or is taken off a client. The memberships are read with the
+ * where clauses those acts delete by, so this names what they will end.
+ */
+export async function previewOrgMemberLeaving(ctx: OrgContext, asked: OrgLeaverAct): Promise<LeaverAccessPreview> {
+    if (!ctx.permissions.canManageMembers) {
+        throw forbidden('You do not have permission to manage members of this organization');
+    }
+    const { organizationId, edition } = ctx;
+    const { userId } = asked;
+    return prisma.$transaction(async (tx) => {
+        const member = await tx.orgMembership.findUnique({ where: { organizationId_userId: { organizationId, userId } }, select: { role: true } });
+        if (!member) throw notFound('Org membership not found');
+        const ending: Prisma.TenantMembershipWhereInput[] = [];
+        if (asked.act === 'unassign') {
+            ending.push({ ...staffAssignmentsWhere(organizationId, userId, edition), tenantId: asked.tenantId });
+        } else {
+            if (isOrgAdminTier(member.role)) ending.push(fanOutWhere(organizationId, userId));
+            if (edition === 'AUDIT') ending.push(leaverClientsWhere(organizationId, userId));
+            else if (asked.act === 'remove') ending.push(staffAssignmentsWhere(organizationId, userId, edition));
+        }
+        const leaving = await tx.tenantMembership.findMany({ where: { OR: ending }, select: { tenantId: true, userId: true, role: true } });
+        return previewOf(tx, leaving, () => true);
+    });
 }

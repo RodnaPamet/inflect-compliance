@@ -31,6 +31,7 @@
  *      not silently mutate the wrong row.
  */
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../../helpers/leaver-access-double').leavesNothing());
 // Infleqt Audit 1c: this suite's workspaces are Inflect Compliance ones, and
 // its mocked client has no organization to read the edition from. The
 // edition's role rule is proven against the database in

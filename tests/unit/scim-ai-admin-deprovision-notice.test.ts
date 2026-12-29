@@ -51,6 +51,7 @@ const db: any = {
     notification: { createMany: jest.fn(createManyImpl), findMany: jest.fn(findManyImpl) },
 };
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: db, prisma: db }));
 // How far an act of this workspace reaches the person is its own rule, read
 // from several tables and proven against the database in

@@ -21,6 +21,7 @@ const deprovisionOrgAdminMock = jest.fn();
 const appendAuditEntryMock = jest.fn();
 const appendOrgAuditEntryMock = jest.fn();
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
 jest.mock('@/lib/prisma', () => {
     const client = {
         user: { upsert: (...a: unknown[]) => userUpsertMock(...a) },

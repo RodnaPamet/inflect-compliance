@@ -19,6 +19,7 @@
  */
 import { strictMock } from '../helpers/strict-mock';
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 // The PM module's member-removal hook (Islestone module A1) runs its own SQL
 // against the module's tables; it is proved against a real database in

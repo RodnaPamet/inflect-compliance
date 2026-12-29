@@ -12,8 +12,6 @@
  * A name is shown only to a reader who may open the record it names. A record
  * of a module is counted and never named, whoever asks.
  */
-import type { Prisma } from '@prisma/client';
-
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { isMemberScope } from '@/lib/access-review/scope';
 import { mayShareAuditPacks } from '@/lib/audit-readiness/access';
@@ -29,22 +27,18 @@ import {
     type LeftBehind,
 } from '@/lib/leaver-access/kinds';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import { isOrgAdminTier } from '@/lib/org-roles';
-import prisma from '@/lib/prisma';
 import { tenantSystemUserId } from '@/lib/tenant-system-user';
 import { assertCanManageMembers } from '../policies/admin.policies';
 import { AccessReviewRepository } from '../repositories/AccessReviewRepository';
-import type { OrgContext, RequestContext } from '../types';
-import { leaverClientsWhere, staffAssignmentsWhere } from './firm-client-team';
+import type { RequestContext } from '../types';
 import { readLeaverAccess, readStayingAccess } from './leaver-access';
-import { fanOutWhere } from './org-provisioning';
 
 /** How many memberships one preview reads. A larger selection is asked in parts. */
 export const LEAVER_PREVIEW_MAX = 200;
 /** How many things left behind the list shows, the oldest first. */
 export const LEFT_BEHIND_MAX = 200;
 
-interface Leaving {
+export interface Leaving {
     readonly tenantId: string;
     readonly userId: string;
     readonly role: string;
@@ -78,8 +72,8 @@ const groupsOf = <K extends LeaverAccessKind>(kinds: readonly K[], rows: Readonl
         return [{ kind, count: of.length, names }];
     });
 
-/** What ending these memberships would do. */
-async function previewOf(db: PrismaTx, leaving: readonly Leaving[], mayName: MayName): Promise<LeaverAccessPreview> {
+/** What ending these memberships would do. The organization's own preview is `previewOrgMemberLeaving` (`org-members.ts`). */
+export async function previewOf(db: PrismaTx, leaving: readonly Leaving[], mayName: MayName): Promise<LeaverAccessPreview> {
     const now = new Date();
     const pair = (r: { tenantId: string; userId: string }) => `${r.tenantId}:${r.userId}`;
     const pairs = new Set(leaving.map(pair));
@@ -127,38 +121,6 @@ export async function previewAccessReviewClose(ctx: RequestContext, accessReview
             d.decision === 'REVOKE' && d.membership ? [{ tenantId: ctx.tenantId, userId: d.membership.userId, role: d.membership.role }] : [],
         );
         return previewOf(db, leaving, mayNameIn(ctx));
-    });
-}
-
-/** What is about to be done to a member of the organization. */
-export type OrgLeaverAct =
-    | { readonly act: 'remove' | 'demote'; readonly userId: string }
-    | { readonly act: 'unassign'; readonly userId: string; readonly tenantId: string };
-
-/**
- * Organization page: before a member is removed, loses the organization's
- * administration, or is taken off a client. The memberships are read with the
- * where clauses those acts delete by, so this names what they will end.
- */
-export async function previewOrgMemberLeaving(ctx: OrgContext, asked: OrgLeaverAct): Promise<LeaverAccessPreview> {
-    if (!ctx.permissions.canManageMembers) {
-        throw forbidden('You do not have permission to manage members of this organization');
-    }
-    const { organizationId, edition } = ctx;
-    const { userId } = asked;
-    return prisma.$transaction(async (tx) => {
-        const member = await tx.orgMembership.findUnique({ where: { organizationId_userId: { organizationId, userId } }, select: { role: true } });
-        if (!member) throw notFound('Org membership not found');
-        const ending: Prisma.TenantMembershipWhereInput[] = [];
-        if (asked.act === 'unassign') {
-            ending.push({ ...staffAssignmentsWhere(organizationId, userId, edition), tenantId: asked.tenantId });
-        } else {
-            if (isOrgAdminTier(member.role)) ending.push(fanOutWhere(organizationId, userId));
-            if (edition === 'AUDIT') ending.push(leaverClientsWhere(organizationId, userId));
-            else if (asked.act === 'remove') ending.push(staffAssignmentsWhere(organizationId, userId, edition));
-        }
-        const leaving = await tx.tenantMembership.findMany({ where: { OR: ending }, select: { tenantId: true, userId: true, role: true } });
-        return previewOf(tx, leaving, () => true);
     });
 }
 
