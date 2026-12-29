@@ -10,10 +10,10 @@ import { useTranslations } from 'next-intl';
 import { useMemo, type ReactNode } from 'react';
 
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
-import { type FirmChoice, firmKey } from '@/lib/pm/firms/firm';
+import { type FirmChoice, firmKey, firmOfKey } from '@/lib/pm/firms/firm';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
 
-import { memberChoice, useMembersOf, useWorkConfig, type PeopleOf } from './data/use-work-config';
+import { memberChoice, useMembersOf, usePersonOptions, useWorkConfig, type PeopleOf } from './data/use-work-config';
 import { fieldProps, type PickerField } from './picker-field';
 import { PRIORITY_ORDER } from './presentation';
 
@@ -52,15 +52,13 @@ export function StatePicker({
  * The member an item is assigned to, or nobody. With `trigger` it is an action
  * on several items (the bulk bar), not a field: nothing reads as chosen and
  * every choice is told, "Unassigned" included. `projectId` is whose people it offers,
- * here and below: the item's project, or those of all the items.
+ * here and below: the item's project, or those of all the items. Whoever is the value
+ * and may not be chosen any more stays named, with why (`usePersonOptions`).
  */
 export function AssigneePicker({ projectId, value, onChange, trigger, ...common }: PickerField & { projectId: PeopleOf; value: string | null; onChange: (userId: string | null) => void; trigger?: ReactNode }) {
     const tAssignee = useTranslations('modules.pm.workItems');
-    const { members, isLoading } = useMembersOf(projectId);
-    const options = useMemo<ComboboxOption[]>(
-        () => [{ value: '', label: tAssignee('detail.unassigned') }, ...members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tAssignee('detail.unknownMember') }))],
-        [members, tAssignee],
-    );
+    const { options: people, isLoading } = usePersonOptions(projectId, trigger ? [] : [value]);
+    const options = useMemo<ComboboxOption[]>(() => [{ value: '', label: tAssignee('detail.unassigned') }, ...people], [people, tAssignee]);
     return (
         <Combobox
             {...fieldProps(common)}
@@ -107,9 +105,8 @@ export function AddMemberPicker({ projectId, label, exclude, onAdd, id, disabled
 export function WaitingOnPicker({ projectId, value, onChange, firms = false, firm = null, ...common }: PickerField & { projectId: PeopleOf; value: string | null; onChange: (key: string | null) => void; firms?: boolean; firm?: { id: string; name: string } | null }) {
     const tWaiting = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
-    const { members, isLoading } = useMembersOf(projectId);
+    const { options: people, isLoading } = usePersonOptions(projectId, [value !== null && firmOfKey(value) === null ? value : null]);
     const options = useMemo<ComboboxOption[]>(() => {
-        const people = members.map((m) => ({ value: m.id, label: memberChoice(m) ?? tWaiting('detail.unknownMember') }));
         const known = firms ? (config.firms ?? []) : [];
         const offered: readonly FirmChoice[] = [...known.filter((f) => !f.retired || firmKey(f.id) === value), ...(firm && !known.some((f) => f.id === firm.id) ? [firm] : [])];
         return [
@@ -117,7 +114,7 @@ export function WaitingOnPicker({ projectId, value, onChange, firms = false, fir
             ...people,
             ...offered.map((f) => ({ value: firmKey(f.id), label: tWaiting(f.retired ? 'detail.waitingOnRetiredFirm' : 'detail.waitingOnFirm', { name: f.name }) })),
         ];
-    }, [members, config, firms, firm, value, tWaiting]);
+    }, [people, config, firms, firm, value, tWaiting]);
     return (
         <Combobox
             {...fieldProps(common)}

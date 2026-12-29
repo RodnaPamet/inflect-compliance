@@ -200,7 +200,14 @@ export interface WorkItemViewConfig {
     fieldSetEntries: FieldSetEntry[];
 }
 
-/** A member a picker offers (`GET /pm/members`). */
+/**
+ * Why somebody is named and chosen for nothing new (8.1d): they have no seat in the
+ * module, or their membership is deactivated. `NOT_SAID` is a guest's answer: which of
+ * the two it is concerns the workspace alone.
+ */
+export type MemberAway = 'NO_SEAT' | 'DEACTIVATED' | 'NOT_SAID';
+
+/** A member a picker offers, or, where `away` is set, one who is only named (`GET /pm/members`). */
 export interface Member {
     id: string;
     name: string | null;
@@ -208,6 +215,7 @@ export interface Member {
     image: string | null;
     /** The name of the firm they are from (8.4h); absent for whoever is from none. */
     firm?: string;
+    away?: MemberAway;
 }
 
 /** What the page offers, asked on the server (`workItemAffordances`); never a role in a component. */
@@ -489,6 +497,8 @@ export interface RecurrenceData {
     ownerUserId: string;
     heldAt: string | null;
     heldReason: RecurrenceHoldName | null;
+    /** It makes no copy for now: whoever set it has no seat (8.1d). It goes on by itself once they have one. */
+    ownerWithoutSeat?: true;
 }
 
 /** An item's place in a series: the repeat set on it, and the series it is an occurrence of (A7d). */

@@ -54,13 +54,15 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
 
+const mockAna = { id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null };
+let mockMembers: unknown[] = [mockAna];
 const mockTenantReads: Array<string | null> = [];
 /** 6.3b: the agents items name; one has left the register. */
 const mockAgentsInUse = { items: [{ id: 'ag-1', name: 'Nightly' }, { id: 'ag-2', name: null }] };
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: (path: string | null) => {
         mockTenantReads.push(path);
-        if (path === '/pm/members') return { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }], error: undefined, isLoading: false, mutate: jest.fn() };
+        if (path === '/pm/members') return { data: mockMembers, error: undefined, isLoading: false, mutate: jest.fn() };
         if (path === '/pm/delegates/in-use') return { data: mockAgentsInUse, error: undefined, isLoading: false, mutate: jest.fn() };
         return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
     },
@@ -194,6 +196,24 @@ describe('the PM work-item list', () => {
         expect(table().getAllByText('Unassigned').length).toBeGreaterThan(0);
         expect(table().queryByText('u-ana')).toBeNull();
         expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?order=manual&limit=50');
+    });
+
+    it('names an assignee who has no seat or is deactivated, and offers the item to neither (8.1d)', async () => {
+        mockMembers = [mockAna, { id: 'u-late', name: 'Late Ivanov', email: 'late@example.test', image: null, away: 'NO_SEAT' }, { id: 'u-gone', name: 'Gone Petkov', email: '', image: null, away: 'DEACTIVATED' }];
+        try {
+            mockApiGet.mockResolvedValue({ items: [item({ assigneeId: 'u-late' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', sortKey: 'a1', assigneeId: 'u-gone' })], pageInfo: { hasNextPage: false } });
+            const user = userEvent.setup();
+            renderList();
+            expect(await table().findByText('Late Ivanov')).toBeInTheDocument();
+            expect(table().getByText('Gone Petkov')).toBeInTheDocument();
+            await user.click(within((await table().findByText('Fix the footer')).closest('tr')!).getByRole('checkbox'));
+            await user.click(await screen.findByRole('combobox', { name: 'Assign' }));
+            const offered = (await screen.findAllByRole('option')).map((o) => o.textContent).join();
+            expect(offered).toContain('Ana Petrova');
+            expect(offered).not.toMatch(/Ivanov|Petkov/);
+        } finally {
+            mockMembers = [mockAna];
+        }
     });
 
     it('reads the list with the category the address names', async () => {
