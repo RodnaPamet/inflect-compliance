@@ -25,10 +25,14 @@ jest.mock('@/app-layer/repositories/AuditLogRepository', () => ({
         list: jest.fn(),
         listPage: jest.fn(),
         resolvePeople: jest.fn(async () => new Map()),
+        agentsBehind: jest.fn(async () => new Map()),
     },
 }));
 
+jest.mock('@/app-layer/usecases/module-agents', () => ({ readModuleAgentNames: jest.fn(async () => new Map([['ag-1', 'Helper']])) }));
+
 import { AuditLogRepository } from '@/app-layer/repositories/AuditLogRepository';
+import { readModuleAgentNames } from '@/app-layer/usecases/module-agents';
 import { AUDIT_LOG_PAGE_SIZE, listAuditLogPage, listAuditLogs } from '@/app-layer/usecases/auditLog';
 import { makeRequestContext } from '../helpers/make-context';
 
@@ -71,7 +75,7 @@ describe('listAuditLogPage — the Audit log page', () => {
             nextCursor: 'c-2',
         });
         await expect(listAuditLogPage(ctx, { cursor: 'c-1' })).resolves.toEqual({
-            rows: [{ id: 'a-1', action: 'RISK_CREATED', entity: 'Risk', entityId: 'r-1', detailsJson: null, person: null }],
+            rows: [{ id: 'a-1', action: 'RISK_CREATED', entity: 'Risk', entityId: 'r-1', detailsJson: null, person: null, agent: null }],
             nextCursor: 'c-2',
         });
         expect(AuditLogRepository.listPage).toHaveBeenCalledWith(mockDb, ctx, { cursor: 'c-1', limit: AUDIT_LOG_PAGE_SIZE });
@@ -105,6 +109,16 @@ describe('listAuditLogPage — the Audit log page', () => {
             { kind: 'user', id: 'u-1' },
             { kind: 'user', id: 'u-gone' },
         ]);
+    });
+
+    it('says of a row whether an agent made the change by itself or somebody approved it, with one read of the names', async () => {
+        const row = (id: string) => ({ id, action: 'WORK_ITEM_CREATED', entity: 'WorkItem', entityId: 'w-1', detailsJson: null });
+        (AuditLogRepository.listPage as jest.Mock).mockResolvedValue({ rows: ['a-1', 'a-2', 'a-3', 'a-4'].map(row), nextCursor: null });
+        (AuditLogRepository.agentsBehind as jest.Mock).mockResolvedValueOnce(new Map([['a-1', { agentId: 'ag-1' }], ['a-2', { agentId: 'ag-gone' }], ['a-3', { agentId: null }]]));
+        const page = await listAuditLogPage(adminCtx);
+        expect(page.rows.map((r) => r.agent)).toEqual([{ approved: false, name: 'Helper' }, { approved: false, name: null }, { approved: true, name: null }, null]);
+        expect((readModuleAgentNames as jest.Mock).mock.calls).toEqual([[mockDb, adminCtx, ['ag-1', 'ag-gone']]]);
+        expect(AuditLogRepository.agentsBehind).toHaveBeenCalledWith(mockDb, adminCtx, ['a-1', 'a-2', 'a-3', 'a-4']);
     });
 
     it.each([['EDITOR', editorCtx], ['READER', readerCtx]])('rejects %s (audit gate) before reading', async (_r, ctx) => {

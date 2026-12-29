@@ -11,6 +11,7 @@
  * Date-only fields are already `YYYY-MM-DD` in the DTOs (never through a
  * zone); times are sent as ISO-8601 UTC.
  */
+import type { WritingAgent } from '@/lib/pm/delegate/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import { itemTextPlainText } from '@/lib/pm/item-text';
 import type { z } from 'zod';
@@ -194,13 +195,17 @@ export function serializeWorkItemSummary(w: WorkItemDtoLike) {
     };
 }
 
+/** The agent that wrote something with nobody approving it (6.3e), beside the person it wrote for; null for a person's own act, which what they approved is too. */
+const writtenByAgent = (byAgent: WritingAgent | null | undefined) => (byAgent ? { id: byAgent.id, name: byAgent.name } : null);
+
 /** The detail: the description as the document and as its plain-text projection. */
-export function serializeWorkItem(w: WorkItemDtoLike & { description: ItemTextDocument | null }) {
+export function serializeWorkItem(w: WorkItemDtoLike & { description: ItemTextDocument | null; byAgent?: WritingAgent | null }) {
     return {
         ...serializeWorkItemSummary(w),
         customFields: { ...w.customFields },
         description: w.description,
         descriptionText: w.description ? itemTextPlainText(w.description) : null,
+        writtenByAgent: writtenByAgent(w.byAgent),
     };
 }
 
@@ -231,6 +236,8 @@ export function serializeComment(c: {
     workItemId: string | null;
     authorUserId: string;
     body: ItemTextDocument | null;
+    /** Absent on the answer to a comment that a person has just written. */
+    byAgent?: WritingAgent | null;
     editedAt: DateLike;
     createdAt: Date | string;
 }, workItemId: string) {
@@ -238,6 +245,7 @@ export function serializeComment(c: {
         id: c.id,
         workItemId: c.workItemId ?? workItemId,
         authorId: c.authorUserId,
+        writtenByAgent: writtenByAgent(c.byAgent),
         body: c.body,
         bodyText: c.body ? itemTextPlainText(c.body) : '',
         editedAt: isoTime(c.editedAt),

@@ -1,6 +1,6 @@
 /**
- * The agents of a work item's comments: the one a comment asked, and the one
- * that wrote a comment by itself.
+ * The agents of a work item and its comments: the one a comment asked, and the
+ * one that wrote a comment, or made the item, by itself.
  *
  * The agent a work item's comment asked (Islestone module 6.3d). A comment's
  * `agentMention` node means something only where an entry of an agent session
@@ -10,7 +10,8 @@
  *
  * A comment an agent wrote with nobody deciding (6.3e) has the person it worked
  * for as its author, with whose rights it was written, and every reader is told
- * the agent beside them. One a person approved is that person's own act.
+ * the agent beside them. So is an item it made so. What a person approved is that
+ * person's own act.
  */
 import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import { PmProposalResultRepository } from '@/app-layer/repositories/pm/PmProposalResultRepository';
@@ -31,4 +32,10 @@ export async function writingAgentsOf(db: PrismaTx, ctx: RequestContext, comment
     const wrote = await PmProposalResultRepository.automaticComments(db, ctx, commentIds);
     const names = await readModuleAgentNames(db, ctx, wrote.map((w) => w.agentId));
     return new Map(wrote.map(({ commentId, agentId }) => [commentId, { id: agentId, name: names.get(agentId) ?? null }]));
+}
+
+/** The agent that made the work item by itself (6.3e), or null. Its name is asked only where there is one. */
+export async function makingAgentOf(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<WritingAgent | null> {
+    const id = await PmProposalResultRepository.automaticItem(db, ctx, workItemId);
+    return id === null ? null : { id, name: (await readModuleAgentNames(db, ctx, [id])).get(id) ?? null };
 }
