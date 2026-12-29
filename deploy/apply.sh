@@ -178,9 +178,8 @@ HEALTH_ORIGINS="${HEALTH_ORIGINS:-https://app.inflect.bg https://audit.infleqt.i
 # blocks every other edge change. The entry excuses nothing else: once the host
 # has an address, or when the lookup fails, it is checked like any other. Take
 # the line out when the record exists. Never set from the environment.
-DNS_PENDING=(
-    "audit.infleqt.io|2026-12-27|the owner adds its A record (Infleqt Audit 5a, decision 180)"
-)
+# Empty since 2026-12-29, when audit.infleqt.io got its record.
+DNS_PENDING=()
 
 # The two host env files, in interpolation precedence order (later wins).
 # `.env` holds POSTGRES_PASSWORD; `.env.prod` holds DATA_ENCRYPTION_KEY and

@@ -6,8 +6,14 @@
 let mockAllowed = true;
 let mockProfile: { personalInstructions: null; savesChats: boolean } | null = null;
 const mockAddTurn = jest.fn();
+let mockEarlier: { chatId: string }[] = [];
 jest.mock('@/app-layer/repositories/AssistantChatRepository', () => ({
-    AssistantChatRepository: { addTurn: (...args: unknown[]) => mockAddTurn(...args) },
+    ASSISTANT_SEARCH_BATCH: 100,
+    AssistantChatRepository: {
+        addTurn: (...args: unknown[]) => mockAddTurn(...args),
+        wordsBefore: async () => mockEarlier.map((t) => ({ id: t.chatId, createdAt: new Date(0), chatQuestion: 'Which deals are open?', chatAnswer: 'Northwind.', ...t })),
+        byIds: async () => mockEarlier.map((t) => ({ id: t.chatId, chatTitle: 't', coversCompliance: true, coversKeys: ['crm.view'], turnCount: 1, lastTurnAt: new Date(0) })),
+    },
 }));
 // No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
 jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
@@ -67,6 +73,7 @@ jest.mock('@/app-layer/ai/assistant/tools', () => {
 });
 
 import { askAssistant, streamAssistant } from '@/app-layer/usecases/assistant';
+import { logAiDecision } from '@/app-layer/ai/decision-log';
 import { assertGuardAllowed } from '@/app-layer/ai/guard';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import { assistantTools } from '@/app-layer/ai/assistant/tools';
@@ -85,6 +92,7 @@ beforeEach(() => {
     events.length = 0;
     mockAllowed = true;
     mockProfile = null;
+    mockEarlier = [];
     mockAddTurn.mockResolvedValue('chat-1');
     const run = async () => '[]';
     (assistantTools as jest.Mock).mockImplementation(() => ({
@@ -148,3 +156,20 @@ it('saves no question that was refused, and none asked outside the window', asyn
     await askAssistant(ctx, { question: 'Which risks are open?', chat: { id: null } });
     expect(mockAddTurn).not.toHaveBeenCalled();
 });
+
+it.each([[[{ chatId: 'chat-7' }], true, ['crm.view']], [[], false, []]])(
+    'given an earlier chat, the chat is held to what that one was, and the log shows the answer to its asker alone: %j',
+    async (earlier, withheld, keys) => {
+        mockEarlier = earlier;
+        let calls = 0;
+        (assistantProviderFor as jest.Mock).mockReturnValue({
+            complete: async () =>
+                calls++ === 0
+                    ? { text: null, toolCalls: [{ id: 'c1', name: 'search_my_chats', args: { words: ['deals'] } }], stopReason: 'tool_use' }
+                    : { text: 'Northwind was.', toolCalls: [], stopReason: 'end' },
+        });
+        await turn({}, { heldModules: ['CRM'], appPermissions: { ...ctx.appPermissions, crm: { ...ctx.appPermissions.crm, view: true } } });
+        expect(mockAddTurn.mock.calls[0][4]).toMatchObject({ cover: { compliance: true, keys } });
+        expect(logAiDecision).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ readPersonalData: withheld }));
+    },
+);

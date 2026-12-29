@@ -96,12 +96,12 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   would need ZAP's Access Control add-on (Automation Framework) — a
   separate future investment.
 - **The PM module's scans** (Islestone module HM). A module is granted to
-  an organization, and PM is not combined with CRM or ERP (decision 836),
-  so the seed gives it a workspace of its own instead of granting it to
-  `acme-org`: the organization `acme-pm` in EXPLICIT mode, which reaches
-  the Platform's pages and PM alone, its workspace `acme-projects`, the
-  owner `pm-owner@acme.com` and the reader `pm-reader@acme.com`, with one
-  record of each kind that has a page (`prisma/pm-workspace-seed.ts`).
+  an organization, and `acme-org` keeps none, so that the other scans reach
+  what they always reached. The seed gives PM a workspace of its own instead:
+  the organization `acme-pm` in EXPLICIT mode, which reaches the Platform's
+  pages and PM alone, its workspace `acme-projects`, the owner
+  `pm-owner@acme.com` and the reader `pm-reader@acme.com`, with one record of
+  each kind that has a page (`prisma/pm-workspace-seed.ts`).
   - *Roles.* `pm-owner` and `pm-reader`, the widest and the narrowest of the
     module's roles, in the nightly baseline; `pm-owner` in the weekly full
     scan (SARIF `zap-full-pm-owner`), as a job with an hour of its own. The

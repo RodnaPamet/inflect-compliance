@@ -45,11 +45,9 @@ owner is in [Before the first firm](#before-the-first-firm).
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
 - **The domain on the VM** (5a, #6246, decision 180). The repo Caddyfile
   has a site block for `audit.infleqt.io` with the same body as
-  `app.inflect.bg`. Its DNS record does not exist (2026-12-27), so nobody can
-  reach it, and `DNS_PENDING` in `deploy/apply.sh` lists it: an apply names it
-  as unchecked and goes through. Once the record exists it is checked with the
-  other origins, and `caddy-apply` gets its certificate
-  ([`docs/deployment.md`](deployment.md#a-hostname-that-waits-for-its-dns-record)).
+  `app.inflect.bg`. The owner added its DNS record on 2026-12-29 and
+  `caddy-apply` got its certificate the same day, so it is live, and every
+  apply checks it with the other origins.
   The `VM check` action `audit-domain` says whether the name points at the VM
   and answers, and shows the app's settings for the domain (the senders' domains
   among them) as shapes.
@@ -691,8 +689,8 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 Only the owner can do these. The how is in
 [the runbook](runbooks/infleqt-audit-first-firm.md).
 
-1. **DNS:** the record for `audit.infleqt.io`, then `VM apply` with
-   `caddy-preflight` and `caddy-apply` for its certificate.
+1. **DNS:** done on 2026-12-29. `audit.infleqt.io` has its record and its
+   certificate.
 2. **Sign-in addresses:** the audit host's callback address in the Google and in
    the Microsoft app registration (decision 181).
 3. **Mail sender:** `infleqt.io` verified at the mail relay, then

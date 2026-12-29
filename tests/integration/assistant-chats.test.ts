@@ -8,18 +8,22 @@ import { randomUUID } from 'crypto';
 import { MembershipStatus, Role, type PrismaClient } from '@prisma/client';
 
 import { isSealedByServer } from '@/app-layer/ai/assistant/answer-seal';
+import { DEFAULT_LOOP_BOUNDS } from '@/app-layer/ai/assistant/tool-loop';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import { purgeExpiredAssistantChats } from '@/app-layer/jobs/data-lifecycle';
-import { ASSISTANT_CHAT_MAX_TURNS, ASSISTANT_CHATS_PAGE } from '@/app-layer/repositories/AssistantChatRepository';
+import { ASSISTANT_CHAT_MAX_TURNS, ASSISTANT_CHATS_PAGE, ASSISTANT_EXPORT_PAGE } from '@/app-layer/repositories/AssistantChatRepository';
 import {
     deleteAllMyChats,
     deleteMyChat,
+    exportMyChats,
+    findInMyChats,
     listMyChats,
     openMyChat,
     saveAgentQuestion,
     saveAssistantTurn,
 } from '@/app-layer/usecases/assistant-chats';
-import { getMyAssistant, setMySwitch } from '@/app-layer/usecases/assistant-profile';
+import { addMyMemories } from '@/app-layer/usecases/assistant-memory';
+import { deleteMyAssistantData, getMyAssistant, setMyInstructions, setMySwitch } from '@/app-layer/usecases/assistant-profile';
 import { setAssistantSettings } from '@/app-layer/usecases/assistant-settings';
 import { runInTenantContext } from '@/lib/db-context';
 import { withHeldModules } from '@/lib/permissions';
@@ -260,6 +264,111 @@ it('a long list comes in pages, each chat once', async () => {
     expect([first.chats.length, second.chats.length, second.next]).toEqual([ASSISTANT_CHATS_PAGE, 3, undefined]);
     expect(new Set([...first.chats, ...second.chats].map((c) => c.id)).size).toBe(ASSISTANT_CHATS_PAGE + 3);
     await expect(listMyChats(ctx, { after: 'x' })).rejects.toMatchObject({ status: 400 });
+});
+
+describe('what the assistant finds in them', () => {
+    it('is the newest question of each chat with one of the words, with its answer and its day, never the chat it is in', async () => {
+        const ctx = ctxOf('EDITOR', editor);
+        const current = await ask(ctx, 'What did we say about backups?', 'Let me look.');
+        const old = await ask(ctx, 'Which backup controls are late?', `Two. ${'Words. '.repeat(300)}`);
+        await ask(ctx, 'And the BACKUP owner?', 'Ana.', old);
+        await ask(ctx, 'Колко са архивите?', 'Три архива.');
+        await ask(ctx, 'Which risks are open?', 'Four.');
+        const { found, complete, cover } = await findInMyChats(ctx, COMPLIANCE, ['backup', 'архив'], current);
+        expect(found.map((f) => [f.question, f.answer])).toEqual([
+            ['Колко са архивите?', 'Три архива.'],
+            ['And the BACKUP owner?', 'Ana.'],
+        ]);
+        expect(found.every((f) => f.askedAt instanceof Date)).toBe(true);
+        expect(complete).toBe(true);
+        expect(cover).toEqual({ compliance: true, keys: expect.arrayContaining(['controls.view', 'risks.view']) });
+        const [{ answer }] = (await findInMyChats(ctx, COMPLIANCE, ['controls are late'], current)).found;
+        expect(answer?.length).toBeLessThan(1_100);
+        // Eight at their longest in Cyrillic still fit in one tool result, or the model would be given half of one.
+        expect(8 * 2 * (300 + 1_000 + 100)).toBeLessThan(DEFAULT_LOOP_BOUNDS.resultBytes);
+        expect((await findInMyChats(ctx, COMPLIANCE, ['nowhere'], null)).found).toEqual([]);
+    });
+
+    it('is nobody else\'s, and no key\'s or agent\'s; an answer that used what they lost is left out, and the chat they are in takes on the rest', async () => {
+        const [ctx, now] = [holding('CRM'), holding()];
+        await ask(ctx, 'Which deals are open?', 'Northwind.', null, 'crm_list_deals');
+        expect((await findInMyChats(ctxOf('OWNER', owner), COMPLIANCE, ['deals'], null)).found).toEqual([]);
+        for (const as of [{ apiKeyId: 'key' }, { agentId: 'agent' }]) {
+            await expect(findInMyChats({ ...ctx, ...as }, COMPLIANCE, ['deals'], null)).rejects.toMatchObject({ status: 403 });
+            await expect(exportMyChats({ ...ctx, ...as })).rejects.toMatchObject({ status: 403 });
+            await expect(deleteMyAssistantData({ ...ctx, ...as })).rejects.toMatchObject({ status: 403 });
+        }
+        const lost = await findInMyChats(now, COMPLIANCE, ['deals'], null);
+        expect(lost).toMatchObject({ found: [{ question: 'Which deals are open?', answer: null }], cover: { compliance: false, keys: [] } });
+        expect((await findInMyChats(now, COMPLIANCE, ['northwind'], null)).found).toEqual([]);
+
+        const { cover } = await findInMyChats(ctx, COMPLIANCE, ['deals'], null);
+        expect(cover.keys).toContain('crm.view');
+        const saved = await saveAssistantTurn(ctx, { chat: { id: null }, question: 'And now?', events: answered('Northwind still.'), access: COMPLIANCE, recalled: cover });
+        expect((await listMyChats(now)).chats.find((c) => c.id === saved?.chatId)).toMatchObject({ mayOpen: false });
+    });
+});
+
+describe('all of it at once', () => {
+    it('is copied whole, page by page, chat by chat, without the answers they may no longer open', async () => {
+        const [had, ctx] = [holding('CRM'), holding()];
+        const chat = await ask(ctx, 'Q1', 'A1');
+        for (let i = 2; i <= ASSISTANT_EXPORT_PAGE + 2; i += 1) await ask(ctx, `Q${i}`, `A${i}`, chat);
+        await ask(had, 'Which deals?', 'Northwind.', null, 'crm_list_deals');
+        await saveAgentQuestion(ctx, { chat: { id: null }, question: 'What is late?', agentId: 'agent-gone', runId: 'run-1' });
+        await ask(ctxOf('OWNER', owner), 'The boss asks', 'Yes.');
+        const turns: Awaited<ReturnType<typeof exportMyChats>>['turns'][number][] = [];
+        let after: string | undefined;
+        do {
+            const page = await exportMyChats(ctx, after);
+            expect(page.turns.length).toBeLessThanOrEqual(ASSISTANT_EXPORT_PAGE);
+            turns.push(...page.turns);
+            after = page.next;
+        } while (after !== undefined);
+        expect(turns.filter((t) => t.chatId === chat).map((t) => t.answer)).toEqual(Array.from({ length: ASSISTANT_EXPORT_PAGE + 2 }, (_, i) => `A${i + 1}`));
+        expect(turns.filter((t) => t.chatId !== chat).map((t) => [t.question, t.answer, t.closed, t.byAgent]).sort()).toEqual([
+            ['What is late?', null, false, true],
+            ['Which deals?', null, true, false],
+        ]);
+        await expect(exportMyChats(ctx, 'x')).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('is deleted in one act, mine and nobody else\'s, and my switches stay', async () => {
+        const [ctx, boss] = [ctxOf('EDITOR', editor), ctxOf('OWNER', owner)];
+        await setAssistantSettings(boss, { memory: true, instructions: true });
+        for (const who of [ctx, boss]) {
+            await ask(who, 'Q', 'A');
+            await addMyMemories(who, ['I look after suppliers.'], { preview: false });
+            await setMyInstructions(who, 'Keep it short.');
+        }
+        await setMySwitch(ctx, { savesChats: false });
+        expect(await deleteMyAssistantData(ctx)).toMatchObject({ instructions: '', hasChats: false, hasMemories: false, savesChats: false });
+        expect(await getMyAssistant(boss)).toMatchObject({ instructions: 'Keep it short.', hasChats: true, hasMemories: true });
+        await prisma.assistantMemory.deleteMany({ where: { tenantId: A } });
+    });
+
+    it('takes chats before memories, as the end of a membership does, so the two at once never wait for each other', async () => {
+        const ctx = ctxOf('EDITOR', editor);
+        await setAssistantSettings(ctxOf('OWNER', owner), { memory: true });
+        const chat = await ask(ctx, 'Q', 'A');
+        await addMyMemories(ctx, ['I look after suppliers.'], { preview: false });
+        let deleting: Promise<unknown> = Promise.resolve();
+        await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT "id" FROM "AssistantChat" WHERE "id" = ${chat} FOR UPDATE`;
+            deleting = deleteMyAssistantData(ctx);
+            const waits = async () => {
+                const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`
+                    SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%"AssistantChat"%'`;
+                return n > BigInt(0);
+            };
+            for (let i = 0; i < 100 && !(await waits()); i += 1) await new Promise((r) => setTimeout(r, 50));
+            expect(await waits()).toBe(true);
+            // It waits for the chat and holds no memory yet.
+            expect(await tx.$queryRaw`SELECT "id" FROM "AssistantMemory" WHERE "tenantId" = ${A} FOR UPDATE NOWAIT`).toHaveLength(1);
+        }, { timeout: 15_000 });
+        await deleting;
+        expect(await getMyAssistant(ctx)).toMatchObject({ hasChats: false, hasMemories: false });
+    });
 });
 
 describe('they go', () => {

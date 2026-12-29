@@ -13,6 +13,7 @@ import { useToastWithUndo } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Heading } from '@/components/ui/typography';
+import { apiGet } from '@/lib/api-client';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { saveBlob } from '@/lib/save-blob';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -28,7 +29,8 @@ export function MemorySection({ mine, visits, onChange }: { mine: MyAssistant; v
     const apiUrl = useTenantApiUrl();
     const triggerUndoToast = useToastWithUndo();
     // Another key once the assistant's window has closed over this page: something may have been remembered there.
-    const { data, error, mutate } = useTenantSWR<MemoriesWire>(visits === 0 ? MEMORIES : `${MEMORIES}?visit=${visits}`);
+    const path = visits === 0 ? MEMORIES : `${MEMORIES}?visit=${visits}`;
+    const { data, error, mutate } = useTenantSWR<MemoriesWire>(path);
     const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState<MemoryWire | null>(null);
     const [asking, setAsking] = useState(false);
@@ -39,7 +41,9 @@ export function MemorySection({ mine, visits, onChange }: { mine: MyAssistant; v
     const facts = data?.facts ?? [];
 
     async function refresh() {
-        const now = await mutate();
+        // Asked of the server here: with another part of the page shown nothing reads this list, and `mutate()` alone gives the old one.
+        // A list that cannot be read is no reason to say that what was just done failed.
+        const now = await mutate(() => apiGet<MemoriesWire>(apiUrl(path)), { revalidate: false }).catch(() => mutate());
         if (now) onChange((was) => ({ ...was, hasMemories: now.facts.length > 0 }));
     }
 

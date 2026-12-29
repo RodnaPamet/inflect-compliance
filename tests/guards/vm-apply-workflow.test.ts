@@ -1106,6 +1106,10 @@ describe('apply.sh over an IAP connection that drops', () => {
                 '',
             ].join('\n'),
         );
+        // No host has a DNS record here. Without this, a host listed in
+        // DNS_PENDING is looked up on the real internet, and these cases went
+        // red the hour its record was added.
+        exe('nslookup', '#!/usr/bin/env bash\nfor _ in A AAAA; do echo "** server can\'t find $1: NXDOMAIN"; done\n');
         exe(
             'caddy',
             [

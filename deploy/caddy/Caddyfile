@@ -172,9 +172,8 @@ app.inflect.bg {
 # (`AUDIT_EDITION_HOSTS`, `audit.infleqt.io` by default) for the sign-in page's
 # name, the sign-in's return address and account email links. What a
 # signed-in person reaches is still their organization's edition, never the
-# host. Its DNS A record does not exist yet (2026-12-27), so `DNS_PENDING` in
-# deploy/apply.sh lists it: until the record appears an apply leaves this host
-# unchecked, and Caddy cannot get its certificate.
+# host. Its DNS A record exists since 2026-12-29, so an apply checks this host
+# like any other.
 audit.infleqt.io {
     import app_site
 }

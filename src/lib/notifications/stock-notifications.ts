@@ -182,7 +182,7 @@ export const STOCK_NOTIFICATIONS = sentences({
     },
     // A module's commercial term, told to a workspace's owners and admins by
     // the daily lifecycle job (Inflect Business P12.2c). `{module}` is the
-    // module's name (CRM, ERP), `{date}` a calendar day (YYYY-MM-DD, UTC).
+    // module's name (`MODULE_NAMES`), `{date}` a calendar day (YYYY-MM-DD, UTC).
     // The two read-only kinds share a title; the body tells them apart.
     MODULE_TRIAL_ENDING: {
         type: 'GENERAL',

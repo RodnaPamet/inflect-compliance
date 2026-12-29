@@ -329,7 +329,8 @@ Tightening it does **not** require cross-region replication. A continuous backup
 of the database and the evidence files has been **on** since 2026-12-28: the
 database is about 2 minutes behind and the files 5. See
 [`docs/disaster-recovery.md`](disaster-recovery.md#continuous-backup).
-This objective stays at 24 hours until its restore drill has passed.
+Its restore drill passed the same day. This objective stays at 24 hours all the
+same: tightening it is the owner's decision, and it has not been made.
 
 Earlier revisions of this document claimed **1 hour**, on the strength of "RDS
 continuous transaction log shipping". There is no RDS. See
@@ -708,5 +709,6 @@ App (metrics.ts)
 | 2026-09-02 | Rewrote SLO 6 and SLO 7 against measured production (#2226). RPO corrected **1h → 24h**: the 1-hour figure rested on RDS PITR and there is no RDS — production is one GCP VM with a daily crash-consistent disk snapshot, `archive_mode=off`, `pg_stat_archiver.archived_count` 0. RTO scenarios rewritten from Kubernetes/RDS/Secrets-Manager to the actual Compose-on-a-VM topology, including that loss of `DATA_ENCRYPTION_KEY` is unrecoverable. Verification now names the drill that actually runs — `RodnaPamet/agri-saas`, leg `Restore Test (inflect-compliance)` — with the three observed restores, and records that no *scheduled* run of it has ever succeeded. |
 | 2026-12-21 | SLO 6 and SLO 7 corrected again (#6096): the recovery source is the nightly database dump, not a daily disk snapshot, so evidence files and `DATA_ENCRYPTION_KEY` have no recovery point. Verification moved to this repository's own `Restore drill` workflow; the targets are unchanged. |
 | 2026-12-28 | SLO 6 records that the continuous backup is on. The target is unchanged until its restore drill has passed. |
+| 2026-12-29 | SLO 6 records that the restore drill of the continuous backup passed on 2026-12-28. The target is unchanged. |
 | 2026-12-22 | SLO 6 records that a continuous backup of the database and the evidence files is built and off. The target is unchanged. |
 | 2026-12-26 | Added SLO 8, the project module's latency (Islestone module H8): the budgets the nightly `PM perf` run enforces, four k6 scripts for ten people at once, and what is not measured. |
