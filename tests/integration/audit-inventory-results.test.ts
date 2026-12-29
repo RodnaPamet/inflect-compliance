@@ -638,7 +638,7 @@ async function sheetsIn(bytes: Uint8Array): Promise<Record<string, Array<Array<s
             [...row[1]!.matchAll(/<c r="[A-Z]+\d+"[^>]*?(?:\/>|>([\s\S]*?)<\/c>)/g)].map(({ 1: inside }) => {
                 if (inside === undefined) return null;
                 const number = /^<v>(.*)<\/v>$/.exec(inside);
-                return number ? Number(number[1]) : inside.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+                return number ? Number(number[1]) : [...inside.matchAll(/<t(?: [^>]*)?>([^<]*)<\/t>/g)].map((text) => text[1]!).join('').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
             }),
         );
         return [name, rows] as const;
