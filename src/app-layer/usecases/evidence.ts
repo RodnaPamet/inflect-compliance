@@ -1701,7 +1701,7 @@ export async function serveEvidenceFileInTx(
                     id: true,
                     deletedAt: true,
                     isArchived: true,
-                    _count: { select: { evidenceControlLinks: true, evidenceRequestLinks: true, inventoryWorkLinks: true } },
+                    _count: { select: { evidenceControlLinks: true, evidenceRequestLinks: true, inventoryWorkLinks: { where: { takenOffAt: null } } } },
                 },
                 orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
                 take: OWNING_EVIDENCE_READ_CAP,

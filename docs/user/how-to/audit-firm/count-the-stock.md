@@ -23,6 +23,8 @@ The sample is drawn once. Open **{{ui:auditInventoryCount.tab.draw}}** to see wh
 
 If you find no error, you can say at the certainty you chose that the books are not too high by more than the amount on that page. The sample says nothing about items that were left out, or about places you did not choose. It says little about goods that are written too low or not at all: for those, add things you find in the store, as described below.
 
+A sample by value takes every item where the step of the draw falls. If the list repeats in a fixed order, for example the same items for one shop after another, open **{{ui:auditInventoryCount.tab.draw}}** and check that the lines are not the same few items each time. If they are, set the count aside and draw at random, or draw each place apart.
+
 ## Before you go to the store
 
 - Open the count on your phone once, while you have a connection, and click **{{ui:auditInventoryCount.enter.action}}**. Keep that page open.

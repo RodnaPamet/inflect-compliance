@@ -319,7 +319,7 @@ function sheetsOfLines({ view, results, places }: Workbook, words: Words): XlsxS
         sheetOf<PlaceRecordView>(words, 'places', [
             { key: 'place', width: 24, cell: ({ place }) => place || tCount('noPlace') },
             { key: 'number', cell: ({ number }) => number },
-            { key: 'correctedDay', width: 30, cell: ({ correctedDay }) => correctedDay && `${correctedDay.countedOn}, ${tCount(`momentShort.${correctedDay.countMoment}`)}` },
+            { key: 'correctedDay', width: 30, cell: ({ correctedDay }) => correctedDay && `${correctedDay.countedOn}, ${tCount(`moment.${correctedDay.countMoment}`)}` },
             { key: 'lastReceiptNo', width: 22, cell: ({ lastReceiptNo }) => lastReceiptNo },
             { key: 'lastIssueNo', width: 22, cell: ({ lastIssueNo }) => lastIssueNo },
             { key: 'notBookedYet', width: 34, wrap: true, cell: ({ notBookedYet }) => notBookedYet },

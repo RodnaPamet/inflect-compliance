@@ -1444,11 +1444,16 @@ new tenant-membership creation path).
   whole millionths with one sign: minus is a shortage, or books that are too high. The
   register and an item ask the same rules (`judgeStoredLines`). `AuditInventoryJudgementRepository`
   is the one writer of `AuditInventoryDecision`, `…SignOff` and `…Evidence`; the first two
-  are only added to. A decision names the difference it speaks of and stands while that is
-  still the difference; a conclusion carries `standsOn`, the digest of every record under
-  it, and a change of the rules raises `RESULTS_VERSION`. A review is by another person
+  are only added to, and evidence is marked as taken off once, never deleted. A decision
+  names the difference it speaks of and stands while that is still the difference and
+  somebody counted it; a conclusion carries `standsOn`, the digest of every record under
+  it, the figures it was given on (`figures`) and `rulesVersion`: a change of the rules
+  raises `RESULTS_VERSION` and makes no conclusion old. A review is by another person
   with `audits.manage`. The page sends what is on the screen and never what it read again
-  in silence. Nothing is said of the whole while a line it needs has no answer or no
+  in silence, with the last decision or sign-off it showed (`after`), so nobody writes over
+  a colleague unseen. The sentences are `results-words.ts`'s, for the page and the Excel
+  file; each names what the sample is about, and whatever makes a shortage go without a
+  decision (checked another way, another number before) is said beside the figures. Nothing is said of the whole while a line it needs has no answer or no
   comparison, a line that could not be counted is a whole error until it is checked another
   way, and too low is never set against too high. The program concludes nothing, and help
   texts do not call the methods confirmed (decision 201).

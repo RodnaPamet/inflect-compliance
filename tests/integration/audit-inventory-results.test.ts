@@ -12,16 +12,16 @@
 import { randomUUID } from 'crypto';
 import { Readable } from 'stream';
 import JSZip from 'jszip';
-import { Role, type PrismaClient } from '@prisma/client';
+import { Prisma, Role, type PrismaClient } from '@prisma/client';
 
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn(async () => ({ id: 'j' })) }));
 jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
 jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
-const USUAL = { decisions: 50, signOffs: 100, attachments: 200 };
+const USUAL = { decisions: 50, signOffs: 100, attachments: 200, version: 1 };
 const limits = { ...USUAL };
 jest.mock('@/lib/audit-inventory/draw', () => Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/draw') }, { DRAWS_AN_HOUR: { value: 1_000 } }));
 jest.mock('@/lib/audit-inventory/results', () =>
-    Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/results') }, { DECISIONS_PER_LINE: { get: () => limits.decisions }, SIGN_OFFS_PER_COUNT: { get: () => limits.signOffs }, ATTACHMENTS_PER_COUNT: { get: () => limits.attachments } }),
+    Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/results') }, { DECISIONS_PER_LINE: { get: () => limits.decisions }, SIGN_OFFS_PER_COUNT: { get: () => limits.signOffs }, ATTACHMENTS_PER_COUNT: { get: () => limits.attachments }, RESULTS_VERSION: { get: () => limits.version } }),
 );
 
 import { prismaTestClient } from '../helpers/db';
@@ -76,9 +76,10 @@ const count = (ctx: RequestContext, countId: string, lineId: string, typed: stri
 const add = (ctx: RequestContext, countId: string, line: object) => addInventoryLine(ctx, countId, AddInventoryLineSchema.parse({ basis: 'FLOOR', commandKey: randomUUID(), ...line }));
 const place = (ctx: RequestContext, countId: string, record: object) => recordInventoryPlace(ctx, countId, RecordInventoryPlaceSchema.parse({ place: '', after: 0, commandKey: randomUUID(), ...record }));
 const results = (countId: string, ctx = ann()) => getInventoryCountResults(ctx, countId);
-const decision = (lineId: string, about: string, more: object = {}) => DecideInventoryDifferenceSchema.parse({ lineId, about, code: 'ERROR', note: 'We asked the store keeper', commandKey: randomUUID(), ...more });
+/** Asked about a difference nobody has decided on yet, unless `after` says otherwise. */
+const decision = (lineId: string, about: string, more: object = {}) => DecideInventoryDifferenceSchema.parse({ lineId, about, after: 0, code: 'ERROR', note: 'We asked the store keeper', commandKey: randomUUID(), ...more });
 const decide = (ctx: RequestContext, countId: string, lineId: string, about: string, more: object = {}) => decideInventoryDifference(ctx, countId, decision(lineId, about, more));
-const conclude = (ctx: RequestContext, countId: string, standsOn: string, conclusion = 'The books are right within what we accept') => concludeInventoryCount(ctx, countId, ConcludeInventoryCountSchema.parse({ conclusion, standsOn, commandKey: randomUUID() }));
+const conclude = (ctx: RequestContext, countId: string, { standsOn, lastSignOff }: Pick<CountResultsView, 'standsOn' | 'lastSignOff'>, conclusion = 'The books are right within what we accept') => concludeInventoryCount(ctx, countId, ConcludeInventoryCountSchema.parse({ conclusion, standsOn, after: lastSignOff, commandKey: randomUUID() }));
 const review = (ctx: RequestContext, countId: string, conclusion: number) => reviewInventoryCount(ctx, countId, ReviewInventoryCountSchema.parse({ conclusion, commandKey: randomUUID() }));
 const idOf = (view: Pick<CountView, 'lines'> | CountResultsView, code: string) => (view.lines as Array<{ id: string; code: string | null }>).find((line) => line.code === code)!.id;
 const lineOf = (view: CountResultsView, code: string) => view.lines.find((line) => line.code === code)!;
@@ -109,7 +110,7 @@ describe('the worked example', () => {
         expect(await results(view.id)).toMatchObject({ projection: { why: 'LINES_TO_COUNT', lines: { all: 5, toCount: 1 }, before: null, after: null }, open: { toCount: 1, undecided: 3 } });
         await countAll(view, { A09 });
         const said = await results(view.id);
-        expect(said.draw).toEqual({ method: 'VALUE', tolerable: '30000', certainty: 95, interval: '10000.00', populationUnits: 10, populationValue: '70000' });
+        expect(said.draw).toEqual({ method: 'VALUE', tolerable: '30000', certainty: 95, interval: '10000.00', populationUnits: 10, populationValue: '70000', leftOut: [{ reason: 'QUANTITY_NOT_POSITIVE', units: 1, value: '-350' }, { reason: 'NO_VALUE', units: 1, value: null }, { reason: 'VALUE_NOT_POSITIVE', units: 1, value: '0' }] });
         expect(said.projection).toMatchObject({
             why: null,
             before: { certain: '-650', drawn: '-300', total: '-950', tooHigh: '-1150', tooLow: '200', errors: 3, limit: { amount: '31525', noErrors: '30000', forErrors: '875', certain: '650', notDrawnFrom: '0' }, verdict: 'NOT_ENOUGH' },
@@ -231,7 +232,9 @@ describe('a decision', () => {
         expect(later.open.undecided).toBe(3);
         // Whoever still sees the old difference is told, and the new decision stands beside the old one.
         expect(await refusal(decide(ann(), view.id, a05, '-49.5'))).toEqual([409, 'DIFFERENCE_CHANGED']);
-        const again = await decide(boris(), view.id, a05, '-40');
+        // Whoever has not seen the other decision reads it first.
+        expect(await refusal(decide(boris(), view.id, a05, '-40'))).toEqual([409, 'DECISION_CHANGED']);
+        const again = await decide(boris(), view.id, a05, '-40', { after: 1 });
         expect(lineOf(again, 'A05')).toMatchObject({ decision: 'STANDS', error: '-40', decisions: [{ ordinal: 1 }, { ordinal: 2, code: 'ERROR', explained: '0' }] });
     });
 
@@ -245,8 +248,8 @@ describe('a decision', () => {
         expect(await refusalDetails(decide(ann(), view.id, a05, '-49.5', { code: 'OTHER', explained: 'half' }))).toEqual({ reason: 'QUANTITY_INVALID', field: 'explained', why: 'NOT_A_QUANTITY' });
         expect(await refusalDetails(decide(ann(), view.id, a06, '1'))).toEqual({ reason: 'NO_DIFFERENCE', why: 'EQUAL' });
         expect(await refusal(decide(ann(), view.id, 'none', '1'))).toEqual([404, null]);
-        for (const wrong of [{ code: 'ERROR', explained: '1' }, { code: 'OTHER' }, { about: '1e3' }, { about: '+1' }, { extra: 1 }]) {
-            expect(DecideInventoryDifferenceSchema.safeParse({ lineId: a05, about: '-49.5', code: 'ERROR', note: 'x', commandKey: randomUUID(), ...wrong }).success).toBe(false);
+        for (const wrong of [{ code: 'ERROR', explained: '1' }, { code: 'OTHER' }, { about: '1e3' }, { about: '+1' }, { extra: 1 }, { after: undefined }, { code: 'CORRECTED_AFTER_COUNT', explained: '1' }]) {
+            expect(DecideInventoryDifferenceSchema.safeParse({ lineId: a05, about: '-49.5', after: 0, code: 'ERROR', note: 'x', commandKey: randomUUID(), ...wrong }).success).toBe(false);
         }
         expect(await prisma.auditInventoryDecision.count({ where: { countId: view.id } })).toBe(0);
 
@@ -258,22 +261,145 @@ describe('a decision', () => {
         for (const other of [{ explained: '5' }, { note: 'Another' }, { code: 'OTHER' }, { lineId: a05 }]) expect(await refusal(decideInventoryDifference(ann(), view.id, { ...sent, ...other } as typeof sent))).toEqual([409, 'COMMAND_KEY_REUSED']);
         expect(await refusal(decideInventoryDifference(boris(), view.id, sent))).toEqual([409, 'COMMAND_KEY_REUSED']);
         limits.decisions = 1;
-        expect(await refusal(decide(ann(), view.id, a03, '6.9'))).toEqual([409, 'DECISIONS_MAX']);
+        expect(await refusal(decide(ann(), view.id, a03, '6.9', { after: 1 }))).toEqual([409, 'DECISIONS_MAX']);
     });
 });
 
+it('a decision about goods that were counted explains nothing once they could not be counted', async () => {
+    const view = await example();
+    await countAll(view, { ...COUNTED, A05: '0' });
+    const a05 = idOf(view, 'A05');
+    const explained = await decide(ann(), view.id, a05, '-990', { code: 'GOODS_IN_TRANSIT', explained: '990' });
+    expect(lineOf(explained, 'A05')).toMatchObject({ decision: 'STANDS', error: '0', projected: '0' });
+    await count(ann(), view.id, a05, null, { kind: 'ASKED_AGAIN', knownParts: 1 });
+    await count(ann(), view.id, a05, null, { kind: 'NOT_COUNTED', round: 2, remarkCode: 'NO_ACCESS' });
+    const said = await results(view.id);
+    // The same 990, and this time nobody saw them.
+    expect(lineOf(said, 'A05')).toMatchObject({ state: 'NOT_COUNTED', difference: '-990', decision: 'OUT_OF_DATE', error: '-990', projected: '-10000' });
+    expect(said.projection.after).toMatchObject({ total: said.projection.before!.total });
+    expect(said.open.notCounted).toBe(1);
+});
+
+it('one command for two lines at once is one decision, and the other line is refused by name', async () => {
+    const view = await example();
+    await countAll(view, COUNTED);
+    for (let i = 0; i < 3; i++) {
+        const sent = decision(idOf(view, 'A05'), '-49.5', { after: i });
+        const answers = await Promise.all([sent, { ...sent, lineId: idOf(view, 'A03'), about: '6.9', after: 0 }].map((one) => refusal(decideInventoryDifference(ann(), view.id, one))));
+        expect(answers.filter((answer) => answer === null)).toHaveLength(1);
+        expect(answers.find((answer) => answer !== null)).toEqual([409, 'COMMAND_KEY_REUSED']);
+        await prisma.auditInventoryDecision.deleteMany({ where: { countId: view.id, countLineId: idOf(view, 'A03') } });
+        const [{ decisions }] = [lineOf(await results(view.id), 'A05')];
+        if (decisions.length <= i) await decide(ann(), view.id, idOf(view, 'A05'), '-49.5', { after: i });
+    }
+});
+
+it('two who decide or conclude on the same page at once: the second reads the first', async () => {
+    const view = await example();
+    await countAll(view, COUNTED);
+    const twice = (work: (ctx: RequestContext) => Promise<unknown>) => Promise.all([refusal(work(ann())), refusal(work(boris()))]);
+    const decided = await twice((ctx) => decide(ctx, view.id, idOf(view, 'A05'), '-49.5'));
+    expect(decided.filter((answer) => answer !== null)).toEqual([[409, 'DECISION_CHANGED']]);
+    const read = await results(view.id);
+    const concluded = await twice((ctx) => conclude(ctx, view.id, read));
+    expect(concluded.filter((answer) => answer !== null)).toEqual([[409, 'CONCLUSION_CHANGED']]);
+    expect(await results(view.id)).toMatchObject({ lastSignOff: 1, conclusions: [{ ordinal: 1 }] });
+});
+
+it('a shortage that goes by another number or another check is said: how many, beside the figures and in what a conclusion stands on', async () => {
+    const view = await example();
+    await countAll(view, { ...COUNTED, A09: '0' });
+    const a09 = idOf(view, 'A09');
+    await count(ann(), view.id, a09, '700', { kind: 'CHECKED_OTHERWISE', remarkCode: 'CONFIRMED_BY_HOLDER', knownParts: 1, replacesEntryId: lineOf(await results(view.id), 'A09').entries[0]!.id });
+    await add(ann(), view.id, { code: 'A01', counted: { typed: '100', countedOn: DAY } });
+    const said = await results(view.id);
+    expect(said.projection.lines).toMatchObject({ all: 5, checkedOtherwise: 1, saidOtherwise: 1 });
+    expect(lineOf(said, 'A09')).toMatchObject({ checkedOtherwise: true, saidOtherwise: true, difference: '0' });
+    // What nobody drew is in no figure, and is added up apart.
+    expect(said.byHand).toEqual({ errors: 1, withoutValue: 0, tooHigh: '-200', tooLow: '0' });
+    expect(said.projection.after).toMatchObject({ total: '-950' });
+});
+
+it('one item in two places: the corrected day of one place says nothing of the other, in the register, the item and the results', async () => {
+    const list = await stockList(['Main', 'Shop'].map((warehouse) => ({ itemCode: 'T-1', quantity: '10', unitCost: '5', warehouse })));
+    const view = await startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: list, tolerable: '3', certainty: 95 }));
+    expect(view.lines.map((line) => line.place).sort()).toEqual(['Main', 'Shop']);
+    const lineIn = (name: string) => view.lines.find((line) => line.place === name)!.id;
+    await count(ann(), view.id, lineIn('Main'), '10', { countedOn: '2026-01-15' });
+    await count(ann(), view.id, lineIn('Shop'), '10', { countedOn: '2026-01-15' });
+    await place(ann(), view.id, { place: 'Shop', correctDay: { countedOn: '2026-01-01', countMoment: 'START_OF_DAY' } });
+    const why = { Main: 'COUNT_NEEDS_COMPARISON', Shop: null };
+    expect(Object.fromEntries((await results(view.id)).lines.map((line) => [line.place, line.why]))).toEqual(why);
+    const item = await getInventoryItem(ann(), { datasetId: list, code: 'T-1' });
+    expect(Object.fromEntries(item.counts[0]!.lines.map((line) => [line.place, line.why]))).toEqual(why);
+    const { items } = await listInventoryItems(ann(), { datasetId: list, order: 'code' } as Parameters<typeof listInventoryItems>[1]);
+    expect(items.map(({ tested }) => tested)).toEqual(['NOT_COMPARED']);
+});
+
+it('the results name the other draws from the list and what they found, set aside or not', async () => {
+    const first = await example();
+    await countAll(first, COUNTED);
+    await decide(ann(), first.id, idOf(first, 'A05'), '-49.5', { code: 'GOODS_IN_TRANSIT', explained: '49.5' });
+    await setInventoryCountAside(ann(), first.id, SetInventoryCountAsideSchema.parse({ setAside: { code: 'WRONG_SETTINGS', note: 'Too few lines' }, expectedVersion: 1 }));
+    const second = await startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: first.list!.datasetId, tolerable: '20000', certainty: 95, redrawReason: 'Not enough' }));
+    expect((await results(second.id)).otherDraws).toEqual([
+        { id: first.id, number: 1, label: 'Year end', setAside: { code: 'WRONG_SETTINGS', note: 'Too few lines' }, lines: { all: 5, answered: 5, errors: 2 }, currency: 'EUR', certainty: 95, tolerable: '30000', figures: (await results(first.id)).projection.after },
+    ]);
+    expect((await results(first.id)).otherDraws).toMatchObject([{ number: 2, setAside: null, lines: { answered: 0, errors: 0 }, figures: null }]);
+});
+
 describe('a conclusion and its review', () => {
+    it('keeps the figures it was given on, and says what was recorded after it', async () => {
+        const view = await example();
+        await countAll(view, COUNTED);
+        const before = await results(view.id);
+        const given = await conclude(ann(), view.id, before);
+        const figures = { why: null, said: { total: '-950', tooHigh: '-1150', tooLow: '200', errors: 3, limit: '31525', verdict: 'NOT_ENOUGH' }, open: before.open, records: { lines: 5, entries: 5, places: 0, decisions: 0 } };
+        expect(given).toMatchObject({ conclusions: [{ figures, rulesChanged: false }], since: null, evidenceSince: { attached: 0, takenOff: 0 } });
+        const { attachments: [letter] } = await attachInventoryEvidence(ann(), view.id, { evidenceId: (await evidenceOf(A)).id, entryId: null });
+        // Evidence is no number: it is said, and the conclusion stands.
+        expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, evidenceSince: { attached: 1, takenOff: 0 } });
+        const again = await conclude(ann(), view.id, await results(view.id));
+        expect(again.evidenceSince).toEqual({ attached: 0, takenOff: 0 });
+        await detachInventoryEvidence(boris(), view.id, letter!.id);
+        expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, evidenceSince: { attached: 0, takenOff: 1 } });
+
+        await count(boris(), view.id, idOf(view, 'A05'), '950', { again: true, knownParts: 1 });
+        await decide(ann(), view.id, idOf(view, 'A03'), '6.9');
+        await add(ann(), view.id, { name: 'A box', counted: { typed: '3', countedOn: DAY } });
+        await place(ann(), view.id, {});
+        const a05 = { lineId: idOf(view, 'A05'), name: 'Name of A05' };
+        const said = await results(view.id);
+        const box = said.lines.find(({ name }) => name === 'A box')!;
+        expect(said).toMatchObject({
+            conclusionOutOfDate: true,
+            since: { lines: [{ lineId: box.id, name: 'A box' }], numbers: [{ lineId: box.id }, a05], decisions: [{ lineId: idOf(view, 'A03') }], places: [''] },
+        });
+        // What it was given on stays as it was.
+        expect(said.conclusions[0]!.figures.said).toEqual(figures.said);
+        const { Summary: summary } = await sheetsIn((await exportInventoryCount(ann(), view.id, 'en')).bytes);
+        expect(summary!.filter(([what]) => what === 'Recorded after the last conclusion').map(([, value]) => value)).toEqual(['number: A box', 'number: Name of A05', 'decision: Name of A03', 'line added: A box', 'record of a place: No place given']);
+    });
+
+    it('a new version of the rules makes no conclusion old, and is said beside it', async () => {
+        const view = await example();
+        await countAll(view, COUNTED);
+        await conclude(ann(), view.id, await results(view.id));
+        limits.version = 2;
+        expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, conclusions: [{ rulesChanged: true, figures: { said: { limit: '31525' } } }] });
+    });
+
     it('is given on what was read, reviewed by another person, and grows old with the first change', async () => {
         const view = await example();
         const { A09, ...first } = COUNTED;
         await countAll(view, first);
         const early = await results(view.id);
         await countAll(view, { A09 });
-        expect(await refusal(conclude(ann(), view.id, early.standsOn))).toEqual([409, 'RESULTS_CHANGED']);
+        expect(await refusal(conclude(ann(), view.id, early))).toEqual([409, 'RESULTS_CHANGED']);
         expect(await refusal(review(manager(), view.id, 1))).toEqual([409, 'NOT_CONCLUDED']);
         const read = await results(view.id);
-        expect(await refusal(conclude(ann(), view.id, read.standsOn, ' '))).toEqual([400, 'CONCLUSION_NEEDED']);
-        const given = await conclude(ann(), view.id, read.standsOn, 'Count more in spring');
+        expect(await refusal(conclude(ann(), view.id, read, ' '))).toEqual([400, 'CONCLUSION_NEEDED']);
+        const given = await conclude(ann(), view.id, read, 'Count more in spring');
         expect(given).toMatchObject({ conclusions: [{ ordinal: 1, text: 'Count more in spring', by: { name: 'Ann Auditor' }, review: null }], conclusionOutOfDate: false, can: { review: false }, count: { conclusion: { outOfDate: false, reviewed: null } } });
         expect(given.standsOn).toBe(read.standsOn);
 
@@ -290,7 +416,7 @@ describe('a conclusion and its review', () => {
         await decide(ann(), view.id, idOf(view, 'A05'), '-49.5');
         expect(await old()).toBe(true);
         expect((await listInventoryCounts(ann(), { auditId: at[A]!.audit })).counts[0]!.conclusion).toMatchObject({ outOfDate: true });
-        const second = await conclude(manager(), view.id, (await results(view.id)).standsOn, 'Enough after all');
+        const second = await conclude(manager(), view.id, await results(view.id), 'Enough after all');
         expect(second).toMatchObject({ conclusions: [{ ordinal: 3, text: 'Enough after all', review: null }, { ordinal: 1, review: { by: { id: world.people.boris } } }], conclusionOutOfDate: false });
         expect(await refusal(review(ann(), view.id, 1))).toEqual([409, 'CONCLUSION_CHANGED']);
         await place(ann(), view.id, {});
@@ -302,14 +428,14 @@ describe('a conclusion and its review', () => {
         const view = await example();
         const { standsOn } = await results(view.id);
         // Nothing is counted yet: it can be concluded all the same, and it says so.
-        const sent = ConcludeInventoryCountSchema.parse({ conclusion: 'The store was shut', standsOn, commandKey: randomUUID() });
+        const sent = ConcludeInventoryCountSchema.parse({ conclusion: 'The store was shut', standsOn, after: 0, commandKey: randomUUID() });
         const [one, twin] = await Promise.all([concludeInventoryCount(ann(), view.id, sent), concludeInventoryCount(ann(), view.id, sent)]);
         expect([one.conclusions.length, twin.conclusions.length, one.open.toCount]).toEqual([1, 1, 5]);
         // Also after something was added.
         await count(ann(), view.id, idOf(view, 'A05'), '1');
         expect((await concludeInventoryCount(ann(), view.id, sent)).conclusionOutOfDate).toBe(true);
         expect(await refusal(concludeInventoryCount(ann(), view.id, { ...sent, conclusion: 'Another' }))).toEqual([409, 'COMMAND_KEY_REUSED']);
-        await conclude(ann(), view.id, (await results(view.id)).standsOn);
+        await conclude(ann(), view.id, await results(view.id));
         const reviewing = ReviewInventoryCountSchema.parse({ conclusion: 2, commandKey: randomUUID() });
         const reviews = await Promise.all([reviewInventoryCount(manager(), view.id, reviewing), reviewInventoryCount(manager(), view.id, reviewing)]);
         expect(reviews.map(({ conclusions }) => conclusions[0]!.review !== null)).toEqual([true, true]);
@@ -317,14 +443,14 @@ describe('a conclusion and its review', () => {
         expect(await refusal(concludeInventoryCount(manager(), view.id, { ...sent, commandKey: reviewing.commandKey }))).toEqual([409, 'COMMAND_KEY_REUSED']);
         expect(await prisma.auditInventorySignOff.count({ where: { countId: view.id } })).toBe(3);
         limits.signOffs = 3;
-        expect(await refusal(conclude(ann(), view.id, (await results(view.id)).standsOn))).toEqual([409, 'SIGN_OFFS_MAX']);
+        expect(await refusal(conclude(ann(), view.id, await results(view.id)))).toEqual([409, 'SIGN_OFFS_MAX']);
     });
 
     it('a number that comes while somebody concludes is under the conclusion or refuses it', async () => {
         const view = await example();
         for (let i = 0; i < 6; i++) {
-            const { standsOn } = await results(view.id);
-            const [concluded, counted] = await Promise.all([refusal(conclude(ann(), view.id, standsOn)), refusal(count(boris(), view.id, idOf(view, 'A05'), String(i), { knownParts: 99 }))]);
+            const read = await results(view.id);
+            const [concluded, counted] = await Promise.all([refusal(conclude(ann(), view.id, read)), refusal(count(boris(), view.id, idOf(view, 'A05'), String(i), { knownParts: 99 }))]);
             expect(counted).toBeNull();
             expect([null, 'RESULTS_CHANGED']).toContain(concluded && concluded[1]);
             const after = await results(view.id);
@@ -340,7 +466,7 @@ describe('a conclusion and its review', () => {
         await setInventoryCountAside(ann(), aside.id, SetInventoryCountAsideSchema.parse({ setAside: { code: 'COUNT_CANCELLED' }, expectedVersion: 1 }));
         const counts = async () => (await getInventoryReadiness(ann(), { auditId: at[A]!.audit })).counts;
         expect(await counts()).toEqual({ all: 2, withoutConclusion: 2, conclusionOutOfDate: 0, notReviewed: 0 });
-        const { standsOn } = await conclude(ann(), one.id, (await results(one.id)).standsOn);
+        const read = await conclude(ann(), one.id, await results(one.id));
         expect(await counts()).toEqual({ all: 2, withoutConclusion: 1, conclusionOutOfDate: 0, notReviewed: 1 });
         await review(manager(), one.id, 1);
         expect(await counts()).toEqual({ all: 2, withoutConclusion: 1, conclusionOutOfDate: 0, notReviewed: 0 });
@@ -353,7 +479,7 @@ describe('a conclusion and its review', () => {
         expect(closed).toMatchObject({ closed: true, can: { record: false, review: false, export: true }, projection: { before: { total: '-950' } } });
         expect(closed.lines.some(({ canDecide }) => canDecide)).toBe(false);
         for (const act of [
-            decide(ann(), one.id, idOf(one, 'A05'), '-49.5'), conclude(ann(), one.id, standsOn), review(manager(), one.id, 1),
+            decide(ann(), one.id, idOf(one, 'A05'), '-49.5'), conclude(ann(), one.id, read), review(manager(), one.id, 1),
             attachInventoryEvidence(ann(), one.id, { evidenceId: evidence.id, entryId: closed.lines[0]!.entries[0]!.id }), detachInventoryEvidence(ann(), one.id, attached.attachments[0]!.id),
         ]) {
             expect(await refusal(act)).toEqual([409, 'AUDIT_CLOSED']);
@@ -361,7 +487,7 @@ describe('a conclusion and its review', () => {
         expect((await exportInventoryCount(ann(), one.id, 'en')).fileName).toBe('test-count-1.xlsx');
         // One set aside takes nothing either, and can still be exported.
         await prisma.audit.update({ where: { id: at[A]!.audit }, data: { status: 'IN_PROGRESS' } });
-        expect(await refusal(conclude(ann(), aside.id, (await results(aside.id)).standsOn))).toEqual([409, 'COUNT_SET_ASIDE']);
+        expect(await refusal(conclude(ann(), aside.id, await results(aside.id)))).toEqual([409, 'COUNT_SET_ASIDE']);
         expect((await exportInventoryCount(ann(), aside.id, 'bg')).bytes.length).toBeGreaterThan(1_000);
         expect(two.number).toBe(2);
     });
@@ -385,9 +511,15 @@ it('the register and an item say what the counts that stand found, by the same r
     await countAll(view, { A05: '940.5', A06: '1400', A09: '700' }, { A09: { countedOn: '2026-01-15' } });
     await decide(ann(), view.id, idOf(view, 'A05'), '-49.5');
     expect(await said(['A05', 'A06', 'A09'])).toEqual(['DIFFERENCE', 'NO_DIFFERENCE', 'NOT_COMPARED']);
+    // A part of it explained leaves a difference; all of it does not.
+    await decide(ann(), view.id, idOf(view, 'A05'), '-49.5', { after: 1, code: 'OTHER', explained: '20' });
+    expect(await said(['A05'])).toEqual(['DIFFERENCE']);
+    await decide(ann(), view.id, idOf(view, 'A05'), '-49.5', { after: 2, code: 'OTHER', explained: '49.5' });
+    expect(await said(['A05'])).toEqual(['EXPLAINED']);
+    await decide(ann(), view.id, idOf(view, 'A05'), '-49.5', { after: 3 });
     const { counts } = await getInventoryItem(boris(), { datasetId, code: 'A05' });
     expect(counts).toEqual([
-        { id: view.id, number: 1, label: 'Year end', setAside: false, currency: 'EUR', lines: [{ place: '', unit: 'pcs', bookQuantity: '990', state: 'COUNTED', counted: '940.5', why: null, difference: '-49.5', differenceValue: '-495', decision: 'STANDS' }] },
+        { id: view.id, number: 1, label: 'Year end', setAside: false, currency: 'EUR', lines: [{ place: '', unit: 'pcs', bookQuantity: '990', state: 'COUNTED', counted: '940.5', why: null, difference: '-49.5', differenceValue: '-495', error: '-49.5', decision: 'ERROR' }] },
     ]);
     // The record of the place corrects the day, here as in the results.
     await place(ann(), view.id, { correctDay: { countedOn: '2026-01-01', countMoment: 'START_OF_DAY' } });
@@ -451,7 +583,7 @@ describe('evidence', () => {
         const entryId = lineOf(before, 'A05').entries[0]!.id;
         const both = await attach({ entryId });
         expect(both.attachments).toEqual([
-            { id: expect.any(String), entryId: null, evidence: { id: mine.id, title: 'Signed sheet', file: { fileId: mine.fileId, name: 'sheet.pdf' }, deleted: false }, by: expect.objectContaining({ id: expect.any(String) }), at: expect.any(String) },
+            { id: expect.any(String), entryId: null, evidence: { id: mine.id, title: 'Signed sheet', file: { fileId: mine.fileId, name: 'sheet.pdf' }, deleted: false }, by: expect.objectContaining({ id: expect.any(String) }), at: expect.any(String), takenOff: null },
             expect.objectContaining({ entryId }),
         ]);
         // It changes no number, so no conclusion grows old by it.
@@ -474,6 +606,11 @@ describe('evidence', () => {
         expect(await reading()).toBe('read');
         for (const { id } of both.attachments) await detachInventoryEvidence(boris(), view.id, id);
         expect(await reading()).toMatch(/linked to a control/);
+        // The record of it stays, with who and when, and counts towards what a count holds.
+        expect((await results(view.id)).attachments).toMatchObject([{ entryId: null, takenOff: { by: { id: world.people.boris }, at: expect.any(String) } }, { entryId, takenOff: { by: { id: world.people.boris } } }]);
+        expect(await refusal(attach())).toEqual([409, 'ATTACHMENTS_MAX']);
+        limits.attachments = 3;
+        expect((await attach()).attachments.map(({ takenOff }) => takenOff === null)).toEqual([false, false, true]);
         expect(await refusal(detachInventoryEvidence(ann(), view.id, both.attachments[0]!.id))).toEqual([404, null]);
         expect(await prisma.evidence.count({ where: { id: mine.id } })).toBe(1);
     });
@@ -516,12 +653,19 @@ describe('the Excel file', () => {
         await count(boris(), view.id, idOf(view, 'A03'), '351.9', { knownParts: 1, again: true });
         await add(ann(), view.id, { name: '=cmd|calc', place: '', counted: { typed: '2*3', countedOn: DAY } });
         await decide(ann(), view.id, idOf(view, 'A05'), '-49.5', { code: 'GOODS_IN_TRANSIT', explained: '49.5', note: '@invoice 17' });
-        await conclude(ann(), view.id, (await results(view.id)).standsOn, 'Count more in spring');
-        await review(manager(), view.id, 1);
-        await attachInventoryEvidence(ann(), view.id, { evidenceId: (await evidenceOf(A)).id, entryId: null });
+        const memo = (record: object) => place(ann(), view.id, record);
+        await memo({ lastReceiptNo: 'R-17', attendedByNames: 'Vera', memo: [{ question: 'ORDER_AND_COMMISSION', answer: 'YES', note: 'Order 5' }] });
+        await conclude(ann(), view.id, await results(view.id), 'Too early');
+        await memo({ after: 1, lastReceiptNo: 'R-18', correctDay: { countedOn: '2026-01-01', countMoment: 'START_OF_DAY' } });
+        await conclude(ann(), view.id, await results(view.id), 'Count more in spring');
+        await review(manager(), view.id, 2);
+        const papers = (await evidenceOf(A)).id;
+        const { attachments: [toTakeOff] } = await attachInventoryEvidence(ann(), view.id, { evidenceId: papers, entryId: lineOf(await results(view.id), 'A05').entries[0]!.id });
+        await detachInventoryEvidence(ann(), view.id, toTakeOff!.id);
+        await attachInventoryEvidence(ann(), view.id, { evidenceId: papers, entryId: null });
 
         const { bytes } = await exportInventoryCount(boris(), view.id, 'en');
-        const { Record: record, Lines: lines, Entries: entries, Decisions: decisions, Draws: draws, ...none } = await sheetsIn(bytes);
+        const { Summary: record, Lines: lines, Entries: entries, Decisions: decisions, Places: places, Conclusions: conclusions, Evidence: evidence, Draws: draws, ...none } = await sheetsIn(bytes);
         expect(none).toEqual({});
         const said = new Map(record!.map(([what, value]) => [what, value]));
         expect(Object.fromEntries([...said].filter(([what]) => !/^To draw it again|^Drawn by|^This file|^SHA-256|^Concluded by|^Reviewed by/.test(String(what))))).toEqual({
@@ -531,14 +675,14 @@ describe('the Excel file', () => {
             'Left out: Quantity zero or below': 1, 'Left out: No value, or not on every row': 1, 'Left out: Value zero or below': 1, 'Its value': 0,
             'Round 1: drawn from': 70_000, 'Round 1: step': 10_000, 'Round 1: items taken for certain': 2, 'Round 1: their value': 40_000,
             'Step of the draw (J)': 10_000, 'Random start (S)': 4_321, 'Draws from this list in the audit': 1,
-            'Lines still to count': 0, 'Differences without a decision': 2, 'Lines that could not be counted, taken as nothing there': 0, 'How to read the amounts below': 'Minus: the books are too high. Plus: the books are too low.',
+            'Lines still to count': 0, 'Differences without a decision': 2, 'Goods found that the list does not have there': 1, 'What the sample is about': expect.stringContaining('Quantity zero or below: 1 item, -350.00 EUR'), 'Lines of the sample checked another way and not counted': 0, 'Lines of the sample that had another number before': 0, 'Lines that could not be counted, taken as nothing there': 0, 'How to read the amounts below': 'Minus: the books are too high. Plus: the books are too low.',
             'Projected misstatement, before decisions': -950, 'Books too high, before decisions': -1_150, 'Books too low, before decisions': 200, 'Of it, in what was taken for certain, before decisions': -650,
             'Upper limit of what the books are too high by, before decisions': 31_525, 'Upper limit: with no errors, before decisions': 30_000, 'Upper limit: for the errors found, before decisions': 875, 'Upper limit: in what was taken for certain, before decisions': 650, 'Upper limit: value of what was not drawn from, before decisions': 0,
-            'What the sample says, before decisions': 'Not enough. Count more, or do other work.',
+            'What the sample says, before decisions': 'The sample is not enough: the upper limit, 31,525.00 EUR, is above the tolerable misstatement, 30,000.00 EUR.',
             'Projected misstatement, after decisions': -450, 'Books too high, after decisions': -650, 'Books too low, after decisions': 200, 'Of it, in what was taken for certain, after decisions': -650,
             'Upper limit of what the books are too high by, after decisions': 30_650, 'Upper limit: with no errors, after decisions': 30_000, 'Upper limit: for the errors found, after decisions': 0, 'Upper limit: in what was taken for certain, after decisions': 650, 'Upper limit: value of what was not drawn from, after decisions': 0,
-            'What the sample says, after decisions': 'Not enough. Count more, or do other work.',
-            Conclusion: 'Count more in spring', 'Given before the last change': 'No', 'Evidence attached': 'Signed sheet',
+            'What the sample says, after decisions': 'The sample is not enough: the upper limit, 30,650.00 EUR, is above the tolerable misstatement, 30,000.00 EUR.',
+            Conclusion: 'Count more in spring', 'Given before the last change': 'No', 'Every conclusion and review is on its own sheet': 2,
         });
         expect([said.get('SHA-256 of the file'), said.get('SHA-256 of the imported rows')]).toEqual([view.draw!.file!.sha256, view.list!.contentHash]);
         expect(said.get('Reviewed by')).toMatch(/^Борис Преброител, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
@@ -548,15 +692,22 @@ describe('the Excel file', () => {
         expect(column(lines!, 'Code')).toEqual(['A02', 'A03', 'A05', 'A06', 'A09', null]);
         expect(column(lines!, 'Name').at(-1)).toBe('=cmd|calc');
         expect(column(lines!, 'Running total')).toEqual([null, 4_650, 15_350, null, 28_000, null]);
-        expect(column(lines!, 'Drawn by')).toEqual([null, 4_321, 14_321, null, 24_321, null]);
+        expect(column(lines!, 'Point that drew it')).toEqual([null, 4_321, 14_321, null, 24_321, null]);
         expect(column(lines!, 'First row in the file')).toEqual([3, 4, 6, 7, 10, null]);
         expect(column(lines!, 'Error in quantity')).toEqual([-32.5, 6.9, 0, 0, 0, null]);
-        expect(column(lines!, 'Projected to the whole list')).toEqual([-650, 200, 0, 0, 0, null]);
+        expect(column(lines!, 'Projected')).toEqual([-650, 200, 0, 0, 0, null]);
         expect(column(entries!, 'Counts')).toEqual(['Yes', 'No', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes']);
         expect(column(entries!, 'Typed as').at(-1)).toBe('2*3');
         expect([column(entries!, 'Note')[3], column(entries!, 'Where exactly')[3]]).toEqual(['=1+1', '+back']);
         expect(decisions!.slice(1).map((row) => row.slice(0, 9))).toEqual([['A05', 'Name of A05', 'No place given', 1, -49.5, 'Goods on the way', -49.5, '@invoice 17', 'Yes']]);
         expect(column(draws!, 'Test count')).toEqual([1]);
+        expect([column(draws!, 'Lines drawn'), column(draws!, 'Lines with an answer'), column(draws!, 'Lines with an error')]).toEqual([[5], [5], [2]]);
+        expect(places).toHaveLength(3);
+        expect([column(places!, 'Last receipt document'), column(places!, 'There for the client'), column(places!, 'Day corrected to')]).toEqual([['R-17', 'R-18'], ['Vera', null], [null, '2026-01-01, at the start of the day']]);
+        expect(column(places!, 'Did the client issue a written order and name a commission?')).toEqual(['Yes. Order 5', null]);
+        expect([column(conclusions!, 'Conclusion'), column(conclusions!, 'Now'), column(conclusions!, 'Reviewed by')]).toEqual([['Too early', 'Count more in spring'], ['A later one replaced it', 'The last one'], [null, 'Борис Преброител']]);
+        expect(String(column(conclusions!, 'What the results said then')[1])).toContain('30,650.00 EUR');
+        expect([column(evidence!, 'Evidence'), column(evidence!, 'File'), column(evidence!, 'Belongs to'), column(evidence!, 'Its number'), column(evidence!, 'Taken off by')]).toEqual([['Signed sheet', 'Signed sheet'], ['sheet.pdf', 'sheet.pdf'], ['Name of A05', 'The whole count'], [1, null], ['Ann Auditor', null]]);
     });
 
     it('keeps every digit: what a spreadsheet would change is text', async () => {
@@ -588,7 +739,7 @@ it('whoever counts still learns nothing of the book, of a difference, a decision
     const view = await example();
     await countAll(view, COUNTED);
     await decide(ann(), view.id, idOf(view, 'A05'), '-49.5', { note: 'Word of a decision' });
-    await conclude(ann(), view.id, (await results(view.id)).standsOn, 'Word of a conclusion');
+    await conclude(ann(), view.id, await results(view.id), 'Word of a conclusion');
     await attachInventoryEvidence(ann(), view.id, { evidenceId: (await evidenceOf(A)).id, entryId: null });
     const sheet = await getInventoryCountSheet(boris(), view.id);
     expect(Object.keys(sheet).sort()).toEqual(['audit', 'can', 'closed', 'count', 'lines', 'placeRecords', 'places']);
@@ -614,7 +765,7 @@ it('the audit trail names no item, quantity, amount, person or word', async () =
     const view = await example();
     await countAll(view, COUNTED);
     await decide(ann(), view.id, idOf(view, 'A05'), '-49.5', { code: 'OTHER', explained: '40.5', note: 'Word of a decision' });
-    await conclude(ann(), view.id, (await results(view.id)).standsOn, 'Word of a conclusion');
+    await conclude(ann(), view.id, await results(view.id), 'Word of a conclusion');
     await review(manager(), view.id, 1);
     const { attachments } = await attachInventoryEvidence(ann(), view.id, { evidenceId: (await evidenceOf(A)).id, entryId: null });
     await detachInventoryEvidence(ann(), view.id, attachments[0]!.id);
@@ -633,18 +784,23 @@ it('no decision or conclusion is changed, for every role; the app\'s own takes o
     const view = await example();
     await countAll(view, COUNTED);
     await decide(ann(), view.id, idOf(view, 'A05'), '-49.5');
-    await conclude(ann(), view.id, (await results(view.id)).standsOn);
+    await conclude(ann(), view.id, await results(view.id));
     await attachInventoryEvidence(ann(), view.id, { evidenceId: (await evidenceOf(A)).id, entryId: null });
     const where = { countId: view.id };
     for (const data of [{ explained: '-1' }, { inventoryDecisionNote: 'x' }, { decisionCode: 'OTHER' }]) await expect(prisma.auditInventoryDecision.updateMany({ where, data })).rejects.toThrow('AUDIT_INVENTORY_ADDED_ONLY');
-    for (const data of [{ inventoryConclusion: 'x' }, { standsOn: 'x' }]) await expect(prisma.auditInventorySignOff.updateMany({ where, data })).rejects.toThrow('AUDIT_INVENTORY_ADDED_ONLY');
-    await expect(prisma.auditInventoryEvidence.updateMany({ where, data: { entryId: 'x' } })).rejects.toThrow('AUDIT_INVENTORY_ADDED_ONLY');
+    for (const data of [{ inventoryConclusion: 'x' }, { standsOn: 'x' }, { figures: { said: null } }, { rulesVersion: 9 }]) await expect(prisma.auditInventorySignOff.updateMany({ where, data })).rejects.toThrow('AUDIT_INVENTORY_ADDED_ONLY');
+    const off = { takenOffAt: new Date(), takenOffByUserId: world.people.ann };
+    for (const data of [{ entryId: 'x' }, { ...off, attachedAt: new Date(0) }]) await expect(prisma.auditInventoryEvidence.updateMany({ where, data })).rejects.toThrow('AUDIT_INVENTORY_ADDED_ONLY');
+    await expect(prisma.auditInventoryEvidence.updateMany({ where, data: { takenOffAt: new Date() } })).rejects.toThrow(/taken_off_by_somebody/);
+    // Taken off is taken off: neither put back nor taken off by somebody else.
+    await prisma.auditInventoryEvidence.updateMany({ where, data: off });
+    for (const data of [{ takenOffAt: null, takenOffByUserId: null }, { takenOffByUserId: world.people.boris }]) await expect(prisma.auditInventoryEvidence.updateMany({ where, data })).rejects.toThrow('AUDIT_INVENTORY_ADDED_ONLY');
     // A key rotation wraps the text again, under the workspace's key or the deployment's.
     for (const version of ['v2:', 'v1:']) {
         await prisma.$executeRaw`UPDATE "AuditInventoryDecision" SET "inventoryDecisionNote" = ${version} || substr("inventoryDecisionNote", 4) WHERE "countId" = ${view.id}`;
         await prisma.$executeRaw`UPDATE "AuditInventorySignOff" SET "inventoryConclusion" = ${version} || substr("inventoryConclusion", 4) WHERE "countId" = ${view.id}`;
     }
-    for (const verb of ['DELETE FROM "AuditInventoryDecision"', 'DELETE FROM "AuditInventorySignOff"', 'UPDATE "AuditInventoryDecision" SET "commandKey" = \'x\'', 'UPDATE "AuditInventorySignOff" SET "commandKey" = \'x\'', 'UPDATE "AuditInventoryEvidence" SET "entryId" = NULL']) {
+    for (const verb of ['DELETE FROM "AuditInventoryDecision"', 'DELETE FROM "AuditInventorySignOff"', 'UPDATE "AuditInventoryDecision" SET "commandKey" = \'x\'', 'UPDATE "AuditInventorySignOff" SET "commandKey" = \'x\'', 'UPDATE "AuditInventoryEvidence" SET "entryId" = NULL', 'DELETE FROM "AuditInventoryEvidence"']) {
         await expect(runInTenantContext(ann(), (db) => db.$executeRawUnsafe(verb))).rejects.toThrow(/permission denied/);
     }
     // The last line behind the usecases.
@@ -655,8 +811,8 @@ it('no decision or conclusion is changed, for every role; the app\'s own takes o
     }
     const signed = await prisma.auditInventorySignOff.findFirstOrThrow({ where });
     const { id: _s, ordinal: _n, commandKey: _k, ...given } = signed;
-    for (const wrong of [{ inventoryConclusion: null }, { step: 'REVIEWED' }, { step: 'REVIEWED', inventoryConclusion: null }, { step: 'REVIEWED', inventoryConclusion: null, reviewedByUserId: given.concludedByUserId }, { source: 'RUN' }]) {
-        await expect(prisma.auditInventorySignOff.create({ data: { ...given, ordinal: 9, commandKey: randomUUID(), ...wrong } })).rejects.toThrow(/AuditInventorySignOff_/);
+    for (const wrong of [{ inventoryConclusion: null }, { step: 'REVIEWED' }, { step: 'REVIEWED', inventoryConclusion: null }, { step: 'REVIEWED', inventoryConclusion: null, figures: Prisma.DbNull, reviewedByUserId: given.concludedByUserId }, { source: 'RUN' }, { figures: Prisma.DbNull }, { rulesVersion: 0 }]) {
+        await expect(prisma.auditInventorySignOff.create({ data: { ...given, figures: given.figures as Prisma.InputJsonValue, ordinal: 9, commandKey: randomUUID(), ...wrong } })).rejects.toThrow(/AuditInventorySignOff_/);
     }
 });
 
@@ -664,7 +820,7 @@ describe('who may', () => {
     const acts = (ctx: RequestContext, view: CountView, evidenceId: string) => ({
         read: () => results(view.id, ctx),
         decide: () => decide(ctx, view.id, view.lines[0]!.id, '-1'),
-        conclude: () => conclude(ctx, view.id, 'a'.repeat(64)),
+        conclude: () => conclude(ctx, view.id, { standsOn: 'a'.repeat(64), lastSignOff: 0 }),
         review: () => review(ctx, view.id, 1),
         attach: () => attachInventoryEvidence(ctx, view.id, { evidenceId, entryId: null }),
         detach: () => detachInventoryEvidence(ctx, view.id, 'none'),
@@ -698,11 +854,11 @@ describe('who may', () => {
         for (const [act, run] of Object.entries(acts(ctxOf(B), view, id))) expect([act, (await refusal(run()))?.[0]]).toEqual([act, 404]);
         for (const [act, run] of Object.entries(acts(ctxOf(COMPLIANCE), view, id))) expect([act, await refusal(run())]).toEqual([act, [403, 'NOT_IN_EDITION']]);
         expect(await refusal(decide(ctxOf(COMPLIANCE), view.id, 'x', '1', { code: 'OTHER', explained: 'not a number', note: '' }))).toEqual([403, 'NOT_IN_EDITION']);
-        expect(await refusal(conclude(ctxOf(COMPLIANCE), view.id, 'a'.repeat(64), ''))).toEqual([403, 'NOT_IN_EDITION']);
+        expect(await refusal(conclude(ctxOf(COMPLIANCE), view.id, { standsOn: 'a'.repeat(64), lastSignOff: 0 }, ''))).toEqual([403, 'NOT_IN_EDITION']);
         // The database keeps the workspaces apart too.
         await countAll(view, COUNTED);
         await decide(ann(), view.id, idOf(view, 'A05'), '-49.5');
-        await conclude(ann(), view.id, (await results(view.id)).standsOn);
+        await conclude(ann(), view.id, await results(view.id));
         const seen = await runInTenantContext(ctxOf(B), async (db) => [await db.$queryRaw`SELECT 1 FROM "AuditInventoryDecision"`, await db.$queryRaw`SELECT 1 FROM "AuditInventorySignOff"`, await db.$queryRaw`SELECT 1 FROM "AuditInventoryEvidence"`]);
         expect(seen).toEqual([[], [], []]);
         const decided = await prisma.auditInventoryDecision.findFirstOrThrow({ where: { countId: view.id } });
@@ -731,7 +887,7 @@ it('a count of 1,000 lines, each counted twice, is read, decided and exported in
     expect(said.projection.before).toMatchObject({ errors: 666, total: '-2997' });
     const wrong = said.lines.find(({ difference }) => difference !== '0')!;
     await took('decide', decide(ann(), view.id, wrong.id, wrong.difference!));
-    await took('conclude', conclude(ann(), view.id, (await results(view.id)).standsOn));
+    await took('conclude', conclude(ann(), view.id, await results(view.id)));
     const { bytes } = await took('export', exportInventoryCount(ann(), view.id, 'bg'));
     times.workbookKilobytes = Math.round(bytes.length / 1024);
     await took('list', listInventoryCounts(ann(), { auditId: at[A]!.audit }));

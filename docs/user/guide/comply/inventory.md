@@ -40,7 +40,7 @@ The page exists only in an audit firm's client workspaces. The client's own peop
 | {{ui:auditDatasets.field.quantity}} | Added up over all the item's rows. **{{ui:auditInventory.item.severalUnits}}** means that its rows cannot be added |
 | {{ui:auditInventory.item.value}} | Added up over all its rows. **{{ui:auditInventory.item.noValue}}** is not zero: the file gives none |
 | {{ui:auditInventory.item.unitCost}} | The value divided by the quantity. The page works it out; the client's own cost is in the item's rows. There is none when some rows have no value, when the rows are in several units, or when the quantity is not above zero |
-| {{ui:auditInventory.testCount}} | Shown once the audit has a test count: whether the item was counted and had a difference. A count that was set aside is left out |
+| {{ui:auditInventory.testCount}} | Shown once the audit has a test count: whether the item was counted and had a difference, and whether a decision explains all of it. A count that was set aside is left out |
 
 A code is one item only where it is written the same way. `00123` and `123` are two items, and so are `a1` and `A1`. A Cyrillic `А` and a Latin `A` look the same and are not.
 
@@ -52,7 +52,7 @@ On a phone each item is a card with its name, code, quantity and value. The rest
 - **Filter.** Under **{{ui:common.ui.filter}}**, choose a **{{ui:auditInventory.filters.group}}**, or **{{ui:auditInventory.filters.look}}**: {{ui:auditInventory.look.COST_MISSING}}, {{ui:auditInventory.look.ZERO_QUANTITY}}, {{ui:auditInventory.look.BELOW_ZERO}} or {{ui:auditInventory.look.SEVERAL_UNITS}}. Beside each choice is how many items it finds.
 - **Order.** **{{ui:auditInventory.order.code}}** or **{{ui:auditInventory.order.value}}**. By value you can go through the 10,000 largest; to see others, search or choose a group.
 - **Open an item.** Click its name or its row. Beside the list you see its figures, its rows in the client's file with their row numbers, and what the audit's other data says about the same code: the last receipt, issue or sale, and the last cost or price.
-- **{{ui:auditInventory.testCounts}}.** Click it at the top of the page to draw a sample of the list and count it. See [Count a client's stock](../../how-to/audit-firm/count-the-stock.md). The sheet of an item that is in a test count says what was counted in each place and the difference.
+- **{{ui:auditInventory.testCounts}}.** Click it at the top of the page to draw a sample of the list and count it. See [Count a client's stock](../../how-to/audit-firm/count-the-stock.md). The sheet of an item that is in a test count says what was counted in each place, the difference, and what you decided about it.
 - **{{ui:auditInventory.ledger.record}}.** See [Check the client's stock list](../../how-to/audit-firm/check-the-stock-list.md).
 
 The address keeps the audit, the list, the search, the filters, the order and the open item, also when you did not choose them yourself. Send a colleague the link and they see the same page, even after a newer list is imported.
