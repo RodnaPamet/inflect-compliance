@@ -76,6 +76,8 @@ export const POST = withApiErrorHandling(
                 tenantId: ctx.tenantId,
                 label,
                 tokenHash,
+                // Who to ask about it, and so that it is found when they leave.
+                createdByUserId: ctx.userId,
             },
             select: { id: true, label: true, createdAt: true },
         });

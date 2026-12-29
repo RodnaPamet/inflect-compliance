@@ -85,6 +85,7 @@ import {
     standingClearedDetails,
     type HeldStanding,
 } from './membership-standing';
+import { isActiveMemberLocked, recordStoppedAccessAcross, stopLeaverAccessInTx, type StoppedAccess } from './leaver-access';
 import {
     changeInvitedScimUser,
     findScimInviteById,
@@ -741,14 +742,21 @@ async function writeMembershipStatus(
     }
     const { tenantId } = ctx;
     const systemCtx = buildSystemContext({ tenantId, job: 'scim' });
-    return runInTenantContext(systemCtx, async (db) => {
+    const { cleared, stopped } = await runInTenantContext(systemCtx, async (db) => {
         // First, before any row: the member may own an auditor agent.
         await lockAuditorIndependence(db, systemCtx);
+        const wasActive = await isActiveMemberLocked(db, tenantId, membership.userId);
         await db.tenantMembership.update(write);
         const cleared = await clearStandingInTx(db, { tenantId, userId: membership.userId });
+        // The keys and links they made end with it, on the push that ends it. A
+        // directory repeats itself about people who left long ago, and theirs
+        // are stopped by hand (owner decision 2026-12-29, 5).
+        const stopped: StoppedAccess[] = wasActive ? await stopLeaverAccessInTx(db, systemCtx, { tenantIds: [tenantId], userIds: [membership.userId] }) : [];
         if (status === 'DEACTIVATED') await reportAuditorsOfEndedMembersInTx(db, systemCtx, cleared);
-        return cleared[0];
+        return { cleared: cleared[0], stopped };
     });
+    await recordStoppedAccessAcross({ userId: null, actorType: 'SCIM' }, 'DIRECTORY_SYNC', stopped);
+    return cleared;
 }
 
 /**

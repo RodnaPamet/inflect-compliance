@@ -103,9 +103,10 @@ export async function verifyAccessToken(
     // Lookup by hash. The (externalAccessTokenHash) index makes this
     // O(log n).
     // Infleqt Audit has no vendors (0H): an assessment in an audit-edition
-    // workspace reads as unknown, the answer any unknown token gets.
+    // workspace reads as unknown, the answer any unknown token gets. So does
+    // one in a workspace that has been removed.
     const assessment = await prisma.vendorAssessment.findFirst({
-        where: { externalAccessTokenHash: hash, tenant: sideDoorTenantWhere('vendor-assessment') },
+        where: { externalAccessTokenHash: hash, tenant: { deletedAt: null, ...sideDoorTenantWhere('vendor-assessment') } },
     });
     if (!assessment) return { ok: false, reason: 'unknown_assessment' };
 

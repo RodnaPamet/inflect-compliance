@@ -117,6 +117,21 @@ export class PublicLinkRepository {
         });
     }
 
+    /** What these people made in these workspaces, or everybody, that may open still: for the end of their memberships. */
+    static async madeBy(db: PrismaTx, of: { tenantIds: string[]; makers?: { in: string[] } | { notIn: string[] } }, now: Date): Promise<Array<Pick<PublicLinkRow, 'id' | 'createdByUserId' | 'createdAt' | 'lastOpenedOn'> & { tenantId: string }>> {
+        return db.publicLink.findMany({
+            where: {
+                tenantId: { in: of.tenantIds },
+                createdByUserId: of.makers,
+                // A link opens to the end of its last day in the workspace's own zone, so no zone's is left out.
+                lastDay: { gt: new Date(now.getTime() - 36 * 3_600_000) },
+            },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: PUBLIC_LINKS_PER_WORKSPACE * of.tenantIds.length,
+            select: { id: true, tenantId: true, createdByUserId: true, createdAt: true, lastOpenedOn: true },
+        });
+    }
+
     /** Take away the links whose last day has passed: nobody can open them, and nothing asks about them again. */
     static async removePast(db: PrismaTx, ctx: Ctx, today: Date): Promise<number> {
         return (await db.publicLink.deleteMany({ where: { tenantId: ctx.tenantId, lastDay: { lt: today } } })).count;

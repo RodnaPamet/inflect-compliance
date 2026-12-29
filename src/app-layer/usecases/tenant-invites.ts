@@ -61,6 +61,7 @@ import {
     releaseInviteReservationsInTx,
     reserveInviteSeatsInTx,
 } from './module-seats';
+import { lockActiveMaker } from './active-maker';
 import { clearStandingInTx, standingClearedDetails } from './membership-standing';
 
 // ─── Constants ──────────────────────────────────────────────────────
@@ -179,6 +180,8 @@ export async function createInviteToken(
         : null;
 
     const invite = await runInTenantContext(ctx, async (db) => {
+        // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+        await lockActiveMaker(db, ctx);
         // Guard: reject if there's already an ACTIVE membership for this email.
         const existingUser = await db.user.findUnique({
             where: { emailHash: hashForLookup(normalizedEmail) },
@@ -398,6 +401,8 @@ export async function writeClientInviteInTx(
 ): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
     if (!isClientLevel(level)) throw badRequest('Choose a level for this person: manager or contributor.');
+    // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+    await lockActiveMaker(db, ctx);
     const normalizedEmail = email.toLowerCase().trim();
 
     const existingUser = await db.user.findUnique({
@@ -531,6 +536,8 @@ export async function writeProjectGuestInviteInTx(
         throw forbidden('You may not invite guests to a project.');
     }
     await assertEditionAdmitsTenantRole({ tenantId: ctx.tenantId }, PROJECT_GUEST);
+    // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+    await lockActiveMaker(db, ctx);
     const normalizedEmail = email.toLowerCase().trim();
 
     const existingUser = await db.user.findUnique({
@@ -690,6 +697,8 @@ export async function writeExternalAuditorInviteInTx(
     now: Date,
 ): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
+    // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+    await lockActiveMaker(db, ctx);
     const normalizedEmail = email.toLowerCase().trim();
 
     const existingUser = await db.user.findUnique({
@@ -780,15 +789,20 @@ export async function writeExternalAuditorInviteInTx(
     return { invite: inv, url: `/invite/${token}` };
 }
 
-/** Revoke a still-pending invite, inside the caller's transaction. True when one was. */
+/**
+ * Revoke a still-pending invite, inside the caller's transaction. True when one
+ * was. With `sentBy`, only while it is still that person's: a colleague who
+ * invited the same address again took it over.
+ */
 export async function revokePendingInviteInTx(
     db: PrismaTx,
     tenantId: string,
     inviteId: string,
     now: Date,
+    sentBy?: string,
 ): Promise<boolean> {
     const { count } = await db.tenantInvite.updateMany({
-        where: { id: inviteId, tenantId, acceptedAt: null, revokedAt: null },
+        where: { id: inviteId, tenantId, acceptedAt: null, revokedAt: null, ...(sentBy ? { invitedById: sentBy } : {}) },
         data: { revokedAt: now },
     });
     if (count === 1) await releaseInviteReservationsInTx(db, inviteId, 'INVITE_REVOKED');

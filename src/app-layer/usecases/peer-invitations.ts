@@ -47,6 +47,7 @@ import { runInGlobalContext, runInTenantContext } from '@/lib/db-context';
 import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { logEvent } from '../events/audit';
+import { lockActiveMaker } from './active-maker';
 import { assertOwnerInTenant } from './vendor-link-targets';
 import { buildSystemContext, resolveMemberContext } from '../context-system';
 import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
@@ -232,6 +233,8 @@ export async function createPeerInvitation(ctx: RequestContext, input: unknown) 
     const expiresAt = new Date(Date.now() + PEER_INVITATION_TTL_MS);
     const row = await runInTenantContext(ctx, async (db) => {
         await assertOwnerInTenant(db, ctx, parsed.ownerUserId);
+        // The invitation ends with its maker's membership (`usecases/leaver-access.ts`).
+        await lockActiveMaker(db, ctx);
         const created = await db.peerInvitation.create({
             data: {
                 tenantId: ctx.tenantId,

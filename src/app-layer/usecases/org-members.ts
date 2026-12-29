@@ -76,6 +76,7 @@ import {
     standingClearedDetails,
     type HeldStanding,
 } from './membership-standing';
+import { recordStoppedAccessAcross, stopLeaverAccessInTx, type StoppedAccess } from './leaver-access';
 import prisma from '@/lib/prisma';
 import {
     provisionOrgAdminToTenants,
@@ -686,6 +687,7 @@ export async function removeOrgMember(
     let withdrawn: WithdrawnInvite[] = [];
     let firmInvites: Awaited<ReturnType<typeof withdrawLeaverOrgInvitesInTx>> = [];
     let held: ReadonlyMap<string, HeldStanding> = new Map();
+    let stopped: StoppedAccess[] = [];
     const deprovision = await prisma.$transaction(async (tx) => {
         let fanIn: DeprovisionResult | undefined;
         const wasAdmin = isOrgAdminTier(membership.role);
@@ -727,9 +729,13 @@ export async function removeOrgMember(
             where: { id: membership.id },
         });
         const ended = [...(fanIn?.tenantIds ?? []), ...[...released, ...handedOver].map((r) => r.tenantId)];
+        // The keys and links they made end where no membership of theirs is left.
+        stopped = await stopLeaverAccessInTx(tx, ctx, { tenantIds: ended, userIds: [userId] });
         await reportAuditorsAcrossInTx(tx, ctx.requestId, heldIn(held, ended));
         return fanIn;
     });
+
+    await recordStoppedAccessAcross({ userId: ctx.userId, actorType: 'USER', requestId: ctx.requestId }, 'ORG_MEMBER_REMOVED', stopped);
 
     await emitFirmClientAccessEnded(ctx, {
         sourceAction: 'org_member_removed',
@@ -928,6 +934,7 @@ export async function changeOrgMemberRole(
     const transition = transitionOf(existing.role, newRole);
 
     let held: ReadonlyMap<string, HeldStanding> = new Map();
+    let stopped: StoppedAccess[] = [];
     let handedOver: ClientOwnershipHandover[] = [];
     let released: ReleasedAssignment[] = [];
     let withdrawn: WithdrawnInvite[] = [];
@@ -973,6 +980,9 @@ export async function changeOrgMemberRole(
                 userId,
                 tx,
             );
+            // A replaced assignment left them a member, so this stops nothing
+            // unless the fan-out did not reach that client.
+            stopped = await stopLeaverAccessInTx(tx, ctx, { tenantIds: replaced.map((r) => r.tenantId), userIds: [userId] });
             await reportAuditorsAcrossInTx(tx, ctx.requestId, heldIn(held, replaced.map((r) => r.tenantId)));
         } else if (transition === 'admin_to_reader') {
             // A partner or manager who becomes an audit firm's staff keeps no
@@ -996,6 +1006,7 @@ export async function changeOrgMemberRole(
                 withdrawn = await withdrawLeaverInvitesInTx(tx, ctx.organizationId, userId);
             }
             const ended = [...deprovision.tenantIds, ...[...released, ...handedOver].map((r) => r.tenantId)];
+            stopped = await stopLeaverAccessInTx(tx, ctx, { tenantIds: ended, userIds: [userId] });
             await reportAuditorsAcrossInTx(tx, ctx.requestId, heldIn(held, ended));
         }
 
@@ -1035,6 +1046,8 @@ export async function changeOrgMemberRole(
             perTenant: perTenantOf(held, result.deprovision.tenantIds),
         });
     }
+
+    await recordStoppedAccessAcross({ userId: ctx.userId, actorType: 'USER', requestId: ctx.requestId }, 'ORG_ROLE_CHANGED', stopped);
 
     await emitFirmClientAccessEnded(ctx, {
         sourceAction: 'org_member_demoted',
