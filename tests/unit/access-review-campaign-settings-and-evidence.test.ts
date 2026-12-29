@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test doubles that stand
-jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
  * in for a Prisma client; the file-level disable is this repo's standard for
  * the shape. */
 /**
@@ -16,6 +15,7 @@ jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../hel
  *      from the stored decisions with the close's own builder — and the PDF,
  *      at close and again, now carries each reviewer's justification.
  */
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/observability/logger', () => ({
