@@ -36,7 +36,7 @@ export async function answerWithPasskey(apiUrl: ApiUrl): Promise<PasskeyOutcome>
     return exchange(apiUrl('/security/mfa/challenge/passkey'), async (optionsJSON: PublicKeyCredentialRequestOptionsJSON) => {
         const { startAuthentication } = await import('@simplewebauthn/browser');
         return startAuthentication({ optionsJSON });
-    });
+    }, (options) => options.rpId);
 }
 
 // ─── On the phone, by a QR code (`usecases/passkey-phone.ts`) ───────
@@ -118,10 +118,14 @@ function whyNot(err: unknown, rpId: string | undefined): NotUsed {
     return { ok: false, why: name === 'InvalidStateError' ? 'alreadyAdded' : 'cancelled' };
 }
 
-/** Fetch the options, ask the browser, send back what it answered. */
-async function exchange<Options extends { rpId?: string }>(
+/**
+ * Fetch the options, ask the browser, send back what it answered. `madeOn`
+ * reads the host a passkey being used was made on; one being made has none.
+ */
+async function exchange<Options>(
     base: string,
     ask: (options: Options) => Promise<unknown>,
+    madeOn?: (options: Options) => string | undefined,
 ): Promise<PasskeyOutcome> {
     const started = await post(`${base}/start`);
     if (!started.ok) return started.refusal;
@@ -131,7 +135,7 @@ async function exchange<Options extends { rpId?: string }>(
     try {
         response = await ask(options);
     } catch (err) {
-        return whyNot(err, options.rpId);
+        return whyNot(err, madeOn?.(options));
     }
 
     const finished = await post(`${base}/verify`, { response });

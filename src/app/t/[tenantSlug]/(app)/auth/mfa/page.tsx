@@ -92,7 +92,7 @@ export default function MfaChallengePage() {
             // fall through to the challenge
         }
         setCheckFailed(true);
-        setFactors({ app: true, passkey: true, passkeyElsewhere: null });
+        setFactors({ app: true, passkey: true, phone: true, passkeyElsewhere: null });
     }, [apiUrl]);
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
