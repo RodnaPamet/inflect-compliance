@@ -29,6 +29,7 @@ const exists = (rel: string) => fs.existsSync(path.join(ROOT, rel));
 
 const SWITCHER = 'src/components/org-switcher.tsx';
 const TOP_BAR_SWITCHER = 'src/components/layout/org-workspace-switcher.tsx';
+const SWITCH_LIST = 'src/components/layout/tenant-switcher.tsx';
 const ORG_NAV = 'src/components/layout/OrgSidebarNav.tsx';
 const NEW_TENANT_PAGE = 'src/app/org/[orgSlug]/(app)/tenants/new/page.tsx';
 const NEW_TENANT_FORM = 'src/app/org/[orgSlug]/(app)/tenants/new/NewTenantForm.tsx';
@@ -48,7 +49,8 @@ describe('P01.4 — the org sidebar header is the module switcher, not a second 
     it('the old header switcher is gone, and the top bar still switches workspace', () => {
         expect(exists(SWITCHER)).toBe(false);
         expect(read(ORG_NAV)).not.toMatch(/@\/components\/org-switcher/);
-        expect(read(TOP_BAR_SWITCHER)).toMatch(/href=\{`\/t\/\$\{[a-z]+\.slug\}\/dashboard`\}/);
+        expect(read(TOP_BAR_SWITCHER)).toMatch(/<WorkspaceSwitchList\b/);
+        expect(read(SWITCH_LIST)).toMatch(/href=\{`\/t\/\$\{[a-z]+\.slug\}\/dashboard`\}/);
     });
 
     it('does not also keep the old static "Portfolio" tagline (avoid duplicate header)', () => {

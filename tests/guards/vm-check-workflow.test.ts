@@ -183,7 +183,8 @@ describe('the scripts it runs', () => {
         // +workspace-purge: what deleted workspaces still hold.
         // +firm-leavers (Infleqt Audit 5H): one row of counts over memberships.
         // +pm-without-subscription: one row of counts over the module's grants.
-        expect(psql).toHaveLength(14);
+        // +app-domain: one row of counts of what is tied to the old address.
+        expect(psql).toHaveLength(15);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -282,7 +283,8 @@ describe('the scripts it runs', () => {
         // +workspace-purge (one heredoc, two statements).
         // +firm-leavers.
         // +pm-without-subscription.
-        expect(queries).toHaveLength(14);
+        // +app-domain.
+        expect(queries).toHaveLength(15);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -397,6 +399,28 @@ describe('the scripts it runs', () => {
         // The row under those counts holds two yes-or-no answers, and nothing groups it.
         expect(statements[0].match(/\bAS (subscribed|in_use)\b/g)).toHaveLength(2);
         expect(statements[0]).not.toMatch(/GROUP BY|"(name|slug|seats)"/);
+    });
+
+    it('the app-domain query returns one row of counts, and names no person, workspace or address', () => {
+        const tied = queries.filter((q) => q.includes('people_with_only_an_old_passkey'));
+        expect(tied).toHaveLength(1);
+        const statements = tied[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'passkeys_on_the_old_host',
+            'passkeys_on_the_new_host',
+            'people_with_only_an_old_passkey',
+            'saml_sign_ins',
+            'oidc_sign_ins',
+            'scim_tokens',
+            'sharepoint_subscriptions',
+            'peer_agents',
+            'emails_waiting',
+        ]);
+        expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
+        expect(statements[0]).toMatch(/\n\) held$/);
+        expect(statements[0]).not.toMatch(/"(name|slug|email|configJson|emailDomains|label|tokenHash|cardUrl|toEmail|bodyText|publicKey)"/);
     });
 
     it('the audit-web-writes query returns a size for each period, never how much people did', () => {

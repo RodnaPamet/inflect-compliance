@@ -11,8 +11,8 @@ its drill the same day.
 > active-active, and NOT cross-region in the failover sense. It buys: *if the
 > database is lost, last night's copy can be restored*, and since continuous backup
 > is on, very likely a much later one, with the uploaded files. It does **not**
-> cover the encryption key. See
-> [What this does NOT protect against](#what-this-does-not-protect-against).
+> hold the encryption key, which has a copy of its own. See
+> [The copy of the encryption key](#the-copy-of-the-encryption-key).
 
 > **⚠ Corrected on 2026-12-21.** Until then this page described a daily
 > snapshot of the VM's whole disk. The backup tooling's own record
@@ -26,7 +26,7 @@ its drill the same day.
 
 | | |
 |---|---|
-| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night, and the dump holds no uploaded file. Continuous backup, on since 2026-12-28, is about 2 minutes behind for the database and 5 for the uploaded files; a restore from it passed its drill on 2026-12-28. **The encryption key has no recovery point either way.** |
+| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night, and the dump holds no uploaded file. Continuous backup, on since 2026-12-28, is about 2 minutes behind for the database and 5 for the uploaded files; a restore from it passed its drill on 2026-12-28. **Neither holds the encryption key, which is kept in Google Secret Manager.** |
 | **RTO (time to restore)** | **~2–4h, an estimate, never performed under incident conditions.** |
 | **What is stored** | Two objects a night: `inflect/YYYY/MM/DD/inflect-<UTC>.dump` (`pg_dump -Fc`) and `inflect-<UTC>.globals.sql` beside it. The second holds the database roles, which `pg_dump` leaves out; without it every grant to `app_user` fails. |
 | **Where** | `gs://inflect-db-backups-hazel`, private, `eu` multi-region, 30-day retention. It survives loss of the VM, its disk and `europe-west1-b`. |
@@ -295,13 +295,40 @@ it is in the bucket.
   earlier day names files deleted since; those are in soft delete for 30 days. A
   file added after that day stays in the bucket with no record naming it.
 
+## The copy of the encryption key
+
+`DATA_ENCRYPTION_KEY` is in `/opt/inflect/.env.prod` on the VM's disk and, since
+2026-12-29, in Google Secret Manager as `inflect-compliance-data-encryption-key`,
+in `europe-west4`, a different region from the VM's. The owner saved it, and the
+command that did so read the copy back and compared it with the key the running
+app uses. No database has been restored with the copy itself yet: the drills use
+the key on the VM.
+
+**Nothing keeps the copy up to date.** Save it again after every key rotation, or
+the copy opens only the backups from before it. A new value is a new version of
+the same secret. Keep the old version until every kept backup is newer than the
+rotation (30 days).
+
+Two other keys are lost with the disk in the same way when they are set
+(`docs/epic-b-encryption.md`): `LOOKUP_HASH_KEY`, without which nobody is found by
+email address, and `DERIVED_SUBKEY_KEY`. Their secrets are named
+`inflect-compliance-lookup-hash-key` and `inflect-compliance-derived-subkey-key`,
+and exist only if the keys were set when the copy was made.
+
+A project owner can read a copy back. This prints the key, so run it only where
+it is going to be used, and never in a shared terminal, a log or a chat:
+
+```bash
+gcloud secrets versions access latest --secret inflect-compliance-data-encryption-key
+```
+
 ## What this does NOT protect against
 
-- **Loss of `DATA_ENCRYPTION_KEY`.** The only copy this repository knows of is
-  in `/opt/inflect/.env.prod`, on the VM's disk. The dump holds ciphertext, so
+- **Loss of both copies of `DATA_ENCRYPTION_KEY`.** The dump holds ciphertext, so
   **a restored database without that key has unreadable encrypted columns**
-  (`docs/slos.md`, SLO 7). Losing the disk loses both unless the key is also
-  kept somewhere else.
+  (`docs/slos.md`, SLO 7). One copy is on the VM's disk and one in
+  [Secret Manager](#the-copy-of-the-encryption-key). The second one is only as
+  new as the last time somebody saved it.
 - **Loss of uploaded files on the VM's disk**, if continuous backup is off or
   does not restore. Until files are moved to the bucket (`STORAGE_PROVIDER=local`,
   today's setting) they are all on a Docker volume on the same disk, and the dump
@@ -311,8 +338,8 @@ it is in the bucket.
   dump is lost with the database. There is no replica.
 - **Loss of the GCP project.** The bucket is in the same project as the VM, so
   a project-level loss or compromise reaches both. Continuous backup writes to
-  the same bucket, so this holds with it on too, and the files bucket is in the
-  same project again.
+  the same bucket, so this holds with it on too, and the files bucket and the
+  copy of the encryption key are in the same project again.
 - **Redis state.** The dump does not hold it. After a rebuild the queue is
   empty: jobs that were waiting are gone, and scheduled ones are registered
   again when the worker starts.
@@ -458,7 +485,7 @@ Restore only if all of these hold. Otherwise wait.
   decision and the time.
 
 If the disk survives, waiting for the zone loses no data, and **the disk may be
-the only copy of the evidence files and the encryption key.** Do not delete it.
+the only copy of the newest evidence files.** Do not delete it.
 
 ### 1. Is there a disk snapshot?
 
@@ -477,14 +504,17 @@ stay lost.
 
 **If it lists none**, the VM is rebuilt from nothing:
 
-1. Find `DATA_ENCRYPTION_KEY`. With no copy of it, stop and tell the incident
-   lead before going on: the encrypted columns cannot be read again.
+1. Check that `DATA_ENCRYPTION_KEY` is in Secret Manager
+   ([The copy of the encryption key](#the-copy-of-the-encryption-key)). With no
+   copy of it, stop and tell the incident lead before going on: the encrypted
+   columns cannot be read again.
 2. Create a VM with Docker and a new disk, in the zone chosen in step 2, with
    the lost one's machine type, network tags, service account and address (step
    3 says how to read them). `docs/deployment.md` describes the host files it
    needs in `/opt/inflect/`.
 3. Recreate `/opt/inflect/.env` and `/opt/inflect/.env.prod`, with the
-   original `DATA_ENCRYPTION_KEY`.
+   original `DATA_ENCRYPTION_KEY`, and the original `LOOKUP_HASH_KEY` and
+   `DERIVED_SUBKEY_KEY` if Secret Manager holds them.
 4. Start `postgres` alone, then restore the newest dump with the runbook above.
    The backup key was on the lost disk, so download the two objects on the
    operator's machine and copy them over.
@@ -650,8 +680,6 @@ changes nothing, and the stack from step 4 keeps running.
 
 These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
-- **Where is a second copy of `DATA_ENCRYPTION_KEY` kept?** With none, losing
-  the VM's disk makes every encrypted column in every backup unreadable.
 - **Which region for a region loss?** The dumps are in the `eu` multi-region,
   and `docs/sub-processors.md` names `europe-west1` as the hosting region. A
   restore outside the EU moves tenant data out of the EU. A restore to another
@@ -671,8 +699,8 @@ These block raising the customer SLA above "RTO 4h"; decide explicitly:
    database, RTO 2–4 hours, never timed end to end. Cold.
 2. **[Continuous backup](#continuous-backup)** *(on since 2026-12-28, its restore drilled that day)* —
    RPO about 2 minutes for the database and 5 for the evidence files
-   (`docs/slos.md`, SLO 6). A lost disk is recoverable only with a copy of the
-   encryption key too.
+   (`docs/slos.md`, SLO 6). A lost disk also needs the
+   [copy of the encryption key](#the-copy-of-the-encryption-key).
 3. **A standby database in another zone or region**, fed by continuous WAL
    replication — RPO seconds. It needs a second machine.
 4. **Active-active** — not on the roadmap. <!-- docs-accuracy-allow: DR ladder tail listing higher rungs we have deliberately not built -->

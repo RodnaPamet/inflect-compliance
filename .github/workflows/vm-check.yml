@@ -62,6 +62,7 @@ on:
                     - workspace-purge
                     - pm-without-subscription
                     - audit-domain
+                    - app-domain
                     - firm-leavers
                     - backup-sizes
                     - continuous-backup

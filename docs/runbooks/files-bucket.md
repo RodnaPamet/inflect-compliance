@@ -58,8 +58,8 @@ What each part does:
 - `--lifecycle-file`: an upload that was started and never finished is thrown
   away after 8 days. It removes no finished file
   ([lifecycle](https://docs.cloud.google.com/storage/docs/lifecycle)).
-- `--cors-file`: a browser on `https://app.inflect.bg` and
-  `https://audit.infleqt.io` may send a file straight to the bucket, with an
+- `--cors-file`: a browser on `https://app.inflect.bg`,
+  `https://app.infleqt.io` and `https://audit.infleqt.io` may send a file straight to the bucket, with an
   address our server signed. No other site may
   ([CORS](https://docs.cloud.google.com/storage/docs/cross-origin)).
 - `--no-versioning`: every file has a name of its own, so there are no older
