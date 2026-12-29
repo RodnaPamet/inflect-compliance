@@ -25,15 +25,13 @@
  * path in the audit edition anyway, so a grant there would be dead weight the
  * operator could mistake for access.
  *
- * ═══ PM IS NOT COMBINED WITH CRM OR ERP YET ═══
+ * ═══ EVERY OTHER MIX IS OFFERED ═══
  *
- * Owner decision 836 (U16's rows for Islestone's module): PM alone in an
- * EXPLICIT organization, PM with GRC in a legacy Compliance organization, and
- * PM never beside CRM or ERP: U16 was decided for GRC, CRM and ERP and says
- * nothing about PM. So a grant of PM to an organization holding CRM or ERP is
- * refused, and so is a grant of CRM or ERP to one holding PM (409 `MODULE_COMBINATION_NOT_OFFERED`). The check and
- * the write share one transaction under the organization's grant lock, so two
- * grants at once cannot both pass it. A withdrawal is never refused.
+ * An organization may hold any mix of the granted modules, with GRC or without:
+ * U16 for CRM and ERP, owner decision 862 for PM, which until then was refused
+ * beside either (decision 836). A grant and its reads share one transaction
+ * under the organization's grant lock, so two of the same module at once make
+ * one row, and one of them says that it changed nothing.
  *
  * ═══ AUDITED, IDEMPOTENT ═══
  *
@@ -91,19 +89,6 @@ export const MODULE_POLICY_ORG_HAS_WORKSPACES = 'MODULE_POLICY_ORG_HAS_WORKSPACE
 
 /** The refusal code for moving an organization out of EXPLICIT. */
 export const MODULE_POLICY_ONE_WAY = 'MODULE_POLICY_ONE_WAY' as const;
-
-/** The refusal code for a grant that would combine modules not yet offered together (decision 836). */
-export const MODULE_COMBINATION_NOT_OFFERED = 'MODULE_COMBINATION_NOT_OFFERED' as const;
-
-/**
- * Modules not yet offered alongside each other (decision 836): each key is
- * refused while any module it names is granted. Symmetric by construction.
- */
-export const MODULES_NOT_COMBINED: Readonly<Partial<Record<GrantedModuleId, readonly GrantedModuleId[]>>> = {
-    PM: ['CRM', 'ERP'],
-    CRM: ['PM'],
-    ERP: ['PM'],
-};
 
 /** The refusal code for a module every reader knows and no writer takes yet. */
 export const MODULE_NOT_OFFERED_YET = 'MODULE_NOT_OFFERED_YET' as const;
@@ -189,25 +174,9 @@ export async function setOrganizationModuleGrantAsPlatform(input: {
     let changed: boolean;
     if (input.granted) {
         changed = await prisma.$transaction(async (tx) => {
-            // One grant at a time per organization, so the combination read
-            // below and the write cannot interleave with another grant's.
+            // One grant at a time per organization: the reads below and the
+            // write cannot interleave with another grant's.
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-module-grant:${org.id}`}))`;
-            const notWith = MODULES_NOT_COMBINED[input.module] ?? [];
-            if (notWith.length > 0) {
-                const held = await tx.organizationModuleGrant.findMany({
-                    where: { organizationId: org.id, module: { in: [...notWith] }, revokedAt: null },
-                    select: { module: true },
-                    take: notWith.length,
-                });
-                if (held.length > 0) {
-                    const names = held.map((h) => h.module).sort();
-                    const list = names.join(', ');
-                    throw new ConflictError(
-                        `The ${input.module} module is not offered together with ${list} yet.`,
-                        { reason: MODULE_COMBINATION_NOT_OFFERED, held: names },
-                    );
-                }
-            }
             // A revoked row is granted again in place: the unique key holds one
             // row per (organization, module), and its grantedAt restarts.
             const regranted = await tx.organizationModuleGrant.updateMany({
