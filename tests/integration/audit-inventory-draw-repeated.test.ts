@@ -41,7 +41,7 @@ afterAll(async () => {
     await prisma.$disconnect();
 });
 
-/** Two titles above the headers, one item written three ways, an amount that is not quantity by price, two without one, units written in two ways, and the total below. */
+/** Two titles above the headers, one item written three ways, an amount that is not quantity by price, two without one, units written in two ways, and the total below. Those not taken for certain are worth 251.14 together, more than the draw's step of 200.00, so at least one of them is drawn wherever the draw starts. */
 const FILE = [
     'Складова справка;;;;;',
     'към 31.12.2025;;;;;',
@@ -55,7 +55,7 @@ const FILE = [
     'К 5;Юг;бр;8;25,00;200,00',
     'К 5;Юг;кашон;1;25,00;25,00',
     'К 6;Север;бр;-1;40,00;-40,00',
-    'К 7;Юг;бр;6;10,00;60,00',
+    'К 7;Юг;бр;6;20,00;120,00',
     'Общо;;;;;3000,00',
 ].join('\r\n');
 
