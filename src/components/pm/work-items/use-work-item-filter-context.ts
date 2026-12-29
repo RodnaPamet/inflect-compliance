@@ -25,9 +25,10 @@ import { buildWorkItemFilterDefs, WORK_ITEM_FILTER_KEYS, type FilterScope } from
 export function useWorkItemFilterDefs(scope: FilterScope): ReturnType<typeof buildWorkItemFilterDefs> {
     const tFilterDefs = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
-    const { members } = useMembers();
+    // A filter finds the work of whoever has it, those who may not be given any more included (8.1d).
+    const { named } = useMembers();
     const delegates = useDelegatesInUse();
-    return useMemo(() => buildWorkItemFilterDefs(config, members, delegates, scope, (k, v) => tFilterDefs(k, v)), [config, members, delegates, scope, tFilterDefs]);
+    return useMemo(() => buildWorkItemFilterDefs(config, named, delegates, scope, (k, v) => tFilterDefs(k, v)), [config, named, delegates, scope, tFilterDefs]);
 }
 
 export function useWorkItemFilterContext(

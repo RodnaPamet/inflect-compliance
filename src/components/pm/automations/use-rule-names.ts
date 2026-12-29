@@ -16,7 +16,7 @@ import { useMemo } from 'react';
 import { useChatChannels } from '@/components/pm/chat/use-chat';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { useWebhooks } from '@/components/pm/webhooks/use-webhooks';
-import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useAwayWords, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import type { AutomationRuleData } from '@/lib/pm/automation/types';
 
 import type { RuleNames } from './rule-words';
@@ -36,6 +36,7 @@ export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, c
     const tCycle = useTranslations('modules.pm.workItems.cycle');
     const config = useWorkConfig();
     const { byId: members } = useMembers();
+    const words = useAwayWords();
     const { data: lists } = useAllUsableRecipientLists(rules.some((r) => r.actionType === 'NOTIFY'));
     const { data: hooks } = useWebhooks(webhooks && rules.some((r) => r.actionType === 'WEBHOOK'));
     const { data: chat } = useChatChannels(channels && rules.some(namesChannels));
@@ -64,7 +65,10 @@ export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, c
             },
             milestone: (id) => config.milestoneById.get(id)?.name,
             goal: (id) => goalById.get(id),
-            person: (id) => memberLabel(members.get(id)) ?? undefined,
+            person: (id) => {
+                const name = memberLabel(members.get(id));
+                return name === null ? undefined : words(name, members.get(id)?.away);
+            },
             firm: (id) => firmById.get(id),
             list: (id) => listById.get(id),
             rule: (id) => ruleById.get(id),
@@ -72,5 +76,5 @@ export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, c
             chatChannel: (id) => channelById.get(id),
             agent: (id) => agentById.get(id),
         };
-    }, [config, members, lists, rules, hooks, chat, tCycle]);
+    }, [config, members, words, lists, rules, hooks, chat, tCycle]);
 }

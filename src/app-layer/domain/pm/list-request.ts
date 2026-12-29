@@ -129,6 +129,14 @@ function near(said: string, records: readonly ListChoice[]): Pick<Unclear, 'coul
     return firstOf(alike.length > 0 ? alike : records);
 }
 
+/** The one meant among those of one name. Of people, whoever is here comes before whoever is away (8.1d): the account somebody left does not make the name unclear. */
+function theOne(alike: readonly ListChoice[]): Found | null {
+    if (alike.length === 0) return null;
+    const here = alike.filter((c) => c.away === undefined);
+    if (alike.length === 1 || here.length === 1) return { choice: (here[0] ?? alike[0])! };
+    return { why: 'SEVERAL', ...firstOf([...here, ...alike.filter((c) => c.away !== undefined)]) };
+}
+
 type Found = { choice: ListChoice } | (Pick<Unclear, 'couldBe' | 'more'> & { why: 'UNKNOWN' | 'SEVERAL' });
 
 /**
@@ -141,18 +149,16 @@ export function choiceNamed(said: string, choices: readonly ListChoice[], opts: 
     const records = choices.filter(isRecord);
     const byId = records.find((c) => c.value === said.trim());
     if (byId) return { choice: byId };
-    const whole = records.filter((c) => namesOf(c).some((n) => foldValue(n) === word));
-    if (whole.length === 1) return { choice: whole[0]! };
-    if (whole.length > 1) return { why: 'SEVERAL', ...firstOf(whole) };
+    const whole = theOne(records.filter((c) => namesOf(c).some((n) => foldValue(n) === word)));
+    if (whole) return whole;
     const fixed = choices.find((c) => !isRecord(c) && c.value === word);
     if (fixed) return { choice: fixed };
     if (opts.people) {
         const me = word === 'me' ? records.find((c) => c.value === opts.me) : undefined;
         if (me) return { choice: me };
         const parts = wordsOf(said);
-        const called = parts.length === 0 ? [] : records.filter((c) => parts.every((p) => wordsOf(c.name ?? '').includes(p)));
-        if (called.length === 1) return { choice: called[0]! };
-        if (called.length > 1) return { why: 'SEVERAL', ...firstOf(called) };
+        const called = theOne(parts.length === 0 ? [] : records.filter((c) => parts.every((p) => wordsOf(c.name ?? '').includes(p))));
+        if (called) return called;
     }
     return { why: 'UNKNOWN', ...near(said, records) };
 }

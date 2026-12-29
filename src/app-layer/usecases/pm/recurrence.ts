@@ -14,6 +14,8 @@
  *   `NOTIFICATIONS_TZ`, through the clock seam) plus its lead days, so
  *   resuming skips what fell due while on hold and a run never counts a
  *   fresh repeat's dates as missed.
+ * - A running repeat whose owner has no seat waits (8.1d): it makes nothing until
+ *   they have one, or until somebody changes it and so becomes its owner.
  * - Stopping a repeat deletes the rule; its earlier items stay (the item's
  *   link is `ON DELETE SET NULL ("recurrenceId")`).
  *
@@ -26,6 +28,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanSetRepeats, maySetRepeats } from '@/app-layer/policies/pm/recurrence';
 import { assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecurrenceRepository, type RecurrenceRow } from '@/app-layer/repositories/pm/RecurrenceRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { SetRecurrenceInput } from '@/app-layer/schemas/pm/recurrence.schemas';
@@ -35,6 +38,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { RecurrenceData, WorkItemSeriesData } from '@/lib/pm/work-items/types';
 
 import { cycleToday } from './cycle';
+import { mayKnowOfSeats } from './person-refusal';
 import { keyOf, loadWritableItem } from './work-item-shared';
 
 export function toRecurrenceData(row: RecurrenceRow): RecurrenceData {
@@ -79,8 +83,9 @@ export async function getWorkItemSeries(ctx: RequestContext, itemId: string): Pr
             }
         }
         const writable = item.project.archivedAt === null;
+        const waits = rule !== null && rule.heldAt === null && mayKnowOfSeats(ctx) && (await PmMemberRepository.lackOnlyASeat(db, ctx, [rule.ownerUserId])).size > 0;
         return {
-            rule: rule ? toRecurrenceData(rule) : null,
+            rule: rule ? { ...toRecurrenceData(rule), ...(waits ? { ownerWithoutSeat: true as const } : {}) } : null,
             occurrenceOf,
             viewer: { set: writable && maySetRepeats(ctx), stop: writable && rule !== null && mayEditWorkItems(ctx) },
         };

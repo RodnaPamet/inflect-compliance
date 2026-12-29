@@ -36,19 +36,26 @@ export interface CommentMail {
 
 const NOTHING: CommentMail = { text: null, replyTo: new Map() };
 
-/** The comment's text, its mentions named as the workspace knows them now, by their address only where `addresses` allows it; null once it is deleted. */
+/**
+ * The comment's text, its mentions named as the item's page names them: also somebody without a seat (8.1d), and
+ * somebody deactivated, but for a guest. By their address only an active member, and only where `addresses` allows it.
+ * Null once it is deleted.
+ */
 async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string, addresses: boolean): Promise<CommentEmailText | null> {
     const comment = await CommentRepository.getWithBody(db, ctx, workItemId, commentId);
     const document = comment ? itemTextFromStored(comment.body, comment.bodyJson) : null;
     if (!document) return null;
-    const ids = mentionIdsOf(document);
     // Whose names stand in the text already: nobody is chosen, so no project is asked.
-    const active = await PmMemberRepository.activeUserIds(db, ctx, null, ids);
-    const contacts = await PmMemberRepository.contactsOf(db, ctx, [...active]);
+    const contacts = await PmMemberRepository.contactsOf(db, ctx, mentionIdsOf(document));
+    const known = (id: string): string | null => {
+        const person = contacts.get(id);
+        if (!person || !(person.active || addresses)) return null;
+        return person.name || (addresses && person.active ? person.email : null);
+    };
     const agents = await readModuleAgentNames(db, ctx, agentIdsOf(document));
     const t = await workspaceTranslator(await readWorkspaceLocale(db, ctx.tenantId), 'modules.pm.emails.notice');
     return commentEmailText(document, {
-        person: (id) => contacts.get(id)?.name || (addresses && contacts.get(id)?.email) || t('commented.unknownPerson'),
+        person: (id) => known(id) ?? t('commented.unknownPerson'),
         agent: (id) => agents.get(id) ?? t('commented.unknownAgent'),
     });
 }

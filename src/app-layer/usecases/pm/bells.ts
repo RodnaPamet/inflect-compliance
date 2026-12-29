@@ -474,13 +474,17 @@ export type CommentNotPostedReason = 'UNVERIFIED' | 'NOT_ALLOWED' | 'ITEM_UNAVAI
 /**
  * A member's own emailed reply could not be posted (A38a; Islestone's decision
  * 757): one bell per reply, never the reply's text and never an email. The item
- * is named, and opens, only while it is live and they still see it.
+ * is named, and opens, only while it is live and they still see it. Somebody
+ * Islestone is closed to, for want of a seat (8.1d) or of a role in it, is rung
+ * nothing: there is no page they could open to do anything about it.
  */
 export function ringCommentNotPosted(db: PrismaTx, ctx: RequestContext, reply: { inboundId: string; userId: string; workItemId: string; reason: CommentNotPostedReason }): void {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
+            const sight = (await PmMemberRepository.activeSight(after, ctx, [reply.userId])).get(reply.userId);
+            if (!sight) return;
             const [item] = await WorkItemRepository.listForFanOut(after, ctx, [reply.workItemId]);
-            const sees = item ? (await PmMemberRepository.activeUserIds(after, ctx, item.projectId, [reply.userId])).has(reply.userId) : false;
+            const sees = item !== undefined && seesProject(sight, item.projectId);
             const { label, linkUrl } = item && sees ? itemWords(item, await resolveTenantSlugForLinks(after, ctx)) : { label: A_WORK_ITEM, linkUrl: null };
             await writePmBells(after, ctx.tenantId, [
                 { kind: `PM_EMAIL_COMMENT_NOT_POSTED_${reply.reason}`, userId: reply.userId, params: { label }, linkUrl, dedupeKey: bellKeys.commentNotPosted(ctx.tenantId, reply.inboundId, reply.userId) },
@@ -1076,6 +1080,11 @@ const RULE_HELD_KINDS = {
     PROJECT_ARCHIVED: 'PM_AUTOMATION_RULE_HELD_PROJECT',
     SETTING_GONE: 'PM_AUTOMATION_RULE_HELD_SETTING',
 } as const satisfies Record<AutomationRuleHold, PmBellKind>;
+/** The failures that say more than the hold's own words. */
+const RULE_HELD_FOR: Readonly<Partial<Record<AutomationRuleHold, Readonly<Record<string, PmBellKind>>>>> = {
+    REPEATED_FAILURES: { PERSON_WITHOUT_SEAT: 'PM_AUTOMATION_RULE_HELD_SEAT' },
+    SETTING_GONE: { DELEGATE_ASKER_GONE: 'PM_AUTOMATION_RULE_HELD_ASKER' },
+};
 
 /** The Automations page, open on one rule or not. */
 const rulesLink = (slug: string | null, ruleId: string | null) => tenantPageLink(slug, `/pm/automations${ruleId ? `?rule=${encodeURIComponent(ruleId)}` : ''}`);
@@ -1095,10 +1104,11 @@ async function tellRuleManagers(db: PrismaTx, ctx: RequestContext, rule: RuleRef
  * The engine put a rule on hold (A35c; Islestone's decision 623): why, in the bell alone.
  * `version` is the rule's before the hold, `failure` the code of the execution that held
  * it: of what a rule needs that is gone, a person's right to hand work over is no
- * setting, so it is said as itself (6.3d).
+ * setting, so it is said as itself (6.3d); so is a seat that somebody it names lacks (8.1d).
  */
 export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: RuleRef & { version: number }, reason: AutomationRuleHold, failure: string | null): void {
-    const kind = reason === 'SETTING_GONE' && failure === 'DELEGATE_ASKER_GONE' ? 'PM_AUTOMATION_RULE_HELD_ASKER' : RULE_HELD_KINDS[reason];
+    const said = failure === null ? undefined : RULE_HELD_FOR[reason]?.[failure];
+    const kind = said ?? RULE_HELD_KINDS[reason];
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule, kind, { rule: rule.name }, (userId) => bellKeys.ruleHeld(ctx.tenantId, rule.id, rule.version, userId))).then(() => undefined),
     );

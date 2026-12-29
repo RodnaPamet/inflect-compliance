@@ -44,6 +44,7 @@ import { ENDS_SHOWN, PRIVATE_PROJECTS_MAX, PROJECT_PEOPLE_MAX, addedUp, type Cou
 
 import { auditWords } from './audit-words';
 import { syncCalendars } from './calendar-sync-enqueue';
+import { refuseForSeat } from './person-refusal';
 import { refusePm } from './policy';
 import { askAccessCleanup, tellSightChanged } from './project-outsiders';
 import { endPublicLinks } from './public-link-end';
@@ -111,16 +112,24 @@ const firstNames = (names: readonly string[]): string[] => names.slice(0, ENDS_S
 
 /**
  * What changes for people and for the workspace when a project goes from one standing to
- * another, and `lost`, everybody who loses it. One function for the dialog and for the
+ * another, and `lost`, everybody who loses it: also somebody in it who has no seat or is
+ * deactivated, for what they hold in it ends as anybody's does (8.1d). One function for the dialog and for the
  * act. Bounded: a row a person and way of being named, the first names of each list,
  * and numbers.
  */
 async function whatChanges(db: PrismaTx, ctx: RequestContext, projectId: string, before: Standing, after: Standing, now: Date): Promise<{ ends: ProjectAccessEnds; lost: string[] }> {
     const roster = await PmMemberRepository.roster(db, ctx, null);
-    const everybody: ProjectViewer[] = roster.map(({ user, role }) => ({ userId: user.id, role }));
+    const offered = new Set(roster.map(({ user }) => user.id));
+    const away = await PmMemberRepository.viewersAmong(db, ctx, before.people.filter((id) => !offered.has(id)));
+    const everybody: ProjectViewer[] = [...roster.map(({ user, role }) => ({ userId: user.id, role })), ...away];
     const seen = whoWouldSee({ id: projectId, ...before }, everybody);
     const will = whoWouldSee({ id: projectId, ...after }, everybody);
-    const losing = roster.filter(({ user }) => seen.has(user.id) && !will.has(user.id)).map(({ user }) => ({ userId: user.id, name: user.name, email: user.email, image: user.image }));
+    const loses = (userId: string) => seen.has(userId) && !will.has(userId);
+    const called = await PmMemberRepository.contactsOf(db, ctx, away.flatMap((v) => (loses(v.userId) ? [v.userId] : [])));
+    const losing = [
+        ...roster.filter(({ user }) => loses(user.id)).map(({ user }) => ({ userId: user.id, name: user.name, email: user.email, image: user.image })),
+        ...[...called].map(([userId, { name, email }]) => ({ userId, name, email, image: null })),
+    ];
     const gaining = everybody.filter((v) => will.has(v.userId) && !seen.has(v.userId)).length;
 
     // Whoever it names and will not see it. As it becomes private, that is also somebody
@@ -264,7 +273,9 @@ export async function peopleOfImportedProject(db: PrismaTx, ctx: RequestContext,
 /** Hold these people's memberships; each must be an active member whose role sees projects. */
 async function assertMayBeIn(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<void> {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, null, userIds);
-    if (userIds.some((id) => !active.has(id))) {
+    const refused = userIds.filter((id) => !active.has(id));
+    if (refused.length > 0) {
+        await refuseForSeat(db, ctx, refused, { reason: 'PROJECT_PEOPLE_NOT_MEMBERS' });
         throw badRequest('Only active members with a role in Islestone can be in a private project, and no guests.', { reason: 'PROJECT_PEOPLE_NOT_MEMBERS' });
     }
 }

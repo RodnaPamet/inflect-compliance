@@ -82,6 +82,7 @@ import { offeredIn } from './guest-offers';
 import { itemTextFromInput, itemTextFromStored, NO_AGENTS, tokenAllowance, type AgentAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { loadReadablePage } from './page';
+import { refuseForSeat } from './person-refusal';
 import { refusePm } from './policy';
 import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
 
@@ -338,6 +339,7 @@ async function changeWatcher(ctx: RequestContext, workItemId: string, userId: st
         const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         if (add) {
             const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [userId]);
+            if (!active.has(userId)) await refuseForSeat(db, ctx, [userId], { reason: 'NOT_A_MEMBER' });
             if (!active.has(userId)) throw badRequest('A watcher must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
             await WorkItemWatcherRepository.add(db, ctx, workItemId, userId);
         } else {
