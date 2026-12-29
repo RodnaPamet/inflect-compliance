@@ -87,6 +87,23 @@ export function withoutRequestContext(details: string): string {
     }
 }
 
+/** The agent behind an entry (`listAuditLogPage`): one whose proposal somebody `approved`, or one that made the change by itself, by name while it is in the register. */
+export interface AuditAgent {
+    approved: boolean;
+    name: string | null;
+}
+
+/**
+ * The User column: whose rights the change was made with, and the agent that made
+ * it with nobody approving it, or whose proposal they carried out. `t` reads `admin`.
+ */
+export function auditLogActor(t: (key: string, values: Record<string, string>) => string, userName: string | null, agent: AuditAgent | null): string | null {
+    if (agent === null) return userName;
+    const person = userName ?? '—';
+    if (agent.approved) return t('auditLogApprovedProposal', { person });
+    return agent.name === null ? t('auditLogAnAgentFor', { person }) : t('auditLogAgentFor', { agent: agent.name, person });
+}
+
 /**
  * The Details column: the writer's sentence without the request reference,
  * or, for an entry that has none, its `detailsJson.summary`. `null` when the

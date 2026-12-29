@@ -9,8 +9,8 @@
 /**
  * An event's own data in public names: a workflow state is a status, a
  * person's `…UserId` is the public `…Id` (a person waited on is `waitingOn`),
- * and the automation engine's cascade mark is never sent. Ids, enums, field
- * names and counts only.
+ * and the automation engine's cascade mark is never sent. The agent behind the
+ * change is the actor's to say. Ids, enums, field names and counts only.
  */
 const EVENT_DATA_NAMES: Readonly<Record<string, string>> = {
     stateId: 'statusId',
@@ -31,20 +31,23 @@ const EVENT_DATA_NAMES: Readonly<Record<string, string>> = {
 export function serializeEventData(data: Readonly<Record<string, unknown>>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(data)) {
-        if (key === '__automationChain' || key === 'tenantId') continue;
+        if (key === '__automationChain' || key === 'tenantId' || key === 'viaAgentId') continue;
         out[EVENT_DATA_NAMES[key] ?? key] = value;
     }
     return out;
 }
 
-/** Who caused the event, in public words: a member (by a key or the app), an automation, or the system. */
-export type WebhookActor = { kind: 'member'; memberId: string } | { kind: 'api_key'; memberId: string } | { kind: 'automation' } | { kind: 'system' };
+/**
+ * Who caused the event, in public words: a member (by a key or the app), an automation, or the system.
+ * `via`: an agent did it with that member's rights and nobody's approval (6.3e).
+ */
+export type WebhookActor = { kind: 'member'; memberId: string; via?: 'agent'; agentId?: string } | { kind: 'api_key'; memberId: string } | { kind: 'automation' } | { kind: 'system' };
 
-export function webhookActorOf(actorType: string | null, actorUserId: string | null, isSystemUser: (id: string) => boolean): WebhookActor {
+export function webhookActorOf(actorType: string | null, actorUserId: string | null, isSystemUser: (id: string) => boolean, viaAgentId?: unknown): WebhookActor {
     if (actorType === 'AUTOMATION') return { kind: 'automation' };
     if (!actorUserId || isSystemUser(actorUserId) || actorType === 'SYSTEM' || actorType === 'JOB') return { kind: 'system' };
     if (actorType === 'API_KEY') return { kind: 'api_key', memberId: actorUserId };
-    return { kind: 'member', memberId: actorUserId };
+    return { kind: 'member', memberId: actorUserId, ...(typeof viaAgentId === 'string' ? { via: 'agent' as const, agentId: viaAgentId } : {}) };
 }
 
 /**

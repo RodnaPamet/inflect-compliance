@@ -12,6 +12,10 @@
  * which says the same twice and costs a model its context. What an agent may
  * propose of an item and that API does not have yet (its estimate and its goal,
  * 6.2c) is added here.
+ *
+ * What an agent wrote by itself is not marked here as that API marks it
+ * (`writtenByAgent`): the answers of these two reads stand in the evaluation sets
+ * of the texts our agents work by, so a field more is a change to measure first.
  */
 import { namesFirms } from '@/app-layer/policies/pm/firms';
 import { mayReadGoals } from '@/app-layer/policies/pm/goal';
@@ -87,7 +91,7 @@ export async function getAgentWorkSetup(ctx: RequestContext) {
 export async function getAgentWorkItem(ctx: RequestContext, idOrKey: string) {
     const id = await resolveApiWorkItemId(ctx, idOrKey);
     const read = await getWorkItem(ctx, id);
-    const { description: _document, ...item } = serializeWorkItem(read);
+    const { description: _document, writtenByAgent: _unmeasured, ...item } = serializeWorkItem(read);
     const [subItems, relations, unit] = await Promise.all([
         listSubItems(ctx, id, { limit: AGENT_SUB_ITEMS }),
         listWorkItemRelations(ctx, id),
@@ -110,7 +114,7 @@ export async function listAgentWorkItemComments(ctx: RequestContext, idOrKey: st
     const comments = await listComments(ctx, id, page);
     return {
         items: comments.items.map((c) => {
-            const { body: _document, bodyText, ...comment } = serializeComment(c, id);
+            const { body: _document, writtenByAgent: _unmeasured, bodyText, ...comment } = serializeComment(c, id);
             const { id: agentId, name } = c.askedAgent ?? {};
             return { ...comment, bodyText: agentId && name ? bodyText.replaceAll(agentMentionToken(agentId), () => `@${name}`) : bodyText };
         }),
