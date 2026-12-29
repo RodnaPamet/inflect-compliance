@@ -82,6 +82,12 @@ describe('the Tables view', () => {
         expect(screen.getByRole('link', { name: 'Print view (opens in a new tab)' })).toHaveAttribute('href', '/t/acme/pm/pages/cv-1/print');
     });
 
+    it('says of a cable that has no name and no values yet that nothing is given', async () => {
+        const bare = drawing().symbol('shape:s1', 'pv-string', { ...MODULE, designation: 'S1' }).symbol('shape:inv', 'inverter', { ...INVERTER, designation: 'INV1' }).wire('shape:w1', ['shape:s1', 'dc'], ['shape:inv', 'mppt-1'], 'DC').build();
+        await openTables({ tables: electricalTablesOf([...bare.shapes.map((s) => ({ typeName: 'shape', ...s })), ...bare.bindings.map((b) => ({ typeName: 'binding', ...b }))]) });
+        expect(region('String table').getByText('Cables').nextElementSibling).toHaveTextContent(/^Not specified$/);
+    });
+
     it('downloads the string table with its formulas neutralised and the commissioning columns empty, once it is recorded', async () => {
         const { props, file } = await openTables();
         fireEvent.click(region('String table').getByRole('button', { name: 'Download CSV' }));

@@ -299,17 +299,19 @@ export function InitiativeView({
                     getRowId={(r) => r.id}
                     selectionEnabled={false}
                     emptyState={t('detail.projectsEmpty')}
+                    aria-label={t('detail.projectsTable')}
                     data-testid="pm-initiative-projects-table"
                 />
             </section>
 
             {affordances.roadmap && (
-                <section aria-labelledby="pm-initiative-roadmap-section" className="space-y-default">
+                // The roadmap is the section this heading names: a second one around it would be a landmark of the same name.
+                <div className="space-y-default">
                     <Heading level={2} id="pm-initiative-roadmap-section">{t('detail.roadmap')}</Heading>
                     <div className="md:h-[30rem]">
                         <RoadmapView filters={sliceFilters} idPrefix="pm-initiative-roadmap" labelledBy="pm-initiative-roadmap-section" />
                     </div>
-                </section>
+                </div>
             )}
 
             {editable && <InitiativeDialog open={editing} onOpenChange={setEditing} initiative={initiative} goals={goalOptions} />}

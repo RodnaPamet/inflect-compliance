@@ -64,6 +64,7 @@
       "batchActions": "Batch actions",
       "sortByColumn": "Sort by column",
       "tableContents": "Table contents (scrollable)",
+      "tableContentsOf": "Table contents: {item} (scrollable)",
       "collapseRow": "Collapse row",
       "expandRow": "Expand row",
       "emptyFallback": "No {items} found.",
@@ -455,6 +456,42 @@
       "showingFirst": "Showing the first {cap, number} results.",
       "refine": "Refine your filters to narrow the view and see the rest.",
       "limitReached": "Reading stopped at its limit of {cap, number}."
+    },
+    "dashboardGrid": {
+      "announcements": "Moves on the dashboard",
+      "moveOrResize": "Move or resize {name}",
+      "help": "The arrow keys move it, Shift with an arrow key changes its size, and Escape puts it back.",
+      "putDown": "Put down",
+      "putDownAria": "Put down {name}",
+      "cancel": "Cancel",
+      "cancelAria": "Cancel the move of {name}",
+      "steps": {
+        "left": "Move {name} left",
+        "right": "Move {name} right",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "narrower": "Make {name} narrower",
+        "wider": "Make {name} wider",
+        "shorter": "Make {name} shorter",
+        "taller": "Make {name} taller"
+      },
+      "blocked": {
+        "left": "{name} is as far left as it goes.",
+        "right": "{name} is as far right as it goes.",
+        "up": "{name} is as far up as it goes.",
+        "down": "{name} is as far down as it goes.",
+        "narrower": "{name} is as narrow as it gets.",
+        "wider": "{name} is as wide as it gets here.",
+        "shorter": "{name} is as short as it gets.",
+        "taller": "{name} is as tall as it gets."
+      },
+      "pickedUp": "Picked up {name}.",
+      "moving": "Moving {name}.",
+      "resizing": "Resizing {name}.",
+      "droppedAt": "Put down {name}.",
+      "cancelled": "Move cancelled. {name} is back where it was.",
+      "place": "Column {column} of {columns}, row {row}.",
+      "size": "{width, plural, one {# column} other {# columns}} wide, {height, plural, one {# row} other {# rows}} high."
     }
   },
   "login": {
@@ -2449,6 +2486,8 @@
       "noneApplied": "No changes applied. None of the selected controls could be changed."
     },
     "list": {
+      "resourceSingular": "control",
+      "resourcePlural": "controls",
       "closeQuickView": "Close the control quick view",
       "sidePanel": {
         "toggle": "Side panel",
@@ -21632,7 +21671,9 @@
       "propose_controls": "Proposing controls",
       "draft_policy": "Drafting a policy",
       "propose_finding": "Proposing a finding",
-      "propose_process_map": "Proposing a process map"
+      "propose_process_map": "Proposing a process map",
+      "show_chart": "Drawing a chart",
+      "offer_file": "Preparing a file"
     },
     "itemNoun": "Item",
     "untitled": "Untitled",
@@ -21693,7 +21734,22 @@
       },
       "truncated": "The list shows the first {count} agents."
     },
-    "topBarLabel": "Ask"
+    "topBarLabel": "Ask",
+    "attachment": {
+      "counted": "Counted from {count, plural, one {# record} other {# records}}.",
+      "summed": "Added up from {count, plural, one {# record} other {# records}}.",
+      "rows": "{count, plural, one {# row} other {# rows}}.",
+      "source": "Source: “{tool}”.",
+      "filtered": "Only the records that match the assistant’s filter.",
+      "without": "{count, plural, one {# record has no value to show and is left out.} other {# records have no value to show and are left out.}}",
+      "partial": "There may be more records than the assistant read, so treat this as incomplete.",
+      "notSet": "Not set",
+      "rest": "{count, plural, one {# other} other {# others}}",
+      "values": "Show the values",
+      "excel": "Download Excel",
+      "csv": "Download CSV",
+      "failed": "The file could not be made. Try again."
+    }
   },
   "agentCanvas": {
     "openOnCanvas": "Open on canvas",
@@ -43255,6 +43311,7 @@
           "countMore": "{count}+",
           "countHint": "Items loaded",
           "loadMoreIn": "Load more in {section}",
+          "tableOf": "Work items: {section} (scrollable)",
           "closedHidden": "Done and cancelled items are hidden; choose a category in the filters to show them.",
           "sections": {
             "agentAsks": {
@@ -43459,7 +43516,8 @@
             "PROJECT_ARCHIVED": "On hold: the project is archived.",
             "ENDED": "Ended: the last copy has been made.",
             "HELD_BY_MEMBER": "On hold. Resume it to make copies again.",
-            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it."
+            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it.",
+            "SOURCE_TYPE_ARCHIVED": "On hold: the type of this work item is archived. Choose another type or unarchive this one, then resume the repeat."
           },
           "dialogTitle": "Repeat",
           "dialogDescription": "Copies of this work item are made on a schedule, counted from its due date, as you.",
@@ -46276,7 +46334,7 @@
           "contents": "On this page",
           "picture": "Picture",
           "missingPicture": "A picture that cannot be shown here",
-          "table": "Table"
+          "table": "Table {number}"
         },
         "share": {
           "open": "Share with a link",
@@ -47143,6 +47201,7 @@
           "progressHint": "Items of its projects, archived projects included, cancelled items left out.",
           "projects": "Projects",
           "projectsEmpty": "No projects are linked to this initiative yet",
+          "projectsTable": "Projects in the initiative (scrollable)",
           "addProject": "Add project",
           "createProject": "Project",
           "linkTitle": "Add a project to {name}",
@@ -48531,7 +48590,8 @@
           "result": {
             "wouldAct": "The rule would act.",
             "item": "On {key}: {title}",
-            "filterUntested": "No execution to test the filter on yet.",
+            "filterUntested": "No execution to test the trigger's filter on yet.",
+            "filterNotForItem": "The trigger's filter is not tested on an item you name. Leave the key empty to test it on the newest execution.",
             "filterMatched": "The trigger's filter matches its newest execution.",
             "filterNotMatched": "The trigger's filter does not match its newest execution.",
             "conditionsMet": "The item meets the conditions.",
@@ -50022,6 +50082,7 @@
           "open": "Print view",
           "notice": "The tables are read from the drawing's values. They are not a design verification; a qualified designer must check the design before it is built.",
           "drawing": "Single-line diagram",
+          "multiLineDrawing": "Multi-line diagram",
           "withoutTitleBlock": "This drawing has no title block.",
           "marginApplied": "Conductor lengths include a {margin} % margin, rounded up to whole metres."
         },
@@ -50236,6 +50297,11 @@
         "mappingSaved": "Mapping saved. Check the file again to see what the import will do.",
         "mappingFailed": "The mapping could not be saved.",
         "mappingInvalid": "The mapping is not complete.",
+        "needs": {
+          "fillIn": "The mapping still needs: {fields}.",
+          "title": "a column that becomes the title",
+          "keyPrefixFormat": "a key prefix of 2 to 10 capital letters and digits, a letter first"
+        },
         "peopleHeading": "People",
         "peopleHint": "Each person the file names becomes a member, or nobody. An exact address match is suggested; you confirm it.",
         "nobody": "Nobody",

@@ -352,7 +352,8 @@ describe('who and what it does not touch', () => {
         expect(res.status).toBe(200);
         expect(body.message).toBe('You have one risk.');
         expect(obs.externalModelCalls).toBe(1);
-        expect(obs.offeredTools).toEqual(['list_risks']);
+        // The assistant's own two beside it read nothing: `answer-attachments.ts`.
+        expect(obs.offeredTools).toEqual(['list_risks', 'show_chart', 'offer_file']);
     });
 
     it('an agent-bound key whose external connection carries no business data is not refused', async () => {

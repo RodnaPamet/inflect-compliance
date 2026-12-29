@@ -12,15 +12,20 @@ import 'dotenv/config';
 
 import { runAuditDatasetImportJob } from '../../src/app-layer/jobs/audit-dataset-import';
 import { runAuditDatasetSummariseJob } from '../../src/app-layer/jobs/audit-dataset-summarise';
+import { DATASET_SUMMARY_TIMEOUT_MS } from '../../src/lib/audit-datasets/limits';
 import { quietUntil } from '../../src/lib/audit-datasets/quiet-hours';
 
 /** The process's own log lines share its stdout. */
 const OUTCOME_PREFIX = 'RUN_OUTCOME ';
 
-/** Nothing is imported in the quiet hours (6c), and a spec runs at any hour: then this process's clock says they are over. */
+/**
+ * Nothing is imported in the quiet hours (6c), and a spec runs at any hour: then
+ * this process's clock says they are over. Ten minutes before them counts too,
+ * because adding up begins only when it can end before they do.
+ */
 function pastTheQuietHours(): void {
     const Clock = Date;
-    const ahead = (quietUntil(new Clock())?.getTime() ?? Clock.now()) - Clock.now();
+    const ahead = (quietUntil(new Clock(), DATASET_SUMMARY_TIMEOUT_MS)?.getTime() ?? Clock.now()) - Clock.now();
     if (ahead === 0) return;
     globalThis.Date = new Proxy(Clock, {
         construct: (target, args: [number]) => (args.length ? new target(...args) : new target(target.now() + ahead)),

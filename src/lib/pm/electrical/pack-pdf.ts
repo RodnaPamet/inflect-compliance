@@ -21,12 +21,12 @@
 import { createTranslator } from 'next-intl';
 
 import { deviceRow, missingLines, PACK_DEVICE_COLUMNS, PACK_UNDERLAY_COLUMNS, systemDataLines, underlayRow } from '@/components/pm/canvas/electrical/pack-words';
-import { billOfMaterialsWords, cableText, printedRows, stringTableWords, tableLanguage, type ElectricalTranslator, type TableLanguage } from '@/components/pm/canvas/electrical/table-words';
+import { billOfMaterialsWords, cableText, drawingHeading, printedRows, stringTableWords, tableLanguage, type ElectricalTranslator, type TableLanguage } from '@/components/pm/canvas/electrical/table-words';
 import { formatBytes } from '@/lib/format-bytes';
 import { workspaceMessages } from '@/lib/i18n/workspace-text';
 import type { Locale } from '@/lib/locale-constants';
 import { addCoverPage, applyHeadersAndFooters, SAFE_BOTTOM_Y } from '@/lib/pdf/layout';
-import { BRAND, CONTENT_WIDTH, createPdfDocument, FONT, MARGINS } from '@/lib/pdf/pdfKitFactory';
+import { BRAND, CONTENT_WIDTH, createPdfDocument, FONT, MARGINS, PAGE_HEIGHT, PAGE_WIDTH } from '@/lib/pdf/pdfKitFactory';
 import { addKeyValueBlock, addSectionTitle, addSpacer } from '@/lib/pdf/sections';
 import { autoColumnWidths, renderTable } from '@/lib/pdf/table';
 import type { ReportMeta } from '@/lib/pdf/types';
@@ -35,7 +35,7 @@ import type { CanvasRecord } from '@/lib/pm/canvas/schema';
 import { line, PDF_MADE_WITH, pdfBytesOf, room, say } from '@/lib/pm/pdf-draw';
 
 import { PACK_DEVICE_SECTION_IDS, type ElectricalPack, type PackDatasheet, type PackUnderlayLine } from './pack';
-import { drawElectricalDrawing, type DrawingItemRef, type DrawingUnderlayImage, type ElectricalDrawingWords } from './pack-drawing';
+import { drawElectricalDrawing, roomiest, type DrawingItemRef, type DrawingUnderlayImage, type ElectricalDrawingWords } from './pack-drawing';
 import { TITLE_BLOCK_FIELDS } from './spec';
 import { billOfMaterialsExport, STRING_TABLE_COLUMNS, stringTableExport, type StringTableColumn } from './tables';
 
@@ -133,21 +133,35 @@ function drawingWords({ t }: TableLanguage): ElectricalDrawingWords {
     };
 }
 
-/** The most room the drawing has on its page: the scale read for it is never below the one it is drawn at. */
-export const PACK_DRAWING_ROOM = { width: CONTENT_WIDTH, height: SAFE_BOTTOM_Y - MARGINS.top };
+/** Kept free under the drawing: the gap and the line that says its scale (`say` asks for 2.4 times its letters' size). */
+const SCALE_NOTE_HEIGHT = 8 + Math.ceil(NOTE.size * 2.4);
+
+/** The most room the drawing has on its page, upright or turned sideways. */
+const UPRIGHT = { layout: 'portrait', width: CONTENT_WIDTH, height: SAFE_BOTTOM_Y - MARGINS.top } as const;
+const SIDEWAYS = { layout: 'landscape', width: PAGE_HEIGHT - MARGINS.left - MARGINS.right, height: PAGE_WIDTH - (PAGE_HEIGHT - SAFE_BOTTOM_Y) - MARGINS.top } as const;
+
+/** The page the drawing goes on: sideways where that prints it larger. The scale read for its room is never below the one it is drawn at. */
+export const packDrawingRoom = (records: readonly CanvasRecord[], underlays: ReadonlySet<string>) => roomiest<typeof UPRIGHT | typeof SIDEWAYS>(records, underlays, UPRIGHT, SIDEWAYS);
 
 /** The drawing on a page of its own, how far it was scaled down, and its underlays. */
 function drawingPage(doc: PDFKit.PDFDocument, language: TableLanguage, input: ElectricalPackPdfInput): void {
     const { t, number } = language;
-    doc.addPage();
+    const page = packDrawingRoom(input.records, new Set(input.underlayImages.keys()));
+    // The page's options stand in for the document's, so its size and margins are said again.
+    doc.addPage({ size: 'A4', margins: { ...MARGINS }, layout: page.layout });
     doc.y = MARGINS.top;
-    addSectionTitle(doc, t('print.drawing'));
+    addSectionTitle(doc, drawingHeading(t, input.records));
     const top = doc.y;
     const itemRef = (id: string): DrawingItemRef => input.items.get(id) ?? null;
-    const drawn = drawElectricalDrawing(doc, { records: input.records, itemRef, words: drawingWords(language), underlays: input.underlayImages }, { x: MARGINS.left, y: top, width: CONTENT_WIDTH, height: SAFE_BOTTOM_Y - top - 24 });
+    const drawn = drawElectricalDrawing(doc, { records: input.records, itemRef, words: drawingWords(language), underlays: input.underlayImages }, { x: MARGINS.left, y: top, width: page.width, height: MARGINS.top + page.height - top - SCALE_NOTE_HEIGHT });
     doc.y = top + (drawn ? drawn.height + 8 : 0);
     say(doc, drawn ? t('pack.pdf.scale', { percent: number(Math.max(1, Math.round(drawn.scale * 100))) }) : t('pack.pdf.nothingDrawn'), NOTE);
     if (input.underlays.length === 0) return;
+    // The tables are laid out for an upright page.
+    if (page.layout === 'landscape') {
+        doc.addPage();
+        doc.y = MARGINS.top;
+    }
     section(doc, t('pack.underlays.heading'));
     say(doc, t('pack.underlays.intro'), NOTE);
     addSpacer(doc, 4);

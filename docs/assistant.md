@@ -206,6 +206,35 @@ own catalogue (`use-assistant-words.ts`), and shows the text for a code it does
 not know. The English text is the record: it is sealed, logged and sent back as
 history.
 
+## Charts and files
+
+An answer can carry up to three charts and files. The model asks for them with
+two tools of the assistant's own, `show_chart` and `offer_file`
+(`answer-attachments.ts`), offered beside the read tools and never without one.
+Neither takes a figure. The model names a result that a read tool returned in
+this turn (`tool-result-data.ts` keeps them), the field to group by and the
+words; the server counts, adds up and writes the rows. So a chart can show the
+wrong thing, which its title and note make visible, but never a made-up number.
+
+- **A list that may have been cut says so.** `mayHaveMore` believes a cursor or a
+  flag in the result first, then compares the list with the limit asked for or
+  the default the tool's description states. A tool that states none counts as
+  cut. `tests/unit/ai/assistant-attachments.test.ts` lists the read tools whose
+  default cannot be read.
+- **What is refused:** two currencies added together, two groups under one label,
+  a field no record has, an amount below zero in a bar or a share. The model reads
+  the reason and can choose again.
+- **Limits:** 12 groups (6 in a share), the rest added together as one; 60
+  periods, with a zero where nothing was; 1,000 rows, 15 columns and 400,000
+  characters in a file. Periods are UTC.
+- **They leave with the answer or not at all.** Both pass the egress guard in one
+  payload with the message. An answer the server replaces with its own words, and
+  a turn that ends in a proposal, carries neither.
+- **Nothing is stored.** The stream sends them in an `attachments` event, and the
+  browser writes the Excel or CSV file (`AnswerAttachments.tsx`, loaded when the
+  first one arrives). A CSV cell that would run as a formula is made text.
+- They are not part of the history sent back with the next question.
+
 ## Input: the question and its history
 
 The limits live in one import-free module, `limits.ts`, read by both the server
