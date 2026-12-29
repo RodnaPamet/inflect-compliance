@@ -21,7 +21,6 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readPartyNames } from '@/lib/edition/party-names';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { recipeOf } from '@/lib/audit-inventory/draw-recipe';
-import { ERRORS_JUDGED_MAX } from '@/lib/audit-inventory/factors';
 import type { ProjectedFigures } from '@/lib/audit-inventory/results';
 import { drawnTwiceSaid, scopeSaid, thenSaid, verdictSaid, type ResultsWords } from '@/lib/audit-inventory/results-words';
 import { MEMO_QUESTIONS } from '@/lib/audit-inventory/count';
@@ -165,7 +164,7 @@ function whatItSays({ results, view }: Workbook, words: Words): Row[] {
                 : [
                       row('certain', amountCell(certain)),
                       ...(limit === null
-                          ? [row('limit', r('noLimit', { max: ERRORS_JUDGED_MAX }))]
+                          ? [row('limit', tCount('results.noLimitTooMany'))]
                           : [row('limit', amountCell(limit.amount)), row('limitNoErrors', amountCell(limit.noErrors)), row('limitForErrors', amountCell(limit.forErrors)), row('limitCertain', amountCell(limit.certain)), row('limitNotDrawnFrom', amountCell(limit.notDrawnFrom))]),
                       row('verdict', verdictSaid(verdict, { ...all, limit: limit && limit.amount }, { certainty: draw!.certainty!, tolerable: draw!.tolerable! }, said)),
                   ]),

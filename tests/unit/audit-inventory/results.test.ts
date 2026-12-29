@@ -6,7 +6,7 @@
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { FACTOR_FOR_NO_ERRORS, limitWithNoErrors } from '@/lib/audit-inventory/draw';
 import { ERRORS_JUDGED_MAX, FACTORS } from '@/lib/audit-inventory/factors';
-import { countedOf, errorsByHand, figuresThen, judgeLine, projectedOf, projectionOf, type BookLine, type CountedEntry, type DrawToProject } from '@/lib/audit-inventory/results';
+import { countedOf, errorsByHand, figuresThen, judgeLine, projectedOf, projectionOf, rulesVersionOf, type BookLine, type CountedEntry, type DrawToProject } from '@/lib/audit-inventory/results';
 import { differenceText, differenceValue, plainAtRandom, plainByValue, type PlainLine } from '../../helpers/inventory-results-reference';
 import { mulberry32 } from '../../helpers/pm-seeded-random';
 
@@ -206,6 +206,11 @@ describe('the whole', () => {
         expect(judged).toMatchObject({ errors: 100, limit: { forErrors: fromMillionths((toMillionths(FACTORS[95][100]!) - toMillionths('3.00')) * BigInt(10)) } });
         expect(projectionOf(VALUE, wrong(101)).before).toMatchObject({ errors: 101, total: '-1010', limit: null, verdict: 'TOO_MANY_ERRORS' });
     });
+    it('a count has rules of its own when a line of it can be drawn twice, and no other count has new ones', () => {
+        const version = (method: string, methodVersion: number) => rulesVersionOf({ method, methodVersion });
+        expect([version('VALUE', 1), version('VALUE', 2), version('RANDOM', 1), version('NO_LIST', 1)]).toEqual([1, 2, 1, 1]);
+    });
+
     it('a line drawn twice stands for both steps, and is two errors in the limit', () => {
         // 5% too high for two steps of 10,000: 1,000. In the limit 1.75 and 1.55 of 5% of a step.
         const twice = [judge(book('DRAWN', '990', '9900', 'YES', 2), [part('940.5')]), judge(book('DRAWN', '700', '7000'), [part('700')])];

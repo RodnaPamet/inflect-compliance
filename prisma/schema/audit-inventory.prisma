@@ -333,7 +333,7 @@ model AuditInventorySignOff {
   reviewedByUserId    String?
   /// SHA-256 of what it was given on: every record of the work, as it was then.
   standsOn            String   @db.VarChar(64)
-  /// `RESULTS_VERSION` then. A later one makes no conclusion out of date by itself.
+  /// What `rulesVersionOf` gave then. A later one makes no conclusion out of date by itself.
   rulesVersion        Int
   /// Of a conclusion: what it was given on, as it read then (`FiguresThen`). Amounts as text.
   figures             Json?

@@ -32,7 +32,7 @@ A line counted for another day than the day of the list cannot be compared yet.
 
 **{{ui:auditInventoryCount.tab.places}}.** For the whole count and for each place: the last receipt and issue documents, documents seen and not booked yet, who counted, who was there for the client, and eight questions about how the client's own count was made. Each save is a new record. The earlier ones stay. If a colleague saved the same place while you typed, you see their record and yours is kept.
 
-**{{ui:auditInventoryCount.tab.draw}}.** What the sample can show if no error is found, and everything another person needs to draw the same lines from the client's file: the steps for a spreadsheet, what was left out and why, and every draw made from the same list. It also says how many lines were drawn twice, by two steps in a row: each is counted once and stands for both. If the lines are too few for the misstatement you wrote, the page says so on every tab.
+**{{ui:auditInventoryCount.tab.draw}}.** What the sample can show if no error is found, and everything another person needs to draw the same lines from the client's file: the steps for a spreadsheet, what was left out and why, and every draw made from the same list. It also says how many lines were drawn twice, by two steps in a row: each is counted once and stands for both. For an older count, drawn with one start for all its steps, the page asks you to check whether the list repeats in a fixed order that matches the step. If the lines are too few for the misstatement you wrote, the page says so on every tab.
 
 ## What you can do
 

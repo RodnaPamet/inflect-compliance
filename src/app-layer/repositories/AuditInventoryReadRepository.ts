@@ -171,9 +171,9 @@ export interface Drawn {
     value: string | null;
     leftOut: LeftOut[];
     placesFound: number;
-    /** Not read when there are more than a count holds. */
+    /** Not all of them when there are more than a count holds. */
     lines: DrawnLine[];
-    /** Exact, also then. */
+    /** Exact, also then, but for a draw by value of more hits than twice what a count holds: of that it is the number of hits. */
     linesDrawn: number;
 }
 
@@ -364,11 +364,14 @@ export class AuditInventoryReadRepository {
                        LATERAL (SELECT greatest(div((r."total" - r."worth") * 100, r."asked" - r."taken") / 100, 0.01)::numeric AS "interval") j,
                        LATERAL (SELECT count(*) AS "taken", COALESCE(sum("value"), 0) AS "worth" FROM largest WHERE "rank" > r."before" + r."taken" AND "value" >= j."interval") t
                  WHERE r."asked" > r."taken" AND r."taken" > 0 AND r."total" > r."worth"),
+            -- A line has two hits at most, so more than twice what a count holds is too much
+            -- wherever they fall. Then none is worked out, which is what takes longest.
             plan AS MATERIALIZED (
-                SELECT e.*, e."rest" > 0 AND (e."asked" IS NULL OR e."asked" > e."taken") AS "draws"
+                SELECT e.*, c.*, c."chance" AND 2 * e."certain" + c."fullSteps" <= ${2 * COUNT_LINES_MAX} AS "draws"
                   FROM (SELECT r."asked", r."taken", r."interval", r."total" - r."worth" AS "rest",
                                (SELECT min("interval") FROM rounds WHERE "taken" > 0) AS "certainFrom", (SELECT sum("taken") FROM rounds) AS "certain"
-                          FROM rounds r ORDER BY r."round" DESC LIMIT 1) e),
+                          FROM rounds r ORDER BY r."round" DESC LIMIT 1) e,
+                       LATERAL (SELECT e."rest" > 0 AND (e."asked" IS NULL OR e."asked" > e."taken") AS "chance", div(e."rest", e."interval") AS "fullSteps") c),
             -- What is left are units below the interval, so there are never more steps than units.
             steps AS MATERIALIZED (SELECT k AS "step", k * p."interval" + ${intoStep} AS "hitAt" FROM plan p, LATERAL generate_series(0, div(p."rest", p."interval")::bigint) k WHERE p."draws"),
             running AS (
@@ -390,7 +393,7 @@ export class AuditInventoryReadRepository {
                    (SELECT jsonb_agg(jsonb_build_object('total', trim_scale("total")::text, 'asked', "asked", 'interval', round("interval", 2)::text,
                                                         'taken', "taken", 'takenValue', trim_scale("worth")::text) ORDER BY "round") FROM rounds) AS "rounds",
                    round(plan."interval", 2)::text AS "interval", (SELECT round("hitAt", 2)::text FROM steps WHERE "step" = 0) AS "startAt",
-                   (plan."certain" + (SELECT count(*) FROM hit))::int AS "linesDrawn",
+                   (plan."certain" + CASE WHEN plan."chance" AND NOT plan."draws" THEN plan."fullSteps" ELSE (SELECT count(*) FROM hit) END)::int AS "linesDrawn",
                    ${drawnLines(ctx, from)}
               FROM population p, plan`;
         return found!;

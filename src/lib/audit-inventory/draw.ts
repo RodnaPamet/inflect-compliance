@@ -96,7 +96,7 @@ export function intervalFromNumber(total: string, asked: number): string {
     return withCents(toCentDown(toMillionths(total) / BigInt(asked)));
 }
 
-/** About how many lines an interval gives, for a page to show before the draw. */
+/** How many steps an interval cuts so much value into, which is the most lines it can give. */
 export function aboutHowMany(total: string, interval: string): number {
     const [of, by] = [toMillionths(total), toMillionths(interval)];
     return of <= ZERO ? 0 : Number((of + by - ONE) / by);

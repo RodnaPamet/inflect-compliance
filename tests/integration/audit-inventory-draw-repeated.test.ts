@@ -133,7 +133,8 @@ it('the raw file and what the page says of the draw are enough to draw the same 
     );
     expect(await runDatasetImport({ tenantId: A, datasetId: id })).toMatchObject({ status: 'COMPLETE' });
     expect(await summariseDataset({ tenantId: A, datasetId: id })).toEqual({ status: 'READY' });
-    const draw = { method: 'VALUE', datasetId: id, tolerable: '600', certainty: 95 };
+    // Steps of 150, and 191.14 is left to them: the first is whole, so its hit always draws a line.
+    const draw = { method: 'VALUE', datasetId: id, tolerable: '450', certainty: 95 };
     const count = await startInventoryCount(ctxOf(A), StartInventoryCountSchema.parse({ auditId: at[A]!.audit, label: 'Year end', countedOn: '2025-12-31', countMoment: 'END_OF_DAY', commandKey: randomUUID(), draw }));
 
     expect(count.draw!.reading).toEqual({

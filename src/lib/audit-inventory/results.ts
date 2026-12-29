@@ -25,11 +25,12 @@ import { restNotDrawnFrom, type Certainty, type CountMethod, type DrawRound } fr
 import { ERRORS_JUDGED_MAX, FACTORS } from './factors';
 
 /**
- * Of the rules below. A conclusion keeps the one it was given under, and says so when it
- * is not this one. What a line with two hits stands for came with the first counts that
- * can have one, so it changed no figure of any count and is no new version.
+ * The version of the rules below that the figures of a count are worked out by. A conclusion
+ * keeps the one it was given under, and says so when it is not this one. Version 2 came with
+ * the draws in which a line can have two hits, and is theirs alone: the figures of every other
+ * count are what they were. A release that knows nothing of a second hit gives 1 to those too.
  */
-export const RESULTS_VERSION = 1;
+export const rulesVersionOf = ({ method, methodVersion }: { method: string; methodVersion: number }): number => (method === 'VALUE' && methodVersion >= 2 ? 2 : 1);
 
 const ZERO = BigInt(0);
 const TWO = BigInt(2);

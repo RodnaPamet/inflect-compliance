@@ -95,7 +95,7 @@ it('a count of version 1 is repeated from its start, one of version 2 from its s
     ]);
     // What the words ask for gives the hit they name.
     expect(centsIntoStep(seed, 0, BigInt(1_000_000))).toBe(BigInt(982_947));
-    for (const part of ['{seed}, a new line (one character, LF) and the number of the step', 'base 16', 'that many cents and one more']) expect(en.auditInventoryCount.recipe.stepHash).toContain(part);
+    for (const part of ['{seed}, a new line (one character, LF) and the number of the step in digits only (0, 1, 2 and so on, with no separators)', 'base 16', 'that many cents and one more']) expect(en.auditInventoryCount.recipe.stepHash).toContain(part);
     expect(steps({ methodVersion: 2, seed: null, startAt: null })).toEqual([]);
     expect(steps({ startAt: null })).toEqual([]);
 });

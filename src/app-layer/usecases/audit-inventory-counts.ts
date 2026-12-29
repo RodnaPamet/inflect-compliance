@@ -425,7 +425,7 @@ function assertCanBeCounted(drawn: Drawn, places: readonly string[], interval: s
     }
     // Lines, because they are what somebody counts: one that two hits fell on is one.
     if (drawn.linesDrawn > COUNT_LINES_MAX) {
-        throw new ConflictError(`This would draw ${drawn.linesDrawn} lines, and a count holds up to ${COUNT_LINES_MAX}.`, { reason: 'SAMPLE_TOO_LARGE', lines: drawn.linesDrawn, max: COUNT_LINES_MAX });
+        throw new ConflictError(`This would draw about ${drawn.linesDrawn} lines, and a count holds up to ${COUNT_LINES_MAX}.`, { reason: 'SAMPLE_TOO_LARGE', lines: drawn.linesDrawn, max: COUNT_LINES_MAX });
     }
 }
 

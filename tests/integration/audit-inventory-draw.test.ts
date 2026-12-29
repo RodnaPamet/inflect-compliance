@@ -448,6 +448,11 @@ describe('a draw is refused', () => {
         // 1,358 hits; about one line in six has two.
         expect(more!.lines).toBeGreaterThan(1_050);
         expect(more!.lines).toBeLessThan(1_250);
+        // Two hits on every line would still be too many, so none is looked for: 2,100 at 0.97 are 2,037 whole steps, and that is what it says.
+        expect(await refusalDetails(start({ datasetId: await stockList(nearly(2_100)), tolerable: '3' }))).toEqual({ reason: 'SAMPLE_TOO_LARGE', lines: 2_037, max: 1_000 });
+        // What is certain counts too: 900 of them, and 291 steps on 300 lines.
+        const both = await refusalDetails(start({ datasetId: await stockList([...nearly(300), ...Array.from({ length: 900 }, (_, i) => ({ itemCode: `C${i}`, quantity: '1', unitCost: '5' }))]), tolerable: '3' }));
+        expect(both).toEqual({ reason: 'SAMPLE_TOO_LARGE', lines: 1_191, max: 1_000 });
         await prisma.auditInventoryCount.deleteMany({ where: { tenantId: A } });
         for (const tolerable of ['0', '0.00', '-5', '1.234', '1e3', '']) expect(StartInventoryCountSchema.safeParse({ ...asked({ datasetId: list }), draw: { method: 'VALUE', datasetId: list, tolerable, certainty: 95 } }).success).toBe(false);
         expect(StartInventoryCountSchema.safeParse({ ...asked({ datasetId: list }), countedOn: '2025-02-30' }).success).toBe(false);

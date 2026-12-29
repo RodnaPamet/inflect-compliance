@@ -17,11 +17,12 @@ import { Prisma, Role, type PrismaClient } from '@prisma/client';
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn(async () => ({ id: 'j' })) }));
 jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
 jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
-const USUAL = { decisions: 50, signOffs: 100, attachments: 200, version: 1 };
-const limits = { ...USUAL };
+const USUAL = { decisions: 50, signOffs: 100, attachments: 200 };
+/** `version`: of the rules, when they are to have changed. */
+const limits: typeof USUAL & { version?: number } = { ...USUAL };
 jest.mock('@/lib/audit-inventory/draw', () => Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/draw') }, { DRAWS_AN_HOUR: { value: 1_000 } }));
 jest.mock('@/lib/audit-inventory/results', () =>
-    Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/results') }, { DECISIONS_PER_LINE: { get: () => limits.decisions }, SIGN_OFFS_PER_COUNT: { get: () => limits.signOffs }, ATTACHMENTS_PER_COUNT: { get: () => limits.attachments }, RESULTS_VERSION: { get: () => limits.version } }),
+    Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/results') }, { DECISIONS_PER_LINE: { get: () => limits.decisions }, SIGN_OFFS_PER_COUNT: { get: () => limits.signOffs }, ATTACHMENTS_PER_COUNT: { get: () => limits.attachments }, rulesVersionOf: { value: (of: { method: string; methodVersion: number }) => limits.version ?? jest.requireActual('@/lib/audit-inventory/results').rulesVersionOf(of) } }),
 );
 
 import { prismaTestClient } from '../helpers/db';
@@ -53,7 +54,7 @@ const { A, B, COMPLIANCE, at, ctxOf, stockList } = world;
 
 beforeAll(world.make);
 afterEach(async () => {
-    Object.assign(limits, USUAL);
+    Object.assign(limits, USUAL, { version: undefined });
     jest.restoreAllMocks();
     resetMachine();
     await world.clearWork();
@@ -102,11 +103,47 @@ async function countAll(view: CountView, typed: Record<string, string>, more: Re
 }
 const COUNTED = { A02: '1267.5', A03: '351.9', A05: '940.5', A06: '1400', A09: '700' };
 
+/** From the seed of the draw's own worked example: A05 is drawn by the hits of steps 0 and 1, A09 by the last one. */
+async function drawnTwice(): Promise<CountView> {
+    jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { seed: '0123456789abcdef0123456789abcdef' }));
+    return startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: await stockList(EXAMPLE), tolerable: '30000', certainty: 95 }));
+}
+
 describe('a line drawn twice', () => {
+    it('makes a conclusion of a release that knows nothing of it one given under other rules', async () => {
+        const view = await drawnTwice();
+        await countAll(view, { A02: '1300', A05: '940.5', A06: '1400', A09: '700' });
+        const given = await conclude(ann(), view.id, await results(view.id));
+        expect(given.conclusions).toMatchObject([{ rulesChanged: false }]);
+        const { id: _id, signedAt: _at, figures, ...stored } = await prisma.auditInventorySignOff.findFirstOrThrow({ where: { countId: view.id } });
+        expect(stored.rulesVersion).toBe(2);
+        // What such a release writes: the same, under the rules it has.
+        await prisma.auditInventorySignOff.create({ data: { ...stored, figures: figures!, rulesVersion: 1, ordinal: 2, commandKey: randomUUID() } });
+        expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, conclusions: [{ ordinal: 2, rulesChanged: true }, { ordinal: 1, rulesChanged: false }] });
+        // A count drawn at random has the rules it had.
+        const random = await startInventoryCount(ann(), starting({ method: 'RANDOM', datasetId: await stockList(EXAMPLE), asked: 2, sizeReason: 'A small shop', redrawReason: 'x' }));
+        await conclude(ann(), random.id, await results(random.id));
+        expect((await prisma.auditInventorySignOff.findFirstOrThrow({ where: { countId: random.id } })).rulesVersion).toBe(1);
+    });
+
+    it('with an error in every line says there are too many errors, not that there are more lines with one than there are', async () => {
+        // Each is worth 0.99 of a step, so many are drawn twice: well over a hundred hits on fewer than a hundred lines.
+        const lines = Array.from({ length: 110 }, (_, i): StockLine => ({ itemCode: `N${i}`, quantity: '100', unitCost: '0.99' }));
+        jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { seed: 'many-0' }));
+        const view = await startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: await stockList(lines), tolerable: '300', certainty: 95 }));
+        const hits = view.lines.reduce((sum, { secondHitAt }) => sum + (secondHitAt === null ? 1 : 2), 0);
+        expect([hits > 100, view.lines.length < 100]).toEqual([true, true]);
+        await countAll(view, Object.fromEntries(view.lines.map(({ code }) => [code!, '99'])));
+        expect((await results(view.id)).projection.before).toMatchObject({ errors: view.lines.length, limit: null, verdict: 'TOO_MANY_ERRORS' });
+        for (const [locale, sheet, limit] of [['en', 'Summary', 'None: far too many errors'], ['bg', 'Обобщение', 'Няма: твърде много грешки']] as const) {
+            const values = (await sheetsIn((await exportInventoryCount(ann(), view.id, locale)).bytes))[sheet]!.map(([, value]) => value);
+            expect(values.filter((value) => value === limit)).toHaveLength(2);
+            expect(values.filter((value) => /100 (errors|грешки)/.test(String(value)))).toEqual([]);
+        }
+    });
+
     it('is one line to count, stands for both steps in every figure, and is told of in the file', async () => {
-        // From the seed of the draw's own worked example: A05 is drawn by the hits of steps 0 and 1, A09 by the last one.
-        jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { seed: '0123456789abcdef0123456789abcdef' }));
-        const view = await startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: await stockList(EXAMPLE), tolerable: '30000', certainty: 95 }));
+        const view = await drawnTwice();
         expect(view.lines.map(({ code, secondHitAt }) => [code, secondHitAt])).toEqual([['A02', null], ['A05', '14544.71'], ['A06', null], ['A09', null]]);
         await countAll(view, { A02: '1300', A05: '940.5', A06: '1400', A09: '700' });
         const found = await results(view.id);
@@ -403,7 +440,7 @@ describe('a conclusion and its review', () => {
         const view = await example();
         await countAll(view, COUNTED);
         await conclude(ann(), view.id, await results(view.id));
-        limits.version = 2;
+        limits.version = 3;
         expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, conclusions: [{ rulesChanged: true, figures: { said: { limit: '31525' } } }] });
     });
 
