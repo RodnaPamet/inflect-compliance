@@ -213,8 +213,8 @@ export function usePersonOptions(of: PeopleOf, chosen: readonly (string | null |
 export function usePersonFilterOptions(enabled = true): PersonOption[] {
     const { named } = useMembers(enabled);
     const words = useAwayWords();
-    const tPerson = useTranslations('modules.pm.workItems');
-    return useMemo(() => named.map((m) => ({ value: m.id, label: words(memberLabel(m) ?? tPerson('detail.unknownMember'), m.away) })), [named, words, tPerson]);
+    const tNamed = useTranslations('modules.pm.workItems');
+    return useMemo(() => named.map((m) => ({ value: m.id, label: words(memberLabel(m) ?? tNamed('detail.unknownMember'), m.away) })), [named, words, tNamed]);
 }
 
 /** A name with what is so beside it, "No seat" or "Deactivated", where there is room for it. Of somebody who may not be chosen for another reason, the name alone. */
