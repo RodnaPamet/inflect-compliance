@@ -6,6 +6,7 @@ import { PATHNAME_HEADER, PROJECT_GUEST_WITHOUT_MODULE } from '@/lib/auth/guard'
 import { workspacesEndedAsGuest } from '@/lib/auth/ended-guest';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
+import { workspaceOpensAt } from '@/lib/server/audit-host.server';
 import { getTenantServerContext } from '@/lib/server/tenant-context.server';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { OfferedPagesProvider } from '@/lib/modules/use-offered-pages';
@@ -51,6 +52,14 @@ export default async function TenantLayout({
         notFound();
     }
 
+    // On an Infleqt Audit address, a member's ordinary workspace opens in the
+    // main product. Before the MFA challenge below, which would otherwise ask
+    // for a code only to send them on.
+    const requestHeaders = await headers();
+    const pathname = requestHeaders.get(PATHNAME_HEADER);
+    const elsewhere = await workspaceOpensAt(requestHeaders, { ...session.user, id: session.user.id }, tenantSlug, pathname);
+    if (elsewhere) redirect(elsewhere);
+
     // Resolve tenant context server-side (throws notFound/forbidden if invalid)
     let serverCtx;
     try {
@@ -61,7 +70,7 @@ export default async function TenantLayout({
             signInMethod: session.user.signInMethod,
             entraGateDeniedTenantIds: session.user.entraGateDeniedTenantIds,
             mfa: session.user,
-            pathname: (await headers()).get(PATHNAME_HEADER),
+            pathname,
         });
     } catch (err) {
         // The edge sends a pending session to its challenge first; this is the

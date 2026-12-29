@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * ONE TEST COUNT, AT THE DESK (Infleqt Audit 7b): its lines beside the book, its places
- * with the memo of the count, and how the lines were drawn. What was counted is not
- * shown yet: the results come in a later update.
+ * ONE TEST COUNT, AT THE DESK (Infleqt Audit 7b): its lines beside the book, what was
+ * found and what is concluded from it, its places with the memo of the count, and how
+ * the lines were drawn.
  */
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
@@ -22,31 +22,39 @@ import { extractMutationError } from '@/lib/mutations';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
 import { keepInAddress } from '../../_components/inventory-ui';
-import { countPath, enterHref, saidByDraw, standingOfCount, useCountCrumbs, useCountWords } from '../_components/count-ui';
+import { countPath, enterHref, saidByDraw, standingOfConclusion, standingOfCount, useCountCrumbs, useCountWords } from '../_components/count-ui';
 import { PrintSheet } from '../_components/PrintSheet';
 import { useWaiting } from '../_components/use-waiting';
 import { WaitingNotice } from '../_components/WaitingNotice';
 import { DrawPanel } from './DrawPanel';
 import { LinesPanel } from './LinesPanel';
 import { PlacesPanel } from './PlacesPanel';
+import { ResultsPanel } from './results/ResultsPanel';
 import { SetAsideModal } from './SetAsideModal';
 
-const TABS = ['lines', 'places', 'draw'] as const;
+const TABS = ['lines', 'results', 'places', 'draw'] as const;
 type Tab = (typeof TABS)[number];
 
 export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantSlug: string; countId: string; initialTab?: string }) {
     const words = useCountWords();
     const { t, tData, tInventory, number, day, moment } = words;
     const { data: count, error, mutate } = useTenantSWR<CountView>(countPath(countId), { keepPreviousData: false });
-    const waiting = useWaiting(countId, useCallback(() => void mutate(), [mutate]));
+    const changed = useCallback(() => void mutate(), [mutate]);
+    const waiting = useWaiting(countId, changed);
     const crumbs = useCountCrumbs(tenantSlug, count?.audit);
     const [tab, setTab] = useState<Tab>(TABS.find((one) => one === initialTab) ?? 'lines');
     const [settingAside, setSettingAside] = useState(false);
+    /** Tabs that hold what a person types stay on the page once they were opened, so that looking something up on another one loses nothing. */
+    const [kept, setKept] = useState<ReadonlySet<Tab>>(new Set([tab]));
     const openTab = (next: Tab) => {
         setTab(next);
+        setKept((now) => new Set(now).add(next));
         keepInAddress({ tab: next === 'lines' ? null : next });
     };
     const standing = count && standingOfCount(count);
+    const concluded = count && standingOfConclusion(count.conclusion);
+    /** Nothing is left to count: what comes next is on the results. */
+    const counted = standing?.key === 'counted';
     const aside = count?.setAside;
     const says = count ? saidByDraw(count, words) : null;
 
@@ -63,10 +71,10 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                     <MetaStrip
                         items={[
                             { kind: 'status', label: t('list.state'), value: t(`state.${standing!.key}`), variant: standing!.variant, id: 'count-state' },
+                            ...(aside ? [] : [{ kind: 'status' as const, label: t('conclusion.title'), value: t(`conclusion.state.${concluded!.key}`), variant: concluded!.variant, id: 'count-concluded' }]),
                             { label: t('list.progress'), value: t('list.done', { done: number(count.progress.all - count.progress.toCount), all: number(count.progress.all) }) },
                             { label: t('list.countedOn'), value: words.dayAnd(count) },
                             { label: t('list.method'), value: t(`method.${count.method}`) },
-                            ...(count.list ? [{ label: tInventory('list'), value: `${count.list.label}, ${day(count.list.day)}` }] : []),
                         ]}
                     />
                 )
@@ -87,7 +95,15 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                                 {t('aside.action')}
                             </Button>
                         )}
-                        {count.can.count && (
+                        {count.can.count && counted && (
+                            <OverflowAction label={t('enter.action')} icon={ScanLine} href={enterHref(tenantSlug, count.id)}>
+                                <Link href={enterHref(tenantSlug, count.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="count-enter">
+                                    <ScanLine className="size-4 shrink-0" aria-hidden="true" />
+                                    {t('enter.action')}
+                                </Link>
+                            </OverflowAction>
+                        )}
+                        {count.can.count && !counted && (
                             <PrimaryAction>
                                 <Link href={enterHref(tenantSlug, count.id)} className={buttonVariants({ variant: 'primary', size: 'sm' })} id="count-enter">
                                     <ScanLine className="size-4 shrink-0" aria-hidden="true" />
@@ -105,6 +121,11 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
             {count && (
                 <div className="space-y-default">
                     <WaitingNotice waiting={waiting} toCards={enterHref(tenantSlug, count.id)} />
+                    {count.list && (
+                        <p className="text-sm text-content-muted wrap-anywhere" id="count-list">
+                            {tInventory('list')}: {count.list.label}, {day(count.list.day)}
+                        </p>
+                    )}
                     {aside && (
                         <InlineNotice variant="info" id="count-aside" title={t('aside.isAside')}>
                             <p>{t('aside.by', { name: aside.by.name ?? tData('someone'), at: moment(aside.at), why: t(`aside.code.${aside.code}`) })}</p>
@@ -115,11 +136,6 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                         <p className="text-sm text-content-muted" id="count-closed">
                             {t(count.audit.status === 'CANCELLED' ? 'closed.CANCELLED' : 'closed.COMPLETED')}
                         </p>
-                    )}
-                    {!aside && (
-                        <InlineNotice variant="info" id="count-results-later">
-                            {t('resultsLater')}
-                        </InlineNotice>
                     )}
                     {count.newerList && (
                         <InlineNotice variant="warning" id="count-newer-list">
@@ -144,8 +160,17 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                             )}
                         </p>
                     )}
-                    {tab === 'lines' && <LinesPanel count={count} onChanged={() => void mutate()} />}
-                    {tab === 'places' && <PlacesPanel count={count} />}
+                    {tab === 'lines' && <LinesPanel count={count} onChanged={changed} />}
+                    {kept.has('results') && (
+                        <div hidden={tab !== 'results'}>
+                            <ResultsPanel tenantSlug={tenantSlug} count={count} onChanged={changed} onPlaces={() => openTab('places')} />
+                        </div>
+                    )}
+                    {kept.has('places') && (
+                        <div hidden={tab !== 'places'}>
+                            <PlacesPanel count={count} />
+                        </div>
+                    )}
                     {tab === 'draw' && <DrawPanel tenantSlug={tenantSlug} count={count} />}
                     {settingAside && (
                         <SetAsideModal

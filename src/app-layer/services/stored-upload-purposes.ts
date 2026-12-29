@@ -43,6 +43,7 @@ import {
 import { assertCanRead } from '../policies/common';
 import { CLIENT_UPLOADS } from '../usecases/client-evidence-requests';
 import { REQUEST_TEMPLATE_UPLOADS } from '../usecases/evidence-request-templates';
+import { INVENTORY_COUNT_UPLOAD } from '../usecases/audit-inventory-count-evidence';
 import { askToImport, assertMayStartImport, recordEvidenceArchiveInTx } from './archive-import-start';
 import { afterEvidenceFileReplaced, afterEvidenceRecorded } from './evidence-file-recorded';
 import { recordStoredFileInTx } from './stored-upload';
@@ -83,6 +84,8 @@ const mayAddToAssessment: UploadPurposeRules['authorize'] = async (ctx, subject,
 const STAFF_PURPOSES = {
     EVIDENCE_FILE: evidencePurpose((subject) => detailsOf(EvidenceFileDetailsSchema, subject)),
     CONTROL_EVIDENCE: evidencePurpose((subject) => ({ ...detailsOf(ControlEvidenceDetailsSchema, subject), controlId: targetOf(subject) })),
+
+    INVENTORY_COUNT_EVIDENCE: INVENTORY_COUNT_UPLOAD,
 
     EVIDENCE_ARCHIVE: {
         isUnpacked: true,

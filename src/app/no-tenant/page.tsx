@@ -21,12 +21,15 @@
  *     re-mints the session first, or the edge would send them back here);
  *   - workspaces the Microsoft Entra ID group gate refused this sign-in →
  *     which ones, and to ask an administrator there (#4869);
+ *   - on an Infleqt Audit address, only ordinary workspaces or organisations →
+ *     that no audit firm is open to them, and a link to the main product;
  *   - nothing any more where they were a guest of a project → that this ended, and
  *     to ask whoever invited them; and guests alone, who are sent here also while
  *     nothing of a workspace is open to them, are not told of a "workspace" to
  *     choose but of their projects (module map, 8.4g).
  */
 import { auth, signOut } from '@/auth';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { AppIcon } from '@/components/icons/AppIcon';
@@ -36,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { workspacesEndedAsGuest } from '@/lib/auth/ended-guest';
 import { readSignInDestinations } from '@/lib/auth/sign-in-destinations';
+import { auditDestinations, mainProductOrigin } from '@/lib/edition/audit-address';
 import { OrganizationLink } from './OrganizationLink';
 import { RefreshAccessButton } from './RefreshAccessButton';
 
@@ -48,13 +52,20 @@ export default async function NoTenantPage() {
     const t = await getTranslations('noTenant');
     const format = await getFormatter();
     const email = session.user.email ?? t('yourAccount');
-    const { workspaces, organizations, deactivatedWorkspaces, entraRefusedWorkspaces } = session.user.id
+    const everywhere = session.user.id
         ? await readSignInDestinations(
               session.user.id,
               session.user.ssoTenantId,
               session.user.entraGateDeniedTenantIds,
           )
         : { workspaces: [], organizations: [], deactivatedWorkspaces: [], entraRefusedWorkspaces: [] };
+    // On an Infleqt Audit address only audit firms and their clients count. A
+    // person who has only ordinary workspaces is told where those are.
+    const mainProduct = mainProductOrigin(await headers());
+    const { workspaces, organizations, deactivatedWorkspaces, entraRefusedWorkspaces } =
+        mainProduct === null ? everywhere : auditDestinations(everywhere);
+    const allElsewhere =
+        workspaces.length + organizations.length === 0 && everywhere.workspaces.length + everywhere.organizations.length > 0;
     // ── IS THE COOKIE BEHIND THE DATABASE? (#5246) ──────────────────────
     //
     // `workspaces` above comes from the DATABASE; `session.user.memberships`
@@ -78,8 +89,10 @@ export default async function NoTenantPage() {
 
     // A person with workspaces reached one that is not theirs: "No access
     // yet" would read as if they could reach nothing (#4923).
-    const title = workspaces.length > 0 ? t('titleOtherWorkspace') : onlyGuestEnded ? t('titleGuestEnded') : t('title');
-    const help = guestAlone
+    const title = allElsewhere ? t('titleNoAuditFirm') : workspaces.length > 0 ? t('titleOtherWorkspace') : onlyGuestEnded ? t('titleGuestEnded') : t('title');
+    const help = allElsewhere
+        ? t('auditAddressHelp')
+        : guestAlone
         ? t('guestOnly')
         : workspaces.length > 0
           ? t('otherWorkspaceText')
@@ -114,6 +127,15 @@ export default async function NoTenantPage() {
                     {help}
                 </p>
                 {guestEnded !== null && !onlyGuestEnded && <p className="text-content-muted mb-6">{guestEnded}</p>}
+                {allElsewhere && (
+                    <a
+                        href={`${mainProduct}/tenants`}
+                        id="no-tenant-main-product-link"
+                        className="mb-6 block rounded-lg border border-border-subtle px-4 py-3 text-left font-medium text-content-default hover:bg-bg-muted/50 transition-colors"
+                    >
+                        {t('openMainProduct')}
+                    </a>
+                )}
                 {(workspaces.length > 0 || organizations.length > 0) && (
                     <nav aria-label={t('whereToGo')} className="mb-6 flex flex-col gap-compact text-left">
                         {workspaces.length > 0 && (
