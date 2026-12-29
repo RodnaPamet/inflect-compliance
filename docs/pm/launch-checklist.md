@@ -48,6 +48,8 @@ each as recommended. What each of them leaves open:
 |---|---|---|
 | Sold by the seat, the use of AI in it up to a monthly limit (853); a seat costs EUR 12 a month before VAT (859, 29 December 2026) | The size of the limit | Selling (part 3), the price page |
 | A guest from another company needs no seat, up to five for each paid seat (860, 29 December 2026) | Nothing | Nothing |
+| A new company starts by invitation at first: the operator turns the module on for it (861, 29 December 2026) | When it is opened to everyone | Nothing |
+| A company may use it together with CRM or ERP (862, 29 December 2026) | Nothing | Nothing |
 | An agent may write without somebody's approval, off until an Owner allows it for one agent and one tool, and never on an item from outside (858, 29 December 2026) | Nothing | Nothing |
 | One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
 | One support address for the whole product, a status page hosted outside our own server (855) | The address, the provider | Part 7 |
@@ -58,8 +60,6 @@ Not decided yet:
 
 | Decision | Recommended | What waits for it |
 |---|---|---|
-| May somebody outside start a workspace with it alone? | By invitation until after the first customers | The sign-up page |
-| May a workspace have it beside CRM or ERP? | Not before the launch | Nothing. It is refused today |
 | May a roadmap or a page be shown to anyone with a link? | Yes, off until a workspace's Owner allows it, always with an end date | The switch of that part |
 | Two pages read more of the database than their limit. Raise the limit, or change the reads? | Keep the limit. Change them when a workspace grows past 10,000 items | Nothing. Both are held where they are |
 
@@ -69,6 +69,7 @@ Not decided yet:
 |---|---|---|
 | A project can be private to the people in it | `tests/integration/pm-project-canary.test.ts` | Built (8.4c, 8.4d). A project can be made private once every container runs the release before that one |
 | A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
+| It stands beside CRM and ERP in one workspace, and none of them changes what the others give a person | `tests/integration/pm-beside-business-modules.test.ts` | Built. Each of them also asks for its own preview flag |
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
 | A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
 | Somebody without a seat is offered no work in the module and hears nothing from it; what is theirs keeps their name, and a form that names them can be saved | `tests/integration/pm-people-without-seat.test.ts` | Built (8.1d). It answers from the day a plan counts seats |

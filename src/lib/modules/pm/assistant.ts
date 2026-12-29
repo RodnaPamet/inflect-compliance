@@ -44,8 +44,9 @@ export const PM_ASSISTANT: ModuleAssistant = {
         '  "several" or "not-shown" is set, but its value is not given to you: say so when it matters.',
         ...(besideCompliance
             ? [
-                  '- A "task" may mean a work item. On a project management page, or where a key is named, read work',
-                  '  items; list_tasks reads the compliance tasks alone.',
+                  '- A "task" may mean a work item. On a project management page, or where a key is named, it does;',
+                  '  list_tasks returns the tasks of every other part of this workspace and no work item. Where neither',
+                  '  the page nor the words say which is meant, read both, and ask before you propose one.',
               ]
             : ['- A "task" means a work item.']),
         // What the assistant reads for a person alone (6.4e), each rule only beside its tool.

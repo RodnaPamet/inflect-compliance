@@ -28,7 +28,7 @@
 import type { GrantedModule, Prisma, TaskStatus } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, forbidden } from '@/lib/errors/types';
-import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
+import { MODULE_ROW_READ_KEYS, modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { canonicalTimeZone, deadlineOf, type StoredDeadline } from '@/lib/tasks/deadline';
 import {
     DEFAULT_REMINDER_TIME_ZONE,
@@ -264,7 +264,8 @@ export interface TaskReminderPreferencesInput {
 /** The caller's zone and quiet hours in this workspace. */
 export async function getTaskReminderPreferences(ctx: RequestContext): Promise<TaskReminderPreferencesView> {
     assertCanRead(ctx);
-    const remindersApply = modulesReadableBy(ctx.heldModules, ctx.appPermissions).length > 0;
+    // Only a module whose records are tasks has these reminders: Islestone's go by its own settings.
+    const remindersApply = modulesReadableBy(ctx.heldModules, ctx.appPermissions).some((m) => MODULE_ROW_READ_KEYS[m].length > 0);
     // An audit firm holds no module, yet its My day counts "today" in this zone.
     // Loaded here: every task writer imports this file, and none of them needs it.
     const isAuditFirm = async () => {
