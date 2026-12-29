@@ -119,6 +119,7 @@ describe('what the module stores reads back', () => {
         PM_AUTOMATION_RULE_HELD_PROJECT: { rule: 'Tell Legal' },
         PM_AUTOMATION_RULE_HELD_SETTING: { rule: 'Tell Legal' },
         PM_AUTOMATION_RULE_HELD_ASKER: { rule: 'Tell: "Legal"' },
+        PM_AUTOMATION_RULE_HELD_SEAT: { rule: 'Tell: "Legal"' },
         PM_AUTOMATION_LIMIT_RULE: { rule: 'Tell Legal' },
         PM_AUTOMATION_LIMIT_WORKSPACE: {},
         PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },

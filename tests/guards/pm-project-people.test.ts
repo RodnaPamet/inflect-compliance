@@ -36,9 +36,14 @@ const PM = ['src/app-layer/usecases/pm', 'src/app-layer/repositories/pm', 'src/a
 const ANSWERS_SIGHT = ['activeSight', 'rolePage', 'sightOfHolders'];
 /** Functions that choose nobody. */
 const CHOOSES_NOBODY: Readonly<Record<string, string>> = {
+    lockMembers: 'people a form names already, held while it is saved: they stay until somebody takes them off (8.1d)',
     lockMembership: 'one person, about their own row',
     guests: "the workspace's guests, whom a move or a clean-up asks about beside its people (8.4g): who of them does not see the project",
     contactsOf: 'the name and address of people already chosen, or who did something',
+    lackOnlyASeat: 'people a write has just refused: whether a seat is why (8.1d)',
+    lockLackingOnlyASeat: 'reviewers a type or a returned review names already: they stay named, and each is asked as their step opens (8.1d)',
+    lacksOnlyASeatAt: 'whoever an email that waits to leave is for: whether a seat keeps them out (8.1d)',
+    listNamed: 'whoever a page names; of them it offers those who are not marked, the people listNameable gives (8.1d)',
     namedIn: "the names of people a guest's own projects name already and who see them (8.4f)",
     partiesOf: 'the names of people a record names already',
     withoutSeat: 'people named already: for whom the module is closed for want of a seat (8.1d)',
@@ -61,7 +66,6 @@ const ABOUT_NO_PROJECT: Readonly<Record<string, string>> = {
     'usecases/pm/bells.ts#ringImportEnded: 1': 'counts or a code, to whoever started the import',
     'usecases/pm/billable-rate.ts#setMemberRate: 1': "a person's own rate",
     'usecases/pm/chat-identity.ts#completeSlackLink: 1': 'the caller themselves',
-    'usecases/pm/comment-mail.ts#textOf: 1': 'names that stand in a text already',
     'usecases/pm/firms.ts#peopleSeen: 1': 'the people of the workspace on the Firms page, which names no project; a guest is told only to whoever sees a project of theirs (8.4h)',
     'usecases/pm/goal-shared.ts#assertLeadMember: 1': "a goal or an initiative, which are the workspace's",
     'usecases/pm/project-access.ts#assertMayBeIn: 1': 'whom a private project takes in: they do not see it yet (8.4d)',

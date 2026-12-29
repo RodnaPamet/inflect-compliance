@@ -86,6 +86,20 @@ describe('the Firms page', () => {
         expect(await axe(container)).toHaveNoViolations();
     });
 
+    it('says beside a person that they have no seat or are deactivated, and lets them be taken out (8.1d)', async () => {
+        const away = { ...EMPTY, people: [{ ...person('u-9', 'Ina'), away: 'NO_SEAT' as const }, { ...person('u-10', 'Jo'), away: 'DEACTIVATED' as const }] };
+        const calls = installFetch({ 'GET /firms': ok(firms({ firms: [away] })), 'DELETE /firms/f-empty/people/u-9': ok(firms({ firms: [EMPTY] })) });
+        show(<FirmsSettings />);
+        expect(await row('Globex')).toHaveTextContent('Ina, Jo');
+        await press('People of Globex');
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText('No seat')).toBeInTheDocument();
+        expect(within(dialog).getByText('Deactivated')).toBeInTheDocument();
+        expect(await axe(dialog)).toHaveNoViolations();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Take out Ina' }));
+        await waitFor(() => expect(calls()).toEqual([['DELETE', '/firms/f-empty/people/u-9', undefined]]));
+    });
+
     it('offers nothing to whoever may change nothing', async () => {
         installFetch({ 'GET /firms': ok(firms({ mayManage: false, without: [] })) });
         show(<FirmsSettings />);

@@ -194,7 +194,10 @@ export async function openStepInTx(
     else ringReviewRequested(db, ctx, item.id, step, eligible.userIds, round.startedByUserId);
 }
 
-/** The step definitions a new round copies: names, modes, days, named members and live lists, never a list's people. */
+/**
+ * The step definitions a new round copies: names, modes, days, named members and live lists, never a list's people.
+ * Somebody who only lacks a seat stays named (8.1d): each is asked again as the step opens, and may have one by then.
+ */
 async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, round: ReviewRoundRow): Promise<NewStep[]> {
     const dropReasons = new Set(['MEMBER_REMOVED', 'REMOVED_BY_PERSON', 'BECAME_ASSIGNEE']);
     const wanted = round.steps.map((s) => ({
@@ -209,13 +212,15 @@ async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, 
         ],
     }));
     // `FOR KEY SHARE`, under the item's lock: a removal in flight is waited for.
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [...new Set(wanted.flatMap((w) => w.members))]);
+    const named = [...new Set(wanted.flatMap((w) => w.members))];
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, named);
+    const unseated = await PmMemberRepository.lockLackingOnlyASeat(db, ctx, named.filter((u) => !active.has(u)));
     return wanted.map((w, i) => ({
         position: i + 1,
         name: w.step.name,
         mode: w.step.mode as ReviewStepMode,
         dueInWorkingDays: w.step.dueInWorkingDays,
-        memberIds: w.members.filter((u) => active.has(u)),
+        memberIds: w.members.filter((u) => active.has(u) || unseated.has(u)),
         recipientListIds: w.step.lists.filter((l) => l.list.archivedAt === null).map((l) => l.recipientListId),
     }));
 }

@@ -22372,6 +22372,7 @@
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_SETTING": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_ASKER": "Automation rule on hold",
+      "PM_AUTOMATION_RULE_HELD_SEAT": "Automation rule on hold",
       "PM_AUTOMATION_LIMIT_RULE": "Automation limit reached",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation limit reached",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "Automation rules to review",
@@ -25669,6 +25670,7 @@
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
       "PM_AUTOMATION_RULE_HELD_SETTING": "The rule \"{rule}\" is on hold: something it names is gone.",
       "PM_AUTOMATION_RULE_HELD_ASKER": "The rule \"{rule}\" is on hold: the person whose rights its agent works with may no longer hand work to agents.",
+      "PM_AUTOMATION_RULE_HELD_SEAT": "The rule \"{rule}\" is on hold: somebody it names has no seat in Islestone. Turn it on again once they have one, or name somebody else.",
       "PM_AUTOMATION_LIMIT_RULE": "The rule \"{rule}\" reached its limit for this hour. Until the next hour it does nothing.",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "The person who made the rules {rules} and {count} more left this workspace. The rules keep running.",
@@ -44264,6 +44266,10 @@
           "addQuestion": "Add a Question template",
           "questionName": "Question"
         },
+        "people": {
+          "NO_SEAT": "{name} (no seat)",
+          "DEACTIVATED": "{name} (deactivated)"
+        },
         "repeat": {
           "badgeRepeats": "Repeats",
           "badgeOccurrence": "In a series",
@@ -44313,6 +44319,7 @@
             "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it.",
             "SOURCE_TYPE_ARCHIVED": "On hold: the type of this work item is archived. Choose another type or unarchive this one, then resume the repeat."
           },
+          "ownerWithoutSeat": "Waiting: the person who set it has no seat in Islestone. It goes on by itself once they have one. To take it over now, edit it and save.",
           "dialogTitle": "Repeat",
           "dialogDescription": "Copies of this work item are made on a schedule, counted from its due date, as you.",
           "frequencyLabel": "Repeats",
@@ -46345,7 +46352,6 @@
           "noRecipientList": "No recipient list",
           "formerRecipientList": "A list that is no longer used",
           "clearRecipientList": "Clear the recipient list",
-          "formerSigner": "Not a member who can sign off now",
           "rule": {
             "evidenceRequired": "Evidence needed",
             "failNeedsWorkItem": "A Fail opens a work item",
@@ -49435,6 +49441,7 @@
           "NOT_ALLOWED_FOR_AUTOMATION": "Automation is not allowed to do this",
           "REFUSED": "The action was refused",
           "CONFLICT": "Another change came first",
+          "PERSON_WITHOUT_SEAT": "Somebody the rule names has no seat in Islestone",
           "DELEGATE_ASKER_GONE": "The person whose rights the agent works with may no longer hand work to agents",
           "DELEGATE_ITEM_NOT_SEEN": "The person whose rights the agent works with does not see the work item",
           "DELEGATE_AT_WORK": "An agent is already working on the item",

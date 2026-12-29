@@ -236,6 +236,25 @@ describe('the checklist editor', () => {
         await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ recipientListId: null }));
     });
 
+    it('names a suggested signer who has no seat, to a reader too, and saves them with the next version (8.1d)', async () => {
+        const [section] = CHECKLIST.current.sections;
+        const signed: ChecklistData = { ...CHECKLIST, projectId: 'proj-1', current: { ...CHECKLIST.current, sections: [{ ...section!, signOffRequired: true, defaultSignerUserId: 'u-late' }] } };
+        answers({
+            ...reads(),
+            'GET /checklists/cl-1': signed,
+            'GET /members': [{ id: 'u-ada', name: 'Ada', email: 'ada@example.com' }, { id: 'u-late', name: 'Late', email: 'late@example.com', away: 'NO_SEAT' }],
+            'PUT /checklists/cl-1': { checklist: signed, versionSaved: true },
+        });
+        const { unmount } = page(<ChecklistEditor initial={signed} project={{ id: 'proj-1', name: 'Islands', keyPrefix: 'ISL', archived: false }} canManage={false} types={[]} />);
+        expect(await screen.findByText('Late (no seat)')).toBeInTheDocument();
+        unmount();
+        page(<ChecklistEditor initial={signed} project={{ id: 'proj-1', name: 'Islands', keyPrefix: 'ISL', archived: false }} canManage types={[]} />);
+        expect(await screen.findByText('Late (no seat)')).toBeInTheDocument();
+        fireEvent.change(screen.getByRole('textbox', { name: 'Check 1' }), { target: { value: 'Gate locked twice' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save as a new version' }));
+        await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ sections: [{ defaultSignerUserId: 'u-late' }] }));
+    });
+
     it('is read-only for a viewer the server does not let change it', async () => {
         answers(reads());
         page(<ChecklistEditor initial={CHECKLIST} project={null} canManage={false} types={[]} />);
