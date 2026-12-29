@@ -69,13 +69,14 @@ describe('the type check that drops its checkers', () => {
     it('passes a clean project, with one checker and with one for each file', () => {
         const one = run(SCRIPT);
         expect(one.out).toMatch(/files checked by 1 checker,/);
+        // What loading left of the ceiling: the first thing to read when a check runs out of memory.
+        expect(one.out).toMatch(/files loaded: \d+ of \d+ MB; a checker may hold \d+ types/);
         expect(one.status).toBe(0);
         const many = apart();
         // The project's own files and the library's.
         const [, files, checkers] = /(\d+) files checked by (\d+) checkers/.exec(many.out) ?? [];
         expect(Number(files)).toBeGreaterThanOrEqual(NAMES.length);
-        // The first one is spent on what belongs to no file.
-        expect(Number(checkers)).toBe(Number(files) + 1);
+        expect(Number(checkers)).toBe(Number(files));
         expect(many.status).toBe(0);
         expect(fs.existsSync(path.join(dir, 'tsconfig.tsbuildinfo'))).toBe(false);
     });
