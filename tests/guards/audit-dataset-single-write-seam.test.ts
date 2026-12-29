@@ -87,7 +87,7 @@ describe('the tables of imported client data', () => {
         expect(touching.sort()).toEqual([JUDGEMENT, 'src/app-layer/usecases/evidence.ts'].sort());
         expect(codeOfFile('src/app-layer/usecases/evidence.ts').match(/inventoryWorkLinks\s*:\s*(?:true\b|\{)/g)).toEqual(['inventoryWorkLinks: true']);
         expect([...judgement.matchAll(/\.(\w+)\.(update|upsert|delete)\w*\(/g)].map((match) => match[1])).toEqual(['auditInventoryEvidence']);
-        expect(judgement).not.toMatch(/\$executeRaw|\b(?:INSERT|UPDATE|DELETE)\b/);
+        expect(judgement.match(/\$executeRaw|\b(?:INSERT|UPDATE|DELETE)\b/g)).toBeNull();
     });
 
     it('are shared between the two that write: one writes imports and lines, the other the summaries', () => {

@@ -428,8 +428,8 @@ async function sheetsIn(bytes: Uint8Array): Promise<Record<string, Array<Array<s
         const xml = await zip.file(`xl/worksheets/sheet${i + 1}.xml`)!.async('string');
         // Nothing runs: no formula, and every text is one.
         expect(xml).not.toMatch(/<f[ >]/);
-        const rows = [...xml.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map((row) =>
-            [...row[1]!.matchAll(/<c r="[A-Z]+\d+"[^>]*?(?:\/>|>(.*?)<\/c>)/gs)].map(({ 1: inside }) => {
+        const rows = [...xml.matchAll(/<row [^>]*>([\s\S]*?)<\/row>/g)].map((row) =>
+            [...row[1]!.matchAll(/<c r="[A-Z]+\d+"[^>]*?(?:\/>|>([\s\S]*?)<\/c>)/g)].map(({ 1: inside }) => {
                 if (inside === undefined) return null;
                 const number = /^<v>(.*)<\/v>$/.exec(inside);
                 return number ? Number(number[1]) : inside.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
