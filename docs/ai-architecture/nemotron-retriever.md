@@ -275,8 +275,16 @@ the measurements are still to run.
       indexing caller's batch size or the deadline is decided against (1.1's
       note below). The batches share the container's one core at half CPU
       weight with the request path while they run, so the repetitions are kept
-      small and a run takes minutes. The rerank figure waits for the
-      reranker's service (Phase 2).
+      small and a run takes minutes.
+      **The reranker half runs on its live service the same way**: dispatch
+      `VM check` with the check `tei-rerank-timing` (owner approves the run).
+      It sends the shape a search sends, one question and 50 passages
+      (`KNOWLEDGE_RERANK_POOL`), one request at a time, each cut at 60 s: ten
+      runs with passages of 1,200 characters (`MAX_CHUNK_CHARS`, the longest a
+      chunk of text is) and three with passages cut at the model's 512 tokens,
+      as a long table is. It says whether the first length's p50 is within
+      D-L4-10's 6 s, whether each length's slowest run is within the seam's
+      15 s, and prints the same memory and CPU figures.
       - [x] 0.5a The embedder, on the live service. Done 2026-11-15: `VM check`
         `tei-embed-timing`, run 43757070861, 23:33–23:38 UTC. The host is an
         Intel Xeon at 2.20 GHz with 2 vCPUs, AVX2 and no AVX-512F; `tei-embed`
@@ -313,8 +321,9 @@ the measurements are still to run.
         recorder's figures is read on 2026-11-16 at 17:30 UTC**, with 2,048 the
         likely target.
       - [ ] 0.5b The reranker (`mmarco-mMiniLMv2-L12-H384-v1` since D-L4-3's
-        amendment of 2026-12-11, a 1 × 50 rerank), when its service exists
-        (Phase 2).
+        amendment of 2026-12-11, a 1 × 50 rerank). Its service has run on the VM
+        since 2026-12-17 and the check is written (`tei-rerank-timing`). Open
+        until a run on the VM is read here.
 - [x] 0.6 Dependency governance: TEI is a runtime image (digest), the model
       weights are a volume (`deploy/` volume + a checksum of the snapshot
       recorded in the note); no Python enters the app image.
@@ -368,7 +377,7 @@ has picked the embedder and the reranker. D-L4-3 was initialled on 2026-11-11
 and amended on 2026-11-13; the margin was agreed under D-L4-10 on 2026-11-12.
 The pick is made (2026-11-13, 0.3), the licence read (0.1b) and the
 dependency record (0.6) are done, and the embedder's VM figures are in
-(2026-11-15, 0.5a); the reranker's (0.5b) remain, with its service.
+(2026-11-15, 0.5a); the reranker's (0.5b) remain, until `tei-rerank-timing` runs there.
 
 ### Phase 1 — The embedding seam, CPU-local
 
