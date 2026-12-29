@@ -425,8 +425,8 @@ model WorkItem {
   /// 6.3b: the partial index `WorkItem_delegated`, only in SQL, holds the items
   /// that have one.
   delegateAgentId String?
-  /// 6.3e2: its first words came from outside: a request it was made of, an import, or an
-  /// item of either kind that a repeat copied. Written once, when the item is made, because
+  /// 6.3e2: its first words came from outside: a request, an import, an API key, a Slack
+  /// message, or a copy of an item that says so. Written once, when the item is made, because
   /// a decided request is deleted after 90 days. An agent never writes on such an item
   /// without a person (`usecases/pm/delegate-automatic.ts`).
   fromOutside     Boolean               @default(false)

@@ -24,6 +24,13 @@ import { addDays, dayKey } from './cycle';
  */
 export type TemplateItemText = string | ItemTextDocument | Readonly<Record<string, unknown>> | null;
 
+/** A sub-item a source brings along. */
+export interface TemplateSubItem {
+    title: string;
+    /** It copies an item whose words came from outside (6.3e2). */
+    fromOutside?: boolean;
+}
+
 /** What a template (or a starter item) says a new item should be. */
 export interface TemplateItemSource {
     templateId: string | null;
@@ -41,7 +48,7 @@ export interface TemplateItemSource {
     /** The goal the source names (A16b): a repeat source's only; no template carries one. */
     goalId?: string | null;
     customFields: Readonly<Record<string, unknown>>;
-    subItems: ReadonlyArray<{ title: string }>;
+    subItems: ReadonlyArray<TemplateSubItem>;
 }
 
 /** The fields of a create a request may name, each overriding the template's. */
@@ -98,7 +105,7 @@ export interface TemplateProjection {
     estimatePoints: number | null;
     estimateMinutes: number | null;
     customFields: Record<string, unknown>;
-    subItems: Array<{ title: string }>;
+    subItems: TemplateSubItem[];
     /** What the template held that the project no longer takes (`label:<id>`, `assignee:<id>`, `field:<id>`, `goal:<why>`, `estimate:unit`). */
     skipped: string[];
 }
@@ -191,7 +198,7 @@ export function templateToCreateInput(source: TemplateItemSource, body: Template
         estimatePoints,
         estimateMinutes,
         customFields,
-        subItems: source.subItems.map((s) => ({ title: s.title })),
+        subItems: source.subItems.map((s) => ({ title: s.title, ...(s.fromOutside ? { fromOutside: true } : {}) })),
         skipped,
     };
 }

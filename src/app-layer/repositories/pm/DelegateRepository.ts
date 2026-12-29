@@ -92,6 +92,12 @@ export class DelegateRepository {
         return db.delegateSession.findFirst({ where: { tenantId: ctx.tenantId, workItemId, status: LIVE }, select: sessionSelect });
     }
 
+    /** Whether anybody but this person has written to the agent in the session (6.3e2). */
+    static async othersWrote(db: PrismaTx, ctx: RequestContext, sessionId: string, userId: string): Promise<boolean> {
+        const others = [{ authorUserId: null }, { authorUserId: { not: userId } }];
+        return (await db.delegateEntry.findFirst({ where: { tenantId: ctx.tenantId, sessionId, kind: 'PROMPT', OR: others }, select: { id: true } })) !== null;
+    }
+
     /** Where the live session of each of these items stands (a page of a list, 6.3b); an item without one is absent. */
     static async liveStatusOfItems(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[]): Promise<Map<string, LiveDelegateStatus>> {
         const rows = await db.delegateSession.findMany({

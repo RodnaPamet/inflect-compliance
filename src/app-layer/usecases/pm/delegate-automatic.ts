@@ -12,9 +12,11 @@
  *   - where a person started the session, by handing the item over or by a
  *     mention, and is the item's assignee now. One a rule started, or somebody
  *     who is not its assignee, proposes;
- *   - never on an item whose first words came from outside: a request, an
- *     import, or a repeat of either (owner decision 858). Whoever wrote those
- *     may change nothing here, so an order hidden in them would gain something.
+ *   - while nobody but them has written to it there. Somebody else's order would
+ *     otherwise be carried out with the assignee's rights, and be said to be theirs;
+ *   - never on an item whose first words came from outside (owner decision 858):
+ *     see `WorkItem.fromOutside`. Whoever wrote those may change nothing here, so
+ *     an order hidden in them would gain something.
  *
  * It is asked once before the write and once inside it, since an item may be
  * reassigned, closed or taken back at any moment.
@@ -46,8 +48,9 @@ async function standingOn(db: PrismaTx, ctx: RequestContext, workItemId: string,
     if (!session || session.agentId !== by.agentId || !ASKED_BY_A_PERSON.has(session.invocation)) return null;
     if (session.runsHere ? session.runRequestId !== by.runRequestId : by.runRequestId !== null) return null;
     const [item] = await WorkItemRepository.listForFanOut(db, ctx, [workItemId]);
-    if (!item || item.fromOutside) return null;
-    return item.assigneeId === session.startedByUserId ? { userId: session.startedByUserId, since: session.createdAt } : null;
+    if (!item || item.fromOutside || item.assigneeId !== session.startedByUserId) return null;
+    if (await DelegateRepository.othersWrote(db, ctx, session.id, session.startedByUserId)) return null;
+    return { userId: session.startedByUserId, since: session.createdAt };
 }
 
 /** The item a write stands on: the one it is about, or the one a new item would stand beneath. */

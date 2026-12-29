@@ -23,7 +23,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { collidingRestoredRows, isValidSortKey, keyBetween, planRestoredSortKeys, type LiveSortKeyNeighbours, type RestoredSortKeyRow } from '@/app-layer/domain/pm/fractional-index';
 import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-item-graph';
-import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
+import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection, type TemplateSubItem } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { assertCanReadCycles } from '@/app-layer/policies/pm/cycle';
@@ -780,7 +780,7 @@ export interface CreateInTxOptions {
     /** The repeat this item is an occurrence of, and its date. */
     recurrence?: { recurrenceId: string; occurrenceOn: string };
     /** Sub-items the caller projected itself (a repeat's copy of its source's). */
-    subItems?: ReadonlyArray<{ title: string }>;
+    subItems?: ReadonlyArray<TemplateSubItem>;
     /** Added to the `WORK_ITEM_CREATED` entry's metadata. */
     metadata?: Readonly<Record<string, unknown>>;
     /**
@@ -794,7 +794,7 @@ export interface CreateInTxOptions {
     import?: ImportCreateOptions;
     /** The input is the caller's own request (A12d): a description it names mentions people. A template's, a repeat's and a requester's text names nobody. */
     ownRequest?: boolean;
-    /** Its words came from outside (6.3e2): a request's, or those of an item of that kind a repeat copies. An import's always do. */
+    /** Its words came from outside (6.3e2): a request's, or copied from an item that says so. An import's, and what a key makes, always do. */
     fromOutside?: boolean;
 }
 
@@ -958,7 +958,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
     const times = createdTimes(opts.import, state.category, stateTransitionEffects('BACKLOG', state.category, {}, now));
 
-    const fromOutside = Boolean(opts.import) || opts.fromOutside === true;
+    // A key is a program: what it passes on may be anybody's (a form's, a mailbox's).
+    const fromOutside = opts.fromOutside === true || opts.import !== undefined || ctx.apiKeyId !== undefined;
     const row = await WorkItemRepository.create(db, ctx, {
         projectId: project.id,
         teamId: project.teamId,
@@ -1042,7 +1043,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const subSkipped = new Set<string>();
     for (const sub of subItems) {
         // guardrail-allow: n+1 — a template's sub-items, at most TEMPLATE_LIMITS.subItems (50), each claiming its number in order.
-        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null, fromOutside }, fieldSet);
+        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null, fromOutside: fromOutside || sub.fromOutside }, fieldSet);
         for (const s of made.skipped) subSkipped.add(s);
     }
     const withLabels = labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row;
@@ -1082,7 +1083,7 @@ export async function insertTemplateItemInTx(
         estimatePoints?: number | null;
         estimateMinutes?: number | null;
         templateId: string | null;
-        /** A repeat's copy of the sub-items of an item from outside (6.3e2). */
+        /** It copies an item whose words came from outside (6.3e2). */
         fromOutside?: boolean;
         projectTemplateId?: string;
     },
@@ -1190,6 +1191,8 @@ export async function insertTemplateItemInTx(
 export interface CreateWorkItemSteps {
     /** Before anything is read or locked; what it throws ends the create. */
     before(db: PrismaTx): Promise<void>;
+    /** Whether its words came from outside (6.3e2). */
+    fromOutside?(db: PrismaTx): Promise<boolean>;
     after(db: PrismaTx, made: CreatedWorkItemDto): Promise<void>;
 }
 
@@ -1212,7 +1215,7 @@ export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemI
     const make = () =>
         inCreateTurn(ctx, input, async (db) => {
             await steps?.before(db);
-            const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
+            const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true, fromOutside: await steps?.fromOutside?.(db) });
             await steps?.after(db, made);
             return made;
         });

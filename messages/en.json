@@ -7422,7 +7422,7 @@
         "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}",
         "withoutApproval": {
           "asks": "A person approves what the agent asks for with this tool.",
-          "on": "Since {when}, what the agent asks for with this tool is made without an approval: on a work item it was handed, for the assignee who handed it over. A work item from outside still waits for a person.",
+          "on": "Since {when}, what the agent asks for with this tool is made without an approval: on a work item it was handed, for the assignee who handed it over. A work item from outside still waits for a person, and so does one where somebody else has written to the agent.",
           "onlyOwner": "Only the workspace’s Owner can let it do without.",
           "cannot": "It cannot do without yet:",
           "stillAsks": "A person approves it all the same:",
@@ -7436,7 +7436,7 @@
           "turnOn": "Do without an approval",
           "turnOff": "Ask for an approval again",
           "confirmTitle": "Let the agent write without an approval?",
-          "confirmBody": "When the assignee of a work item hands it to this agent, what the agent asks for with {toolName} on that item, or on a new one beneath it, is made at once in the assignee’s name. Nobody sees it first. A work item that began as a request or an import still waits for a person, and so does a repeat of one. The item’s activity and the audit log say that the agent did it and that nobody approved it.",
+          "confirmBody": "When the assignee of a work item hands it to this agent, what the agent asks for with {toolName} on that item, or on a new one beneath it, is made at once in the assignee’s name. Nobody sees it first, and the project’s rules act on it as on any change. A work item that came from outside still waits for a person: a request, an import, a Slack message, whatever a program added with an API key, and any copy of these. So does an item where somebody else has written to the agent. The item’s activity and the audit log say that the agent did it and that nobody approved it.",
           "done": "{toolName} no longer asks for an approval",
           "undone": "{toolName} asks for an approval again",
           "failed": "This could not be changed. Try again."

@@ -7633,7 +7633,8 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
 1. **The owner decides** how much AI a seat's month includes. By the seat, with the use of AI up to a monthly limit, is
    decided (853), and so is the price, EUR 12 a month before VAT (859); the use is counted and the limit is one constant
    with no amount in it (8.1c).
-   Also whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
+   A guest costs none, up to five for each paid seat (860).
+   Also who may start a workspace alone (42), and whether the module may stand
    beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
 2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
    rolled back past it.
@@ -8348,7 +8349,7 @@ As built (8.1d, first half: somebody without a seat is outside the module everyw
   of a person who has none. The module's own people did not ask for a seat: they would have been offered as an assignee
   and accepted as one, and have gone on getting bells, reminders and the daily email about work they cannot open.
 - **Where it is asked.** `PmMemberRepository` is the module's one source of people, so it asks there: whoever may be
-  named, asked or told holds a seat where seats are counted. A guest needs none (question 39). Nothing is read while the
+  named, asked or told holds a seat where seats are counted. A guest needs none (860). Nothing is read while the
   module is not sold, which is today: `peopleWithoutSeatInTx` of `src/lib/server/module-grants.server.ts` ends at the
   list of sold modules.
 - **What names them already keeps them**, as it keeps somebody deactivated: a seat is given back in a moment. Their open
@@ -8759,31 +8760,51 @@ As built (6.3e2, the Owner's switch, and the write):
   the item's assignee now; and only in that session's own run, or through the agent's own key where
   it works elsewhere. What somebody asks the same agent in the assistant is not that work and waits.
   All of it is asked again inside the write, so an item reassigned or an agent stopped in between is refused.
+- **Once somebody else has written to the agent in the session, by its box or a mention, the rest of that
+  session waits.** The agent does what it is told there, so another member's order would otherwise be
+  carried out with the assignee's rights and be said to be the assignee's. A session begun again
+  after it is stopped starts without it.
+- **A run that read a person's own data outside the module writes nothing by itself** (`READ_ELSEWHERE`):
+  a CRM record or mail could reach whoever reads the item. It is the question the module already asks
+  before it shows a run's answer. An agent that works elsewhere through its own key may have
+  read anything there, and nothing here can know it.
 - **Once.** The same thing asked again in one session waits for a person, whatever became of the
   first: made, rejected, or undone by somebody. Two calls at once make one, since the claim holds the
   grant's row. After a hundred proposals of one kind in a session, the rest wait.
 - **A write that fails is tried once more and then handed back**, which an approval never is: the
   module knows a proposal by its id and makes nothing twice. The nightly expiry sweep does the same
-  for a process that died in between, after a quarter of an hour.
+  for a process that died in between, after a quarter of an hour. Naming what was made is tried twice
+  too. If both fail, the sweep hands a person a proposal that has been made: approving it
+  finds the record, and rejecting it takes nothing back.
 - **Not changed:** the tools' descriptions still say that nothing is created. A workspace pins that
   text, and a changed one stops every agent that has it until somebody approves it again. The answer
   to the call says what was made, and a run here is told to read it.
-- **Left as it is:** a change and an assignment are held to the item's version and not to the session, so one
-  may land in the instant after the agent was stopped.
+- **Left as it is:** the switch is held while a proposal is claimed, and the record is written in a
+  transaction after that, so one write may land in the instant after the switch was turned off. A change and
+  an assignment are held to the item's version and not to the session, so one may land in the instant after
+  the agent was stopped.
+- **A project's rules act on what an agent made**, as on any change, and the dialog says so.
 - **The review of the workspace's agents** (an access review of registered agents) says it too: a grant in
   the reviewer's pack names the Owner who allowed it and since when, and the page counts such tools.
 - Nothing turns itself on.
 - **An item from outside always waits for a person** (decision 858), whatever the switch says, and so
-  does a new item beneath it. `WorkItem.fromOutside` says so for good: an item made of a request, by
-  an import, or by a repeat that copied one of these, with the sub-items that came along. It is
-  written once, by `createWorkItemInTx`, and the migration
-  `20270326100000_pm_item_from_outside` marks the items that were there before. The request itself
-  could not answer: it is deleted 90 days after its decision. Every request counts, an internal
-  form's too, because whoever sends one may be somebody who can change nothing in the project.
+  does a new item beneath it. `WorkItem.fromOutside` says so for good. It is written once, by
+  `createWorkItemInTx` and the insert below it, for an item made
+  - of a request, by an import, or with an API key, which passes on what some other program was given;
+  - of a Slack message, whose author may be of another company or a program. `/islestone new` is a
+    member's own words;
+  - of an item that is marked: by a repeat, by a project template that was saved with its items, or by a rule
+    that puts the item's title into the new one's. Of a source that is not marked, a sub-item that is
+    stays marked.
+- The migration `20270326100000_pm_item_from_outside` marks the requests, imports and repeats that were
+  there before, and what stands beneath those copies. Not a copy whose repeat was removed, nor what
+  a key, Slack, a rule or a template made: only workspaces of the preview hold any. A mark, and not a
+  look at the request, because a request is deleted 90 days after its decision. Every request counts, an
+  internal form's too, because whoever sends one may be somebody who can change nothing in the project.
 - **What does not count as outside**, on purpose: a request merged into an item that was there (no
-  tool shows an agent its text); an item a person typed or made of a template, whatever they pasted
-  into it; and what a guest wrote. A guest who contributes may make these changes themselves, and one
-  who only reads writes nothing. What anybody planted in such an item is held to that item: the agent
+  tool shows an agent its text); an item a person typed or made of an item template, whatever they pasted
+  into it; a comment, and what a key changed or commented later; and what a guest wrote. A guest who
+  contributes may make these changes themselves, and one who only reads writes nothing. What anybody planted in such an item is held to that item: the agent
   can write there and beneath it, in the assignee's name, and nowhere else (the suite of 6.6a shows it).
 
 As built (6.3f1, the budgets counted, reserved and shown; no route sets one yet):
@@ -9923,3 +9944,10 @@ a redirect with a long body.
 - D. Decide later.
 - *Decided on 29 December 2026, as recommended: B,* before VAT. How much AI a seat's month
   includes stays open until a few weeks of real use can be read.
+
+**860. Whether a guest from another company needs a paid seat (853).**
+- A. No, up to five guests for each paid seat, and at most 200 in a workspace and 50 in a
+  project. Built so since 8.4g; the numbers stand in `src/lib/pm/guests/config.ts`.
+- B. Yes, every guest needs a seat.
+- C. No, and without a limit.
+- *Decided on 29 December 2026, as recommended: A.*

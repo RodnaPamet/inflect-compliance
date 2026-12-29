@@ -286,6 +286,13 @@ describeFn('the PM repeats', () => {
             await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: true } });
             expect(await run(3)).toMatchObject({ created: 1 });
             expect(await outside()).toEqual([{ title: src.title, fromOutside: true }, { title: 'Look into it', fromOutside: true }]);
+            // A sub-item can be from outside beneath one that is not.
+            await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: false } });
+            await createWorkItem(member, { projectId, typeId, title: 'And answer', parentId: src.id });
+            await prisma.workItem.updateMany({ where: { parentId: src.id, title: 'Look into it' }, data: { fromOutside: true } });
+            expect(await run(4)).toMatchObject({ created: 1 });
+            const mixed = [{ title: src.title, fromOutside: false }, { title: 'Look into it', fromOutside: true }, { title: 'And answer', fromOutside: false }];
+            expect(await outside()).toEqual(mixed);
             await removeWorkItemRecurrence(member, src.id);
         });
 

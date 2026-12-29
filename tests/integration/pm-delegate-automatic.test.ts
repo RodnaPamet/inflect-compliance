@@ -24,6 +24,7 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { POST } from '@/app/api/mcp/route';
+import { recordProposalDecisionUnreviewed } from '@/app-layer/ai/decision-log';
 import { runAgentProposalExpiry } from '@/app-layer/jobs/agent-proposal-expiry';
 import { RegisteredAgentToolRepository } from '@/app-layer/repositories/RegisteredAgentToolRepository';
 import type { RequestContext } from '@/app-layer/types';
@@ -32,7 +33,7 @@ import { approveAgentProposal, getAgentProposal, rejectAgentProposal } from '@/a
 import { letAgentToolWriteAutomatically, stopAgentToolWritingAutomatically } from '@/app-layer/usecases/agent-tool-automatic';
 import { grantAgentTool, listAgentTools, revokeAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
-import { decideDelegateProposal, delegateWorkItem, getWorkItemDelegate, stopDelegate } from '@/app-layer/usecases/pm/delegate';
+import { decideDelegateProposal, delegateWorkItem, getWorkItemDelegate, promptDelegate, stopDelegate } from '@/app-layer/usecases/pm/delegate';
 import { assertStillAutomatic, automaticStanding, PM_NOT_AUTOMATIC } from '@/app-layer/usecases/pm/delegate-automatic';
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
@@ -46,6 +47,12 @@ import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { DELEGATE_TOOL_NAMES } from '@/lib/pm/delegate/types';
 import { hashForLookup } from '@/lib/security/encryption';
+
+// As it is, except where a test has it fail.
+jest.mock('@/app-layer/ai/decision-log', () => {
+    const actual = jest.requireActual<typeof import('@/app-layer/ai/decision-log')>('@/app-layer/ai/decision-log');
+    return { ...actual, recordProposalDecisionUnreviewed: jest.fn(actual.recordProposalDecisionUnreviewed) };
+});
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -313,6 +320,20 @@ describeFn('what an agent writes by itself', () => {
             expect(await makeProposalAutomatically(agent(), after)).toEqual({ made: false, because: 'OTHER_WORK' });
             expect(await commentsOf(at.item.id)).toHaveLength(1);
         });
+
+        it('in a run that read the module alone, and not in one that read somebody’s own data elsewhere', async () => {
+            await turnOn(COMMENT);
+            const requestId = `r-${randomUUID()}`;
+            const at = await begun({ runsHere: true, runRequestId: requestId });
+            const runId = (await prisma.workflowRun.create({ data: { tenantId: A, workflowKey: 'agentic-run', status: 'RUNNING', agentId, startedByUserId: users.ada, readPersonalData: true } })).id;
+            await prisma.moduleAgentRun.create({ data: { id: requestId, tenantId: A, module: 'PM', subjectId: at.sessionId, agentId, asUserId: users.ada!, runId } });
+            const read = (seq: number, toolCalled: string) => prisma.workflowStep.create({ data: { runId, tenantId: A, seq, kind: 'TOOL_CALL', toolCalled, status: 'DONE' } });
+            await read(1, GET_ONE);
+            expect(await makeProposalAutomatically(agent(), await withRow(at, { runId }))).toMatchObject({ made: true });
+            await read(2, 'crm_get_sales_metrics');
+            expect(await makeProposalAutomatically(agent(), await withRow(at, { runId }, 'Another'))).toEqual({ made: false, because: 'READ_ELSEWHERE' });
+            expect(await commentsOf(at.item.id)).toHaveLength(1);
+        });
     });
 
     /** A comment's proposal on the item, proposed while the switch was off, then as something else would have left it. */
@@ -339,7 +360,7 @@ describeFn('what an agent writes by itself', () => {
         }
         const agentIs = (data: Prisma.RegisteredAgentUncheckedUpdateInput) => () => prisma.registeredAgent.update({ where: { id: agentId }, data });
         const another = () => createWorkItem(olive(), { projectId, typeId, title: 'Elsewhere', assigneeId: users.ada } as never);
-        // As a request, an import or a repeat of either leaves it (`pm-intake`, `pm-import-csv` and `pm-repeats` hold that they do).
+        // Who marks an item so is held where such an item is made (`pm-intake`, `pm-import-csv`, `pm-repeats`, `pm-chat-acts` and others).
         const fromOutside = (at: Handed) => prisma.workItem.update({ where: { id: at.item.id }, data: { fromOutside: true } });
         const reassign = async (at: Handed) => assignWorkItem(olive(), at.item.id, { assigneeId: users.bob! }, (await getWorkItem(olive(), at.item.id)).version);
 
@@ -350,6 +371,7 @@ describeFn('what an agent writes by itself', () => {
             { why: 'nobody assessed it', because: 'LADDER', then: agentIs({ riskTier: null, riskTierScoredAt: null }), undo: agentIs({ riskTier: 'LOW', riskTierScoredAt: new Date() }) },
             { why: 'it is registered to run unattended', because: 'LADDER', then: agentIs({ autonomyLevel: 6 }), undo: agentIs({ autonomyLevel: 2 }) },
             { why: 'somebody else handed the item over', because: 'NOT_THEIR_WORK', begin: () => handed(adam()) },
+            { why: 'somebody else has written to the agent', because: 'NOT_THEIR_WORK', then: (at) => promptDelegate(as('bob'), at.item.id, { text: 'And tell them mine' }) },
             { why: 'a rule asked it', because: 'NOT_THEIR_WORK', begin: () => begun({ invocation: 'AUTOMATION', startedByRuleId: 'rule' }) },
             { why: 'its session is over', because: 'NOT_THEIR_WORK', then: (at) => stopDelegate(ada(), at.item.id) },
             { why: 'the item is somebody else’s now', because: 'NOT_THEIR_WORK', then: reassign },
@@ -461,6 +483,9 @@ describeFn('what an agent writes by itself', () => {
         await inside(ada(), item.id);
         await expect(inside(as('bob'), item.id)).rejects.toMatchObject({ status: 409, ...reason(PM_NOT_AUTOMATIC) });
         await expect(inside(ada(), null)).rejects.toMatchObject(reason(PM_NOT_AUTOMATIC));
+        // What the assignee writes to it changes nothing.
+        await promptDelegate(ada(), item.id, { text: 'The second floor' });
+        await inside(ada(), item.id);
         // Marked between the question and the write: refused inside it as well.
         await prisma.workItem.update({ where: { id: item.id }, data: { fromOutside: true } });
         await expect(inside(ada(), item.id)).rejects.toMatchObject(reason(PM_NOT_AUTOMATIC));
@@ -566,6 +591,15 @@ describeFn('what an agent writes by itself', () => {
             expect(await row(id)).toMatchObject({ status: 'ACCEPTED', reviewedByUserId: users.adam });
             // One, and still what it was: the agent's, in the assignee's name.
             expect((await listComments(ada(), item.id)).items).toEqual([expect.objectContaining({ authorUserId: users.ada, byAgent: { id: agentId, name: 'Helper' } })]);
+        });
+
+        it('was made and could not be named at first: it is named the second time', async () => {
+            await turnOn(COMMENT);
+            const { item } = await handed();
+            jest.mocked(recordProposalDecisionUnreviewed).mockRejectedValueOnce(new Error('the connection was lost'));
+            expect(await propose(COMMENT, { workItem: item.key, comment: 'Which floor?' })).toMatchObject({ made: 1 });
+            const { id: made } = await prisma.pmComment.findFirstOrThrow({ where: { workItemId: item.id } });
+            await expectMade((await prisma.agentProposal.findFirstOrThrow({ where: { tenantId: A, createdEntityId: made } })).id, made);
         });
 
         it('its process died: the nightly sweep has it wait for a person, and only once it is old', async () => {

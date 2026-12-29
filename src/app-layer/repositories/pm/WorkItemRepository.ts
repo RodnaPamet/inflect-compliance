@@ -2051,6 +2051,13 @@ export class WorkItemRepository {
         });
     }
 
+    /** Which of these items say that their first words came from outside (6.3e2), for what is about to copy them. */
+    static async outsideAmong(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<ReadonlySet<string>> {
+        if (ids.length === 0) return new Set();
+        const rows = await db.workItem.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] }, fromOutside: true }, take: ids.length, select: { id: true } });
+        return new Set(rows.map((r) => r.id));
+    }
+
     /**
      * Is there already an item for this occurrence (a copy made before a hold
      * and a resume)? Deleted ones count: the occurrence unique covers them,
@@ -2091,6 +2098,7 @@ export class WorkItemRepository {
                 milestoneId: true,
                 estimatePoints: true,
                 estimateMinutes: true,
+                fromOutside: true,
                 labels: { select: { labelId: true }, orderBy: { labelId: 'asc' } },
             },
         });

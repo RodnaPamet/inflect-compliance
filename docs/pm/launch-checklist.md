@@ -40,24 +40,24 @@ What still stands between today and the launch:
 
 ### 2. What the owner decides
 
-Seven answers, of 26 and 29 December 2026, stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, 858 and 859,
+Eight answers, of 26 and 29 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855 and 858 to 860,
 each as recommended. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
 |---|---|---|
 | Sold by the seat, the use of AI in it up to a monthly limit (853); a seat costs EUR 12 a month before VAT (859, 29 December 2026) | The size of the limit | Selling (part 3), the price page |
+| A guest from another company needs no seat, up to five for each paid seat (860, 29 December 2026) | Nothing | Nothing |
 | An agent may write without somebody's approval, off until an Owner allows it for one agent and one tool, and never on an item from outside (858, 29 December 2026) | Nothing | Nothing |
 | One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
 | One support address for the whole product, a status page hosted outside our own server (855) | The address, the provider | Part 7 |
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
 | A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
 
-Not decided yet. Selling cannot be finished without the first.
+Not decided yet:
 
 | Decision | Recommended | What waits for it |
 |---|---|---|
-| Does a guest from another company cost a seat? | No, up to five for each paid seat | Selling. Guests are built on this answer, which stands in one file |
 | May somebody outside start a workspace with it alone? | By invitation until after the first customers | The sign-up page |
 | May a workspace have it beside CRM or ERP? | Not before the launch | Nothing. It is refused today |
 | May a roadmap or a page be shown to anyone with a link? | Yes, off until a workspace's Owner allows it, always with an end date | The switch of that part |

@@ -70,9 +70,10 @@ export class RegisteredAgentToolRepository {
 
     /**
      * Whether an Owner lets the agent use the tool without an approval, with the
-     * grant's row held until the transaction ends: whoever turns it off, or takes
-     * the grant away, waits for the write this lets through, and every one after
-     * that finds it off. It also puts an agent's own calls one after the other.
+     * grant's row held until the caller's transaction ends. The caller claims the
+     * proposal in it and writes the record in another, after it: turning the switch
+     * off stops every proposal claimed from then on, not one that was claimed the
+     * instant before. It also puts an agent's own calls one after the other.
      */
     static async holdAutomatic(db: PrismaTx, ctx: RequestContext, agentId: string, toolName: string): Promise<{ byUserId: string } | null> {
         const rows = await db.$queryRaw<Array<{ automaticByUserId: string | null }>>`

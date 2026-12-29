@@ -19,7 +19,9 @@
  *      card, the risk tier and the autonomy level, composed by the one function
  *      that says how many people must sign. The switch loosens none of them;
  *   5. the agent worked through a key of its own, or in a run its module asked for,
- *      and not in a conversation somebody has with it in the assistant;
+ *      and not in a conversation somebody has with it in the assistant. Such a run
+ *      has read nothing outside that module that is a person's own (a CRM record,
+ *      mail), or what it writes could carry that to whoever reads the module;
  *   6. the module says for whom: the person whose work it is, who asked the agent;
  *   7. that person, as they are now, could approve it: an active member who may
  *      write and holds the action's own key;
@@ -58,6 +60,7 @@ import { logger } from '@/lib/observability/logger';
 import { recordProposalDecisionUnreviewed } from '../ai/decision-log';
 import { resolveMemberContext } from '../context-system';
 import { RegisteredAgentToolRepository } from '../repositories/RegisteredAgentToolRepository';
+import { runsWithPersonalDataBeyond } from '../services/personal-run-text';
 import type { RequestContext } from '../types';
 import {
     assertGuardAllowedToCommit,
@@ -78,6 +81,7 @@ import { readModuleAgents } from './module-agents';
  *   - MARKED_BY_GUARD: the guard found something, now or at the last scan.
  *   - LADDER: the card, the tier or the autonomy level asks for a person.
  *   - OTHER_WORK: made in a run that no module asked for, or in the assistant.
+ *   - READ_ELSEWHERE: its run read what is a person's own in another module, or in their mail.
  *   - NOT_THEIR_WORK: the module names nobody it could be made for.
  *   - PERSON_MAY_NOT: that person has left, or lacks the key the write asks.
  *   - NO_LONGER_FITS: the module's own check refused it.
@@ -93,6 +97,7 @@ export type WaitsBecause =
     | 'MARKED_BY_GUARD'
     | 'LADDER'
     | 'OTHER_WORK'
+    | 'READ_ELSEWHERE'
     | 'NOT_THEIR_WORK'
     | 'PERSON_MAY_NOT'
     | 'NO_LONGER_FITS'
@@ -138,6 +143,12 @@ async function proposerOf(ctx: RequestContext, row: Waiting, agentId: string): P
         db.moduleAgentRun.findFirst({ where: { tenantId: ctx.tenantId, runId, agentId, runEndedAt: null }, select: { id: true, module: true } }),
     );
     return request !== null && request.module === sourceModule ? { agentId, runRequestId: request.id } : null;
+}
+
+/** Whether the run it was made in read what is a person's own outside the module. What an agent read through a key of its own, elsewhere, nothing here knows. */
+async function readElsewhere(ctx: RequestContext, { runId, sourceModule }: Waiting): Promise<boolean> {
+    if (runId === null || sourceModule === null) return false;
+    return (await runInTenantContext(ctx, (db) => runsWithPersonalDataBeyond(db, ctx.tenantId, [runId], sourceModule))).has(runId);
 }
 
 /** Whether the agent asked for the same thing earlier in this work, whatever became of it. */
@@ -193,6 +204,7 @@ async function attempt(ctx: RequestContext, id: string): Promise<AutomaticOutcom
     // 5 and 6.
     const by = await proposerOf(ctx, row, agentId);
     if (by === null) return waits('OTHER_WORK');
+    if (await readElsewhere(ctx, row)) return waits('READ_ELSEWHERE');
     const standing = await action.automatic.standing(ctx, stored, by);
     if (standing === null) return waits('NOT_THEIR_WORK');
 
@@ -245,11 +257,14 @@ async function attempt(ctx: RequestContext, id: string): Promise<AutomaticOutcom
         return waits('NOT_MADE');
     }
 
-    // The record is there. Its name on the row and the stamp go together.
-    await runInTenantContext(ctx, async (db) => {
-        await nameWhatProposalMade(db, ctx, id, 'AUTOMATIC', entityId);
-        await recordProposalDecisionUnreviewed(db, ctx, id);
-    });
+    // The record is there. Its name on the row and the stamp go together, and are asked twice as the write
+    // is: without them the sweep would hand a person a proposal that has been made.
+    const settle = () =>
+        runInTenantContext(ctx, async (db) => {
+            await nameWhatProposalMade(db, ctx, id, 'AUTOMATIC', entityId);
+            await recordProposalDecisionUnreviewed(db, ctx, id);
+        });
+    await settle().catch(settle);
     await appendAuditEntry({
         tenantId: ctx.tenantId,
         // Whom it was made for. The type says that it was not their act, as on the proposal's own entry.
