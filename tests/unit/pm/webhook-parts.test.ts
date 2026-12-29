@@ -35,8 +35,8 @@ describe('public event names', () => {
 });
 
 describe('the payload', () => {
-    it('renames the internal words and drops the workspace id and the automation chain', () => {
-        expect(serializeEventData({ workItemId: 'i1', fromStateId: 's1', toStateId: 's2', toCategory: 'STARTED', toUserId: 'u2', tenantId: 't1', __automationChain: ['r1'] })).toEqual({
+    it('renames the internal words and drops the workspace id, the automation chain and the agent, whom the actor names', () => {
+        expect(serializeEventData({ workItemId: 'i1', fromStateId: 's1', toStateId: 's2', toCategory: 'STARTED', toUserId: 'u2', tenantId: 't1', viaAgentId: 'ag1', __automationChain: ['r1'] })).toEqual({
             workItemId: 'i1',
             fromStatusId: 's1',
             toStatusId: 's2',
@@ -67,6 +67,10 @@ describe('the payload', () => {
         expect(webhookActorOf('API_KEY', 'u1', sys)).toEqual({ kind: 'api_key', memberId: 'u1' });
         expect(webhookActorOf('USER', 'u1', sys)).toEqual({ kind: 'member', memberId: 'u1' });
         expect(webhookActorOf('USER', null, sys)).toEqual({ kind: 'system' });
+        // An agent by itself, for that member (6.3e); what a rule or the system did is never an agent's.
+        expect(webhookActorOf('USER', 'u1', sys, 'ag1')).toEqual({ kind: 'member', memberId: 'u1', via: 'agent', agentId: 'ag1' });
+        expect(webhookActorOf('AUTOMATION', 'sys_t1', sys, 'ag1')).toEqual({ kind: 'automation' });
+        expect(webhookActorOf('USER', 'u1', sys, 7)).toEqual({ kind: 'member', memberId: 'u1' });
     });
 
     it('a URL in a list keeps its host and hides its path and query', () => {

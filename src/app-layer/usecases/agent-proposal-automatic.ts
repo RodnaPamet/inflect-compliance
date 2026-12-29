@@ -300,7 +300,8 @@ async function attempt(ctx: RequestContext, id: string): Promise<AutomaticOutcom
             allowedByUserId: claimed.allowedByUserId,
             approvalsRecorded: 0,
         },
-        metadataJson: { agentId, createdEntityId: entityId, proposedByApiKeyId: row.proposedViaKeyId },
+        // `via`, as on the entry of the change itself: the Audit log then names the agent beside the person.
+        metadataJson: { via: 'agent-automatic', agentId, createdEntityId: entityId, proposedByApiKeyId: row.proposedViaKeyId },
     }).catch(() => undefined);
     return { made: true, entityId };
 }

@@ -194,6 +194,19 @@ export type PmBellKind = keyof typeof PM_BELLS;
 /** Who mentioned them, when that person gave no name (their address is encrypted at rest, a bell is not). */
 export const SOMEBODY = 'Someone';
 
+/** The agent that did it for somebody (6.3e), where its name is not told: it left the register, or the reader is a guest, who is told no agent's name (8.4f). */
+const AN_AGENT = 'An agent';
+
+/** Who did it, as a bell and its mail store it: the person, and before them the agent that did it for them by itself. */
+export function agentForPerson(agent: string | null, person: string | null): string {
+    return person ? `${agent ?? AN_AGENT} (${person})` : (agent ?? AN_AGENT);
+}
+
+/** The same in the reader's language: a name stays as it is, and an agent without one is `anAgent`. */
+export function readWho(who: string, anAgent: string): string {
+    return who === AN_AGENT || who.startsWith(`${AN_AGENT} (`) ? anAgent + who.slice(AN_AGENT.length) : who;
+}
+
 /** A checklist record as a bell or an email names it (A33d), in no language: its own name when it has one, its checklist and its project. */
 export function checklistRecordLabel(record: { name: string | null; checklistName: string; projectName: string }): string {
     const name = record.name?.trim();
@@ -329,7 +342,7 @@ export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
                 return message === null ? undefined : { title: tTitles(`stock.${kind}`), message };
             }
             const params = parseSentence(s.body, row.message);
-            if (params?.who === SOMEBODY) params.who = tBodies('stock.pmSomebody');
+            if (params?.who) params.who = params.who === SOMEBODY ? tBodies('stock.pmSomebody') : readWho(params.who, tBodies('stock.pmAnAgent'));
             if (params?.label === A_WORK_ITEM) params.label = tBodies('stock.pmAWorkItem');
             if (params) return { title: tTitles(`stock.${kind}`), message: tBodies(`stock.${kind}`, withDays(params, day)) };
         }

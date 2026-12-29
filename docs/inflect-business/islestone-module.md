@@ -9591,6 +9591,28 @@ As built (H7, B: limits on what agents may use), 2026-12-29:
 - **The assistant and the module's questions take their place before the call,** in the step that compares
   (`takeGeneration`). With Redis down each process counts for itself; it used to let everything through.
 
+As built (H7, M: what an agent wrote is named as such), 2026-12-29:
+
+- **An agent's own act is named wherever the person's name stands for it:** `writtenByAgent` on an item's own answer and
+  on a comment in the public API, "Made by: Helper for Ada (without an approval)" on the item's page, the User column of
+  the Audit log, `via: "agent"` with `agentId` beside `memberId` in a webhook, and in the module's export. Each has
+  the person beside it, whose rights it had. What a person approved is still that person's (6365, 8735, 7005): only the
+  Audit log says that they carried out an agent's proposal, and the export names the proposal.
+- **An item asks one row more** (`PmProposalResult` by the item), and the agent's name only where there is one. A list of
+  items does not ask, so `WorkItemSummary` leaves the field out.
+- **The Audit log reads two words of an entry's metadata,** `via` and `agentId` (`AuditLogRepository.agentsBehind`).
+- **The outbox's row carries `viaAgentId`** beside the event's ids. A container of the release before sends it on
+  inside `data` for the minutes that both run; this one takes it out and says it of the actor.
+- **The export** nests `pmProposalResults` in an item and a comment, so an entry's `proposalId` leads to what was made.
+- **The Activity goes back a page at a time,** each page from the end of the one before, so nothing is skipped when the
+  first one moves. A drafted answer says so there too.
+- **A guest is told "an agent"** on the page, in the bell and in the mail, also of a comment that asks one. Bells and mails
+  gave its name until now, against 8.4f. An agent that left the register is the same in a bell: "An agent (Ada)".
+- An accepted request's audit entry keeps the id of the suggestion its dialog was filled from.
+- **Left out on purpose:** `pm_get_work_item` and `pm_list_work_item_comments`, whose answers stand in the evaluation sets of
+  eight texts: a field more there is measured with the next paid run. A copy made by a repeat or a template does not
+  say that an agent wrote its source: nothing on an item holds that, and the source says it.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

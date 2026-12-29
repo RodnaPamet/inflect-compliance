@@ -77,6 +77,8 @@ curl -H "Authorization: Bearer $INFLECT_API_KEY" https://<your host>/api/t/<slug
 
 The document lists every parameter and field; a parameter a route does not know is a 400. `GET /work-items` takes the list's filters (`projectId`, `teamId`, `typeId`, `statusId`, `statusCategory`, `priority`, `labelId`, `parentId`, `assigneeId`, `createdById`, `cycleId`, `milestoneId`, `waitingOnId`, `due`, `q`, `includeArchived`) and an order (`order`, `dir`). `waitingOnId` takes a member's id, or `firm:` and a firm's id. An item names the firm it waits on in `waitingOnFirm` (`id` and `name`, or `null`).
 
+An item's own answer and a comment carry `writtenByAgent` (`id` and `name`, or `null`): the agent that made or wrote it by itself, with the rights of the person in `createdById` or `authorId` and with nobody approving it. `name` is `null` once the agent is removed. What a person approved is that person's, and says `null`; so does everything else. A list of items leaves the field out.
+
 ### Writes
 
 Every write goes through the same rules a person's change in the app does: the item's type's field set (400 `FIELD_SET_UNMET` naming the fields a create or a change leaves out, 400 `FIELD_HIDDEN` for a field the type hides), a project that is archived (409 `PROJECT_ARCHIVED`), a closed item for waiting on (409 `ITEM_CLOSED`), a start after the due date (400 `START_AFTER_DUE`), the blocks cycle (409), the item's bells, its watchers' notices, its Activity and the workspace's automations. The audit trail records each write as the key's. What only a person may do is not in v1: an estimate, an item's answer, a review response, time.

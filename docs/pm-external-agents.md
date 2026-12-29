@@ -15,9 +15,16 @@ and token exchange are in the [API consumer guide](./api-consumer-guide.md).
   work. The agent stands beside them.
 - It **reads** work items, comments, projects, milestones, cycles and custom
   fields, as far as its key reaches.
-- It **changes nothing by itself**. A new item, a changed field, an assignment
-  and a comment are proposals. A person approves each, and it is then made in
-  that person's name.
+- It **proposes** every change. A new item, a changed field, an assignment and a
+  comment are proposals. A person approves each, and it is then made in that
+  person's name.
+- A workspace's Owner may let one agent make one or more of those four kinds of
+  change **without an approval**, on an item that its assignee handed to it. What
+  came from outside (a request, an import, an API key) always waits for a person.
+  Such a change is made in the assignee's name and marked as the agent's: on the
+  item, in its comments and Activity, in the Audit log, in the project REST API
+  (`writtenByAgent`), in webhooks (`via`) and in the module's export. The answer
+  to the agent's call says what was made and what waits.
 - It writes one thing directly: the entries of its own **session**, the record of
   its work on one item, which everybody who sees the item can read.
 - It does not use the project REST API. `/api/t/<slug>/pm/v1` answers an agent's
