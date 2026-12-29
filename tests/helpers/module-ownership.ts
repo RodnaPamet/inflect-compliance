@@ -801,7 +801,6 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/components/evidence-requests/use-audit-request-features.ts': reader('BEHAVIOUR', 'The one question the request screens ask before offering an audit-edition feature; the server refuses each one elsewhere'),
     'src/components/layout/OrgSidebarNav.tsx': reader('RULE', 'Hides navigation the organization rule refuses'),
     'src/components/layout/SidebarNav.tsx': reader('RULE', 'Hides navigation the rule refuses'),
-    'src/components/layout/org-workspace-switcher.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/components/layout/tenant-switcher.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/components/modules/ModuleNavigation.tsx': reader('BEHAVIOUR', "Names the module switcher's own product, GRC or Audit, by edition"),
     'src/components/modules/OrgModuleSwitcher.tsx': reader('BEHAVIOUR', "Names the organization switcher's own product, GRC or Audit, by edition"),
