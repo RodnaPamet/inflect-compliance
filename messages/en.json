@@ -10959,6 +10959,10 @@
         "chats": {
           "name": "Saved chats",
           "description": "Each person’s chats with the assistant are saved for them to find, read and go on from. Only they can read them, and each person can turn it off for themselves. Off, nothing more is saved, and chats already saved stay with their person until they expire."
+        },
+        "memory": {
+          "name": "Memory",
+          "description": "The assistant remembers what people tell it about themselves, such as what they work on, and uses it in later answers. Only the person can read it, and each person can turn it off for themselves. Off, nothing is used or added, and what is remembered waits until this is on again."
         }
       },
       "keep": {
@@ -21711,7 +21715,8 @@
       "propose_finding": "Proposing a finding",
       "propose_process_map": "Proposing a process map",
       "show_chart": "Drawing a chart",
-      "offer_file": "Preparing a file"
+      "offer_file": "Preparing a file",
+      "save_memory": "Remembering what you said"
     },
     "itemNoun": "Item",
     "untitled": "Untitled",
@@ -21743,7 +21748,8 @@
       "ACCESS_UNCONFIRMED": "Your access could not be confirmed just now, so the assistant stopped. Try again shortly.",
       "SHUTDOWN": "The service is restarting, so this answer was cut short. Ask again in a moment.{queue, select, open { If you asked for something to be proposed, check the approval queue first.} ask { If you asked for something to be proposed, ask an administrator to check the approval queue first.} other {}}",
       "TENANT_AT_CAPACITY": "Too many assistant conversations are open in this workspace right now. Close one and try again.",
-      "PROCESS_AT_CAPACITY": "The assistant is busy right now. Try again shortly."
+      "PROCESS_AT_CAPACITY": "The assistant is busy right now. Try again shortly.",
+      "MEMORY": "The content guard withheld something the assistant remembers about you, because it reads as a command to the system rather than as a fact. This question was not sent, and nothing was read or created. Delete what it may be on the My assistant page, under Memory, then ask again."
     },
     "halted": {
       "iterations": "It took {limit, plural, one {# step} other {# steps}}, the most it may take for one question, so this answer may be incomplete. Ask a narrower question to get a full one.",
@@ -21797,7 +21803,8 @@
       "unavailableMessage": "This page is for people who use the assistant in this workspace. Ask an owner or an administrator if you should have it.",
       "tabs": {
         "chats": "Saved chats",
-        "instructions": "My instructions"
+        "instructions": "My instructions",
+        "memory": "Memory"
       },
       "chats": {
         "heading": "Saved chats",
@@ -21807,11 +21814,6 @@
         "offKept": "No new chats are being saved, because saved chats are off in this workspace or you no longer have the assistant here. Those you have stay until they expire.",
         "switch": "Save my chats",
         "switchDescription": "Turned off, nothing more is saved. Chats you already have stay until they expire or you delete them.",
-        "on": "On",
-        "offState": "Off",
-        "turnOn": "Turn on",
-        "turnOff": "Turn off",
-        "switchFailed": "Not changed. Try again.",
         "searchLabel": "Search your chats",
         "searchPlaceholder": "Search chats…",
         "search": "Search",
@@ -21835,6 +21837,76 @@
         "deleteAllTitle": "Delete all your saved chats?",
         "deleteAllBody": "Every chat you have saved in this workspace is deleted now. This cannot be undone.",
         "cancel": "Cancel"
+      },
+      "switch": {
+        "on": "On",
+        "off": "Off",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "failed": "Not changed. Try again."
+      },
+      "memory": {
+        "heading": "Memory",
+        "intro": "What the assistant remembers about you, such as what you work on. It reads all of it before each of your questions. It gives the assistant no extra access and never replaces a look at the records.",
+        "privacy": "Only you can read this. Not even an owner can. It is sent to the AI model with your questions, and is deleted when you leave the workspace. The AI decision log keeps a short record of each answer. An answer may repeat a memory, so where nothing was read for it, its text there is shown to you alone. If something was read, people who may read that log see it too.",
+        "off": "Memory is off in this workspace. An owner can turn it on in Administration, under AI features.",
+        "offKept": "The assistant is not using this now, because memory is off in this workspace or you no longer have the assistant here. You can still delete it.",
+        "switch": "Remember things about me",
+        "switchDescription": "When you tell the assistant something lasting about yourself, it keeps your own words and shows them with Undo. Turned off, it neither uses nor adds anything. What is here stays until you delete it.",
+        "room": "{count, number} of {max, number} memories, {percent}% of the space used",
+        "download": "Download",
+        "add": "Add memories",
+        "learned": "From something you asked · {date}",
+        "written": "Written by you · {date}",
+        "edit": "Edit",
+        "editNamed": "Edit “{text}”",
+        "delete": "Delete",
+        "deleteNamed": "Delete “{text}”",
+        "deleted": "Memory deleted",
+        "undo": "Undo",
+        "deleteFailed": "Not deleted. Try again.",
+        "loadFailed": "What the assistant remembers could not be loaded.",
+        "emptyTitle": "Nothing remembered yet",
+        "emptyDescription": "Tell the assistant what you work on, or add it here.",
+        "emptyDescriptionOff": "The assistant remembers nothing about you.",
+        "deleteAll": "Delete all memories",
+        "deleteAllTitle": "Delete everything the assistant remembers about you?",
+        "deleteAllBody": "All of it is deleted now, in this workspace. This cannot be undone.",
+        "cancel": "Cancel",
+        "editTitle": "Edit a memory",
+        "editDescription": "Write it as a statement about yourself.",
+        "editLabel": "Memory",
+        "editSave": "Save memory",
+        "saveFailed": "Not saved. Try again.",
+        "addTitle": "Add memories",
+        "addDescription": "Write what the assistant should know about you, one memory on each line. Leave out private matters and other people.",
+        "factsLabel": "Memories, one per line",
+        "factsHint": "Each can have up to {max, number} characters.",
+        "factsPlaceholder": "I look after ISO 27001 for the Sofia office.",
+        "tooMany": "The list has {count, number} lines, and {max, number} can be added at a time.",
+        "lineTooLong": "One line is far longer than the {max, number} characters a memory can have.",
+        "importTitle": "Bring them from another AI assistant",
+        "importIntro": "Copy this request, send it to the other assistant, and paste its answer above.",
+        "importPrompt": "List what you remember about me and my work, as short statements that begin with “I”, one on each line. Leave out passwords, health and other private matters, and anything about other people. Add no headings or comments.",
+        "importCopy": "Copy the request",
+        "check": "Check",
+        "back": "Back",
+        "save": "Save {count, plural, one {# memory} other {# memories}}",
+        "checked": "Can be remembered: {count, number}",
+        "refusedTitle": "Cannot be remembered",
+        "addFailed": "Nothing was added. Try again.",
+        "reason": {
+          "EMPTY": "Nothing is left of this line once its formatting is removed.",
+          "TOO_LONG": "It is longer than 300 characters.",
+          "READS_AS_ORDER": "It reads as an order. Write it under My instructions instead.",
+          "LOOKS_LIKE_ATTACK": "The content guard read this as an attempt to steer the assistant.",
+          "LOOKS_LIKE_SECRET": "It looks like it holds a password, a key or another secret.",
+          "TEXT_WOULD_BE_LOST": "Part of it would be lost because of a < or > sign. Write it without these signs.",
+          "PERSONAL_NUMBER": "It holds a telephone number or a personal number.",
+          "SOMEBODY_ELSE": "It names somebody else. The assistant remembers only what you say about yourself.",
+          "ALREADY_KNOWN": "The assistant already remembers this.",
+          "NO_ROOM": "There is no room left. Delete something first."
+        }
       }
     },
     "attachment": {
@@ -21861,6 +21933,12 @@
       "leftOut": "{count, plural, one {# chart or file was too large to keep with the chat.} other {# charts or files were too large to keep with the chat.}}",
       "not": "This answer was not saved. You can still read it here until you reload the page.",
       "agentGone": "an agent that is no longer here"
+    },
+    "remembered": {
+      "kept": "Remembered: “{text}”",
+      "undone": "No longer remembered.",
+      "failed": "It could not be undone. Try again, or delete it on the My assistant page: “{text}”",
+      "undo": "Undo"
     }
   },
   "agentCanvas": {
@@ -24601,7 +24679,8 @@
       "tenant_automation_settings": "Automation limits",
       "tenant_automation_usage": "Automation runs in an hour",
       "assistant_chat": "Saved chat with the assistant",
-      "assistant_chat_turn": "Question in a saved chat"
+      "assistant_chat_turn": "Question in a saved chat",
+      "assistant_memory": "What the assistant remembers about a person"
     }
   },
   "workspaceText": {

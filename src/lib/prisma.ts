@@ -92,11 +92,12 @@ const EXCLUDED_MODELS = new Set([
     // person and no record ("batch"), once for every text indexed. What is done to the record, its purge among it, has
     // its own entries, and the purges remove the passages with raw SQL, which was never told here.
     'KnowledgeChunk',
-    // What a person tells the assistant about themselves, and their saved chats with it: theirs alone, an owner's trail
+    // What a person tells the assistant about themselves, what it remembers of them, and their saved chats: theirs alone, an owner's trail
     // included. That it is allowed at all is the owner's decision, and `ASSISTANT_SETTINGS_CHANGED` says so.
     'AssistantProfile',
     'AssistantChat',
     'AssistantChatTurn',
+    'AssistantMemory',
 ]);
 
 /**
