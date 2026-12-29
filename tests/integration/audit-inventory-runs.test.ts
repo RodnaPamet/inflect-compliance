@@ -488,12 +488,12 @@ async function sheetsIn(bytes: Uint8Array): Promise<Record<string, Array<Array<s
     for (const [i, name] of names.entries()) {
         const xml = await read(`xl/worksheets/sheet${i + 1}.xml`);
         expect(xml).not.toContain('<f>');
-        found[name] = [...xml.matchAll(/<row [^>]*?(?:\/>|>(.*?)<\/row>)/gs)].map((row) => {
+        found[name] = [...xml.matchAll(/<row [^>]*?(?:\/>|>([^]*?)<\/row>)/g)].map((row) => {
             const cells: Array<string | number | null> = [];
-            for (const cell of (row[1] ?? '').matchAll(/<c r="([A-Z]+)\d+"[^>]*?(?:\/>|>(.*?)<\/c>)/gs)) {
+            for (const cell of (row[1] ?? '').matchAll(/<c r="([A-Z]+)\d+"[^>]*?(?:\/>|>([^]*?)<\/c>)/g)) {
                 const column = [...cell[1]!].reduce((at, letter) => at * 26 + letter.charCodeAt(0) - 64, 0) - 1;
                 while (cells.length < column) cells.push(null);
-                const text = /<t[^>]*>(.*?)<\/t>/s.exec(cell[2] ?? '');
+                const text = /<t[^>]*>([^]*?)<\/t>/.exec(cell[2] ?? '');
                 const number = /<v>(.*?)<\/v>/.exec(cell[2] ?? '');
                 cells.push(text ? plain(text[1]!) : number ? Number(number[1]) : null);
             }

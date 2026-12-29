@@ -17,7 +17,7 @@ import { loadDataset } from '@/app-layer/services/audit-dataset-loader';
 import { summariseDataset } from '@/app-layer/services/audit-dataset-summary';
 import type { RequestContext } from '@/app-layer/types';
 
-export type StockLine = ListLine & { itemName?: string | null; productGroup?: string | null };
+export type StockLine = ListLine & { itemName?: string | null; productGroup?: string | null; amount?: string | null };
 
 export function inventoryWorld(prisma: PrismaClient) {
     const run = `cnt${randomUUID().slice(0, 8)}`;
