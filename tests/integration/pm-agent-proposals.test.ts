@@ -54,7 +54,7 @@ import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/proje
 import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, deleteWorkItem, getWorkItem, setWorkItemWaitingOn, updateWorkItem, type WaitingOnInput } from '@/app-layer/usecases/pm/work-item';
-import { addComment, listComments } from '@/app-layer/usecases/pm/work-item-collab';
+import { addComment, addWatcher, listComments } from '@/app-layer/usecases/pm/work-item-collab';
 import { setWorkItemEstimate } from '@/app-layer/usecases/pm/work-item-estimate';
 import { setWorkItemGoal } from '@/app-layer/usecases/pm/work-item-goal';
 import { setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
@@ -306,6 +306,14 @@ describeFn('what an agent proposes in the PM module', () => {
             await rejectAgentProposal(adam(), id);
         }
         expect(await getWorkItem(olive(), item.id)).toMatchObject({ title: 'Book the small room', assigneeId: users.nora });
+
+        // Moved between the check and the write: the write asks again, with the item held, and nothing is overwritten.
+        const [late] = await propose(token, 'pm_propose_work_item_change', { workItem: item.key, title: 'Book the hall', priority: 'HIGH' });
+        const stored = JSON.parse((await getAgentProposal(adam(), late!)).payloadJson);
+        await updateWorkItem(olive(), item.id, { title: 'Book the garden' }, await versionOf(item.id));
+        await expect(moduleProposalAction('PM', 'work_item_change')!.apply(adam(), stored, { proposalId: late! })).rejects.toMatchObject({ details: { reason: PM_PROPOSAL_STALE, fields: ['title'] } });
+        expect(await getWorkItem(olive(), item.id)).toMatchObject({ title: 'Book the garden', priority: 'NONE' });
+        await rejectAgentProposal(adam(), late!);
 
         // Somebody made the same change by hand: approving it is done, and writes nothing.
         const [same] = await propose(token, 'pm_propose_work_item_change', { workItem: item.key, title: 'Book the hall' });
@@ -603,6 +611,7 @@ describeFn('what an agent proposes in the PM module', () => {
                 workItem: item.key, title: 'Move both offices', dueDate: '2027-03-01', labelIds: [id.Paper, id.Bank], cycleId: id.sprint, milestoneId: id.beta, goalId: id.grow,
                 estimate: 3, waitingOnFirmId: id.acme, customFields: { [id.Note!]: 'By van', [id.Severity!]: id['Severity Low'] },
             };
+            await addWatcher(olive(), item.id, users.nora!);
             const whole = await proposed(change);
             expect((await shown(whole)).lines.slice(1)).toEqual([
                 ['title', 'Move the office', 'Move both offices', true],
@@ -620,6 +629,8 @@ describeFn('what an agent proposes in the PM module', () => {
             await updateCustomField(olive(), project.one!, id.Severity!, { archived: true });
             await expect(moduleProposalAction('PM', 'work_item_change')!.apply(adam(), stored, { proposalId: whole })).rejects.toMatchObject({ status: 409 });
             expect(await getWorkItem(olive(), item.id)).toMatchObject({ version: item.version, title: 'Move the office', cycleId: null, goalId: null, customFields: {} });
+            // Nor does the trail, which is written apart, say that any of it was made.
+            expect(await cameFrom(item.id, whole)).toBe(false);
             await expect(approveAgentProposal(adam(), whole)).rejects.toMatchObject({ details: { reason: 'FIELD_ARCHIVED' } });
             await expectWaiting(whole);
             await updateCustomField(olive(), project.one!, id.Severity!, { archived: false });
@@ -629,6 +640,10 @@ describeFn('what an agent proposes in the PM module', () => {
                 title: 'Move both offices', dueDate: '2027-03-01', cycleId: id.sprint, milestoneId: id.beta, goalId: id.grow, estimatePoints: 3, waitingOnFirm: { id: id.acme }, customFields: { [id.Note!]: 'By van', [id.Severity!]: id['Severity Low'] },
             });
             expect((await getWorkItem(olive(), item.id)).labelIds.sort()).toEqual([id.Bank, id.Paper].sort());
+            expect(await cameFrom(item.id, whole)).toBe(true);
+            // Who watches it hears of each change, as when a person makes them one by one.
+            const heard = await prisma.notification.findMany({ where: { tenantId: A, userId: users.nora, type: 'PM_WORK_ITEM_WATCH_UPDATE', message: { startsWith: item.key } }, select: { message: true } });
+            expect(heard.map((n) => n.message.split(': ').pop()).sort()).toEqual(['cycle January', 'due date 2027-03-01', 'estimate 3 points', 'goal Grow abroad', 'milestone Beta', 'waiting on changed']);
         });
 
         it('a new item carries them too, and is made as it was read', async () => {
@@ -836,9 +851,8 @@ describeFn('what an agent proposes in the PM module', () => {
             };
             const item = await newItem('Ours');
             for (const [field, value] of Object.entries(secret)) {
-                for (const said of [await personRefused(CHANGE, { workItem: item.key, [field]: value }), await personRefused(NEW, { projectId: project.one, typeId, title: 'Ours too', [field]: value })]) {
-                    expect(said).not.toMatch(/QUEUED|Bea/);
-                }
+                expect(await personRefused(CHANGE, { workItem: item.key, [field]: value })).not.toMatch(/QUEUED|Bea/);
+                expect(await personRefused(NEW, { projectId: project.one, typeId, title: 'Ours too', [field]: value })).not.toMatch(/QUEUED|Bea/);
             }
             const change = await proposed({ workItem: item.key, milestoneId: id.beta });
             await expect(getAgentProposal(bea, change)).rejects.toMatchObject({ status: 404 });
@@ -861,6 +875,7 @@ describeFn('what an agent proposes in the PM module', () => {
             await expect(listCustomFields(adam(), hidden)).rejects.toMatchObject({ status: 404 });
 
             const change = await byPerson(CHANGE, { workItem: secret.key, title: 'Went out', milestoneId: stone, customFields: { [field]: 'Quiet value' } });
+            const beneath = await byPerson(NEW, { projectId: hidden, typeId, title: 'Beneath it', parent: secret.key, milestoneId: stone, goalId: id.grow, customFields: { [field]: 'Quiet value' } });
             await expect(getAgentProposal(adam(), change)).rejects.toMatchObject({ status: 404 });
             // The item goes to an open project, and its proposal with it: the names of the closed one do not.
             await moveWorkItemToProject(olive(), secret.id, { projectId: project.one!, confirmWhoSees: true });
@@ -869,6 +884,13 @@ describeFn('what an agent proposes in the PM module', () => {
             expect(await lines(adam())).toEqual([['milestone', null, '—', true], ['customFields', '—:', '—: —', true]]);
             await expect(approveAgentProposal(adam(), change)).rejects.toMatchObject({ status: 404 });
             await expectWaiting(change);
+            // So with a new item that was to stand beneath it.
+            const about = async (by: RequestContext) => Object.fromEntries((await shown(beneath, by)).lines.map(([field_, , after]) => [field_, after]));
+            const told = { title: 'Beneath it', parent: expect.stringMatching(/ Goes out$/), goal: 'Grow abroad' };
+            expect(await about(olive())).toMatchObject({ ...told, project: 'Closed book', milestone: 'Quiet stone', customFields: 'Quiet field: Quiet value' });
+            expect(await about(adam())).toMatchObject({ ...told, project: '—', milestone: '—', customFields: '—: —' });
+            await expect(approveAgentProposal(adam(), beneath)).rejects.toMatchObject({ status: 404 });
+            await expectWaiting(beneath);
         });
 
         it('what an agent reads gives it each id and each value it names', async () => {

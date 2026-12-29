@@ -465,11 +465,17 @@ describeFn('CSV imports into the PM module', () => {
         const rows = () => [['Summary', 'Assignee'], ['For the member', `member-${w.tenantId}@example.com`], ['For a stranger', 'stranger@example.invalid']];
         const columns: CsvMapping['columns'] = [{ target: 'title' }, { target: 'assignee' }];
 
+        const set = (status: 'ACTIVE' | 'DEACTIVATED') => prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: w.users.member }, data: { status } });
+
         it('an exact address is a suggestion until confirmed, and nobody is told', async () => {
             const before = await prisma.notification.count({ where: { tenantId: w.tenantId } });
             let imp = await checked(rows(), mappingFor(intoPlatform(), columns));
             const people = await listImportPeople(owner, imp.id);
             expect(people.map((p) => [p.name, p.suggestedUserId, p.decided]).sort()).toEqual([[rows()[1]![1], w.users.member, false], ['stranger@example.invalid', null, false]]);
+            // The form sends a suggestion as its reader's choice, so whoever may not be chosen any more is not suggested (8.1d).
+            await set('DEACTIVATED');
+            expect((await listImportPeople(owner, imp.id)).map((p) => [p.suggestedUserId, p.decided])).toEqual([[null, false], [null, false]]);
+            await set('ACTIVE');
             const stored = await prisma.$queryRaw<Array<{ id: string; name: string }>>`SELECT "sourceUserId" AS "id", "displayNameEncrypted" AS "name" FROM "pm"."ImportPersonMatch" WHERE "workImportId" = ${imp.id}`;
             expect(stored.filter((p) => p.id.includes('@') || !/^v[12]:/.test(p.name))).toEqual([]);
             expect(await reason(startImport(owner, imp.id, imp.version))).toBe('409 PEOPLE_UNDECIDED');
@@ -489,7 +495,6 @@ describeFn('CSV imports into the PM module', () => {
             const save = (strangerIs: string | null, version: number) =>
                 setImportPeople(owner, imp.id, [{ sourceUserId: known!.sourceUserId, userId: w.users.member! }, { sourceUserId: stranger!.sourceUserId, userId: strangerIs }], version);
             const first = await save(null, imp.version);
-            const set = (status: 'ACTIVE' | 'DEACTIVATED') => prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: w.users.member }, data: { status } });
             await set('DEACTIVATED');
             try {
                 const again = await save(null, first.version);

@@ -493,6 +493,29 @@ export async function readWorkItemChangeProposal(ctx: RequestContext, item: Work
 const HIDDEN = '—';
 const hidden = <T extends Named | null>(named: T): T => (named === null ? named : { ...named, id: HIDDEN, name: HIDDEN });
 
+const hiddenValue = <T extends NamedFieldValue | null>(held: T): T => (held === null ? held : { value: HIDDEN, shown: HIDDEN } as T);
+
+/**
+ * These new items as one reader is shown them. A proposal goes with the item it would be
+ * beneath to another project (8.4c); it was made for the first, whose name, milestones and
+ * custom fields stay with whoever sees that one. It can no longer be approved: its parent
+ * is of another project. A goal's title is for whoever may read goals.
+ */
+export async function newWorkItemsShown(db: PrismaTx, ctx: RequestContext, items: readonly WorkItemProposal[]): Promise<readonly WorkItemProposal[]> {
+    const v = await visibleProjects(ctx, db);
+    const goals = mayReadGoals(ctx);
+    return items.map((item) => {
+        const { project, milestone, goal, customFields } = item;
+        const unseen = !seesProject(v, project.id);
+        return {
+            ...item,
+            ...(unseen ? { project: hidden(project), milestone: hidden(milestone) } : {}),
+            ...(customFields && unseen ? { customFields: customFields.map((c) => ({ field: hidden(c.field), to: hiddenValue(c.to) })) } : {}),
+            ...(goal && !goals ? { goal: hidden(goal) } : {}),
+        };
+    });
+}
+
 /**
  * These changes as one reader is shown them. A proposal goes with its item to another
  * project (8.4c), and the names of the project it was made in stay with whoever sees that
@@ -505,11 +528,10 @@ export async function changesShown(db: PrismaTx, ctx: RequestContext, changes: r
     return changes.map((change) => {
         const { project, milestone, goal, customFields } = change;
         const unseen = v !== null && project !== undefined && !seesProject(v, project.id);
-        const value = <T extends NamedFieldValue | null>(held: T): T => (held === null ? held : { value: HIDDEN, shown: HIDDEN } as T);
         return {
             ...change,
             ...(milestone && unseen ? { milestone: { from: hidden(milestone.from), to: hidden(milestone.to) } } : {}),
-            ...(customFields && unseen ? { customFields: customFields.map((c) => ({ field: hidden(c.field), from: value(c.from), to: value(c.to) })) } : {}),
+            ...(customFields && unseen ? { customFields: customFields.map((c) => ({ field: hidden(c.field), from: hiddenValue(c.from), to: hiddenValue(c.to) })) } : {}),
             ...(goal && !goals ? { goal: { from: hidden(goal.from), to: hidden(goal.to) } } : {}),
         };
     });
@@ -533,6 +555,15 @@ async function remainingChange(db: PrismaTx, ctx: RequestContext, p: WorkItemCha
     return { item, version: item.row.version, change };
 }
 
+/** What is left of a change, once every write of it would take it. */
+async function changeThatFits(db: PrismaTx, ctx: RequestContext, p: WorkItemChangeProposal): Promise<Change> {
+    const { item, change } = await remainingChange(db, ctx, p);
+    await assertChangeFits(db, ctx, item, change);
+    // guardrail-allow: n+1 — one check per field proposed, bounded by the schema (20).
+    for (const { field, to } of change.customFields ?? []) await assertCustomFieldFits(db, ctx, item.gate, field.id, to?.value ?? null);
+    return change;
+}
+
 /** The approver is asked for a goal they would name, as they are when they set one by hand; clearing one asks only the item's key. */
 const assertMayMakeChange = (ctx: RequestContext, p: WorkItemChangeProposal): Promise<void> => assertMayName(ctx, { goalId: p.goal?.to?.id, cycleId: p.cycle?.to?.id });
 
@@ -540,10 +571,7 @@ export async function assertWorkItemChangeStillStands(ctx: RequestContext, p: Wo
     await assertCanReadWorkItems(ctx, p.workItem.id);
     await assertMayMakeChange(ctx, p);
     await runInPmContext(ctx, async (db) => {
-        const { item, change } = await remainingChange(db, ctx, p);
-        await assertChangeFits(db, ctx, item, change);
-        // guardrail-allow: n+1 — one check per field proposed, bounded by the schema (20).
-        for (const { field, to } of change.customFields ?? []) await assertCustomFieldFits(db, ctx, item.gate, field.id, to?.value ?? null);
+        await changeThatFits(db, ctx, p);
     });
 }
 
@@ -568,8 +596,8 @@ export async function applyProposedWorkItemChange(ctx: RequestContext, p: WorkIt
         as,
         async (db) => {
             await WorkItemRepository.lockForWrite(db, as, [id]);
-            const { change } = await remainingChange(db, as, p);
-            await writeChange(db, as, id, change);
+            // Asked whole before the first write: an audit entry is written apart and stays, whatever is refused after it.
+            await writeChange(db, as, id, await changeThatFits(db, as, p));
         },
         // Up to 20 custom fields beside the rest, each a write with its audit entry.
         { timeout: 20_000 },

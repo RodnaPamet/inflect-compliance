@@ -291,7 +291,8 @@ function delegatePeople(e: DelegateEvent, item: Pick<DueReminderRow, 'assigneeId
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
  * text. `eventId` names an event of its own (a comment, or one person's files of
  * one hour); every other change
- * is told apart by the item's version. A title or description edit rings
+ * is told apart by the item's version, and by its words among the changes of one
+ * write. A title or description edit rings
  * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
  * people the same write mentions, who hear that instead; a person the same
  * write tells about the item's review hears that instead too. So does one told
@@ -340,6 +341,12 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
         const rules = await AutomationRuleRepository.namesByIds(db, ctx, { kind: 'ALL' }, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
+        // One write may change several fields, as an approved proposal does (6.2c): one version, and a bell for each.
+        const saidOf = (e: WatchEvent) => [...new Set(events.flatMap((x) => (x.kind === e.kind && x.workItemId === e.workItemId && x.activity === e.activity && !x.eventId ? [x.detail] : [])))];
+        const changeOf = (e: WatchEvent, version: number) => {
+            const at = saidOf(e).indexOf(e.detail);
+            return at > 0 ? `v${version}:${at + 1}` : `v${version}`;
+        };
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reaches, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -402,7 +409,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 if (comment?.told?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED').inApp) {
                     bells.push({ kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) });
                 } else if (!comment || !handedOver.includes(userId)) {
-                    bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? `v${item.version}`) });
+                    bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? changeOf(e, item.version)) });
                 }
                 if (comment?.told?.mailed.includes(userId)) mails.push({ kind: 'PM_WORK_ITEM_COMMENTED', ...mailed, userId, who: by, commentId: comment.id, ...carried(comment.told, userId) });
             }

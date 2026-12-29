@@ -6379,16 +6379,18 @@ As built (6.2c, the rest of an item's fields in a proposal), 2026-12-29:
 - **An estimate is read as a person types it** in the team's unit (`5`, `2h 30m`) and stored with the
   unit: a team that estimates otherwise since is refused, never given another number.
 - **All of a proposal is made or none of it.** An approval is spent once, so its fields are written
-  in one transaction with the item's row held, each with its own audit entry. A status stays a
-  proposal of its own, and a type goes without these fields, because it decides which of them the
-  item has.
+  in one transaction with the item's row held, each with its own audit entry. Every field is asked
+  once more before the first is written, because an audit entry is written apart and would stay. A
+  status stays a proposal of its own, and a type goes without these fields, because it decides which
+  of them the item has. Who watches the item gets a bell for each field, as when a person sets them.
 - **What the reviewer reads:** a name on each side; a line for each custom field; and two things of
   one name with their ids, so that no change reads as none. A link holding characters that the queue
   would store otherwise is refused to the agent (`PM_VALUE_NOT_KEPT`).
 - **Nobody reads more by it.** Naming or clearing a goal takes the right to read goals, which no
   scope of a key gives: an agent outside cannot, the assistant can for whoever may. The approver is
   asked for it too where the proposal names one. After an item moved to another project, the
-  milestones and custom fields of a private project it left read as a dash to whoever does not see it.
+  milestones and custom fields of a private project it left read as a dash to whoever does not see
+  it. So do they, and the project's name, in a proposed new item whose parent has moved.
 - **The ids come from the read tools:** a new one, `pm_list_custom_fields` (a project's fields and
   their options); `pm_get_setup` lists the firms and, for whoever may read them, the first 200 goals
   by title, saying how many more there are; and `pm_get_work_item` gives the estimate and the goal.
@@ -8381,8 +8383,13 @@ As built (8.1d, the rest: names, forms and what waits), 2026-12-29:
   could not show a person took them off unseen, or was refused because of them. It shows them now, marked, to be taken
   off on purpose, and the server asks only about new names: a project's intake, the review steps of an item and of a
   type, a checklist's signers, whom a template assigns to, an import's people, as recipient lists did before.
-- **One refusal.** "Somebody chosen here has no seat in Islestone" where that is the cause (`person-refusal.ts`), with
-  the `reason` the caller had. A guest, a key and an agent read the old words.
+- **A review goes on naming them** in the round after a return and in the item a type's steps are copied to: each
+  reviewer is asked again as their step opens, and may have a seat by then. Who is deactivated is left out of both, as
+  before.
+- **A name asked for in words means whoever is here.** "Maria's items" opens the list of the one Maria who may be
+  chosen, also when an old account of that name is deactivated; it names somebody who is away when nobody else fits.
+- **One refusal.** "Somebody chosen here has no seat in Islestone. Only people with a seat can be chosen." where that
+  is the cause (`person-refusal.ts`), with the `reason` the caller had. A guest, a key and an agent read the old words.
 - **Taken out of a private project**, they are counted and cleaned up after like anybody else.
 - **A repeat waits and goes on by itself.** Its owner without a seat puts it on hold no longer: a held repeat tells
   nobody but its own page, and somebody has to come by and resume it. The night's run writes nothing and asks again

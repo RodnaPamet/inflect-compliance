@@ -21,7 +21,7 @@ export const mayKnowOfSeats = (ctx: RequestContext): boolean => !ctx.projectGues
 export async function refuseForSeat(db: PrismaTx, ctx: RequestContext, refused: readonly string[], details: Readonly<Record<string, unknown>> = {}): Promise<void> {
     if (!mayKnowOfSeats(ctx)) return;
     if ((await PmMemberRepository.lackOnlyASeat(db, ctx, refused)).size === 0) return;
-    throw badRequest('Somebody chosen here has no seat in Islestone. They can be chosen again once they have one.', { ...details, withoutSeat: true });
+    throw badRequest('Somebody chosen here has no seat in Islestone. Only people with a seat can be chosen.', { ...details, withoutSeat: true });
 }
 
 /** Whether a refusal was for want of a seat. */

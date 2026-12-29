@@ -31,6 +31,7 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { getAgentWorkSetup } from '@/app-layer/usecases/pm/agent-reads';
 import { listApiMembers } from '@/app-layer/usecases/pm/api-v1';
 import { handleAutomationEvent } from '@/app-layer/usecases/pm/automation-engine';
+import { setMemberRate } from '@/app-layer/usecases/pm/billable-rate';
 import { ringCommentNotPosted } from '@/app-layer/usecases/pm/bells';
 import { createChecklist, getChecklist, saveChecklistVersion } from '@/app-layer/usecases/pm/checklist';
 import { cycleToday } from '@/app-layer/usecases/pm/cycle';
@@ -47,9 +48,10 @@ import { getWorkItemSeries, setWorkItemRecurrence } from '@/app-layer/usecases/p
 import { runWorkspaceRecurrences } from '@/app-layer/usecases/pm/recurrence-run';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { remindWorkspaceDueItems } from '@/app-layer/usecases/pm/work-item-due';
-import { getWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
+import { getWorkItemReview, respondToReviewStep, sendWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
 import { getTypeReviewSteps, setTypeReviewSteps } from '@/app-layer/usecases/pm/work-item-review-defaults';
 import { createWorkItemTemplate, updateWorkItemTemplate } from '@/app-layer/usecases/pm/work-item-template';
+import { setTimeSettings } from '@/app-layer/usecases/pm/timesheet';
 import { listPmMembers } from '@/app-layer/usecases/pm/work-item-views';
 import { updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, setWorkItemWaitingOn, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
@@ -133,7 +135,7 @@ describeFn('somebody without a seat', () => {
     /** The one refusal of somebody who only lacks a seat. */
     const forSeat = (reason?: string) => ({
         status: 400,
-        message: 'Somebody chosen here has no seat in Islestone. They can be chosen again once they have one.',
+        message: 'Somebody chosen here has no seat in Islestone. Only people with a seat can be chosen.',
         details: { withoutSeat: true, ...(reason && { reason }) },
     });
     /** The guest of the project, as a request that asks to comment there. */
@@ -173,7 +175,9 @@ describeFn('somebody without a seat', () => {
 
     it('is offered nowhere and refused as a new name; whoever has a seat, and a guest, are not', async () => {
         expect((await offered()).sort()).toEqual(['owner', 'admin', 'member', 'viewer', 'guest', 'late'].map(id).sort());
+        await setTimeSettings(owner(), { currency: 'EUR' });
         await onSale(async () => {
+            await expect(setMemberRate(owner(), id('late'), { hourlyRateMinor: 5_000, effectiveFrom: dayFromNow(1) })).rejects.toMatchObject(forSeat());
             expect((await offered()).sort()).toEqual(['owner', 'admin', 'member', 'guest'].map(id).sort());
             const item = { projectId: w.projectId, typeId: w.typeId, title: 'New' };
             const refused = { status: 400, details: { reason: 'NOT_A_MEMBER' } };
@@ -336,6 +340,33 @@ describeFn('somebody without a seat', () => {
                 await setWorkItemReviewSteps(owner(), item, { steps: [step(people)] }, (await round())?.version);
                 return (await round())!.steps.flatMap((s) => s.reviewers.map((r) => r.userId));
             });
+        });
+
+        it('names them in a new item’s review and in the round after a return, and asks them once they have a seat', async () => {
+            const steps = [{ ...step([id('member')]), name: 'First' }, { ...step([id('late'), id('admin')]), name: 'Both' }];
+            await setTypeReviewSteps(owner(), w.typeId, { reviewRequiredForDone: false, steps });
+            const round = async (item: string) => (await getWorkItemReview(owner(), item)).rounds[0]!;
+            const named = async (item: string) => (await round(item)).steps.map((s) => s.reviewers.map((r) => r.userId).sort());
+            const everybody = steps.map((s) => [...s.memberIds].sort());
+            let item = '';
+            try {
+                await onSale(async () => {
+                    item = (await createWorkItem(owner(), { projectId: w.projectId, typeId: w.typeId, title: 'Twice round' })).id;
+                    expect(await named(item)).toEqual(everybody);
+                    const made = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: w.tenantId, entityId: item, action: 'WORK_ITEM_CREATED' } });
+                    expect(made.metadataJson).not.toHaveProperty('reviewDefaultsDropped');
+                    await sendWorkItemReview(owner(), item);
+                    await respondToReviewStep(w.as('member'), item, (await round(item)).steps[0]!.id, { outcome: 'RETURNED', text: 'Once more' });
+                    expect(await round(item)).toMatchObject({ number: 2, status: 'PLANNED' });
+                    expect(await named(item)).toEqual(everybody);
+                    await sendWorkItemReview(owner(), item);
+                });
+                // No seat is counted any more, so the step that opens asks them too.
+                await respondToReviewStep(w.as('member'), item, (await round(item)).steps[0]!.id, { outcome: 'SIGNED_OFF' });
+                expect((await round(item)).steps[1]!.pendingUserIds.sort()).toEqual(everybody[1]);
+            } finally {
+                await setTypeReviewSteps(owner(), w.typeId, { reviewRequiredForDone: false, steps: [] });
+            }
         });
 
         it('keeps them as the signers of a checklist', async () => {

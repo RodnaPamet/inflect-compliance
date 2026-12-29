@@ -189,6 +189,7 @@ const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposa
     storedSchema: WorkItemStored,
     prepare: async (ctx, item) => (await usecases()).readWorkItemProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertWorkItemProposalStillStands(ctx, stored),
+    shownTo: async (db, ctx, stored) => (await usecases()).newWorkItemsShown(db, ctx, stored),
     reviewFields: (p) => [
         { field: 'title', value: p.title },
         { field: 'project', value: p.project.name },

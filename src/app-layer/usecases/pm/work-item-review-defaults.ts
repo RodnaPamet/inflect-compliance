@@ -308,7 +308,9 @@ export async function copyTypeReviewDefaultsInTx(
     }
     const named = defaults.flatMap((s) => s.reviewers.flatMap((r) => (r.userId ? [r.userId] : [])));
     const eligible = await eligibleReviewers(db, ctx, item, { memberIds: named, listIds: [] });
-    const allowed = new Set(eligible.userIds);
+    // Who only lacks a seat stays named (8.1d): the item asks each reviewer again as its review opens.
+    const unseated = await PmMemberRepository.lockLackingOnlyASeat(db, ctx, eligible.dropped.flatMap((d) => (d.reason === 'NOT_ELIGIBLE' ? [d.userId] : [])));
+    const allowed = new Set([...eligible.userIds, ...unseated]);
     const lists = defaults.flatMap((s) => s.reviewers.flatMap((r) => (r.list ? [r.list] : [])));
     // Only the workspace's live lists: the defaults' own rule, asked again now.
     const liveLists = new Set(lists.filter((l) => l.archivedAt === null && l.projectId === null).map((l) => l.id));
@@ -327,7 +329,7 @@ export async function copyTypeReviewDefaultsInTx(
         })),
     );
     const droppedListIds = [...new Set(lists.map((l) => l.id).filter((id) => !liveLists.has(id)))];
-    return { roundId: round.id, stepCount: defaults.length, dropped: eligible.dropped, droppedListIds };
+    return { roundId: round.id, stepCount: defaults.length, dropped: eligible.dropped.filter((d) => !unseated.has(d.userId)), droppedListIds };
 }
 
 /** The create's audit metadata for a copy: counts and ids, never a name. */

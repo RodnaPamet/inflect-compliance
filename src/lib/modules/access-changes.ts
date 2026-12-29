@@ -90,10 +90,12 @@ export async function announceAccessChange(tenantId: string, userIds: readonly s
  * which are read only when it listens. Never throws.
  */
 export async function announceSeatChange(moduleId: GrantedModuleId, userId: string, workspaces: () => Promise<readonly string[]>): Promise<void> {
-    if (!HOOKS[moduleId]) return;
-    await tellOne(moduleId, async (hook) => {
-        for (const tenantId of await workspaces()) await hook.accessChanged(tenantId, [userId]);
+    let tenantIds: readonly string[] = [];
+    await tellOne(moduleId, async () => {
+        tenantIds = await workspaces();
     });
+    // Each by itself: what fails in one workspace does not keep the next from hearing of it.
+    for (const tenantId of tenantIds) await tellOne(moduleId, (hook) => hook.accessChanged(tenantId, [userId]));
 }
 
 /** After these people's sessions were revoked. Never throws. */

@@ -116,7 +116,8 @@ export function choiceLabel(t: ListWords, key: string, choice: ListChoice): stri
     const fixed = fieldIdOfFilterKey(key) ? own(FIELD_WORDS, value) : own(FIXED_WORDS[key as ListFilterKey], value);
     if (fixed !== undefined && name === undefined) return t(fixed);
     if (key === 'delegate') return name ?? t('delegateList.removedAgent');
-    const called = name || (number === undefined ? (email ?? value) : t('cycle.numbered', { number }));
+    // Of somebody deactivated only a name is given, and an account may have none.
+    const called = name || (number === undefined ? email || (away === undefined ? value : t('detail.unknownMember')) : t('cycle.numbered', { number }));
     // A label's team is only asked where two are called the same.
     const apart = of !== undefined && key !== 'labelId' ? `${called} · ${of}` : called;
     return away === undefined || away === 'NOT_SAID' ? apart : t(`people.${away}`, { name: apart });

@@ -176,6 +176,11 @@ export class PmMemberRepository {
         return new Set((await membersAmong(db, ctx, [...away], { lock: false, anyStatus: false })).flatMap((m) => (m.role === 'GUEST' ? [] : [m.userId])));
     }
 
+    /** The same people, each membership locked `FOR KEY SHARE`: whom a review step goes on naming though they cannot be asked today, since a seat comes back. */
+    static async lockLackingOnlyASeat(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+        return PmMemberRepository.lockMembers(db, ctx, [...(await PmMemberRepository.lackOnlyASeat(db, ctx, userIds))]);
+    }
+
     /** The same of whoever signs in with the address of this lookup hash (8.1d): an email that waits to leave knows its reader by no more. */
     static async lacksOnlyASeatAt(db: PrismaTx, ctx: RequestContext, emailHash: string): Promise<boolean> {
         const member = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, status: 'ACTIVE', user: { emailHash } }, select: { userId: true } });

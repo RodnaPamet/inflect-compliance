@@ -556,12 +556,15 @@ export async function getWorkImport(ctx: RequestContext, id: string): Promise<Wo
 export async function listImportPeople(ctx: RequestContext, id: string): Promise<ImportPersonDto[]> {
     await assertCanImport(ctx, id);
     return runInPmReadContext(ctx, async (db) => {
-        await loadImport(db, ctx, id);
+        const row = await loadImport(db, ctx, id);
         const rows = await ImportPersonMatchRepository.list(db, ctx, id, 5_000);
+        const suggested = rows.flatMap((r) => (r.basis === 'EMAIL' && !r.decidedByUserId && r.matchedUserId ? [r.matchedUserId] : []));
+        // Whoever may not be chosen any more is not suggested (8.1d): the form chooses a suggestion for its reader, and saving it would be refused.
+        const may = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(parseTargetMapping(row)), suggested);
         return rows.map((r) => ({
             sourceUserId: r.sourceUserId,
             name: r.displayNameEncrypted,
-            suggestedUserId: r.basis === 'EMAIL' && !r.decidedByUserId ? r.matchedUserId : null,
+            suggestedUserId: r.basis === 'EMAIL' && !r.decidedByUserId && r.matchedUserId && may.has(r.matchedUserId) ? r.matchedUserId : null,
             matchedUserId: r.matchedUserId,
             basis: r.basis,
             decided: r.decidedByUserId !== null,
