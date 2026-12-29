@@ -43,6 +43,8 @@ export const GRANTED_MODULE_ROOTS = { crm: 'CRM', erp: 'ERP', pm: 'PM' } as cons
 export type GrantedModuleRoot = keyof typeof GRANTED_MODULE_ROOTS;
 export type GrantedModuleId = (typeof GRANTED_MODULE_ROOTS)[GrantedModuleRoot];
 export const GRANTED_MODULES: readonly GrantedModuleId[] = Object.values(GRANTED_MODULE_ROOTS);
+/** What a person calls each module, the same in every language, for a stored sentence that takes it as a parameter. */
+export const MODULE_NAMES: Readonly<Record<GrantedModuleId, string>> = { CRM: 'CRM', ERP: 'ERP', PM: 'Islestone' };
 
 /**
  * The modules a request holds, as the one string the database is told
