@@ -6,6 +6,12 @@
 # (2026-01-13): a FLOATING resolution of ragas 0.4.3 today pulls
 # langchain-community 0.4.2 (2026-05-22), which removed
 # langchain_community.chat_models.vertexai, and ragas then fails on import.
+#
+# On 2026-12-29 ragas alone moved to 0.4.4 (2026-11-14, a fix for an image
+# address the library fetched unchecked). Its two new declared dependencies,
+# requests and tenacity, were already here, so no other line moved, and the
+# langchain-community note above still holds.
+#
 # The image installs this file with --no-deps --require-hashes and runs pip
 # check, so nothing here moves without a diff, and a file PyPI serves under a
 # pinned version that does not hash to one listed here is refused. Every
@@ -14,10 +20,11 @@
 # The hashes are every distribution file PyPI lists for each pinned version
 # (what `pip-compile --generate-hashes` writes), read from PyPI's JSON API on
 # 2026-11-16 for exactly the versions this file pinned before, and checked by
-# installing the file with pip 24.0 --require-hashes on CPython 3.12.
+# installing the file with pip 24.0 --require-hashes on CPython 3.12. ragas
+# 0.4.4's two were read and checked the same way on 2026-12-29.
 #
-# tests/guardrails/rag-eval-workflow-pinning.test.ts holds ragas and anthropic
-# here equal to pyproject.toml.
+# tests/guardrails/rag-eval-workflow-pinning.test.ts holds ragas,
+# anthropic and instructor here equal to pyproject.toml.
 aiohappyeyeballs==2.6.1 \
     --hash=sha256:c3f9d0113123803ccadfdf3f0faa505bc78e6a72d1cc4806cbd719826e943558 \
     --hash=sha256:f349ba8f4b75cb25c99c5c2d84e997e485204d2902a9597802b0371f09331fb8
@@ -1718,9 +1725,9 @@ PyYAML==6.0.3 \
     --hash=sha256:f7057c9a337546edc7973c0d3ba84ddcdf0daa14533c2065749c9075001090e6 \
     --hash=sha256:fa160448684b4e94d80416c0fa4aac48967a969efe22931448d853ada8baf926 \
     --hash=sha256:fc09d0aa354569bc501d4e787133afc08552722d3ab34836a80547331bb5d4a0
-ragas==0.4.3 \
-    --hash=sha256:1eb1f61dbc8613ad014fdb8d630cbe9a1caec1ea01664a106993cb756128c001 \
-    --hash=sha256:ef1d75f674c294e9a6e7d8e9ad261b6bf4697dad1c9cbd1a756ba7a6b4849a38
+ragas==0.4.4 \
+    --hash=sha256:0f74ce029dcabd39139a95d362bfc8265b3cf59347af6ba3914ba6ac195be256 \
+    --hash=sha256:75c5edbcb377f85d4db89406f96a1716d4d586078f027ec495b0f529b620c6a9
 regex==2025.11.3 \
     --hash=sha256:04d2765516395cf7dda331a244a3282c0f5ae96075f728629287dfa6f76ba70a \
     --hash=sha256:087511f5c8b7dfbe3a03f5d5ad0c2a33861b1fc387f21f6f60825a44865a385a \
