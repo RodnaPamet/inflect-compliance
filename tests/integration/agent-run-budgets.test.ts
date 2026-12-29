@@ -405,10 +405,10 @@ describeFn('the monthly budgets of an agent and of a project', () => {
     });
 
     describe('what the plan includes for a month (8.1c)', () => {
-        /** The organization buys one seat of the module, and max has it. */
+        /** The organization buys four seats of the module: max, who hands items over, has one, and so have the two who are told (somebody without a seat is told nothing). */
         beforeAll(async () => {
-            await prisma.organizationModuleSubscription.create({ data: { organizationId: orgId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 1, lastEventAt: new Date() } });
-            await prisma.organizationModuleSeat.create({ data: { organizationId: orgId, module: 'PM', userId: users.max!, state: 'CLAIMED', claimedAt: new Date() } });
+            await prisma.organizationModuleSubscription.create({ data: { organizationId: orgId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 4, lastEventAt: new Date() } });
+            await prisma.organizationModuleSeat.createMany({ data: ['max', 'adam', 'olive'].map((name) => ({ organizationId: orgId, module: 'PM' as const, userId: users[name]!, state: 'CLAIMED' as const, claimedAt: new Date() })) });
         });
         beforeEach(() => prisma.notification.deleteMany({ where: { tenantId: A } }));
         afterEach(() => { mockMode = 'SELFHOSTED'; });
@@ -433,7 +433,7 @@ describeFn('the monthly budgets of an agent and of a project', () => {
 
         it('stops the next start and not the run at work, says why, and begins again with the month', async () => {
             mockMode = 'SAAS';
-            await withModuleOnSale('PM', () => withAiAllowance('PM', 100_000, async () => {
+            await withModuleOnSale('PM', () => withAiAllowance('PM', 25_000, async () => {
                 await work(79_999);
                 expect(await told()).toEqual([]);
                 const goesOn = await newItem();
@@ -474,7 +474,7 @@ describeFn('the monthly budgets of an agent and of a project', () => {
 
         it('is told once a month to the module’s Owners and Admins, with where to look and when it is whole again', async () => {
             mockMode = 'SAAS';
-            await withModuleOnSale('PM', () => withAiAllowance('PM', 100_000, async () => {
+            await withModuleOnSale('PM', () => withAiAllowance('PM', 25_000, async () => {
                 await work(80_000);
                 const now = new Date();
                 const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
