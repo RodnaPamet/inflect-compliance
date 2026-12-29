@@ -106,13 +106,13 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
     it('says no more of itself than it will do for the person', async () => {
         const answersOnly = await open(ASKS);
         expect(answersOnly.sheet).toHaveTextContent(says().descriptionAnswersOnly);
-        expect(answersOnly.sheet).toHaveTextContent(says().emptyDescriptionAnswersOnly);
+        expect(answersOnly.sheet).toHaveTextContent(says().emptyDescriptionAnswersOnly.replace('{modules}', 'Islestone'));
         expect(await axe(answersOnly.baseElement)).toHaveNoViolations();
         answersOnly.unmount();
 
         const proposing = await open(PROPOSES);
         expect(proposing.sheet).toHaveTextContent(says().description);
-        expect(proposing.sheet).toHaveTextContent(says().emptyDescriptionModule);
+        expect(proposing.sheet).toHaveTextContent(says().emptyDescriptionModule.replace('{modules}', 'Islestone'));
         proposing.unmount();
 
         const { sheet } = await open(BOTH);

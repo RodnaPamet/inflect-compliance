@@ -19,6 +19,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { dayInZone } from '@/lib/erp/cash-forecast';
@@ -247,7 +248,7 @@ export async function getErpCashBox(ctx: RequestContext, cashBoxId: string): Pro
 
 async function assertCustodian(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     const member = isErpRecordId(userId) ? await db.tenantMembership.findFirst({
-        where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE', role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] } }, select: { id: true },
+        where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { id: true },
     }) : null;
     if (!member) cashInvalid('custodianUserId', 'A custodian is an active member of this workspace.', 'ERP_CASH_CUSTODIAN');
 }
