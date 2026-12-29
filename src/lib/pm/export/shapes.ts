@@ -22,6 +22,12 @@ import { Prisma } from '@prisma/client';
 /** The person behind a user id, where the row outlives their membership. */
 const NAME = { select: { name: true } } as const;
 
+/**
+ * The agent's proposal an item or a comment was made from, as `agent-entries` name it. With
+ * `automaticAgentId` nobody approved it: that agent wrote it for the person the row names.
+ */
+const PROPOSED = { select: { proposalId: true, automaticAgentId: true }, orderBy: { id: 'asc' } } as const;
+
 export const PERSON = {
     userId: true,
     status: true,
@@ -229,6 +235,8 @@ export const ITEM = {
         select: { fieldId: true, fieldType: true, textValue: true, numberValue: true, dateValue: true, boolValue: true, optionId: true, userId: true },
         orderBy: { id: 'asc' },
     },
+    /** The item itself, where an agent proposed it. */
+    pmProposalResults: { ...PROPOSED, where: { commentId: null } },
 } satisfies Prisma.WorkItemSelect;
 
 export const ITEM_LINK = { id: true, workItemId: true, type: true, location: true, title: true, createdByUserId: true, createdAt: true } satisfies Prisma.WorkItemLinkSelect;
@@ -344,6 +352,7 @@ export const COMMENT = {
     editedAt: true,
     createdAt: true,
     updatedAt: true,
+    pmProposalResults: PROPOSED,
 } satisfies Prisma.PmCommentSelect;
 
 export const MENTION = { id: true, workItemId: true, pageId: true, commentId: true, mentionedUserId: true, mentionedById: true, createdAt: true } satisfies Prisma.MentionSelect;

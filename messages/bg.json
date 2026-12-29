@@ -9152,6 +9152,9 @@
     "auditLogOlder": "По-стари записи",
     "auditLogNewest": "Най-новите записи",
     "auditLogPages": "Страници на одитната пътека",
+    "auditLogAgentFor": "{agent} (агент) от името на {person}, без одобрение",
+    "auditLogAnAgentFor": "Агент от името на {person}, без одобрение",
+    "auditLogApprovedProposal": "{person}, по одобрено предложение на агент",
     "billingLog": {
       "event": "Събитие",
       "time": "Време",
@@ -26344,6 +26347,7 @@
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "Човекът, създал правилата {rules} и още {count}, напусна това работно пространство. Правилата продължават да работят.",
       "PM_AUTOMATION_AUTHOR_LEFT": "Човекът, създал правилата {rules}, напусна това работно пространство. Правилата продължават да работят.",
       "pmSomebody": "Някой",
+      "pmAnAgent": "Агент",
       "pmAWorkItem": "работен елемент",
       "pmDetail": {
         "commented": "нов коментар",
@@ -45591,6 +45595,7 @@
           },
           "archivedProject": "Архивиран проект: само за четене",
           "subItemOf": "Подзадача на",
+          "madeBy": "Създаден от: {who}",
           "deleteItem": "Изтриване на работния елемент",
           "sheetTitle": "Работен елемент",
           "openFullPage": "Отваряне на цялата страница",
@@ -45719,6 +45724,7 @@
           "needsAssignee": "Елементът няма изпълнител. Първо го възложете на някого: за работата винаги отговаря човек.",
           "asked": "Възложено на {agent}",
           "askedRemoved": "Възложено на агент, който вече е премахнат",
+          "askedAnAgent": "Възложено на агент",
           "openSession": "Отваряне на сесията на агента",
           "inComment": "В коментар",
           "inDeletedComment": "В изтрит коментар",
@@ -45778,6 +45784,7 @@
         },
         "delegateList": {
           "removedAgent": "Премахнат агент",
+          "anAgent": "Агент",
           "cardPrefix": "Агент {agent}:",
           "status": {
             "PENDING": "Чака да започне",
@@ -45900,7 +45907,8 @@
           "firmWaitEndedToo": "{what}, с което приключи изчакването на {name}",
           "automation": "Автоматизация: {name}",
           "automationRuleGone": "премахнато правило",
-          "byAgent": "{agent} от името на {person} (без одобрение)"
+          "byAgent": "{agent} от името на {person} (без одобрение)",
+          "older": "Показване на по-стари записи"
         },
         "relation": {
           "blocks": "Блокира",
@@ -49368,7 +49376,8 @@
             "heading": "Споменаха ви",
             "comment": "{who} ви спомена в коментар към работен елемент:",
             "description": "{who} ви спомена в описанието на работен елемент:",
-            "somebody": "Някой"
+            "somebody": "Някой",
+            "anAgent": "Агент"
           },
           "commented": {
             "subject": "Нов коментар към {label}",
