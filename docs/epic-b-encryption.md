@@ -356,6 +356,7 @@ Pre-flight:
 - [ ] New `DATA_ENCRYPTION_KEY` generated (`openssl rand -base64 48`).
 - [ ] Both replicas have the new key deployed in env AND the old key as `DATA_ENCRYPTION_KEY_PREVIOUS`.
 - [ ] Rolling restart completed; smoke-test reads/writes still work.
+- [ ] The new key saved as a new version of its copy in Secret Manager, and the old version kept (`docs/disaster-recovery.md`, "The copy of the encryption key"). Until then the copy does not open what is sealed from now on.
 - [ ] `scripts/seal-prefixed-text.ts` reports no `text` and no `unreadable` value ("Values that begin with a prefix").
 
 Per tenant:

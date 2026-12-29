@@ -171,9 +171,10 @@ recent times for the newest change, the whole copy and the file copy. Until the
 drill passes, it is on and not proved. To turn it off, run
 `continuous-backup-off`.
 
-No backup holds `DATA_ENCRYPTION_KEY`. Confirm that a second copy of it is kept
-outside the VM: without it, a restored database cannot be read. The details are
-in [disaster-recovery.md](../disaster-recovery.md#continuous-backup).
+No backup holds `DATA_ENCRYPTION_KEY`: without it, a restored database cannot be
+read. A copy has been in Google Secret Manager since 2026-12-29. Confirm that the
+key has not been rotated since the copy was last saved
+([disaster-recovery.md](../disaster-recovery.md#the-copy-of-the-encryption-key)).
 
 ---
 
@@ -396,7 +397,7 @@ Once per deployment:
 - [ ] The relay shows `infleqt.io` verified, and the sender row names it. Or both are left alone.
 - [ ] The keyless platform call answers `401`.
 - [ ] Continuous backup on, and its `continuous` drill passed.
-- [ ] A second copy of `DATA_ENCRYPTION_KEY` is kept outside the VM.
+- [ ] The copy of `DATA_ENCRYPTION_KEY` outside the VM is of the key in use now.
 
 Per firm:
 

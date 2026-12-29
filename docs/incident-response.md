@@ -611,7 +611,9 @@ Use the [communication templates](#communication-templates) below.
   keys safely" and "Key-compromise incident response"). Deploy the new key as
   `DATA_ENCRYPTION_KEY` and the old one as `DATA_ENCRYPTION_KEY_PREVIOUS`, then
   run the sweep. **Do NOT regenerate the KEK without the sweep** — encrypted
-  data becomes unrecoverable. The host env file is the key's only copy. Keep
+  data becomes unrecoverable. The host env file holds the key, and Secret Manager
+  holds a copy that must be saved again after a rotation
+  ([`docs/disaster-recovery.md`](disaster-recovery.md#the-copy-of-the-encryption-key)). Keep
   the old key for as long as a kept backup predates the rotation (30 days):
   that backup opens with it alone.
 - Audit access to the breach vector before re-enabling it.
