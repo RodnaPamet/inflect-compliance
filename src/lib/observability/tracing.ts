@@ -5,12 +5,14 @@
  * usecases, and general operations. Uses the noop tracer when OTel
  * is not initialized, so this code is safe to call unconditionally.
  *
- * SAFETY: Never attach secrets, tokens, or raw payloads as span attributes.
+ * SAFETY: Never attach secrets, tokens, or raw payloads as span attributes. A failure
+ * is recorded by `recordSpanError` alone, which leaves out the error's message.
  */
 
 import { trace, SpanStatusCode, type Link, type Span, type Tracer } from '@opentelemetry/api';
 import type { RequestContext } from '@/app-layer/types';
 import { getRequestContext } from './context';
+import { recordSpanError } from './span-error';
 
 const TRACER_NAME = 'inflect-compliance';
 
@@ -57,13 +59,7 @@ export async function traceUsecase<T>(
             span.setStatus({ code: SpanStatusCode.OK });
             return result;
         } catch (error) {
-            span.setStatus({
-                code: SpanStatusCode.ERROR,
-                message: error instanceof Error ? error.message : String(error),
-            });
-            if (error instanceof Error) {
-                span.recordException(error);
-            }
+            recordSpanError(span, error);
             throw error;
         } finally {
             span.end();
@@ -105,13 +101,7 @@ export async function traceOperation<T>(
             span.setStatus({ code: SpanStatusCode.OK });
             return result;
         } catch (error) {
-            span.setStatus({
-                code: SpanStatusCode.ERROR,
-                message: error instanceof Error ? error.message : String(error),
-            });
-            if (error instanceof Error) {
-                span.recordException(error);
-            }
+            recordSpanError(span, error);
             throw error;
         } finally {
             span.end();

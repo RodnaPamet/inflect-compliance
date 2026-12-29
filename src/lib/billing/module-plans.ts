@@ -118,11 +118,15 @@ export const MODULES_HELD_BEFORE_SALE: readonly GrantedModuleId[] = ['PM'];
  * nobody comes back here by letting one lapse or end. An offer this build does
  * not know may be the one that covers the module, so with one there the answer
  * is no and the module is closed.
+ *
+ * Asked by the term below and by the owner's trial (`module-trial.ts`), which
+ * would be that first subscription. `subscribedOffers` are the offers of all the
+ * organization's subscriptions, as stored.
  */
-function awaitsSubscription(moduleId: GrantedModuleId, subs: readonly ModuleSubscriptionFacts[]): boolean {
+export function awaitsSubscription(moduleId: GrantedModuleId, subscribedOffers: readonly string[]): boolean {
     return (
         MODULES_HELD_BEFORE_SALE.includes(moduleId) &&
-        subs.every((s) => isKnownOffer(s.offer) && !OFFER_MODULES[s.offer].includes(moduleId))
+        subscribedOffers.every((o) => isKnownOffer(o) && !OFFER_MODULES[o].includes(moduleId))
     );
 }
 
@@ -275,7 +279,7 @@ export function commercialTermsOf(
         if (!isCommerciallyGoverned(moduleId)) return notGoverned(moduleId);
         const covering = subs.filter((s) => (OFFER_MODULES[s.offer as ModuleOfferId] ?? []).includes(moduleId));
         if (covering.length === 0) {
-            if (mode === 'SAAS' && awaitsSubscription(moduleId, subs)) return notGoverned(moduleId);
+            if (mode === 'SAAS' && awaitsSubscription(moduleId, subs.map((s) => s.offer))) return notGoverned(moduleId);
             return mode === 'SELFHOSTED'
                 ? { module: moduleId, access: 'FULL', phase: 'SELF_HOSTED_DEFAULT', seats: null, decidedBy: [], exportOpen: false }
                 : { module: moduleId, access: 'NONE', phase: 'NO_SUBSCRIPTION', seats: null, decidedBy: [], exportOpen: false };

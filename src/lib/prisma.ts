@@ -433,7 +433,10 @@ function buildAuditExtension() {
             }
             detailsJson.summary = `${action} ${model}${entityId !== 'unknown' ? ` ${entityId}` : ''}`;
 
-            const { appendAuditEntry } = require('./audit/audit-writer');
+            // Loaded late, because the writer imports this module. By `import()`, never `require()`:
+            // the production build loads `pg` and OpenTelemetry as ES modules, which makes both modules
+            // asynchronous there, and `require()` then hands over a promise without the function.
+            const { appendAuditEntry } = await import('./audit/audit-writer');
             await appendAuditEntry({
                 tenantId,
                 userId: actorUserId,
@@ -449,8 +452,10 @@ function buildAuditExtension() {
                 detailsJson,
             });
         } catch (auditError) {
-            if (env.NODE_ENV === 'development') {
-                auditMiddlewareLogger.warn('Failed to write audit log', {
+            // What was asked for has been written and stands. That its audit row is missing is
+            // said in every deployment, because nothing else would tell of it.
+            if (env.NODE_ENV !== 'test') {
+                auditMiddlewareLogger.error('Failed to write audit log', {
                     component: 'audit-middleware',
                     error:
                         auditError instanceof Error
