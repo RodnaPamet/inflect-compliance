@@ -16,18 +16,27 @@
  *     slug in it is the request's; CORS answers the app's own origin only.
  *   - A deferred length is refused (the reservation needs the size), and a
  *     finished upload is never terminated.
+ *   - A request naming another method in `X-HTTP-Method-Override` is refused
+ *     before tus reads it. tus obeys that header (since 2.4.9), and the routes
+ *     decide by the request's own method: a `HEAD` or `PATCH` could else drop
+ *     the staged bytes as a `DELETE`, their reservation kept, or read finished
+ *     ones back, unchecked, as a `GET`.
  *
  * Both packages are ESM only, so they are imported when the first upload comes.
  */
 import type { Server } from '@tus/server';
 
 import { env } from '@/env';
+import { badRequest } from '@/lib/errors/types';
 
 import { ATTACHMENT_ID_HEADER } from './attachments';
 import { fileCeilings, uploadStagingRoot } from './config';
 
 /** What to do when the bytes are complete; answers the attachment the finish made, if it made one. */
 type Finisher = () => Promise<{ attachmentId: string | null } | void>;
+
+/** The header by which a request asks tus to treat it as another method. */
+const METHOD_OVERRIDE_HEADER = 'x-http-method-override';
 
 /** A creation's id (the `FileUpload` row's), by its request. */
 const namedIds = new WeakMap<Request, string>();
@@ -68,6 +77,9 @@ async function makeServer(): Promise<Server> {
 }
 
 async function handle(req: Request): Promise<Response> {
+    if (req.headers.has(METHOD_OVERRIDE_HEADER)) {
+        throw badRequest('An upload request uses its own method, never one named in a header.', { reason: 'UPLOAD_HEADERS_INVALID' });
+    }
     server ??= makeServer();
     const tus = await server.catch((err: unknown) => {
         // A server that could not be made is made again by the next request.
@@ -96,8 +108,9 @@ export interface TusCreation {
     metadata: Record<string, string>;
 }
 
-/** Parse `Upload-Length` and `Upload-Metadata`; `null` when either is missing or malformed. */
+/** Parse `Upload-Length` and `Upload-Metadata`; `null` when either is missing or malformed, or another method is named, so nothing is reserved for it. */
 export function parseTusCreation(headers: Headers): TusCreation | null {
+    if (headers.has(METHOD_OVERRIDE_HEADER)) return null;
     const length = headers.get('upload-length');
     if (!length || !/^\d{1,15}$/.test(length)) return null;
     const metadata = new Map<string, string>();
