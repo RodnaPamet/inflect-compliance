@@ -9323,6 +9323,14 @@ As built (what stood open in Islestone's own repository, #6902 to #6909 and #691
   loaded again. The buttons that write the id come in the next release: one that does not know it reads the whole drawing
   as empty in a version, a print or a PDF.
 
+As built (their second release, #6903 and #6913), 2026-12-28:
+
+- **The nightly job puts a repeat on hold when its item's type is archived,** instead of failing on it every night and telling
+  nobody. It is resumed once the item has another type or the type is back.
+- **An array layout takes a PV module from the equipment library as a symbol does** ("From the library", "Update from
+  library"): its manufacturer, model, width and height are copied with the entry's id in one step to undo. Its gaps, tilt and
+  azimuth stay the design's own (Islestone's decision 579).
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

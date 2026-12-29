@@ -129,7 +129,7 @@ A project's named points with an optional due date. Progress is counted from the
 
 - **An item template** is a project's; it fills a new item and its sub-items. What no longer fits is left out and named.
 - **A project template** is the workspace's: custom fields, milestones, item templates and starter items, saved from a project, encrypted as a whole, without people.
-- **A repeat** (`WorkItemRecurrence`) copies an item with a due date by day, week, month or year. `pm-work-item-recurrence` makes the copy as the repeat's owner. When the owner may no longer do that, the repeat goes on hold and says why.
+- **A repeat** (`WorkItemRecurrence`) copies an item with a due date by day, week, month or year. `pm-work-item-recurrence` makes the copy as the repeat's owner. When the owner may no longer do that, the repeat goes on hold and says why. It does so too when the item was deleted, its project or its type is archived, or a copy would leave a required field empty. A person puts that right and resumes it.
 
 ## Questions
 
