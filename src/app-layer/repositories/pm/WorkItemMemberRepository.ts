@@ -25,36 +25,70 @@ const idsOf = (who: Who): string[] => (typeof who === 'string' ? [who] : [...who
 /** The items a write keeps to, when it is given any. */
 const within = (column: Prisma.Sql, among?: LockedWorkItemIds): Prisma.Sql => (among === undefined ? Prisma.empty : Prisma.sql`AND ${column} = ANY(${[...among]}::text[])`);
 
-export class WorkItemMemberRepository {
-    /**
-     * Lock every item that names `userId` (its assignee, the person it waits
-     * on, or a person value of one of its fields) and `alsoIds` (the items
-     * whose review still asks them, read through `ReviewRepository`, the
-     * reviewer table's one seam; A13a), deleted ones included, in id order, in
-     * one statement, so the removal takes its item locks in a single order.
-     */
-    static async lockItemsNamingMember(db: PrismaTx, tenantId: string, userId: string, alsoIds: readonly string[] = []): Promise<string[]> {
-        const rows = await db.$queryRaw<Array<{ id: string }>>`
-            SELECT w."id" FROM pm."WorkItem" w
-             WHERE w."tenantId" = ${tenantId}
-               AND w."id" IN (
+/** The ids of the items that name a person, and `alsoIds`. */
+const idsNaming = (tenantId: string, userId: string, alsoIds: readonly string[]): Prisma.Sql => Prisma.sql`
                    SELECT a."id" FROM pm."WorkItem" a WHERE a."tenantId" = ${tenantId} AND a."assigneeId" = ${userId}
                    UNION
                    SELECT b."id" FROM pm."WorkItem" b WHERE b."tenantId" = ${tenantId} AND b."waitingOnUserId" = ${userId}
                    UNION
                    SELECT v."workItemId" FROM pm."CustomFieldValue" v WHERE v."tenantId" = ${tenantId} AND v."userId" = ${userId}
                    UNION
-                   SELECT unnest(${[...new Set(alsoIds)]}::text[]))
+                   SELECT unnest(${[...new Set(alsoIds)]}::text[])`;
+
+export class WorkItemMemberRepository {
+    /**
+     * Lock every item that names `userId` (its assignee, the person it waits
+     * on, or a person value of one of its fields) and `alsoIds` (the items
+     * whose review still asks them, read through `ReviewRepository`, the
+     * reviewer table's one seam, A13a; and those they handed to an agent),
+     * deleted ones included, in id order, in one statement, so the removal
+     * takes its item locks in a single order.
+     */
+    static async lockItemsNamingMember(db: PrismaTx, tenantId: string, userId: string, alsoIds: readonly string[] = []): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT w."id" FROM pm."WorkItem" w
+             WHERE w."tenantId" = ${tenantId} AND w."id" IN (${idsNaming(tenantId, userId, alsoIds)})
              ORDER BY w."id"
                FOR UPDATE OF w`;
         return rows.map((r) => r.id);
     }
 
+    /** The same items, read without a lock: once the membership is held, is one among them that is not? */
+    static async itemsNamingMember(db: PrismaTx, tenantId: string, userId: string, alsoIds: readonly string[] = []): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT w."id" FROM pm."WorkItem" w
+             WHERE w."tenantId" = ${tenantId} AND w."id" IN (${idsNaming(tenantId, userId, alsoIds)})`;
+        return rows.map((r) => r.id);
+    }
+
+    /**
+     * What else names `userId` and is held by whoever changes it when they ask for the
+     * person's membership: the status reports they write, the item templates that give
+     * them an item, the goals and initiatives they lead; in the order the clean-up of a
+     * private project takes them too, each kind in id order. `lock` holds them, as the
+     * update that clears them does: whoever only links something to a goal or an initiative
+     * reads it `FOR KEY SHARE`, maybe with the membership in hand, and does not wait.
+     */
+    static async recordsNamingMember(db: PrismaTx, tenantId: string, userId: string, lock: boolean): Promise<string[]> {
+        const hold = lock ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.empty;
+        const ids: string[] = [];
+        for (const kind of [
+            Prisma.sql`SELECT "id" FROM pm."StatusReportDefinition" WHERE "tenantId" = ${tenantId} AND "ownerUserId" = ${userId} ORDER BY "id" ${hold}`,
+            Prisma.sql`SELECT "id" FROM pm."WorkItemTemplate" WHERE "tenantId" = ${tenantId} AND "assigneeId" = ${userId} ORDER BY "id" ${hold}`,
+            Prisma.sql`SELECT "id" FROM pm."Goal" WHERE "tenantId" = ${tenantId} AND "leadUserId" = ${userId} ORDER BY "id" ${hold}`,
+            Prisma.sql`SELECT "id" FROM pm."Initiative" WHERE "tenantId" = ${tenantId} AND "leadUserId" = ${userId} ORDER BY "id" ${hold}`,
+        ]) {
+            // guardrail-allow: n+1 — four kinds, one statement each.
+            ids.push(...(await db.$queryRaw<Array<{ id: string }>>(kind)).map((r) => r.id));
+        }
+        return ids;
+    }
+
     /**
      * Unassign every item assigned to `who`, each version increased. The
-     * predicate, not the locked ids, decides the rows: after the membership
-     * is locked no writer can name the person again, so the second pass finds
-     * exactly what a writer committed between the two.
+     * predicate, not the locked ids, decides the rows: once the membership is
+     * locked no writer can name the person again, so it finds exactly the
+     * items that were locked before.
      */
     static async unassignAll(db: PrismaTx, tenantId: string, who: Who, among?: LockedWorkItemIds): Promise<number> {
         const written = await db.$queryRaw<Array<{ id: string }>>`

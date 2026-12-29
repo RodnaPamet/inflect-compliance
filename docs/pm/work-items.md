@@ -67,7 +67,7 @@ The page `/pm/projects/<key>/people` ("Who can see this") says whether the proje
 
 Every write that changes more than one work item locks all of them first, in id order, in one statement, and only then reads the rows it plans from (decision 173). The type holds it: such a repository method takes a `LockedWorkItemIds`, which only the lock methods make (`src/app-layer/repositories/pm/work-item-locks.ts`).
 
-- **The order across kinds** is fixed: the workspace's graph lock, then the projects' number sequences, then the items by id.
+- **The order across kinds** is fixed: the workspace's graph lock, then the projects' number sequences, then the items by id, and last the memberships of the people the write names. A member's removal keeps to it: it holds every row that names the person, then their membership, and clears the rows only then (`member-removal-hooks.ts`).
 - **The queues** (decisions 174 and 254): creates and placements in one project, and changes of parents and relations in one workspace, wait their turn in the process before they open a transaction (`write-queue.ts`, `project-sequence-queue.ts`, `work-item-graph-queue.ts`), so that waiting holds no database connection. The queue is per process; the database's own locks stay the guarantee.
 
 ## Delete, restore and the purge
@@ -129,7 +129,7 @@ A project's named points with an optional due date. Progress is counted from the
 
 - **An item template** is a project's; it fills a new item and its sub-items. What no longer fits is left out and named.
 - **A project template** is the workspace's: custom fields, milestones, item templates and starter items, saved from a project, encrypted as a whole, without people.
-- **A repeat** (`WorkItemRecurrence`) copies an item with a due date by day, week, month or year. `pm-work-item-recurrence` makes the copy as the repeat's owner. When the owner may no longer do that, the repeat goes on hold and says why.
+- **A repeat** (`WorkItemRecurrence`) copies an item with a due date by day, week, month or year. `pm-work-item-recurrence` makes the copy as the repeat's owner. When the owner may no longer do that, the repeat goes on hold and says why. It does so too when the item was deleted, its project or its type is archived, or a copy would leave a required field empty. A person puts that right and resumes it.
 
 ## Questions
 

@@ -1,0 +1,17 @@
+-- A repeat whose item's type is archived has a reason of its own to be on hold
+-- (#6903). The nightly job could not make its copy and tried again every night,
+-- and nobody was told.
+--
+-- Readers first (owner decisions 812 and 842): a Prisma client generated without
+-- the value fails the whole read of a repeat that carries it. So this release
+-- teaches every reader the value, and nothing stores it; the nightly job writes
+-- it from the next release on.
+--
+-- In a migration of its own and `IF NOT EXISTS`, so a re-run after a partial
+-- failure survives (tests/guardrails/migration-enum-isolation.test.ts).
+--
+-- Rollback: PostgreSQL cannot drop an enum value without recreating the type, so
+-- the value outlives a rollback of the application. Before a rollback past this
+-- release, once the next one has run, set the repeats that carry it to
+-- HELD_BY_MEMBER: they stay on hold, and the page asks a person to resume them.
+ALTER TYPE "pm"."RecurrenceHold" ADD VALUE IF NOT EXISTS 'SOURCE_TYPE_ARCHIVED';

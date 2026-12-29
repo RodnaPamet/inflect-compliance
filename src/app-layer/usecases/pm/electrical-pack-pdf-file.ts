@@ -38,7 +38,7 @@ import { WORK_ITEM_SHAPE_TYPE, type CanvasRecord } from '@/lib/pm/canvas/schema'
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { electricalPackOf, PACK_PDF_UNDERLAY_READ_MAX_BYTES, PACK_PDF_UNDERLAYS_MAX, PACK_PDF_UNDERLAYS_READ_TOTAL_MAX_BYTES, packUnderlayRecord, planPackUnderlays, type PackPdfSource, type PackUnderlayLine } from '@/lib/pm/electrical/pack';
 import { underlayPixelSizes, type DrawingUnderlayImage } from '@/lib/pm/electrical/pack-drawing';
-import { PACK_DRAWING_ROOM, packPdfWords, renderElectricalPackPdf } from '@/lib/pm/electrical/pack-pdf';
+import { packDrawingRoom, packPdfWords, renderElectricalPackPdf } from '@/lib/pm/electrical/pack-pdf';
 import { ELECTRICAL_SHAPE_TYPE } from '@/lib/pm/electrical/spec';
 import { assertPmFileKey } from '@/lib/pm/files/keys';
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
@@ -112,7 +112,8 @@ interface PixelSize {
 
 /** The size each file's picture is re-encoded to: the largest that any shape drawing it needs. */
 function wantedSizes(records: readonly CanvasRecord[], drawn: ReadonlyArray<PackUnderlayLine & { attachmentId: string }>): Map<string, PixelSize> {
-    const sizes = underlayPixelSizes(records, new Set(drawn.map((u) => u.shapeId)), PACK_DRAWING_ROOM, { dpi: UNDERLAY_DPI, maxEdge: UNDERLAY_EDGE_PX });
+    const shown = new Set(drawn.map((u) => u.shapeId));
+    const sizes = underlayPixelSizes(records, shown, packDrawingRoom(records, shown), { dpi: UNDERLAY_DPI, maxEdge: UNDERLAY_EDGE_PX });
     const wanted = new Map<string, PixelSize>();
     for (const { shapeId, attachmentId } of drawn) {
         const size = sizes.get(shapeId) ?? { width: UNDERLAY_EDGE_PX, height: UNDERLAY_EDGE_PX };

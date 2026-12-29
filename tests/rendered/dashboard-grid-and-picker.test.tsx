@@ -88,6 +88,7 @@ describe('Epic 41 — DashboardGrid', () => {
         render(
             <DashboardGrid
                 widgets={widgets}
+                widgetName={(w) => w.title}
                 renderWidget={(w) => <div>{w.title}</div>}
             />,
         );
@@ -102,6 +103,7 @@ describe('Epic 41 — DashboardGrid', () => {
         render(
             <DashboardGrid
                 widgets={widgets}
+                widgetName={(w) => w.title}
                 renderWidget={(w) => <div>{w.title}</div>}
             />,
         );
@@ -127,6 +129,7 @@ describe('Epic 41 — DashboardGrid', () => {
             <DashboardGrid
                 widgets={widgets}
                 editable={false}
+                widgetName={(w) => w.title}
                 renderWidget={(w) => <div>{w.title}</div>}
             />,
         );
@@ -141,6 +144,7 @@ describe('Epic 41 — DashboardGrid', () => {
             <DashboardGrid
                 widgets={widgets}
                 editable={true}
+                widgetName={(w) => w.title}
                 renderWidget={(w) => <div>{w.title}</div>}
             />,
         );
@@ -165,6 +169,7 @@ describe('Epic 41 — DashboardGrid', () => {
                 widgets={widgets}
                 editable={true}
                 onLayoutChange={onChange}
+                widgetName={(w) => w.title}
                 renderWidget={(w) => <div>{w.title}</div>}
             />,
         );
