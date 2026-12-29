@@ -363,6 +363,12 @@ Until all of step 1 and step 2 are done every scheduled nightly is off and its
 run says why in a warning; that is the fail-closed direction, not a fault.
 Rotating the token is the same two edits, `.env.prod` first.
 
+**To see which are on**, run the **Evaluation switches** workflow
+(`evaluation-switches.yml`, Actions, "Run workflow"). It asks the same endpoint
+once and prints on or off for each of the three, starts no evaluation and costs
+nothing. It fails when it could not read them. Run it after moving a switch: a
+scheduled run that is skipped ends green, so the runs list does not show it.
+
 ### The Managed Agents engine (`AGENT_MANAGED_AGENTS`), an operator override
 
 Whether a workspace may run agents on the Managed Agents engine, in its own
