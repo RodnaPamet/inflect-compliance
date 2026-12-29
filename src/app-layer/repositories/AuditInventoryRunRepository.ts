@@ -42,18 +42,18 @@ export interface RunToAdd {
 export class AuditInventoryRunRepository {
     /**
      * How the calculation is planned and how long it may take, until the transaction
-     * ends. Every row of a file is read, so an index would only fetch them one by one.
-     * Nothing is compiled: that takes longer than the read.
+     * ends. Every row of a file is read, so an index would only fetch them one by one,
+     * and a merge would sort them first. Nothing is compiled: that takes longer than the read.
      */
     static async prepare(db: PrismaTx, timeoutMs: number): Promise<void> {
         await db.$queryRaw`
             SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('work_mem', '64MB', true), set_config('jit', 'off', true),
-                   set_config('max_parallel_workers_per_gather', '0', true), set_config('enable_nestloop', 'off', true), set_config('enable_indexscan', 'off', true)`;
+                   set_config('max_parallel_workers_per_gather', '0', true), set_config('enable_nestloop', 'off', true), set_config('enable_mergejoin', 'off', true), set_config('enable_indexscan', 'off', true)`;
     }
 
     /** After it, for the reads of the answer. */
     static async planAsUsual(db: PrismaTx): Promise<void> {
-        await db.$queryRaw`SELECT set_config('enable_nestloop', 'on', true), set_config('enable_indexscan', 'on', true)`;
+        await db.$queryRaw`SELECT set_config('enable_nestloop', 'on', true), set_config('enable_mergejoin', 'on', true), set_config('enable_indexscan', 'on', true)`;
     }
 
     /**

@@ -2548,6 +2548,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditInventorySignOff:
         'read for one count, or for the counts of one audit, by the unique [tenantId, countId, ordinal]; at most 100 a ' +
         'count (Infleqt Audit 7b-2).',
+    AuditInventoryRun:
+        'listed by one audit and procedure, newest first, by the unique [tenantId, auditId, number], and by its list through ' +
+        '@@index([tenantId, stockDatasetId]); at most a few hundred an audit (Infleqt Audit 7c).',
+    AuditInventoryRunSource:
+        'read whole for one run by the primary key [tenantId, runId, role], at most two of them, and by its dataset through ' +
+        '@@index([tenantId, datasetId]) (Infleqt Audit 7c).',
+    AuditInventoryResult:
+        'paged for one run and outcome in the order of rank, which is the primary key [tenantId, runId, outcome, rank], and by ' +
+        'a few item codes through @@index([tenantId, runId, itemCode]); at most 10,000 an outcome (Infleqt Audit 7c).',
     AuditInventoryEvidence:
         'read whole for one count by the unique [tenantId, countId, entryId, evidenceId]; at most 200 a count (Infleqt Audit 7b-2).',
     AuditDataset:

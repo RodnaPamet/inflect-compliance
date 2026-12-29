@@ -79,10 +79,10 @@ function saidIn({ tCount, locale }: Words, currency: string | null): ResultsWord
     };
 }
 
-const atUtc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
-const nameOf = ({ name }: Person) => name ?? '';
+export const atUtc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+export const nameOf = ({ name }: Person) => name ?? '';
 
-interface Column<R> {
+export interface Column<R> {
     key: string;
     /** Instead of the file's own word for `key`. */
     header?: string;
@@ -90,7 +90,7 @@ interface Column<R> {
     wrap?: boolean;
     cell: (row: R) => XlsxCell;
 }
-function sheetOf<R>({ t }: Words, name: string, columns: ReadonlyArray<Column<R>>, rows: readonly R[]): XlsxSheet {
+export function sheetOf<R>({ t }: Pick<Words, 't'>, name: string, columns: ReadonlyArray<Column<R>>, rows: readonly R[]): XlsxSheet {
     return { name: t(`sheets.${name}`), columns: columns.map(({ key, header, width, wrap }): XlsxColumn => ({ header: header ?? t(`columns.${key}`), width, wrap })), rows: rows.map((row) => columns.map(({ cell }) => cell(row))) };
 }
 
