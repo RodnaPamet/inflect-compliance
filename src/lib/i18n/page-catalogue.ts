@@ -42,7 +42,9 @@ export const PUBLIC_PAGE_MESSAGE_PATHS = [
     'modules.pm.intake.publicConfirm',
     'modules.pm.intake.publicForm',
     'noTenant',
+    'org.newTenant',
     'tasks.severityLabels',
+    'tenants.newOrganization',
 ] as const;
 
 /** A path that is not known gets every text: a page may be large, and never show a key for a sentence. */
