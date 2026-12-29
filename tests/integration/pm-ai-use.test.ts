@@ -75,6 +75,7 @@ describeFn('the AI the module used', () => {
     afterAll(async () => {
         await here.close();
         await there.close();
+        await prisma.organizationModuleSeat.deleteMany({ where: { organizationId } });
         await prisma.organizationModuleSubscription.deleteMany({ where: { organizationId } });
         await other.close();
         await w.close();
@@ -153,7 +154,9 @@ describeFn('the AI the module used', () => {
         });
 
         it('is counted a moment later, a dropped answer too, and nobody is told or stopped today', async () => {
-            await prisma.organizationModuleSubscription.create({ data: { organizationId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 1, lastEventAt: new Date() } });
+            // Two seats, of the two who are told of it: whoever has none is told nothing (tests/integration/pm-people-without-seat.test.ts).
+            await prisma.organizationModuleSubscription.create({ data: { organizationId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 2, lastEventAt: new Date() } });
+            await prisma.organizationModuleSeat.createMany({ data: [w.users.owner!, w.users.admin!].map((userId) => ({ organizationId, module: 'PM' as const, state: 'CLAIMED' as const, userId, claimedAt: new Date() })) });
             await here.run(new Date(), 5_000_000, { group: w.projectId });
             mockMode = 'SAAS';
             await withModuleOnSale('PM', async () => {
@@ -169,7 +172,7 @@ describeFn('the AI the module used', () => {
 
         it('that reaches the amount is answered, and the next waits for the next month', async () => {
             mockMode = 'SAAS';
-            await withModuleOnSale('PM', () => withAiAllowance('PM', 2_000, async () => {
+            await withModuleOnSale('PM', () => withAiAllowance('PM', 1_000, async () => {
                 await ask();
                 expect(await bells()).toEqual([]);
                 expect((await getAiUse(owner())).limit).toMatchObject({ used: 1_080, allowance: 2_000, standing: 'FREE' });
@@ -198,7 +201,7 @@ describeFn('the AI the module used', () => {
             const warned = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
             const broken = jest.spyOn(jest.requireActual<typeof import('@/lib/prisma')>('@/lib/prisma').prisma.notification, 'createMany').mockRejectedValue(new Error('no room'));
             try {
-                await withModuleOnSale('PM', () => withAiAllowance('PM', 1_000, async () => {
+                await withModuleOnSale('PM', () => withAiAllowance('PM', 500, async () => {
                     expect((await ask()).claims).toHaveLength(1);
                     expect(broken).toHaveBeenCalled();
                     expect(warned).toHaveBeenCalledWith(expect.stringContaining('nobody could be told'), expect.objectContaining({ component: 'pm-ai-use' }));
@@ -208,7 +211,7 @@ describeFn('the AI the module used', () => {
                 warned.mockRestore();
             }
             // The next look tells them.
-            await withModuleOnSale('PM', () => withAiAllowance('PM', 1_000, () => tellOfAiUse(owner())));
+            await withModuleOnSale('PM', () => withAiAllowance('PM', 500, () => tellOfAiUse(owner())));
             expect(await bells()).toHaveLength(2);
         });
     });

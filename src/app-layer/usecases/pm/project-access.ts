@@ -84,14 +84,15 @@ async function shown(db: PrismaTx, ctx: RequestContext, { project, standing, can
     const isIn = standing.people.includes(ctx.userId);
     if (!standing.isPrivate) return { projectId: project.id, isPrivate: false, people: [], canManage, isIn };
     const inIt = new Set(standing.people);
-    // Those who see it, the Owners who are not in it among them; then whoever is in it and deactivated, who would see it once back.
+    // Those who see it, the Owners who are not in it among them; then whoever is in it and cannot open it now, deactivated or without a seat, who would see it once back.
     // Not its guests, who are no members of it: 8.4g lists them, in their own words.
     const seeing = (await PmMemberRepository.roster(db, ctx, project.id)).filter((m) => m.role !== 'GUEST');
     const away = await PmMemberRepository.contactsOf(db, ctx, standing.people.filter((id) => !seeing.some((m) => m.user.id === id)));
+    const unseated = await PmMemberRepository.withoutSeat(db, ctx, [...away].flatMap(([userId, { active }]) => (active ? [userId] : [])));
     const firmOf = await FirmRepository.firmNamesOfPeople(db, ctx, [...seeing.map((m) => m.user.id), ...away.keys()]);
     const people = [
         ...seeing.map(({ user, role }) => ({ userId: user.id, name: user.name, email: user.email, image: user.image, isIn: inIt.has(user.id), isOwner: seesEveryPrivateProject(role), isAway: false, firm: firmOf.get(user.id) ?? null })),
-        ...[...away].map(([userId, { name, email }]) => ({ userId, name, email, image: null, isIn: true, isOwner: false, isAway: true, firm: firmOf.get(userId) ?? null })),
+        ...[...away].map(([userId, { name, email }]) => ({ userId, name, email, image: null, isIn: true, isOwner: false, isAway: true, ...(unseated.has(userId) && { withoutSeat: true as const }), firm: firmOf.get(userId) ?? null })),
     ];
     const called = (p: { name: string | null; email: string }) => p.name ?? p.email;
     people.sort((a, b) => Number(b.isIn) - Number(a.isIn) || Number(a.isAway) - Number(b.isAway) || called(a).localeCompare(called(b)) || (a.userId < b.userId ? -1 : 1));
