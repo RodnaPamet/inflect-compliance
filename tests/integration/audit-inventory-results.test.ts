@@ -121,7 +121,7 @@ describe('a line drawn twice', () => {
         await prisma.auditInventorySignOff.create({ data: { ...stored, figures: figures!, rulesVersion: 1, ordinal: 2, commandKey: randomUUID() } });
         expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, conclusions: [{ ordinal: 2, rulesChanged: true }, { ordinal: 1, rulesChanged: false }] });
         // A count drawn at random has the rules it had.
-        const random = await startInventoryCount(ann(), starting({ method: 'RANDOM', datasetId: await stockList(EXAMPLE), asked: 2, sizeReason: 'A small shop', redrawReason: 'x' }));
+        const random = await startInventoryCount(ann(), starting({ method: 'RANDOM', datasetId: view.list!.datasetId, asked: 2, sizeReason: 'A small shop', redrawReason: 'x' }));
         await conclude(ann(), random.id, await results(random.id));
         expect((await prisma.auditInventorySignOff.findFirstOrThrow({ where: { countId: random.id } })).rulesVersion).toBe(1);
     });
