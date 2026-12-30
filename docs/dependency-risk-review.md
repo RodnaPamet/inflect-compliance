@@ -1051,15 +1051,19 @@ the SDK sends it only when asked to. A stream that receives nothing for five
 minutes now ends with an error; Node's own `fetch` already ended it at the same
 five minutes, and the Managed Agents engine reopens a dropped stream.
 
-### `@earendil-works/pi-ai` — `1.11.0` (exact)
+### `@earendil-works/pi-ai` — `1.12.0` (exact)
 
 Read from 1.8.0. The same exports, the same import sites, no source edit. Its
 two first-party dependencies, `pi-telemetry` and `pi-schema`, move with it, and
 its `openai`, `@google/genai` and `@anthropic-ai/sdk` stay. One copy serves this
 code and `@flue/runtime` 2.3.1. A stop reason for an answer that breaks its
-schema is new; no agent run here asks for a schema.
+schema is new; no agent run here asks for a schema. 1.12.0, which Dependabot
+took when it rebased the group, was read from 1.11.0: model lists of other
+providers, a sign-in message, the order in which providers are listed, and no
+change to the Anthropic and OpenAI-compatible modules this code imports or to
+their model lists.
 
-### `@tus/server` — `2.4.9`, `@tus/file-store` — `2.1.4` (both exact)
+### `@tus/server` — `2.4.11`, `@tus/file-store` — `2.1.4` (both exact)
 
 Read from 2.4.7 and 2.1.2. **The server now obeys `X-HTTP-Method-Override`**,
 which the protocol allows. The upload routes decide by the request's own method,
@@ -1067,7 +1071,12 @@ so a `HEAD` or `PATCH` on one's own upload could have dropped its staged bytes
 as a `DELETE` and kept their reservation, or read finished ones back unchecked
 as a `GET`. `src/lib/pm/files/tus.ts` refuses a request that carries the header
 before tus reads it, and a start that carries it reserves nothing
-(`tests/integration/pm-files.test.ts`). The licences are unchanged.
+(`tests/integration/pm-files.test.ts`). The licences are unchanged. 2.4.11,
+read from 2.4.9, still obeys the header in the same place: a request aborted
+before tus sees it ends at once, a finished upload no longer names an expiry,
+a store's `remove` is told when finished uploads may not be deleted (the file
+store ignores it, and the server checks before), and an error that carries no
+status no longer sends its message to the client.
 
 ### `write-excel-file` — `4.1.23` (exact)
 
@@ -1083,7 +1092,12 @@ A workbook of 50,000 rows takes about a quarter less time and memory than with
 4.1.1 on one machine, and the file is about 30 % larger. Four of the packages
 (`is-stream`, `zip-stream`, `compress-commons`, `crc32-stream`) are ESM only:
 Node 24 loads them by `require(esm)`, and Jest through
-`ESM_TRANSFORM_ALLOW_LIST`.
+`ESM_TRANSFORM_ALLOW_LIST`. The archive tree also brings, through `tar-stream`
+3.3.0 under `archiver-node`, `bare-fs`, `bare-buffer`, `bare-url` and
+`bare-path`, which carry 52 prebuilt native libraries for the Bare runtime
+(about 6.2 MB), and Node never loads them: `tar-stream` picks Node's own `fs`
+through its imports map, and the workbook export, which writes through
+`archiver-node/zip`, never loads `tar-stream`; none has an install script.
 
 ### `@hocuspocus/server` and `@hocuspocus/provider` — `4.11.0` (exact)
 
@@ -1127,8 +1141,8 @@ own. No source edit.
 |---------|----------------|---------|----------|
 | `@svar-ui/react-gantt` | `dependencies` ✓ | `2.8.6` exact | Adopt; licence read again, grid patch renewed for react-grid 2.7.10 |
 | `@anthropic-ai/sdk` | `dependencies` ✓ | `1.25.0` exact | Adopt; same API version; `resumption` refused |
-| `@earendil-works/pi-ai` | `dependencies` ✓ | `1.11.0` exact | Adopt |
-| `@tus/server` | `dependencies` ✓ | `2.4.9` exact | Adopt; the method override is refused before it |
+| `@earendil-works/pi-ai` | `dependencies` ✓ | `1.12.0` exact | Adopt |
+| `@tus/server` | `dependencies` ✓ | `2.4.11` exact | Adopt; the method override is refused before it |
 | `@tus/file-store` | `dependencies` ✓ | `2.1.4` exact | Adopt |
 | `write-excel-file` | `dependencies` ✓ | `4.1.23` exact | Adopt; brings `archiver-node` |
 | `@hocuspocus/server`, `@hocuspocus/provider` | `dependencies` ✓ | `4.11.0` exact | Adopt |

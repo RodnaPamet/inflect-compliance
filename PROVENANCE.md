@@ -32,7 +32,7 @@ Installed for the module and pinned exactly. Each licence is the one in the inst
 | `@hocuspocus/server`, `@hocuspocus/provider` | 4.11.0 | MIT, Copyright (c) 2023 Tiptap GmbH | The collaboration server and its client |
 | `@tiptap/y-tiptap` and the extensions `collaboration`, `collaboration-caret`, `details`, `table`, `table-of-contents` | 3.3.3; 3.35.3 | MIT, Tiptap GmbH; `y-tiptap` also Kevin Jahns | The page editor. The paid `@tiptap-pro` packages are not used. |
 | `@uppy/core`, `@uppy/tus`, with `tus-js-client` and `combine-errors` | 6.5.0, 6.0.3 | MIT, Copyright (c) 2018 Transloadit; `combine-errors` declares no licence and ships the MIT text ([NOTICE](NOTICE)) | Uploading a file, loaded when a person chooses one |
-| `@tus/server`, `@tus/file-store` | 2.4.9, 2.1.4 | MIT, Copyright (c) 2015 tus | Receiving an upload in pieces (`src/lib/pm/files/tus.ts`) |
+| `@tus/server`, `@tus/file-store` | 2.4.11, 2.1.4 | MIT, Copyright (c) 2015 tus | Receiving an upload in pieces (`src/lib/pm/files/tus.ts`) |
 | `file-type` | 22.4.0 | MIT, Sindre Sorhus | A file's type, read from its bytes (`src/lib/pm/files/detect.ts`) |
 | `sharp` | 0.35.6 | Apache-2.0; its libvips binaries LGPL-3.0-or-later, a separate library loaded unmodified | Thumbnails and pictures in a PDF. It was in the tree before, through `next`. |
 | `pdfjs-dist` | 6.5.438 | Apache-2.0 ([NOTICE](NOTICE)) | The preview of a PDF |
