@@ -36196,6 +36196,7 @@
           "reason": "Reason",
           "approver": "Who decides",
           "written": "Written",
+          "revised": "Last edited by",
           "submitted": "Sent for approval",
           "decidedBy": "Waits for",
           "approved": "Approved",

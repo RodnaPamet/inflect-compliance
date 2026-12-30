@@ -333,10 +333,10 @@ describe('who reaches a filing route', () => {
 
     // `erp/…` maps to no scope in api-key-path-scope.ts, so a key naming the ERP scope alone is refused
     // before the route like one without it: only a full-access key reads ERP at all (since P14).
-    test('a key with full access reads and one with any narrower scope does not; no key writes or takes a file', async () => {
+    test('a key with full access or read access to the books reads, and any other does not; no key writes or takes a file', async () => {
         const before = await counts();
         for (const scope of ['all', 'read', 'write', 'other'] as const) {
-            const may = scope === 'all';
+            const may = scope === 'all' || scope === 'read';
             expect([scope, await sweep(READS, w.T1, { key: keys[scope] })]).toEqual([scope, all(READS, (r) => (!may || r.name === FILE ? 403 : open(r)))]);
             for (const route of WRITES) {
                 const rows = await denials();

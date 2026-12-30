@@ -468,7 +468,8 @@ describe('a run\'s steps', () => {
         // Posted once, with a posted journal of this very run.
         expect(await outcome(stamp(shop, runId, null))).toBe('ERP_PAYROLL_JOURNAL');
         expect(await outcome(stamp(shop, runId, settled.journalId))).toMatch(/ERP_PAYROLL_JOURNAL/);
-        const foreign = await prisma.erpPayRun.findFirstOrThrow({ where: { tenantId: other.ws.tenantId } });
+        // The other workspace's posted run. Its correction has no journal, which would only repeat the refusal above.
+        const foreign = await prisma.erpPayRun.findFirstOrThrow({ where: { tenantId: other.ws.tenantId, postedJournalId: { not: null } } });
         expect(await outcome(stamp(shop, runId, foreign.postedJournalId))).toBe('ERP_PAYROLL_JOURNAL');
         expect(await outcome(stamp(shop, runId, await journalFor(shop, runId, '2026-09', { documentType: 'INVOICE' })))).toBe('ERP_PAYROLL_JOURNAL');
         const journalId = await journalFor(shop, runId, '2026-09');
