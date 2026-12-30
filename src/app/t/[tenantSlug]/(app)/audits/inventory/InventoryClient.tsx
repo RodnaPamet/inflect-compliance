@@ -47,6 +47,9 @@ import { ReadinessPanel } from './_components/ReadinessPanel';
 import { RowsRemovedNotice } from './_components/RowsRemovedNotice';
 import { countsHref } from './counts/_components/count-ui';
 import { ToConclude } from './counts/_components/ToConclude';
+import { ListValuation } from './valuation/_components/ListValuation';
+import { valuationsHref } from './valuation/_components/valuation-ui';
+import { ValuationsToConclude } from './valuation/_components/ValuationsToConclude';
 import { askHref, facetsPath, inventoryHref, keepInAddress, ledgerPath, readinessPath, useInventoryWords, type ItemsQuery } from './_components/inventory-ui';
 import { useItems } from './_components/use-items';
 import { INVENTORY_FILTER_KEYS, buildInventoryFilters, isRegisterLook } from './filter-defs';
@@ -118,6 +121,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
     const words = useInventoryWords();
     const { t, tData, number, money, day, moment } = words;
     const ta = useTranslations('audits');
+    const tValuation = useTranslations('auditInventoryValuation');
     const { audits, auditId } = choice;
     const { state, search, set, clearAll } = useFilters();
     const params = useSearchParams().toString();
@@ -253,6 +257,9 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                             <Link href={countsHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-counts">
                                 {t('testCounts')}
                             </Link>
+                            <Link href={valuationsHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-valuations">
+                                {tValuation('all')}
+                            </Link>
                             {view.can.import && list && (
                                 <Link href={chooseHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-import">
                                     <Upload className="size-4 shrink-0" aria-hidden="true" />
@@ -299,7 +306,9 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                                 <AgreementPanel list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} onShowMissing={readable && (() => set('look', 'COST_MISSING'))} />
                             </>
                         )}
+                        {list?.valuation && <ListValuation tenantSlug={tenantSlug} valuation={list.valuation} currency={list.currency} />}
                         {view && <ToConclude counts={view.counts} />}
+                        {view && <ValuationsToConclude valuations={view.valuations} />}
                         {view && <ReadinessPanel tenantSlug={tenantSlug} auditId={view.audit.id} listId={list?.id} closed={view.closed} readiness={list?.readiness ?? view.withoutList} mayRequest={view.can.request} />}
                     </div>
                 )

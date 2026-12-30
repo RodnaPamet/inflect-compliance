@@ -136,6 +136,9 @@ page	audits/inventory/counts	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]/enter	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/new	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/valuation	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/valuation/[runId]	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/valuation/new	-	REFUSE	REFUSE	ADMIT
 page	audits/new	-	ADMIT	ADMIT	ADMIT
 page	audits/nis2-gap	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/external	-	ADMIT	ADMIT	REFUSE

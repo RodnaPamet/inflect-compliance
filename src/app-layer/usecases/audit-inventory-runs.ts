@@ -248,6 +248,9 @@ async function nextNumber(db: PrismaTx, ctx: RequestContext, audit: { id: string
     return (runs[0]?.number ?? 0) + 1;
 }
 
+/** Which of the files a refusal is about, so that a form says it beside that one. */
+type Side = 'LIST' | 'SELLING' | 'PURCHASES';
+
 /** The stock list, or a refusal that names why it cannot be judged. */
 async function listToJudge(db: PrismaTx, ctx: RequestContext, auditId: string, datasetId: string): Promise<DatasetForInventory> {
     const list = await AuditInventoryReadRepository.get(db, ctx, datasetId);
@@ -257,31 +260,31 @@ async function listToJudge(db: PrismaTx, ctx: RequestContext, auditId: string, d
         case null:
             return list;
         case 'NOT_A_STOCK_LIST':
-            throw new ConflictError('This is not a stock list, so there is nothing in it to value.', { reason: why });
+            throw new ConflictError('This is not a stock list, so there is nothing in it to value.', { reason: why, side: 'LIST' });
         case 'DATASET_NOT_COMPLETE':
-            throw new ConflictError('This stock list was not imported completely, so it cannot be compared with anything.', { reason: why });
+            throw new ConflictError('This stock list was not imported completely, so it cannot be compared with anything.', { reason: why, side: 'LIST' });
         case 'STOCK_VALUE_MISSING':
-            throw new ConflictError('This stock list has no costs, so there is nothing to compare a price with.', { reason: why });
+            throw new ConflictError('This stock list has no costs, so there is nothing to compare a price with.', { reason: why, side: 'LIST' });
         case 'DATASET_SUMMARY_FAILED':
-            throw new ConflictError('This stock list could not be added up. A partner or a manager can have it added up again.', { reason: why });
+            throw new ConflictError('This stock list could not be added up. A partner or a manager can have it added up again.', { reason: why, side: 'LIST' });
         default:
-            throw new ConflictError('This stock list is still being added up. Compare it when that is done.', { reason: why });
+            throw new ConflictError('This stock list is still being added up. Compare it when that is done.', { reason: why, side: 'LIST' });
     }
 }
 
 /** A file beside the list whose rows can be read, of this kind, or a refusal. */
-async function fileBeside(db: PrismaTx, ctx: RequestContext, auditId: string, datasetId: string, kind: DatasetKind): Promise<DatasetForInventory> {
+async function fileBeside(db: PrismaTx, ctx: RequestContext, auditId: string, datasetId: string, kind: DatasetKind, side: Side): Promise<DatasetForInventory> {
     const dataset = await AuditInventoryReadRepository.get(db, ctx, datasetId);
     if (!dataset || dataset.auditId !== auditId || dataset.status === 'DELETED') throw notFound('Client data not found');
-    if (dataset.datasetKind !== kind) throw badRequest('This client data is of another kind than the one you chose it for.', { reason: 'WRONG_KIND_OF_DATA' });
-    if (whyNoRows(dataset) === 'DATASET_NOT_COMPLETE') throw new ConflictError('This client data was not imported completely, so nothing can be compared with it.', { reason: 'DATASET_NOT_COMPLETE', datasetId });
-    if (whyNoRows(dataset) !== null) throw new ConflictError('The rows of this client data were removed. Import the client’s file again to compare with it.', { reason: 'DATASET_LINES_REMOVED', datasetId });
+    if (dataset.datasetKind !== kind) throw badRequest('This client data is of another kind than the one you chose it for.', { reason: 'WRONG_KIND_OF_DATA', side });
+    if (whyNoRows(dataset) === 'DATASET_NOT_COMPLETE') throw new ConflictError('This client data was not imported completely, so nothing can be compared with it.', { reason: 'DATASET_NOT_COMPLETE', datasetId, side });
+    if (whyNoRows(dataset) !== null) throw new ConflictError('The rows of this client data were removed. Import the client’s file again to compare with it.', { reason: 'DATASET_LINES_REMOVED', datasetId, side });
     return dataset;
 }
 
-function rateInto(list: DatasetForInventory, beside: DatasetForInventory): { up: string; down: string } {
+function rateInto(list: DatasetForInventory, beside: DatasetForInventory, side: Side): { up: string; down: string } {
     const rate = list.currency !== null && beside.currency !== null ? rateBetween(beside.currency, list.currency) : null;
-    if (rate === null) throw new ConflictError('The two files are in different currencies. Only the lev and the euro are compared, at the fixed rate.', { reason: 'CURRENCIES_DIFFER', list: list.currency, beside: beside.currency });
+    if (rate === null) throw new ConflictError('The two files are in different currencies. Only the lev and the euro are compared, at the fixed rate.', { reason: 'CURRENCIES_DIFFER', list: list.currency, beside: beside.currency, side });
     return rate;
 }
 
@@ -297,8 +300,8 @@ async function dataToCompare(db: PrismaTx, ctx: RequestContext, input: MakeInven
     const { selling, purchases } = parameters;
     return {
         list,
-        selling: selling && (await fileBeside(db, ctx, input.auditId, selling.datasetId, selling.from === 'PRICE_LIST' ? 'PRICE_LIST' : 'SALES_LINES')),
-        purchases: purchases && (await fileBeside(db, ctx, input.auditId, purchases.datasetId, 'PURCHASE_COSTS')),
+        selling: selling && (await fileBeside(db, ctx, input.auditId, selling.datasetId, selling.from === 'PRICE_LIST' ? 'PRICE_LIST' : 'SALES_LINES', 'SELLING')),
+        purchases: purchases && (await fileBeside(db, ctx, input.auditId, purchases.datasetId, 'PURCHASE_COSTS', 'PURCHASES')),
     };
 }
 
@@ -346,7 +349,7 @@ async function make(db: PrismaTx, ctx: RequestContext, input: MakeInventoryRunIn
     const data = await dataToCompare(db, ctx, input, parameters);
     const { list, selling, purchases } = data;
     assertComparable(data, parameters);
-    const [sellingRate, purchaseRate] = [selling && rateInto(list, selling), purchases && rateInto(list, purchases)];
+    const [sellingRate, purchaseRate] = [selling && rateInto(list, selling, 'SELLING'), purchases && rateInto(list, purchases, 'PURCHASES')];
     const own = hasOwnArithmetic(list);
     const warnings: ValuationWarning[] = [];
     if ([sellingRate, purchaseRate].some((rate) => rate !== null && (rate.up !== '1' || rate.down !== '1'))) warnings.push('LEV_AND_EURO_COMPARED');

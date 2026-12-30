@@ -185,6 +185,10 @@ describe('what the baseline says about the legacy profiles', () => {
                     'api:audits/inventory/counts/[countId]/export GET',
                     'api:audits/inventory/counts/[countId]/print GET',
                     'api:audits/inventory/counts/[countId]/sheet GET',
+                    // Infleqt Audit 7c: the valuation.
+                    'page:audits/inventory/valuation',
+                    'page:audits/inventory/valuation/new',
+                    'page:audits/inventory/valuation/[runId]',
                     'api:audits/inventory/runs GET',
                     'api:audits/inventory/runs POST',
                     'api:audits/inventory/runs/[runId] GET',

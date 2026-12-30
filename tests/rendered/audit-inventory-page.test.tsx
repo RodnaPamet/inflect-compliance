@@ -202,6 +202,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
                 },
                 { id: 'c-1', number: 1, label: 'First try', currency: null, setAside: true, lines: [lineFound({ place: '', bookQuantity: null, counted: '4', why: 'NO_LIST' })] },
             ],
+            valuations: [],
         };
         show({ initialItem: 'K-1' });
         const sheet = byId('inventory-item')!;
@@ -225,7 +226,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(sheet.textContent).toContain(words().item.unitCostHint);
         noKeys();
         cleanup();
-        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [], counts: [] };
+        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [], counts: [], valuations: [] };
         show({ initialItem: 'K-1' });
         expect(byId('inventory-item-counts')).toBeNull();
         all(words().item.noUnitCost.QUANTITY_NOT_ABOVE_ZERO, 'inventory-item');

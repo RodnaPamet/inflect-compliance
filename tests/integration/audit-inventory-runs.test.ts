@@ -201,6 +201,11 @@ describe('what cannot be compared is refused by name, and nothing is kept', () =
             [make(list, bought({ vatRate: '20' })), 400, 'VAT_RATE_NOT_NEEDED'],
         ];
         for (const [asked, status, reason] of cases) expect([reason, await refusal(asked).catch((err) => err)]).toEqual([reason, [status, reason]]);
+        // Which of the files it is about, so that the form says it beside that one.
+        const sideOf = async (asked: Promise<unknown>) => (await refusalDetails(asked))?.side;
+        expect(await sideOf(make(priceList, { selling: fromPrices(priceList) }))).toBe('LIST');
+        expect(await sideOf(make(list, { selling: fromPrices(sales) }))).toBe('SELLING');
+        expect(await sideOf(make(list, { purchases: { datasetId: sales, includesVat: false, vatRate: null } }))).toBe('PURCHASES');
         expect(await refusal(make('nothing', { selling: fromPrices(priceList) }))).toEqual([404, null]);
         expect(await refusal(make(list, { selling: fromPrices('nothing') }))).toEqual([404, null]);
         expect(await prisma.auditInventoryRun.count({ where: { tenantId: A } })).toBe(0);
@@ -225,6 +230,7 @@ describe('what cannot be compared is refused by name, and nothing is kept', () =
         }
         await prisma.auditDataset.update({ where: { id: priceList }, data: { linesRemovedAt: new Date(), linesRemovedByUserId: world.people.ann } });
         expect(await asked()).toEqual([409, 'DATASET_LINES_REMOVED']);
+        expect(await refusalDetails(make(list, { selling: fromPrices(priceList) }))).toMatchObject({ side: 'SELLING' });
     });
 
     it('for the size of a decimal, a day that is none and a key nobody asked for', () => {

@@ -13,6 +13,9 @@ import {
     VALUATION_FOUND,
     VALUATION_OUTCOMES,
     eachOf,
+    foundOf,
+    notTestedOf,
+    type FoundOutcome,
     type PurchaseWhyNot,
     type SellingWhyNot,
     type ValuationFigures,
@@ -31,13 +34,14 @@ import { judgeStoredLines } from './audit-inventory-count-results';
 import { peopleNamed, type Person } from './audit-inventory-records';
 import { signOffStanding } from './audit-inventory-sign-off';
 
+export { foundOf, notTestedOf, type FoundOutcome };
+
 const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
 const text = (amount: { toFixed(): string } | null) => amount && amount.toFixed();
 const ZERO = BigInt(0);
 
 // ─── What a page reads ───
 
-export type FoundOutcome = (typeof VALUATION_FOUND)[number];
 
 /** What the last decisions about the listed rows of one outcome come to. Amounts without a sign. */
 export interface DecidedAbout {
@@ -292,21 +296,6 @@ export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: re
             madeBy: named(run.createdByUserId),
         };
     });
-}
-
-/** The number of items not tested, and what they are carried at: against a selling price when there was one to compare. */
-export function notTestedOf({ selling, purchases }: ValuationFigures): { items: number; value: string } {
-    const reasons = (selling ?? purchases)?.notTested ?? [];
-    return { items: reasons.reduce((sum, { items }) => sum + items, 0), value: fromMillionths(reasons.reduce((sum, { value }) => sum + toMillionths(value), ZERO)) };
-}
-
-/** Of one outcome, over every item: how many, and by how much. Without a sign. */
-export function foundOf(figures: ValuationFigures, outcome: FoundOutcome): { items: number; amount: string } {
-    if (outcome === 'ABOVE_SELLING_PRICE') return figures.selling?.above ?? { items: 0, amount: '0' };
-    if (outcome === 'ABOVE_LAST_PURCHASE') return figures.purchases?.above ?? { items: 0, amount: '0' };
-    if (figures.arithmetic === null) return { items: 0, amount: '0' };
-    const { tooHigh, tooLow } = figures.arithmetic;
-    return { items: tooHigh.items + tooLow.items, amount: fromMillionths(toMillionths(tooHigh.amount) + toMillionths(tooLow.amount)) };
 }
 
 export const runFiguresThen = (view: Pick<RunView, 'figures' | 'decided' | 'damaged'>): RunFiguresThen => ({

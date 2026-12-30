@@ -28,6 +28,7 @@ export const VALUATION_OUTCOMES = ['ABOVE_SELLING_PRICE', 'ABOVE_LAST_PURCHASE',
 export type ValuationOutcome = (typeof VALUATION_OUTCOMES)[number];
 /** Those with a difference, which can be decided about. */
 export const VALUATION_FOUND = ['ABOVE_SELLING_PRICE', 'ABOVE_LAST_PURCHASE', 'DOES_NOT_MULTIPLY'] as const satisfies readonly ValuationOutcome[];
+export type FoundOutcome = (typeof VALUATION_FOUND)[number];
 
 /** Of the item itself, so neither side can be tested. */
 export const ITEM_WHY_NOT = ['ITEM_HAS_SEVERAL_UNITS', 'COST_INCOMPLETE', 'QUANTITY_NOT_POSITIVE'] as const;
@@ -194,6 +195,21 @@ export interface ValuationFigures {
 
 const HUNDRED = BigInt(100);
 const ZERO = BigInt(0);
+
+/** The number of items not tested, and what they are carried at: against a selling price when there was one to compare. */
+export function notTestedOf({ selling, purchases }: ValuationFigures): { items: number; value: string } {
+    const reasons = (selling ?? purchases)?.notTested ?? [];
+    return { items: reasons.reduce((sum, { items }) => sum + items, 0), value: fromMillionths(reasons.reduce((sum, { value }) => sum + toMillionths(value), ZERO)) };
+}
+
+/** Of one outcome, over every item: how many, and by how much. Without a sign. */
+export function foundOf(figures: ValuationFigures, outcome: FoundOutcome): { items: number; amount: string } {
+    if (outcome === 'ABOVE_SELLING_PRICE') return figures.selling?.above ?? { items: 0, amount: '0' };
+    if (outcome === 'ABOVE_LAST_PURCHASE') return figures.purchases?.above ?? { items: 0, amount: '0' };
+    if (figures.arithmetic === null) return { items: 0, amount: '0' };
+    const { tooHigh, tooLow } = figures.arithmetic;
+    return { items: tooHigh.items + tooLow.items, amount: fromMillionths(toMillionths(tooHigh.amount) + toMillionths(tooLow.amount)) };
+}
 
 /** A part of a whole as a whole percent, half away from zero; null when there is no whole. Never 100 for less than all, nor 0 for more than nothing. */
 export function percentOf(part: string, whole: string): number | null {

@@ -262,7 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a, 7b)
+                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): AuditInventoryRun with its sources and results: the auditor's inventory work, added and never changed (Infleqt Audit 7a to 7c)
                             audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
                             assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory: what one person tells the in-product assistant, what it remembers of them and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -1457,6 +1457,18 @@ new tenant-membership creation path).
   comparison, a line that could not be counted is a whole error until it is checked another
   way, and too low is never set against too high. The program concludes nothing, and help
   texts do not call the methods confirmed (decision 201).
+  **A valuation** (7c, #6257; `docs/implementation-notes/2026-12-29-audit-inventory-valuation.md`)
+  is one SQL statement over every item (`AuditInventoryValuationSql.ts`), held to a plain
+  walk in fractions (`tests/helpers/inventory-valuation-reference.ts`), and its rows are
+  never changed: measure at a million items before changing it. `AuditInventoryRunRepository`
+  is the one writer of a run; 7d and 7e hand it their own statement. Never set one item off
+  against another. What cannot be tested has one reason and its value, and nothing tested
+  never reads as nothing found. The words are "carried above what it can be sold for",
+  never that something must be written down, and that materials for production need another
+  test is always said. The form never fills in a cost of selling, a discount, a VAT rate or
+  whether a cost includes VAT. Every listed figure can be worked out again by hand from what
+  the file says (`valuation-steps.ts`), so a new step of the calculation is a new step there.
+  A decision and a conclusion are the test count's, in the same tables.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
