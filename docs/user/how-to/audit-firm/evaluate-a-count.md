@@ -16,6 +16,8 @@ After you counted a client's stock, you compare your numbers with the client's l
    - **{{ui:auditInventoryCount.results.figure.limit}}**: how much too high the books could be, at the certainty you chose.
    - **{{ui:auditInventoryCount.results.tolerable}}**: the largest error you said the audit can live with.
 
+A line that was drawn twice, by two steps in a row, stands for both of them in these figures. The page says how many such lines there are.
+
 The sentence above them says whether the sample is enough for books that are too high, and what the sample is about. It says nothing about what was left out of the draw: look at that apart. A sample at random gives an estimate and no upper limit.
 
 If the sample is not enough, make a new, larger draw, or do other work. Lines you add by hand do not change these figures. The errors you found in one draw still count after a new one: the page lists the other draws from the list with what they found. If you added lines by hand and found errors in them, add those to the projected misstatement when you conclude.

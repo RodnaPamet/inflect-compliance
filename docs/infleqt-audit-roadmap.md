@@ -561,6 +561,7 @@ only the requests asked of their company and a dashboard of them.
 | 200 | (7d) An item is slow-moving after 180 days without an issue and obsolete after 365. New goods are protected: an item that came in recently and was never issued is neither. The auditor may change the days and switch the protection off. |
 | 201 | (7) A registered auditor confirms the terms and the methods of the inventory work before firms rely on them. The owner has not named one yet, so the help guides do not call the methods confirmed. |
 | 202 | `audit.infleqt.io` shows only audit firms and their clients. An ordinary workspace opens in the main app, with a sign-in there, and somebody with no audit firm sees a page that says so (29 Dec 2026). |
+| 203 | (7b) A sample by value has a new random start in each step of the draw, from a seed anybody can repeat it with, so a list that repeats in a fixed order does no harm. Counts drawn before that keep the draw they have (29 Dec 2026). |
 
 ## Rules every step obeys
 
@@ -739,7 +740,7 @@ with a warning
 | Sub | What |
 | --- | --- |
 | 7a | The Inventory register: the audit's stock items from a snapshot, with search, filters and item detail. Built, with the list compared to the balance in the accounts, what the audit's data is enough for, and an import of the client's file again after its rows were removed (`docs/implementation-notes/2026-12-28-audit-inventory-register.md`). |
-| 7b | Stock count, in two pull requests (decision 198): a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. Built. The first is the day of the count: the draw, the cards for a phone, the printed sheet and the memo (`docs/implementation-notes/2026-12-28-audit-inventory-count-day.md`). The second is the desk: the differences, what the sample says of the whole with its upper limit, decisions, a conclusion with its review, evidence and the Excel file (`docs/implementation-notes/2026-12-29-audit-inventory-count-results.md`). A count for another day than the list's waits for 7e. |
+| 7b | Stock count, in two pull requests (decision 198): a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. Built. The first is the day of the count: the draw, the cards for a phone, the printed sheet and the memo (`docs/implementation-notes/2026-12-28-audit-inventory-count-day.md`). The second is the desk: the differences, what the sample says of the whole with its upper limit, decisions, a conclusion with its review, evidence and the Excel file (`docs/implementation-notes/2026-12-29-audit-inventory-count-results.md`). A count for another day than the list's waits for 7e. A draw by value has a new random start in each step (decision 203, `docs/implementation-notes/2026-12-29-audit-inventory-random-starts.md`). |
 | 7c | Valuation: cost against selling price and latest purchase cost, flagging items carried above what they can be sold for. |
 | 7d | Slow-moving and obsolete: ageing from last movement, with the auditor's threshold. |
 | 7e | Cut-off and roll-forward: movements around period end, and reconciling a count on another date to the period-end balance. |

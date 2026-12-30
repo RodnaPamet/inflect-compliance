@@ -22,7 +22,7 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { readQuantity } from '@/lib/audit-inventory/count';
-import { CONCLUSION_MAX, DECISIONS_PER_LINE, DECISION_NOTE_MAX, RESULTS_VERSION, SIGN_OFFS_PER_COUNT, figuresThen, judgeLine } from '@/lib/audit-inventory/results';
+import { CONCLUSION_MAX, DECISIONS_PER_LINE, DECISION_NOTE_MAX, SIGN_OFFS_PER_COUNT, figuresThen, judgeLine, rulesVersionOf } from '@/lib/audit-inventory/results';
 import { assertCanReadInventory, assertCanRecordInventory, assertCanReviewInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryCountRepository, type StoredCount, type StoredLine } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryJudgementRepository, type StoredSignOff } from '../repositories/AuditInventoryJudgementRepository';
@@ -159,7 +159,7 @@ export async function concludeInventoryCount(ctx: RequestContext, countId: strin
         if (read.lastSignOff !== input.after) throw new ConflictError('Somebody concluded or reviewed since you opened the page. Reload it and read that first.', { reason: 'CONCLUSION_CHANGED' });
         const ordinal = nextSignOff(await AuditInventoryJudgementRepository.signOffs(db, ctx, count.id));
         const figures = figuresThen(read.projection, read.open, read.records);
-        const stored = await AuditInventoryJudgementRepository.addSignOff(db, ctx, { auditId: count.auditId, source: 'COUNT', countId: count.id, ordinal, step: 'CONCLUDED', inventoryConclusion: conclusion, concludedByUserId: ctx.userId, standsOn: now, rulesVersion: RESULTS_VERSION, figures: figures as unknown as Prisma.InputJsonValue, commandKey: input.commandKey });
+        const stored = await AuditInventoryJudgementRepository.addSignOff(db, ctx, { auditId: count.auditId, source: 'COUNT', countId: count.id, ordinal, step: 'CONCLUDED', inventoryConclusion: conclusion, concludedByUserId: ctx.userId, standsOn: now, rulesVersion: rulesVersionOf(count), figures: figures as unknown as Prisma.InputJsonValue, commandKey: input.commandKey });
         const view = await readResults(db, ctx, count);
         await logEvent(db, ctx, {
             action: 'INVENTORY_CONCLUDED',

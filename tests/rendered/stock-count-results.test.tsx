@@ -125,6 +125,19 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         mockLocale = locale;
     });
 
+    it('says of a line drawn twice that it stands for both steps', () => {
+        open();
+        openLine('Copper kettle');
+        expect(said()).toContain(words().results.standsForStep.replace('{step}', money('10,000.00 EUR', '10 000,00 EUR')));
+        expect(byId('count-drawn-twice')).toBeNull();
+        cleanup();
+        open({ lines: [resultLine({ hits: 2, projected: '-1000' })] });
+        expect(textOf(byId('count-drawn-twice'))).toBe(money('1 line was drawn twice, by the hits of two steps in a row. It is counted once, and in the figures it stands for both steps.', '1 ред е изтеглен два пъти, от точките на две поредни стъпки. Брои се веднъж, а в изчисленията се отнася и за двете стъпки.'));
+        openLine('Copper kettle');
+        expect(said()).toContain(words().results.standsForTwoSteps.replace('{step}', money('10,000.00 EUR', '10 000,00 EUR')));
+        noKeys();
+    });
+
     it('sets the projected misstatement, the upper limit and the tolerable one side by side, before and after decisions', () => {
         const before = resultsView().projection.before!;
         const after = { ...before, drawn: '200', total: '-450', tooHigh: '-650', errors: 2, limit: { ...before.limit!, amount: '30650', forErrors: '0' } };
