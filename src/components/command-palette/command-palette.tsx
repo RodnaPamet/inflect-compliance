@@ -321,7 +321,7 @@ export function CommandPalette() {
         [recentsBlob, scopeHere],
     );
     const [moduleSearch, setModuleSearch] = useState(NO_MODULE_SEARCH);
-    const searchedModules = (scopeHere?.heldModules ?? []).filter((m) => MODULE_SEARCH_PROVIDERS[m] !== undefined);
+    const searchedModules = (scopeHere?.searchedModules ?? scopeHere?.heldModules ?? []).filter((m) => MODULE_SEARCH_PROVIDERS[m] !== undefined);
     const asksModules = searchedModules.length > 0 && query.trim().length >= __SEARCH_TUNING__.MIN_QUERY_LENGTH && activeKinds.size === 0;
     // What was typed, as a question to the assistant: see `AskAssistantRow` for
     // why it waits for every search.

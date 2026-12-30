@@ -20717,6 +20717,12 @@
     },
     "searchFailed": "Search failed. Try again in a moment.",
     "moduleKinds": {
+      "CRM": {
+        "account": "Customers",
+        "person": "Contacts",
+        "lead": "Leads",
+        "deal": "Deals"
+      },
       "PM": {
         "workItem": "Work items",
         "project": "Projects",
@@ -20729,6 +20735,10 @@
       "body": "In the page",
       "attachment": "In a file's name"
     },
+    "moreIn": {
+      "CRM": "More results in CRM"
+    },
+    "noName": "No name",
     "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full.",
     "askAssistantAbout": "Ask the assistant: {question}"
   },
@@ -29689,7 +29699,7 @@
       },
       "search": {
         "title": "Search CRM",
-        "description": "Leads, accounts and people you can see. A name matches in any case; an email address, phone number or company number only in full.",
+        "description": "Leads, accounts, people and deals you can see. A name matches in any case; an email address, phone number or company number only in full.",
         "label": "Name, email address, phone or company number",
         "placeholder": "Search CRM…",
         "submit": "Search",
@@ -29703,7 +29713,8 @@
         "group": {
           "leads": "Leads",
           "accounts": "Accounts",
-          "people": "People"
+          "people": "People",
+          "deals": "Deals"
         },
         "basis": {
           "NAME": "name",

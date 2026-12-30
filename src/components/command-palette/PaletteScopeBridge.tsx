@@ -12,18 +12,27 @@
 import { useEffect } from 'react';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { heldGrantedModulesOfKey, heldModulesKey } from '@/lib/modules/gate';
+import { holdsDottedKey } from '@/lib/modules/dotted-key';
+import { MODULE_SEARCH_PERMISSION } from '@/lib/search/module-search';
 import { isConfinedRole } from '@/lib/roles';
 import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey } from '@/lib/palette/recents';
 
 export function PaletteScopeBridge() {
-    const { tenantSlug, userId, modules, membershipRole } = useTenantContext();
+    const { tenantSlug, userId, modules, membershipRole, appPermissions } = useTenantContext();
     // A person kept to pages of their own has no page of the workspace to go to (issue 6845).
     const closed = membershipRole !== undefined && isConfinedRole(membershipRole);
     const held = heldModulesKey(modules);
+    // Not to ask a module's search for somebody it would refuse (`MODULE_SEARCH_PERMISSION`).
+    const searched = heldGrantedModulesOfKey(held)
+        .filter((m) => {
+            const key = MODULE_SEARCH_PERMISSION[m];
+            return key === undefined || holdsDottedKey(appPermissions, key);
+        })
+        .join(',');
 
     useEffect(() => {
-        const scope = { tenantSlug, userId, heldModules: heldGrantedModulesOfKey(held), ...(closed ? { closed } : {}) };
+        const scope = { tenantSlug, userId, heldModules: heldGrantedModulesOfKey(held), searchedModules: heldGrantedModulesOfKey(held).filter((m) => searched.split(',').includes(m)), ...(closed ? { closed } : {}) };
         setPaletteScope(scope);
         try {
             window.localStorage.removeItem(legacyRecentsStorageKey(tenantSlug));
@@ -34,7 +43,7 @@ export function PaletteScopeBridge() {
             const now = getPaletteScope();
             if (now && now.tenantSlug === tenantSlug && now.userId === userId) setPaletteScope(null);
         };
-    }, [tenantSlug, userId, held, closed]);
+    }, [tenantSlug, userId, held, searched, closed]);
 
     return null;
 }
