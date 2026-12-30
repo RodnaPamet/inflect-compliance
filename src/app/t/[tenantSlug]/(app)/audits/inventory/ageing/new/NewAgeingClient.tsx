@@ -96,7 +96,8 @@ export function NewAgeingClient({ tenantSlug, initialAuditId, initialListId }: {
     const from: From = chosenFrom ?? (usableFiles.length > 0 || !list?.ownDates ? 'MOVEMENTS' : 'LIST');
     // Proposed: every file that can be read and ends on or after the year before the list.
     const chosenFiles = fileIds ?? usableFiles.slice(0, MOVEMENT_FILES_MAX).map(({ datasetId }) => datasetId);
-    const files = choices?.movements.filter(({ datasetId }) => chosenFiles.includes(datasetId)) ?? [];
+    const chosenKey = chosenFiles.join(' ');
+    const files = useMemo(() => choices?.movements.filter(({ datasetId }) => chosenKey.split(' ').includes(datasetId)) ?? [], [choices, chosenKey]);
     const types = useMemo(() => typesOf(files), [files]);
     const untyped = files.filter(({ types: its, tooManyTypes }) => its === null && !tooManyTypes);
     const covered = list && files.length > 0 ? coverageOf(files.map(({ datasetId, periodStart, periodEnd }) => ({ datasetId, periodStart, periodEnd })), list.day) : null;
