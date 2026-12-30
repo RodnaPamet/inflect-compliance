@@ -96,6 +96,14 @@ describe.each(['en', 'bg'] as const)('the customers an answer names, in %s', (lo
         expect(await axe(container)).toHaveNoViolations();
     });
 
+    it('write a contact’s address into the mail link whole, so nothing in it can add to the message', async () => {
+        const address = '"a@b"+x?cc=c&d@example.test';
+        answer = { status: 200, body: { items: [{ id: id('a'), fullName: 'Ivan Ivanov', phoneNumber: null, emailAddress: address }] } };
+        show(<AnswerRecords records={[{ ...link('a'), kind: 'person', href: `/t/acme/crm/people/${id('a')}` }]} onFollow={() => {}} />);
+        const mail = await screen.findByRole('link', { name: address });
+        expect(mail).toHaveAttribute('href', 'mailto:%22a%40b%22%2Bx%3Fcc%3Dc%26d@example.test');
+    });
+
     it('that cannot be read say so, and an answer that names none draws and reads nothing', async () => {
         answer = { status: 500, body: {} };
         const { unmount } = show(<AnswerRecords records={[link('a')]} onFollow={() => {}} />);

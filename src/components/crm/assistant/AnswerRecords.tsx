@@ -57,6 +57,12 @@ function Accounts({ records, onFollow }: ModuleRecordsProps) {
     );
 }
 
+/** The address whole, each side of its last `@` encoded, so nothing in it can add a recipient or a subject. */
+function mailTo(address: string): string {
+    const at = address.lastIndexOf('@');
+    return `mailto:${encodeURIComponent(address.slice(0, at))}@${encodeURIComponent(address.slice(at + 1))}`;
+}
+
 function Contacts({ records, onFollow }: ModuleRecordsProps) {
     const t = useTranslations('modules.crm.assistant.records');
     const { data, error } = useTenantSWR<{ items: Contact[] }>(`/crm/people?limit=100&ids=${idsOf(records)}`);
@@ -77,7 +83,7 @@ function Contacts({ records, onFollow }: ModuleRecordsProps) {
                             </TextLink>
                         )}
                         {email && (
-                            <TextLink external href={`mailto:${encodeURIComponent(email).replace('%40', '@')}`} className="block break-all">
+                            <TextLink external href={mailTo(email)} className="block break-all">
                                 {email}
                             </TextLink>
                         )}
