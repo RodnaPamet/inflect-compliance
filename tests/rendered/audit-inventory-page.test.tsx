@@ -57,10 +57,10 @@ const all = (text: string, id: string) => expect(byId(id)?.textContent?.replace(
 
 const READY = INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: null, without: [] }));
 const list = (over: Partial<StockListView> = {}): StockListView => ({
-    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', fileKey: 'f1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null, readiness: READY as StockListView['readiness'], ...over,
+    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', fileKey: 'f1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null, readiness: READY as StockListView['readiness'], valuation: null, ...over,
 });
 const view = (over: Partial<InventoryReadinessView> = {}): InventoryReadinessView => ({
-    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [list()], withoutList: [], counts: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, can: { record: true, import: true, request: true }, ...over,
+    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [list()], withoutList: [], counts: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, valuations: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, can: { record: true, import: true, request: true }, ...over,
 });
 const lineFound = (over: Partial<InventoryItemView['counts'][number]['lines'][number]>): InventoryItemView['counts'][number]['lines'][number] => ({ place: 'Main', unit: 'pcs', bookQuantity: '7', state: 'COUNTED', counted: null, why: null, difference: null, differenceValue: null, error: null, decision: null, ...over });
 const balance = (over: Partial<LedgerBalanceView> = {}): LedgerBalanceView => ({
@@ -202,6 +202,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
                 },
                 { id: 'c-1', number: 1, label: 'First try', currency: null, setAside: true, lines: [lineFound({ place: '', bookQuantity: null, counted: '4', why: 'NO_LIST' })] },
             ],
+            valuations: [],
         };
         show({ initialItem: 'K-1' });
         const sheet = byId('inventory-item')!;
@@ -225,7 +226,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(sheet.textContent).toContain(words().item.unitCostHint);
         noKeys();
         cleanup();
-        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [], counts: [] };
+        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [], counts: [], valuations: [] };
         show({ initialItem: 'K-1' });
         expect(byId('inventory-item-counts')).toBeNull();
         all(words().item.noUnitCost.QUANTITY_NOT_ABOVE_ZERO, 'inventory-item');
@@ -253,6 +254,24 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         answers[READINESS] = view({ counts: { all: 1, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 } });
         show();
         expect(byId('counts-to-conclude')).toBeNull();
+    });
+
+    it('says what the newest valuation of the list found, and leads to the valuations', () => {
+        const nothing = { items: 0, amount: '0' };
+        show();
+        expect(byId('inventory-valuation')).toBeNull();
+        expect(byId('inventory-valuations')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation?audit=a-1');
+        cleanup();
+        answers[READINESS] = view({
+            lists: [list({ valuation: { id: 'r-1', number: 3, someGroups: false, tested: { all: { items: 40, value: '100000' }, selling: { items: 30, value: '75000' }, purchases: null, ownRows: 60 }, found: { ABOVE_SELLING_PRICE: { items: 2, amount: '461' }, ABOVE_LAST_PURCHASE: nothing, DOES_NOT_MULTIPLY: nothing }, notTested: { items: 7, value: '25000', unknown: 0 }, conclusion: 'none' } })],
+            valuations: { all: 1, withoutConclusion: 1, conclusionOutOfDate: 0, notReviewed: 0 },
+        });
+        show();
+        all(locale === 'en' ? '461.00 EUR' : '461,00 EUR', 'inventory-valuation');
+        all('7', 'inventory-valuation');
+        expect(byId('inventory-valuation')!.querySelector('a')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation/r-1');
+        all('1', 'valuations-to-conclude');
+        noKeys();
     });
 
     it('leads to the test counts of the audit, with or without a list', () => {

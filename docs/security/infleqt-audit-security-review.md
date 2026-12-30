@@ -90,8 +90,9 @@ address stop working. Moving down from partner or manager to Auditor does the sa
 with the clients they opened. Putting somebody on a client, removing them and
 changing their role wait for each other on one row.
 
-The API keys, pack links and SCIM tokens they made do **not** stop: see "What is
-open", item 1.
+Since 29 December 2026 the API keys and pack links they made in those clients, and the
+invitations they sent there, stop in the same act, and stay stopped if the person comes
+back. A SCIM token goes on, with a warning: see "What is open", item 1.
 
 Held by `tests/integration/firm-leavers.test.ts`,
 `tests/integration/org-membership-lock.test.ts` and
@@ -200,9 +201,9 @@ numbers, with no firm, client or person.
 | `still_there_after_leaving` | **Left over. Should be 0.** Not in the firm, with a membership from before they left it |
 | `others_outside_the_firm` | Not in the firm either, but never was, or came to the client after leaving: somebody invited on the client's own Members page, or added by SCIM. Can be right, so look at who they are |
 | `staff_outside_the_team_panel` | The firm's staff holding a client as Partner, or not through the Team panel. Can be right |
-| `keys_of_people_who_left` | API keys that work, made by somebody who no longer opens that client |
+| `keys_of_people_who_left` | API keys that work, made by somebody who no longer opens that client: from before leaving stopped them. The client's Members and API keys pages list them, to stop one at a time |
 | `pack_links_of_people_who_left` | The same for the links that share an audit pack |
-| `scim_tokens` | Every SCIM token that works. The row does not say who made it: the client's audit log does (`SCIM_TOKEN_CREATED`) |
+| `scim_tokens` | Every SCIM token that works. One made before 29 December 2026 does not say who made it: the client's audit log does (`SCIM_TOKEN_CREATED`) |
 
 **What removes one.** On the firm's own Members page a Partner chooses Add member,
 adds the person as an Auditor, and then removes them. The removal ends every client
@@ -230,16 +231,13 @@ healthy firm, on leftovers made as the old release left them, and on the way out
 
 ## What is open
 
-1. **What a workspace issues outlives the person who made it.** An API key, a SCIM
-   token and the share link of an audit pack belong to the workspace, so each works
-   until it is revoked or expires, also when its maker left the firm. A key reads and
-   changes what its scopes name. **A SCIM token adds and removes members**, so whoever
-   still holds one can let somebody in. A link shows one frozen
-   pack and takes messages about it. Only a Partner or Manager of the client makes any
-   of them. **Until this is decided, revoke them when a Partner or Manager leaves:**
-   in every client they worked on, on the API keys page, on the SCIM page and on each
-   shared audit pack. The check above counts all three. Ending them with the person is
-   a product decision for both products, and is the owner's.
+1. **Two things go on after a Partner or Manager leaves,** by the owner's decision of
+   29 December 2026. **A SCIM token, which adds and removes members,** is the
+   directory's, so whoever still holds one can let somebody in: replace it on the
+   client's SCIM page. The dialog that ends the membership says so. And **the keys and
+   pack links of people who had left before that date** still work until somebody stops
+   each one, from the list on the client's Members page or API keys page. The check
+   above counts all three.
 2. **The nightly scan reads the Client's pages and attacks nothing.** No finished
    scan has yet read a request page: the seeded request is new with this document,
    and the first report that lists its address is the proof. The weekly attacking

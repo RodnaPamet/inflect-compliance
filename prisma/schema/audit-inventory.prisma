@@ -138,6 +138,8 @@ model AuditInventoryCount {
   lines        AuditInventoryCountLine[]
   signOffs     AuditInventorySignOff[]
   evidence     AuditInventoryEvidence[]
+  /// The runs that brought it to another day (7e).
+  runs         AuditInventoryRun[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, auditId, number])
@@ -282,18 +284,25 @@ model AuditInventoryDecision {
   id                    String   @id @default(cuid())
   tenantId              String
   auditId               String
-  /// `COUNT_LINE`.
+  /// `COUNT_LINE`, or `RESULT` for a listed row of a run (7c).
   source                String
   countId               String?
   countLineId           String?
+  runId                 String?
+  /// The row of the run: its key there.
+  resultOutcome         String?
+  resultRank            Int?
   /// 1, 2, 3 of what it is about.
   ordinal               Int
   /// The difference it speaks of; of a count line, in quantity. Minus: a shortage.
-  about                 Decimal  @db.Decimal(30, 6)
+  /// Of a row of a run, an amount in the currency of the list.
+  about                 Decimal  @db.Decimal(50, 6)
   /// How much of it is no error, with the same sign: 0 says it is one.
-  explained             Decimal  @db.Decimal(30, 6)
+  explained             Decimal  @db.Decimal(50, 6)
   /// `ERROR`, or why it is none: `GOODS_IN_TRANSIT`, `MOVED_DURING_COUNT`,
-  /// `UNIT_DIFFERENCE`, `CORRECTED_AFTER_COUNT` or `OTHER`.
+  /// `UNIT_DIFFERENCE`, `CORRECTED_AFTER_COUNT` or `OTHER`. Of a row of a run also
+  /// `PRICE_NOT_TYPICAL`, `OTHER_COSTS` and `WRITTEN_DOWN_ELSEWHERE`; each procedure
+  /// offers its own of them.
   decisionCode          String
   /// Encrypted.
   inventoryDecisionNote String
@@ -304,8 +313,10 @@ model AuditInventoryDecision {
   tenant Tenant                   @relation(fields: [tenantId], references: [id])
   audit  Audit                    @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
   line   AuditInventoryCountLine? @relation(fields: [tenantId, countId, countLineId], references: [tenantId, countId, id], onDelete: Cascade)
+  result AuditInventoryResult?    @relation(fields: [tenantId, runId, resultOutcome, resultRank], references: [tenantId, runId, outcome, rank], onDelete: Cascade)
 
   @@unique([tenantId, countLineId, source, ordinal])
+  @@unique([tenantId, runId, resultOutcome, resultRank, ordinal])
   @@unique([tenantId, commandKey])
   @@index([tenantId, countId])
   @@index([tenantId, auditId])
@@ -319,9 +330,10 @@ model AuditInventorySignOff {
   id                  String   @id @default(cuid())
   tenantId            String
   auditId             String
-  /// `COUNT`.
+  /// `COUNT` or `RUN`.
   source              String
   countId             String?
+  runId               String?
   /// 1, 2, 3 of what it is about, both steps in one row of numbers.
   ordinal             Int
   /// `CONCLUDED` or `REVIEWED`.
@@ -333,7 +345,7 @@ model AuditInventorySignOff {
   reviewedByUserId    String?
   /// SHA-256 of what it was given on: every record of the work, as it was then.
   standsOn            String   @db.VarChar(64)
-  /// What `rulesVersionOf` gave then. A later one makes no conclusion out of date by itself.
+  /// Of a count, what `rulesVersionOf` gave then; of a run, its `formulaVersion`. A later one makes no conclusion out of date by itself.
   rulesVersion        Int
   /// Of a conclusion: what it was given on, as it read then (`FiguresThen`). Amounts as text.
   figures             Json?
@@ -343,8 +355,10 @@ model AuditInventorySignOff {
   tenant Tenant               @relation(fields: [tenantId], references: [id])
   audit  Audit                @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
   count  AuditInventoryCount? @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  run    AuditInventoryRun?   @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, countId, ordinal])
+  @@unique([tenantId, runId, ordinal])
   @@unique([tenantId, commandKey])
   @@index([tenantId, auditId])
   @@schema("public")
@@ -354,7 +368,7 @@ model AuditInventorySignOff {
 /// holder's confirmation. It can be taken off once, and the record of it stays; the
 /// evidence itself stays where it is, under its own keys.
 model AuditInventoryEvidence {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   tenantId         String
   auditId          String
   countId          String?
@@ -362,7 +376,7 @@ model AuditInventoryEvidence {
   entryId          String?
   evidenceId       String
   attachedByUserId String
-  attachedAt       DateTime @default(now())
+  attachedAt       DateTime  @default(now())
   takenOffAt       DateTime?
   takenOffByUserId String?
 
@@ -378,5 +392,167 @@ model AuditInventoryEvidence {
   @@index([tenantId, evidenceId])
   @@index([tenantId, entryId])
   @@index([tenantId, auditId])
+  @@schema("public")
+}
+
+// The calculations over whole lists (7c, 7d and 7e). A run, what it read and what it
+// found are written by one statement, so there is no half-made run and no status. It
+// is made once and set aside once; working it out again is another run. Triggers hold
+// that for every role, and the app's own role cannot delete any of it.
+
+/// One calculation: what was compared, how, and what it adds up to. Its rows are in
+/// `AuditInventoryResult`; the exact counts and sums over every item are in `figures`.
+model AuditInventoryRun {
+  id               String    @id @default(cuid())
+  tenantId         String
+  auditId          String
+  /// 1, 2, 3 in the audit, over all three procedures.
+  number           Int
+  /// `VALUATION`, `AGEING` or `COUNT_COMPARISON`.
+  procedure        String
+  /// Which formulas; another number when one changes.
+  formulaVersion   Int
+  /// The list it judges, copied: its contents, its day and its currency.
+  stockDatasetId   String
+  stockDatasetHash String
+  asAtOn           DateTime  @db.Date
+  currency         String?   @db.Char(3)
+  /// A comparison of a count only: the count, and SHA-256 of what was recorded in it.
+  countId          String?
+  standsOn         String?   @db.VarChar(64)
+  /// What the auditor chose, whole.
+  parameters       Json
+  /// Exact counts and sums, amounts as text.
+  figures          Json
+  /// Codes.
+  warnings         String[]
+  setAsideAt       DateTime?
+  setAsideByUserId String?
+  /// `WRONG_DATA`, `WRONG_SETTINGS` or `OTHER_REASON`.
+  setAsideCode     String?
+  /// Encrypted.
+  setAsideNote     String?
+  commandKey       String    @db.VarChar(64)
+  createdByUserId  String
+  createdAt        DateTime  @default(now())
+
+  tenant   Tenant                    @relation(fields: [tenantId], references: [id])
+  audit    Audit                     @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  /// Asked at the end of the transaction, as a count's key to its list is.
+  stock    AuditDataset              @relation(fields: [tenantId, stockDatasetId], references: [tenantId, id], onDelete: NoAction)
+  count    AuditInventoryCount?      @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  sources  AuditInventoryRunSource[]
+  results  AuditInventoryResult[]
+  signOffs AuditInventorySignOff[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, id, procedure])
+  @@unique([tenantId, auditId, number])
+  @@unique([tenantId, commandKey])
+  @@index([tenantId, stockDatasetId])
+  @@index([tenantId, countId])
+  @@schema("public")
+}
+
+/// What a run read beside the stock list.
+model AuditInventoryRunSource {
+  tenantId    String
+  runId       String
+  datasetId   String
+  /// `PRICE`, `SALES`, `PURCHASES` or `MOVEMENTS`.
+  role        String
+  contentHash String
+
+  run     AuditInventoryRun @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
+  dataset AuditDataset      @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: NoAction)
+
+  @@id([tenantId, runId, datasetId, role])
+  @@index([tenantId, datasetId])
+  @@schema("public")
+}
+
+/// One item under one outcome of a run. Of each outcome the 10,000 largest; an item can
+/// be under more than one, since each asks its own question. Prices are per piece,
+/// without VAT, in the currency of the list, rounded to be shown and never worked with.
+model AuditInventoryResult {
+  tenantId         String
+  runId            String
+  procedure        String
+  outcome          String
+  /// 1 is the largest.
+  rank             Int
+  itemCode         String?
+  itemName         String?
+  productGroup     String?
+  unit             String?
+  quantity         Decimal?  @db.Decimal(30, 6)
+  /// What the client carries it at.
+  value            Decimal?  @db.Decimal(30, 6)
+  signs            String[]
+  /// Why it was not tested, or one side of it was not. Codes.
+  whyNot           String?
+  sellingWhyNot    String?
+  purchaseWhyNot   String?
+  // VALUATION
+  /// The price of the list's day, after the usual discount, or what it was sold for.
+  netPrice         Decimal?  @db.Decimal(50, 6)
+  priceOn          DateTime? @db.Date
+  /// What the whole quantity can be sold for, less the cost of selling and completing.
+  realisable       Decimal?  @db.Decimal(50, 6)
+  excess           Decimal?  @db.Decimal(50, 6)
+  laterPrice       Decimal?  @db.Decimal(50, 6)
+  laterPriceOn     DateTime? @db.Date
+  /// Sales that came back in full, line for line, are in neither: they are `quantityCancelled`.
+  quantitySold     Decimal?  @db.Decimal(30, 6)
+  quantityReturned Decimal?  @db.Decimal(30, 6)
+  quantityCancelled Decimal? @db.Decimal(30, 6)
+  /// Credit and debit notes on the price alone, as the file has them. In the price.
+  priceCorrections Decimal?  @db.Decimal(50, 6)
+  priceLow         Decimal?  @db.Decimal(50, 6)
+  priceHigh        Decimal?  @db.Decimal(50, 6)
+  purchaseCost     Decimal?  @db.Decimal(50, 6)
+  purchaseOn       DateTime? @db.Date
+  purchaseExcess   Decimal?  @db.Decimal(50, 6)
+  /// The list's amount less its quantity by its cost, over the lines that have both.
+  multiplied       Decimal?  @db.Decimal(50, 6)
+  /// What the figures above were worked out from, as the file has it: with its VAT and
+  /// in its currency. From sales, the price is that of the whole `quantitySold`; a cost
+  /// is that of `costPieces`. With them an item can be worked out again by hand.
+  priceInFile      Decimal?  @db.Decimal(50, 6)
+  laterPriceInFile Decimal?  @db.Decimal(50, 6)
+  costInFile       Decimal?  @db.Decimal(50, 6)
+  costPieces       Decimal?  @db.Decimal(30, 6)
+  /// The rows of the list `multiplied` is about: how many, their quantity, quantity by
+  /// unit cost and amount added up, and the differences of the single rows without a sign.
+  /// The unit cost when it is one row.
+  rowsCompared     Int?
+  rowsQuantity     Decimal?  @db.Decimal(50, 6)
+  rowsUnitCost     Decimal?  @db.Decimal(50, 6)
+  rowsMultiplied   Decimal?  @db.Decimal(50, 6)
+  rowsAmount       Decimal?  @db.Decimal(50, 6)
+  rowsApart        Decimal?  @db.Decimal(50, 6)
+  // AGEING
+  lastOutOn        DateTime? @db.Date
+  lastMovementOn   DateTime? @db.Date
+  agedFromOn       DateTime? @db.Date
+  ageDays          Int?
+  ageAtLeast       Boolean?
+  receivedSince    Decimal?  @db.Decimal(30, 6)
+  issuedInYear     Decimal?  @db.Decimal(30, 6)
+  yearsOfStock     Decimal?  @db.Decimal(50, 6)
+  // COUNT_COMPARISON
+  countLineId      String?
+  movedQuantity    Decimal?  @db.Decimal(30, 6)
+  adjustedQuantity Decimal?  @db.Decimal(30, 6)
+  atListDay        Decimal?  @db.Decimal(30, 6)
+  listQuantity     Decimal?  @db.Decimal(30, 6)
+  listValue        Decimal?  @db.Decimal(30, 6)
+  comparedBy       String?
+
+  run       AuditInventoryRun        @relation(fields: [tenantId, runId, procedure], references: [tenantId, id, procedure], onDelete: Cascade)
+  decisions AuditInventoryDecision[]
+
+  @@id([tenantId, runId, outcome, rank])
+  @@index([tenantId, runId, itemCode])
   @@schema("public")
 }

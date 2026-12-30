@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { PhonePasskey } from '@/components/auth/PhonePasskey';
-import { answerWithPasskey } from '@/lib/auth/passkey-client';
+import { answerWithPasskey, browserHasPasskeys } from '@/lib/auth/passkey-client';
 import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
 import { sanitizeRedirectPath } from '@/lib/auth/redirect-path';
 
@@ -72,6 +72,10 @@ export default function MfaChallengePage() {
     const [code, setCode] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    // One passkey button, for a passkey this device holds. The QR code for one
+    // on the phone is offered only once that has not worked, or straight away
+    // where this browser has no passkeys at all.
+    const [phoneOffered, setPhoneOffered] = useState(() => !browserHasPasskeys());
 
     // Check if user has MFA enrolled. Nothing is drawn until it answers, so
     // the challenge never flashes up for somebody who must enrol (#4926). If
@@ -123,13 +127,16 @@ export default function MfaChallengePage() {
             } else if (outcome.why === 'refused' && outcome.status === 429) {
                 showLockout(outcome.body as { retryAfterMs?: unknown } | null);
             } else if (outcome.why === 'madeElsewhere') {
+                setPhoneOffered(true);
                 // With no authenticator app, this draws the way to that address.
                 setFactors((had) => ({ app: had?.app ?? false, passkey: false, phone: true, passkeyElsewhere: outcome.madeOn }));
                 if (factors?.app) setError(t('passkeyElsewhereBody', { host: outcome.madeOn }));
             } else {
+                setPhoneOffered(true);
                 setError(t(outcome.why === 'refused' ? 'passkeyFailed' : 'passkeyCancelled'));
             }
         } catch {
+            setPhoneOffered(true);
             setError(t('verifyFailed'));
         } finally {
             setSubmitting(false);
@@ -311,11 +318,7 @@ export default function MfaChallengePage() {
                     </Button>
                 )}
 
-                {phone}
-
-                {factors.passkey && factors.app && (
-                    <p className="text-xs text-content-subtle text-center">{t('orUseCode')}</p>
-                )}
+                {phoneOffered && phone}
 
                 {factors.app && (
                     <div className="flex flex-col items-center gap-default">

@@ -717,10 +717,10 @@ Only the owner can do these. The how is in
 7. **Two walkthroughs on the live product**, an auditor's and a client's, recorded
    on #6249.
 
-One decision waits too, for both products: whether the API keys, SCIM tokens and
-audit pack links a person made stop working when they leave. They do not today, so a
-firm revokes them by hand
-([the security review](security/infleqt-audit-security-review.md#what-is-open)).
+The owner decided on 29 December 2026, for both products, that the API keys and audit
+pack links a person made stop working when they leave, and that a SCIM token goes on
+with a warning
+(`docs/implementation-notes/2026-12-29-leavers-keys-and-links.md`).
 
 ### Phase 6: client data intake
 
@@ -741,7 +741,7 @@ firm revokes them by hand
 | --- | --- |
 | 7a | The Inventory register: the audit's stock items from a snapshot, with search, filters and item detail. Built, with the list compared to the balance in the accounts, what the audit's data is enough for, and an import of the client's file again after its rows were removed (`docs/implementation-notes/2026-12-28-audit-inventory-register.md`). |
 | 7b | Stock count, in two pull requests (decision 198): a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. Built. The first is the day of the count: the draw, the cards for a phone, the printed sheet and the memo (`docs/implementation-notes/2026-12-28-audit-inventory-count-day.md`). The second is the desk: the differences, what the sample says of the whole with its upper limit, decisions, a conclusion with its review, evidence and the Excel file (`docs/implementation-notes/2026-12-29-audit-inventory-count-results.md`). A count for another day than the list's waits for 7e. A draw by value has a new random start in each step (decision 203, `docs/implementation-notes/2026-12-29-audit-inventory-random-starts.md`). |
-| 7c | Valuation: cost against selling price and latest purchase cost, flagging items carried above what they can be sold for. |
+| 7c | Valuation: cost against selling price and latest purchase cost, flagging items carried above what they can be sold for. Built, over every item of the list: against a price list or what was really sold, and against the last purchase, with what was not tested and why, each figure worked out step by step, decisions, a conclusion with its review and the Excel file (`docs/implementation-notes/2026-12-29-audit-inventory-valuation.md`). Materials for production need another test, and the page says so. |
 | 7d | Slow-moving and obsolete: ageing from last movement, with the auditor's threshold. |
 | 7e | Cut-off and roll-forward: movements around period end, and reconciling a count on another date to the period-end balance. |
 | 7f | Each exception becomes a finding or an evidence request in one step, linked back to the item. |

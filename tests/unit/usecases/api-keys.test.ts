@@ -24,6 +24,7 @@
  *      key belonging to tenant B even with its id.
  */
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../../helpers/leaver-access-double').anActiveMaker());
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_ctx, fn) => {
         const fakeDb = {

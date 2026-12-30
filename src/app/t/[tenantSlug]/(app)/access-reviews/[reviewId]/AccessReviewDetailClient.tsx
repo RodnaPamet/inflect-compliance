@@ -48,6 +48,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { MEMBER_DECISION_REFUSAL } from '@/lib/access-review/member-decision-rules';
 import { TextButton } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
+import { LeaverAccessNotice } from '@/components/members/LeaverAccessNotice';
 import {
     AGENT_CAMPAIGNS_IMPLEMENTED,
     campaignSettingsEditable,
@@ -55,6 +56,7 @@ import {
     scopeLabelKey,
     subjectTableOf,
     type StoredAccessReviewScope,
+    isMemberScope,
 } from '@/lib/access-review/scope';
 import { frozenCampaignCoverage } from '@/lib/legacy-access/coverage';
 
@@ -1906,6 +1908,7 @@ export function AccessReviewDetailClient({
             {closing ? (
                 <CloseDialog
                     apiBase={apiBase}
+                    endsMemberships={isMemberScope(review.scope) && review.decisions.some((d) => d.decision === 'REVOKE')}
                     onClose={() => setClosing(false)}
                     onSuccess={() => {
                         setClosing(false);
@@ -2316,15 +2319,19 @@ function CampaignSettingsDialog({
 
 function CloseDialog({
     apiBase,
+    endsMemberships,
     onClose,
     onSuccess,
 }: {
     apiBase: string;
+    /** A review of members that revokes one: closing it ends their membership. */
+    endsMemberships: boolean;
     onClose: () => void;
     onSuccess: () => void;
 }) {
     const t = useTranslations('accessReviews');
     const [error, setError] = useState<string | null>(null);
+    const [checking, setChecking] = useState(false);
 
     const [submitting, setSubmitting] = useState(false);
     const handleCloseCampaign = async () => {
@@ -2353,6 +2360,11 @@ function CloseDialog({
                 <p className="text-sm text-content-muted">
                     {t.rich('closeBody', { b: (c) => <strong>{c}</strong> })}
                 </p>
+                {endsMemberships ? (
+                    <div className="mt-3">
+                        <LeaverAccessNotice urls={[`${apiBase}/leaver-access`]} onChecking={setChecking} />
+                    </div>
+                ) : null}
                 {error ? (
                     <p
                         className="mt-3 text-sm text-content-error"
@@ -2366,7 +2378,7 @@ function CloseDialog({
                 <Button variant="secondary" onClick={onClose}>{t('cancel')}</Button>
                 <Button
                     onClick={() => void handleCloseCampaign()}
-                    disabled={submitting}
+                    disabled={submitting || checking}
                     data-testid="close-modal-submit"
                 >
                     {submitting ? t('closing') : t('closeGenerate')}

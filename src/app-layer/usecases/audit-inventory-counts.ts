@@ -406,7 +406,7 @@ const HOUR = 3_600_000;
 /** A draw reads the whole list, so a workspace makes one at a time, and so many an hour. */
 async function takeTurn(db: PrismaTx, ctx: RequestContext): Promise<void> {
     if (!(await AuditInventoryReadRepository.takeDrawTurn(db, ctx))) {
-        throw new ConflictError('Another draw is being made in this workspace. Try again in a minute.', { reason: 'DRAW_BUSY' });
+        throw new ConflictError('Another draw or calculation is running in this workspace. Try again in a minute.', { reason: 'DRAW_BUSY' });
     }
     const drawn = await AuditInventoryCountRepository.drawnSince(db, ctx, new Date(Date.now() - HOUR), DRAWS_AN_HOUR);
     if (drawn.length >= DRAWS_AN_HOUR) {

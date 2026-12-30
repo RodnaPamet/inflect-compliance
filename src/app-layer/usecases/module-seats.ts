@@ -205,6 +205,19 @@ export async function releaseInviteReservationsInTx(
     return count;
 }
 
+/** Seats named in one statement: well under what the database takes. */
+const INVITES_PER_STATEMENT = 10_000;
+
+/** The same for every invitation a person who leaves had sent, revoked together (`sentInvitations`, `tenant-invites.ts`). */
+export async function releaseReservationsOfInvitesInTx(db: PrismaTx, inviteIds: readonly string[]): Promise<void> {
+    for (let at = 0; at < inviteIds.length; at += INVITES_PER_STATEMENT) {
+        await db.organizationModuleSeat.updateMany({
+            where: { inviteId: { in: inviteIds.slice(at, at + INVITES_PER_STATEMENT) }, state: 'RESERVED' },
+            data: { state: 'RELEASED', releasedAt: new Date(), releaseCode: 'INVITE_REVOKED' },
+        });
+    }
+}
+
 /**
  * Claim the seats reserved for `inviteId` for the person redeeming it, in
  * the redemption's transaction, after their membership is written. A person

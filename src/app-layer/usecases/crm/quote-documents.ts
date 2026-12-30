@@ -34,6 +34,8 @@ import { getBlockedReason, isDownloadAllowed } from '@/lib/storage/av-scan';
 import { CRM_QUOTE_PRESENTATION_ACTIVE } from '@/lib/crm/quote-brake';
 import { renderQuoteDocument } from '@/lib/crm/quote-document/render';
 import { QUOTE_DOCUMENT_LOCALES, type QuoteDocumentLocale } from '@/lib/crm/quote-document/format';
+import { lockActiveMaker } from '@/app-layer/usecases/active-maker';
+
 import { assertCrm, assertMayWorkDeal, holdsCrmKey, isRecordId } from './policy';
 import { CRM_COMMAND_KEY, readVisibleDeal } from './deals';
 import { readRevision, viewOf, type RevisionWithQuote } from './quote-decisions';
@@ -492,6 +494,8 @@ export async function createCrmQuoteDocumentLink(
             || (now.effectiveStatus !== 'ACCEPTED' && current.revisionNumber !== current.quote.latestRevision)) {
             throw new ConflictError('The revision moved while the link was being made.', { reason: 'CRM_QUOTE_STATE', status: now.effectiveStatus });
         }
+        // The link ends with its maker's membership.
+        await lockActiveMaker(db, ctx);
         const link = await db.crmQuoteDocumentLink.create({
             data: {
                 tenantId: ctx.tenantId,

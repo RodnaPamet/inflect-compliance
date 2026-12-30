@@ -39,6 +39,7 @@ import { lockOrgMembership } from './org-membership-lock';
 import { lockTenantOwners, lockTenantOwnersAcross } from './tenant-owner-lock';
 import { lockAuditorIndependenceAcross } from './auditor-independence';
 import { readStandingInTx, reportAuditorsAcrossInTx, standingClearedDetails } from './membership-standing';
+import { recordStoppedAccessAcross, stopLeaverAccessInTx } from './leaver-access';
 import { BUILT_IN_SCOPE_REFUSAL, CONFINED_ROLES } from '@/lib/roles';
 
 /** The workspace role a firm's staff hold on a client (decision 7). */
@@ -192,7 +193,7 @@ export async function assignStaffToClient(ctx: OrgContext, tenantId: string, use
 export async function unassignStaffFromClient(ctx: OrgContext, tenantId: string, userId: string): Promise<void> {
     assertMayManageClientTeam(ctx);
     await readClient(prisma, ctx, tenantId);
-    const { role, held } = await prisma.$transaction(async (tx) => {
+    const { role, held, stopped } = await prisma.$transaction(async (tx) => {
         const person = await lockOrgMembership(tx, ctx.organizationId, userId);
         // Then before any workspace row: they may own an auditor agent there,
         // and a role change on the Members page waits for the owner lock.
@@ -208,8 +209,10 @@ export async function unassignStaffFromClient(ctx: OrgContext, tenantId: string,
         }
         const standing = await readStandingInTx(tx, { tenantId, userId });
         await tx.tenantMembership.delete({ where: { id: assignment.id } });
+        // The keys and links they made there end with it.
+        const stopped = await stopLeaverAccessInTx(tx, ctx, { tenantIds: [tenantId], userIds: [userId] });
         await reportAuditorsAcrossInTx(tx, ctx.requestId, standing);
-        return { role: assignment.role, held: standing };
+        return { role: assignment.role, held: standing, stopped };
     });
     await appendAuditEntry({
         tenantId,
@@ -226,6 +229,7 @@ export async function unassignStaffFromClient(ctx: OrgContext, tenantId: string,
             ...standingClearedDetails(held[0]),
         },
     });
+    await recordStoppedAccessAcross({ userId: ctx.userId, actorType: 'USER', requestId: ctx.requestId }, 'TAKEN_OFF_CLIENT', stopped);
 }
 
 /** A client a person was taken off, and the role they held there. */
@@ -233,6 +237,14 @@ export interface ReleasedAssignment {
     tenantId: string;
     role: Role;
 }
+
+/** The rows `releaseFirmStaffAssignments` takes; read by what is shown before it (`leaver-access-views.ts`). */
+export const staffAssignmentsWhere = (organizationId: string, userId: string, edition: ProductEdition | undefined) =>
+    ({ userId, provisionedByOrgId: organizationId, role: edition === 'AUDIT' ? { not: Role.OWNER } : FIRM_STAFF_CLIENT_ROLE }) satisfies Prisma.TenantMembershipWhereInput;
+
+/** The rows `releaseLeaverClients` takes, an Owner's handed over before it included. */
+export const leaverClientsWhere = (organizationId: string, userId: string) =>
+    ({ userId, role: { notIn: [...CONFINED_ROLES] }, tenant: { organizationId } }) satisfies Prisma.TenantMembershipWhereInput;
 
 /**
  * Release every client assignment the firm made for one person: on promotion
@@ -247,8 +259,7 @@ export async function releaseFirmStaffAssignments(
     userId: string,
     edition: ProductEdition | undefined,
 ): Promise<ReleasedAssignment[]> {
-    const role = edition === 'AUDIT' ? { not: Role.OWNER } : FIRM_STAFF_CLIENT_ROLE;
-    const where = { userId, provisionedByOrgId: organizationId, role };
+    const where = staffAssignmentsWhere(organizationId, userId, edition);
     const assigned = await db.tenantMembership.findMany({ where, select: { tenantId: true } });
     if (assigned.length === 0) return [];
     // A role change on a client's Members page reads the row under this lock and
@@ -272,7 +283,7 @@ export async function releaseLeaverClients(
     organizationId: string,
     userId: string,
 ): Promise<ReleasedAssignment[]> {
-    const where = { userId, role: { notIn: [...CONFINED_ROLES] }, tenant: { organizationId } };
+    const where = leaverClientsWhere(organizationId, userId);
     const rows = await db.tenantMembership.findMany({ where, select: { tenantId: true, role: true } });
     if (rows.length === 0) return [];
     await db.tenantMembership.deleteMany({ where });

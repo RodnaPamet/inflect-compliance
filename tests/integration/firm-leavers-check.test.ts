@@ -6,7 +6,8 @@
  * move no count that means a leftover. The other half puts back what the
  * release before #6833 left behind, shows that the workspace really opens for
  * that person, and that the acts the documents name take it away again. The rest
- * is what works without a person: keys, pack links and SCIM tokens.
+ * is what works without a person: keys and pack links from before leaving
+ * stopped them (`leaver-access.ts`), and SCIM tokens.
  */
 import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
@@ -245,14 +246,17 @@ describeFn('the firm-leavers VM check', () => {
         expect(await moved(() => stored(f.client, staff, 'OWNER'))).toEqual({ memberships: 1, staff_outside_the_team_panel: 1 });
     });
 
-    it('counts an API key whose maker left, which goes on working until it is revoked', async () => {
+    /** The membership ends and nothing else does, as until 29 December 2026. */
+    const endedByTheReleaseBefore = (tenantId: string, userId: string) => prisma.tenantMembership.deleteMany({ where: { tenantId, userId } });
+
+    it('counts an API key whose maker left before leaving stopped it, which goes on working until it is revoked', async () => {
         const f = await firm();
         const manager = await person(f.org, 'ORG_ADMIN');
         await prisma.tenantMembership.create({
             data: { tenantId: f.client.id, userId: manager, role: 'ADMIN', status: 'ACTIVE', provisionedByOrgId: f.org.id },
         });
         const key = await createApiKey(await tenantCtx(f.client, manager), { name: 'k', scopes: ['controls:read'] });
-        expect(await moved(() => leaves(f.org, f.partner, manager))).toEqual({ memberships: -1, keys_of_people_who_left: 1 });
+        expect(await moved(() => endedByTheReleaseBefore(f.client.id, manager))).toEqual({ memberships: -1, keys_of_people_who_left: 1 });
         expect((await verifyApiKey(key.plaintext)).valid).toBe(true);
 
         const revoke = async () => revokeApiKey(await tenantCtx(f.client, f.partner), key.id);
@@ -260,7 +264,16 @@ describeFn('the firm-leavers VM check', () => {
         expect((await verifyApiKey(key.plaintext)).valid).toBe(false);
     });
 
-    it('counts what else outlives its maker: a pack link they made, and every SCIM token, which names no maker', async () => {
+    it('counts neither a key nor a link of somebody who leaves now: they stop with the membership', async () => {
+        const f = await firm();
+        const manager = await person(f.org, 'ORG_ADMIN');
+        await stored(f.client, manager, 'ADMIN', f.org.id);
+        const key = await createApiKey(await tenantCtx(f.client, manager), { name: 'k', scopes: ['controls:read'] });
+        expect(await moved(() => leaves(f.org, f.partner, manager))).toEqual({ memberships: -1 });
+        expect((await verifyApiKey(key.plaintext)).valid).toBe(false);
+    });
+
+    it('counts what else outlived its maker: a pack link they made, and every SCIM token, which names no maker', async () => {
         const f = await firm();
         const manager = await person(f.org, 'ORG_ADMIN');
         await stored(f.client, manager, 'ADMIN', f.org.id);
@@ -274,7 +287,7 @@ describeFn('the firm-leavers VM check', () => {
             await moved(() => prisma.tenantScimToken.create({ data: { tenantId: f.client.id, label: 'Directory', tokenHash: hashToken(scim) } })),
         ).toEqual({ scim_tokens: 1 });
 
-        expect(await moved(() => leaves(f.org, f.partner, manager))).toEqual({ memberships: -1, pack_links_of_people_who_left: 1 });
+        expect(await moved(() => endedByTheReleaseBefore(f.client.id, manager))).toEqual({ memberships: -1, pack_links_of_people_who_left: 1 });
         // Both still answer after the person is gone: that is why they are counted.
         expect((await getPackByShareToken(token)).pack.id).toBe(pack.id);
         const asked = () => authenticateScimRequest(new NextRequest('http://localhost/api/scim/v2/Users', { headers: { authorization: `Bearer ${scim}` } }));

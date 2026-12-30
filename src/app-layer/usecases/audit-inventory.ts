@@ -18,7 +18,7 @@ import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { failureCode } from '@/lib/errors/failure-code';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { DATASET_KIND_SPECS, type DatasetColumn } from '@/lib/audit-datasets/kinds';
+import { DATASET_KIND_SPECS, fromMillionths, toMillionths, type DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { inventoryReadiness, whyNoItems, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
 import { fileKeyOf } from '@/lib/audit-inventory/draw';
 import {
@@ -37,15 +37,19 @@ import {
     type RegisterSearch,
 } from '@/lib/audit-inventory/register';
 import type { DecisionCode, LineResult } from '@/lib/audit-inventory/results';
+import type { RunDecisionCode } from '@/lib/audit-inventory/runs';
+import { VALUATION_FOUND, VALUATION_OUTCOMES, signsFor, testedOf, type PurchaseWhyNot, type SellingWhyNot, type TestedOf, type ValuationOutcome, type ValuationSign } from '@/lib/audit-inventory/valuation';
 import { mayImportDatasets } from '../policies/audit-dataset.policies';
 import { assertCanReadInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
-import { AuditInventoryJudgementRepository } from '../repositories/AuditInventoryJudgementRepository';
+import { AuditInventoryJudgementRepository, type SignOffMark } from '../repositories/AuditInventoryJudgementRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
+import { AuditInventoryRunRepository, type StoredRun } from '../repositories/AuditInventoryRunRepository';
 import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
 import { judgeStoredLines } from '../services/audit-inventory-count-results';
 import { factsOf } from '../services/audit-inventory-facts';
-import { signOffStanding, standingOn } from '../services/audit-inventory-sign-off';
+import { differenceOf, figuresOf, foundOf, notTestedOf, parametersOf, runsStandOn, type FoundOutcome } from '../services/audit-inventory-runs';
+import { signOffStanding, standingOn, type SignOffStanding } from '../services/audit-inventory-sign-off';
 import type { RequestContext } from '../types';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -87,6 +91,31 @@ export interface StockListView {
         againId: string | null;
     };
     readiness: Readiness[];
+    /** What the newest valuation of these rows found, those set aside left out. Null: there is none. */
+    valuation: ListValuationView | null;
+}
+
+/** Over every item it judged, in the currency of the list. */
+export interface ListValuationView {
+    id: string;
+    number: number;
+    /** Not of every product group. */
+    someGroups: boolean;
+    /** How much each comparison could look at. */
+    tested: TestedOf;
+    found: Record<FoundOutcome, { items: number; amount: string }>;
+    notTested: { items: number; value: string; unknown: number };
+    conclusion: 'none' | 'outOfDate' | 'notReviewed' | 'reviewed';
+}
+
+/** What was not set aside, and how far its conclusions are. */
+export interface ToConcludeView {
+    all: number;
+    withoutConclusion: number;
+    /** Of the rest: given before the last change. */
+    conclusionOutOfDate: number;
+    /** Of the rest again: no other person has reviewed it. */
+    notReviewed: number;
 }
 
 export interface InventoryReadinessView {
@@ -97,15 +126,10 @@ export interface InventoryReadinessView {
     lists: StockListView[];
     /** With no list to work from. */
     withoutList: Readiness[];
-    /** The test counts that were not set aside, also when the audit is completed. */
-    counts: {
-        all: number;
-        withoutConclusion: number;
-        /** Of the rest: given before the last change. */
-        conclusionOutOfDate: number;
-        /** Of the rest again: no other person has reviewed it. */
-        notReviewed: number;
-    };
+    /** The test counts, also when the audit is completed. */
+    counts: ToConcludeView;
+    /** The valuations, the same way. */
+    valuations: ToConcludeView;
     can: {
         /** Record the balance in the accounts. */
         record: boolean;
@@ -116,14 +140,41 @@ export interface InventoryReadinessView {
     };
 }
 
-async function countsToConclude(db: PrismaTx, ctx: RequestContext, auditId: string): Promise<InventoryReadinessView['counts']> {
+function toConclude(standings: ReadonlyArray<SignOffStanding<SignOffMark>>): ToConcludeView {
+    const given = standings.filter(({ conclusion }) => conclusion !== null);
+    const standing = given.filter(({ outOfDate }) => !outOfDate);
+    return { all: standings.length, withoutConclusion: standings.length - given.length, conclusionOutOfDate: given.length - standing.length, notReviewed: standing.filter(({ review }) => review === null).length };
+}
+
+async function countsToConclude(db: PrismaTx, ctx: RequestContext, auditId: string): Promise<ToConcludeView> {
     const ids = (await AuditInventoryCountRepository.listForAudit(db, ctx, auditId)).filter(({ setAsideAt }) => setAsideAt === null).map(({ id }) => id);
     const standsOn = await standingOn(db, ctx, ids);
     const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarks(db, ctx, ids), ({ countId }) => countId!);
-    const standings = ids.map((id) => signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!));
-    const given = standings.filter(({ conclusion }) => conclusion !== null);
-    const standing = given.filter(({ outOfDate }) => !outOfDate);
-    return { all: ids.length, withoutConclusion: ids.length - given.length, conclusionOutOfDate: given.length - standing.length, notReviewed: standing.filter(({ review }) => review === null).length };
+    return toConclude(ids.map((id) => signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!)));
+}
+
+/** Those that were not set aside, the newest first. */
+const valuationsOf = async (db: PrismaTx, ctx: RequestContext, auditId: string): Promise<StoredRun[]> =>
+    (await AuditInventoryRunRepository.listForAudit(db, ctx, auditId, 'VALUATION')).filter(({ setAsideAt }) => setAsideAt === null);
+
+function toListValuation(run: StoredRun, { conclusion, outOfDate, review }: SignOffStanding<SignOffMark>): ListValuationView {
+    const figures = figuresOf(run);
+    return {
+        id: run.id,
+        number: run.number,
+        someGroups: parametersOf(run).groups !== null,
+        tested: testedOf(figures),
+        found: Object.fromEntries(VALUATION_FOUND.map((outcome) => [outcome, foundOf(figures, outcome)])) as ListValuationView['found'],
+        notTested: notTestedOf(figures),
+        conclusion: conclusion === null ? 'none' : outOfDate ? 'outOfDate' : review === null ? 'notReviewed' : 'reviewed',
+    };
+}
+
+/** How far the conclusion about each of them is. */
+async function standingsOf(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<Map<string, SignOffStanding<SignOffMark>>> {
+    const standsOn = await runsStandOn(db, ctx, runs);
+    const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarksOfRuns(db, ctx, runs.map(({ id }) => id)), ({ runId }) => runId!);
+    return new Map(runs.map(({ id }) => [id, signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!)]));
 }
 
 export async function getInventoryReadiness(ctx: RequestContext, query: { auditId: string }): Promise<InventoryReadinessView> {
@@ -137,11 +188,14 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
         const lists = datasets.filter(({ datasetKind, status }) => datasetKind === 'STOCK_LIST' && status === 'COMPLETE');
         const valued = await AuditInventoryReadRepository.listsWithValue(db, ctx, lists.map(({ id }) => id));
         const open = !isAuditReadOnly(audit.status);
+        const valuations = await valuationsOf(db, ctx, audit.id);
+        const standings = await standingsOf(db, ctx, valuations);
         return {
             audit,
             closed: !open,
             lists: lists.map((list) => {
                 const its: StockListFacts = { ...factsOf(list)!, hasValue: valued.has(list.id) };
+                const judged = valuations.find(({ stockDatasetHash, currency }) => stockDatasetHash === list.contentHash && currency === list.currency);
                 return {
                     id: list.id,
                     label: list.label,
@@ -160,10 +214,12 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
                         againId: lists.find((other) => other.linesRemovedAt === null && other.contentHash === list.contentHash)?.id ?? null,
                     },
                     readiness: inventoryReadiness(its, facts),
+                    valuation: judged ? toListValuation(judged, standings.get(judged.id)!) : null,
                 };
             }),
             withoutList: inventoryReadiness(null, facts),
             counts: await countsToConclude(db, ctx, audit.id),
+            valuations: toConclude([...standings.values()]),
             can: { record: open && mayRecordInventory(ctx), import: open && mayImportDatasets(ctx), request: open && mayRecordInventory(ctx) },
         };
     });
@@ -324,6 +380,58 @@ export interface InventoryItemView {
         /** By place. */
         lines: Array<{ place: string; unit: string | null; bookQuantity: string | null } & Pick<LineResult, 'state' | 'counted' | 'why' | 'difference' | 'differenceValue' | 'error'> & { /** The code of the one that stands. */ decision: DecisionCode | null }>;
     }>;
+    /** The audit's valuations that list it, the newest first. */
+    valuations: ItemValuationView[];
+}
+
+export interface ItemValuationView {
+    id: string;
+    number: number;
+    setAside: boolean;
+    /** Of the list it judged, which can be another one of this audit. */
+    currency: string | null;
+    otherList: boolean;
+    rows: Array<{
+        outcome: ValuationOutcome;
+        rank: number;
+        /** The difference it is about, with its sign, and what is left of it as an error. Null: it was not tested. */
+        about: string | null;
+        left: string | null;
+        whyNot: SellingWhyNot | PurchaseWhyNot | null;
+        signs: ValuationSign[];
+        decision: RunDecisionCode | null;
+    }>;
+}
+
+async function valuationsOfItem(db: PrismaTx, ctx: RequestContext, list: DatasetForInventory, code: string): Promise<ItemValuationView[]> {
+    const runs = await AuditInventoryRunRepository.listForAudit(db, ctx, list.auditId, 'VALUATION');
+    const listed = Map.groupBy(await AuditInventoryRunRepository.resultsOfItem(db, ctx, runs.map(({ id }) => id), code, VALUATION_OUTCOMES.length), ({ runId }) => runId);
+    return runs.flatMap((run) => {
+        const rows = listed.get(run.id);
+        if (!rows) return [];
+        return [
+            {
+                id: run.id,
+                number: run.number,
+                setAside: run.setAsideAt !== null,
+                currency: run.currency,
+                otherList: run.stockDatasetHash !== list.contentHash,
+                rows: rows.map((row) => {
+                    const about = differenceOf(row);
+                    const last = row.decisions[0];
+                    return {
+                        outcome: row.outcome as ValuationOutcome,
+                        rank: row.rank,
+                        about,
+                        left: about && fromMillionths(toMillionths(about) - toMillionths(last ? last.explained.toFixed() : '0')),
+                        whyNot: (row.outcome === 'NOT_TESTED' ? (row.sellingWhyNot ?? row.purchaseWhyNot) : row.outcome === 'NOT_COMPARED_WITH_PURCHASE' ? row.purchaseWhyNot : null) as SellingWhyNot | PurchaseWhyNot | null,
+                        signs: signsFor(row.outcome as ValuationOutcome, row.signs as ValuationSign[]),
+                        decision: last ? (last.decisionCode as RunDecisionCode) : null,
+                    };
+                }),
+            },
+        ];
+    });
 }
 
 async function countsOfItem(db: PrismaTx, ctx: RequestContext, auditId: string, code: string): Promise<InventoryItemView['counts']> {
@@ -363,6 +471,7 @@ export async function getInventoryItem(ctx: RequestContext, query: { datasetId: 
             },
             elsewhere: await AuditInventoryReadRepository.itemElsewhere(db, ctx, list.auditId, list.id, query.code),
             counts: await countsOfItem(db, ctx, list.auditId, query.code),
+            valuations: await valuationsOfItem(db, ctx, list, query.code),
         };
     });
 }

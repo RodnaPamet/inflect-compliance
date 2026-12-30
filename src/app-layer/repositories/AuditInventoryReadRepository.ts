@@ -40,6 +40,7 @@ const FACTS_SELECT = {
     periodStart: true,
     periodEnd: true,
     currency: true,
+    vatBasis: true,
     valueTotal: true,
     valueMissingRows: true,
     rowsTotal: true,
@@ -51,6 +52,9 @@ const FACTS_SELECT = {
     sourceItem: { select: { fileRecordId: true, fileDeletedAt: true } },
 } as const satisfies Prisma.AuditDatasetSelect;
 export type DatasetForInventory = Prisma.AuditDatasetGetPayload<{ select: typeof FACTS_SELECT }>;
+
+/** What a record of the work says of a dataset it was made from. */
+export type NamedDataset = Pick<Prisma.AuditDatasetGetPayload<object>, 'label' | 'currency' | 'periodEnd' | 'warnings' | 'roundedCells' | 'datasetKind' | 'linesRemovedAt'> & { deleted: boolean };
 
 const amount = (column: string) => `trim_scale(i."${column}")::text AS "${column}"`;
 const day = (column: string) => `to_char(i."${column}", 'YYYY-MM-DD') AS "${column}"`;
@@ -230,9 +234,9 @@ export class AuditInventoryReadRepository {
     }
 
     /** What these are called and whether they are still there, deleted ones too: a record of the work names them. */
-    static async namesOf(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Map<string, { label: string; deleted: boolean }>> {
-        const found = await db.auditDataset.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...datasetIds] } }, select: { id: true, label: true, status: true }, take: datasetIds.length });
-        return new Map(found.map(({ id, label, status }) => [id, { label, deleted: status === 'DELETED' }]));
+    static async namesOf(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Map<string, NamedDataset>> {
+        const found = await db.auditDataset.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...datasetIds] } }, select: { id: true, label: true, currency: true, status: true, periodEnd: true, warnings: true, roundedCells: true, datasetKind: true, linesRemovedAt: true }, take: datasetIds.length });
+        return new Map(found.map(({ id, status, ...rest }) => [id, { ...rest, deleted: status === 'DELETED' }]));
     }
 
     /** Which of these stock lists hold an item worth more than zero: of each its largest value, which the index has first. */

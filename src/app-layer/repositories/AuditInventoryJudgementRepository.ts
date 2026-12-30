@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { COUNTS_PER_AUDIT, COUNT_LINES_MAX } from '@/lib/audit-inventory/draw';
 import { ATTACHMENTS_PER_COUNT, DECISIONS_PER_LINE, SIGN_OFFS_PER_COUNT } from '@/lib/audit-inventory/results';
+import { RESULTS_LISTED_MAX, RUNS_PER_AUDIT_READ } from '@/lib/audit-inventory/runs';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -21,6 +22,18 @@ const WITHOUT_WORDS = { inventoryConclusion: true, figures: true } as const sati
 export type SignOffMark = Omit<StoredSignOff, 'inventoryConclusion' | 'figures'>;
 const WITH_EVIDENCE = { evidence: { select: { title: true, deletedAt: true, fileRecordId: true, fileName: true } } } as const satisfies Prisma.AuditInventoryEvidenceInclude;
 export type StoredAttachment = Prisma.AuditInventoryEvidenceGetPayload<{ include: typeof WITH_EVIDENCE }>;
+
+/** What the last decisions about the rows of one outcome come to. Amounts are decimal text without a sign. */
+export interface DecidedOf {
+    runId: string;
+    outcome: string;
+    items: number;
+    about: string;
+    explained: string;
+}
+
+const DECISION_OF_ITEM = { resultOutcome: true, resultRank: true, decisionCode: true, decidedByUserId: true, decidedAt: true, result: { select: { itemCode: true, itemName: true } } } as const satisfies Prisma.AuditInventoryDecisionSelect;
+export type DecisionOfItem = Prisma.AuditInventoryDecisionGetPayload<{ select: typeof DECISION_OF_ITEM }>;
 
 export class AuditInventoryJudgementRepository {
     // ─── Decisions ───
@@ -46,6 +59,36 @@ export class AuditInventoryJudgementRepository {
         return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, source: 'COUNT_LINE' }, orderBy: [{ countLineId: 'asc' }, { ordinal: 'asc' }], take: countIds.length * COUNT_LINES_MAX * DECISIONS_PER_LINE });
     }
 
+    /** On rows of one outcome of a run, of each the first one first. */
+    static async decisionsOfResults(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, ranks: { from: number; to: number }): Promise<StoredDecision[]> {
+        return db.auditInventoryDecision.findMany({
+            where: { tenantId: ctx.tenantId, runId, source: 'RESULT', resultOutcome: outcome, resultRank: { gte: ranks.from, lte: ranks.to } },
+            orderBy: [{ resultRank: 'asc' }, { ordinal: 'asc' }],
+            take: RESULTS_LISTED_MAX * DECISIONS_PER_LINE,
+        });
+    }
+
+    /** What the last decision about each row of these runs adds up to. */
+    static async decidedOf(db: PrismaTx, ctx: Ctx, runIds: readonly string[]): Promise<DecidedOf[]> {
+        if (runIds.length === 0) return [];
+        return db.$queryRaw<DecidedOf[]>`
+            SELECT l."runId", l."resultOutcome" AS "outcome", count(*)::int AS "items", trim_scale(sum(abs(l."about")))::text AS "about", trim_scale(sum(abs(l."explained")))::text AS "explained"
+              FROM (SELECT DISTINCT ON ("runId", "resultOutcome", "resultRank") "runId", "resultOutcome", "about", "explained"
+                      FROM "AuditInventoryDecision" WHERE "tenantId" = ${ctx.tenantId} AND "source" = 'RESULT' AND "runId" = ANY (${[...runIds]}::text[])
+                     ORDER BY "runId", "resultOutcome", "resultRank", "ordinal" DESC) l
+             GROUP BY 1, 2`;
+    }
+
+    /** When the last decision about a row of this run was made. */
+    static async lastDecidedAt(db: PrismaTx, ctx: Ctx, runId: string): Promise<Date | null> {
+        return (await db.auditInventoryDecision.findFirst({ where: { tenantId: ctx.tenantId, runId, source: 'RESULT' }, orderBy: { decidedAt: 'desc' }, select: { decidedAt: true } }))?.decidedAt ?? null;
+    }
+
+    /** Of a run, those made after this moment, the last one first, each with the item it is about. */
+    static async decisionsAfter(db: PrismaTx, ctx: Ctx, runId: string, at: Date, most: number): Promise<DecisionOfItem[]> {
+        return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, runId, source: 'RESULT', decidedAt: { gt: at } }, orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }], take: most, select: DECISION_OF_ITEM });
+    }
+
     static async decisionByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredDecision | null> {
         return db.auditInventoryDecision.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } } });
     }
@@ -64,6 +107,15 @@ export class AuditInventoryJudgementRepository {
         return new Map(rows.map(({ countId, mark }) => [countId, mark]));
     }
 
+    /** The same of each run. */
+    static async markOfRunDecisions(db: PrismaTx, ctx: Ctx, runIds: readonly string[]): Promise<Map<string, string>> {
+        if (runIds.length === 0) return new Map();
+        const rows = await db.$queryRaw<Array<{ runId: string; mark: string }>>`
+            SELECT "runId", encode(sha256(convert_to(string_agg("id", ' ' ORDER BY "id" COLLATE "C"), 'UTF8')), 'hex') AS "mark"
+              FROM "AuditInventoryDecision" WHERE "tenantId" = ${ctx.tenantId} AND "source" = 'RESULT' AND "runId" = ANY (${[...runIds]}::text[]) GROUP BY "runId"`;
+        return new Map(rows.map(({ runId, mark }) => [runId, mark]));
+    }
+
     // ─── Conclusions and reviews ───
 
     /** The first one first. */
@@ -75,6 +127,16 @@ export class AuditInventoryJudgementRepository {
     static async signOffMarks(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<SignOffMark[]> {
         if (countIds.length === 0) return [];
         return db.auditInventorySignOff.findMany({ where: { tenantId: ctx.tenantId, source: 'COUNT', countId: { in: [...countIds] } }, orderBy: [{ countId: 'asc' }, { ordinal: 'asc' }], take: COUNTS_PER_AUDIT * SIGN_OFFS_PER_COUNT, omit: WITHOUT_WORDS });
+    }
+
+    /** Of a run, the first one first. */
+    static async signOffsOfRun(db: PrismaTx, ctx: Ctx, runId: string): Promise<StoredSignOff[]> {
+        return db.auditInventorySignOff.findMany({ where: { tenantId: ctx.tenantId, source: 'RUN', runId }, orderBy: { ordinal: 'asc' }, take: SIGN_OFFS_PER_COUNT });
+    }
+
+    static async signOffMarksOfRuns(db: PrismaTx, ctx: Ctx, runIds: readonly string[]): Promise<SignOffMark[]> {
+        if (runIds.length === 0) return [];
+        return db.auditInventorySignOff.findMany({ where: { tenantId: ctx.tenantId, source: 'RUN', runId: { in: [...runIds] } }, orderBy: [{ runId: 'asc' }, { ordinal: 'asc' }], take: RUNS_PER_AUDIT_READ * SIGN_OFFS_PER_COUNT, omit: WITHOUT_WORDS });
     }
 
     static async signOffByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredSignOff | null> {

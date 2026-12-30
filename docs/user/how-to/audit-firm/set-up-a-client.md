@@ -29,7 +29,7 @@ Partners and managers reach every client already. A staff member reaches a clien
 2. In **{{ui:org.clientTeam.addLabel}}**, choose the staff member. You can search by name or email address.
 3. Click **{{ui:org.clientTeam.assign}}**. They join the list, and become an {{ui:roles.audit.AUDITOR}} in the client's workspace.
 
-To take a staff member off the client, click **{{ui:org.clientTeam.remove}}** beside their name. A message lets you click **{{ui:org.clientTeam.undo}}** for a few seconds. After that, they lose access to the client at once.
+To take a staff member off the client, click **{{ui:org.clientTeam.remove}}** beside their name. A message lets you click **{{ui:org.clientTeam.undo}}** for a few seconds. After that, they lose access to the client at once. If they made keys or links there that work, a dialog lists them first and says which stop.
 
 ## Choose how long the client's files are kept
 
@@ -56,7 +56,8 @@ You can change or remove the period later. Files that were already deleted do no
 - The client appears on the {{ui:org.clients.title}} page and on the {{ui:firmDashboard.title}}. A staff member sees only the clients they are on.
 - To set or change the financial year end later, open the client's workspace and click **{{ui:nav.admin}}**, the gear icon at the bottom of the sidebar. The setting is on the {{ui:admin.title}} page.
 - A staff member also loses access to a client when they leave the firm. If they become a partner or a manager, they reach every client through the firm instead.
-- When a partner or manager leaves the firm, open each client they worked on and revoke what they made there: keys on the {{ui:admin.nav.apiKeys}} page, tokens on the {{ui:admin.nav.scim}} page, and the share links of its audit packs. These do not stop by themselves. Whoever holds a token can add people to the client.
+- When a partner or manager leaves the firm, the keys they made in each client stop, and so do the links to audit packs they shared. The dialog lists them before you confirm. A token on the {{ui:admin.nav.scim}} page goes on: replace it in each client they worked on, because whoever holds it can add people to the client.
+- Keys and links of people who left before 29 December 2026 still work. The {{ui:admin.members.title}} page of each client lists them, for you to stop.
 - Next, invite the people at the client who will answer your requests. See [Invite the client's people](invite-client-people.md).
 
 ## If something goes wrong

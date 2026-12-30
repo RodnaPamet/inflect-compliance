@@ -32,14 +32,15 @@
  * stay. Since A23b their personal dashboards are deleted; their shared ones stay.
  * Since A18a their calendar connections end: torn down where a teardown can still
  * run, deleted with their tokens where it cannot. Since A33b their name leaves the
- * checklist sign-offs they have not given; one they gave stays. Since A39d the
- * import sources they connected are removed, their credentials destroyed. Since
+ * checklist sign-offs they have not given; one they gave stays. Since
  * 6.3a the agent sessions they started end: an agent works under the authority of
  * whoever handed it the item. Since 7.4b their name leaves the status reports they
  * were named to write; the reports stay. Since 8.4b they are taken out of the
  * projects they were put in, so that somebody who comes back does not find a
- * private project open to them. Since 8.4e the public links they made end: nothing
- * stays open to anyone by the act of somebody who left.
+ * private project open to them.
+ *
+ * NOT HERE: the public links they made and the import sources they connected. Those
+ * end however the membership ends, a deactivation included (`pm/leaver-access.ts`).
  *
  * Since A35c, once the removal has committed, those who manage automation rules
  * are told that whoever made some of them left: the rules act as the workspace's
@@ -75,9 +76,7 @@ import { clearSignOffsOfRemovedMemberInTx } from './checklist-record';
 import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
 import { endDelegateSessionsOfRemovedMemberInTx } from './delegate';
 import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
-import { removeImportSourcesOfRemovedMemberInTx } from './import-source';
 import { withPmRowsVisible } from './pm-rows-visible';
-import { endPublicLinks } from './public-link-end';
 import { clearStatusReportsOfRemovedMemberInTx } from './status-report-definition';
 import { lockTimerOfMemberInTx, stopTimerOfRemovedMemberInTx } from './time-entry';
 import { withdrawReviewerRowsOfUser } from './work-item-review-engine';
@@ -251,10 +250,8 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
                 await deletePersonalDashboardsOfRemovedMember(db, ctx, member.membershipId, member.userId);
                 await endCalendarOfRemovedMemberInTx(db, ctx, member);
                 await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
-                await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
                 await clearStatusReportsOfRemovedMemberInTx(db, ctx, member);
                 await takeOutOfProjects(db, ctx, member);
-                await endPublicLinks(db, ctx, { madeBy: member.userId }, 'MAKER_LEFT');
                 // 6.3a, last: nothing after it locks a work item, whose row comes before its session's.
                 await endDelegateSessionsOfRemovedMemberInTx(db, ctx, member);
             });

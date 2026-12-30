@@ -63,7 +63,16 @@ export interface BulkActionDef {
      */
     confirm?:
         | boolean
-        | { tone?: ConfirmTone; confirmLabel?: string; title?: string; description?: string };
+        | {
+              tone?: ConfirmTone;
+              confirmLabel?: string;
+              title?: string;
+              description?: string;
+              /** Rendered while the dialog is open: what the action will do, where that has to be read first. */
+              details?: ReactNode;
+              /** Holds Confirm while `details` is still reading. */
+              detailsPending?: boolean;
+          };
 }
 
 export interface BulkActionBarProps {
@@ -221,11 +230,14 @@ export function BulkActionBar({
                             t('table.confirmDescription', { noun })
                         }
                         confirmLabel={verb}
+                        confirmDisabled={cfg.detailsPending}
                         onConfirm={() => {
                             setConfirmOpen(false);
                             void Promise.resolve(onApply(action, value, label));
                         }}
-                    />
+                    >
+                        {cfg.details}
+                    </Modal.Confirm>
                 );
             })()}
         </div>

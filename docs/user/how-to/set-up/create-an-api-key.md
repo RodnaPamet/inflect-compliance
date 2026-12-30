@@ -6,7 +6,7 @@ An API key lets another system, such as a CI pipeline, read or change your works
 
 - You need the Owner or Admin role. With a custom role, what you can do depends on the permissions your role was given, and you can give a key only permissions you hold yourself.
 - Decide what the other system needs to do. Give the key only the scopes it needs.
-- Decide how long the key should live. A key with no expiry works until someone revokes it.
+- Decide how long the key should live. A key with no expiry works until someone revokes it, or until you stop being a member of the workspace.
 - Have a safe place ready for the key, such as the other system's secret store. The full key is shown only once.
 
 ## Steps
@@ -47,7 +47,7 @@ To replace a key without a gap, create the new key first. Switch the other syste
 - When its expiry passes, the key stops working. It moves to the list of revoked and expired keys, marked **{{ui:admin.apiKeys.expired}}**.
 - Creating or revoking a key adds an entry to the workspace's **{{ui:admin.auditLog}}**, naming who did it.
 - A key can do only what its scopes allow. A key bound to an agent also can do no more than the person who created it.
-- A key bound to an agent stops working if the person who created it is removed or deactivated. Retiring the agent revokes the key.
+- Every key stops for good when the person who created it is removed or deactivated, and does not come back if they return. Retiring the agent a key is bound to revokes it too.
 - Once a day, Inflect checks the keys an agent could use. Those are keys bound to an agent, keys with **{{ui:admin.apiKeys.fullAccess}}**, and keys with **Read** or **Propose** under {{ui:admin.scopeGroup.mcp}}.
 - That check raises a finding when such a key never expires or has gone unused for 30 days. It also raises one for a key older than the rotation age, or with no agent binding. A finding never changes the key.
 - The rotation age is 90 days unless an Owner or Admin sets another. They set it under {{ui:admin.security.apiKeyRotation.title}} on the **{{ui:admin.nav.security}}** page in {{ui:admin.title}}.
@@ -65,4 +65,4 @@ To replace a key without a gap, create the new key first. Switch the other syste
 | {{ui:admin.apiKeys.colBinding}} shows {{ui:admin.apiKeys.noBinding}} | The key is not bound to an agent. That is normal for an integration | If an agent uses the key, create a new key bound to that agent and revoke this one |
 | The other system says its authentication failed | The key is revoked, expired, copied wrongly, or from another workspace | Look for the key in the revoked and expired list. If it is there, create a new key |
 | The other system is refused some actions but not others | The key lacks the scope for those actions | Create a new key with the missing scope, then revoke the old one |
-| A key nobody revoked shows **{{ui:admin.apiKeys.revoked}}** | The agent it was bound to was retired, which revokes its keys | If another agent needs access, create a new key bound to it |
+| A key nobody revoked shows **{{ui:admin.apiKeys.revoked}}** | The person who created it is no longer a member, or the agent it was bound to was retired. The table of revoked keys shows who created it and when it stopped | If a system still needs access, create a new key and give it to that system |

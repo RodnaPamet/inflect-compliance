@@ -24,6 +24,8 @@ const provisionCalls: any[] = [];
 const warnCalls: any[] = [];
 const infoCalls: any[] = [];
 
+// Nobody leaves a workspace that is being made; its real module needs the real Prisma, which this suite replaces.
+jest.mock('@/app-layer/usecases/leaver-access', () => ({}));
 jest.mock('@/lib/security/tenant-keys', () => ({
     generateAndWrapDek: jest.fn(() => ({ wrapped: 'wrapped-dek-bytes' })),
 }));

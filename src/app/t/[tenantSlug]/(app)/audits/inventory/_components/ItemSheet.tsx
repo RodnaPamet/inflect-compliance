@@ -2,8 +2,8 @@
 
 /**
  * One item of the stock list, beside the list (Infleqt Audit 7a): its figures, its
- * rows in the client's file with their places, what the audit's test counts found of
- * it, and what its other data says of the same code. Two files agree on an item only where its code is written
+ * rows in the client's file with their places, what the audit's test counts and
+ * valuations found of it, and what its other data says of the same code. Two files agree on an item only where its code is written
  * the same in both, so one that is not found is said to be not found by its code.
  */
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -21,6 +21,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useDatasetCell } from '../../datasets/_components/dataset-cell';
 import { datasetHref } from '../../datasets/_components/dataset-ui';
 import { countHref, useCountWords } from '../counts/_components/count-ui';
+import { ItemValuations } from '../valuation/_components/ItemValuations';
 import { itemPath, useInventoryWords, type InventoryWords } from './inventory-ui';
 
 type Item = InventoryItemView['item'];
@@ -150,6 +151,8 @@ export function ItemSheet({ tenantSlug, datasetId, code, onClose }: { tenantSlug
                                     </ul>
                                 </section>
                             )}
+
+                            <ItemValuations tenantSlug={tenantSlug} valuations={data.valuations} />
 
                             <section className="space-y-tight" aria-labelledby="inventory-item-elsewhere-heading">
                                 <Heading level={3} id="inventory-item-elsewhere-heading">

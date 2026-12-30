@@ -107,6 +107,7 @@ const READS: Record<string, unknown> = {
     '/vendors/v1/subprocessors': [{ id: 'sp1', subprocessorVendorId: 'v2', purpose: 'Mail', country: null, subprocessor: { name: 'Mailworks', country: 'BG', criticality: 'LOW', inherentRisk: null } }],
     '/vendors/v1/subprocessors/chain': { vendorId: 'v1', name: 'Cloudworks', criticality: 'HIGH', inherentRisk: null, depth: 0, subprocessors: [] },
     '/api/org/firm/tenants/t_1/team': { assigned: [{ userId: 'bob', name: 'Bob', email: 'bob@example.test' }], available: [{ userId: 'eve', name: 'Eve', email: 'eve@example.test' }] },
+    '/api/org/firm/members/leaver-access': { people: 1, stops: [], staying: [] },
     '/vendors/v1/documents': [{ id: 'vd1', type: 'CONTRACT', title: 'Master agreement', folder: null, createdAt: AT, validTo: null }],
     '/vendors/v1/client-controls': { rows: [{ id: 'cc1', reference: 'CUEC 1', description: 'Review access', createdAt: AT, document: null, control: null, controlDeleted: false }], summary: { total: 1, linked: 0, truncated: false } },
     '/risks/risk_1/evidence/attached': { links: [], evidence: [{ id: 'ev_1', title: 'Review export', type: 'TEXT', status: 'APPROVED', createdAt: AT }] },

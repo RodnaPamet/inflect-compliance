@@ -26,6 +26,8 @@ Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** in
 
 SCIM is the standard way an identity provider keeps another system's users in step with its own. Once it is set up, the identity provider adds a person to the workspace when they are assigned the Inflect app, changes their details when they change, and deactivates them when they leave or are unassigned, without anyone opening the [{{ui:admin.members.title}}](members.md) page.
 
+When the identity provider deactivates somebody, the API keys and shared links they made in the workspace stop at once and for good, also if they are activated again later. No dialog can ask first, so Owners and Admins get a notification that says how many stopped. If a system used one of those keys, create a new one for it on the [{{ui:admin.nav.apiKeys}}](api-keys.md) page.
+
 Somebody who already has an Inflect account and no place in your organization is not added at once. They are invited, and join when they accept: see [People who already have an account](#people-who-already-have-an-account).
 
 SCIM manages who is a member. It does not sign anyone in: that is [{{ui:admin.sso.title}}](sso.md).
@@ -36,7 +38,7 @@ SCIM manages who is a member. It does not sign anyone in: that is [{{ui:admin.ss
 
 **{{ui:admin.scim.endpointHeading}}.** The address your identity provider sends to, with a copy button.
 
-**{{ui:admin.scim.tokensHeading}}.** Each active token, with its label, the date it was created and, once the identity provider has used it, the date it was last used. Below the active tokens, a fold names how many tokens were revoked earlier and lists them, marked **{{ui:admin.scim.revoked}}**, with the date each was revoked.
+**{{ui:admin.scim.tokensHeading}}.** Each active token, with its label, the date it was created, who created it and, once the identity provider has used it, the date it was last used. Below the active tokens, a fold names how many tokens were revoked earlier and lists them, marked **{{ui:admin.scim.revoked}}**, with the date each was revoked. A token created before 29 December 2026 says **{{ui:admin.scim.makerNotRecorded}}**.
 
 **{{ui:admin.scim.setupHeading}}.** The steps to follow in your identity provider, and how roles are given.
 
@@ -95,6 +97,7 @@ Creating and revoking a token are both recorded in the [{{ui:admin.auditLog}}](a
 
 ## What happens next
 
+- A token goes on working after the person who created it leaves the workspace, so that your identity provider keeps working. The page then says they have left. Create a new token, give it to the identity provider, and revoke the old one: whoever still holds it can add people to the workspace.
 - The identity provider's changes show on the [{{ui:admin.members.title}}](members.md) page. A person it deactivates is marked deactivated and loses access to the workspace; the identity provider can reactivate them later.
 - When the identity provider deactivates an AI admin, the workspace's Owners are notified.
 - Each invitation sent or withdrawn for your identity provider is recorded in the [{{ui:admin.auditLog}}](audit-log.md), and so is the person joining.
