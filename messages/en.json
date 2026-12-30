@@ -18293,7 +18293,6 @@
     },
     "verifyBodyPasskey": "Use your passkey to continue.",
     "verifyBodyEither": "Use your passkey, or enter the 6-digit code from your authenticator app.",
-    "orUseCode": "or enter a code",
     "passkeyElsewhereTitle": "Your passkey works on another address",
     "passkeyElsewhereBody": "You added your passkey on {host}. Sign in there to use it.",
     "passkeyElsewhereGo": "Go to {host}"
