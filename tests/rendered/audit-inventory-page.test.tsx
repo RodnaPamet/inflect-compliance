@@ -256,6 +256,24 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(byId('counts-to-conclude')).toBeNull();
     });
 
+    it('says what the newest valuation of the list found, and leads to the valuations', () => {
+        const nothing = { items: 0, amount: '0' };
+        show();
+        expect(byId('inventory-valuation')).toBeNull();
+        expect(byId('inventory-valuations')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation?audit=a-1');
+        cleanup();
+        answers[READINESS] = view({
+            lists: [list({ valuation: { id: 'r-1', number: 3, someGroups: false, found: { ABOVE_SELLING_PRICE: { items: 2, amount: '461' }, ABOVE_LAST_PURCHASE: nothing, DOES_NOT_MULTIPLY: nothing }, notTested: { items: 7, value: '25000' } } })],
+            valuations: { all: 1, withoutConclusion: 1, conclusionOutOfDate: 0, notReviewed: 0 },
+        });
+        show();
+        all(locale === 'en' ? '461.00 EUR' : '461,00 EUR', 'inventory-valuation');
+        all('7', 'inventory-valuation');
+        expect(byId('inventory-valuation')!.querySelector('a')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation/r-1');
+        all('1', 'valuations-to-conclude');
+        noKeys();
+    });
+
     it('leads to the test counts of the audit, with or without a list', () => {
         const href = '/t/acme/audits/inventory/counts?audit=a-1';
         show();

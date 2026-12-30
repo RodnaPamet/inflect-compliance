@@ -161,7 +161,7 @@ export function NewValuationClient({ tenantSlug, initialAuditId, initialListId }
             percent('smallestShare', readPercent(smallestShare));
         }
         if (comparing) {
-            if (!purchase) found.purchaseData = t('form.noPurchases');
+            if (!purchase) found.purchaseData = t('form.purchasesMissing');
             else if (purchase.why !== null) found.purchaseData = whyNot(purchase.why);
             if (includesVat === null) found.includesVat = t('form.need.includesVat');
             if (includesVat) percent('purchaseVat', readPercent(purchaseVat));
@@ -406,7 +406,7 @@ export function NewValuationClient({ tenantSlug, initialAuditId, initialListId }
                         <FormSection title={t('form.purchaseSection')}>
                             {choices.purchases.length === 0 ? (
                                 <p className="text-sm text-content-muted" id="valuation-no-purchases">
-                                    {t('form.noPurchases')}
+                                    {t('form.purchasesMissing')}
                                 </p>
                             ) : (
                                 <>
@@ -440,7 +440,7 @@ export function NewValuationClient({ tenantSlug, initialAuditId, initialListId }
                                                     setIncludesVat(null);
                                                 }}
                                             />
-                                            <FormField label={t('form.includesVat')} description={purchase.costHeader ? t('form.costHeader', { header: purchase.costHeader }) : t('form.noCostHeader')} error={wrong.includesVat} required>
+                                            <FormField label={t('form.includesVat')} description={purchase.costHeader ? t('form.costHeader', { header: purchase.costHeader }) : t('form.costHeaderMissing')} error={wrong.includesVat} required>
                                                 <Ways
                                                     id="valuation-includes-vat"
                                                     label={t('form.includesVat')}

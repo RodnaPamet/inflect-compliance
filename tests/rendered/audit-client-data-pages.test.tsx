@@ -518,15 +518,17 @@ describe('one import', () => {
         expect(toast.success).not.toHaveBeenCalled();
     });
 
-    it('names the test count that needs it, where it can be opened', async () => {
-        global.fetch = jest.fn(async () => ({ ok: false, status: 409, json: async () => ({ error: { message: 'an English sentence', details: { reason: 'DATASET_IN_USE', uses: [{ kind: 'COUNT', id: 'c-7', number: 7 }] } } }) })) as never;
+    it('names the test count and the valuation that need it, where they can be opened', async () => {
+        global.fetch = jest.fn(async () => ({ ok: false, status: 409, json: async () => ({ error: { message: 'an English sentence', details: { reason: 'DATASET_IN_USE', uses: [{ kind: 'COUNT', id: 'c-7', number: 7 }, { kind: 'VALUATION', id: 'r-8', number: 8 }] } } }) })) as never;
         draw();
         await press(byId('client-data-delete'));
         await press(screen.getByRole('button', { name: words.detail.deleteConfirm }));
         const notice = byId('client-data-in-use')!;
         expect(notice.textContent).toContain(words.problem.DATASET_IN_USE);
-        expect(notice.querySelector('a')!.getAttribute('href')).toBe('/t/acme/audits/inventory/counts/c-7');
-        expect(notice.textContent).toContain('7');
+        expect([...notice.querySelectorAll('a')].map((link) => [link.getAttribute('href'), /\d/.exec(link.textContent!)?.[0]])).toEqual([
+            ['/t/acme/audits/inventory/counts/c-7', '7'],
+            ['/t/acme/audits/inventory/valuation/r-8', '8'],
+        ]);
         expect(toast.success).not.toHaveBeenCalled();
     });
 

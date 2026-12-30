@@ -221,15 +221,15 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             expect(said()).toContain(words().materials);
             for (const id of ['valuation-selling-vat', 'valuation-discount', 'valuation-selling-cost', 'valuation-completion-cost']) expect((byId(id) as HTMLInputElement).value).toBe('');
             expect(byId('valuation-includes-vat')!.querySelector('[data-state="checked"]')).toBeNull();
-            expect(textOf(byId('valuation-smallest-amount-description'))).toMatch(either('Proposed', 'Предложено'));
-            expect(textOf(byId('valuation-later-days-description'))).toMatch(either('Proposed', 'Предложено'));
+            expect(textOf(byId('valuation-smallest-amount-description'))).toContain(either('Proposed', 'Предложено'));
+            expect(textOf(byId('valuation-later-days-description'))).toContain(either('Proposed', 'Предложено'));
             // The header is shown whatever it says.
             expect(said()).toContain('Price with VAT');
             press('valuation-from-SALES');
             noKeys();
             expect(byId('valuation-selling-vat')).toBeNull();
-            expect(textOf(byId('valuation-smallest-share-description'))).toMatch(either('Proposed', 'Предложено'));
-            expect(textOf(byId('valuation-first-day-description'))).toMatch(either('Proposed', 'Предложено'));
+            expect(textOf(byId('valuation-smallest-share-description'))).toContain(either('Proposed', 'Предложено'));
+            expect(textOf(byId('valuation-first-day-description'))).toContain(either('Proposed', 'Предложено'));
         });
 
         it('warns when the cost column says otherwise than what was answered, in both directions', () => {

@@ -28517,10 +28517,10 @@
       "purchaseYesHint": "The last purchase of each item up to the day of the stock list.",
       "purchaseNo": "Do not compare",
       "purchaseNoHint": "The last purchase costs are left out.",
-      "noPurchases": "There are no purchase costs in this audit.",
+      "purchasesMissing": "There are no purchase costs in this audit.",
       "includesVat": "Do these purchase costs include VAT?",
       "costHeader": "The heading of the cost column in the client’s file is “{header}”.",
-      "noCostHeader": "The client’s file has no heading for this column. Look at it or ask the client.",
+      "costHeaderMissing": "The client’s file has no heading for this column. Look at it or ask the client.",
       "headerSaysWithout": "The heading of the cost column says that it is without VAT, but you chose costs with VAT.",
       "yes": "Yes",
       "no": "No",
@@ -28685,7 +28685,8 @@
       "signs": "Notes",
       "damaged": "{damaged} of {counted} counted were damaged, on {day}:",
       "gone": "This item could not be read. Close it and try again.",
-      "decide": "Your decision"
+      "decide": "Your decision",
+      "leaveConfirm": "Discard decision"
     },
     "step": {
       "title": "How it is worked out",

@@ -259,7 +259,7 @@ export function ItemSheet({ tenantSlug, open, listed, at, onDecided, onClose }: 
                     tone="danger"
                     title={tCount('results.leaveTitle')}
                     description={tCount('results.leaveText')}
-                    confirmLabel={tCount('results.leaveConfirm')}
+                    confirmLabel={t('item.leaveConfirm')}
                     cancelLabel={tCount('results.leaveCancel')}
                     onConfirm={async () => onClose()}
                 />
