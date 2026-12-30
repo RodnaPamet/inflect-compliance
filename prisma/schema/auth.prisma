@@ -2493,7 +2493,7 @@ model TenantSecuritySettings {
   /// left; the hash-chained audit row is what preserves who it was. `RESTRICT`
   /// would be worse still — it would block a GDPR erasure.
   ///
-  /// Written only by `acknowledgeExternalAiBusinessData` behind `admin.manage` —
+  /// Written only by `setExternalAiBusinessDataAcknowledgement` behind `admin.manage` —
   /// the same key that chooses `aiResidency` itself, because this accepts the
   /// consequence of that choice rather than a separate one. Withdrawable: a
   /// transfer somebody consented to can be un-consented, and every change is

@@ -723,6 +723,7 @@ api	admin/scim	DELETE	ADMIT	ADMIT	ADMIT
 api	admin/security-settings	GET	ADMIT	ADMIT	ADMIT
 api	admin/security-settings	PUT	ADMIT	ADMIT	ADMIT
 api	admin/security-settings/agent-enforcement	GET	ADMIT	ADMIT	ADMIT
+api	admin/security-settings/external-ai-acknowledgement	GET	ADMIT	ADMIT	ADMIT
 api	admin/security-settings/external-ai-acknowledgement	PUT	ADMIT	ADMIT	ADMIT
 api	admin/sessions	GET	ADMIT	ADMIT	ADMIT
 api	admin/sessions	DELETE	ADMIT	ADMIT	ADMIT

@@ -2,13 +2,16 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 
 import { requirePermission } from '@/lib/security/permission-middleware';
-import { setExternalAiBusinessDataAcknowledgement } from '@/app-layer/usecases/tenant-security-settings';
+import {
+    getExternalAiBusinessDataAcknowledgement,
+    setExternalAiBusinessDataAcknowledgement,
+} from '@/app-layer/usecases/tenant-security-settings';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { badRequest } from '@/lib/errors/types';
 
 /**
- * RECORD OR WITHDRAW THE BUSINESS-DATA TRANSFER ACKNOWLEDGEMENT (M5, #3872).
+ * READ, RECORD OR WITHDRAW THE BUSINESS-DATA TRANSFER ACKNOWLEDGEMENT (M5, #3872).
  *
  * A run that reads an ERP's rows and hands them to a model provider outside the
  * deployment is a data transfer. `external-residency-gate.ts` refuses such a
@@ -30,6 +33,7 @@ import { badRequest } from '@/lib/errors/types';
  * cannot accept a transfer on a company's behalf, and `*`-scoped API keys
  * exist. That check lives in the usecase so no other path to the same columns
  * can bypass it — the same placement the agent-enforcement sibling argues for.
+ * The GET is what the AI features page shows, and takes the same key.
  */
 const BodySchema = z
     .object({
@@ -39,6 +43,12 @@ const BodySchema = z
         acknowledged: z.boolean(),
     })
     .strict();
+
+export const GET = withApiErrorHandling(
+    requirePermission('admin.manage', async (_req: NextRequest, _routeArgs, ctx) => {
+        return jsonResponse(await getExternalAiBusinessDataAcknowledgement(ctx));
+    }),
+);
 
 export const PUT = withApiErrorHandling(
     requirePermission('admin.manage', async (req: NextRequest, _routeArgs, ctx) => {

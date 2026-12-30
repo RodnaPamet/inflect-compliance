@@ -10937,6 +10937,25 @@
       "save": "Save",
       "forbidden": "Only an administrator can change where AI runs."
     },
+    "externalAiData": {
+      "title": "Business data and external AI",
+      "description": "Some connections reach a business system, such as an ERP or HR system. Agents and the assistant may pass what they read there to an external AI model only after an administrator confirms it here. The external NIS2 assessment, which sends a client’s documents to an external model, needs the same confirmation. While AI runs locally only, nothing is sent, whatever is confirmed here.",
+      "loadFailed": "This confirmation couldn’t be loaded.",
+      "confirmed": "Confirmed",
+      "notConfirmed": "Not confirmed",
+      "stateConfirmed": "Business data may be sent to an external AI model.",
+      "stateNotConfirmed": "Agent runs that would send business data to an external AI model are refused.",
+      "confirmedBy": "Confirmed by {person} on {date}.",
+      "confirmedByFormer": "Confirmed on {date} by somebody who is no longer a member of this workspace.",
+      "confirm": "Confirm",
+      "withdraw": "Withdraw",
+      "confirmDialogTitle": "Let business data go to an external AI model?",
+      "confirmDialogBody": "What agents and the assistant read in your business systems, and the documents of external NIS2 assessments, may then be sent to the external model providers this deployment uses. This can include personal data. Your name and the date are recorded, and you can withdraw it at any time.",
+      "withdrawDialogTitle": "Withdraw the confirmation?",
+      "withdrawDialogBody": "New agent runs that would send business data to an external AI model will be refused, and so will new external NIS2 evaluations. What was already sent is not called back.",
+      "saveFailedHeading": "The confirmation was not changed",
+      "saveFailedBody": "Try again. If it keeps failing, reload the page."
+    },
     "assistantSettings": {
       "heading": "What the assistant may do",
       "intro": "What people may use in the assistant’s window. Each person’s own text stays theirs: nobody else can read it, not even an owner.",
