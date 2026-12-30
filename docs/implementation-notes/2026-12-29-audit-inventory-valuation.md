@@ -44,7 +44,8 @@ in days and thresholds and says that they are proposals. It leaves the costs of 
 the discount, the VAT rate and whether a cost includes VAT empty, because a 0 or a "no"
 there is the auditor's statement. A refusal names the file it is about (`side`), so it
 stands beside that answer. While the server says that an import or another calculation is
-in the way, or an answer was lost, the page asks again with the same key for two minutes.
+in the way, or an answer was lost, the page asks again with the same key for four minutes. The page and the Excel file word
+what was found through one module (`valuation-words.ts`), so they cannot differ.
 
 **An item can be worked out again by hand.** The run keeps, for each listed item, the
 amount as the client's file has it (`priceInFile`, `laterPriceInFile`, `costInFile` for
@@ -71,6 +72,8 @@ was already rounded the last cent would not come out again.
 | `prisma/migrations/20270328100000_audit_inventory_runs/` | Three tables; the decision and sign-off tables take a run |
 | `src/lib/audit-inventory/valuation.ts` | The rules in words, what is chosen, what is said |
 | `src/lib/audit-inventory/runs.ts` | What every calculation shares: limits, codes |
+| `src/lib/audit-inventory/valuation-words.ts` | What a valuation says, in sentences, for the page and the file |
+| `src/lib/audit-datasets/warning-words.ts` | What an import said of a file, beside the figures made from it |
 | `src/lib/audit-inventory/valuation-form.ts`, `valuation-steps.ts` | What is typed, read; how an item's figure was worked out |
 | `src/app-layer/repositories/AuditInventoryValuationSql.ts` | The calculation |
 | `src/app-layer/services/audit-inventory-calculation-turn.ts` | The turn |
@@ -79,21 +82,24 @@ was already rounded the last cent would not come out again.
 
 ## Measured
 
-PostgreSQL 16, one backend, `work_mem` 64 MB, 4 CPUs shared with other work (load 6 to 10).
-Whole act, from the request to the answer:
+PostgreSQL 16, one backend, `work_mem` 64 MB, 4 CPUs shared with other work (load 3 to 6).
+Whole act, from the request to the answer, with the statement as it is merged:
 
-| Stock list | Beside it | Time | Memory of the backend | Temporary files |
-| --- | --- | --- | --- | --- |
-| 1,000,000 items | 1,000,000 prices | 18 to 19 s | up to 680 MB | 280 MB |
-| 1,000,000 items | 3,000,000 prices | 27 to 28 s | up to 660 MB | 430 MB |
-| 1,000,000 items | 3,000,000 lines of sales | 28 to 29 s | up to 650 MB | 590 MB |
-| 1,000,000 items | 3,000,000 prices and 1,000,000 purchases | 37 to 42 s | up to 880 MB | 730 MB |
-| 100,000 items | 100,000 prices, while another session writes lines without a pause | 2 to 3 s | 180 MB | none |
+| Stock list | Beside it | Time | Temporary files |
+| --- | --- | --- | --- |
+| 1,000,000 items | 2,800,000 lines of sales | 50 s | 670 MB |
+| 1,000,000 items | 2,800,000 lines of sales and 2,800,000 purchases | 65 to 73 s | 1 GB |
 
-With the machine twice as busy the largest took 43 to 58 s. The limit of the statement is
-60 s; past it the run is refused by name and nothing is kept. If that happens to a client,
-the statement moves into a job. Reading a run, a page of its rows or the list of runs takes
-30 to 100 ms.
+An earlier build of the statement, which did not look for cancelled sales nor list as much,
+took 18 to 19 s for a million items and a million prices and 2 to 3 s for 100,000 of each.
+
+The statement may take 60 s, or 180 s when it reads more than 200,000 rows; the transaction
+around it 210 s. Past that the run is refused by name and nothing is kept. If that happens
+to a client, the statement moves into a job. Reading a run or a page of its rows takes up to
+100 ms.
+
+The Excel file of the largest run there can be (six outcomes at 10,000 rows, 9 MB) takes 20
+to 26 s and about 800 MB of memory in the web process while it is made.
 
 ## Decisions
 
@@ -105,10 +111,36 @@ the statement moves into a job. Reading a run, a page of its rows or the list of
 - **The day decides, then the unit.** When the last day has only lines in another unit, the
   item is not compared; an older price in the right unit would be an old price.
 - **A line at amount 0 is free goods** whatever unit cost is beside it, and is no cost.
-- **Rounding is allowed for only where a unit cost came from a column.** An amount for a
-  quantity is exact.
+- **The last purchase is its amount for its quantity.** The unit cost counts only where one
+  of the two is missing: it is the rounded one. So the rounding allowed for is half of the
+  last decimal of whichever column was used, for the quantity of the list or of the purchase.
+- **A price without a first day is of the price list's own day.** So a list from after the
+  stock's day gives later prices, and the form warns of it.
+- **An item with only a later price is compared with it**, when later prices are used at all,
+  and carries a note. To leave it out would hide goods that became cheaper.
+- **Really sold is sold less returned.** Sales that came back in full are taken out line by
+  line, so a cancelled sale is neither a price nor a quantity. Credit notes on the price
+  alone stay in the price and are shown.
+- **To be above the last purchase is a reason to look, not a finding.** Average cost,
+  transport and customs do that every day. The page says so, and `OTHER_COSTS` is the answer
+  for it. The register's own "last cost" (7a) is still the unit cost of the last movement:
+  it answers another question there.
+- **A sign is worth a row of its own only when it can hide something**: a lower price later,
+  returns, cancelled sales, free goods, rows that even out. The others are shown where there
+  is a difference. Signs are counted for each comparison, because one item can have the
+  same one in both.
+- **Percentages are of what is carried above zero.** Items below zero, or without a value,
+  would make a part larger than its whole; they are told apart.
+- **What starts is counted in an hour, not what is kept.** A calculation that finds nothing
+  to compare was as much work. It counts in the process, as every other limit of the
+  product does.
+- **Nothing is added to a finished run, for every role.** A trigger lets rows in only from
+  the transaction that wrote the run.
 - **Of an item that cannot be tested itself** (two units, no value, no quantity) no price is
   shown and no sign is given: it would be the price of something else.
+- **The Excel file is read in parts**, a thousand rows in a transaction, because 60,000 rows
+  with their decisions take longer than one transaction may. The run never changes; a
+  decision made meanwhile is left out by its time, so every sheet says the same.
 - **Not tested cannot be decided about.** There is no difference for a decision to speak of.
   It is in the conclusion's figures.
 - **The words are "carried above what it can be sold for"**, on every page and in the file.

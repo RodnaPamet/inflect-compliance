@@ -25,31 +25,31 @@ On [{{ui:auditInventoryValuation.title}}](valuations.md), click a valuation.
 
 | Figure | What it means |
 | --- | --- |
-| {{ui:auditInventoryValuation.result.tested}} | The value of the items that could be compared, out of all of them |
-| {{ui:auditInventoryValuation.result.sold}} | From sales: what the quantity that was really sold is carried at. The rest of the quantity was not sold in those days. A price list cannot show this |
+| {{ui:auditInventoryValuation.result.tested}} | The value of the items that could be compared, out of all that are carried above zero. Items carried below zero, and items without a value, are told apart below and are in no percentage |
+| {{ui:auditInventoryValuation.result.sold}} | From sales: what the quantity sold and not returned is carried at. The rest of the quantity was not sold in those days. If the days are from before the stock list, the page says so: such sales show a price, but not that these goods were sold. A price list cannot show this |
 | {{ui:auditInventoryValuation.result.above}} | The differences added up, item by item. An item with a good price never makes up for one with a bad price |
-| {{ui:auditInventoryValuation.result.aboveCost}} | The same, against the last purchase |
-| {{ui:auditInventoryValuation.result.own}} | Rows in which quantity by unit cost is not the amount |
+| {{ui:auditInventoryValuation.result.aboveCost}} | The same, against the last purchase. To be above it is often normal, because transport, customs and earlier purchases at other prices are part of the cost too |
+| {{ui:auditInventoryValuation.result.own}} | Items for which quantity by unit cost is not the amount, their rows added together |
 
 Below them:
 
-- the differences that are too small to be listed, added up;
-- **{{ui:auditInventoryValuation.result.signs}}**: for example items of which few were sold, or with a lower price after the day of the list;
-- **{{ui:auditInventoryValuation.result.notTested}}**: with the number of items and their value for each reason. An item that was not tested is not an item without a problem;
+- the differences that are too small to be listed, added up, and what counts only as rounding;
+- **{{ui:auditInventoryValuation.result.signs}}**: notes for each comparison, for example items of which few were sold, or with a lower price after the day of the list. An item with such a note and no difference can be listed too, under **{{ui:auditInventoryValuation.outcome.MARKED}}**;
+- **{{ui:auditInventoryValuation.result.notTested}}**: with the number of items and their value for each reason. "At least" stands before a value of which a part is not known. An item that was not tested is not an item without a problem;
 - **{{ui:auditInventoryValuation.result.damaged}}**: goods of this list that a test count found damaged. Nothing is worked out from it.
 
-**{{ui:auditInventoryValuation.lines.title}}.** Choose under **{{ui:auditInventoryValuation.lines.show}}** what to look at. The largest difference is first. If there are very many, only the largest are listed; the figures above are of all of them.
+**{{ui:auditInventoryValuation.lines.title}}.** Choose under **{{ui:auditInventoryValuation.lines.show}}** what to look at. The largest difference is first. If there are very many, only the largest are listed; the figures above are of all of them. Under **{{ui:auditInventoryValuation.lines.which}}** you can choose only those without a decision.
 
-**An item.** Click it. **{{ui:auditInventoryValuation.step.title}}** shows the figure from the client's file and then each thing that was done to it, one line each, so that you can do it again with a calculator. Below are your decision and earlier decisions.
+**An item.** Click it. **{{ui:auditInventoryValuation.step.title}}** shows the figure from the client's file and then each thing that was done to it, one line each, so that you can do it again with a calculator. For the arithmetic of the list it shows the rows, the quantity, the unit cost and the amount. From sales it also shows what was returned, what was cancelled, and credit notes on the price alone. Below are your decision and earlier decisions.
 
-**{{ui:auditInventoryCount.conclusion.title}}.** What is still open, your conclusion and its review.
+**{{ui:auditInventoryCount.conclusion.title}}.** What is still open, your conclusion and its review. If something was recorded after the conclusion, the page says what and by whom.
 
 **{{ui:auditInventoryValuation.others.title}}.** What the others found, also those set aside.
 
 ## What the result does not say
 
 - It says that an item is carried above what it can be sold for. Whether something has to be written down is for you to judge.
-- It speaks only of the items that were tested, at the prices and costs you chose.
+- It speaks only of the items that were tested, at the prices and costs you chose. A note above the figures says what the import noticed about a file, for example prices in lev from after the change to the euro.
 - {{ui:auditInventoryValuation.materials}}
 
 ## What you can do

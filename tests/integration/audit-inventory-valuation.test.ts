@@ -389,6 +389,7 @@ async function expectSame(run: RunView, plain: PlainRun): Promise<void> {
     expect(figures.aboveZero).toEqual(worth(positive(items)));
     expect(figures.belowZero).toEqual(worth(items.filter(({ value }) => value !== null && toMillionths(value) < BigInt(0))));
     expect(figures.unknown).toBe(items.filter(({ unknown }) => unknown).length);
+    expect(figures.marked).toBe(items.filter(({ outcomes }) => outcomes.includes('MARKED')).length);
     const signed = <S extends ValuationSign>(those: typeof items, signs: readonly S[]) => Object.fromEntries(signs.map((sign) => [sign, those.filter((item) => item.signs.includes(sign)).length]));
     expect(figures.nothingInStock).toBe(items.filter(({ nothing }) => nothing).length);
     const reasons = (of: (item: (typeof items)[number]) => string | null) => Object.fromEntries([...Map.groupBy(items.filter((item) => of(item) !== null), (item) => of(item)!)].map(([why, those]) => [why, { ...worth(those), unknown: those.filter(({ unknown }) => unknown).length }]));

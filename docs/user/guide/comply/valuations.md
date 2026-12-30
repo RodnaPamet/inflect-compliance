@@ -29,7 +29,7 @@ The client's own people never see it.
 | --- | --- |
 | {{ui:auditInventoryValuation.list.name}} | Its number |
 | {{ui:auditInventoryValuation.list.stockList}} | The stock list it judged and the day of that list. **{{ui:auditInventoryValuation.list.someGroups}}** means that other groups were left out |
-| {{ui:auditInventoryValuation.list.above}} | By how much, and for how many items. **{{ui:auditInventoryValuation.list.nothingTested}}** and **{{ui:auditInventoryValuation.list.notCompared}}** do not mean that there is no problem |
+| {{ui:auditInventoryValuation.list.above}} | By how much, for how many items, and how many could be tested. Below it stand the differences against the last purchase and in the arithmetic of the list, if there are any. **{{ui:auditInventoryValuation.list.nothingTested}}** and **{{ui:auditInventoryValuation.list.notCompared}}** do not mean that there is no problem |
 | {{ui:auditInventoryCount.conclusion.title}} | **{{ui:auditInventoryCount.conclusion.state.none}}**, **{{ui:auditInventoryCount.conclusion.state.notReviewed}}**, **{{ui:auditInventoryCount.conclusion.state.reviewed}}**, or **{{ui:auditInventoryCount.conclusion.state.outOfDate}}** when something was recorded after it. A valuation that no longer counts reads **{{ui:auditInventoryValuation.list.setAside}}** |
 | {{ui:auditInventoryValuation.list.made}} | When, and by whom |
 
