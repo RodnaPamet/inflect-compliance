@@ -53,7 +53,7 @@ export function comparisonListSql(ctx: Ctx, read: { datasetId: string; byPlace: 
                min(l."unit" COLLATE "C") AS "unit"
           FROM ${stockRows(ctx, read.datasetId)} AND l."itemCode" = ANY (${[...read.itemCodes]}::text[])
          GROUP BY 1, 2
-         ORDER BY 1 COLLATE "C", 2 COLLATE "C"
+         ORDER BY l."itemCode" COLLATE "C", 2
          LIMIT ${COMPARISON_LIST_ROWS_MAX + 1}`;
 }
 
@@ -85,7 +85,7 @@ export function comparisonMovesSql(ctx: Ctx, read: { datasetIds: readonly string
            AND r."onDate" BETWEEN ${raw(`DATE '${isoDay(read.from)}'`)} AND ${raw(`DATE '${isoDay(read.to)}'`)}
            AND r."flow" IN ('IN', 'OUT', 'TRANSFER')
          GROUP BY 1, 2, 3, 4, 5
-         ORDER BY 1 COLLATE "C", 2 COLLATE "C", 3, 4, 5
+         ORDER BY r."itemCode" COLLATE "C", 2, 3, 4, 5
          LIMIT ${COMPARISON_MOVE_ROWS_MAX + 1}`;
 }
 
