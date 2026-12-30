@@ -16,8 +16,17 @@
  * `description` prop, that one describes it, and the header's is an ordinary
  * paragraph: with both, the same sentence would be read twice. Vaul's Title and
  * Description are Radix's own, so one pair serves a dialog and a drawer.
+ *
+ * A surface has ONE `Dialog.Title` in every render. Radix counts them, and a
+ * development build warns about a second one, also when the second is there
+ * for a single render. So a visible title is Radix's only in a render where the
+ * surface renders no hidden one, and is an ordinary heading otherwise: beside a
+ * `title` prop for good, and beside the stand-in for the one render it takes
+ * the stand-in to go. And the stand-in waits for the content's first layout,
+ * when its visible title, if it has one, has said so.
  */
 import * as Dialog from "@radix-ui/react-dialog";
+import { Slot } from "@radix-ui/react-slot";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import {
     createContext,
@@ -36,6 +45,12 @@ const Shows = createContext<((part: Named) => () => void) | null>(null);
 /** Whether the surface describes itself, by its `description` prop. */
 const Described = createContext(false);
 
+/**
+ * Whether a visible title is the surface's `Dialog.Title` in this render: the
+ * surface renders no hidden one. Outside a surface of ours it always is.
+ */
+const VisibleTitleNames = createContext(true);
+
 function useShows(part: Named): void {
     const shows = useContext(Shows);
     // Before the paint, and before Radix looks for the title.
@@ -43,9 +58,20 @@ function useShows(part: Named): void {
 }
 
 /** The visible title of a dialog or a sheet, wherever in it that stands. */
-export function OverlayTitle(props: ComponentProps<typeof Dialog.Title>) {
+export function OverlayTitle({ asChild, ...props }: ComponentProps<typeof Dialog.Title>) {
     useShows("title");
-    return <Dialog.Title {...props} />;
+    if (useContext(VisibleTitleNames)) return <Dialog.Title asChild={asChild} {...props} />;
+    // The same element Radix would render, without the dialog's title id.
+    return asChild ? <Slot {...props} /> : <h2 {...props} />;
+}
+
+/** Tells the surface when its content has been laid out, and when it is gone. */
+function ContentLaidOut({ onChange }: { onChange: (laidOut: boolean) => void }) {
+    useLayoutEffect(() => {
+        onChange(true);
+        return () => onChange(false);
+    }, [onChange]);
+    return null;
 }
 
 /** The visible description of a dialog or a sheet. */
@@ -67,16 +93,23 @@ export function useOverlayName({ title, description, fallback }: { title?: strin
         count(1);
         return () => count(-1);
     }, []);
+    // Until the content's first layout nothing has said whether it shows a
+    // title, so the stand-in is not there yet to be a second one.
+    const [laidOut, setLaidOut] = useState(false);
+    const hiddenTitle = title !== undefined || (laidOut && shown.title === 0);
     return {
         hiddenName: (
             <VisuallyHidden.Root>
-                {title === undefined && shown.title > 0 ? null : <Dialog.Title>{title ?? fallback}</Dialog.Title>}
+                <ContentLaidOut onChange={setLaidOut} />
+                {hiddenTitle ? <Dialog.Title>{title ?? fallback}</Dialog.Title> : null}
                 {description === undefined && shown.description > 0 ? null : <Dialog.Description>{description ?? ""}</Dialog.Description>}
             </VisuallyHidden.Root>
         ),
         named: (children: ReactNode) => (
             <Shows.Provider value={shows}>
-                <Described.Provider value={description !== undefined}>{children}</Described.Provider>
+                <VisibleTitleNames.Provider value={!hiddenTitle}>
+                    <Described.Provider value={description !== undefined}>{children}</Described.Provider>
+                </VisibleTitleNames.Provider>
             </Shows.Provider>
         ),
     };
