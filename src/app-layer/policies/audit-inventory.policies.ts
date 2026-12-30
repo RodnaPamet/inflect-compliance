@@ -27,3 +27,15 @@ export function assertCanRecordInventory(ctx: RequestContext): void {
         throw forbidden('Only someone doing fieldwork on audits can record inventory work.', { reason: 'NOT_FIELDWORK' });
     }
 }
+
+/** Whether this person's own standing lets them review a conclusion. It must also be somebody else's. */
+export function mayReviewInventory(ctx: RequestContext): boolean {
+    return ctx.appPermissions?.audits?.view === true && ctx.appPermissions.audits.manage === true;
+}
+
+export function assertCanReviewInventory(ctx: RequestContext): void {
+    assertCanReadInventory(ctx);
+    if (!mayReviewInventory(ctx)) {
+        throw forbidden('Only a partner or a manager can review a conclusion.', { reason: 'NOT_REVIEWER' });
+    }
+}

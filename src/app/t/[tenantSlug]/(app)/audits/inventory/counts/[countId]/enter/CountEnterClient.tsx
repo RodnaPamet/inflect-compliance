@@ -64,7 +64,8 @@ function dayInAddress(): string | null {
     return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
 }
 
-export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlug: string; countId: string; fromPaper: boolean }) {
+/** `find`: the one line this page was opened for, whatever is recorded of it. */
+export function CountEnterClient({ tenantSlug, countId, fromPaper, find = '' }: { tenantSlug: string; countId: string; fromPaper: boolean; find?: string }) {
     const words = useCountWords();
     const { t, tData, number, day } = words;
     const { data, error, mutate } = useTenantSWR<CountSheetView>(sheetPath(countId), { keepPreviousData: false, refreshInterval: LOOK_AGAIN_MS });
@@ -79,9 +80,9 @@ export function CountEnterClient({ tenantSlug, countId, fromPaper }: { tenantSlu
     const { kept, keep, send, scope } = waiting;
     const crumbs = useCountCrumbs(tenantSlug, data?.audit);
 
-    const [show, setShow] = useState<Show>('TO_COUNT');
+    const [show, setShow] = useState<Show>(find ? 'ALL' : 'TO_COUNT');
     const [place, setPlace] = useState<string | null>(null);
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(find);
     const [shown, setShown] = useState(SHOWN_AT_ONCE);
     const showMore = () => setShown((now) => now + SHOWN_AT_ONCE);
     const [drafts, setDrafts] = useState<Readonly<Record<string, EntryDraft>>>({});

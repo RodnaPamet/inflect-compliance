@@ -25,7 +25,7 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { canonicalText, fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { inventoryReadiness } from '@/lib/audit-datasets/column-uses';
-import { REASON_MAX, standingOf, type CountMoment, type EntryKind, type LineState, type SetAsideCode } from '@/lib/audit-inventory/count';
+import { REASON_MAX, standingOf, type EntryKind, type LineState } from '@/lib/audit-inventory/count';
 import {
     COUNTS_PER_AUDIT,
     COUNT_LINES_MAX,
@@ -44,11 +44,12 @@ import {
     type LeftOut,
 } from '@/lib/audit-inventory/draw';
 import { assertCanReadInventory, assertCanRecordInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
-import { AuditInventoryCountRepository, type CountProgress, type StoredCount, type StoredDraw } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryCountRepository, type StoredCount } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory, type Drawable, type Drawn, type DrawnByValue, type ListToDraw, type PlaceOfList } from '../repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
 import { factsOf } from '../services/audit-inventory-facts';
+import { toSummaries, type CountSummary } from '../services/audit-inventory-count-summary';
 import { cleanOrNull, cleanText, drawsLike, markOfDraw, peopleNamed, type Person } from '../services/audit-inventory-records';
 import { StoredMappingSchema, StoredReadingSchema } from '../schemas/audit-dataset.schemas';
 import type { SetInventoryCountAsideInput, StartInventoryCountInput } from '../schemas/audit-inventory.schemas';
@@ -67,26 +68,7 @@ const PLACES_SHOWN = 500;
 
 // ─── What a page reads ───
 
-/** Amounts are decimal text, days `YYYY-MM-DD`. */
-export interface CountSummary {
-    id: string;
-    number: number;
-    label: string;
-    method: CountMethod;
-    /** The list it was drawn from; null for a count without one. */
-    list: null | { datasetId: string; label: string; day: string; currency: string | null; contentHash: string; deleted: boolean; fileKey: string };
-    /** The places chosen; empty is all of them. */
-    places: string[];
-    countedOn: string;
-    countMoment: CountMoment;
-    progress: CountProgress;
-    /** Every draw of this audit from the same rows or the same file of the client, this one included; 0 without a list. */
-    drawsFromList: number;
-    setAside: null | { at: string; by: Person; code: SetAsideCode; note: string | null };
-    drawnAt: string;
-    drawnBy: Person;
-    version: number;
-}
+export type { CountSummary };
 
 export interface CountsView {
     audit: { id: string; title: string; status: string };
@@ -94,39 +76,6 @@ export interface CountsView {
     /** The newest first. */
     counts: CountSummary[];
     can: { start: boolean };
-}
-
-const NONE: CountProgress = { all: 0, toCount: 0, counted: 0, notCounted: 0, withdrawn: 0 };
-
-/** `draws`: every one of the audit. */
-async function toSummaries(db: PrismaTx, ctx: RequestContext, counts: readonly StoredCount[], draws: readonly StoredDraw[]): Promise<CountSummary[]> {
-    const progress = await AuditInventoryCountRepository.progressOf(db, ctx, counts.map(({ id }) => id));
-    const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(counts.flatMap(({ datasetId }) => datasetId ?? []))]);
-    const named = await peopleNamed(db, counts.flatMap(({ drawnByUserId, setAsideByUserId }) => [drawnByUserId, setAsideByUserId]));
-    return counts.map((count) => ({
-        id: count.id,
-        number: count.number,
-        label: count.label,
-        method: count.method as CountMethod,
-        list: count.datasetId === null ? null : {
-            datasetId: count.datasetId,
-            label: called.get(count.datasetId)?.label ?? '',
-            day: isoDay(count.listDay!),
-            currency: count.currency,
-            contentHash: count.datasetHash!,
-            deleted: called.get(count.datasetId)?.deleted ?? true,
-            fileKey: markOfDraw(draws.find(({ id }) => id === count.id)!).fileKey,
-        },
-        places: count.places,
-        countedOn: isoDay(count.countedOn),
-        countMoment: count.countMoment as CountMoment,
-        progress: progress.get(count.id) ?? NONE,
-        drawsFromList: drawsLike(count.id, draws).length,
-        setAside: count.setAsideAt && { at: count.setAsideAt.toISOString(), by: named(count.setAsideByUserId!), code: count.setAsideCode as SetAsideCode, note: count.setAsideNote },
-        drawnAt: count.createdAt.toISOString(),
-        drawnBy: named(count.drawnByUserId),
-        version: count.version,
-    }));
 }
 
 async function readAudit(db: PrismaTx, ctx: RequestContext, auditId: string) {

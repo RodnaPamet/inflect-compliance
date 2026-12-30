@@ -6,7 +6,8 @@
  * does: PM's change-notice streams and its page editor. Each re-reads what
  * the person may do on its own clock (within a minute), and this tells it to
  * do so NOW: Platform calls `announceAccessChange` after it has committed a
- * change to a member's role, module role, membership or module seat, and
+ * change to a member's role, module role or membership, `announceSeatChange`
+ * after a seat of one module was given or taken, and
  * `announceSessionsRevoked` after it has revoked a person's sessions.
  *
  * `announceModuleLost` (Islestone module 8.4e) follows a module withdrawn from an
@@ -17,7 +18,8 @@
  * nothing, and a change nobody announced (SCIM, a directory sync, an access
  * review, a custom role's own edit, a withdrawn module) is caught by the
  * module's own re-check. So it never throws into the change it follows, and
- * callers await it only so that it has run before the request ends.
+ * callers await it only so that it has run before the request ends (a seat's
+ * change does not even wait: it may concern many workspaces).
  *
  * Each module's hook is loaded when it is first needed: the callers include
  * the sign-in path, which must not load a module's code. The registry is
@@ -81,6 +83,19 @@ export async function announceModuleLost(moduleId: GrantedModuleId, tenantIds: r
 /** After the commit of a change to what these members may do in this workspace. Never throws. */
 export async function announceAccessChange(tenantId: string, userIds: readonly string[]): Promise<void> {
     if (userIds.length > 0) await tellEach((hook) => hook.accessChanged(tenantId, userIds));
+}
+
+/**
+ * After a person's seat of one module was given or taken (8.1d). That module alone is told, of each of `workspaces`,
+ * which are read only when it listens. Never throws.
+ */
+export async function announceSeatChange(moduleId: GrantedModuleId, userId: string, workspaces: () => Promise<readonly string[]>): Promise<void> {
+    let tenantIds: readonly string[] = [];
+    await tellOne(moduleId, async () => {
+        tenantIds = await workspaces();
+    });
+    // Each by itself: what fails in one workspace does not keep the next from hearing of it.
+    for (const tenantId of tenantIds) await tellOne(moduleId, (hook) => hook.accessChanged(tenantId, [userId]));
 }
 
 /** After these people's sessions were revoked. Never throws. */

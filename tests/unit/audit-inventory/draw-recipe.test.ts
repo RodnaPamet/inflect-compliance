@@ -2,7 +2,7 @@
  * The formula an auditor puts in a spreadsheet to draw a sample again (Infleqt Audit
  * 7b), worked out in the numbers a spreadsheet has, against exact arithmetic.
  */
-import { hitsFormula } from '@/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/draw-recipe';
+import { hitsFormula } from '@/lib/audit-inventory/draw-recipe';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { drawByValuePlainly, type ListLine } from '../../helpers/inventory-draw-reference';
 

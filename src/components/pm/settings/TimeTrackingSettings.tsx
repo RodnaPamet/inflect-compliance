@@ -19,7 +19,7 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { RateHistory, rateOn, ratesOf } from '@/components/pm/time/RateHistory';
 import { useBillableRates, useTimeSettings, useTimesheetWrites } from '@/components/pm/time/use-timesheets';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { memberLabel, useAwayWords, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Combobox } from '@/components/ui/combobox';
 import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
@@ -114,6 +114,7 @@ function RatesCard({ settings, onSave }: { settings: TimeSettingsData; onSave: S
     const locale = useLocale();
     const { data: book, error } = useBillableRates();
     const { members, byId } = useMembers();
+    const words = useAwayWords();
     const [memberId, setMemberId] = useState<string | null>(null);
     const { currency } = settings;
     const currencyOptions = useCurrencyOptions(currency);
@@ -121,7 +122,10 @@ function RatesCard({ settings, onSave }: { settings: TimeSettingsData; onSave: S
     const rates = book?.rates ?? [];
     const rated = [...new Set(rates.flatMap((r) => (r.level === 'MEMBER' && r.userId ? [r.userId] : [])))];
     // No name before the members arrive: "a former member" would be untrue of everybody.
-    const nameOf = (id: string) => memberLabel(byId.get(id)) ?? (members.length === 0 ? '…' : t('formerMember'));
+    const nameOf = (id: string) => {
+        const name = memberLabel(byId.get(id));
+        return name ? words(name, byId.get(id)?.away) : members.length === 0 ? '…' : t('formerMember');
+    };
     const today = (userId: string): string => {
         const now = book && rateOn(ratesOf(rates, { level: 'MEMBER', userId }), book.today);
         if (!now) return t('notYet');

@@ -88,6 +88,11 @@ const PUBLIC_PATH_EXACT = new Set([
     '/.well-known/oauth-protected-resource',
     '/.well-known/oauth-protected-resource/api/mcp',
     '/.well-known/oauth-authorization-server',
+    // Which other addresses of this deployment may use a passkey made on this
+    // one (docs/mfa-session-security.md). The browser asks for it, with no
+    // cookie. Our own public addresses, no tenant; the per-IP read budget is
+    // charged in the handler. EXACT path, as above.
+    '/.well-known/webauthn',
     // The vendor monitor's public bot page (Web Bot Auth Phase 2, D-L1-6):
     // its User-Agent links here. Reads no database row and names no tenant.
     // EXACT path: nothing else under `/bots/` is opened by this entry.

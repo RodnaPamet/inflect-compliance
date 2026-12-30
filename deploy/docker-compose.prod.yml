@@ -637,6 +637,15 @@ services:
       # never reads it. To turn it off, remove the line and apply.
       # docs/deployment.md, "Automation rules from web events".
       AUTOMATION_WEB_EVENTS_ENABLED: "1"
+      # A password signs in only once its address is confirmed, by opening the
+      # link sent there. ON by owner decision, 2026-12-29, after the accounts
+      # and the mail relay were checked (docs/auth.md, "Pre-prod checklist").
+      # Google, Microsoft and single sign-on never read it. A non-secret
+      # switch, so it is set here rather than in .env.prod, and this entry
+      # overrides any value `env_file:` carries. `app` only: no other service
+      # signs a person in. To turn it off, remove the line and apply; the
+      # guard production-password-needs-confirmed-address.test.ts holds it.
+      AUTH_REQUIRE_EMAIL_VERIFICATION: "1"
       # #6124 — the A2A card names the gRPC interface (at this origin, which
       # Caddy routes to the `a2a-grpc` service). Set only beside that service:
       # a card naming a binding nothing serves would send host consumers to a

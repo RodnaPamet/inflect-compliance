@@ -164,6 +164,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditInventoryLedgerBalance', 'AuditInventoryLedgerBalanceList',
         // And the test counts (7b): ids, codes and how many.
         'AuditInventoryCount', 'AuditInventoryCountPlace', 'AuditInventoryCountLine', 'AuditInventoryCountEntry',
+        'AuditInventoryDecision', 'AuditInventorySignOff', 'AuditInventoryEvidence',
         // The firm's own request fields and their values (4Ug). They are the
         // organization's rows and are audited in the org trail, so a tenant
         // row naming one is not expected; were one written, it is the audit

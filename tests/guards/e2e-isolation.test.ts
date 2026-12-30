@@ -388,6 +388,7 @@ const SHARED_SEED_ALLOWLIST: ReadonlyArray<{ file: string; reason: string }> = [
     { file: 'mobile-measure.spec.ts', reason: 'touches no tenant at all: every case renders a static page with page.setContent and measures it' },
     { file: 'mobile-keyboard.spec.ts', reason: 'read-only: opens the new-risk modal, the assistant and the filter on a phone with an emulated on-screen keyboard and measures them; never submits anything' },
     { file: 'mobile-safe-area.spec.ts', reason: 'read-only: opens the new-risk modal, the assistant sheet, the navigation drawer and the user menu on a phone with an emulated home indicator, measures them and closes them; never submits anything' },
+    { file: 'mobile-workspace-switch.spec.ts', reason: 'read-only: on a phone, goes from a workspace to its organization and back through the account menu; never submits anything. Needs the seeded organization owner, who is also a member of its workspace' },
     // ── Self-isolating: build their own tenant via createIsolatedTenant ──
     { file: 'e2e-utils-isolation.spec.ts', reason: 'exercises the isolation utils themselves; provisions its own tenants' },
     { file: 'onboarding.spec.ts', reason: 'beforeAll createIsolatedTenant + serial wizard flow on its OWN tenant' },

@@ -3,7 +3,7 @@
  *
  * Two forms are read: the earlier one, sealed with the key that opens `v1:`
  * field values, and `dk1:`, sealed under its own derivation. Which one is
- * written is `DEK_WRAPPED_UNDER_OWN_KEY`, off until every container reads both.
+ * written is `DEK_WRAPPED_UNDER_OWN_KEY`; the mock below lets a test write either.
  */
 let ownKey = false;
 jest.mock('@/lib/security/dek-wrap-activation', () => ({

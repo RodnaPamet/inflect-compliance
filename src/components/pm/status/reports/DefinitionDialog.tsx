@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react';
 
 import { useUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonOptions } from '@/components/pm/work-items/data/use-work-config';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -38,11 +38,11 @@ export function DefinitionDialog({ projectId, definition, viewerId, sending, onC
     const t = useTranslations('modules.pm.statusReports');
     const toast = useToast();
     const writes = useDefinitionWrites(projectId);
-    const { members } = useMembersOf(projectId);
     const [name, setName] = useState(definition?.name ?? '');
     const [frequency, setFrequency] = useState<StatusReportFrequencyName>(definition?.frequency ?? 'WEEKLY');
     const [sections, setSections] = useState<readonly StatusReportSectionKey[]>(definition?.sections ?? STATUS_REPORT_SECTIONS);
     const [writer, setWriter] = useState<string | null>(definition ? (definition.owner?.userId ?? null) : viewerId);
+    const { options: choices } = usePersonOptions(projectId, [definition?.owner?.userId, writer]);
     const [listId, setListId] = useState<string | null>(definition?.recipientList?.id ?? null);
     const [autoDraft, setAutoDraft] = useState(definition?.autoDraft ?? false);
     const { data: lists } = useUsableRecipientLists(sending ? projectId : null);
@@ -50,8 +50,8 @@ export function DefinitionDialog({ projectId, definition, viewerId, sending, onC
     // The list it has is named from the definition until the lists are read, and when it was archived since.
     const stored = definition?.recipientList;
     const namedList = stored && stored.id === listId ? { value: stored.id, label: stored.archived ? t('form.recipientsArchived', { list: stored.name }) : stored.name } : null;
-    const people = useMemo<ComboboxOption[]>(() => [{ value: '', label: t('form.writerNobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }))], [members, t]);
-    // Who writes it now is named from the definition until the members are read, and when they are no longer among them.
+    const people = useMemo<ComboboxOption[]>(() => [{ value: '', label: t('form.writerNobody') }, ...choices], [choices, t]);
+    // Who writes it now is named from the definition until the members are read.
     const named = definition?.owner && definition.owner.userId === writer ? { value: definition.owner.userId, label: definition.owner.name ?? t('formerMember') } : null;
 
     const submit = async (): Promise<string | null> => {

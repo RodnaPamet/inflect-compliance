@@ -54,11 +54,12 @@ import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 let mockBillingMode: 'SAAS' | 'SELFHOSTED' = 'SAAS';
 jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => mockBillingMode }));
 
-/** Whom the modules were told of: `workspace person`. */
-const mockTold: string[] = [];
+/** What the modules are told of a seat, as it is announced: `module workspace person`. A seat's change does not wait for it, so the tests do. */
+const mockTelling: Promise<string[]>[] = [];
 jest.mock('@/lib/modules/access-changes', () => ({
     ...jest.requireActual('@/lib/modules/access-changes'),
-    announceAccessChange: async (tenantId: string, userIds: readonly string[]) => void mockTold.push(...userIds.map((u) => `${tenantId} ${u}`)),
+    announceSeatChange: async (moduleId: string, userId: string, workspaces: () => Promise<readonly string[]>) =>
+        void mockTelling.push(workspaces().then((ids) => ids.map((tenantId) => `${moduleId} ${tenantId} ${userId}`))),
 }));
 
 const prisma: PrismaClient = prismaTestClient();
@@ -340,21 +341,35 @@ describe('the organization admin gives and takes back seats', () => {
         );
     });
 
-    it('tells the modules of each change, in every workspace of the organization the person is in, and of nothing else', async () => {
+    it('tells the module whose seat it is of each change, in every workspace that holds it and where the person is in, and nothing else', async () => {
         const zoe = await member('zoe', A);
         await prisma.tenantMembership.create({ data: { tenantId: B, userId: zoe, role: Role.EDITOR } });
         await prisma.tenantMembership.create({ data: { tenantId: OTHER, userId: zoe, role: Role.EDITOR } });
-        const both = [`${A} ${zoe}`, `${B} ${zoe}`].sort();
+        const both = [`CRM ${A} ${zoe}`, `CRM ${B} ${zoe}`].sort();
         const toldBy = async (act: () => Promise<{ readonly seatId: string }>) => {
-            mockTold.length = 0;
+            mockTelling.length = 0;
             const { seatId } = await act();
-            return { seatId, told: [...mockTold].sort() };
+            return { seatId, told: (await Promise.all(mockTelling)).flat().sort() };
         };
         const given = await toldBy(() => assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: zoe }));
         expect(given.told).toEqual(both);
         expect((await toldBy(() => assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: zoe }))).told).toEqual([]);
-        expect((await toldBy(() => releaseModuleSeat(orgCtx('ORG_ADMIN'), given))).told).toEqual(both);
+
+        // A workspace that has switched the module off holds nothing of it open.
+        await prisma.tenantModuleOptOut.create({ data: { tenantId: B, module: 'CRM' } });
+        try {
+            expect((await toldBy(() => releaseModuleSeat(orgCtx('ORG_ADMIN'), given))).told).toEqual([`CRM ${A} ${zoe}`]);
+        } finally {
+            await prisma.tenantModuleOptOut.deleteMany({ where: { tenantId: B, module: 'CRM' } });
+        }
         expect((await toldBy(() => releaseModuleSeat(orgCtx('ORG_ADMIN'), given))).told).toEqual([]);
+    });
+
+    it('reads nothing for a module that listens to no such change', async () => {
+        const { announceSeatChange } = jest.requireActual<typeof import('@/lib/modules/access-changes')>('@/lib/modules/access-changes');
+        const workspaces = jest.fn(async () => [A]);
+        await announceSeatChange('CRM', users.ann, workspaces);
+        expect(workspaces).not.toHaveBeenCalled();
     });
 
     it('a crowd asking for the last seat leaves exactly one, round after round', async () => {

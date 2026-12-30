@@ -262,7 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries: the auditor's inventory work, added and never changed (Infleqt Audit 7a, 7b)
+                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a, 7b)
                             audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
                             assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory: what one person tells the in-product assistant, what it remembers of them and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -443,11 +443,12 @@ existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
 A wrapped DEK has two forms and `unwrapDek` reads both: `v1:`, and `dk1:`
-under a derivation of its own (`wrapKeyMaterial`). Which one is WRITTEN is
-the constant `DEK_WRAPPED_UNDER_OWN_KEY` in
-`src/lib/security/dek-wrap-activation.ts`, `false` until every container
-reads the new form; turning it on is a one-line change of its own, and the
-next master-key rotation then re-wraps every existing DEK.
+under a derivation of its own (`wrapKeyMaterial`). `dk1:` is the one WRITTEN,
+for a new tenant and a rotated DEK, while `DEK_WRAPPED_UNDER_OWN_KEY` in
+`src/lib/security/dek-wrap-activation.ts` is `true`; an existing DEK keeps its
+`v1:` wrap until the next master-key rotation re-wraps it. Setting the
+constant to `false` rolls the writer back; never deploy a build from before
+that file, because its `unwrapDek` refuses `dk1:`.
 
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
@@ -1438,7 +1439,26 @@ new tenant-membership creation path).
   knew plus itself, never the total of the server's answer, so a colleague's part saved
   meanwhile is asked about and never added to in silence. A part of their OWN they did
   not know of (`areMine`: a lost answer) is corrected, not added. The entry is on the page,
-  never in a window (#6915). Every sign-out goes through `useSignOut` or
+  never in a window (#6915).
+  **What a count found** (7b-2; `docs/implementation-notes/2026-12-29-audit-inventory-count-results.md`)
+  is worked out on every read by `lib/audit-inventory/results.ts` and stored nowhere, in
+  whole millionths with one sign: minus is a shortage, or books that are too high. The
+  register and an item ask the same rules (`judgeStoredLines`). `AuditInventoryJudgementRepository`
+  is the one writer of `AuditInventoryDecision`, `…SignOff` and `…Evidence`; the first two
+  are only added to, and evidence is marked as taken off once, never deleted. A decision
+  names the difference it speaks of and stands while that is still the difference and
+  somebody counted it; a conclusion carries `standsOn`, the digest of every record under
+  it, the figures it was given on (`figures`) and `rulesVersion`: a change of the rules
+  raises `RESULTS_VERSION` and makes no conclusion old. A review is by another person
+  with `audits.manage`. The page sends what is on the screen and never what it read again
+  in silence, with the last decision or sign-off it showed (`after`), so nobody writes over
+  a colleague unseen. The sentences are `results-words.ts`'s, for the page and the Excel
+  file; each names what the sample is about, and whatever makes a shortage go without a
+  decision (checked another way, another number before) is said beside the figures. Nothing is said of the whole while a line it needs has no answer or no
+  comparison, a line that could not be counted is a whole error until it is checked another
+  way, and too low is never set against too high. The program concludes nothing, and help
+  texts do not call the methods confirmed (decision 201).
+  Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template

@@ -3,7 +3,7 @@
  * so it counts only when the deployment itself names it, and only where a
  * browser runs WebAuthn at all.
  */
-import { passkeyHostOf } from '@/lib/auth/passkey-host';
+import { passkeyHostOf, passkeyOrigins } from '@/lib/auth/passkey-host';
 
 const NAMES = ['NEXTAUTH_URL', 'AUTH_URL', 'APP_URL', 'APP_HOSTS', 'AUDIT_EDITION_HOSTS'] as const;
 const before = Object.fromEntries(NAMES.map((name) => [name, process.env[name]]));
@@ -24,14 +24,14 @@ const from = (host: string, forwarded?: string) =>
 describe('passkeyHostOf', () => {
     it('is the deployment’s own host, and its origin', () => {
         deployment({ NEXTAUTH_URL: 'https://app.example.com', APP_URL: 'https://app.example.com/' });
-        expect(from('app.example.com')).toEqual({ rpId: 'app.example.com', origins: ['https://app.example.com'] });
+        expect(from('app.example.com')).toMatchObject({ rpId: 'app.example.com', origins: ['https://app.example.com'] });
         // Behind the proxy, the host the browser used is the forwarded one.
         expect(from('app:3000', 'app.example.com')?.rpId).toBe('app.example.com');
     });
 
     it('is the audit edition’s host when the request came there', () => {
         deployment({ NEXTAUTH_URL: 'https://app.example.com', AUDIT_EDITION_HOSTS: 'audit.example.com' });
-        expect(from('audit.example.com')).toEqual({
+        expect(from('audit.example.com')).toMatchObject({
             rpId: 'audit.example.com',
             origins: ['https://audit.example.com'],
         });
@@ -41,13 +41,21 @@ describe('passkeyHostOf', () => {
         for (const url of ['https://app.inflect.bg', 'https://app.infleqt.io']) {
             deployment({ NEXTAUTH_URL: url, APP_URL: url });
             for (const host of ['app.inflect.bg', 'app.infleqt.io']) {
-                expect(from('app:3000', host)).toEqual({ rpId: host, origins: [`https://${host}`] });
+                expect(from('app:3000', host)).toMatchObject({ rpId: host, origins: [`https://${host}`] });
             }
         }
         // A list of its own replaces the default one.
         deployment({ NEXTAUTH_URL: 'https://app.example.com', APP_HOSTS: 'old.example.com' });
         expect(from('old.example.com')?.rpId).toBe('old.example.com');
         expect(from('app.infleqt.io')).toBeNull();
+    });
+
+    it('may ask for a passkey made on the deployment’s other hosts, and no others', () => {
+        deployment({ NEXTAUTH_URL: 'https://new.example.com', APP_HOSTS: 'old.example.com', AUDIT_EDITION_HOSTS: 'audit.example.com' });
+        expect(from('new.example.com')?.related).toEqual(['old.example.com', 'audit.example.com']);
+        expect(from('audit.example.com')?.related).toEqual(['new.example.com', 'old.example.com']);
+        // What the browser reads from the passkey's own host names every page that may.
+        expect(passkeyOrigins()).toEqual(['https://new.example.com', 'https://old.example.com', 'https://audit.example.com']);
     });
 
     it('is never a host the deployment does not name', () => {
@@ -59,7 +67,7 @@ describe('passkeyHostOf', () => {
 
     it('works on localhost with its port, and not where a browser refuses', () => {
         deployment({ NEXTAUTH_URL: 'http://localhost:3006' });
-        expect(from('localhost:3006')).toEqual({ rpId: 'localhost', origins: ['http://localhost:3006'] });
+        expect(from('localhost:3006')).toMatchObject({ rpId: 'localhost', origins: ['http://localhost:3006'] });
 
         deployment({ NEXTAUTH_URL: 'http://app.example.com' });
         expect(from('app.example.com')).toBeNull();

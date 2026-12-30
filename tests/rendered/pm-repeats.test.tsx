@@ -156,6 +156,15 @@ describe('the Repeat control', () => {
         expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
     });
 
+    it('says that a repeat waits while its owner has no seat, in both languages, and keeps what may be done with it (8.1d)', () => {
+        mockReads[PATH] = series({ rule: { ...RULE, ownerWithoutSeat: true }, viewer: { set: true, stop: true } });
+        renderControl();
+        expect(screen.getByRole('status')).toHaveTextContent(en.modules.pm.workItems.repeat.ownerWithoutSeat);
+        expect(bg.modules.pm.workItems.repeat.ownerWithoutSeat).toMatch(/няма място/);
+        expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Stop repeat' })).toBeInTheDocument();
+    });
+
     it('offers nothing to change a repeat to a viewer the server does not let change it', () => {
         mockReads[PATH] = series({ rule: RULE, viewer: { set: false, stop: false } });
         renderControl();

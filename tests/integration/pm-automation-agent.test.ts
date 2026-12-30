@@ -52,6 +52,13 @@ jest.mock('@/app-layer/usecases/pm/delegate-shared', () => {
     };
 });
 
+/** As in the product's own cloud, where a module may be sold by the seat. */
+let mockSells = false;
+jest.mock('@/lib/billing/billing-mode', () => {
+    const actual = jest.requireActual('@/lib/billing/billing-mode') as typeof import('@/lib/billing/billing-mode');
+    return { ...actual, getBillingMode: () => (mockSells ? 'SAAS' : actual.getBillingMode()) };
+});
+
 import type { Prisma, PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
@@ -82,6 +89,7 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { withModuleOnSale } from '../helpers/module-on-sale';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -327,6 +335,29 @@ describeFn('a rule that hands its item to an agent', () => {
         expect(await sessions(made.id)).toEqual([]);
         const why = 'The rule "Late items to Helper" is on hold: the person whose rights its agent works with may no longer hand work to agents.';
         expect(await rung()).toEqual([`adam: ${why}`, `olive: ${why}`]);
+    });
+
+    it('fails, says why, and is not held at once when that person only lacks a seat (8.1d)', async () => {
+        const r = await rule('distant');
+        const since = Date.now() - 60_000;
+        await prisma.organizationModuleSubscription.create({ data: { organizationId: orgId, offer: 'PM', provider: 'OPERATOR', status: 'ACTIVE', seats: 3, lastEventAt: new Date(since) } });
+        const seated = (['olive', 'adam', 'ana'] as const).map((key) => users[key]!);
+        await prisma.organizationModuleSeat.createMany({ data: seated.map((userId) => ({ organizationId: orgId, module: 'PM' as const, state: 'CLAIMED' as const, userId, claimedAt: new Date(since) })) });
+        mockSells = true;
+        try {
+            await withModuleOnSale('PM', async () => {
+                const made = await item();
+                await drain();
+                expect(await sessions(made.id)).toEqual([]);
+            });
+        } finally {
+            mockSells = false;
+            await prisma.organizationModuleSeat.deleteMany({ where: { organizationId: orgId } });
+            await prisma.organizationModuleSubscription.deleteMany({ where: { organizationId: orgId } });
+        }
+        expect(await ends(r.id)).toEqual([['FAILED', 'PERSON_WITHOUT_SEAT']]);
+        expect(await heldAs(r.id)).toBeNull();
+        expect(await rung()).toEqual([]);
     });
 
     it('is not said to go on without a person whose rights its agent has, once they left', async () => {

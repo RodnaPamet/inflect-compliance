@@ -155,7 +155,8 @@ const CEILINGS: Record<CouplingKind, { max: number; allowance: number }> = {
     // SVG fill/stroke through `currentColor` (charts/areas, charts/bars,
     // charts/time-series-chart, mini-area-chart, progress-circle,
     // dashboard-widgets/ChartRenderer), two `aria-hidden` icons
-    // (layout/org-workspace-switcher, layout/tenant-switcher), and
+    // (layout/org-workspace-switcher, layout/tenant-switcher; one file now,
+    // see the last step below), and
     // radio-group's border plus checked indicator. Recolouring any of them
     // would change charts and icons for no accessibility gain, so 9 is the
     // floor this kind is expected to sit at.
@@ -164,7 +165,10 @@ const CEILINGS: Record<CouplingKind, { max: number; allowance: number }> = {
     // is `text-content-brand` now, not for contrast but so the file passes a
     // downstream consumer's check that bans brand fills as text outright
     // (projectZ #428); the icon's colour moves one step, in drag state only.
-    'brand-as-text': { max: 9, allowance: 1 },
+    //
+    // 9 -> 8: both switchers draw their rows from the list in
+    // `layout/tenant-switcher`, so their two check icons are one.
+    'brand-as-text': { max: 8, allowance: 1 },
     'storage-key': { max: 1, allowance: 0 },
 };
 

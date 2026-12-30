@@ -18,9 +18,7 @@
  * structurally:
  *
  *   • Same `<Popover>` shell + `<Popover.Menu>` interior
- *   • Same MENU_ROW_CLASS row recipe
- *   • Same two-section breakdown (Organizations + Workspaces)
- *   • Same `Manage workspaces` footer link
+ *   • Same rows: both render `<WorkspaceSwitchList>`
  *
  * The only difference is the **active context** the trigger pill
  * shows: an org page surfaces the active org, while a tenant page
@@ -32,18 +30,17 @@
  * the popover are link targets only.
  */
 
-import { orgRoleLabel, tenantRoleLabel } from '@/lib/edition/roles';
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
-import { Check, ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 
 import { Popover } from '@/components/ui/popover';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { useOrgContext } from '@/lib/org-context-provider';
 import { NAV_BAR_SLOT_PRESS } from './nav-bar';
-import type {
-    TenantSwitcherMembership,
-    TenantSwitcherOrgMembership,
+import {
+    WorkspaceSwitchList,
+    type OrganizationMembership,
+    type WorkspaceMembership,
 } from './tenant-switcher';
 import { HIT_AREA_CLASS } from '@/components/ui/hit-area';
 
@@ -54,33 +51,23 @@ export interface OrgWorkspaceSwitcherProps {
      * Threaded from `AppShell → TopChrome → here` (same path
      * `<TenantSwitcher>` uses).
      */
-    memberships: TenantSwitcherMembership[];
+    memberships: WorkspaceMembership[];
     /**
      * Org memberships under "Organizations". The active org is
      * highlighted; clicking any other org switches the route.
      */
-    orgMemberships: TenantSwitcherOrgMembership[];
+    orgMemberships: OrganizationMembership[];
 }
 
-// ─── Recipes — kept in lockstep with TenantSwitcher ──────────────
+// ─── Recipe — kept in lockstep with TenantSwitcher ───────────────
 
 const SWITCHER_PILL_CLASS = `relative hidden sm:inline-flex items-center gap-tight rounded-full border border-border-subtle bg-bg-default px-3 py-1 text-xs font-medium text-content-muted transition-colors hover:bg-bg-muted/50 hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${NAV_BAR_SLOT_PRESS} ${HIT_AREA_CLASS}`;
-
-const MENU_ROW_CLASS =
-    'flex w-full cursor-pointer select-none items-center justify-between gap-default rounded-md px-2.5 py-1.5 text-left text-sm text-content-default transition-colors duration-100 ease-out hover:bg-bg-muted hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
-
-const MENU_ROW_ACTIVE_CLASS = 'bg-bg-subtle text-content-emphasis';
 
 export function OrgWorkspaceSwitcher({
     memberships,
     orgMemberships,
 }: OrgWorkspaceSwitcherProps) {
     const t = useTranslations('common.ui');
-    // Roles as words (#4842): rows read "org · admin" from the stored value.
-    const tOrgRoles = useTranslations('orgRoles');
-    const tRoles = useTranslations('roles');
-    const orgRoleLabelOf = (role: string, edition?: 'AUDIT') => orgRoleLabel(tOrgRoles, edition ?? 'COMPLIANCE', role);
-    const roleLabel = (role: string, edition?: 'AUDIT') => tenantRoleLabel(tRoles, edition ?? 'COMPLIANCE', role);
     const { orgName, orgSlug } = useOrgContext();
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
@@ -95,102 +82,17 @@ export function OrgWorkspaceSwitcher({
             popoverContentClassName="w-[240px] p-1"
             content={
                 <Popover.Menu aria-label={t('switchContext')}>
-                    {/* PR-2 — Organizations come first when the
-                        active context is itself an organization.
-                        Mirrors TenantSwitcher's "Organizations"
-                        section so users see exactly one switcher
-                        UX regardless of which side they start from. */}
-                    <p className="px-2.5 pt-1.5 pb-1 text-xs font-semibold uppercase tracking-widest text-content-subtle">
-                        {t('switcherOrganizations')}
-                    </p>
-                    {orgMemberships.length === 0 ? (
-                        <p className="px-2.5 py-3 text-xs text-content-muted">
-                            {t('switcherNoOrganizations')}
-                        </p>
-                    ) : (
-                        orgMemberships.map((o) => {
-                            const isActive = o.slug === orgSlug;
-                            return (
-                                <Link
-                                    key={o.slug}
-                                    href={`/org/${o.slug}`}
-                                    onClick={close}
-                                    role="menuitem"
-                                    aria-current={isActive ? 'page' : undefined}
-                                    data-testid={`org-workspace-switcher-org-${o.slug}`}
-                                    className={`${MENU_ROW_CLASS} ${isActive ? MENU_ROW_ACTIVE_CLASS : ''}`}
-                                >
-                                    <span className="flex items-center gap-compact min-w-0">
-                                        <InitialsAvatar value={o.slug} mode="slug" />
-                                        <span className="flex flex-col min-w-0">
-                                            <span className="break-words text-content-emphasis">
-                                                {/* The session carries only slugs; the current
-                                                    organization's name is known here. */}
-                                                {isActive && orgName ? orgName : o.slug}
-                                            </span>
-                                            <span className="break-words text-xs text-content-subtle">
-                                                {orgRoleLabelOf(o.role, o.edition)}
-                                            </span>
-                                        </span>
-                                    </span>
-                                    {isActive && (
-                                        <Check
-                                            className="h-4 w-4 flex-shrink-0 text-[var(--brand-default)]"
-                                            aria-hidden="true"
-                                        />
-                                    )}
-                                </Link>
-                            );
-                        })
-                    )}
-
-                    <Popover.Separator />
-
-                    <p className="px-2.5 pt-1.5 pb-1 text-xs font-semibold uppercase tracking-widest text-content-subtle">
-                        {t('switcherWorkspaces')}
-                    </p>
-                    {memberships.length === 0 ? (
-                        <p className="px-2.5 py-3 text-xs text-content-muted">
-                            {t('switcherNoWorkspaces')}
-                        </p>
-                    ) : (
-                        memberships.map((m) => (
-                            <Link
-                                key={m.slug}
-                                href={`/t/${m.slug}/dashboard`}
-                                onClick={close}
-                                role="menuitem"
-                                data-testid={`org-workspace-switcher-tenant-${m.slug}`}
-                                className={MENU_ROW_CLASS}
-                            >
-                                <span className="flex items-center gap-compact min-w-0">
-                                    <InitialsAvatar value={m.slug} mode="slug" />
-                                    <span className="flex flex-col min-w-0">
-                                        <span className="break-words text-content-emphasis">
-                                            {m.slug}
-                                        </span>
-                                        <span className="break-words text-xs text-content-subtle">
-                                            {roleLabel(m.role, m.edition)}
-                                        </span>
-                                    </span>
-                                </span>
-                            </Link>
-                        ))
-                    )}
-
-                    <Popover.Separator />
-
-                    <Link
-                        href="/tenants"
-                        onClick={close}
-                        role="menuitem"
-                        data-testid="org-workspace-switcher-manage"
-                        className={MENU_ROW_CLASS}
-                    >
-                        <span className="text-content-muted">
-                            {t('switcherManageWorkspaces')}
-                        </span>
-                    </Link>
+                    <WorkspaceSwitchList
+                        memberships={memberships}
+                        orgMemberships={orgMemberships}
+                        active={{ kind: 'org', slug: orgSlug, name: orgName }}
+                        onNavigate={close}
+                        testIds={{
+                            org: 'org-workspace-switcher-org',
+                            workspace: 'org-workspace-switcher-tenant',
+                            manage: 'org-workspace-switcher-manage',
+                        }}
+                    />
                 </Popover.Menu>
             }
         >
