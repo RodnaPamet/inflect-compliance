@@ -109,22 +109,23 @@ function Group({ kind, count, items }: LeaverAccessGroup) {
         // Two that read alike, as several of one workspace that are only counted do, are one line.
         const times = new Map<string, number>();
         for (const item of items) times.set(textOf(item), (times.get(textOf(item)) ?? 0) + 1);
-        return [...times].map(([text, n]) => (n > 1 ? `${text} × ${n}` : text));
+        return [...times].map(([text, n]) => ({ text: n > 1 ? `${text} × ${n}` : text, n }));
     }, [items, kind, t]);
     const shown = all ? lines : lines.slice(0, FIRST);
+    const rest = count - shown.reduce((sum, line) => sum + line.n, 0);
     return (
         <li className="wrap-anywhere">
             {t(`count.${kind}`, { count })}
             {lines.length > 0 && (
                 <ul className="text-content-muted">
-                    {shown.map((line) => <li key={line}>{line}</li>)}
+                    {shown.map(({ text }) => <li key={text}>{text}</li>)}
                     {lines.length > shown.length ? (
                         <li>
-                            <Button variant="ghost" size="xs" onClick={() => setAll(true)} aria-label={t('showAllOf', { what: t(`count.${kind}`, { count }) })}>
-                                {t('left.showAll', { count })}
+                            <Button variant="ghost" size="xs" onClick={() => setAll(true)} aria-label={t('showMoreOf', { what: t(`count.${kind}`, { count }) })}>
+                                {t('andMore', { count: rest })}
                             </Button>
                         </li>
-                    ) : count > items.length && <li>{t('andMore', { count: count - items.length })}</li>}
+                    ) : rest > 0 && <li>{t('andMore', { count: rest })}</li>}
                 </ul>
             )}
         </li>

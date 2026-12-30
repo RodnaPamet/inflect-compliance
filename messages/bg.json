@@ -52031,7 +52031,7 @@
     "neverUsed": "никога не е използван",
     "makerUnknown": "не е записано кой го е създал, вижте страницата за SCIM",
     "andMore": "и още {count}",
-    "showAllOf": "Показване на всички: {what}",
+    "showMoreOf": "Показване на още: {what}",
     "count": {
       "ORG_INVITATION": "{count, plural, one {# изпратена и още неприета покана към организацията} other {# изпратени и още неприети покани към организацията}}",
       "API_KEY": "{count, plural, one {# API ключ} other {# API ключа}}",

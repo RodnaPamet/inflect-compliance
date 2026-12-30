@@ -52031,7 +52031,7 @@
     "neverUsed": "never used",
     "makerUnknown": "maker not recorded, see the SCIM page",
     "andMore": "and {count} more",
-    "showAllOf": "Show all: {what}",
+    "showMoreOf": "Show more: {what}",
     "count": {
       "ORG_INVITATION": "{count, plural, one {# open invitation to the organization they sent} other {# open invitations to the organization they sent}}",
       "API_KEY": "{count, plural, one {# API key} other {# API keys}}",
