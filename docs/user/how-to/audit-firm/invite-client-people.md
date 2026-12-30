@@ -59,4 +59,4 @@ The person sets up an authenticator app or a passkey again the next time they si
 | {{ui:admin.clientPeople.invite.failed}} | The invitation was not sent | Try again |
 | {{ui:admin.clientPeople.levelFailed}} | The level did not change | Try again |
 | {{ui:admin.members.mfaResetFailed}} | The code was not reset | Try again |
-| The person opens the link and sees {{ui:invite.notAvailableTitle}} | The invitation expired or was already used, or a newer one to the same address replaced it | Invite them again and send the new link |
+| The person opens the link and sees {{ui:invite.notAvailableTitle}} | The invitation expired or was already used, a newer one to the same address replaced it, or the person who sent it no longer works on this client | Invite them again and send the new link |

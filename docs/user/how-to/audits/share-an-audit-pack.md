@@ -54,6 +54,8 @@ If the auditor wrote about a control, the finding and its task are linked to tha
 
 The link stops working at once, and revoking cannot be undone. The link stays in the list, marked {{ui:audits.packs.shareStateRevoked}}. To give the auditor access again, create a new link.
 
+A link also stops for good when the person who created it stops being a member of the workspace. Before that happens, the dialog names the link, so that a colleague can send a new one.
+
 ## Share links or an External auditor invitation
 
 A share link is one frozen pack, read without signing in. To give an auditor their own sign-in, with the areas they may see and an end date, invite them from **{{ui:admin.nav.externalAuditors}}** in the admin console instead. See [External auditors](../../guide/admin/external-auditors.md). The two do not affect each other: revoking one leaves the other as it was.

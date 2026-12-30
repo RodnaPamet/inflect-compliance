@@ -35,6 +35,7 @@ import { assertCanImport } from '@/app-layer/policies/pm/import';
 import { ImportSourceRepository, WorkImportRepository, type ImportSourceRow, type WorkImportRow } from '@/app-layer/repositories/pm/ImportRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import type { RequestContext } from '@/app-layer/types';
+import { lockActiveMaker } from '@/app-layer/usecases/active-maker';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -221,6 +222,8 @@ export async function storeSource(ctx: RequestContext, source: CheckedSource): P
         connectedByUserId: ctx.userId,
     };
     return runInPmContext(ctx, async (db) => {
+        // Whoever is leaving stores no credential behind them.
+        await lockActiveMaker(db, ctx);
         const existing = await ImportSourceRepository.liveOf(db, ctx, source.kind, source.workspaceId);
         const id = existing ? await reconnect(db, ctx, existing.id, credential) : await connectFirst(db, ctx, { kind: source.kind, sourceWorkspaceId: source.workspaceId, ...credential });
         const row = await ImportSourceRepository.get(db, ctx, id);
@@ -422,20 +425,21 @@ export async function removeUnusedImportSources(ctx: RequestContext, now: Date =
 
 /**
  * A member who leaves takes their token with them (decision 722): the sources
- * they connected are removed and the credentials destroyed, in the removal's
- * transaction. An import of theirs in progress stops at its next chunk.
+ * they connected are removed and the credentials destroyed, in the transaction
+ * that ends their membership (`pm/leaver-access.ts`). An import of theirs in
+ * progress stops at its next chunk. Answers which.
  */
-export async function removeImportSourcesOfRemovedMemberInTx(db: PrismaTx, ctx: RequestContext, member: { membershipId: string; userId: string }): Promise<number> {
-    const removed = await ImportSourceRepository.removeConnectedBy(db, ctx, member.userId, new Date());
-    if (removed === 0) return 0;
+export async function removeImportSourcesOfLeaverInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<string[]> {
+    const removed = await ImportSourceRepository.removeConnectedBy(db, ctx, userId, new Date());
+    if (removed.length === 0) return removed;
     await logEvent(db, ctx, {
         action: 'IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL',
-        entityType: 'TenantMembership',
-        entityId: member.membershipId,
-        details: `Removed ${removed} import source(s) a removed member connected`,
+        entityType: 'ImportSource',
+        entityId: removed.length === 1 ? removed[0]! : ctx.tenantId,
+        details: `Removed ${removed.length} import source(s) a member who left had connected`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'ImportSource', operation: 'deleted' },
         // The person, by id only (#5950).
-        metadata: { targetUserId: member.userId, sourceCount: removed },
+        metadata: { targetUserId: userId, sources: removed },
     });
     return removed;
 }

@@ -46,11 +46,13 @@ const member = (userId: string, role: 'ORG_OWNER' | 'ORG_ADMIN' | 'ORG_READER') 
     user: { id: userId, email: `${userId}@example.com`, name: userId },
 });
 
+const LEAVES = { people: 1, skipped: 0, stops: [{ kind: 'API_KEY', count: 1, items: [{ name: 'Backup', hint: null, workspace: 'Acme', lastUsedAt: null, makerUnknown: false }] }], staying: [] };
+
 beforeEach(() => {
     (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({
         ok: true,
         status: 200,
-        json: async () => ({ url: '/invite/tok-1', emailSent: true, invite: { email: 'new@example.com' } }),
+        json: async () => ({ ...LEAVES, url: '/invite/tok-1', emailSent: true, invite: { email: 'new@example.com' } }),
     })) as unknown as typeof fetch;
 });
 afterEach(() => {
@@ -73,11 +75,28 @@ describe('a members-page modal after one success', () => {
     it('Remove opens ready for the next member', async () => {
         mount();
         fireEvent.click(screen.getByTestId('org-member-remove-a'));
-        fireEvent.click(await screen.findByTestId('org-remove-member-confirm'));
+        // Held while it reads what stops with the membership.
+        expect(await screen.findByTestId('org-remove-member-confirm')).toBeDisabled();
+        await waitFor(() => expect(screen.getByTestId('org-remove-member-confirm')).toBeEnabled());
+        expect(screen.getByTestId('leaver-access')).toHaveTextContent('Backup');
+        fireEvent.click(screen.getByTestId('org-remove-member-confirm'));
         await waitFor(() => expect(screen.queryByTestId('org-remove-member-confirm')).toBeNull());
 
         fireEvent.click(screen.getByTestId('org-member-remove-b'));
-        expect(await screen.findByTestId('org-remove-member-confirm')).toBeEnabled();
+        await waitFor(() => expect(screen.getByTestId('org-remove-member-confirm')).toBeEnabled());
+    });
+
+    it('a new role that takes administration away says what stops; any other asks nothing', async () => {
+        render(
+            <MembersTable orgSlug="acme" currentUserId="owner" viewerRole="ORG_OWNER" rows={[member('owner', 'ORG_OWNER'), member('a', 'ORG_ADMIN')]} invites={[]} />,
+        );
+        fireEvent.click(screen.getByTestId('org-member-role-a'));
+        expect(await screen.findByTestId('leaver-access')).toHaveTextContent('Backup');
+        const asked = (globalThis.fetch as jest.Mock).mock.calls.map(([url]) => url as string);
+        expect(asked).toEqual(['/api/org/acme/members/leaver-access?userId=a&act=demote']);
+        fireEvent.click(screen.getByTestId('org-change-role-ORG_OWNER'));
+        await waitFor(() => expect(screen.queryByTestId('leaver-access')).toBeNull());
+        expect(screen.getByTestId('org-change-role-submit')).toBeEnabled();
     });
 
     it('Change role opens ready for the next member', async () => {

@@ -30,6 +30,8 @@ Give each system its own key, with only the access that system needs, and revoke
 
 **Messages.** A green message confirms a new or revoked key. A red message says why an action did not go through. Close either with its cross.
 
+**{{ui:leaverAccess.left.heading}}.** Shown only when there are some: keys that still work, made by people who are no longer members. For each one a system still uses, create a new key and switch the system to it. Then click **{{ui:leaverAccess.left.revoke}}** beside the old one and confirm. Links and tokens such people made are on the [{{ui:admin.members.title}}](members.md) page.
+
 **The {{ui:admin.apiKeys.createTitle}} form.**
 
 | Field | What it sets |
@@ -103,7 +105,7 @@ A key cannot be edited once it exists, and its agent can be chosen only when it 
 - {{ui:admin.apiKeys.colLastUsed}} updates each time a system uses the key.
 - When its expiry passes, a key stops working and moves to the revoked and expired keys, marked **{{ui:admin.apiKeys.expired}}**.
 - A key can do only what its scopes allow. A key bound to an agent also can do no more than the person who created it, and it stops working if that person is deactivated or removed. Retiring the agent revokes its keys.
-- A key with no agent binding keeps working after the person who created it leaves the workspace. Revoke it when its system no longer needs access.
+- A key stops for good when the person who created it stops being a member, even if they come back later. Before you remove or deactivate somebody, the [{{ui:admin.members.title}}](members.md) page names their keys, with the first characters of each and when it was last used: create a new key for each system that must go on, and switch the system to it first.
 - Once a day, Inflect checks the keys an agent could use. It raises a finding for a weakness, such as a key that never expires or has gone unused for 30 days. A finding never changes the key. The age at which a key counts as due for rotation is set under {{ui:admin.security.apiKeyRotation.title}} on the **{{ui:admin.nav.security}}** page.
 
 ## Empty and error states
