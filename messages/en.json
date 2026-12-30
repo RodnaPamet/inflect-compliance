@@ -28676,7 +28676,7 @@
       "notTested": "Not tested: {why}.",
       "toRow": "See its rows in the stock list",
       "priceOn": "Price from {day}",
-      "noDay": "a price without a day",
+      "noDay": "The price has no day in the file.",
       "boughtOn": "Bought on {day}",
       "soldFacts": "Sold {sold}, at prices from {low} to {high} as in the file.",
       "soldReturned": "Returned and left out: {returned}.",
