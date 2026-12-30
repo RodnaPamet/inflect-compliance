@@ -32,8 +32,11 @@ import * as path from 'node:path';
 import { NextRequest } from 'next/server';
 import { strictMock } from '../helpers/strict-mock';
 import { getTenantCtx } from '@/app-layer/context';
-import { generateApiKey } from '@/lib/auth/api-key-auth';
-import { API_KEY_PATH_RESOURCES, apiKeyPathRefusal } from '@/lib/auth/api-key-path-scope';
+import { generateApiKey, scopesToPermissions, VALID_SCOPES } from '@/lib/auth/api-key-auth';
+import { API_KEY_PATH_RESOURCES, API_KEY_SUB_PATH_RESOURCES, apiKeyPathRefusal } from '@/lib/auth/api-key-path-scope';
+import { moduleRoleLayers } from '@/lib/modules/role-layers';
+import { repoRelativeFiles } from '../helpers/repo-files';
+import { codeOf } from '../helpers/source-blocks';
 
 const { plaintext, keyHash } = generateApiKey();
 
@@ -107,9 +110,9 @@ describe('a key reaches only the paths its scopes name', () => {
 
     it('an admin scope does not reach identity reconciliation, which has its own', async () => {
         withScopes(['admin:write']);
-        await expect(call('POST', '/api/t/acme/admin/identity-reconciliation/confirm')).rejects.toMatchObject({ status: 403 });
+        await expect(call('POST', '/api/t/acme/admin/legacy-access/queue/decide')).rejects.toMatchObject({ status: 403 });
         withScopes(['identity_reconciliation:admin']);
-        await expect(call('POST', '/api/t/acme/admin/identity-reconciliation/confirm')).resolves.toBeTruthy();
+        await expect(call('POST', '/api/t/acme/admin/legacy-access/queue/decide')).resolves.toBeTruthy();
     });
 });
 
@@ -141,6 +144,22 @@ describe('the rule', () => {
         [['pm:read', 'pm_work_items:read'], 'POST', '/api/t/a/pm/v1/work-items', 'read_only_scope'],
         [['pm_comments:write'], 'POST', '/api/t/a/pm/v1/work-items/ENG-1/comments', null],
         [['pm_work_items:write'], 'GET', '/api/t/a/tasks', 'no_scope_on_resource'],
+        // CRM's paths, its section of the admin console included.
+        [['crm:read'], 'GET', '/api/t/a/crm/deals', null],
+        [['crm:read'], 'POST', '/api/t/a/crm/deals', 'read_only_scope'],
+        [['crm:write'], 'POST', '/api/t/a/crm/deals', null],
+        [['crm:admin'], 'POST', '/api/t/a/admin/crm/products', null],
+        [['admin:write'], 'POST', '/api/t/a/admin/crm/products', 'no_scope_on_resource'],
+        [['crm:admin'], 'POST', '/api/t/a/admin/crmx', 'no_scope_on_resource'],
+        // ERP's two resources do not open each other, and neither opens a person's pages.
+        [['erp_accounting:read'], 'GET', '/api/t/a/erp/customers', null],
+        [['erp_accounting:write'], 'POST', '/api/t/a/erp/inventory/receipts', 'no_scope_on_resource'],
+        [['erp_inventory:write'], 'POST', '/api/t/a/erp/inventory/receipts', null],
+        [['erp_inventory:read'], 'GET', '/api/t/a/erp/journals', 'no_scope_on_resource'],
+        [['crm:read'], 'GET', '/api/t/a/erp/customers', 'no_scope_on_resource'],
+        [['erp_accounting:*', 'erp_inventory:*'], 'GET', '/api/t/a/erp/hr/employments', 'unmapped_path'],
+        [['erp_accounting:*', 'erp_inventory:*'], 'GET', '/api/t/a/erp/bank-accounts', 'unmapped_path'],
+        [['erp_accounting:*', 'erp_inventory:*'], 'GET', '/api/t/a/erp/payment-batches', 'unmapped_path'],
         [['pm_work_items:write'], 'GET', '/api/t/a/search', 'unmapped_path'],
     ])('%j %s %s → %s', (scopes, method, pathname, expected) => {
         const refusal = apiKeyPathRefusal(scopes as string[], method as string, pathname as string);
@@ -161,10 +180,9 @@ describe('every tenant API segment is classified', () => {
         // The Client's namespace (#6237): likewise — `getClientCtx` refuses
         // every API key before reading anything.
         'client',
-        // The CRM and ERP modules (Inflect Business P01): no scope names them
-        // yet, so only a `*` key in a granted workspace reaches their preview
-        // reads. Their own resources arrive with their first records.
-        'crm', 'erp',
+        // ERP has two scope resources, so its paths are named below the first
+        // segment; "every offered scope opens a path" holds which ones.
+        'erp',
         // The PM module (the Islestone module map, A37): `ModuleKeyApi.root`
         // governs it, and every path of it outside `pm/v1` refuses every key,
         // `*` included.
@@ -184,5 +202,60 @@ describe('every tenant API segment is classified', () => {
         const both = segments.filter((s) => s in API_KEY_PATH_RESOURCES && UNMAPPED.has(s));
         const stale = [...Object.keys(API_KEY_PATH_RESOURCES), ...UNMAPPED].filter((s) => !segments.includes(s));
         expect({ unclassified, both, stale }).toEqual({ unclassified: [], both: [], stale: [] });
+    });
+});
+
+describe('every offered scope opens a path', () => {
+    const root = path.join(__dirname, '../../src/app/api/t/[tenantSlug]');
+    /** Each tenant handler: its method, its path, and the literal permission it asks for. */
+    const handlers =
+        repoRelativeFiles()
+            .filter((file) => file.startsWith('src/app/api/t/[tenantSlug]/') && file.endsWith('/route.ts'))
+            .flatMap((file) => {
+                const source = codeOf(fs.readFileSync(path.join(__dirname, '../..', file), 'utf8'));
+                const pathname = `/api/t/a${path.dirname(path.join(__dirname, '../..', file)).slice(root.length)}`;
+                return source
+                    .split(/export const (?=(?:GET|POST|PUT|PATCH|DELETE)\b)/)
+                    .slice(1)
+                    .map((part) => ({
+                        method: part.slice(0, part.search(/\W/)),
+                        pathname,
+                        permission: /requirePermission(?:<[^(]*>)?\(\s*'([a-z_]+)\.([a-z_]+)'/.exec(part)?.slice(1, 3) ?? null,
+                    }));
+            });
+
+    it('names a path for every resource a key can be given', () => {
+        const layered = new Set(moduleRoleLayers().flatMap((l) => Object.keys(l.keyApi.scopes).map((s) => s.split(':')[0])));
+        // Read by a run over MCP, and by no REST path.
+        const mcpOnly = new Set(['agent_memory']);
+        const reached = new Set([...Object.values(API_KEY_PATH_RESOURCES), ...API_KEY_SUB_PATH_RESOURCES.map((p) => p.resource)]);
+        const offered = new Set(VALID_SCOPES.filter((s) => s !== '*').map((s) => s.split(':')[0]));
+        expect([...offered].filter((r) => !reached.has(r) && !layered.has(r) && !mcpOnly.has(r))).toEqual([]);
+    });
+
+    it('names no deeper path that does not exist', () => {
+        expect(API_KEY_SUB_PATH_RESOURCES.filter(({ prefix }) => !fs.existsSync(path.join(root, prefix)))).toEqual([]);
+    });
+
+    /** Each handler whose permission `scope` grants. */
+    const grantedBy = (scope: string) => {
+        const set = scopesToPermissions([scope]) as unknown as Record<string, Record<string, boolean>>;
+        return handlers.filter(({ permission }) => permission && set[permission[0]]?.[permission[1]] === true);
+    };
+
+    it('leaves no scope that grants a permission and opens no handler asking for it', () => {
+        const dead = VALID_SCOPES.filter((scope) => {
+            const granted = grantedBy(scope);
+            return granted.length > 0 && granted.every(({ method, pathname }) => apiKeyPathRefusal([scope], method, pathname) !== null);
+        });
+        expect(dead).toEqual([]);
+    });
+
+    it.each(['crm', 'erp_accounting', 'erp_inventory'])("opens every handler of the module %s's scopes grant", (resource) => {
+        const granted = VALID_SCOPES.filter((s) => s.startsWith(`${resource}:`)).flatMap(grantedBy);
+        expect(granted.length).toBeGreaterThan(20);
+        const closed = granted.filter(({ method, pathname }) => apiKeyPathRefusal([`${resource}:*`], method, pathname) !== null);
+        // Pay totals ask the books' view key AND a payroll one, which is a person's.
+        expect([...new Set(closed.map(({ pathname }) => pathname))].filter((p) => p !== '/api/t/a/erp/hr/payroll/totals')).toEqual([]);
     });
 });
