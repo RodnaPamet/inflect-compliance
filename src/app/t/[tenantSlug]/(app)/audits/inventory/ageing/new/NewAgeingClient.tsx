@@ -274,7 +274,7 @@ export function NewAgeingClient({ tenantSlug, initialAuditId, initialListId }: {
                                 <>
                                     {choices.movements.length === 0 ? (
                                         <InlineNotice variant="info" id="ageing-no-movements">
-                                            {t('form.noMovements')} <TextLink href={askHref(tenantSlug, view.data.audit.id, 'MOVEMENTS', list?.datasetId)}>{tInventory('askAction.MOVEMENTS')}</TextLink>
+                                            {t('form.movementsMissing')} <TextLink href={askHref(tenantSlug, view.data.audit.id, 'MOVEMENTS', list?.datasetId)}>{tInventory('askAction.MOVEMENTS')}</TextLink>
                                         </InlineNotice>
                                     ) : (
                                         <FormField label={t('form.files')} description={t('form.filesHint', { max: number(MOVEMENT_FILES_MAX) })} error={wrong.files}>

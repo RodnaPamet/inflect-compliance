@@ -65,7 +65,7 @@ function HowMade({ tenantSlug, run }: { tenantSlug: string; run: AgeingRunView }
                     {parameters.source.leftOut.length > 0 && figures.leftOut && (
                         <p id="ageing-left-out">{t('result.leftOut', { types: parameters.source.leftOut.map(words.type).join(', '), lines: words.number(figures.leftOut.lines), quantity: words.decimal(figures.leftOut.quantity) })}</p>
                     )}
-                    <p>{figures.yearDays === null ? t('result.noYears') : t('result.yearDays', { days: words.number(figures.yearDays) })}</p>
+                    <p>{figures.yearDays === null ? t('result.yearsNotWorkedOut') : t('result.yearDays', { days: words.number(figures.yearDays) })}</p>
                 </>
             )}
             <p>

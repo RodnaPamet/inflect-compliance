@@ -5,6 +5,7 @@
  * before anything is aged.
  */
 import { randomUUID } from 'crypto';
+import JSZip from 'jszip';
 import type { PrismaClient } from '@prisma/client';
 
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn(async () => ({ id: 'j' })) }));
@@ -18,7 +19,9 @@ import { inventoryWorld, refusal } from '../helpers/inventory-world';
 import { agePlainly, type PlainListLine, type PlainMovement } from '../helpers/inventory-ageing-reference';
 import { AGEING_OUTCOMES, type AgeingOutcome } from '@/lib/audit-inventory/ageing';
 import { listAgeingResults, listAgeingRuns, makeAgeingRun, type AgeingResultRow, type AgeingRunView } from '@/app-layer/usecases/audit-inventory-ageing';
-import { MakeAgeingRunSchema, type MakeAgeingRunInput } from '@/app-layer/schemas/audit-inventory.schemas';
+import { DecideAgeingResultSchema, MakeAgeingRunSchema, type MakeAgeingRunInput } from '@/app-layer/schemas/audit-inventory.schemas';
+import { decideAgeingResult } from '@/app-layer/usecases/audit-inventory-run-judgement';
+import { exportAgeingRun } from '@/app-layer/usecases/audit-inventory-ageing-export';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
@@ -163,6 +166,27 @@ describe('the worked examples at 31.12.2025', () => {
         expect([rows.get('L')!.outcome, rows.get('L')!.ageDays]).toEqual(['OBSOLETE', 395]);
         expect([rows.get('Q')!.whyNot, rows.get('F')!.whyNot]).toEqual(['LAST_MOVEMENT_MISSING', 'DATE_AFTER_LIST_DAY']);
         expect(rows.get('Q')!.agedFromOn).toBeNull();
+    });
+});
+
+describe('the Excel file', () => {
+    it('holds the choices, every listed item and every decision, in either language', async () => {
+        const stock = await list(['C', 'D'].map((itemCode) => ({ itemCode, quantity: '10' })));
+        const moves = await movements([
+            { itemCode: 'C', onDate: '2025-01-01', flow: 'OUT', quantity: '-1' },
+            { itemCode: 'D', onDate: '2024-12-31', flow: 'OUT', quantity: '-1' },
+        ], '2024-01-01');
+        const run = await make(stock, { source: fromMovements([moves]), yearsLimit: '100' });
+        const d = (await byCode(run)).get('D')!;
+        await decideAgeingResult(ctxOf(), run.id, DecideAgeingResultSchema.parse({ outcome: d.outcome, rank: d.rank, after: 0, code: 'KEPT_ON_PURPOSE', explained: d.about, note: 'Spare parts for the client’s own presses', commandKey: randomUUID() }));
+        for (const locale of ['en', 'bg'] as const) {
+            const { bytes, fileName } = await exportAgeingRun(ctxOf(), run.id, locale);
+            expect(fileName).toBe(`ageing-${run.number}.xlsx`);
+            const zip = await JSZip.loadAsync(bytes);
+            const text = (await Promise.all(Object.keys(zip.files).filter((name) => name.startsWith('xl/') && !zip.files[name]!.dir).map((name) => zip.file(name)!.async('string')))).join('\n');
+            expect(text).not.toContain('<f>');
+            for (const said of ['C', 'D', 'Spare parts for the client’s own presses', '180', '365']) expect(text).toContain(said);
+        }
     });
 });
 

@@ -29225,7 +29225,7 @@
         "MOVEMENTS": "Issues and receipts tell apart goods that sell from goods that only arrived.",
         "LIST": "The date of the last movement in the list. It cannot say whether goods went in or out."
       },
-      "noMovements": "There are no stock movements in this audit.",
+      "movementsMissing": "There are no stock movements in this audit.",
       "files": "Files of movements",
       "filesHint": "Up to {max}. Together they have to cover every day up to the day of the list, without covering any twice.",
       "covered": "They cover {from} to {to}.",
@@ -29283,7 +29283,7 @@
       "covered": "They cover {from} to {to}",
       "leftOut": "Left out as no purchase, use or sale: {types}. {lines} lines, {quantity} together.",
       "yearDays": "Years of stock are worked out from what was issued in the last {days} days.",
-      "noYears": "The movements cover fewer than 90 days, so years of stock are not worked out.",
+      "yearsNotWorkedOut": "The movements cover fewer than 90 days, so years of stock are not worked out.",
       "thresholds": "Slow-moving from {slow} days, not issued for long from {obsolete} days, listed above {years} years of stock.",
       "groups": "Only these product groups: {groups}.",
       "found": "What was found",
