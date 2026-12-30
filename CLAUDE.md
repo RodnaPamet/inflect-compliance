@@ -1653,8 +1653,15 @@ new tenant-membership creation path).
   a promotion in an organization deletes and remakes one. Nothing brings them
   back. SCIM and device tokens, supplier links and the agents' own keys
   (`STAYING_KINDS`) go on, with a warning. Rules that are easy to undo:
-  - `readLeaverAccess` is the one read, and the dialogs' preview words its answer
+  - `leaverAccessSources()` holds, per kind, the one where clause that counts, reads
+    and stops it, and the dialogs' preview words its answer
     (`usecases/leaver-access-views.ts`): never compute what stops anywhere else.
+    It stops BY MAKER, one statement a kind, never by a list of ids: a person may
+    have made more than a statement takes parameters, and an invitation a colleague
+    sent again meanwhile is the colleague's.
+  - Pending invitations to the ORGANIZATION stop with their sender's
+    administration of it, removed or demoted (`revokeSentOrgInvitesInTx`), in both
+    editions: redeeming one would bring them back under a second address.
   - Whoever makes one of these holds their own ACTIVE membership first
     (`lockActiveMaker`, `usecases/active-maker.ts`); a new way to make one asks too.
   - NO check at use on ordinary keys: it would stop at once the keys of people who
@@ -1662,7 +1669,10 @@ new tenant-membership creation path).
     on the Members and API keys pages. For the same reason a directory that repeats
     itself about somebody already deactivated stops nothing.
   - A module declares its own (`src/lib/modules/<m>/leaver-access.ts`, a SEAM), and
-    its records are counted, never named.
+    its records are counted, never named. Any other name goes only to a reader who
+    may open the record (`mayNameIn`).
+  - A directory (SCIM) asks nobody first, so Owners and Admins get a bell with how
+    many stopped.
   - One audit row per person and workspace, `MEMBER_KEYS_AND_LINKS_STOPPED`, with
     ids; a removed workspace's are in its `TENANT_REMOVED` row (`accessStopped`).
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**

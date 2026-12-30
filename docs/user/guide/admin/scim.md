@@ -26,6 +26,8 @@ Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** in
 
 SCIM is the standard way an identity provider keeps another system's users in step with its own. Once it is set up, the identity provider adds a person to the workspace when they are assigned the Inflect app, changes their details when they change, and deactivates them when they leave or are unassigned, without anyone opening the [{{ui:admin.members.title}}](members.md) page.
 
+When the identity provider deactivates somebody, the API keys and shared links they made in the workspace stop at once and for good, also if they are activated again later. No dialog can ask first, so Owners and Admins get a notification that says how many stopped. If a system used one of those keys, create a new one for it on the [{{ui:admin.nav.apiKeys}}](api-keys.md) page.
+
 Somebody who already has an Inflect account and no place in your organization is not added at once. They are invited, and join when they accept: see [People who already have an account](#people-who-already-have-an-account).
 
 SCIM manages who is a member. It does not sign anyone in: that is [{{ui:admin.sso.title}}](sso.md).

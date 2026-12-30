@@ -16,8 +16,8 @@ the act that ends a membership              the dialog before it
   stopLeaverAccessInTx ──┐                 ┌── leaver-access-views.ts
      lock the rows FOR UPDATE              │
      keep who has no ACTIVE membership     │
-     readLeaverAccess  <───── one read ────┘
-     stop exactly those rows, by id
+     countLeaverAccess <── one where ──────┘
+     stop by maker, one statement a kind
   audit: MEMBER_KEYS_AND_LINKS_STOPPED
 
 making a key or link
@@ -36,12 +36,14 @@ its member removal hook, so a deactivated member kept them; they moved.
 
 | File | Role |
 | --- | --- |
-| `src/app-layer/usecases/leaver-access.ts` | The read, the stop, the audit entry |
+| `src/app-layer/usecases/leaver-access.ts` | Per kind: count, read, stop; the audit entry |
+| `src/app-layer/usecases/leaver-access-staying.ts` | The same read for what goes on |
 | `src/app-layer/usecases/leaver-access-views.ts` | The previews and the list of what leavers still have |
 | `src/app-layer/usecases/leaver-access-hooks.ts`, `-types.ts` | The modules' hooks and their interface |
 | `src/app-layer/usecases/active-maker.ts` | The question at making |
 | `src/lib/leaver-access/` | The kinds and the dialogs' helpers, client-safe |
 | `src/components/members/` | The dialog's notice and the list |
+| `src/app-layer/notifications/scim-deprovision.ts` | The bell after a directory ended a membership |
 | `prisma/migrations/20270327100000_scim_token_maker` | `TenantScimToken.createdByUserId`, nullable |
 
 ## Decisions
@@ -68,6 +70,18 @@ its member removal hook, so a deactivated member kept them; they moved.
 - **Found on the side.** A share link, and a questionnaire link sent to a
   supplier, still opened after their workspace had been removed. Both now ask for a
   workspace that is still there.
-- **An organization's own invitations** (`OrgInvite`) are not covered outside an
-  audit firm, whose leavers' invitations were already withdrawn: they let somebody
-  into the organization, not into a workspace.
+- **An organization's own invitations** (`OrgInvite`) stop with the sender's
+  administration, in both editions. Somebody about to be removed could invite a
+  second address of their own as an organization Admin, and accept it afterwards:
+  that made them an administrator of every workspace again.
+- **By maker, not by id.** The first version read the rows and stopped them by a
+  list of ids, invitations one at a time. Four hundred invitations took the
+  removal past its five seconds, and 40,000 links past the parameters one statement
+  takes, so somebody could make themselves impossible to remove. A dialog counts in
+  the database and reads the first hundred, those in use first.
+- **A name only to whoever may open the record.** An organization's administrator
+  sees names in the workspaces they run, and a workspace and a count elsewhere.
+- **The list can become empty.** What is meant to go on without its maker is folded,
+  and a sync token offers Replace and never Revoke: the button would have ended the
+  whole company's sync.
+- **A directory asks nobody first**, so Owners and Admins are told by a bell.

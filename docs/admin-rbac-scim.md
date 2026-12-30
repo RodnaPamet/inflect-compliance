@@ -210,7 +210,9 @@ nothing is *not* refused — a full IdP sync re-pushes it every cycle.
   in the same transaction and for good; SCIM tokens and device tokens go on
   (`usecases/leaver-access.ts`; audit row `MEMBER_KEYS_AND_LINKS_STOPPED`). A push
   that repeats itself about somebody already deactivated stops nothing: what they
-  still have is listed on `/admin/members` and `/admin/api-keys`
+  still have is listed on `/admin/members`, and their keys on `/admin/api-keys`.
+  Nobody saw a dialog, so the workspace's Owners and Admins are told by a bell when
+  anything stopped (`SCIM_KEYS_AND_LINKS_STOPPED`, `notifications/scim-deprovision.ts`)
 - Historical records preserved (audit trail, task ownership, evidence)
 - Re-provisioning the same user reactivates their membership — unless it is a
   protected membership (see above). A member who was **removed** on

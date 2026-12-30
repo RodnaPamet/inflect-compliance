@@ -1574,9 +1574,9 @@ firm-leavers)
     #
     # Since 29 December 2026 the act that ends a membership stops the API keys
     # and pack links that person made. Those of people who had left before go on
-    # working until somebody stops them (Members, "Made by people who have
-    # left"), and are counted. A SCIM token goes on, and an older one names no
-    # maker, so every live one is counted.
+    # working until somebody stops them (Members, "Keys and links of people who
+    # have left"), and are counted. A SCIM token goes on, and an older one names
+    # no maker, so every live one is counted.
     echo "## People who left an audit firm and still open one of its clients"
     echo
     echo "still_there_after_leaving should be 0. The rest is for the firm to look at, and may be right."
