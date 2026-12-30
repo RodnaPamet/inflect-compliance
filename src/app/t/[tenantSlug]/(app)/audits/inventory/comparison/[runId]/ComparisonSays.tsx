@@ -45,7 +45,7 @@ export function ComparisonSays({ run, onOpen, onShow }: { run: ComparisonRunView
             ) : projection.why !== null || projection.after === null || projection.before === null ? (
                 <InlineNotice variant="info" id="comparison-says-nothing">
                     <div className="space-y-tight">
-                        <p>{notCompared.length > 0 ? t('says.notCompared', { count: number(notCompared.length) }) : tCount(`results.noProjection.${projection.why ?? 'NO_LIST'}`)}</p>
+                        <p>{notCompared.length > 0 ? t('says.notCompared', { count: notCompared.length }) : tCount(`results.noProjection.${projection.why ?? 'NO_LIST'}`)}</p>
                         {notCompared.length > 0 && (
                             <ul className="list-disc space-y-1 pl-5" id="comparison-says-lines">
                                 {notCompared.map((line) => (
