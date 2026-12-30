@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { KPIStat } from '@/components/ui/kpi-stat';
+import { KPIStat } from '@/components/ui/metric';
+import { ShadedRow } from '@/components/ui/shaded-row';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { TableTitleButton } from '@/components/ui/table-title-cell';
@@ -92,9 +93,14 @@ function Found({ run, onShow }: { run: AgeingRunView; onShow: (outcome: AgeingOu
             </Heading>
             <div className="grid grid-cols-1 gap-default md:grid-cols-3">
                 {AGEING_FOUND.map((outcome) => (
-                    <button key={outcome} type="button" className="text-left" onClick={() => onShow(outcome)} id={`ageing-found-${outcome}`}>
-                        <KPIStat label={t(`outcome.${outcome}`)} value={number(figures.found[outcome].items)} subtitle={cents(figures.found[outcome].value, list.currency)} />
-                    </button>
+                    <ShadedRow key={outcome} className="space-y-tight" id={`ageing-found-${outcome}`}>
+                        <KPIStat label={t(`outcome.${outcome}`)} value={number(figures.found[outcome].items)} description={cents(figures.found[outcome].value, list.currency)} />
+                        {figures.found[outcome].items > 0 && (
+                            <Button variant="ghost" size="sm" onClick={() => onShow(outcome)}>
+                                {t('conclusion.show')}
+                            </Button>
+                        )}
+                    </ShadedRow>
                 ))}
             </div>
             <ul className="space-y-1 text-sm text-content-default">
