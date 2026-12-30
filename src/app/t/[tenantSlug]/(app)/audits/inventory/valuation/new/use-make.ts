@@ -24,7 +24,7 @@ const PATIENCE_MS = 240_000;
 const NO_ANSWER: ReadonlySet<number | undefined> = new Set([undefined, 502, 503, 504]);
 
 export type Waiting = 'ANOTHER_CALCULATION' | 'CLIENT_DATA' | 'LOST';
-export type Outcome = { run: RunView } | { stopped: 'BY_PERSON' | 'GAVE_UP' } | { refused: unknown };
+export type Outcome<View = RunView> = { run: View } | { stopped: 'BY_PERSON' | 'GAVE_UP' } | { refused: unknown };
 
 /** What it waits for, and null when waiting would change nothing. */
 function waitsFor(err: unknown): Waiting | null {
@@ -33,7 +33,8 @@ function waitsFor(err: unknown): Waiting | null {
     return because === null && NO_ANSWER.has((err as { status?: number } | null)?.status) ? 'LOST' : null;
 }
 
-export function useMake() {
+/** Of a valuation unless said: an ageing is made at the same address. */
+export function useMake<View = RunView>() {
     const apiUrl = useTenantApiUrl();
     const [busy, setBusy] = useState(false);
     const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -42,7 +43,7 @@ export function useMake() {
     useEffect(() => () => stop.current?.abort(), []);
 
     const make = useCallback(
-        async (body: object): Promise<Outcome> => {
+        async (body: object): Promise<Outcome<View>> => {
             const said = JSON.stringify(body);
             if (sent.current?.body !== said) sent.current = { body: said, key: crypto.randomUUID() };
             const { key } = sent.current;
@@ -52,7 +53,7 @@ export function useMake() {
             try {
                 for (;;) {
                     try {
-                        return { run: await apiPost<RunView>(apiUrl(RUNS_PATH), { ...body, commandKey: key }, undefined, { signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]) }) };
+                        return { run: await apiPost<View>(apiUrl(RUNS_PATH), { ...body, commandKey: key }, undefined, { signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]) }) };
                     } catch (err) {
                         const what = waitsFor(err);
                         if (signal.aborted) return { stopped: 'BY_PERSON' };

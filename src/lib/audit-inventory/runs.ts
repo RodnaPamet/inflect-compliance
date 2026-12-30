@@ -2,6 +2,7 @@
  * What the calculations over whole lists share (Infleqt Audit 7c, and 7d and 7e as
  * they come): their procedures, their sizes, and what a person says about one. Pure.
  */
+import { AGEING_DECISION_CODES } from './ageing';
 
 export const RUN_PROCEDURES = ['VALUATION', 'AGEING', 'COUNT_COMPARISON'] as const;
 export type RunProcedure = (typeof RUN_PROCEDURES)[number];
@@ -33,11 +34,13 @@ export type RunSetAsideCode = (typeof RUN_SET_ASIDE_CODES)[number];
 /**
  * `ERROR`, or why a listed difference is none: the price used is not what these goods go
  * for, transport or duty belongs to their cost beside the last purchase, or the client
- * wrote them down in another account. Of a valuation; the database takes the codes of the
- * other procedures too, and each of them offers its own.
+ * wrote them down in another account. Of a valuation.
  */
-export const RUN_DECISION_CODES = ['ERROR', 'PRICE_NOT_TYPICAL', 'OTHER_COSTS', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'OTHER'] as const;
-export type RunDecisionCode = (typeof RUN_DECISION_CODES)[number];
+export const VALUATION_DECISION_CODES = ['ERROR', 'PRICE_NOT_TYPICAL', 'OTHER_COSTS', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'OTHER'] as const;
+/** Each procedure offers its own (`ageing.ts` has the ageing's); a decision about a row is refused a code of another. */
+export const DECISION_CODES_OF: Readonly<Record<'VALUATION' | 'AGEING', readonly string[]>> = { VALUATION: VALUATION_DECISION_CODES, AGEING: AGEING_DECISION_CODES };
+export const RUN_DECISION_CODES = [...new Set([...VALUATION_DECISION_CODES, ...AGEING_DECISION_CODES])] as unknown as readonly [(typeof VALUATION_DECISION_CODES)[number] | (typeof AGEING_DECISION_CODES)[number], ...Array<(typeof VALUATION_DECISION_CODES)[number] | (typeof AGEING_DECISION_CODES)[number]>];
+export type RunDecisionCode = (typeof VALUATION_DECISION_CODES)[number] | (typeof AGEING_DECISION_CODES)[number];
 
 export const CALCULATION_WAITS_FOR = ['ANOTHER_CALCULATION', 'CLIENT_DATA', 'QUIET_HOURS', 'HOUR_IS_FULL'] as const;
 /** What a calculation that did not start waits for. `CLIENT_DATA`: an import, or the adding up of one. */

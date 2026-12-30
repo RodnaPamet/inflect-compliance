@@ -1,7 +1,7 @@
 /** What a valuation is chosen with and said in (Infleqt Audit 7c). The calculation is held by `tests/integration/audit-inventory-valuation.test.ts`. */
 import en from '../../../messages/en.json';
 import bg from '../../../messages/bg.json';
-import { RUN_DECISION_CODES, RUN_SET_ASIDE_CODES } from '@/lib/audit-inventory/runs';
+import { RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } from '@/lib/audit-inventory/runs';
 import { LEV_FOR_ONE_EURO, PURCHASE_WHY_NOT, SELLING_WHY_NOT, VALUATION_OUTCOMES, VALUATION_SIGNS, VALUATION_WARNINGS, eachOf, percentOf, proposedDays, rateBetween } from '@/lib/audit-inventory/valuation';
 
 it('compares the lev with the euro at the fixed rate, and no other two currencies', () => {
@@ -36,7 +36,7 @@ it('has a word for everything it can say, in both languages', () => {
         expect(Object.keys(words.why).sort()).toEqual([...new Set([...SELLING_WHY_NOT, ...PURCHASE_WHY_NOT])].sort());
         expect(Object.keys(words.sign).sort()).toEqual([...VALUATION_SIGNS].sort());
         expect(Object.keys(words.warning).sort()).toEqual([...VALUATION_WARNINGS].sort());
-        expect(Object.keys(words.decision).sort()).toEqual([...RUN_DECISION_CODES].sort());
+        expect(Object.keys(words.decision).sort()).toEqual([...VALUATION_DECISION_CODES].sort());
         expect(Object.keys(words.aside.code).sort()).toEqual([...RUN_SET_ASIDE_CODES].sort());
     }
 });

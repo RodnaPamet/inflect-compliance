@@ -189,6 +189,10 @@ describe('what the baseline says about the legacy profiles', () => {
                     'page:audits/inventory/valuation',
                     'page:audits/inventory/valuation/new',
                     'page:audits/inventory/valuation/[runId]',
+                    // Infleqt Audit 7d: the ageing.
+                    'page:audits/inventory/ageing',
+                    'page:audits/inventory/ageing/new',
+                    'page:audits/inventory/ageing/[runId]',
                     'api:audits/inventory/runs GET',
                     'api:audits/inventory/runs POST',
                     'api:audits/inventory/runs/[runId] GET',

@@ -52,7 +52,7 @@ function NoneToShow({ run, outcome, which }: { run: RunView; outcome: ValuationO
     );
 }
 
-export function ResultRows({ run, outcome, which, results, onShow, onOpen }: { run: RunView; outcome: ValuationOutcome; which: Which; results: ReturnType<typeof useResults>; onShow: (outcome: ValuationOutcome, which: Which) => void; onOpen: (row: ResultRow) => void }) {
+export function ResultRows({ run, outcome, which, results, onShow, onOpen }: { run: RunView; outcome: ValuationOutcome; which: Which; results: ReturnType<typeof useResults<ResultRow>>; onShow: (outcome: ValuationOutcome, which: Which) => void; onOpen: (row: ResultRow) => void }) {
     const words = useValuationWords();
     const { t, tInventory, tData, number, money, day, amount, pieces } = words;
     const { currency } = run.list;

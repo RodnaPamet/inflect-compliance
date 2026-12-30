@@ -152,6 +152,8 @@ const PRIMARY_BUDGET: Record<string, number> = {
     "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/results/ConclusionSection.tsx": 2,
     // Infleqt Audit 7c — the same two, and never together.
     "src/app/t/[tenantSlug]/(app)/audits/inventory/valuation/[runId]/ConclusionSection.tsx": 2,
+    // Infleqt Audit 7d — the same two, and never together.
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingConclusion.tsx": 2,
 
     // R3-P2 — 3 primaries, but two are runtime-mutually-exclusive: the
     // "Start test" CTA (PLANNED-state guided-run region) and the

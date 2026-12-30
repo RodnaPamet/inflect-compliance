@@ -245,9 +245,17 @@ const NOTHING_DECIDED: DecidedAbout = { items: 0, amount: '0', explained: '0' };
 export const figuresOf = (run: StoredRun) => run.figures as unknown as ValuationFigures;
 export const parametersOf = (run: StoredRun) => run.parameters as unknown as ValuationParameters;
 
-/** The difference a row is about; the columns of the outcomes are its own. */
-export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'purchaseExcess' | 'multiplied'>): string | null {
+/** The difference a row is about; the columns of the outcomes are its own. Null: there is nothing to decide. */
+export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'purchaseExcess' | 'multiplied' | 'value'>): string | null {
     switch (row.outcome) {
+        // An item that does not move has no difference: a decision speaks of what it is carried at (owner decision, 2026-12-30).
+        case 'OBSOLETE':
+        case 'SLOW':
+        case 'MANY_YEARS_OF_STOCK': {
+            // Goods carried at nothing need no writing down.
+            const value = text(row.value);
+            return value === null || toMillionths(value) === ZERO ? null : value;
+        }
         case 'ABOVE_SELLING_PRICE':
             return text(row.excess);
         case 'ABOVE_LAST_PURCHASE':
@@ -294,30 +302,48 @@ const damagedIn = (run: StoredRun, damaged: readonly DamagedAtCount[]): DamagedA
 export async function runsStandOn(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<Map<string, string>> {
     const decisions = await AuditInventoryJudgementRepository.markOfRunDecisions(db, ctx, runs.map(({ id }) => id));
     const damaged = new Map<string, DamagedAtCount[]>();
-    for (const { auditId, stockDatasetHash } of runs) {
+    for (const { auditId, stockDatasetHash, procedure } of runs) {
+        if (procedure !== 'VALUATION') continue;
         const key = JSON.stringify([auditId, stockDatasetHash]);
         if (!damaged.has(key)) damaged.set(key, await readDamaged(db, ctx, auditId, stockDatasetHash));
     }
     return new Map(
         runs.map((run) => {
-            const found = damagedIn(run, damaged.get(JSON.stringify([run.auditId, run.stockDatasetHash]))!).map(toMark);
+            // What a count found damaged is said beside a valuation, and of no other procedure.
+            const found = run.procedure === 'VALUATION' ? damagedIn(run, damaged.get(JSON.stringify([run.auditId, run.stockDatasetHash]))!).map(toMark) : [];
             return [run.id, createHash('sha256').update(JSON.stringify([run.id, decisions.get(run.id) ?? '', found])).digest('hex')];
         }),
     );
 }
 
-async function decidedAbout(db: PrismaTx, ctx: RequestContext, runIds: readonly string[]): Promise<(runId: string) => Record<FoundOutcome, DecidedAbout>> {
+/** What the last decisions about the listed rows of each of these outcomes come to, by run. */
+export async function decidedAbout<Outcome extends string = FoundOutcome>(db: PrismaTx, ctx: RequestContext, runIds: readonly string[], outcomes: readonly Outcome[] = VALUATION_FOUND as readonly string[] as readonly Outcome[]): Promise<(runId: string) => Record<Outcome, DecidedAbout>> {
     const decided = await AuditInventoryJudgementRepository.decidedOf(db, ctx, runIds);
     return (runId) =>
         Object.fromEntries(
-            VALUATION_FOUND.map((outcome) => {
+            outcomes.map((outcome) => {
                 const its = decided.find((one) => one.runId === runId && one.outcome === outcome);
                 return [outcome, its ? { items: its.items, amount: its.about, explained: its.explained } : NOTHING_DECIDED];
             }),
-        ) as Record<FoundOutcome, DecidedAbout>;
+        ) as Record<Outcome, DecidedAbout>;
 }
 
-export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<RunSummary[]> {
+/** What every run has, whatever its procedure: how it was made and from what, and what was concluded and set aside. */
+export interface RunBasics {
+    id: string;
+    number: number;
+    procedure: RunProcedure;
+    formulaVersion: number;
+    list: FileOfRun;
+    sources: Array<FileOfRun & { role: RunSourceRole }>;
+    conclusion: RunSummary['conclusion'];
+    setAside: RunSummary['setAside'];
+    madeAt: string;
+    madeBy: Person;
+}
+
+/** Of these runs, in their order. */
+export async function toRunBasics(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<RunBasics[]> {
     const ids = runs.map(({ id }) => id);
     const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(runs.flatMap(({ stockDatasetId, sources }) => [stockDatasetId, ...sources.map(({ datasetId }) => datasetId)]))]);
     const fileOf = (datasetId: string, contentHash: string): FileOfRun => {
@@ -327,7 +353,6 @@ export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: re
     const standsOn = await runsStandOn(db, ctx, runs);
     const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarksOfRuns(db, ctx, ids), ({ runId }) => runId!);
     const signed = new Map(ids.map((id) => [id, signOffStanding(signOffs.get(id) ?? [], standsOn.get(id)!)]));
-    const decided = await decidedAbout(db, ctx, ids);
     const named = await peopleNamed(db, [
         ...runs.flatMap(({ createdByUserId, setAsideByUserId }) => [createdByUserId, setAsideByUserId]),
         ...[...signed.values()].flatMap(({ conclusion, review }) => [conclusion && conclusion.concludedByUserId, review && review.reviewedByUserId]),
@@ -341,16 +366,18 @@ export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: re
             formulaVersion: run.formulaVersion,
             list: { ...fileOf(run.stockDatasetId, run.stockDatasetHash), day: isoDay(run.asAtOn)!, currency: run.currency },
             sources: run.sources.map(({ role, datasetId, contentHash }) => ({ role: role as RunSourceRole, ...fileOf(datasetId, contentHash) })),
-            parameters: parametersOf(run),
-            figures: figuresOf(run),
-            warnings: run.warnings as ValuationWarning[],
-            decided: decided(run.id),
             conclusion: conclusion && { at: conclusion.signedAt.toISOString(), by: named(conclusion.concludedByUserId), outOfDate, reviewed: review && { at: review.signedAt.toISOString(), by: named(review.reviewedByUserId!) } },
             setAside: run.setAsideAt && { at: run.setAsideAt.toISOString(), by: named(run.setAsideByUserId!), code: run.setAsideCode as RunSetAsideCode, note: run.setAsideNote },
             madeAt: run.createdAt.toISOString(),
             madeBy: named(run.createdByUserId),
         };
     });
+}
+
+export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<RunSummary[]> {
+    const basics = await toRunBasics(db, ctx, runs);
+    const decided = await decidedAbout(db, ctx, runs.map(({ id }) => id));
+    return runs.map((run, i) => ({ ...basics[i]!, parameters: parametersOf(run), figures: figuresOf(run), warnings: run.warnings as ValuationWarning[], decided: decided(run.id) }));
 }
 
 export const runFiguresThen = (view: Pick<RunView, 'figures' | 'decided' | 'damaged'>): RunFiguresThen => ({
@@ -387,7 +414,7 @@ async function readChangedSince(db: PrismaTx, ctx: RequestContext, run: StoredRu
 /** Whether two of them judged the same goods, at least in part. */
 const overlaps = (one: ValuationParameters, other: ValuationParameters) => one.groups === null || other.groups === null || one.groups.some((group) => other.groups!.includes(group));
 
-const toConclusion = (one: StoredSignOff, after: readonly StoredSignOff[], named: (id: string) => Person): RunConclusionView => {
+export const toConclusion = (one: StoredSignOff, after: readonly StoredSignOff[], named: (id: string) => Person): RunConclusionView => {
     // Of this one, never of one before or after it.
     const next = after[0];
     return {

@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'crypto';
 import JSZip from 'jszip';
-import { Prisma, Role, type PrismaClient } from '@prisma/client';
+import { Role, type PrismaClient } from '@prisma/client';
 
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn(async () => ({ id: 'j' })) }));
 jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);

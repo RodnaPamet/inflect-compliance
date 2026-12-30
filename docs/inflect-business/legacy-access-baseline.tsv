@@ -132,6 +132,9 @@ page	audits/datasets	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/[datasetId]	-	REFUSE	REFUSE	ADMIT
 page	audits/datasets/new	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/ageing	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/ageing/[runId]	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/ageing/new	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]/enter	-	REFUSE	REFUSE	ADMIT

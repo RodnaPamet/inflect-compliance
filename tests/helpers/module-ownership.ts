@@ -576,9 +576,23 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
     requestFeatureGate({
         name: 'audit-inventory-run-judgement',
         refusedIn: 'src/app-layer/usecases/audit-inventory-run-judgement.ts',
-        entries: ['decideInventoryResult', 'concludeInventoryRun', 'reviewInventoryRun'],
+        entries: ['decideInventoryResult', 'concludeInventoryRun', 'reviewInventoryRun', 'decideAgeingResult', 'concludeAgeingRun', 'reviewAgeingRun'],
         scope: 'route',
         reaches: /@\/app-layer\/usecases\/audit-inventory-run-judgement['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-ageing',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-ageing.ts',
+        entries: ['listAgeingRuns', 'getAgeingRun', 'listAgeingResults', 'makeAgeingRun', 'setAgeingRunAside'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-ageing['"]/,
+    }),
+    requestFeatureGate({
+        name: 'audit-inventory-ageing-export',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-ageing-export.ts',
+        entries: ['exportAgeingRun'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-ageing-export['"]/,
     }),
     requestFeatureGate({
         name: 'audit-inventory-run-export',
@@ -741,6 +755,8 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/audit-inventory-count-export.ts': reader('GATE', 'A test count as an Excel file (Infleqt Audit 7b-2) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-runs.ts': reader('GATE', 'The calculations over a client’s whole stock list (Infleqt Audit 7c) are the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-run-judgement.ts': reader('GATE', 'What the auditor makes of a calculation (Infleqt Audit 7c) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-ageing.ts': reader('GATE', 'Slow-moving and obsolete stock (Infleqt Audit 7d) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-ageing-export.ts': reader('GATE', 'An ageing as an Excel file (Infleqt Audit 7d) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-run-export.ts': reader('GATE', 'A calculation as an Excel file (Infleqt Audit 7c) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-datasets.ts': reader('GATE', 'Client data imported for an audit (Infleqt Audit 6a) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-dataset-summaries.ts': reader('GATE', 'Having the summaries of imported client data made again (Infleqt Audit 6d) is the audit edition’s'),

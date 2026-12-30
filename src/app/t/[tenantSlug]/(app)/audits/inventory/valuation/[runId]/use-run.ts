@@ -5,7 +5,6 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { ResultRow, ResultsPageView, RunView } from '@/app-layer/usecases/audit-inventory-runs';
 import { apiGet, apiPost } from '@/lib/api-client';
-import type { ValuationOutcome } from '@/lib/audit-inventory/valuation';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
@@ -21,14 +20,22 @@ export interface RunAt {
     readAgain: () => void;
 }
 
-const withRow = (page: ResultsPageView, row: ResultRow): ResultsPageView => ({ ...page, rows: page.rows.map((one) => (one.outcome === row.outcome && one.rank === row.rank ? row : one)) });
+/** What a page of listed rows is, of any calculation. */
+interface PageOf<Row> {
+    rows: Row[];
+    nextAfter: string | null;
+}
+type Listed = { outcome: string; rank: number };
 
-export function useResults(runId: string, outcome: ValuationOutcome, which: Which) {
+const withRow = <Row extends Listed, Page extends PageOf<Row>>(page: Page, row: Row): Page => ({ ...page, rows: page.rows.map((one) => (one.outcome === row.outcome && one.rank === row.rank ? row : one)) });
+
+/** The listed rows of one outcome of a run, of a valuation unless said. */
+export function useResults<Row extends Listed = ResultRow, Page extends PageOf<Row> = PageOf<Row> & Omit<ResultsPageView, 'rows'>>(runId: string, outcome: string, which: Which) {
     const apiUrl = useTenantApiUrl();
     const path = itemsOfPath(runId, outcome, which);
-    const first = useTenantSWR<ResultsPageView>(path, { keepPreviousData: false });
+    const first = useTenantSWR<Page>(path, { keepPreviousData: false });
     const { mutate } = first;
-    const [further, setFurther] = useState<{ path: string; pages: ResultsPageView[] } | null>(null);
+    const [further, setFurther] = useState<{ path: string; pages: Page[] } | null>(null);
     const [state, setState] = useState<{ path: string; now: 'loading' | 'failed' } | null>(null);
     const pages = useMemo(() => (first.data ? [first.data, ...(further?.path === path ? further.pages : [])] : []), [first.data, further, path]);
     const rows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
@@ -39,7 +46,7 @@ export function useResults(runId: string, outcome: ValuationOutcome, which: Whic
         if (next === null || now === 'loading') return;
         setState({ path, now: 'loading' });
         try {
-            const page = await apiGet<ResultsPageView>(apiUrl(itemsOfPath(runId, outcome, which, next)));
+            const page = await apiGet<Page>(apiUrl(itemsOfPath(runId, outcome, which, next)));
             setFurther((known) => ({ path, pages: [...(known?.path === path ? known.pages : []), page] }));
             setState(null);
         } catch {
@@ -48,9 +55,9 @@ export function useResults(runId: string, outcome: ValuationOutcome, which: Whic
     }, [apiUrl, runId, outcome, which, path, next, now]);
     /** A row as a decision left it. */
     const replace = useCallback(
-        (row: ResultRow) => {
-            void mutate((page) => page && withRow(page, row), { revalidate: false });
-            setFurther((known) => known && { ...known, pages: known.pages.map((page) => withRow(page, row)) });
+        (row: Row) => {
+            void mutate((page) => page && withRow<Row, Page>(page, row), { revalidate: false });
+            setFurther((known) => known && { ...known, pages: known.pages.map((page) => withRow<Row, Page>(page, row)) });
         },
         [mutate],
     );
@@ -64,8 +71,10 @@ export function useResults(runId: string, outcome: ValuationOutcome, which: Whic
 /** What the page shows is no longer so. It is read again, and the person decides on what it says then. */
 const STALE: ReadonlySet<string> = new Set(['DECISION_CHANGED', 'RESULTS_CHANGED', 'NOT_CONCLUDED', 'CONCLUSION_CHANGED', 'CONCLUSION_OUT_OF_DATE', 'ALREADY_REVIEWED', 'RUN_SET_ASIDE', 'AUDIT_CLOSED']);
 
-export function useRunAct({ run, readAgain }: Pick<RunAt, 'run' | 'readAgain'>) {
+/** One act on a run; its refusal is said in the words given, a valuation's unless said. */
+export function useRunAct({ run, readAgain, refusal }: { run: { id: string }; readAgain: () => void; refusal?: (err: unknown) => string }) {
     const words = useValuationWords();
+    const say = refusal ?? words.refusal;
     const apiUrl = useTenantApiUrl();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ reason: string | null; text: string } | null>(null);
@@ -86,14 +95,14 @@ export function useRunAct({ run, readAgain }: Pick<RunAt, 'run' | 'readAgain'>) 
                 return answer;
             } catch (err) {
                 const reason = refusedBecause(err)?.reason ?? null;
-                setError({ reason, text: words.refusal(err) });
+                setError({ reason, text: say(err) });
                 if (reason !== null && STALE.has(reason)) readAgain();
                 return null;
             } finally {
                 setBusy(false);
             }
         },
-        [apiUrl, runId, readAgain, words],
+        [apiUrl, runId, readAgain, say],
     );
     return { act, busy, error, clear: useCallback(() => setError(null), []) };
 }
