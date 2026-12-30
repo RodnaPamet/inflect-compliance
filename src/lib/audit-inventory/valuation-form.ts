@@ -3,7 +3,6 @@
  * server reads it, and beside which answer a refusal belongs. Pure.
  */
 import { parseDecimal } from '../tabular/values';
-import { readBalance } from './ledger';
 
 /** Percent, 0 to 99.99: `5`, `7,5`, `20 %`. Null: it is none. */
 export function readPercent(typed: string): string | null {
@@ -11,9 +10,9 @@ export function readPercent(typed: string): string | null {
     return read.ok && /^\d{1,2}(?:\.\d{1,2})?$/.test(read.value) ? read.value : null;
 }
 
-/** The smallest difference that counts: an amount of zero or more. */
+/** The smallest difference that counts: an amount of zero or more. `1.555` could be two numbers, so it is none. */
 export function readSmallest(typed: string): string | null {
-    const read = readBalance(typed);
+    const read = parseDecimal(typed.trim(), { maxDecimals: 2 });
     return read.ok && /^\d{1,15}(?:\.\d{1,2})?$/.test(read.value) ? read.value : null;
 }
 

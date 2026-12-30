@@ -18,6 +18,7 @@ import { useTranslations } from 'next-intl';
 import { Boxes, Database, Upload } from 'lucide-react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { OverflowAction } from '@/components/layout/PageActions';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -261,10 +262,12 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                                 {tValuation('all')}
                             </Link>
                             {view.can.import && list && (
-                                <Link href={chooseHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-import">
-                                    <Upload className="size-4 shrink-0" aria-hidden="true" />
-                                    {tData('importAction')}
-                                </Link>
+                                <OverflowAction label={tData('importAction')} icon={Upload} href={chooseHref(tenantSlug, view.audit.id)}>
+                                    <Link href={chooseHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-import">
+                                        <Upload className="size-4 shrink-0" aria-hidden="true" />
+                                        {tData('importAction')}
+                                    </Link>
+                                </OverflowAction>
                             )}
                         </>
                     ),

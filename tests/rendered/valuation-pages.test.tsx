@@ -196,8 +196,8 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             // The one set aside is not counted.
             expect(textOf(byId('valuations-to-conclude'))).toBe(
                 either(
-                    '1 valuation has no conclusion. 1 conclusion was given before the last change. 1 conclusion is not reviewed.',
-                    '1 оценка е без заключение. 1 заключение е дадено преди последната промяна. 1 заключение не е прегледано.',
+                    '1 valuation has no conclusion. 1 conclusion about a valuation was given before the last change. 1 conclusion about a valuation is not reviewed.',
+                    '1 оценка е без заключение. 1 заключение за оценка е дадено преди последната промяна. 1 заключение за оценка не е прегледано.',
                 ),
             );
         });
@@ -518,12 +518,12 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             expect(sent[1]!.body.after).toBe(1);
         });
 
-        it('asks before it throws a typed decision away', async () => {
+        it('asks before it throws a typed decision away', () => {
             open();
             openItem('Copper kettle');
             type('valuation-decision-note', 'Half a thought');
-            fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-            await waitFor(() => expect(said()).toContain(countWords().results.leaveTitle));
+            fireEvent.click(screen.getByRole('button', { name: (mockLocale === 'en' ? en : bg).common.close }));
+            expect(textOf(screen.getAllByRole('dialog').at(-1)!)).toContain(countWords().results.leaveTitle);
             expect(byId('valuation-decision-note')).not.toBeNull();
         });
 

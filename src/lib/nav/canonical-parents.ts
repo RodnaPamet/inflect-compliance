@@ -61,6 +61,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditInventory',
     'parentLabels.auditTestCounts',
     'parentLabels.auditTestCount',
+    'parentLabels.auditValuations',
     'parentLabels.businessContinuity',
     'parentLabels.crmAccounts',
     'parentLabels.crmLeads',

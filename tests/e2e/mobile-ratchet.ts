@@ -7,7 +7,8 @@
  * evidence-request pages, in a client workspace of the seeded audit firm) and
  * `mobile-client-data.spec.ts` (the client data imported there), and
  * `mobile-inventory.spec.ts` (the inventory register over it),
- * `mobile-stock-count.spec.ts` (a test count of that list).
+ * `mobile-stock-count.spec.ts` (a test count of that list) and
+ * `mobile-valuation.spec.ts` (its valuation).
  * Every metric is defined ONCE, in `scripts/mobile-audit/measure.ts`, which
  * the whole-product audit uses too.
  *
