@@ -974,8 +974,8 @@ describe('CRM held alone: the real routes', () => {
         }
         expect((await call(controlsRoute.GET, 'GET', `/api/t/${ALONE}/controls`, { tenantSlug: ALONE }, { key: key[ALONE] })).status).toBe(404);
         const found = await searchCrm(await ctxOf(ALONE, user.manager), issued.link!.externalReference);
-        expect(Object.keys(found).sort()).toEqual(['accounts', 'leads', 'people', 'query', 'truncated']);
-        expect([found.accounts, found.people, found.leads]).toEqual([[], [], []]);
+        expect(Object.keys(found).sort()).toEqual(['accounts', 'deals', 'leads', 'people', 'query', 'truncated']);
+        expect([found.accounts, found.people, found.leads, found.deals]).toEqual([[], [], [], []]);
     });
 });
 
