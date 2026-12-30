@@ -256,7 +256,7 @@ const EXEMPTIONS: Record<string, string> = {
         "One test count (Infleqt Audit 7b-2) — five fixed figures, before and after the auditor's decisions.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/valuation/[runId]/ResultRows.tsx":
         "One valuation (Infleqt Audit 7c) — the items it lists, the largest first, with one choice above the table: what was found of them.",
-    "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingClient.tsx":
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingRows.tsx":
         "One ageing (Infleqt Audit 7d) — the items it lists, the largest first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/risks/import/page.tsx":
         "Risk import wizard — staged workflow, each step has its own controls; not an ongoing browse surface.",

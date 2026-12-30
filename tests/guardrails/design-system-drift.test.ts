@@ -1228,6 +1228,7 @@ const MIGRATED_PAGES = [
     'audits/inventory/ageing/new/NewAgeingClient.tsx',
     'audits/inventory/ageing/[runId]/page.tsx',
     'audits/inventory/ageing/[runId]/AgeingClient.tsx',
+    'audits/inventory/ageing/[runId]/AgeingRows.tsx',
     'audits/inventory/ageing/[runId]/AgeingItem.tsx',
     'audits/inventory/ageing/[runId]/AgeingConclusion.tsx',
     'audits/inventory/ageing/[runId]/AgeingAside.tsx',

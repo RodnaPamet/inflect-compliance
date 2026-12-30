@@ -303,7 +303,7 @@ const EXEMPTIONS: Record<string, string> = {
     // Infleqt Audit 7c — one valuation: its items.
     'audits/inventory/valuation/[runId]/ResultRows.tsx':
         'detail-page section',
-    'audits/inventory/ageing/[runId]/AgeingClient.tsx':
+    'audits/inventory/ageing/[runId]/AgeingRows.tsx':
         'detail-page section',
 
     // Epic 66 — frameworks client island that owns the table/cards
