@@ -32,6 +32,7 @@ import {
     type ErpPurchaseOrderContentInput,
     type ErpPurchaseOrderView,
 } from '@/app-layer/usecases/erp/purchase-orders';
+import { getErpPurchaseOrderForDesk } from '@/app-layer/usecases/erp/purchasing-screens';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -228,6 +229,27 @@ describe('submission and approval', () => {
         await expect(prisma.$executeRawUnsafe(
             `UPDATE "ErpPurchaseOrder" SET "status" = 'APPROVED', "approvedByUserId" = $1, "approvedAt" = now(), "version" = "version" + 1 WHERE "id" = $2`, w.user.clerk, byOwner.id,
         )).rejects.toThrow('ErpPurchaseOrder_second_person');
+    });
+
+    test('whoever wrote the current revision neither approves it nor is asked to', async () => {
+        const own = await draft(clerk);
+        expect(own.revisedByUserId).toBeNull();
+        const lines = [{ itemId: paint, quantity: '900', unitPrice: '999.00', vatRateBp: 900 }];
+        const edited = await updateErpPurchaseOrder(owner, own.id, { ...content({ lines }), expectedVersion: 1 });
+        expect(edited).toMatchObject({ revision: 2, revisedByUserId: w.user.owner });
+        expect(await reasonOf(submitErpPurchaseOrder(clerk, own.id, { expectedVersion: edited.version, approverUserId: w.user.owner }))).toBe('ERP_PURCHASE_APPROVER_INELIGIBLE');
+        const order = await submitErpPurchaseOrder(clerk, own.id, { expectedVersion: edited.version, approverUserId: w.user.controller });
+        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, approval(order)))).toBe('ERP_PURCHASE_ORDER_SECOND_PERSON');
+        expect((await getErpPurchaseOrderForDesk(owner, order.id)).can.approve).toBe(false);
+        expect((await getErpPurchaseOrderForDesk(controller, order.id)).can.approve).toBe(true);
+
+        // The database holds the same rule for any writer, and the editor is the edit's alone to write.
+        const set = (columns: string, ...values: string[]) => prisma.$executeRawUnsafe(
+            `UPDATE "ErpPurchaseOrder" SET ${columns}, "version" = "version" + 1 WHERE "id" = $1`, order.id, ...values,
+        );
+        await expect(set(`"status" = 'APPROVED', "approvedByUserId" = $2, "approvedAt" = now()`, w.user.owner)).rejects.toThrow('ErpPurchaseOrder_editor_not_approver');
+        await expect(set(`"status" = 'APPROVED', "approvedByUserId" = $2, "approvedAt" = now(), "revisedByUserId" = 'x'`, w.user.controller)).rejects.toThrow('ERP_PURCHASE_ORDER_FIXED');
+        expect((await approveErpPurchaseOrder(controller, order.id, approval(order))).status).toBe('APPROVED');
     });
 
     test('an approver who may not approve is not accepted', async () => {
