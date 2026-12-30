@@ -34,7 +34,7 @@ export function LeaverAccessNotice({ urls, onChecking }: Props) {
     useEffect(() => {
         const controller = new AbortController();
         onChecking?.(true);
-        Promise.all(asked.split(' ').slice(1).map((url) => apiGet<LeaverAccessPreview>(url, undefined, { signal: controller.signal })))
+        void Promise.all(asked.split(' ').slice(1).map((url) => apiGet<LeaverAccessPreview>(url, undefined, { signal: controller.signal })))
             .then((parts) => mergePreviews(parts))
             .catch(() => null)
             .then((preview) => {
