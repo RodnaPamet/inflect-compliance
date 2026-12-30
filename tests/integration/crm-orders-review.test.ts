@@ -56,6 +56,7 @@ import { CRM_STOCK_PROVIDERS } from '@/lib/crm/stock/contract';
 import { formatDay } from '@/lib/crm/quote-document/format';
 import type { RequestContext } from '@/app-layer/types';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
+import { readCrmOrder } from '@/app-layer/usecases/crm/assistant-reads';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { createCrmProduct } from '@/app-layer/usecases/crm/products';
@@ -583,6 +584,16 @@ describe('the review’s gate', () => {
             // The day the customer confirmed is not offered as the delivery day.
             expect(lines).not.toContain(`Delivery date: ${formatDay(confirmedAt.toISOString().slice(0, 10), 'en')}`);
         }
+    });
+
+    it('the assistant reads what was delivered of each line as the order’s page does', async () => {
+        const seller = await as('seller');
+        const order = await confirmedOrder(seller, fixture.dealA, fixture.chair, '5');
+        await delivered(order, '3');
+        const told = await readCrmOrder(seller, order.order.id);
+        const { fulfilment } = await getCrmSalesOrder(seller, order.order.id);
+        expect(told).toMatchObject({ status: 'PARTIALLY_FULFILLED', lines: [{ ordered: '5', delivered: '3', returned: '0' }] });
+        expect(told.lines.map(({ ordered, delivered: got, returned }) => ({ ordered, delivered: got, returned }))).toEqual(fulfilment.lines.map(({ ordered, delivered: got, returned }) => ({ ordered, delivered: got, returned })));
     });
 
     it('a delivery an hour and a half after midnight in Sofia prints that day, not the day before in UTC (НАП)', async () => {
