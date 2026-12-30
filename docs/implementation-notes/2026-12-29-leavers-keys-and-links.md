@@ -44,7 +44,7 @@ its member removal hook, so a deactivated member kept them; they moved.
 | `src/lib/leaver-access/` | The kinds and the dialogs' helpers, client-safe |
 | `src/components/members/` | The dialog's notice and the list |
 | `src/app-layer/notifications/scim-deprovision.ts` | The bell after a directory ended a membership |
-| `prisma/migrations/20270329100000_scim_token_maker` | `TenantScimToken.createdByUserId`, nullable |
+| `prisma/migrations/20270330100000_scim_token_maker` | `TenantScimToken.createdByUserId`, nullable |
 
 ## Decisions
 
