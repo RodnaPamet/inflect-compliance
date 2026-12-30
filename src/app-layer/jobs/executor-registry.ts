@@ -535,6 +535,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeRetiredAgentMemories,
         purgeExpiredAssistantChats,
         finishFileReleases,
+        releaseAbandonedUploads,
         purgeTrustCenterAgentVisitsOlderThan,
         purgeClientFilesPastPeriod,
         runRetentionSweep,
@@ -602,6 +603,9 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
+
+    // Files of uploads that never finished, claimed and released.
+    const abandonedUploads = payload.dryRun ? null : await releaseAbandonedUploads({ tenantId: payload.tenantId });
 
     // Stored files claimed for deletion whose bytes are still there. Before
     // the tenant purge, which takes the rows that name them.
@@ -733,6 +737,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookRulesSealed,
             assistantChatPurge, agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
+            abandonedUploads,
             storedUploads,
             archiveImports,
             heldKeyRotations,

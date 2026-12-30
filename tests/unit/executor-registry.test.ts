@@ -180,6 +180,7 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
     ]),
     // Stored files whose bytes a request could not delete.
     finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
+    releaseAbandonedUploads: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
     purgeExpiredAssistantChats: jest.fn(async () => ({ model: 'AssistantChat', scanned: 0, purged: 0, blocked: 0, dryRun: false })),
     purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
         { model: 'TrustCenterAgentVisitDay', scanned: 0, purged: 0, blocked: 0, dryRun: false }
@@ -682,6 +683,16 @@ describe('executorRegistry.execute — result-passthrough executors (mocked deps
         const result = await reg.execute('data-lifecycle', { tenantId: 't1' });
         expect(finishFileReleases).toHaveBeenCalledWith({ tenantId: 't1' });
         expect(result.details).toMatchObject({ fileReleases: { deleted: 0, held: 0, failed: 0 } });
+    });
+
+    it('data-lifecycle releases the uploads that never finished, and not on a dry run', async () => {
+        const { releaseAbandonedUploads } = jest.requireMock('@/app-layer/jobs/data-lifecycle') as { releaseAbandonedUploads: jest.Mock };
+        releaseAbandonedUploads.mockClear();
+        await reg.execute('data-lifecycle', { tenantId: 't1', dryRun: true });
+        expect(releaseAbandonedUploads).not.toHaveBeenCalled();
+        const result = await reg.execute('data-lifecycle', { tenantId: 't1' });
+        expect(releaseAbandonedUploads).toHaveBeenCalledWith({ tenantId: 't1' });
+        expect(result.details).toMatchObject({ abandonedUploads: { deleted: 0, held: 0, failed: 0 } });
     });
 
     // #5299 — a sweep that hit errors used to report success, so the job
