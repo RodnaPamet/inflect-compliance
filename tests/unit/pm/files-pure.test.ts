@@ -227,6 +227,10 @@ describe("an upload's headers", () => {
     ])('refuses %s', (_what, length, metadata) => {
         expect(parse(length, metadata)).toBeNull();
     });
+
+    it('refuses a request that names another method', () => {
+        expect(parseTusCreation(new Headers({ 'upload-length': '4', 'upload-metadata': `filename ${b64('a')}`, 'x-http-method-override': 'GET' }))).toBeNull();
+    });
 });
 
 describe("a stored file's name", () => {

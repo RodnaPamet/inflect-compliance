@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 function getDevice(): "mobile" | "tablet" | "desktop" | null {
   if (typeof window === "undefined") return null;
@@ -31,7 +31,11 @@ export function useMediaQuery() {
     height: number;
   } | null>(null);
 
-  useEffect(() => {
+  // Before the paint, not after it: a consumer that branches on `isMobile`
+  // REPLACES its element when the device is known (popover.tsx again), so a
+  // control shown first and replaced later loses the tap or the focus it took
+  // in between.
+  useLayoutEffect(() => {
     const checkDevice = () => {
       setDevice(getDevice());
       setDimensions(getDimensions());

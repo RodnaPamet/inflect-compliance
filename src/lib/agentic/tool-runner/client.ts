@@ -71,9 +71,10 @@
  *
  *   • a POST to `/v1/messages` on the pinned origin; and
  *   • a body that asks Anthropic to hold nothing and call nothing on the run's
- *     behalf: no `thread` (server-held conversation state), no `container`, no
- *     `mcp_servers`, and no tool with a `type` other than `custom`, because a
- *     server tool runs at Anthropic, outside the funnel.
+ *     behalf: no `thread` (server-held conversation state), no `resumption` (a
+ *     token that stands for a part of a turn Anthropic keeps), no `container`,
+ *     no `mcp_servers`, and no tool with a `type` other than `custom`, because
+ *     a server tool runs at Anthropic, outside the funnel.
  *
  * The engine still sets `thread: false` on its runner; this makes forgetting it
  * a refused request rather than a stored conversation. Storing anything new at
@@ -148,7 +149,7 @@ const sdkLogger = {
 export const MESSAGES_PATH = '/v1/messages';
 
 /** Body members that ask Anthropic to hold state or call out on the run's behalf. */
-const REFUSED_BODY_MEMBERS = ['thread', 'container', 'mcp_servers'] as const;
+const REFUSED_BODY_MEMBERS = ['thread', 'resumption', 'container', 'mcp_servers'] as const;
 
 /** Why `messagesOnlyFor`'s middleware refused a request. */
 export type ToolRunnerRequestRefusal =

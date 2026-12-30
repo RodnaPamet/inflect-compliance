@@ -346,7 +346,15 @@ const BUDGETS_KB: Record<string, number> = {
     // the rest is the regrouping, which every route but the risk pages takes
     // alike. Local builds read within 0.1 KB of CI here. 657 is measured + ~4,
     // the convention.
-    'dashboard': 657,
+    // Raised 657 -> 662 by the production group's Radix updates (#6897,
+    // owner decision 2026-12-30). CI's webpack builds, main (4275ce61e3)
+    // against #6897 (4895122748), whose browser changes are Radix alone
+    // (dialog 1.3.7, popover 1.5.0, tooltip 1.5.2, slot 1.5.5, and the layer
+    // packages at 1.3.0 / 1.4.0): controls/dashboard/page 643.3 -> 658.1 KB. Every bucket
+    // grew by 13 to 15 KB in the same build, so it is shared code, not this
+    // route. 662 is measured + ~4, the convention; the other buckets still
+    // pass and are not raised.
+    'dashboard': 662,
     // Raised 653 → 654 in the Tasks list fixes (#4300, #4278; owner decision).
     // Main measured this route at 652.9 KB (0.1 KB left); the PR measured
     // 653.2. The growth is in the task form and edit panel that the risk
@@ -664,7 +672,15 @@ const BUDGETS_KB: Record<string, number> = {
     // webpack regrouping the shared chunks around the framework page's two
     // new on-demand panels, the effect the `controls` note describes, not
     // code added to this route. 725 is measured + ~4, the convention.
-    'tenant-default': 725,
+    // Raised 725 -> 727 by the production group's Radix updates (#6897,
+    // owner decision 2026-12-30). CI's webpack builds, main (4275ce61e3)
+    // against #6897 (4895122748), whose browser changes are Radix alone
+    // (dialog 1.3.7, popover 1.5.0, tooltip 1.5.2, slot 1.5.5, and the layer
+    // packages at 1.3.0 / 1.4.0): pm/…/status/reports/[reportId]/page 708.7 -> 722.5 KB. Every bucket
+    // grew by 13 to 15 KB in the same build, so it is shared code, not this
+    // route. 727 is measured + ~4, the convention; the other buckets still
+    // pass and are not raised.
+    'tenant-default': 727,
     // Auth / public / org pages.
     //
     // RAISED 575 -> 580 on 2026-10-23, and this entry is the cautionary one.

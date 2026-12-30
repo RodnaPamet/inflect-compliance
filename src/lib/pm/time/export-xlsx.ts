@@ -2,10 +2,10 @@
  * The time export as an Excel workbook (Islestone module A20g; Islestone's
  * `src/lib/time/export-xlsx.ts`, same licensor; its owner decision 275): the
  * table the CSV is written from, as one sheet, through `write-excel-file`
- * 4.1.1 (MIT, as its one dependency `fflate` is), pinned as Islestone pins it.
+ * 4.1.23 (MIT), pinned exactly.
  *
  *   - A text is a string cell, never a formula: the writer makes a formula only
- *     of `type: 'Formula'`, which nothing here passes. It carries the CSV's
+ *     of a cell's `formula`, which nothing here passes. It carries the CSV's
  *     prefix all the same (`neutralizeCsvCell`), so a workbook saved back as CSV
  *     stays safe, as in Islestone.
  *   - Numbers and dates are typed: hours to two decimals, money to its

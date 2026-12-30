@@ -285,6 +285,7 @@ describe('5. a run\'s client sends Messages calls only', () => {
         ['a body that is not JSON', { method: 'POST', url: MESSAGES, body: '{' }, 'BODY_UNREADABLE'],
         ['a body that is an array', post([base]), 'BODY_UNREADABLE'],
         ['a server-held thread', post({ ...base, thread: { type: 'create' } }), 'SERVER_HELD_STATE'],
+        ['a turn to continue from a token', post({ ...base, resumption: { type: 'enabled' } }), 'SERVER_HELD_STATE'],
         ['a container', post({ ...base, container: 'container_1' }), 'SERVER_HELD_STATE'],
         ['the MCP connector', post({ ...base, mcp_servers: [{ type: 'url', url: 'https://mcp.example', name: 'x' }] }), 'SERVER_HELD_STATE'],
         ['a server tool', post({ ...base, tools: [{ type: 'web_search_20260209', name: 'web_search' }] }), 'SERVER_TOOL'],

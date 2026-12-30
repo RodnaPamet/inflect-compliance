@@ -4,7 +4,7 @@
 >
 > - **From:** Islestone, `docs/adr/0010-scheduling-and-working-calendars.md` at commit `6c37e76` (2026-12-18). The text below is Islestone's, unchanged but for what is marked "Left out". [How to read these records](../README.md#how-to-read-a-citation).
 > - **Here:** **Holds.** As built: [scheduling.md](../scheduling.md).
-> - **No longer applies:** the version of SVAR React Gantt, which is 2.8.5 here, and the paths: the engine is under `src/app-layer/domain/pm/`.
+> - **No longer applies:** the version of SVAR React Gantt, which is 2.8.6 here, and the paths: the engine is under `src/app-layer/domain/pm/`.
 
 Status: Accepted (owner decisions 182 to 203, 2026-11-20): one pure scheduling engine over date-only days, blocks read as finish-to-start with no lag, dates as "not before" and planned finish with conflicts reported and no stored date moved, milestone and project due dates as deadlines (188, a departure: each project gains a due date), workspace and team working calendars managed by admins, a person's confirmed date change with an optional "also move the items it pushes later" (194, a departure), and SVAR React Gantt's MIT core at 2.8.3 with its notice left in its installed licence files (199, a departure)
 

@@ -53,7 +53,6 @@ import {
     isValidElement,
     useCallback,
     useContext,
-    useEffect,
     useId,
     useLayoutEffect,
     useMemo,
@@ -238,7 +237,9 @@ export function OverflowAction({
     });
     const select = useCallback(() => onSelectRef.current?.(), []);
 
-    useEffect(() => {
+    // Before the paint: a menu that arrives after the row moves what a finger
+    // is already reaching for.
+    useLayoutEffect(() => {
         if (!registry) return;
         registry.set(id, {
             label,
@@ -252,7 +253,7 @@ export function OverflowAction({
         });
     }, [registry, id, label, href, disabled, Icon, group, testId, select]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!registry) return;
         return () => registry.remove(id);
     }, [registry, id]);

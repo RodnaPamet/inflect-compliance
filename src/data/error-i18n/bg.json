@@ -932,6 +932,7 @@
   "An upcoming cycle cannot start in the past.": "Предстоящ цикъл не може да започва в миналото.",
   "An upload needs its file name and what it is attached to.": "За качването са нужни името на файла и към какво се прикача.",
   "An upload needs its length and its file name.": "За качването са нужни размерът и името на файла.",
+  "An upload request uses its own method, never one named in a header.": "Заявката за качване използва собствения си метод, никога метод, посочен в заглавка.",
   "Analytics cover at most {0} days, the first and last day included.": "Анализите обхващат най-много {0} дни, включително първия и последния.",
   "Another absence already covers one of these days.": "Друго отсъствие вече обхваща един от тези дни.",
   "Another accounting connection has that name.": "Друга връзка със счетоводство носи това име.",

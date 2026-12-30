@@ -295,6 +295,28 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             expect(fs.existsSync(stagedUploadPath(id))).toBe(false);
         });
 
+        it('answers the method it was sent with, never one a header names: no staged byte is read back, nothing is dropped', async () => {
+            const before = await usage();
+            const bytes = Buffer.concat([PDF, Buffer.alloc(KB, 's')]);
+            const id = (await create('meg', 2 * KB + PDF.length)).headers.get('location')!.split('/').pop()!;
+            expect((await chunk('meg', id, 0, bytes)).status).toBe(204);
+            const reserved = (await usage()).reserved;
+
+            for (const [method, named] of [['HEAD', 'DELETE'], ['PATCH', 'DELETE'], ['HEAD', 'GET'], ['PATCH', 'GET']] as const) {
+                const answer = await call('meg', method, id, { 'x-http-method-override': named });
+                expect([method, named, answer.status, (await answer.text()).includes('sss')]).toEqual([method, named, 400, false]);
+            }
+            const refused = await create('meg', KB, 'plan.pdf', { 'x-http-method-override': 'GET' });
+            expect(refused.status).toBe(400);
+
+            // The upload is as it was, and the refused start reserved nothing.
+            expect((await usage()).reserved).toBe(reserved);
+            const probe = await call('meg', 'HEAD', id);
+            expect([probe.status, probe.headers.get('upload-offset')]).toEqual([200, String(bytes.length)]);
+            expect((await call('meg', 'DELETE', id)).status).toBe(204);
+            expect(await usage()).toEqual(before);
+        });
+
         it('ends for whoever loses the project while it goes up: nothing more is taken, nothing attached, and stopping it returns the bytes (8.4b)', async () => {
             const closed = (await createProject(ctx('owner'), { teamId: (await prisma.project.findUniqueOrThrow({ where: { id: ids['a:project']! } })).teamId!, name: 'Tender', keyPrefix: 'FILT' })).id;
             const inIt = { tenantId: A, projectId: closed, userId: users.meg! };
