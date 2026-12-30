@@ -42,7 +42,7 @@ export function ValuationsClient({ tenantSlug, initialAuditId }: { tenantSlug: s
                     header: t('list.stockList'),
                     accessorFn: (r) => r.list.label,
                     cell: ({ row: { original: r } }) => (
-                        <span className="block min-w-0 text-content-default wrap-anywhere md:max-w-64 md:whitespace-normal">
+                        <span className="block min-w-0 text-content-default wrap-anywhere md:max-w-xs md:whitespace-normal">
                             {r.list.deleted ? t('result.deleted', { label: r.list.label }) : r.list.label}, {day(r.list.day)}
                             {r.parameters.groups !== null && <span className="block text-xs text-content-muted">{t('list.someGroups')}</span>}
                         </span>

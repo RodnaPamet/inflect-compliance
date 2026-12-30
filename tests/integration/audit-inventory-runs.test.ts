@@ -106,7 +106,7 @@ describe('a run', () => {
             parameters: { groups: null, selling: { from: 'PRICE_LIST', datasetId: priceList, sellingCost: '5', completionCost: '0', vatRate: '20', discount: '0', later: { days: 90, used: true } }, purchases: null, smallest: { amount: '1', percent: '0' } },
             audit: { id: at[A]!.audit, title: 'FY2025', status: 'IN_PROGRESS' }, madeBy: { id: world.people.ann, name: 'Ann Auditor' },
             decided: { ABOVE_SELLING_PRICE: { items: 0, amount: '0', explained: '0' } },
-            can: { record: true, review: true, export: true },
+            can: { record: true, review: false, export: true },
         });
         expect(await getInventoryRun(ann(), run.id)).toEqual(run);
         const listed = await listInventoryRuns(ann(), { auditId: at[A]!.audit, procedure: 'VALUATION' });
@@ -427,15 +427,20 @@ describe('a conclusion and its review', () => {
         expect(concluded.conclusions).toEqual([{ ordinal: 1, text: 'Обезценката трябва да се осчетоводи', by: { id: world.people.ann, name: 'Ann Auditor' }, at: expect.any(String), review: null, figures }]);
         expect(await refusal(conclude(run, decided))).toEqual([409, 'CONCLUSION_CHANGED']);
         expect(await refusal(review(run, 1, ann()))).toEqual([403, 'OWN_CONCLUSION']);
+        // Offered to whom it is not refused.
+        const offered = async (ctx = manager()) => (await getInventoryRun(ctx, run.id)).can.review;
+        expect([await offered(), await offered(ann())]).toEqual([true, false]);
         const reviewed = await review(run, 1);
         expect(reviewed.conclusions[0]!.review).toMatchObject({ by: { name: 'Борис Преброител' } });
         expect(await refusal(review(run, 1))).toEqual([409, 'ALREADY_REVIEWED']);
+        expect(await offered()).toBe(false);
         const { run: later } = await decide(run, { after: 1 });
         expect(later).toMatchObject({ conclusionOutOfDate: true, conclusion: { outOfDate: true } });
         expect((await conclude(run, later, 'Втора мисъл', manager())).conclusions.map(({ ordinal, text }) => [ordinal, text])).toEqual([[3, 'Втора мисъл'], [1, 'Обезценката трябва да се осчетоводи']]);
         expect(await refusal(review(run, 1, ann()))).toEqual([409, 'CONCLUSION_CHANGED']);
         await decide(run, { after: 2 });
         expect(await refusal(review(run, 3, ann()))).toEqual([409, 'CONCLUSION_OUT_OF_DATE']);
+        expect(await offered(ann())).toBe(false);
         // The figures it was given on stay.
         expect((await getInventoryRun(ann(), run.id)).conclusions[1]!.figures).toEqual(figures);
     });

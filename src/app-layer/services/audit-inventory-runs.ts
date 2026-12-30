@@ -327,6 +327,7 @@ export async function toRunView(db: PrismaTx, ctx: RequestContext, run: StoredRu
     const named = await peopleNamed(db, signOffs.flatMap(({ concludedByUserId, reviewedByUserId }) => [concludedByUserId, reviewedByUserId]));
     const closed = isAuditReadOnly(audit.status);
     const open = !closed && run.setAsideAt === null;
+    const { conclusion, outOfDate, review } = signOffStanding(signOffs, standsOn);
     return {
         ...summary!,
         audit,
@@ -335,10 +336,10 @@ export async function toRunView(db: PrismaTx, ctx: RequestContext, run: StoredRu
         formulasChanged: run.formulaVersion !== VALUATION_FORMULA_VERSION,
         damaged: damaged.map((one) => ({ ...one, listed: (listed.get(one.code) ?? []).map(({ outcome, rank }) => ({ outcome: outcome as ValuationOutcome, rank })) })),
         conclusions: signOffs.flatMap((one, i) => (one.step === 'CONCLUDED' ? [toConclusion(one, signOffs.slice(i + 1), named)] : [])).reverse(),
-        conclusionOutOfDate: signOffStanding(signOffs, standsOn).outOfDate,
+        conclusionOutOfDate: outOfDate,
         lastSignOff: signOffs.at(-1)?.ordinal ?? 0,
         standsOn,
-        can: { record: open && mayRecordInventory(ctx), review: open && mayReviewInventory(ctx), export: mayRecordInventory(ctx) },
+        can: { record: open && mayRecordInventory(ctx), review: open && mayReviewInventory(ctx) && conclusion !== null && !outOfDate && review === null && conclusion.concludedByUserId !== ctx.userId, export: mayRecordInventory(ctx) },
     };
 }
 
