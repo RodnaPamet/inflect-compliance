@@ -1220,6 +1220,17 @@ const MIGRATED_PAGES = [
     'audits/inventory/valuation/[runId]/OtherValuations.tsx',
     'audits/inventory/valuation/[runId]/SetAsideModal.tsx',
     'audits/inventory/valuation/[runId]/ExportValuation.tsx',
+    // Infleqt Audit 7d — the ageing: the list, the form and one of them.
+    // PROMOTED ON LANDING, for the same reasons.
+    'audits/inventory/ageing/page.tsx',
+    'audits/inventory/ageing/AgeingsClient.tsx',
+    'audits/inventory/ageing/new/page.tsx',
+    'audits/inventory/ageing/new/NewAgeingClient.tsx',
+    'audits/inventory/ageing/[runId]/page.tsx',
+    'audits/inventory/ageing/[runId]/AgeingClient.tsx',
+    'audits/inventory/ageing/[runId]/AgeingItem.tsx',
+    'audits/inventory/ageing/[runId]/AgeingConclusion.tsx',
+    'audits/inventory/ageing/[runId]/AgeingAside.tsx',
     'audits/datasets/page.tsx',
     'audits/datasets/DatasetsClient.tsx',
     'audits/datasets/new/page.tsx',

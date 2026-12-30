@@ -887,7 +887,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // review it, "Review"; and the last button of the window that sets a valuation aside,
 // which `modal-action-order` asks for. "Valuation" and "Set aside" on the pages are
 // secondary or links.
-const MAX_PRIMARY_COUNT = 357;
+// 2026-12-30 — Infleqt Audit 7d ageing: 357 -> 362. The same five as the valuation's,
+// for the same acts: "Make the ageing" on the form, "Save the decision" on the open
+// item, "Save the conclusion" or "Review", and the last button of the set-aside window.
+const MAX_PRIMARY_COUNT = 362;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
