@@ -99,15 +99,7 @@ describe('Evidence Hardening — Maintenance Jobs', () => {
     test('evidence-maintenance module exports expected functions', () => {
         const mod = require('@/app-layer/usecases/evidence-maintenance');
         expect(typeof mod.reconcileUnlinkedEvidence).toBe('function');
-        expect(typeof mod.cleanupFailedOrPendingUploads).toBe('function');
         expect(typeof mod.detectBrokenEvidence).toBe('function');
-    });
-
-    test('cleanup handles empty results gracefully', () => {
-        // The function should not throw when there are no pending uploads
-        // This is a smoke test to verify the module loads correctly
-        const { cleanupFailedOrPendingUploads } = require('@/app-layer/usecases/evidence-maintenance');
-        expect(cleanupFailedOrPendingUploads).toBeDefined();
     });
 });
 

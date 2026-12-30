@@ -10,6 +10,7 @@
  *   6. purgeTrustCenterAgentVisitsOlderThan — signed-agent visit counts past a year
  *   7. purgeClientFilesPastPeriod — an audit client's files on finished requests
  *   8. purgeExpiredAssistantChats — saved chats with the assistant past the workspace's period
+ *   9. releaseAbandonedUploads — files whose upload never finished and that nothing holds
  *
  * All operations are:
  *   - Tenant-scoped (never cross-tenant in one pass)
@@ -259,6 +260,65 @@ async function purgeFileRecordRow(db: LifecycleDb, row: { id: string; tenantId: 
     if (!file || !(await deleteFileBytes(file))) return false;
     await db.$executeRawUnsafe('DELETE FROM "FileRecord" WHERE "id" = $1', row.id);
     return true;
+}
+
+/** An upload this old that is still not stored was abandoned. */
+const ABANDONED_UPLOAD_AGE_MS = 24 * 60 * 60_000;
+/** Abandoned uploads read at a time, and so claimed in one transaction at most. */
+const ABANDONED_UPLOAD_PAGE = 100;
+
+/**
+ * Release the files of uploads that never finished: recorded `PENDING` or
+ * `FAILED` more than a day ago, with nothing holding them. An upload is now
+ * recorded and marked stored in one transaction, so these are rows an earlier
+ * build left behind.
+ *
+ * A file found infected is left alone, because its record keeps the verdict and
+ * an owner may still clear it. So is one a record points at. Both are walked
+ * past on every run, hence the cursor rather than a limit they could fill.
+ */
+export async function releaseAbandonedUploads(options: PurgeOptions = {}): Promise<FileReleaseOutcome> {
+    return runJob('release-abandoned-uploads', async () => {
+        const db = options.db ?? defaultPrisma;
+        const now = options.now ?? new Date();
+        const total: FileReleaseOutcome = { deleted: 0, held: 0, failed: 0 };
+        if (options.dryRun) return total;
+        let after = '';
+        for (;;) { // guardrail-allow: n+1 — pages by id; each page is one read
+            const page = await db.fileRecord.findMany({
+                where: {
+                    id: { gt: after },
+                    status: { in: ['PENDING', 'FAILED'] },
+                    scanStatus: { not: 'INFECTED' },
+                    deletedAt: null,
+                    createdAt: { lt: new Date(now.getTime() - ABANDONED_UPLOAD_AGE_MS) },
+                    ...(options.tenantId ? { tenantId: options.tenantId } : {}),
+                },
+                orderBy: { id: 'asc' },
+                take: ABANDONED_UPLOAD_PAGE,
+                select: { id: true, tenantId: true },
+            });
+            for (const tenantId of new Set(page.map((f) => f.tenantId))) {
+                const ids = page.filter((f) => f.tenantId === tenantId).map((f) => f.id);
+                const claim = await inTenantTx(db, tenantId, async (tx) => {
+                    // Asked again under the lock: one may have been stored since.
+                    const unfinished = (await lockFiles(tx, tenantId, ids))
+                        .filter((f) => f.status === 'PENDING' || f.status === 'FAILED');
+                    return claimUnheldFiles(tx, { tenantId, fileRecordIds: unfinished.map((f) => f.id), reader: tx });
+                });
+                const outcome = await releaseClaimedFiles(claim);
+                total.deleted += outcome.deleted;
+                total.held += outcome.held;
+                total.failed += outcome.failed;
+            }
+            if (page.length < ABANDONED_UPLOAD_PAGE) break;
+            after = page[page.length - 1].id;
+        }
+        if (total.deleted + total.held + total.failed > 0) {
+            logger.info('release-abandoned-uploads', { component: 'job', ...total });
+        }
+        return total;
+    }, { tenantId: options.tenantId });
 }
 
 /** How long a claimed file is left to the request that claimed it. */

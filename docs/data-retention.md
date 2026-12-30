@@ -998,7 +998,9 @@ else in the workspace holds that file, and a soft-deleted holder still holds it.
 marks the file `DELETED`, and deletes the bytes after the commit. Each file
 deleted that way has its own `DATA_PURGED` audit row. A file whose bytes could
 not be deleted stays marked, and the daily `data-lifecycle` run tries it again
-(`finishFileReleases`).
+(`finishFileReleases`). The same run releases the file of an upload that never
+finished, once it is a day old and nothing holds it (`releaseAbandonedUploads`);
+a file found infected keeps its record.
 
 The versions a file replaced (`previousFileRecordId`) are held by nothing but the
 newer file, so they go with it, under the same rule and in the same step. A
