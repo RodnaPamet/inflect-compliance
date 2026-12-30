@@ -50,6 +50,11 @@ The review found two more that no declaration could mend:
   customer's deals, a search by words and odd date windows get none.
 - **One customer's deals are read from every pipeline**, as their page shows them. The
   tool does it without a changed description, so no agent's approval of it lapses.
+- **A page of deals or of a figure's records is 25 where nobody names a size.** One
+  result shows the model at most 24,000 bytes and is cut from the end, where
+  `nextCursor` stands: the usecase's own 50 were cut, so nothing could be read on.
+- **What is owed on an invoice depends on its standing.** A voided one keeps its last
+  balance, and an old reading is not today's, so the rules say when `unpaid` counts.
 - **Today's date stands in the prompt** where a module asks for it. Learning it from a
   report read cost a call and put the wrong link under the answer.
 - **What a person cannot be told is said in the rules**, by name, because the scope
