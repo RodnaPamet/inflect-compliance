@@ -20,7 +20,8 @@ the agent-proposal queue, which a person approves. The orchestration is
 | `GET`, `DELETE /api/t/:slug/assistant/chats` | The caller's saved chats: a page, a search with `q`, all deleted |
 | `GET`, `DELETE /api/t/:slug/assistant/chats/:chatId` | One of them |
 
-Both answering routes take `controls.view` or `pm.view`, and a turn then passes, in order:
+Both answering routes take `controls.view` or the opening key of a module that
+declares itself (`crm.view`, `erp.bank_view`, `pm.view`), and a turn then passes, in order:
 
 1. **The feature gate** (`enforceFeatureGate(ctx, 'assistant')`): the global
    `AI_RISK_ENABLED` switch, `AI_ASSISTANT_ENABLED`, a role that has the
@@ -138,7 +139,7 @@ sends to Anthropic is recorded in `docs/sub-processors.md`.
 
 A module the workspace holds adds itself to the assistant by declaring data
 (`src/lib/modules/<module>/assistant.ts`, listed in `src/lib/modules/assistant.ts`;
-the project-management module does today). `module-scope.ts` turns the
+CRM, ERP and the project-management module do). `module-scope.ts` turns the
 declarations into what one person's turn carries: the module's subject in the
 scope rule, its own fixed rules, its rail among the pages an answer may name, and
 the record a page of it shows, as a key or an id. A person without the module's
@@ -163,6 +164,24 @@ then. The event also carries the page of the last list the turn read, when that
 page can show exactly that list (`list.page`); "Open this list" is absent
 otherwise. A sentence the server composed itself, such as the outcome of a
 proposal, names no records.
+
+CRM and ERP declare what their read tools reach, and that is less than the modules
+hold (#6958). CRM's are the deals, the six sales figures and the records behind
+one; leads, people, mail, bookings, marketing and orders are named in its rules as
+what it cannot read. An answer about a customer links the account, which the sheet
+names again from CRM's own list as the person (`GET /crm/accounts?ids=`), and
+figures link to the reports page with the filters they were read with. ERP's are
+the bank transactions still to be matched and what one may have paid. Its opening
+key is `erp.bank_view`, which no role brings, so nobody else is told anything of
+ERP. Its tools read one book by id, so the bank pages report the book they show
+(`useAssistantBook`), and anywhere else the assistant asks the person to open Bank.
+Both modules turn on what day it is, so the prompt says it (`needsToday`), and
+neither passes on what a person typed into a search (`hidesSearch`).
+
+A read result reaches the model only when the AI Guard finds nothing in it, and
+the guard reads the keys of a result too: `"state":` is one it takes for a forged
+envelope. A tool of a module does not return that key
+(`tests/integration/crm-agent-tools.test.ts` scans every CRM tool's real answer).
 
 A module may give a signed-in person's assistant read tools that agents do not
 have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's seven: the figures of its

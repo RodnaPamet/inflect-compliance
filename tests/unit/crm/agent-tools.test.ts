@@ -9,7 +9,7 @@
  * The wire is proved in `tests/integration/crm-agent-tools.test.ts`.
  */
 jest.mock('@/app-layer/usecases/crm/sales-metrics', () => ({
-    getCrmSalesMetrics: jest.fn(async () => ({ metrics: 'figures' })),
+    getCrmSalesMetrics: jest.fn(async () => ({ period: 'p', metrics: { open_value: { state: 'AVAILABLE', count: 2 }, closed_win_rate: { state: 'NOT_ASSESSED', rateBp: null } } })),
     listCrmSalesMetricRecords: jest.fn(async () => ({ items: [], nextCursor: null })),
 }));
 jest.mock('@/app-layer/usecases/crm/deals', () => ({
@@ -81,13 +81,33 @@ describe('CRM agent tools', () => {
     });
 
     it('each hands its arguments to the usecase its screen’s route calls', async () => {
-        await crmGetSalesMetricsTool.run(ctx, { days: 30, currency: 'EUR' });
+        // `state` is a key the AI Guard takes for a forged one, so the tool says `status` (#6958).
+        await expect(crmGetSalesMetricsTool.run(ctx, { days: 30, currency: 'EUR' })).resolves.toEqual({
+            period: 'p',
+            metrics: { open_value: { status: 'AVAILABLE', count: 2 }, closed_win_rate: { status: 'NOT_ASSESSED', rateBp: null } },
+        });
         expect(getCrmSalesMetrics).toHaveBeenCalledWith(ctx, { days: 30, currency: 'EUR' });
+
+        await expect(crmGetSalesMetricsTool.run(ctx, { timeZone: 'America/New_York' })).resolves.toMatchObject({ otherTimeZone: true });
 
         await crmListSalesMetricRecordsTool.run(ctx, { metricId: 'open_value', limit: 10 });
         expect(listCrmSalesMetricRecords).toHaveBeenCalledWith(ctx, 'open_value', { limit: 10 });
 
         await crmListDealsTool.run(ctx, { outcome: 'won', q: 'Albatross' });
-        expect(listCrmDeals).toHaveBeenCalledWith(ctx, { outcome: 'won', q: 'Albatross' });
+        expect(listCrmDeals).toHaveBeenCalledWith(ctx, { outcome: 'won', q: 'Albatross', limit: 25 });
+    });
+
+    it('one customer’s deals are of every pipeline, as their page shows them, unless one is named', async () => {
+        await expect(crmListDealsTool.run(ctx, { accountId: 'a1', outcome: 'open' })).resolves.toEqual({ pipelines: 'ALL', items: [], nextCursor: null });
+        expect(listCrmDeals).toHaveBeenLastCalledWith(ctx, { accountId: 'a1', outcome: 'open', limit: 25, everyPipeline: true });
+        await crmListDealsTool.run(ctx, { accountId: 'a1', pipelineId: 'p2' });
+        expect(listCrmDeals).toHaveBeenLastCalledWith(ctx, { accountId: 'a1', pipelineId: 'p2', limit: 25 });
+    });
+
+    it('an invoice says what is owed and settled in the decimals of its currency', async () => {
+        const invoice = (currency: string, unpaidMinor: number | null) => ({ currency, unpaidMinor, settledMinor: 0 });
+        (listCrmSalesMetricRecords as jest.Mock).mockResolvedValueOnce({ kind: 'INVOICES', items: [invoice('EUR', 40050), invoice('JPY', 5000), invoice('EUR', null)], nextCursor: null });
+        const page = (await crmListSalesMetricRecordsTool.run(ctx, { metricId: 'outstanding_invoices' })) as { items: unknown[] };
+        expect(page.items).toMatchObject([{ unpaid: '400.50', settled: '0.00' }, { unpaid: '5000', settled: '0' }, { unpaid: null }]);
     });
 });

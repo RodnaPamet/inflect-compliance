@@ -93,7 +93,7 @@ describe('the route is declared correctly', () => {
         // by a change of transport. Asserted on the keys the routes actually
         // passed to `requirePermission`, recorded at import time.
         const [stream] = gatedWith;
-        expect(stream).toEqual({ keys: ['controls.view', 'pm.view'], mode: 'any' });
+        expect(stream).toEqual({ keys: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'], mode: 'any' });
         jest.requireActual('@/app/api/t/[tenantSlug]/assistant/ask/route');
         expect(gatedWith).toEqual([stream, stream]);
     });

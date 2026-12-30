@@ -28,7 +28,9 @@ The page exists only in an audit firm's client workspaces. The client's own peop
 
 **Test counts without a conclusion.** If the audit has test counts, a sentence says how many have no conclusion, how many conclusions were given before the last change, and how many are not reviewed. It stops nothing, and it stays after the audit is completed.
 
-**What the data is enough for.** Open the line under the figures to see the four pieces of inventory work: {{ui:auditInventory.procedure.COUNT}}, {{ui:auditInventory.procedure.VALUATION}}, {{ui:auditInventory.procedure.SLOW_MOVING}} and {{ui:auditInventory.procedure.CUT_OFF}}. Each says whether the audit's data is enough for it. If something is missing, also when only a part of the work can be done without it, it says what, with a link to a request that asks the client for it. A column that is blank on every row counts as missing. {{ui:auditInventory.procedure.COUNT}} can be done now, on the [{{ui:auditInventoryCount.title}}](test-counts.md) page. The pages for the other three come later; this shows what to collect meanwhile.
+**What the newest valuation found.** If the list was valued, the page says how many items are carried above what they can be sold for and by how much, and how many were not tested. The same sentence as for test counts says how many valuations have no conclusion or review.
+
+**What the data is enough for.** Open the line under the figures to see the four pieces of inventory work: {{ui:auditInventory.procedure.COUNT}}, {{ui:auditInventory.procedure.VALUATION}}, {{ui:auditInventory.procedure.SLOW_MOVING}} and {{ui:auditInventory.procedure.CUT_OFF}}. Each says whether the audit's data is enough for it. If something is missing, also when only a part of the work can be done without it, it says what, with a link to a request that asks the client for it. A column that is blank on every row counts as missing. {{ui:auditInventory.procedure.COUNT}} can be done now, on the [{{ui:auditInventoryCount.title}}](test-counts.md) page, and {{ui:auditInventory.procedure.VALUATION}} on the [{{ui:auditInventoryValuation.title}}](valuations.md) page. The pages for the other two come later; this shows what to collect meanwhile.
 
 **The items**, one row each, fifty at a time:
 
@@ -53,6 +55,7 @@ On a phone each item is a card with its name, code, quantity and value. The rest
 - **Order.** **{{ui:auditInventory.order.code}}** or **{{ui:auditInventory.order.value}}**. By value you can go through the 10,000 largest; to see others, search or choose a group.
 - **Open an item.** Click its name or its row. Beside the list you see its figures, its rows in the client's file with their row numbers, and what the audit's other data says about the same code: the last receipt, issue or sale, and the last cost or price.
 - **{{ui:auditInventory.testCounts}}.** Click it at the top of the page to draw a sample of the list and count it. See [Count a client's stock](../../how-to/audit-firm/count-the-stock.md). The sheet of an item that is in a test count says what was counted in each place, the difference, and what you decided about it.
+- **{{ui:auditInventoryValuation.all}}.** Click it at the top of the page to compare the list with what the goods can be sold for. See [Value a client's stock](../../how-to/audit-firm/value-the-stock.md). The sheet of an item says what each valuation found of it and what you decided.
 - **{{ui:auditInventory.ledger.record}}.** See [Check the client's stock list](../../how-to/audit-firm/check-the-stock-list.md).
 
 The address keeps the audit, the list, the search, the filters, the order and the open item, also when you did not choose them yourself. Send a colleague the link and they see the same page, even after a newer list is imported.

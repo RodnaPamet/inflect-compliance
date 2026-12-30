@@ -363,6 +363,10 @@ describe('a quarantined proposal is never described as queued', () => {
 });
 
 describe('the page context the turn carries', () => {
+    // The address itself: many pages write it without the router, which then knows nothing of it.
+    const address = (query: string) => window.history.replaceState(null, '', `${window.location.pathname}${query && `?${query}`}`);
+    afterEach(() => address(''));
+
     it('sends the route with no per-page wiring', async () => {
         stubStream([{ type: 'answer', text: 'ok' }, { type: 'done', truncatedAny: false }]);
         mount();
@@ -378,9 +382,7 @@ describe('the page context the turn carries', () => {
         // (`filterStateToUrlParams`), with the selection in an `ids` param. So
         // the context is correct on every list page without a page reporting
         // anything — the same move as reading the route from `usePathname`.
-        searchParamsValue = new URLSearchParams(
-            'evidence=missing&severity=high&ids=ctl_1,ctl_2&page=3',
-        );
+        address('evidence=missing&severity=high&ids=ctl_1,ctl_2&page=3');
         stubStream([{ type: 'answer', text: 'ok' }, { type: 'done', truncatedAny: false }]);
         mount();
         await ask('which of these has no evidence?');
@@ -405,7 +407,7 @@ describe('the page context the turn carries', () => {
         // out instead, the filter let the assistant answer about a longer list
         // than the one on screen (Islestone module 6.4a): it is named, with a
         // word in place of its value, and several values go joined by spaces.
-        searchParamsValue = new URLSearchParams(
+        address(
             `evidence=missing&status=OPEN,PLANNED&q=a,b;c&bad%20key=x&cf.7=y&owner=${Array(9).fill('0123456789').join(',')}&empty=`,
         );
         stubStream([{ type: 'answer', text: 'ok' }, { type: 'done', truncatedAny: false }]);

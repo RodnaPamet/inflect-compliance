@@ -29,6 +29,8 @@ import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf, type LedgerPerson } from '../helpers/erp-ledger-fixture';
 import { bankBook, bankTables, cmd, IBAN_BUYER, IBAN_MAIN, importLines, postedInvoice, type BankBook } from '../helpers/erp-bank-fixture';
 import { POST } from '@/app/api/mcp/route';
+import { scanInjection } from '@/app-layer/ai/guard';
+import { joinTexts, stringEdges } from '@/app-layer/ai/guard/own-texts';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { loadableReadTools, runReadTool } from '@/lib/mcp/tools/registry';
@@ -139,6 +141,11 @@ describe('who may use the tools', () => {
         // The ranking read the reference; the agent, and so the model provider, gets the reason and not the text.
         expect(suggested).toContain('REFERENCE');
         expect(BANK_SAID.filter((text) => list.includes(text) || suggested.includes(text))).toEqual([]);
+        // And the AI Guard lets both through to the model: neither has a key it takes for a forgery (#6958).
+        for (const [name, args] of [[LIST, { bookId: b.bookId }], [SUGGEST, { bankTransactionId: mv['BANKREF-FULL'] }]] as const) {
+            const { text, edges } = joinTexts((await runReadTool(inv, name, args)).content.map((block) => ('text' in block ? block.text : '')), stringEdges);
+            expect({ name, verdict: scanInjection(text, edges).verdict }).toEqual({ name, verdict: 'clean' });
+        }
         await expect(runReadTool(inv, LIST, { bookId: b.bookId, tenantId: w.T2 })).rejects.toBeDefined();
     });
 

@@ -27,10 +27,12 @@ import { isQuietEnd } from '@/lib/audit-datasets/quiet-hours';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { DATASET_SEAL_TIMEOUT_MS, DATASET_LINES_PAGE, DATASET_LIST_PAGE } from '@/lib/audit-datasets/limits';
 import { splitPlace } from '@/lib/audit-datasets/refusals';
+import type { RunProcedure } from '@/lib/audit-inventory/runs';
 import { isTriedAgain } from '@/lib/audit-datasets/summaries';
 import { assertCanCancelDatasets, assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveLines, assertCanRemoveThisDataset, mayCancelDataset, mayImportDatasets, mayRemoveDataset, mayRemoveLines, maySummariseAgain } from '../policies/audit-dataset.policies';
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
 import { measureEnd, tellImporter } from '../services/audit-dataset-end';
@@ -308,7 +310,7 @@ export async function cancelAuditDataset(ctx: RequestContext, datasetId: string)
 
 /** Work that stands on a dataset. */
 export interface DatasetUse {
-    kind: 'COUNT';
+    kind: 'COUNT' | RunProcedure;
     id: string;
     number: number;
 }
@@ -319,7 +321,8 @@ export interface DatasetUse {
  */
 export async function readDatasetUses(db: PrismaTx, ctx: RequestContext, datasetId: string): Promise<DatasetUse[]> {
     const counts = await AuditInventoryCountRepository.standingOn(db, ctx, datasetId);
-    return counts.map(({ id, number }) => ({ kind: 'COUNT', id, number }));
+    const runs = await AuditInventoryRunRepository.standingOn(db, ctx, datasetId);
+    return [...counts.map(({ id, number }): DatasetUse => ({ kind: 'COUNT', id, number })), ...runs.map(({ id, number, procedure }): DatasetUse => ({ kind: procedure as RunProcedure, id, number }))];
 }
 
 /**

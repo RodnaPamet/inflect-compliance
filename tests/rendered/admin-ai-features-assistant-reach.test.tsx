@@ -77,7 +77,7 @@ it.each<[string, ModulePolicyMode, GrantedModuleId[], boolean, string[]]>([
     ['a workspace with no module', 'LEGACY', [], true, ['ai-toggle-master', 'ai-toggle-assistant', 'ai-toggle-risk', 'ai-toggle-questionnaire']],
     ['a deployment that did not open it', 'LEGACY', ['PM'], false, ['ai-toggle-master', 'ai-toggle-assistant', 'ai-toggle-risk', 'ai-toggle-questionnaire']],
     ['the module alone where it is not opened', 'EXPLICIT', ['PM'], false, ['ai-toggle-master']],
-    ['modules the assistant knows nothing of', 'EXPLICIT', ['CRM', 'ERP'], true, ['ai-toggle-master']],
+    ['other modules where it is not opened', 'EXPLICIT', ['CRM', 'ERP'], false, ['ai-toggle-master']],
 ])('%s: the rows it had, and no word of a wider group', (_what, policy, held, open, expected) => {
     mockLocale = 'en';
     page(policy, held, open);

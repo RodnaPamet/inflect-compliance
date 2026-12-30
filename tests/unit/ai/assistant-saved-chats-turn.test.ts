@@ -50,6 +50,7 @@ jest.mock('@/lib/server/module-policy-surface.server', () => ({
     ...jest.requireActual('@/lib/server/module-policy-surface.server'),
     readPolicyOf: async () => 'LEGACY',
 }));
+jest.mock('@/app-layer/usecases/task-reminders', () => ({ ownReminderTimeZone: async () => 'Europe/Sofia' }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
 }));

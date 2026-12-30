@@ -136,6 +136,9 @@ page	audits/inventory/counts	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]/enter	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/new	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/valuation	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/valuation/[runId]	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/valuation/new	-	REFUSE	REFUSE	ADMIT
 page	audits/new	-	ADMIT	ADMIT	ADMIT
 page	audits/nis2-gap	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/external	-	ADMIT	ADMIT	REFUSE
@@ -375,6 +378,7 @@ api	access-reviews/[reviewId]/decisions/[decisionId]	PUT	ADMIT	ADMIT	REFUSE
 api	access-reviews/[reviewId]/decisions/[decisionId]/revoke	POST	ADMIT	ADMIT	REFUSE
 api	access-reviews/[reviewId]/evidence	GET	ADMIT	ADMIT	REFUSE
 api	access-reviews/[reviewId]/evidence/regenerate	POST	ADMIT	ADMIT	REFUSE
+api	access-reviews/[reviewId]/leaver-access	GET	ADMIT	ADMIT	REFUSE
 api	access-reviews/agents	POST	ADMIT	ADMIT	REFUSE
 api	access-reviews/connected	POST	ADMIT	ADMIT	REFUSE
 api	access-reviews/legacy	POST	ADMIT	ADMIT	REFUSE
@@ -696,6 +700,8 @@ api	admin/members/[membershipId]/deactivate	POST	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/line-of-defence	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/module-roles	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
+api	admin/members/leaver-access	GET	ADMIT	ADMIT	ADMIT
+api	admin/members/left-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	GET	ADMIT	ADMIT	REFUSE
@@ -723,6 +729,7 @@ api	admin/scim	DELETE	ADMIT	ADMIT	ADMIT
 api	admin/security-settings	GET	ADMIT	ADMIT	ADMIT
 api	admin/security-settings	PUT	ADMIT	ADMIT	ADMIT
 api	admin/security-settings/agent-enforcement	GET	ADMIT	ADMIT	ADMIT
+api	admin/security-settings/external-ai-acknowledgement	GET	ADMIT	ADMIT	ADMIT
 api	admin/security-settings/external-ai-acknowledgement	PUT	ADMIT	ADMIT	ADMIT
 api	admin/sessions	GET	ADMIT	ADMIT	ADMIT
 api	admin/sessions	DELETE	ADMIT	ADMIT	ADMIT
@@ -910,6 +917,15 @@ api	audits/inventory/ledger	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/ledger	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/places	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/readiness	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]	PATCH	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/conclusion	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/decisions	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/export	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/results	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/review	POST	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	GET	ADMIT	ADMIT	REFUSE
 api	audits/nis2-gap/external	POST	ADMIT	ADMIT	REFUSE
@@ -2908,6 +2924,7 @@ org-api	maturity/trend	GET	N/A	ADMIT	REFUSE
 org-api	members	POST	N/A	ADMIT	ADMIT
 org-api	members	PUT	N/A	ADMIT	ADMIT
 org-api	members	DELETE	N/A	ADMIT	ADMIT
+org-api	members/leaver-access	GET	N/A	ADMIT	ADMIT
 org-api	module-plans	GET	N/A	ADMIT	REFUSE
 org-api	module-plans/trials	POST	N/A	ADMIT	REFUSE
 org-api	module-seats	GET	N/A	ADMIT	REFUSE

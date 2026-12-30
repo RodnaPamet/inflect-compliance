@@ -219,6 +219,28 @@ describe('the sign-in challenge', () => {
         expect(calls).toContain('POST challenge/passkey/verify');
     });
 
+    it('offers one passkey button, and the QR code only once the passkey here has not worked', async () => {
+        server(() => ({ isVerified: true, passkeys: [passkey()] }), challenge);
+        startAuthentication.mockRejectedValue(Object.assign(new Error('closed'), { name: 'NotAllowedError' }));
+        show(<MfaChallengePage />);
+        const use = await button(mfa.usePasskey);
+        expect(screen.queryByRole('button', { name: mfa.phonePasskey.use })).toBeNull();
+        expect(screen.queryByText('or enter a code')).toBeNull();
+
+        await press(use);
+        expect(await screen.findByTestId('mfa-challenge-error')).toHaveTextContent(mfa.passkeyCancelled);
+        expect(await button(mfa.phonePasskey.use)).toBeEnabled();
+        // Nothing is asked for until the person wants the code.
+        expect(screen.queryByAltText(mfa.phonePasskey.qrAlt)).toBeNull();
+    });
+
+    it('offers the QR code at once where this browser has no passkeys', async () => {
+        delete (window as unknown as { PublicKeyCredential?: unknown }).PublicKeyCredential;
+        server(() => ({ passkeys: [passkey()] }));
+        show(<MfaChallengePage />);
+        expect(await button(mfa.phonePasskey.use)).toBeEnabled();
+    });
+
     it('offers both when both are set up', async () => {
         server(() => ({ isVerified: true, passkeys: [passkey()] }));
         show(<MfaChallengePage />);
@@ -275,6 +297,11 @@ describe('the sign-in challenge', () => {
 describe('a passkey on the phone, by our own QR code', () => {
     const text = mfa.phonePasskey;
     const started = { body: { token: 'T'.repeat(43) } };
+    /** On the sign-in challenge, the QR code is offered once the passkey here has not worked. */
+    const passkeyHereFails = async () => {
+        startAuthentication.mockRejectedValue(Object.assign(new Error('closed'), { name: 'NotAllowedError' }));
+        await press(await button(mfa.usePasskey));
+    };
     const type = async (number: string) => {
         await act(async () => void fireEvent.change(await screen.findByLabelText(text.numberLabel), { target: { value: number } }));
         await press(await button(text.confirm));
@@ -316,8 +343,10 @@ describe('a passkey on the phone, by our own QR code', () => {
         const calls = server(() => ({ passkeys: [passkey()] }), {
             'POST challenge/passkey/phone/start': started,
             'POST challenge/passkey/phone/verify': { body: { success: true } },
+            'POST challenge/passkey/start': { body: { options: { challenge: 'c' } } },
         });
         show(<MfaChallengePage />);
+        await passkeyHereFails();
         await press(await button(text.use));
         await type('123456');
         await waitFor(() => expect(window.location.hash).toBe('#by-phone'));
@@ -328,8 +357,10 @@ describe('a passkey on the phone, by our own QR code', () => {
         server(() => ({ passkeys: [passkey()] }), {
             'POST challenge/passkey/phone/start': started,
             'POST challenge/passkey/phone/verify': { body: { success: false, reason: 'START_AGAIN' } },
+            'POST challenge/passkey/start': { body: { options: { challenge: 'c' } } },
         });
         show(<MfaChallengePage />);
+        await passkeyHereFails();
         await press(await button(text.use));
         await type('123456');
         expect(await screen.findByTestId('mfa-phone-passkey-error')).toHaveTextContent(text.refused.START_AGAIN);

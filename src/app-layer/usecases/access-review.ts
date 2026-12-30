@@ -65,6 +65,7 @@ import {
     standingClearedDetails,
     type HeldStanding,
 } from './membership-standing';
+import { recordStoppedAccess, stopLeaverAccessInTx } from './leaver-access';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { AppError, badRequest, forbidden, notFound, ConflictError } from '@/lib/errors/types';
 import { ZodError } from 'zod';
@@ -1159,6 +1160,7 @@ export async function closeAccessReview(
 
         const executions: DecisionExecutionResult[] = [];
         const ended: HeldStanding[] = [];
+        const revoked: string[] = [];
         const now = new Date();
 
         for (const d of decisions) {
@@ -1185,6 +1187,7 @@ export async function closeAccessReview(
                     });
                     cleared = await clearStandingInTx(db, { tenantId: ctx.tenantId, userId: d.membership.userId });
                     ended.push(...cleared);
+                    revoked.push(d.membership.userId);
                     outcome = 'EXECUTED';
                     auditMutation.fromStatus = d.membership.status;
                     auditMutation.toStatus = 'DEACTIVATED';
@@ -1278,6 +1281,11 @@ export async function closeAccessReview(
                 outcome,
             });
         }
+
+        // The keys and links of everybody revoked end with their memberships,
+        // once, after the last of them is written.
+        const stopped = await stopLeaverAccessInTx(db, ctx, { tenantIds: [ctx.tenantId], userIds: revoked });
+        await recordStoppedAccess(db, ctx, 'ACCESS_REVIEW', stopped);
 
         await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
 

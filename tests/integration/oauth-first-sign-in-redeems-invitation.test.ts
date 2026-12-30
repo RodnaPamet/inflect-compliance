@@ -254,6 +254,7 @@ beforeAll(async () => {
     await prisma.tenantMembership.createMany({
         data: TENANTS.map((tenantId) => ({ tenantId, userId: inviterId, role: 'ADMIN' as const })),
     });
+    await prisma.orgMembership.create({ data: { organizationId: FIRM, userId: inviterId, role: 'ORG_ADMIN' } });
     await prisma.tenantIdentityProvider.create({
         data: { tenantId: ENFORCING, type: 'OIDC', name: 'Own SSO', isEnabled: true, isEnforced: true, configJson: {} },
     });

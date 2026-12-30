@@ -2016,7 +2016,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         path: new RegExp(`^${T}\\/admin\\/security-settings\\/external-ai-acknowledgement$`),
         permission: 'admin.manage',
         note:
-            'Recording or withdrawing the tenant acknowledgement that data read ' +
+            'Reading, recording or withdrawing the tenant acknowledgement that data read ' +
             'over a connection marked as reaching a business system may be sent ' +
             'to an external model provider. Without it, an EXTERNAL-residency ' +
             'agent run over such a connection refuses (#3872).',
@@ -2524,6 +2524,37 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'audits.fieldwork',
         note: 'Set a test count aside, once.',
     },
+    // Infleqt Audit 7c: the calculations over a whole stock list. Audit edition only.
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs(\\/[^/]+(\\/results)?)?$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The calculations of an audit with what another can be made with, one of them, and the items it lists.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+\\/export$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'A calculation as an Excel file.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs(\\/[^/]+\\/(decisions|conclusion))?$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Make a calculation, decide about a listed item, and conclude. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+\\/review$`),
+        methods: ['POST'],
+        permission: 'audits.manage',
+        note: 'Review the conclusion about a calculation, as another person than the one who gave it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'Set a calculation aside, once.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is
@@ -2927,6 +2958,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'closeConnectedAccessReview: OWNER + ADMIN.',
     },
     {
+        path: new RegExp(`^${T}\\/access-reviews\\/[^/]+\\/leaver-access$`),
+        methods: ['GET'],
+        permission: 'access_reviews.close',
+        note:
+            'What closing would stop: the keys and links of the people the ' +
+            'campaign revokes, asked by the dialog that closes it. The key of ' +
+            'the act it describes, never the view key every role holds.',
+    },
+    {
         // BEFORE the decision pattern below, for readability rather than
         // necessity: `/decisions/X/revoke` cannot match
         // `^…/decisions/[^/]+$` because `[^/]+` admits no slash, so neither
@@ -3124,7 +3164,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         // the route's own docblock makes that argument. So the gate is about
         // what the assistant may READ: the compliance product
         // (`controls.view`), or a held module that declares itself to the
-        // assistant (`pm.view`, Islestone module 6.4d). One function then says
+        // assistant (`crm.view`, `erp.bank_view`, `pm.view`; Islestone module
+        // 6.4d, #6958). One function then says
         // who has it and for which of the two (`requireAssistantAccess`).
         //
         // The streaming route must MATCH this, never loosen it: a transport
@@ -3132,7 +3173,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         // escalation introduced by a change of transport.
         path: new RegExp(`^${T}\\/assistant\\/ask$`),
         methods: ['POST'],
-        permission: ['controls.view', 'pm.view'],
+        permission: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'],
         mode: 'any',
         note:
             'Asks the assistant and returns a finished answer. Reader-level '
@@ -3142,7 +3183,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/assistant\\/stream$`),
         methods: ['POST'],
-        permission: ['controls.view', 'pm.view'],
+        permission: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'],
         mode: 'any',
         note:
             'The same turn as /assistant/ask, streamed as SSE. Same keys by '

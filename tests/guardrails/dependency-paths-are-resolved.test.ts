@@ -614,8 +614,8 @@ export function hardCodedDependencyPaths(rel: string, src: string): string[] {
  * checkout too — the local ESLint plugin by `eslint.config.mjs`, the manual
  * mock by Jest's resolver — so a spelled `node_modules` path in either
  * reproduces the exact bug, in a directory nobody would think to look at.
- * `prisma/` (seed + catalogue scripts), `.zap/` (the DAST report readers) and
- * the tracked `scratch/` helpers are here for the same reason.
+ * `prisma/` (seed + catalogue scripts) and `.zap/` (the DAST report readers)
+ * are here for the same reason.
  *
  * `public/` is the one first-party-looking directory left out, and the header
  * says why: it holds a vendored, minified swagger-ui bundle that is not ours
@@ -628,7 +628,6 @@ const SCANNED_PREFIXES = [
     'eslint-rules/',
     '__mocks__/',
     'prisma/',
-    'scratch/',
     '.zap/',
 ] as const;
 

@@ -23,7 +23,7 @@ const Nothing = () => null;
 const Fallback = ({ fallback }: Pick<ModuleSuggestionsProps, 'fallback'>) => fallback;
 
 export const MODULE_RECORDS: Readonly<Record<GrantedModuleId, ComponentType<ModuleRecordsProps> | null>> = {
-    CRM: null,
+    CRM: dynamic<ModuleRecordsProps>(() => import('@/components/crm/assistant/AnswerRecords').then((m) => m.AnswerRecords).catch(() => Nothing), { ssr: false }),
     ERP: null,
     PM: dynamic<ModuleRecordsProps>(() => import('@/components/pm/assistant/AnswerRecords').then((m) => m.AnswerRecords).catch(() => Nothing), { ssr: false }),
 };

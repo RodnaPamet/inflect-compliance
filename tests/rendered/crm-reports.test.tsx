@@ -111,6 +111,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     },
 }));
 
+import { AssistantPageContextProvider, useAssistantPageContext } from '@/components/assistant/assistant-page-context';
 import { ReportsClient } from '@/app/t/[tenantSlug]/(app)/crm/reports/ReportsClient';
 import {
     exportPath,
@@ -175,9 +176,9 @@ function report(over: Partial<CrmSalesReportRow['metrics']> = {}, filters: Parti
 const PIPELINES = [{ id: 'p-1', name: 'Sales', isDefault: true }];
 const DEFAULT_QUERY: CrmReportQuery = { period: 'last90' };
 
-function renderReport(props: Partial<React.ComponentProps<typeof ReportsClient>> = {}) {
+function renderReport(props: Partial<React.ComponentProps<typeof ReportsClient>> = {}, within: (page: React.ReactElement) => React.ReactElement = (page) => page) {
     const initialQuery = props.initialQuery ?? DEFAULT_QUERY;
-    return render(
+    return render(within(
         <ReportsClient
             initialReport={report()}
             initialQuery={initialQuery}
@@ -189,7 +190,7 @@ function renderReport(props: Partial<React.ComponentProps<typeof ReportsClient>>
             reviewsFinance={false}
             {...props}
         />,
-    );
+    ));
 }
 
 beforeEach(() => {
@@ -314,6 +315,21 @@ describe('the filters', () => {
         renderReport({ restoreSaved: true });
         expect(mockSwrPaths).toContain(metricsPath({ period: 'last365', owner: 'none' }));
         expect(window.location.search).toBe('?period=last365&owner=none');
+    });
+
+    it('are what the assistant is told, in the words its tools take, the saved ones and the open figure too', () => {
+        const Told = () => <output>{JSON.stringify(useAssistantPageContext().filters)}</output>;
+        const told = () => JSON.parse(screen.getByRole('status').textContent!) as unknown;
+        window.localStorage.setItem('crm-report:acme', JSON.stringify({ period: 'last30', owner: 'none' }));
+        renderReport({ restoreSaved: true }, (page) => (
+            <AssistantPageContextProvider>
+                {page}
+                <Told />
+            </AssistantPageContextProvider>
+        ));
+        expect(told()).toEqual({ days: '30', ownerUserId: 'none' });
+        fireEvent.change(screen.getByTestId('crm-report-period'), { target: { value: 'last365' } });
+        expect(told()).toEqual({ days: '365', ownerUserId: 'none' });
     });
 
     it('leave a period the URL named alone', () => {

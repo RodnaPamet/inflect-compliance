@@ -30,6 +30,7 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { PublicLinkRepository, type ListedPublicLinkRow, type PublicLinkRow, type PublicLinkSubject } from '@/app-layer/repositories/pm/PublicLinkRepository';
 import type { RequestContext } from '@/app-layer/types';
+import { lockActiveMaker } from '@/app-layer/usecases/active-maker';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { isCalendarDate, todayClock } from '@/lib/pm/clock';
@@ -148,7 +149,8 @@ export async function makePublicLink(ctx: RequestContext, of: PublicLinkSubject,
     return runInPmContext(ctx, async (db) => {
         // What the caller may not see is a 404 before anything else is said of it.
         const seen = await loadSubject(db, ctx, of);
-        // Whoever is being removed from the workspace opens no door behind them: their links end under this row's lock.
+        // Whoever is leaving the workspace opens no door behind them, however their membership ends.
+        await lockActiveMaker(db, ctx);
         if (!(await PmMemberRepository.lockMembership(db, ctx, ctx.userId))) throw forbidden('You are no longer a member of this workspace.');
         if (!(await PublicLinkRepository.lockSwitchedOn(db, ctx))) throw switchedOff();
         if (seen.projectId) await PublicLinkRepository.lockProject(db, ctx, seen.projectId);
@@ -187,7 +189,7 @@ export async function endPublicLink(ctx: RequestContext, of: PublicLinkSubject):
     return runInPmContext(ctx, async (db) => {
         await loadSubject(db, ctx, of);
         const row = await PublicLinkRepository.openLinkOf(db, ctx, of, dateOf(await publicLinkToday(db, ctx)));
-        return { ended: row !== null && (await endPublicLinks(db, ctx, { id: row.id }, 'BY_HAND')) === 1 };
+        return { ended: row !== null && (await endPublicLinks(db, ctx, { id: row.id }, 'BY_HAND')).length === 1 };
     });
 }
 
@@ -227,7 +229,7 @@ export async function setPublicLinksOn(ctx: RequestContext, linksOn: boolean, ex
         if (version !== (before?.version ?? 0) || (await PublicLinkRepository.setSwitch(db, ctx, version, linksOn)) !== 1) {
             throw new ConflictError('This changed since you read it.', { reason: 'VERSION_CONFLICT', current: await settingsData(db, ctx) });
         }
-        const ended = linksOn ? 0 : await endPublicLinks(db, ctx, 'ALL', 'SWITCHED_OFF');
+        const ended = linksOn ? 0 : (await endPublicLinks(db, ctx, 'ALL', 'SWITCHED_OFF')).length;
         await logEvent(db, ctx, {
             action: 'PUBLIC_LINK_SETTINGS_CHANGED',
             entityType: 'TenantPublicLinkSettings',

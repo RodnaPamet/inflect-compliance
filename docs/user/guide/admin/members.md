@@ -51,6 +51,8 @@ Use the page to decide who can reach this workspace and what each person can do 
 
 **Messages.** A green message confirms each change. A red message says why a change did not go through. Close either with its cross.
 
+**{{ui:leaverAccess.left.heading}}.** Shown only when there are some: API keys, shared links, tokens and invitations that work, made by people who are no longer members. Each row says who made it, when, and when it was last used, if Inflect knows. What normally goes on without its maker, such as device tokens and questionnaire links sent to suppliers, is folded below the rest.
+
 **The members table.** One row per member, active or deactivated. Removed members are not listed, and the page has no search box.
 
 | Column | What it shows |
@@ -148,6 +150,24 @@ Choose **{{ui:admin.members.deactivate}}** or **{{ui:admin.members.remove}}** in
 
 Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the row off the page. An Admin is not offered either action on an Owner's or an AI admin's row, and nobody is offered them on their own row. Removing a {{ui:roles.PROJECT_GUEST}} ends their access to every project they are in, and the dialog says so. When you deactivate several members at once, the confirmation says they lose access and keep their records.
 
+The dialog also lists what the person made here. An API key is shown with its first characters and when it was last used, so that you can tell which system uses it. If you may not open something, you see how many there are and not their names:
+
+- **What stops at once, for good:** their API keys, the audit pack links they shared, the invitations they sent that nobody has accepted, links to quotes, public links to projects and pages, and import connections. Inviting the person back does not bring any of it back.
+- **What goes on working:** the directory sync (SCIM) token, device tokens, questionnaire links sent to suppliers, and keys of connected agents and scanners. The workspace, a supplier or another system needs these. After the person has left, you find them under **{{ui:leaverAccess.left.heading}}** on this page. If the person may still hold a copy of a token, replace it.
+
+If a system still uses one of the keys, cancel, create a new key for it and switch it over first. When you ticked several people, the dialog also says how many of them are skipped, because you cannot end their membership here.
+
+If the dialog cannot read the list, it says so. The keys and links still stop when you continue. Changing a member's role stops nothing.
+
+### Stop what people who left still have
+
+Keys and links made by people who left before 29 December 2026 did not stop by themselves. Under **{{ui:leaverAccess.left.heading}}**:
+
+- For an API key a system still uses, create a new key and switch the system to it first. Then click **{{ui:leaverAccess.left.revoke}}** beside the old one and confirm. Do the same for a link somebody still needs.
+- **{{ui:leaverAccess.left.replace}}**, beside a directory sync (SCIM) token, takes you to the [{{ui:admin.scim.title}}](scim.md) page. Create a new token there, give it to your identity provider, and only then revoke the old one: revoking it first stops the sync for the whole company.
+- **{{ui:leaverAccess.left.open}}** takes you to the page where the others are stopped.
+- What is folded needs nothing from you. Stopping a device token stops every device that reports with it.
+
 ## What happens next
 
 - Every invite, revoked invite, role change, custom-role change, line-of-defence change, deactivation, removal and revoked session is recorded in the workspace's audit log, naming who made it. Open it from **{{ui:admin.auditLog}}** on the {{ui:admin.title}} page.
@@ -155,7 +175,7 @@ Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the 
 - A deactivated member loses access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they carried before. That custom role, not the invite's role, then decides what they can do, so the invite is refused if it grants permissions you do not have. If they were an Admin carrying a custom role only an Admin member can carry, invite them as an Admin, or the invite is refused.
 - What an Owner or Admin gave the member beyond their role does not come back with them: their line of defence, their payroll and bank access, and any role in a module, such as a project management role. All three are cleared when the member is deactivated, and also when your company directory or an access review ends their access. The audit log entry says what was cleared. Give the member what they still need once they are back.
 - A removed member's Inflect account is not deleted, only their place in this workspace. To bring them back, invite them again.
-- Deactivating or removing a member does not revoke the API keys they created. A key of theirs that is bound to an agent stops working. Their other keys keep working until someone revokes them on the {{ui:admin.nav.apiKeys}} page.
+- The member's API keys and shared links stop however their membership ends: on this page, through your company directory, when an access review closes, or when they leave the organization. The audit log entry **Keys and links of a leaver stopped** says how many of each kind. When your directory ended the membership, Owners and Admins also get a notification, because nobody saw a dialog first.
 
 ## Empty and error states
 

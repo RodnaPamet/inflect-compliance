@@ -62,6 +62,9 @@ import { ClientPeopleSection } from './ClientPeopleSection';
 import { ClientFileRetentionSection } from './ClientFileRetentionSection';
 import { RestrictedAccessCell, RestrictedAccessDialog } from './RestrictedAccessCell';
 import { ModuleRoleCell, moduleRoleRowOf } from './ModuleRoleCell';
+import { LeaverAccessNotice } from '@/components/members/LeaverAccessNotice';
+import { LeftBehindAccess } from '@/components/members/LeftBehindAccess';
+import { memberPreviewPaths, type MemberLeaverAct } from '@/lib/leaver-access/preview';
 import { moduleRoleLayers, type ModuleRoleLayer } from '@/lib/modules/role-layers';
 
 // ─── Types ───
@@ -309,6 +312,9 @@ export default function MembersAdminPage() {
         /** A guest of projects, whose places end with the membership (module map, 8.4g). */
         guest?: boolean;
     } | null>(null);
+
+    // A dialog that ends a membership is still reading what stops with it.
+    const [checkingLeavers, setCheckingLeavers] = useState(false);
 
     // Bulk selection + top action row (deactivate / remove).
     const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
@@ -712,7 +718,12 @@ export default function MembersAdminPage() {
         }
     };
 
-    const memberBulkActions: BulkActionDef[] = useMemo(() => [
+    const memberBulkActions: BulkActionDef[] = useMemo(() => {
+        const leavers = (act: MemberLeaverAct) => ({
+            details: <LeaverAccessNotice urls={memberPreviewPaths(act, [...selectedMemberIds]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />,
+            detailsPending: checkingLeavers,
+        });
+        return [
         {
             value: 'deactivate',
             label: t('members.deactivate'),
@@ -722,14 +733,16 @@ export default function MembersAdminPage() {
                 tone: 'warning',
                 confirmLabel: t('members.deactivate'),
                 description: t('members.bulkDeactivateDescription'),
+                ...leavers('deactivate'),
             },
         },
         {
             value: 'remove',
             label: t('members.remove'),
-            confirm: { tone: 'danger', confirmLabel: t('members.remove') },
+            confirm: { tone: 'danger', confirmLabel: t('members.remove'), ...leavers('remove') },
         },
-    ], [t]);
+        ];
+    }, [t, apiUrl, selectedMemberIds, checkingLeavers]);
 
     // Top action row for pending invites — revoke the selected invitations.
     // Loops the per-invite DELETE endpoint client-side (no bulk endpoint); a
@@ -1495,6 +1508,8 @@ export default function MembersAdminPage() {
                 reintroduce a hand-rolled `<input>` per CLAUDE.md
                 filter strategy. */}
 
+            <LeftBehindAccess onRevoked={() => void fetchMembers()} />
+
             {/* Members DataTable (Epic 48 migration).
                 R13-PR5 — the outer `cardVariants({ density: 'none' })`
                 wrapper was dropped so the DataTable primitive's own
@@ -1725,13 +1740,18 @@ export default function MembersAdminPage() {
                 title={endingMembership ? t('members.deactivateConfirmTitle', { email: endingMembership.email }) : ''}
                 description={t('members.deactivateConfirmBody')}
                 confirmLabel={t('members.deactivate')}
+                confirmDisabled={checkingLeavers}
                 onConfirm={async () => {
                     const pending = endingMembership;
                     setEndingMembership(null);
                     if (pending) await handleDeactivate(pending.membershipId, pending.email);
                 }}
                 onCancel={() => setEndingMembership(null)}
-            />
+            >
+                {endingMembership && (
+                    <LeaverAccessNotice urls={memberPreviewPaths('deactivate', [endingMembership.membershipId]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />
+                )}
+            </ConfirmDialog>
 
             <ConfirmDialog
                 showModal={endingMembership?.kind === 'remove'}
@@ -1742,13 +1762,18 @@ export default function MembersAdminPage() {
                 title={endingMembership ? t('members.removeConfirmTitle', { email: endingMembership.email }) : ''}
                 description={t(endingMembership?.guest ? 'members.removeGuestConfirmBody' : 'members.removeConfirmBody')}
                 confirmLabel={t('members.remove')}
+                confirmDisabled={checkingLeavers}
                 onConfirm={async () => {
                     const pending = endingMembership;
                     setEndingMembership(null);
                     if (pending) await handleRemove(pending.membershipId, pending.email);
                 }}
                 onCancel={() => setEndingMembership(null)}
-            />
+            >
+                {endingMembership && (
+                    <LeaverAccessNotice urls={memberPreviewPaths('remove', [endingMembership.membershipId]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />
+                )}
+            </ConfirmDialog>
         </div>
     );
 }

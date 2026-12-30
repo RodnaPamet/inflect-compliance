@@ -262,7 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a, 7b)
+                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, AuditInventoryRun with its sources and results (valuation, 7c), and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a to 7c)
                             audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
                             assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory: what one person tells the in-product assistant, what it remembers of them and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -1458,6 +1458,18 @@ new tenant-membership creation path).
   comparison, a line that could not be counted is a whole error until it is checked another
   way, and too low is never set against too high. The program concludes nothing, and help
   texts do not call the methods confirmed (decision 201).
+  **A valuation** (7c, #6257; `docs/implementation-notes/2026-12-29-audit-inventory-valuation.md`)
+  is one SQL statement over every item (`AuditInventoryValuationSql.ts`), held to a plain
+  walk in fractions (`tests/helpers/inventory-valuation-reference.ts`), and its rows are
+  never changed: measure at a million items before changing it. `AuditInventoryRunRepository`
+  is the one writer of a run; 7d and 7e hand it their own statement. Never set one item off
+  against another. What cannot be tested has one reason and its value, and nothing tested
+  never reads as nothing found. The words are "carried above what it can be sold for",
+  never that something must be written down, and that materials for production need another
+  test is always said. The form never fills in a cost of selling, a discount, a VAT rate or
+  whether a cost includes VAT. Every listed figure can be worked out again by hand from what
+  the file says (`valuation-steps.ts`), so a new step of the calculation is a new step there.
+  A decision and a conclusion are the test count's, in the same tables.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
@@ -1664,6 +1676,37 @@ new tenant-membership creation path).
   one-writer file holds a clear-only function that only that module calls. Take
   `lockAuditorIndependence` first, before the owner lock.
   `tests/guards/ended-membership-clears-its-standing.test.ts` lists every such act.
+- **What a leaver made that would go on without them stops with the membership**
+  (owner decisions, 2026-12-29; `usecases/leaver-access.ts`): their API keys,
+  shared audit pack links, open invitations, peer invitations, quote links,
+  public PM links and import connections, on every path, in the transaction that
+  ends the membership, once, after all of its membership writes. It is decided by
+  "no ACTIVE membership of the workspace is left", never by "a row was deleted":
+  a promotion in an organization deletes and remakes one. Nothing brings them
+  back. SCIM and device tokens, supplier links and the agents' own keys
+  (`STAYING_KINDS`) go on, with a warning. Rules that are easy to undo:
+  - `leaverAccessSources()` holds, per kind, the one where clause that counts, reads
+    and stops it, and the dialogs' preview words its answer
+    (`usecases/leaver-access-views.ts`): never compute what stops anywhere else.
+    It stops BY MAKER, one statement a kind, never by a list of ids: a person may
+    have made more than a statement takes parameters, and an invitation a colleague
+    sent again meanwhile is the colleague's.
+  - Pending invitations to the ORGANIZATION stop with their sender's
+    administration of it, removed or demoted (`revokeSentOrgInvitesInTx`), in both
+    editions: redeeming one would bring them back under a second address.
+  - Whoever makes one of these holds their own ACTIVE membership first
+    (`lockActiveMaker`, `usecases/active-maker.ts`); a new way to make one asks too.
+  - NO check at use on ordinary keys: it would stop at once the keys of people who
+    left before the rule, which an administrator stops one at a time from the list
+    on the Members and API keys pages. For the same reason a directory that repeats
+    itself about somebody already deactivated stops nothing.
+  - A module declares its own (`src/lib/modules/<m>/leaver-access.ts`, a SEAM), and
+    its records are counted, never named. Any other name goes only to a reader who
+    may open the record (`mayNameIn`).
+  - A directory (SCIM) asks nobody first, so Owners and Admins get a bell with how
+    many stopped.
+  - One audit row per person and workspace, `MEMBER_KEYS_AND_LINKS_STOPPED`, with
+    ids; a removed workspace's are in its `TENANT_REMOVED` row (`accessStopped`).
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:

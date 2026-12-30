@@ -59,7 +59,8 @@
  * COVERAGE, stated rather than implied: this compares Prisma-LEVEL
  * names only — model names, field names, enum names, enum values. It
  * is blind to everything `@map`/`@@map` renames at the database level,
- * to attribute and type changes on a field that keeps its name. It also
+ * to attribute and type changes on a field that keeps its name, and to
+ * `Unsupported(…)` columns, which no client carries. It also
  * covers `npm run typecheck` ONLY: `typecheck:ui-boundary` and
  * `typecheck:rendered` have no such hook, so a stale client still
  * reaches those as bare type errors.
@@ -113,7 +114,9 @@ function parseSchema() {
                 // attribute continuation such as `references: [id])`,
                 // whose first token would otherwise read as a field.
                 const f = /^([A-Za-z_]\w*)\s+([A-Za-z_]\w*)(\[\])?\??/.exec(line);
-                if (f) current.members.add(f[1]);
+                // Prisma leaves an `Unsupported("…")` column out of the
+                // client by design, so its absence there is not staleness.
+                if (f && f[2] !== 'Unsupported') current.members.add(f[1]);
             }
         }
     }

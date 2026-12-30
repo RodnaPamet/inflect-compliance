@@ -58,10 +58,10 @@
 #   [ ] Confirm the receipt endpoint POST /api/t/<slug>/agent-receipts
 #       accepts the daemon's receipt format for the pinned version.
 #
-# Mode "balanced" = detect + sign; it does NOT block tool calls. To
-# enforce blocking, switch the daemon to "strict" AND set the app's
-# PIPELOCK_STRICT_MODE=1 (default 0). We use ONLY the Apache-2.0 CORE
-# receipt format — NOT the Elastic-License-2.0 "fleet" features.
+# Mode "balanced" = detect + sign; it does NOT block tool calls, and the
+# app never refuses a call for want of a receipt. We use ONLY the
+# Apache-2.0 CORE receipt format — NOT the Elastic-License-2.0 "fleet"
+# features.
 #
 # Deliberately NOT Watchtower-labelled: no `com.centurylinklabs…enable`
 # label, so the mediator is never auto-updated underneath a pinned
@@ -74,10 +74,10 @@ services:
   # where the app VERIFIES the signature (native Node crypto) against
   # PIPELOCK_PUBLIC_KEY before trusting/linking them to the audit chain.
   #
-  # Mode "balanced" = detect + sign (does NOT block tool calls). To
-  # enforce blocking later, switch the daemon to "strict" AND set the
-  # app's PIPELOCK_STRICT_MODE=1 (default 0). We use ONLY the Apache-2.0
-  # CORE receipt format — NOT the Elastic-License-2.0 "fleet" features.
+  # Mode "balanced" = detect + sign (does NOT block tool calls), and
+  # the app never refuses a call for want of a receipt. We use ONLY the
+  # Apache-2.0 CORE receipt format — NOT the Elastic-License-2.0 "fleet"
+  # features.
   #
   # Key management (do this ONCE, out of band — see the runbook below):
   #   1. Generate an Ed25519 keypair for the mediator:

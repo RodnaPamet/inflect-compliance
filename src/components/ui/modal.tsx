@@ -609,6 +609,10 @@ export interface ConfirmModalProps {
     onConfirm: () => void | Promise<unknown>;
     /** Called when the user cancels or dismisses. Always fires on close. */
     onCancel?: () => void;
+    /** More than a sentence of consequences: a list, or something still being read. Under the description, and it scrolls. */
+    children?: ReactNode;
+    /** Hold the primary action, while `children` is still finding out what it does. */
+    confirmDisabled?: boolean;
 }
 
 const toneIcon: Record<ConfirmTone, React.JSX.Element> = {
@@ -642,6 +646,8 @@ function Confirm({
     cancelLabel,
     onConfirm,
     onCancel,
+    children,
+    confirmDisabled = false,
 }: ConfirmModalProps) {
     const t = useTranslations("common");
     const resolvedConfirmLabel = confirmLabel ?? t("ui.confirm");
@@ -713,6 +719,7 @@ function Confirm({
                     </div>
                 </div>
             </Header>
+            {children ? <Body>{children}</Body> : null}
             <Actions>
                 <Button
                     type="button"
@@ -733,6 +740,7 @@ function Confirm({
                     // double-submit is closed in the DOM and not only by the
                     // guard at the top of handleConfirm.
                     loading={pending}
+                    disabled={confirmDisabled}
                     onClick={handleConfirm}
                 >
                     {resolvedConfirmLabel}

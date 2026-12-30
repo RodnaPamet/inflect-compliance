@@ -101,15 +101,15 @@ const routeArgs = (): { params: Promise<{ tenantSlug: string }> } => ({
  * permission set is nested by domain — `{ controls: { view, ... }, ... }` — so
  * only that leaf is flipped and the rest of the set stays real.
  *
- * Since Islestone 6.4d the route opens for either of two keys, the controls'
- * and the projects', so the denied set lacks both.
+ * Since Islestone 6.4d the route opens for the opening key of a module too, so
+ * the denied set lacks each of those (`MODULE_ASSISTANTS`).
  */
 function ctxFor(opts: { withControlsView: boolean; role?: 'EDITOR' | 'READER' }): Record<string, unknown> {
     const role = opts.role ?? 'EDITOR';
     const base = getPermissionsForRole(role) as unknown as Record<string, Record<string, boolean>>;
     const permissions = opts.withControlsView
         ? base
-        : { ...base, controls: { ...base.controls, view: false }, pm: { ...base.pm, view: false } };
+        : { ...base, controls: { ...base.controls, view: false }, pm: { ...base.pm, view: false }, crm: { ...base.crm, view: false }, erp: { ...base.erp, bank_view: false } };
     return {
         requestId: 'req-1',
         tenantId: 'tenant-1',

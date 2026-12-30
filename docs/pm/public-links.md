@@ -32,7 +32,8 @@ Four things, each asked at every opening of an address and before a link is made
 - its project is archived, deleted or made private, or the import that made it is undone;
 - its page is deleted, alone or under another, or moved into a private project;
 - the workspace turns public links off, or no longer holds the module;
-- whoever made it is removed from the workspace.
+- whoever made it stops being an active member of the workspace, however that happens
+  (`usecases/leaver-access.ts`).
 
 Undoing any of these brings no link back. `act` in `usecases/pm/project-access.ts` makes a project private and calls `endPublicLinks(db, ctx, { projectId })` after writing the project's row: the row's lock is what a link being made at the same moment waits for. Its preview says first how many links would end (`ends.workspace.publicLinks`).
 

@@ -15,6 +15,11 @@ import {
     MIN_KEY_ROTATION_DAYS,
     resolveRotationAge,
 } from '@/lib/agentic/credential-hygiene';
+import {
+    acknowledgementFrom,
+    EXTERNAL_AI_ACK_SELECT,
+    isAcknowledged,
+} from '@/lib/agentic/external-residency-gate';
 import { keysRefusedWhenEnforcing } from '@/lib/agentic/agent-registration-gate';
 import {
     TURN_CAP_MAX,
@@ -1009,6 +1014,50 @@ export async function updateTenantSecurityConfig(
             agentMaxSubagentsPerTurn: row?.agentMaxSubagentsPerTurn ?? null,
             agentMaxToolCallsPerTurn: row?.agentMaxToolCallsPerTurn ?? null,
             turnCaps: turnCapsFor(ceilings, row),
+        };
+    });
+}
+
+/** What the AI features page shows of the acknowledgement below. */
+export interface ExternalAiBusinessDataAcknowledgementView {
+    /** Present AND attributable, by the gate's own rule (`isAcknowledged`). */
+    acknowledged: boolean;
+    acknowledgedAt: Date | null;
+    /** Who confirmed it, while they are still a member here; otherwise null. */
+    acknowledgedBy: string | null;
+}
+
+/**
+ * Read the acknowledgement `setExternalAiBusinessDataAcknowledgement` records,
+ * under the same settings key. Whether it is in force is asked of the gate's own
+ * predicate, so the page and a run can never disagree.
+ *
+ * The stored author is an id with no foreign key, because the act outlives the
+ * account. It is turned into a name only through a membership of THIS
+ * workspace, so a person who has left is not named.
+ */
+export async function getExternalAiBusinessDataAcknowledgement(
+    ctx: RequestContext,
+): Promise<ExternalAiBusinessDataAcknowledgementView> {
+    assertCanManageSecuritySettings(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const ack = acknowledgementFrom(
+            await db.tenantSecuritySettings.findUnique({
+                where: { tenantId: ctx.tenantId },
+                select: EXTERNAL_AI_ACK_SELECT,
+            }),
+        );
+        if (!isAcknowledged(ack) || !ack.byUserId) {
+            return { acknowledged: false, acknowledgedAt: null, acknowledgedBy: null };
+        }
+        const member = await db.tenantMembership.findFirst({
+            where: { tenantId: ctx.tenantId, userId: ack.byUserId },
+            select: { user: { select: { name: true, email: true } } },
+        });
+        return {
+            acknowledged: true,
+            acknowledgedAt: ack.at,
+            acknowledgedBy: member?.user.name || member?.user.email || null,
         };
     });
 }

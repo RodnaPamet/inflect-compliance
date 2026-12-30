@@ -7,7 +7,7 @@ import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { dayOf, readMemo, standingOf, type CountMoment, type EntryKind, type MemoLine, type RemarkCode, type SetAsideCode } from '@/lib/audit-inventory/count';
 import type { Certainty, CountMethod, DrawRound, LeftOut } from '@/lib/audit-inventory/draw';
 import {
-    RESULTS_VERSION, errorsByHand, judgeLine, projectedOf, projectionOf,
+    errorsByHand, judgeLine, projectedOf, projectionOf, rulesVersionOf,
     type BookLine, type CountedEntry, type DecisionCode, type DrawToProject, type ErrorsByHand, type FiguresThen, type LineResult, type OpenLines, type ProjectedFigures, type Projection, type Records,
 } from '@/lib/audit-inventory/results';
 import { mayRecordInventory, mayReviewInventory } from '../policies/audit-inventory.policies';
@@ -70,6 +70,8 @@ export interface DecisionView {
 export interface ResultLine extends LineResult {
     id: string;
     basis: BookLine['basis'];
+    /** Drawn by the hits of two steps in a row, it stands for both. */
+    hits: BookLine['hits'];
     code: string | null;
     name: string | null;
     group: string | null;
@@ -208,7 +210,7 @@ export const toCountedEntry = (entry: StoredEntry): CountedEntry => ({
     recordedAt: entry.recordedAt.toISOString(),
 });
 
-export const toBookLine = (line: StoredLine): BookLine => ({ basis: line.basis as BookLine['basis'], bookQuantity: text(line.bookQuantity), bookValue: text(line.bookValue), inList: line.inList as BookLine['inList'] });
+export const toBookLine = (line: StoredLine): BookLine => ({ basis: line.basis as BookLine['basis'], hits: line.secondHitAt === null ? 1 : 2, bookQuantity: text(line.bookQuantity), bookValue: text(line.bookValue), inList: line.inList as BookLine['inList'] });
 export const theDay = (count: StoredCount) => ({ countMoment: count.countMoment as CountMoment, listDay: count.listDay && isoDay(count.listDay) });
 export const toPlaceDay = (record: StoredPlace) => ({ countedOn: record.countedOn && isoDay(record.countedOn), countMoment: record.countMoment as CountMoment | null, recordedAt: record.recordedAt.toISOString() });
 const toDecision = ({ about, explained }: StoredDecision) => ({ about: about.toFixed(), explained: explained.toFixed() });
@@ -332,6 +334,7 @@ export async function readResults(db: PrismaTx, ctx: RequestContext, count: Stor
         const view: ResultLine = {
             id: stored.id,
             basis: line.basis,
+            hits: line.hits,
             code: stored.itemCode,
             name: stored.itemName,
             group: stored.productGroup,
@@ -391,7 +394,7 @@ export async function readResults(db: PrismaTx, ctx: RequestContext, count: Stor
         otherDraws: await readOtherDraws(db, ctx, drawsLike(count.id, draws).filter(({ id }) => id !== count.id)),
         open: openLinesOf(judged.map(({ result }) => result)),
         lines: judged.map(({ view }) => view).sort((a, b) => inByteOrder(a.place, b.place) || Number(a.code === null) - Number(b.code === null) || inByteOrder(a.code ?? '', b.code ?? '') || inByteOrder(a.name ?? '', b.name ?? '')),
-        conclusions: signOffs.flatMap((one, i) => (one.step === 'CONCLUDED' ? [toConclusion(one, signOffs.slice(i + 1), named)] : [])).reverse(),
+        conclusions: signOffs.flatMap((one, i) => (one.step === 'CONCLUDED' ? [toConclusion(one, signOffs.slice(i + 1), rulesVersionOf(count), named)] : [])).reverse(),
         conclusionOutOfDate: outOfDate,
         since: conclusion && outOfDate ? sinceThen((conclusion.figures as unknown as FiguresThen).records, { lines, entries, places, decisions }) : null,
         lastSignOff: signOffs.at(-1)?.ordinal ?? 0,
@@ -438,8 +441,8 @@ function sinceThen(then: Records, now: { lines: readonly StoredLine[]; entries: 
     };
 }
 
-/** A conclusion with the review given on it before the next one. `after`: what was signed after it. */
-function toConclusion(one: StoredSignOff, after: readonly StoredSignOff[], named: (id: string) => Person): ConclusionView {
+/** A conclusion with the review given on it before the next one. `after`: what was signed after it. `rules`: the version its count is worked out by now. */
+function toConclusion(one: StoredSignOff, after: readonly StoredSignOff[], rules: number, named: (id: string) => Person): ConclusionView {
     const next = after[0];
     return {
         ordinal: one.ordinal,
@@ -448,7 +451,7 @@ function toConclusion(one: StoredSignOff, after: readonly StoredSignOff[], named
         at: one.signedAt.toISOString(),
         review: next?.step === 'REVIEWED' ? { by: named(next.reviewedByUserId!), at: next.signedAt.toISOString() } : null,
         figures: one.figures as unknown as FiguresThen,
-        rulesChanged: one.rulesVersion !== RESULTS_VERSION,
+        rulesChanged: one.rulesVersion !== rules,
     };
 }
 

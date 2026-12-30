@@ -40,7 +40,7 @@ Use it to decide once whether anything may leave the workspace this way, and to 
 
 A link that has ended opens nothing, and it cannot be brought back. You can make a new one, with another address.
 
-A link also ends by itself: after its last day, when its project is archived, deleted or made private, when its page is deleted or moved to a private project, and when the person who made it is removed from the workspace. A workspace can have 200 links at a time, one for each project and each page.
+A link also ends by itself: after its last day, when its project is archived, deleted or made private, when its page is deleted or moved to a private project, and when the person who made it is removed from the workspace or deactivated. A workspace can have 200 links at a time, one for each project and each page.
 
 Who made a link, who ended it and why is in the audit log. The address never is.
 

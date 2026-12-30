@@ -27,6 +27,7 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { cn } from '@inflect/ui/lib/cn';
 
 import { countHref } from '../../inventory/counts/_components/count-ui';
+import { valuationHref } from '../../inventory/valuation/_components/valuation-ui';
 import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, pollWhileSummarised, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
 import { CompletePanel } from './CompletePanel';
 import { DatasetFacts } from './DatasetFacts';
@@ -151,9 +152,9 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                     {uses.length > 0 && (
                         <InlineNotice variant="warning" title={words.problem('DATASET_IN_USE')} id="client-data-in-use">
                             <ul>
-                                {uses.map(({ id, number }) => (
+                                {uses.map(({ id, kind, number }) => (
                                     <li key={id}>
-                                        <TextLink href={countHref(tenantSlug, id)}>{t('detail.usedByCount', { number })}</TextLink>
+                                        {kind === 'COUNT' ? <TextLink href={countHref(tenantSlug, id)}>{t('detail.usedByCount', { number })}</TextLink> : <TextLink href={valuationHref(tenantSlug, id)}>{t('detail.usedByValuation', { number })}</TextLink>}
                                     </li>
                                 ))}
                             </ul>

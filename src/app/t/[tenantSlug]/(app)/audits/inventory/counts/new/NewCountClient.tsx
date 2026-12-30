@@ -135,11 +135,11 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
         const said = { percent: certainty, amount: money(limit, currency) };
         if (byNumber) return mayBeTooFewFor(value, lines!, limit, certainty) ? { text: t('form.tooFew', { count: lines!, ...said }), warns: true } : { text: t('form.enoughLines', { count: lines!, ...said }), warns: false };
         const interval = intervalFromMisstatement(limit, certainty);
-        // One item may be worth most of the list, and is one line.
-        const about = Math.min(aboutHowMany(value, interval), units);
+        // The most it can be. One item may be worth many steps, or be drawn twice, and is one line.
+        const most = Math.min(aboutHowMany(value, interval), units);
         if (toMillionths(value) < toMillionths(interval)) return { text: t('form.listTooSmall', { total: money(value, currency) }), warns: true };
-        const text = t('form.about', { count: about, lines: number(about), interval: money(interval, currency), ...said });
-        return about > COUNT_LINES_MAX ? { text: `${text} ${t('form.aboutTooMany', { max: number(COUNT_LINES_MAX) })}`, warns: true } : { text, warns: false };
+        const text = t('form.about', { count: most, lines: number(most), interval: money(interval, currency), ...said });
+        return most > COUNT_LINES_MAX ? { text: `${text} ${t('form.aboutTooMany', { max: number(COUNT_LINES_MAX) })}`, warns: true } : { text, warns: false };
     }
     const would = estimate();
 
@@ -360,7 +360,7 @@ export function NewCountClient({ tenantSlug, initialAuditId, initialListId }: { 
                                 )}
                                 {byNumber && (
                                     <div className="grid grid-cols-1 gap-default md:grid-cols-2">
-                                        <FormField label={t('form.asked')} error={need('asked')} required>
+                                        <FormField label={t('form.asked')} description={method === 'VALUE' ? t('form.askedHint') : undefined} error={need('asked')} required>
                                             <Input id="count-asked" inputMode="numeric" value={asked} maxLength={6} autoComplete="off" onChange={(e) => setAsked(e.target.value)} />
                                         </FormField>
                                         <FormField label={t('form.sizeReason')} description={t('form.sizeReasonHint')} error={need('sizeReason')} required>

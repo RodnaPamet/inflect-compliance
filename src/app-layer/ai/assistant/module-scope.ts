@@ -36,6 +36,8 @@ export interface AssistantModuleScope {
     /** Which tools this turn offers: a module's rule about one that is closed is left out too. */
     readonly offers: (tool: string) => boolean;
     readonly tenantSlug: string | undefined;
+    /** The person's day, `YYYY-MM-DD`, where a module needs it (`needsToday`). */
+    readonly today?: string;
 }
 
 export const NO_MODULE_SCOPE: AssistantModuleScope = { compliance: true, modules: [], routes: [], holds: () => false, offers: () => false, tenantSlug: undefined };
