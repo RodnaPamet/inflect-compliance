@@ -4,7 +4,8 @@
  * now, held until this transaction ends?
  *
  * `FOR SHARE` waits for whoever is ending the membership and makes them wait
- * for us. So a key made at the same moment as a removal is either seen and
+ * for us. `FOR KEY SHARE` would not do: it conflicts with a delete and not with
+ * a change of status, so a deactivation at the same moment would go unseen. So a key made at the same moment as a removal is either seen and
  * stopped by it, or refused here. Take it before the row is written, and
  * before any row a colleague could be holding (an invitation's).
  *
@@ -25,6 +26,6 @@ export async function lockActiveMaker(db: Pick<PrismaTx, '$queryRawUnsafe'>, mak
         maker.userId,
     );
     if (rows.length === 0) {
-        throw forbidden('Only an active member of this workspace can make this.', { reason: MAKER_NOT_A_MEMBER });
+        throw forbidden('A key, link or invitation is made only for an active member of this workspace. The person this one is for is no longer one.', { reason: MAKER_NOT_A_MEMBER });
     }
 }

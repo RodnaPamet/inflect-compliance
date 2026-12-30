@@ -31,27 +31,64 @@ export type StayingKind = (typeof STAYING_KINDS)[number];
 
 export type LeaverAccessKind = StoppingKind | StayingKind;
 
+/** An open invitation to the organization itself: stopped with its administration (`org-members.ts`), and so only in that dialog. */
+export type OrgStoppingKind = 'ORG_INVITATION';
+
 /**
- * Refused already while their maker is no active member, so somebody who has
- * left has none that works. They are stopped so that they do not come back.
+ * In the list of what leavers still have: first what the owner's decision 5 is
+ * about, then what a colleague should replace, then the rest. Not in it: a peer
+ * invitation and a quote link, which are refused already while their maker is no
+ * active member. They are stopped so that they do not come back.
  */
-export const DORMANT_WITHOUT_MAKER: ReadonlySet<LeaverAccessKind> = new Set(['PEER_INVITATION', 'QUOTE_LINK']);
+export const LEFT_BEHIND_ORDER: readonly LeaverAccessKind[] = [
+    'API_KEY',
+    'AUDIT_PACK_LINK',
+    'SCIM_TOKEN',
+    'INVITATION',
+    'PUBLIC_LINK',
+    'IMPORT_SOURCE',
+    'DEVICE_TOKEN',
+    'SUPPLIER_LINK',
+    'PEER_CREDENTIAL',
+    'HOST_CONSUMER',
+    'SCANNER_KEY',
+    'PROBER_KEY',
+    'APPROVER_KEY',
+];
 
-/** How many names a dialog is given per kind; the rest are counted. */
-export const NAMES_SHOWN = 5;
+/** Meant to go on after whoever made them has left, so the list keeps them folded: nobody has to act on one. */
+export const USUALLY_KEPT: ReadonlySet<LeaverAccessKind> = new Set(STAYING_KINDS.filter((k) => k !== 'SCIM_TOKEN'));
 
-/** One kind of thing in a dialog: how many, and the names of the first few that have one. */
-export interface LeaverAccessGroup<K extends LeaverAccessKind = LeaverAccessKind> {
+/** How many of a kind a dialog is given, those in use first; the rest are counted. */
+export const LISTED_MAX = 100;
+
+/** One thing in a dialog. */
+export interface LeaverAccessItem {
+    /** Null where the reader is not told what it is about. */
+    readonly name: string | null;
+    /** A key's first characters, which are how it is matched to the system that uses it. */
+    readonly hint: string | null;
+    /** Which workspace, where a dialog is about more than one. */
+    readonly workspace: string | null;
+    readonly lastUsedAt: string | null;
+    /** A directory sync token made before its maker was recorded: it may be somebody else's. */
+    readonly makerUnknown: boolean;
+}
+
+/** One kind of thing in a dialog: how many, and the first of them. */
+export interface LeaverAccessGroup<K extends LeaverAccessKind | OrgStoppingKind = LeaverAccessKind | OrgStoppingKind> {
     readonly kind: K;
     readonly count: number;
-    readonly names: readonly string[];
+    readonly items: readonly LeaverAccessItem[];
 }
 
 /** What ending these memberships would do. */
 export interface LeaverAccessPreview {
-    /** The memberships it was read for that still exist. */
+    /** The memberships it was read for that this would end. */
     readonly people: number;
-    readonly stops: ReadonlyArray<LeaverAccessGroup<StoppingKind>>;
+    /** People chosen whose membership the act will refuse to end: their things are not in this. */
+    readonly skipped: number;
+    readonly stops: ReadonlyArray<LeaverAccessGroup<StoppingKind | OrgStoppingKind>>;
     readonly staying: ReadonlyArray<LeaverAccessGroup<StayingKind>>;
 }
 
@@ -61,6 +98,8 @@ export interface LeftBehindItem {
     readonly kind: LeaverAccessKind;
     /** Null where the reader is not told what it is about (a module's own record). */
     readonly name: string | null;
+    /** A key's first characters. */
+    readonly hint: string | null;
     readonly madeBy: { readonly id: string; readonly name: string | null };
     readonly createdAt: string;
     readonly lastUsedAt: string | null;
@@ -72,6 +111,6 @@ export interface LeftBehindItem {
 
 export interface LeftBehind {
     readonly items: readonly LeftBehindItem[];
-    /** More than the list holds: the oldest are shown. */
+    /** More than the list holds, which is in the order of `LEFT_BEHIND_ORDER`. */
     readonly truncated: boolean;
 }

@@ -32,6 +32,7 @@ import * as Y from 'yjs';
 
 import type { PublicView } from '@/app-layer/domain/pm/public-view';
 import type { RequestContext } from '@/app-layer/types';
+import { stopLeaverAccessInTx } from '@/app-layer/usecases/leaver-access';
 import { setOrganizationModuleGrantAsPlatform, setWorkspaceModuleOptOut } from '@/app-layer/usecases/org-module-grants';
 import { attachFileInTx } from '@/app-layer/usecases/pm/file-upload';
 import { createMilestone, setWorkItemMilestone } from '@/app-layer/usecases/pm/milestone';
@@ -52,6 +53,7 @@ import { replaceDocContent } from '@/lib/pm/pages/projection';
 import { PUBLIC_LINK_MAX_DAYS, PUBLIC_LINKS_PER_WORKSPACE } from '@/lib/pm/public-links/config';
 
 import { prismaTestClient } from '../helpers/db';
+import { duringUncommitted } from '../helpers/during-uncommitted';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
 import { DB_AVAILABLE } from './db-helper';
 
@@ -382,7 +384,7 @@ describeFn('public links', () => {
             expect((await openPrivateProject(owner, projectId)).ends.workspace!.publicLinks).toBe(0);
             // With no link left there is nothing to end, and the audit log says nothing.
             const entries = (await audited('PUBLIC_LINKS_ENDED')).length;
-            expect(await runInPmContext(owner, (db) => endPublicLinks(db, owner, { projectId }))).toBe(0);
+            expect(await runInPmContext(owner, (db) => endPublicLinks(db, owner, { projectId }))).toEqual([]);
             expect(await audited('PUBLIC_LINKS_ENDED')).toHaveLength(entries);
             expect((await Promise.all(tokens.map(shown))).map((v) => v !== null)).toEqual([false, false, true]);
         });
@@ -493,6 +495,21 @@ describeFn('public links', () => {
                 await race({ projectId }, () => setPublicLinksOn(owner, false));
                 await setPublicLinksOn(owner, true);
             }
+        });
+
+        it('a link being made while its maker is being deactivated is not made, or is ended with the rest', async () => {
+            const userId = await w.addMember('going', 'ADMIN');
+            const { id: projectId } = await project();
+            const made = duringUncommitted(
+                prisma,
+                async (tx) => {
+                    await tx.tenantMembership.update({ where: { tenantId_userId: { tenantId: w.tenantId, userId } }, data: { status: 'DEACTIVATED' } });
+                    await stopLeaverAccessInTx(tx, owner, { tenantIds: [w.tenantId], userIds: [userId] });
+                },
+                () => makePublicLink(w.as('going', 'ADMIN'), { projectId }, { lastDay: day(1) }),
+            );
+            expect(await refusal(made)).toBe('MAKER_NOT_A_MEMBER');
+            expect(await links({ createdByUserId: userId })).toBe(0);
         });
 
         it('made five times at once, a project has one link, and one address opens', async () => {

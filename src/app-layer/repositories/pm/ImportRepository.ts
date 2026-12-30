@@ -565,6 +565,13 @@ interface CredentialWrite {
     connectedByUserId: string;
 }
 
+/** Whose sources, and where; without `makers`, everybody's. */
+interface ConnectedBy {
+    readonly tenantIds: string[];
+    readonly makers?: { in: string[] } | { notIn: string[] };
+}
+const connectedWhere = ({ tenantIds, makers }: ConnectedBy) => ({ tenantId: { in: tenantIds }, connectedByUserId: makers ?? { not: null }, removedAt: null });
+
 /** The connected sources (decision 722; A39d). A removed one keeps its row, with no credential. */
 export class ImportSourceRepository {
     /** The workspace's live sources, newest first. */
@@ -634,14 +641,20 @@ export class ImportSourceRepository {
         return hit !== null;
     }
 
-    /** The live sources these people connected, or everybody, in these workspaces: for the end of their memberships. */
-    static async connectedBy(db: PrismaTx, of: { tenantIds: string[]; makers?: { in: string[] } | { notIn: string[] } }): Promise<Array<{ id: string; tenantId: string; connectedByUserId: string | null; createdAt: Date; lastUsedAt: Date | null }>> {
-        // guardrail-allow: unbounded — a workspace's sources are few, and a part of them would leave a credential behind.
+    /** The first of the live sources these people connected, or everybody, in these workspaces: for the end of their memberships. */
+    static async connectedBy(db: PrismaTx, of: ConnectedBy, take: number): Promise<Array<{ id: string; tenantId: string; connectedByUserId: string | null; createdAt: Date; lastUsedAt: Date | null }>> {
         return db.importSource.findMany({
-            where: { tenantId: { in: of.tenantIds }, connectedByUserId: of.makers ?? { not: null }, removedAt: null },
+            where: connectedWhere(of),
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
             select: { id: true, tenantId: true, connectedByUserId: true, createdAt: true, lastUsedAt: true },
         });
+    }
+
+    /** How many each of them has. */
+    static async countConnectedBy(db: PrismaTx, of: ConnectedBy): Promise<Array<{ tenantId: string; userId: string; count: number }>> {
+        const rows = await db.importSource.groupBy({ by: ['tenantId', 'connectedByUserId'], where: connectedWhere(of), _count: true });
+        return rows.flatMap((r) => (r.connectedByUserId ? [{ tenantId: r.tenantId, userId: r.connectedByUserId, count: r._count }] : []));
     }
 
     /** Destroy the credentials of the sources a person connected, in the transaction that ends their membership (decision 722). Returns which. */

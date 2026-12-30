@@ -59,9 +59,11 @@ import {
     claimInviteSeatsInTx,
     planInviteSeats,
     releaseInviteReservationsInTx,
+    releaseReservationsOfInvitesInTx,
     reserveInviteSeatsInTx,
 } from './module-seats';
 import { lockActiveMaker } from './active-maker';
+import type { LeaverAccessSource, LeaverScope } from './leaver-access-types';
 import { clearStandingInTx, standingClearedDetails } from './membership-standing';
 
 // ─── Constants ──────────────────────────────────────────────────────
@@ -789,25 +791,54 @@ export async function writeExternalAuditorInviteInTx(
     return { invite: inv, url: `/invite/${token}` };
 }
 
-/**
- * Revoke a still-pending invite, inside the caller's transaction. True when one
- * was. With `sentBy`, only while it is still that person's: a colleague who
- * invited the same address again took it over.
- */
+/** Revoke a still-pending invite, inside the caller's transaction. True when one was. */
 export async function revokePendingInviteInTx(
     db: PrismaTx,
     tenantId: string,
     inviteId: string,
     now: Date,
-    sentBy?: string,
 ): Promise<boolean> {
     const { count } = await db.tenantInvite.updateMany({
-        where: { id: inviteId, tenantId, acceptedAt: null, revokedAt: null, ...(sentBy ? { invitedById: sentBy } : {}) },
+        where: { id: inviteId, tenantId, acceptedAt: null, revokedAt: null },
         data: { revokedAt: now },
     });
     if (count === 1) await releaseInviteReservationsInTx(db, inviteId, 'INVITE_REVOKED');
     return count === 1;
 }
+
+const sentBy = ({ tenantIds, makers }: LeaverScope, now: Date) =>
+    ({ tenantId: { in: tenantIds }, invitedById: makers, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } }) satisfies Prisma.TenantInviteWhereInput;
+
+/**
+ * The open invitations a person sent, which end with their membership
+ * (`usecases/leaver-access.ts`, the only caller, which writes the audit row).
+ * One statement whoever's and however many: each lives seven days, so somebody
+ * may leave hundreds. A colleague who has just invited the address again is its
+ * sender now, and keeps it.
+ */
+export const sentInvitations: LeaverAccessSource = {
+    count: async (db, scope, now) =>
+        (await db.tenantInvite.groupBy({ by: ['tenantId', 'invitedById'], where: sentBy(scope, now), _count: true })).map((r) => ({
+            tenantId: r.tenantId, userId: r.invitedById, count: r._count,
+        })),
+    read: async (db, scope, now, take) =>
+        (await db.tenantInvite.findMany({
+            where: sentBy(scope, now),
+            select: { id: true, tenantId: true, invitedById: true, email: true, createdAt: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+        })).map((r) => ({ id: r.id, tenantId: r.tenantId, userId: r.invitedById, name: r.email, createdAt: r.createdAt, lastUsedAt: null })),
+    stop: async (db, { tenantId }, makers, now) => {
+        const revoked = await db.tenantInvite.updateManyAndReturn({
+            where: sentBy({ tenantIds: [tenantId], makers: { in: makers } }, now),
+            data: { revokedAt: now },
+            select: { id: true, invitedById: true },
+        });
+        // Each hands back the module seat it reserved.
+        await releaseReservationsOfInvitesInTx(db, revoked.map((r) => r.id));
+        return revoked.map((r) => ({ id: r.id, userId: r.invitedById }));
+    },
+};
 
 /** An invitation withdrawn because the person it was for left the firm. */
 export interface WithdrawnInvite {

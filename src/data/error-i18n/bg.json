@@ -240,6 +240,7 @@
   "A key has no records of its own.": "Ключът няма собствени записи.",
   "A key is limited to at most {0} projects.": "Ключ се ограничава до най-много {0} проекта.",
   "A key prefix is 2 to 10 letters or digits, starting with a letter.": "Префиксът на ключа е от 2 до 10 букви или цифри и започва с буква.",
+  "A key, link or invitation is made only for an active member of this workspace. The person this one is for is no longer one.": "Ключ, връзка или покана се създава само за активен член на това работно пространство. Човекът, за когото е това, вече не е такъв.",
   "A kind is POSTING or PARENT.": "Видът е POSTING или PARENT.",
   "A known calendar provider is required": "Необходим е известен доставчик на календар",
   "A label is 1 to 200 characters.": "Наименованието е от 1 до 200 знака.",

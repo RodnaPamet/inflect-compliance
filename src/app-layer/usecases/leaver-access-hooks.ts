@@ -1,18 +1,12 @@
 /**
- * Which modules hold keys or links that end with their maker's membership.
- * Exhaustive over the granted modules, so a module added to the gate says here
- * whether it has any. The dependency points from Platform to each module's
- * declared entry point (a SEAM in `eslint-rules/module-boundaries.js`).
+ * Which kinds of key and link are a module's, and end with their maker's
+ * membership. The dependency points from Platform to each module's declared
+ * entry point (a SEAM in `eslint-rules/module-boundaries.js`). A module that
+ * gains one adds its kind to `STOPPING_KINDS`, and `tsc` asks for it here.
+ *
+ * A function, because a module's use cases may import whoever imports this.
  */
-import { crmLeaverAccessHook } from '@/lib/modules/crm/leaver-access';
-import { pmLeaverAccessHook } from '@/lib/modules/pm/leaver-access';
-import type { GrantedModuleId } from '@/lib/modules/gate';
-import type { LeaverAccessHook } from './leaver-access-types';
+import { crmLeaverAccess } from '@/lib/modules/crm/leaver-access';
+import { pmLeaverAccess } from '@/lib/modules/pm/leaver-access';
 
-const LEAVER_ACCESS_HOOKS: Readonly<Record<GrantedModuleId, LeaverAccessHook | null>> = {
-    CRM: crmLeaverAccessHook,
-    ERP: null,
-    PM: pmLeaverAccessHook,
-};
-
-export const leaverAccessHooks = (): LeaverAccessHook[] => Object.values(LEAVER_ACCESS_HOOKS).filter((h): h is LeaverAccessHook => h !== null);
+export const leaverAccessHooks = () => ({ ...crmLeaverAccess, ...pmLeaverAccess });

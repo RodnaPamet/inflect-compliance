@@ -64,7 +64,7 @@ import { RestrictedAccessCell, RestrictedAccessDialog } from './RestrictedAccess
 import { ModuleRoleCell, moduleRoleRowOf } from './ModuleRoleCell';
 import { LeaverAccessNotice } from '@/components/members/LeaverAccessNotice';
 import { LeftBehindAccess } from '@/components/members/LeftBehindAccess';
-import { memberPreviewPaths } from '@/lib/leaver-access/preview';
+import { memberPreviewPaths, type MemberLeaverAct } from '@/lib/leaver-access/preview';
 import { moduleRoleLayers, type ModuleRoleLayer } from '@/lib/modules/role-layers';
 
 // ─── Types ───
@@ -719,10 +719,10 @@ export default function MembersAdminPage() {
     };
 
     const memberBulkActions: BulkActionDef[] = useMemo(() => {
-        const leavers = {
-            details: <LeaverAccessNotice urls={memberPreviewPaths([...selectedMemberIds]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />,
+        const leavers = (act: MemberLeaverAct) => ({
+            details: <LeaverAccessNotice urls={memberPreviewPaths(act, [...selectedMemberIds]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />,
             detailsPending: checkingLeavers,
-        };
+        });
         return [
         {
             value: 'deactivate',
@@ -733,13 +733,13 @@ export default function MembersAdminPage() {
                 tone: 'warning',
                 confirmLabel: t('members.deactivate'),
                 description: t('members.bulkDeactivateDescription'),
-                ...leavers,
+                ...leavers('deactivate'),
             },
         },
         {
             value: 'remove',
             label: t('members.remove'),
-            confirm: { tone: 'danger', confirmLabel: t('members.remove'), ...leavers },
+            confirm: { tone: 'danger', confirmLabel: t('members.remove'), ...leavers('remove') },
         },
         ];
     }, [t, apiUrl, selectedMemberIds, checkingLeavers]);
@@ -1749,7 +1749,7 @@ export default function MembersAdminPage() {
                 onCancel={() => setEndingMembership(null)}
             >
                 {endingMembership && (
-                    <LeaverAccessNotice urls={memberPreviewPaths([endingMembership.membershipId]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />
+                    <LeaverAccessNotice urls={memberPreviewPaths('deactivate', [endingMembership.membershipId]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />
                 )}
             </ConfirmDialog>
 
@@ -1771,7 +1771,7 @@ export default function MembersAdminPage() {
                 onCancel={() => setEndingMembership(null)}
             >
                 {endingMembership && (
-                    <LeaverAccessNotice urls={memberPreviewPaths([endingMembership.membershipId]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />
+                    <LeaverAccessNotice urls={memberPreviewPaths('remove', [endingMembership.membershipId]).map((path) => apiUrl(path))} onChecking={setCheckingLeavers} />
                 )}
             </ConfirmDialog>
         </div>

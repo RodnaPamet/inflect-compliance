@@ -70,7 +70,7 @@ import {
     type ReleasedAssignment,
 } from './firm-client-team';
 import { withdrawLeaverInvitesInTx, type WithdrawnInvite } from './tenant-invites';
-import { withdrawLeaverOrgInvitesInTx } from './org-invites';
+import { countSentOrgInvites, revokeSentOrgInvitesInTx, withdrawLeaverOrgInvitesInTx } from './org-invites';
 import { lockOrgMembership } from './org-membership-lock';
 import {
     readOrgStandingInTx,
@@ -511,6 +511,18 @@ async function emitFirmClientAccessEnded(
     }
 }
 
+/** Entries of their own; how many invitations a leaver sent is theirs to decide, so past this one entry names the rest. */
+const INVITE_ENTRIES_MAX = 100;
+
+/** Each invitation to the organization that its sender's leaving ended, by id and never by address (#5950). */
+async function emitSentInvitesRevoked(ctx: OrgContext, sentByUserId: string, revoked: ReadonlyArray<{ id: string; role: OrgRole }>, trigger: OrgAuditSource): Promise<void> {
+    const entry = (detailsJson: Record<string, unknown>) =>
+        emitOrgAudit(ctx, { action: OrgAuditAction.ORG_INVITE_REVOKED, targetUserId: null, detailsJson: { ...detailsJson, sentByUserId, trigger } });
+    for (const invite of revoked.slice(0, INVITE_ENTRIES_MAX)) await entry({ inviteId: invite.id, role: invite.role });
+    const rest = revoked.slice(INVITE_ENTRIES_MAX);
+    if (rest.length > 0) await entry({ inviteIds: rest.map((invite) => invite.id) });
+}
+
 // ── removeOrgMember ───────────────────────────────────────────────────
 
 export interface RemoveOrgMemberInput {
@@ -691,6 +703,7 @@ export async function removeOrgMember(
     let released: ReleasedAssignment[] = [];
     let withdrawn: WithdrawnInvite[] = [];
     let firmInvites: Awaited<ReturnType<typeof withdrawLeaverOrgInvitesInTx>> = [];
+    let sentInvites: Awaited<ReturnType<typeof revokeSentOrgInvitesInTx>> = [];
     let held: ReadonlyMap<string, HeldStanding> = new Map();
     let stopped: StoppedAccess[] = [];
     const deprovision = await prisma.$transaction(async (tx) => {
@@ -730,6 +743,9 @@ export async function removeOrgMember(
         } else {
             released = await releaseFirmStaffAssignments(tx, ctx.organizationId, userId, ctx.edition);
         }
+        // Whoever they invited to the organization, in both products: an
+        // administrator's invitation opens every workspace to its holder.
+        sentInvites = await revokeSentOrgInvitesInTx(tx, ctx.organizationId, userId);
         await tx.orgMembership.delete({
             where: { id: membership.id },
         });
@@ -783,6 +799,7 @@ export async function removeOrgMember(
             detailsJson: { inviteId: invite.id, role: invite.role, trigger: 'org_member_removed' },
         });
     }
+    await emitSentInvitesRevoked(ctx, userId, sentInvites, 'org_member_removed');
     if (deprovision && deprovision.deleted > 0) {
         await emitOrgAudit(ctx, {
             action: OrgAuditAction.ORG_ADMIN_DEPROVISIONED_FROM_TENANTS,
@@ -943,6 +960,7 @@ export async function changeOrgMemberRole(
     let handedOver: ClientOwnershipHandover[] = [];
     let released: ReleasedAssignment[] = [];
     let withdrawn: WithdrawnInvite[] = [];
+    let sentInvites: Awaited<ReturnType<typeof revokeSentOrgInvitesInTx>> = [];
     const result = await prisma.$transaction(async (tx) => {
         await lockMembershipAsRead(tx, ctx, userId, existing.role);
         // Re-check the guards INSIDE the transaction, after taking the
@@ -1010,6 +1028,8 @@ export async function changeOrgMemberRole(
                 released = await releaseLeaverClients(tx, ctx.organizationId, userId);
                 withdrawn = await withdrawLeaverInvitesInTx(tx, ctx.organizationId, userId);
             }
+            // And the invitations they sent as its administrator, as on leaving.
+            sentInvites = await revokeSentOrgInvitesInTx(tx, ctx.organizationId, userId);
             const ended = [...deprovision.tenantIds, ...[...released, ...handedOver].map((r) => r.tenantId)];
             stopped = await stopLeaverAccessInTx(tx, ctx, { tenantIds: ended, userIds: [userId] });
             await reportAuditorsAcrossInTx(tx, ctx.requestId, heldIn(held, ended));
@@ -1080,6 +1100,7 @@ export async function changeOrgMemberRole(
             ...(handedOver.length > 0 ? { handedOverClientCount: handedOver.length } : {}),
         },
     });
+    await emitSentInvitesRevoked(ctx, userId, sentInvites, 'org_member_demoted');
     if (
         (transition === 'reader_to_admin' || transition === 'reader_to_owner') &&
         result.provision &&
@@ -1158,7 +1179,22 @@ export async function previewOrgMemberLeaving(ctx: OrgContext, asked: OrgLeaverA
             if (edition === 'AUDIT') ending.push(leaverClientsWhere(organizationId, userId));
             else if (asked.act === 'remove') ending.push(staffAssignmentsWhere(organizationId, userId, edition));
         }
-        const leaving = await tx.tenantMembership.findMany({ where: { OR: ending }, select: { tenantId: true, userId: true, role: true } });
-        return previewOf(tx, leaving, () => true);
+        const leaving = await tx.tenantMembership.findMany({
+            where: { OR: ending },
+            select: { tenantId: true, userId: true, role: true, tenant: { select: { name: true } } },
+        });
+        // Each thing is said with its workspace. What it is called is said only
+        // where the reader runs that workspace too; elsewhere it is counted.
+        const runs = await tx.tenantMembership.findMany({
+            where: { userId: ctx.userId, tenantId: { in: leaving.map((m) => m.tenantId) }, status: 'ACTIVE', role: { in: ['OWNER', 'ADMIN'] }, customRoleId: null },
+            select: { tenantId: true },
+        });
+        const run = new Set(runs.map((m) => m.tenantId));
+        const preview = await previewOf(tx, leaving, {
+            mayName: (_kind, tenantId) => run.has(tenantId),
+            workspaceNames: new Map(leaving.map((m) => [m.tenantId, m.tenant.name])),
+        });
+        const invitations = asked.act === 'unassign' ? 0 : await countSentOrgInvites(tx, organizationId, userId);
+        return invitations === 0 ? preview : { ...preview, stops: [{ kind: 'ORG_INVITATION', count: invitations, items: [] }, ...preview.stops] };
     });
 }

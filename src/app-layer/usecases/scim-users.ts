@@ -77,7 +77,7 @@ import {
 } from '@/lib/scim/patch';
 import { buildSystemContext } from '../context-system';
 import { emitScimAudit } from '../events/scim-audit';
-import { notifyOwnersOfScimAiAdminDeprovision } from '../notifications/scim-deprovision';
+import { notifyAdminsOfScimStoppedAccess, notifyOwnersOfScimAiAdminDeprovision } from '../notifications/scim-deprovision';
 import { lockAuditorIndependence } from './auditor-independence';
 import {
     clearStandingInTx,
@@ -756,7 +756,23 @@ async function writeMembershipStatus(
         return { cleared: cleared[0], stopped };
     });
     await recordStoppedAccessAcross({ userId: null, actorType: 'SCIM' }, 'DIRECTORY_SYNC', stopped);
+    await noticeStoppedAccess(tenantId, membership, deactivatedAt ?? new Date(), stopped);
     return cleared;
+}
+
+/** No dialog said what stops here, so the Owners and Admins are told after. Best-effort, as the notice above is and for its reason. */
+async function noticeStoppedAccess(tenantId: string, membership: { id: string; userId: string }, at: Date, stopped: readonly StoppedAccess[]): Promise<void> {
+    if (stopped.length === 0) return;
+    try {
+        await notifyAdminsOfScimStoppedAccess(prisma, {
+            tenantId, userId: membership.userId, membershipId: membership.id, at, stopped: stopped.flatMap((s) => s.stopped),
+        });
+    } catch (err) {
+        logger.warn('SCIM stopped-access notice failed', {
+            component: 'scim', tenantId, userId: membership.userId,
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
 }
 
 /**

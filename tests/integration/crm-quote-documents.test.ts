@@ -415,7 +415,7 @@ describe('customer links', () => {
         const { id: membershipId } = await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: T1, userId: user.seller } });
         // An administrator whose own keys leave CRM out still ends it.
         const blind = { ...manager, heldModules: [] };
-        expect((await previewMembersLeaving(blind, [membershipId])).stops).toEqual([{ kind: 'QUOTE_LINK', count: expect.any(Number), names: [] }]);
+        expect((await previewMembersLeaving(blind, 'deactivate', [membershipId])).stops).toEqual([{ kind: 'QUOTE_LINK', count: expect.any(Number), items: [] }]);
         await deactivateTenantMember(blind, { membershipId });
         try {
             expect(await prisma.crmQuoteDocumentLink.findUniqueOrThrow({ where: { id: made.link.id } })).toMatchObject({ revokedByUserId: user.manager, revokedAt: expect.any(Date) });

@@ -22481,7 +22481,8 @@
       "CLIENT_DATA_REFUSED": "Client data refused",
       "CLIENT_DATA_NOT_FINISHED": "Client data import not finished",
       "CLIENT_DATA_STOPPED": "Client data import stopped",
-      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used"
+      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used",
+      "SCIM_KEYS_AND_LINKS_STOPPED": "Your directory ended a membership, and keys or links stopped"
     }
   },
   "auditCodes": {
@@ -25852,7 +25853,8 @@
       "CLIENT_DATA_REFUSED": "An import you started was refused and nothing of the file was imported. Open it to see why.",
       "CLIENT_DATA_NOT_FINISHED": "An import you started could not be finished and nothing of the file was imported. Open it to see why.",
       "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.",
-      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on."
+      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
+      "SCIM_KEYS_AND_LINKS_STOPPED": "{who} was deactivated in this workspace by your identity provider (SCIM). Keys and links they had made that stopped for good: {number}. If a system still uses one of the keys, create a new one for it."
     }
   },
   "agentMetrics": {
@@ -52020,11 +52022,18 @@
     "unread": "We could not check which keys and links stop. The API keys and shared links that the people who leave made here still stop when you continue.",
     "retry": "Try again",
     "none": "No keys or links of theirs still work here.",
-    "stops": "These stop working now, for good. Coming back does not restore them:",
-    "staying": "These go on working. Replace or stop them yourself if you need to:",
-    "named": "{what}: {names}",
-    "namedAndMore": "{what}: {names} and {more} more",
+    "stops": "When you continue, these stop for good. Coming back does not restore them.",
+    "stopsKey": "If a system still uses a key, cancel and create a new one first.",
+    "staying": "These go on working. After this, the Members page lists them, and you can stop or replace each one from there.",
+    "stayingInEach": "These go on working. After this, the Members page of each workspace lists them, and they can be stopped or replaced from there.",
+    "skipped": "{count, plural, one {# person you chose is skipped, because you cannot end their membership here.} other {# people you chose are skipped, because you cannot end their membership here.}}",
+    "lastUsed": "last used {date}",
+    "neverUsed": "never used",
+    "makerUnknown": "maker not recorded, see the SCIM page",
+    "andMore": "and {count} more",
+    "showAllOf": "Show all: {what}",
     "count": {
+      "ORG_INVITATION": "{count, plural, one {# open invitation to the organization they sent} other {# open invitations to the organization they sent}}",
       "API_KEY": "{count, plural, one {# API key} other {# API keys}}",
       "AUDIT_PACK_LINK": "{count, plural, one {# shared audit pack link} other {# shared audit pack links}}",
       "INVITATION": "{count, plural, one {# open invitation they sent} other {# open invitations they sent}}",
@@ -52060,7 +52069,7 @@
     },
     "left": {
       "heading": "Keys and links of people who have left",
-      "body": "People who are no longer members made these, and they still work. Stop each one you do not need.",
+      "body": "People who are no longer members made these, and they still work. Replace what is still needed, and stop the rest.",
       "unread": "We could not check whether people who have left still have working keys or links here.",
       "titled": "{kind}: {name}",
       "made": "Made by {name} on {date}",
@@ -52071,10 +52080,15 @@
       "open": "Open",
       "openWhat": "Open the page to stop: {what}",
       "showAll": "Show all {count}",
-      "truncated": "The {count} oldest are shown. Stop some to see the rest.",
+      "truncated": "The first {count} are shown. Stop some to see the rest.",
       "confirmTitle": "Revoke {what}?",
       "confirmBody": "Whoever or whatever uses it loses access at once. This cannot be undone.",
-      "failed": "This could not be stopped. Try again."
+      "failed": "This could not be stopped. Try again.",
+      "replace": "Replace",
+      "replaceWhat": "Replace: {what}",
+      "kept": "{count, plural, one {# more that normally goes on working} other {# more that normally go on working}}",
+      "keptBody": "These serve the workspace, a supplier or another system. They need nothing from you unless you want to stop one.",
+      "confirmDevices": "Every device that reports with this token stops reporting at once. This cannot be undone."
     }
   }
 }

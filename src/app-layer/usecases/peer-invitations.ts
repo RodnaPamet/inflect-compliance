@@ -39,15 +39,17 @@
  *     refuses the acceptance (`INVITER_NOT_AUTHORISED`) rather than lending the
  *     write an authority nobody holds.
  */
+import type { Prisma } from '@prisma/client';
 import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { z } from 'zod';
 
 import type { RequestContext } from '../types';
-import { runInGlobalContext, runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { runInGlobalContext, runInTenantContext } from '@/lib/db-context';
 import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { logEvent } from '../events/audit';
 import { lockActiveMaker } from './active-maker';
+import type { LeaverAccessSource, LeaverScope } from './leaver-access-types';
 import { assertOwnerInTenant } from './vendor-link-targets';
 import { buildSystemContext, resolveMemberContext } from '../context-system';
 import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
@@ -309,18 +311,29 @@ export async function revokePeerInvitation(ctx: RequestContext, invitationId: st
     });
 }
 
-/**
- * Revoke the pending invitations of somebody whose membership ends; answers with
- * the ones this revoked. Only `leaver-access.ts` calls it, inside the act, which
- * writes the audit row.
- */
-export async function revokeInvitationsOfLeaverInTx(db: PrismaTx, tenantId: string, ids: string[], revokedByUserId: string, now: Date): Promise<Array<{ id: string }>> {
-    return db.peerInvitation.updateManyAndReturn({
-        where: { id: { in: ids }, tenantId, status: 'PENDING' },
-        data: { status: 'REVOKED', revokedAt: now, revokedByUserId },
-        select: { id: true },
-    });
-}
+const pendingOf = ({ tenantIds, makers }: LeaverScope, now: Date) =>
+    ({ tenantId: { in: tenantIds }, createdByUserId: makers, status: 'PENDING', expiresAt: { gt: now } }) satisfies Prisma.PeerInvitationWhereInput;
+
+/** The pending invitations a person made, which end with their membership (`usecases/leaver-access.ts`, the only caller, which writes the audit row). */
+export const sentPeerInvitations: LeaverAccessSource = {
+    count: async (db, scope, now) =>
+        (await db.peerInvitation.groupBy({ by: ['tenantId', 'createdByUserId'], where: pendingOf(scope, now), _count: true })).map((r) => ({
+            tenantId: r.tenantId, userId: r.createdByUserId, count: r._count,
+        })),
+    read: async (db, scope, now, take) =>
+        (await db.peerInvitation.findMany({
+            where: pendingOf(scope, now),
+            select: { id: true, tenantId: true, createdByUserId: true, codePrefix: true, createdAt: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+        })).map((r) => ({ id: r.id, tenantId: r.tenantId, userId: r.createdByUserId, name: r.codePrefix, createdAt: r.createdAt, lastUsedAt: null })),
+    stop: async (db, { tenantId, userId }, makers, now) =>
+        (await db.peerInvitation.updateManyAndReturn({
+            where: pendingOf({ tenantIds: [tenantId], makers: { in: makers } }, now),
+            data: { status: 'REVOKED', revokedAt: now, revokedByUserId: userId },
+            select: { id: true, createdByUserId: true },
+        })).map((r) => ({ id: r.id, userId: r.createdByUserId })),
+};
 
 // ─── 2. ACCEPT, on the invited side ────────────────────────────────────
 

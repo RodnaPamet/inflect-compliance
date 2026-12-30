@@ -15,11 +15,19 @@
  *     makes it again, and a manual membership outlives the fan-in.
  *   - FINAL. Nothing here is undone when the person is brought back, and the
  *     dialogs say so.
- *   - WHAT IS SHOWN IS WHAT IS DONE. `readLeaverAccess` is the one read: the
- *     preview words its answer and the act stops exactly its answer.
+ *   - WHAT IS SHOWN IS WHAT IS DONE. Each kind is ONE source (`leaverAccessSources`): its
+ *     count, its rows and its stop share one where clause, which names the
+ *     maker. A preview words the count and the first rows; the act stops by
+ *     the maker.
+ *   - NEVER BY A LIST OF IDS. How many there are is the leaver's to decide, and
+ *     somebody with forty thousand links must not be somebody nobody can
+ *     remove. So nothing reads them all, and each kind is one statement a
+ *     workspace. It is also what keeps a colleague's: whoever invites an
+ *     address again takes the invitation over, and the statement asks for its
+ *     sender in the row it writes.
  *   - NOTHING IS MADE BEHIND ITS BACK. Whoever makes one of these holds their
  *     own membership first (`lockActiveMaker`); this locks it `FOR UPDATE`
- *     before it reads. So a key made at the same moment is read here, or is
+ *     before it reads. So a key made at the same moment is counted here, or is
  *     refused there.
  *   - NO CHECK AT USE. Keys of people who had left before this rule go on
  *     working until an administrator stops each one from the list
@@ -37,18 +45,20 @@
  * `tests/guards/ended-membership-clears-its-standing.test.ts` holds every file
  * that ends a membership to both.
  */
+import type { Prisma } from '@prisma/client';
+
 import { appendAuditEntry } from '@/lib/audit';
 import { getAuditContext, runWithAuditContext } from '@/lib/audit-context';
 import type { PrismaTx } from '@/lib/db-context';
-import { STOPPING_KINDS, type LeaverAccessKind, type StayingKind, type StoppingKind } from '@/lib/leaver-access/kinds';
+import { STOPPING_KINDS, type StoppingKind } from '@/lib/leaver-access/kinds';
 import { logger } from '@/lib/observability/logger';
 import { buildSystemContext } from '../context-system';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import { leaverAccessHooks } from './leaver-access-hooks';
-import type { LeaverAccessRow, LeaverScope } from './leaver-access-types';
-import { revokeInvitationsOfLeaverInTx } from './peer-invitations';
-import { revokePendingInviteInTx } from './tenant-invites';
+import type { LeaverAccessCount, LeaverAccessRow, LeaverAccessSource, LeaverScope } from './leaver-access-types';
+import { sentPeerInvitations } from './peer-invitations';
+import { sentInvitations } from './tenant-invites';
 
 /** What one person made in one workspace that an act stopped, by id. */
 export interface StoppedAccess {
@@ -68,139 +78,93 @@ export type LeaverAct =
     | 'TAKEN_OFF_CLIENT'
     | 'WORKSPACE_REMOVED';
 
-type Reader<K extends LeaverAccessKind> = (db: PrismaTx, scope: LeaverScope, now: Date) => Promise<Array<LeaverAccessRow<K>>>;
-
-const inScope = ({ tenantIds, makers }: LeaverScope) => ({ tenantId: { in: tenantIds }, by: makers });
-
-const isEmpty = ({ tenantIds, makers }: LeaverScope) => tenantIds.length === 0 || (makers !== undefined && 'in' in makers && makers.in.length === 0);
-
 /** Not revoked and not past its day: what still works, or would. */
 const unexpired = (now: Date) => ({ revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] });
 
-// No read below is capped: an act stops everything it finds, and a dialog
-// that counted part of it would be wrong. One person's keys and links are few.
+/** In use before unused, then the oldest: what a cut leaves out is what nobody would miss. */
+const IN_USE_FIRST = { sort: 'desc', nulls: 'last' } as const;
+const OLDEST = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
 
-const readApiKeys: Reader<'API_KEY'> = async (db, scope, now) => {
-    const { tenantId, by } = inScope(scope);
-    const rows = await db.tenantApiKey.findMany({
-        where: { tenantId, createdById: by, ...unexpired(now) },
-        select: { id: true, tenantId: true, createdById: true, name: true, createdAt: true, lastUsedAt: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return rows.map(({ createdById, ...r }) => ({ ...r, kind: 'API_KEY', userId: createdById }));
+const keysOf = ({ tenantIds, makers }: LeaverScope, now: Date) =>
+    ({ tenantId: { in: tenantIds }, createdById: makers, ...unexpired(now) }) satisfies Prisma.TenantApiKeyWhereInput;
+const sharesOf = ({ tenantIds, makers }: LeaverScope, now: Date) =>
+    ({ tenantId: { in: tenantIds }, createdByUserId: makers, ...unexpired(now) }) satisfies Prisma.AuditPackShareWhereInput;
+
+const API_KEY: LeaverAccessSource = {
+    count: async (db, scope, now) =>
+        (await db.tenantApiKey.groupBy({ by: ['tenantId', 'createdById'], where: keysOf(scope, now), _count: true })).map((r) => ({
+            tenantId: r.tenantId, userId: r.createdById, count: r._count,
+        })),
+    read: async (db, scope, now, take) =>
+        (await db.tenantApiKey.findMany({
+            where: keysOf(scope, now),
+            select: { id: true, tenantId: true, createdById: true, name: true, keyPrefix: true, createdAt: true, lastUsedAt: true },
+            orderBy: [{ lastUsedAt: IN_USE_FIRST }, ...OLDEST],
+            take,
+        })).map(({ createdById, keyPrefix, ...r }) => ({ ...r, userId: createdById, hint: keyPrefix })),
+    stop: async (db, { tenantId }, makers, now) =>
+        (await db.tenantApiKey.updateManyAndReturn({
+            where: keysOf({ tenantIds: [tenantId], makers: { in: makers } }, now),
+            data: { revokedAt: now },
+            select: { id: true, createdById: true },
+        })).map((r) => ({ id: r.id, userId: r.createdById })),
 };
 
-const readShares: Reader<'AUDIT_PACK_LINK'> = async (db, scope, now) => {
-    const { tenantId, by } = inScope(scope);
-    const rows = await db.auditPackShare.findMany({
-        where: { tenantId, createdByUserId: by, ...unexpired(now) },
-        select: { id: true, tenantId: true, createdByUserId: true, auditPackId: true, pack: { select: { name: true } }, createdAt: true, lastOpenedAt: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return rows.map((r) => ({
-        kind: 'AUDIT_PACK_LINK', id: r.id, tenantId: r.tenantId, userId: r.createdByUserId, name: r.pack.name,
-        createdAt: r.createdAt, lastUsedAt: r.lastOpenedAt, parentId: r.auditPackId,
-    }));
+const AUDIT_PACK_LINK: LeaverAccessSource = {
+    count: async (db, scope, now) =>
+        (await db.auditPackShare.groupBy({ by: ['tenantId', 'createdByUserId'], where: sharesOf(scope, now), _count: true })).map((r) => ({
+            tenantId: r.tenantId, userId: r.createdByUserId, count: r._count,
+        })),
+    read: async (db, scope, now, take) =>
+        (await db.auditPackShare.findMany({
+            where: sharesOf(scope, now),
+            select: { id: true, tenantId: true, createdByUserId: true, auditPackId: true, pack: { select: { name: true } }, createdAt: true, lastOpenedAt: true },
+            orderBy: [{ lastOpenedAt: IN_USE_FIRST }, ...OLDEST],
+            take,
+        })).map((r) => ({
+            id: r.id, tenantId: r.tenantId, userId: r.createdByUserId, name: r.pack.name, createdAt: r.createdAt, lastUsedAt: r.lastOpenedAt, parentId: r.auditPackId,
+        })),
+    stop: async (db, { tenantId }, makers, now) =>
+        (await db.auditPackShare.updateManyAndReturn({
+            where: sharesOf({ tenantIds: [tenantId], makers: { in: makers } }, now),
+            data: { revokedAt: now },
+            select: { id: true, createdByUserId: true },
+        })).map((r) => ({ id: r.id, userId: r.createdByUserId })),
 };
 
-const readInvitations: Reader<'INVITATION'> = async (db, scope, now) => {
-    const { tenantId, by } = inScope(scope);
-    const rows = await db.tenantInvite.findMany({
-        where: { tenantId, invitedById: by, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
-        select: { id: true, tenantId: true, invitedById: true, email: true, createdAt: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return rows.map((r) => ({ kind: 'INVITATION', id: r.id, tenantId: r.tenantId, userId: r.invitedById, name: r.email, createdAt: r.createdAt, lastUsedAt: null }));
-};
+/** Where each kind that stops is counted, read and stopped. A module's own are its hook's. */
+export const leaverAccessSources = (): Readonly<Record<StoppingKind, LeaverAccessSource>> => ({
+    API_KEY,
+    AUDIT_PACK_LINK,
+    INVITATION: sentInvitations,
+    PEER_INVITATION: sentPeerInvitations,
+    ...leaverAccessHooks(),
+});
 
-const readPeerInvitations: Reader<'PEER_INVITATION'> = async (db, scope, now) => {
-    const { tenantId, by } = inScope(scope);
-    const rows = await db.peerInvitation.findMany({
-        where: { tenantId, createdByUserId: by, status: 'PENDING', expiresAt: { gt: now } },
-        select: { id: true, tenantId: true, createdByUserId: true, codePrefix: true, createdAt: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return rows.map((r) => ({ kind: 'PEER_INVITATION', id: r.id, tenantId: r.tenantId, userId: r.createdByUserId, name: r.codePrefix, createdAt: r.createdAt, lastUsedAt: null }));
-};
+/** A scope that names nobody, or no workspace: nothing is asked for it. */
+const isEmpty = ({ tenantIds, makers }: LeaverScope) => tenantIds.length === 0 || (makers !== undefined && 'in' in makers && makers.in.length === 0);
 
-/** Everything that stops, for these people in these workspaces. The one read behind the preview and the act. */
-export async function readLeaverAccess(db: PrismaTx, scope: LeaverScope, now: Date): Promise<Array<LeaverAccessRow<StoppingKind>>> {
+/** How many of each kind these people made in these workspaces, by person and workspace: what an act would stop. */
+export async function countLeaverAccess(db: PrismaTx, scope: LeaverScope, now: Date): Promise<Array<LeaverAccessCount & { kind: StoppingKind }>> {
     if (isEmpty(scope)) return [];
-    const rows: Array<LeaverAccessRow<StoppingKind>> = [
-        ...(await readApiKeys(db, scope, now)),
-        ...(await readShares(db, scope, now)),
-        ...(await readInvitations(db, scope, now)),
-        ...(await readPeerInvitations(db, scope, now)),
-    ];
-    for (const hook of leaverAccessHooks()) rows.push(...(await hook.read(db, scope, now)));
-    return rows;
+    const sources = leaverAccessSources();
+    const counts: Array<LeaverAccessCount & { kind: StoppingKind }> = [];
+    for (const kind of STOPPING_KINDS) counts.push(...(await sources[kind].count(db, scope, now)).map((c) => ({ ...c, kind })));
+    return counts;
 }
 
-/**
- * What goes on without its maker, for the warnings. `userId` is null for a
- * directory sync token made before its maker was recorded, read when somebody
- * is asked about by name: a caller shows it only of whoever could have made it.
- */
-export async function readStayingAccess(
+/** The first `take` of each of these kinds, those in use first. */
+export async function readLeaverAccess(
     db: PrismaTx,
     scope: LeaverScope,
     now: Date,
-): Promise<Array<Omit<LeaverAccessRow<StayingKind>, 'userId'> & { userId: string | null }>> {
+    { kinds, take }: { kinds: readonly StoppingKind[]; take: number },
+): Promise<LeaverAccessRow[]> {
     if (isEmpty(scope)) return [];
-    const { tenantId, by } = inScope(scope);
-    const createdByUserId = by;
-    const orderBy = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
-    const made = { id: true, tenantId: true, createdByUserId: true, createdAt: true } as const;
-    const scim = await db.tenantScimToken.findMany({
-        where: { tenantId, revokedAt: null, ...(by && 'in' in by ? { OR: [{ createdByUserId: by }, { createdByUserId: null }] } : { createdByUserId: by }) },
-        select: { ...made, label: true, lastUsedAt: true },
-        orderBy,
-    });
-    const devices = await db.tenantDeviceToken.findMany({
-        where: { tenantId, createdById: by, ...unexpired(now) },
-        select: { id: true, tenantId: true, createdById: true, name: true, createdAt: true, lastUsedAt: true },
-        orderBy,
-    });
-    const suppliers = await db.vendorAssessment.findMany({
-        where: {
-            tenantId,
-            sentByUserId: by ?? { not: null },
-            externalAccessTokenHash: { not: null },
-            revokedAt: null,
-            status: { in: ['SENT', 'IN_PROGRESS'] },
-            OR: [{ externalAccessTokenExpiresAt: null }, { externalAccessTokenExpiresAt: { gt: now } }],
-        },
-        select: { id: true, tenantId: true, sentByUserId: true, sentAt: true, createdAt: true, vendor: { select: { name: true } } },
-        orderBy,
-    });
-    const peers = await db.peerAgentInboundCredential.findMany({
-        where: { tenantId, createdByUserId, revokedAt: null },
-        select: { ...made, peer: { select: { name: true } } },
-        orderBy,
-    });
-    const hosts = await db.hostConsumer.findMany({ where: { tenantId, createdByUserId, revokedAt: null }, select: { ...made, name: true }, orderBy });
-    const signer = { ...made, agent: { select: { name: true } } } as const;
-    const scanners = await db.agentHarnessScannerKey.findMany({ where: { tenantId, createdByUserId, revokedAt: null }, select: signer, orderBy });
-    const probers = await db.agentProberKey.findMany({ where: { tenantId, createdByUserId, revokedAt: null }, select: signer, orderBy });
-    const approvers = await db.probeApproverKey.findMany({ where: { tenantId, createdByUserId, revokedAt: null }, select: { ...made, label: true }, orderBy });
-
-    const row = <K extends StayingKind>(
-        kind: K,
-        r: { id: string; tenantId: string; createdAt: Date },
-        userId: string | null,
-        name: string,
-        lastUsedAt: Date | null = null,
-    ) => ({ kind, id: r.id, tenantId: r.tenantId, userId, name, createdAt: r.createdAt, lastUsedAt });
-    return [
-        ...scim.map((r) => row('SCIM_TOKEN', r, r.createdByUserId, r.label, r.lastUsedAt)),
-        ...devices.map((r) => row('DEVICE_TOKEN', r, r.createdById, r.name, r.lastUsedAt)),
-        ...suppliers.map((r) => row('SUPPLIER_LINK', { ...r, createdAt: r.sentAt ?? r.createdAt }, r.sentByUserId, r.vendor.name)),
-        ...peers.map((r) => row('PEER_CREDENTIAL', r, r.createdByUserId, r.peer.name)),
-        ...hosts.map((r) => row('HOST_CONSUMER', r, r.createdByUserId, r.name)),
-        ...scanners.map((r) => row('SCANNER_KEY', r, r.createdByUserId, r.agent.name)),
-        ...probers.map((r) => row('PROBER_KEY', r, r.createdByUserId, r.agent.name)),
-        ...approvers.map((r) => row('APPROVER_KEY', r, r.createdByUserId, r.label)),
-    ];
+    const sources = leaverAccessSources();
+    const rows: LeaverAccessRow[] = [];
+    for (const kind of kinds) rows.push(...(await sources[kind].read(db, scope, now, take)).map((r) => ({ ...r, kind })));
+    return rows;
 }
 
 const pairOf = (r: { tenantId: string; userId: string }) => `${r.tenantId}:${r.userId}`;
@@ -208,7 +172,9 @@ const pairOf = (r: { tenantId: string; userId: string }) => `${r.tenantId}:${r.u
 /**
  * Who of the scope has no ACTIVE membership now. Their rows are locked for the
  * rest of the transaction, in one order, so whoever is making something under
- * one of them is waited for, and is seen by the read that follows.
+ * one of them, or bringing them back, is waited for, and what they committed is
+ * what the count that follows reads. An act that has just written the
+ * membership holds it already.
  */
 async function whoHasLeft(db: PrismaTx, tenantIds: readonly string[], userIds: readonly string[]): Promise<Set<string>> {
     const rows = await db.$queryRawUnsafe<Array<{ tenantId: string; userId: string; status: string }>>(
@@ -246,19 +212,20 @@ export async function stopLeaverAccessInTx(
     if (left?.size === 0) return [];
 
     const now = new Date();
-    const rows = (await readLeaverAccess(db, { tenantIds, makers: userIds && { in: userIds } }, now)).filter((r) => !left || left.has(pairOf(r)));
+    const counts = (await countLeaverAccess(db, { tenantIds, makers: userIds && { in: userIds } }, now)).filter((r) => !left || left.has(pairOf(r)));
     const stopped = new Map<string, { tenantId: string; userId: string; byKind: Map<StoppingKind, string[]> }>();
     for (const tenantId of tenantIds) {
-        const here = rows.filter((r) => r.tenantId === tenantId);
+        const here = counts.filter((r) => r.tenantId === tenantId);
         if (here.length === 0) continue;
-        const stop = () => stopRows(db, actor, tenantId, here, now);
+        const stop = () => stopHere(db, actor, tenantId, here, now);
         // An act of the organization has no workspace of its own: each write is this one's.
         const done = getAuditContext()?.tenantId === tenantId ? await stop() : await runWithAuditContext({ tenantId, actorUserId: actor.userId, requestId: actor.requestId, source: 'system' }, stop);
-        for (const r of here) {
-            if (!done.has(r.id)) continue;
-            const person = stopped.get(pairOf(r)) ?? { tenantId, userId: r.userId, byKind: new Map() };
-            person.byKind.set(r.kind, [...(person.byKind.get(r.kind) ?? []), r.id]);
-            stopped.set(pairOf(r), person);
+        for (const { kind, id, userId } of done) {
+            const person = stopped.get(pairOf({ tenantId, userId })) ?? { tenantId, userId, byKind: new Map() };
+            const ids = person.byKind.get(kind);
+            if (ids) ids.push(id);
+            else person.byKind.set(kind, [id]);
+            stopped.set(pairOf(person), person);
         }
     }
     return [...stopped.values()].map(({ tenantId, userId, byKind }) => ({
@@ -268,43 +235,46 @@ export async function stopLeaverAccessInTx(
     }));
 }
 
-/** Stop the rows of one workspace; answers with the ids that this stopped. A colleague who has just taken one over keeps it. */
-async function stopRows(
+/** Stop what the people counted made in one workspace: one statement a kind, by its maker. Answers what this stopped. */
+async function stopHere(
     db: PrismaTx,
     actor: Pick<RequestContext, 'userId' | 'requestId' | 'actorType'>,
     tenantId: string,
-    rows: ReadonlyArray<LeaverAccessRow<StoppingKind>>,
+    counts: ReadonlyArray<LeaverAccessCount & { kind: StoppingKind }>,
     now: Date,
-): Promise<Set<string>> {
-    const of = (kind: StoppingKind) => rows.filter((r) => r.kind === kind);
-    const live = (kind: StoppingKind) => ({ id: { in: of(kind).map((r) => r.id) }, tenantId, revokedAt: null });
-    const done: Array<{ id: string }> = [];
-    if (of('API_KEY').length > 0) {
-        done.push(...(await db.tenantApiKey.updateManyAndReturn({ where: live('API_KEY'), data: { revokedAt: now }, select: { id: true } })));
+): Promise<Array<{ kind: StoppingKind; id: string; userId: string }>> {
+    const ctx = { ...buildSystemContext({ tenantId, job: 'membership-end', requestId: actor.requestId }), userId: actor.userId, actorType: actor.actorType };
+    const sources = leaverAccessSources();
+    const done: Array<{ kind: StoppingKind; id: string; userId: string }> = [];
+    for (const kind of STOPPING_KINDS) {
+        const makers = counts.filter((r) => r.kind === kind).map((r) => r.userId);
+        if (makers.length === 0) continue;
+        for (const row of await sources[kind].stop(db, ctx, makers, now)) done.push({ ...row, kind });
     }
-    if (of('AUDIT_PACK_LINK').length > 0) {
-        done.push(...(await db.auditPackShare.updateManyAndReturn({ where: live('AUDIT_PACK_LINK'), data: { revokedAt: now }, select: { id: true } })));
-    }
-    if (of('PEER_INVITATION').length > 0) {
-        done.push(...(await revokeInvitationsOfLeaverInTx(db, tenantId, of('PEER_INVITATION').map((r) => r.id), actor.userId, now)));
-    }
-    for (const invite of of('INVITATION')) {
-        // One at a time: each hands back the module seat it reserved.
-        if (await revokePendingInviteInTx(db, tenantId, invite.id, now, invite.userId)) done.push({ id: invite.id });
-    }
-    const system = { ...buildSystemContext({ tenantId, job: 'membership-end', requestId: actor.requestId }), userId: actor.userId, actorType: actor.actorType };
-    for (const hook of leaverAccessHooks()) {
-        const theirs = rows.filter((r) => hook.kinds.includes(r.kind));
-        if (theirs.length > 0) done.push(...(await hook.stop(db, system, theirs, now)).map((id) => ({ id })));
-    }
-    return new Set(done.map((r) => r.id));
+    return done;
+}
+
+/** What stopped, as the audit log's own page can say it: how many of each kind, and nobody's name. */
+const WORDS: Record<StoppingKind, readonly [one: string, many: string]> = {
+    API_KEY: ['API key', 'API keys'],
+    AUDIT_PACK_LINK: ['shared audit pack link', 'shared audit pack links'],
+    INVITATION: ['open invitation', 'open invitations'],
+    PEER_INVITATION: ["invitation to another workspace's agent", "invitations to other workspaces' agents"],
+    QUOTE_LINK: ['link to a quote', 'links to quotes'],
+    PUBLIC_LINK: ['public link to a project or page', 'public links to projects or pages'],
+    IMPORT_SOURCE: ['import connection', 'import connections'],
+};
+function sentenceOf(stopped: StoppedAccess['stopped']): string {
+    const parts = stopped.map(({ kind, ids }) => `${ids.length} ${WORDS[kind][ids.length === 1 ? 0 : 1]}`);
+    const last = parts.pop();
+    return `Stopped ${parts.length > 0 ? `${parts.join(', ')} and ${last}` : last} of a member who left`;
 }
 
 const entryOf = (act: LeaverAct, { userId, stopped }: StoppedAccess) => ({
     entity: 'User',
     entityId: userId,
     action: 'MEMBER_KEYS_AND_LINKS_STOPPED',
-    details: 'Stopped the keys and links a member who left had made',
+    details: sentenceOf(stopped),
     // The person and everything stopped by id only (#5950).
     detailsJson: { category: 'access' as const, event: 'member_keys_and_links_stopped', because: act, targetUserId: userId, stopped },
 });

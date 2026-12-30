@@ -7,7 +7,7 @@
  * request, task due, watched-task activity, the NIS2 gap-assessment
  * assignment, evidence review, vendor review and posture alerts, incident
  * reporting deadlines, an automation SLA breach, a SCIM AI-admin
- * deactivation, a framework update, an accepted A2A invitation, a comment
+ * deactivation, keys and links that stopped with one, a framework update, an accepted A2A invitation, a comment
  * or reply on a control, evidence, a finding or an audit checklist item, an
  * evidence request's events, the end of an import of client data (Infleqt
  * Audit 6c), a module's commercial term (P12.2c), and a module's month of
@@ -138,6 +138,13 @@ export const STOCK_NOTIFICATIONS = sentences({
         body:
             '{who} was deactivated in this workspace by your identity provider (SCIM). ' +
             'They held the AI admin role. Review the agents they own on the agent register.',
+    },
+    SCIM_KEYS_AND_LINKS_STOPPED: {
+        type: 'GENERAL',
+        title: 'Your directory ended a membership, and keys or links stopped',
+        body:
+            '{who} was deactivated in this workspace by your identity provider (SCIM). ' +
+            'Keys and links they had made that stopped for good: {number}. If a system still uses one of the keys, create a new one for it.',
     },
     // Nothing of the client's: the bell is also read over a shoulder.
     CLIENT_DATA_IMPORTED: { type: 'GENERAL', title: 'Client data imported', body: 'An import you started is complete. Open it to see its rows and totals.' },

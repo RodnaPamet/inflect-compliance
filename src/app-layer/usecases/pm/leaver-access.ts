@@ -7,7 +7,7 @@
  * goes through, and the removal of a source, which destroys its credential
  * (decision 722).
  */
-import type { LeaverAccessHook } from '@/app-layer/usecases/leaver-access-types';
+import type { LeaverAccessSource } from '@/app-layer/usecases/leaver-access-types';
 import { ImportSourceRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { PublicLinkRepository } from '@/app-layer/repositories/pm/PublicLinkRepository';
 
@@ -15,28 +15,36 @@ import { removeImportSourcesOfLeaverInTx } from './import-source';
 import { withPmRowsVisible } from './pm-rows-visible';
 import { endPublicLinks } from './public-link-end';
 
-export const pmLeaverAccessHook: LeaverAccessHook = {
-    kinds: ['PUBLIC_LINK', 'IMPORT_SOURCE'],
-    read: (db, scope, now) =>
-        withPmRowsVisible(db, async () => [
-            // No names: a project's or a page's may not be the reader's to see.
-            ...(await PublicLinkRepository.madeBy(db, scope, now)).map((r) => ({
-                kind: 'PUBLIC_LINK' as const, id: r.id, tenantId: r.tenantId, userId: r.createdByUserId, name: null, createdAt: r.createdAt, lastUsedAt: r.lastOpenedOn,
-            })),
-            ...(await ImportSourceRepository.connectedBy(db, scope)).flatMap((r) =>
-                r.connectedByUserId
-                    ? [{ kind: 'IMPORT_SOURCE' as const, id: r.id, tenantId: r.tenantId, userId: r.connectedByUserId, name: null, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt }]
-                    : [],
-            ),
-        ]),
-    stop: (db, ctx, rows) =>
+const PUBLIC_LINK: LeaverAccessSource = {
+    count: (db, scope, now) => withPmRowsVisible(db, () => PublicLinkRepository.countMadeBy(db, scope, now)),
+    // No names: a project's or a page's may not be the reader's to see.
+    read: (db, scope, now, take) =>
+        withPmRowsVisible(db, async () =>
+            (await PublicLinkRepository.madeBy(db, scope, now, take)).map((r) => ({
+                id: r.id, tenantId: r.tenantId, userId: r.createdByUserId, name: null, createdAt: r.createdAt, lastUsedAt: r.lastOpenedOn,
+            }))),
+    // One by one: a workspace holds a hundred at most, and each person's end is an entry of the module's own.
+    stop: (db, ctx, makers) =>
         withPmRowsVisible(db, async () => {
-            const stopped: string[] = [];
-            for (const userId of new Set(rows.map((r) => r.userId))) {
-                const links = rows.filter((r) => r.userId === userId && r.kind === 'PUBLIC_LINK');
-                if (links.length > 0 && (await endPublicLinks(db, ctx, { madeBy: userId }, 'MAKER_LEFT')) > 0) stopped.push(...links.map((r) => r.id));
-                if (rows.some((r) => r.userId === userId && r.kind === 'IMPORT_SOURCE')) stopped.push(...(await removeImportSourcesOfLeaverInTx(db, ctx, userId)));
-            }
+            const stopped: Array<{ id: string; userId: string }> = [];
+            for (const userId of makers) stopped.push(...(await endPublicLinks(db, ctx, { madeBy: userId }, 'MAKER_LEFT')).map((id) => ({ id, userId })));
             return stopped;
         }),
 };
+
+const IMPORT_SOURCE: LeaverAccessSource = {
+    count: (db, scope) => withPmRowsVisible(db, () => ImportSourceRepository.countConnectedBy(db, scope)),
+    read: (db, scope, _now, take) =>
+        withPmRowsVisible(db, async () =>
+            (await ImportSourceRepository.connectedBy(db, scope, take)).map((r) => ({
+                id: r.id, tenantId: r.tenantId, userId: r.connectedByUserId, name: null, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt,
+            }))),
+    stop: (db, ctx, makers) =>
+        withPmRowsVisible(db, async () => {
+            const stopped: Array<{ id: string; userId: string }> = [];
+            for (const userId of makers) stopped.push(...(await removeImportSourcesOfLeaverInTx(db, ctx, userId)).map((id) => ({ id, userId })));
+            return stopped;
+        }),
+};
+
+export const pmLeaverAccess = { PUBLIC_LINK, IMPORT_SOURCE };

@@ -56,6 +56,14 @@ function endedWhere(of: EndedLinks): Prisma.PublicLinkWhereInput {
     return { id: of.id };
 }
 
+/** Whose links, and where; without `makers`, everybody's. */
+interface MadeBy {
+    readonly tenantIds: string[];
+    readonly makers?: { in: string[] } | { notIn: string[] };
+}
+/** A link opens to the end of its last day in the workspace's own zone, so no zone's is left out. */
+const madeWhere = ({ tenantIds, makers }: MadeBy, now: Date) => ({ tenantId: { in: tenantIds }, createdByUserId: makers, lastDay: { gt: new Date(now.getTime() - 36 * 3_600_000) } });
+
 export class PublicLinkRepository {
     // ─── The switch ─────────────────────────────────────────────────────
 
@@ -117,19 +125,20 @@ export class PublicLinkRepository {
         });
     }
 
-    /** What these people made in these workspaces, or everybody, that may open still: for the end of their memberships. */
-    static async madeBy(db: PrismaTx, of: { tenantIds: string[]; makers?: { in: string[] } | { notIn: string[] } }, now: Date): Promise<Array<Pick<PublicLinkRow, 'id' | 'createdByUserId' | 'createdAt' | 'lastOpenedOn'> & { tenantId: string }>> {
+    /** The first of what these people made in these workspaces, or everybody, that may open still: for the end of their memberships. */
+    static async madeBy(db: PrismaTx, of: MadeBy, now: Date, take: number): Promise<Array<Pick<PublicLinkRow, 'id' | 'createdByUserId' | 'createdAt' | 'lastOpenedOn'> & { tenantId: string }>> {
         return db.publicLink.findMany({
-            where: {
-                tenantId: { in: of.tenantIds },
-                createdByUserId: of.makers,
-                // A link opens to the end of its last day in the workspace's own zone, so no zone's is left out.
-                lastDay: { gt: new Date(now.getTime() - 36 * 3_600_000) },
-            },
+            where: madeWhere(of, now),
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            take: PUBLIC_LINKS_PER_WORKSPACE * of.tenantIds.length,
+            take,
             select: { id: true, tenantId: true, createdByUserId: true, createdAt: true, lastOpenedOn: true },
         });
+    }
+
+    /** How many each of them has. */
+    static async countMadeBy(db: PrismaTx, of: MadeBy, now: Date): Promise<Array<{ tenantId: string; userId: string; count: number }>> {
+        const rows = await db.publicLink.groupBy({ by: ['tenantId', 'createdByUserId'], where: madeWhere(of, now), _count: true });
+        return rows.map((r) => ({ tenantId: r.tenantId, userId: r.createdByUserId, count: r._count }));
     }
 
     /** Take away the links whose last day has passed: nobody can open them, and nothing asks about them again. */

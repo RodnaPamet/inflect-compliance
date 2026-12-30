@@ -16,7 +16,8 @@
  *     (`usecases/leaver-access.ts`, owner decision 2026-12-29), and is recorded.
  *     A file that ends memberships says how many acts it holds;
  *   - whoever makes one of those things is asked for their ACTIVE membership,
- *     held, before it is written, so a new way to make one asks too.
+ *     held, before it is written, so a new way to make one asks too; and an
+ *     invitation to the organization, for the sender's administration of it.
  *     Behaviour: `tests/integration/leaver-keys-and-links.test.ts`.
  */
 import * as fs from 'node:fs';
@@ -25,6 +26,7 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const USECASES = 'src/app-layer/usecases/';
+const REPOSITORIES = 'src/app-layer/repositories/';
 const SHARED = `${USECASES}membership-standing.ts`;
 
 /** Files that delete a membership row, and how many deletes each holds. */
@@ -78,13 +80,16 @@ const STOPS: Record<string, number> = {
 };
 const STOPPED_ELSEWHERE = [`${USECASES}org-provisioning.ts`, `${USECASES}tenant-invites.ts`];
 
-/** What creates a row that ends with its maker's membership, and how many of the files' writes ask for the maker. */
-const MAKERS: Record<string, { write: RegExp; asks: string; files: Record<string, number> }> = {
+/** What creates a row that ends with its maker's membership, and how many of the files' writes ask for the maker; `askedIn` where a repository writes for one use case. */
+const MAKERS: Record<string, { write: RegExp; asks: string; files: Record<string, number>; askedIn?: { file: string; writer: string } }> = {
     'an API key': { write: /\btenantApiKey\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}api-keys.ts`]: 1 } },
     'an audit pack link': { write: /\bauditPackShare\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}audit-readiness/sharing.ts`]: 1 } },
     'an invitation': { write: /\btenantInvite\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}tenant-invites.ts`]: 5 } },
     'a peer invitation': { write: /\bpeerInvitation\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}peer-invitations.ts`]: 1 } },
     'a quote link': { write: /\bcrmQuoteDocumentLink\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${USECASES}crm/quote-documents.ts`]: 1 } },
+    'a public link': { write: /\bpublicLink\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${REPOSITORIES}pm/PublicLinkRepository.ts`]: 1 }, askedIn: { file: `${USECASES}pm/public-link.ts`, writer: 'PublicLinkRepository.create(' } },
+    'an import connection': { write: /\bimportSource\s*\.\s*(?:create|upsert)/g, asks: 'lockActiveMaker', files: { [`${REPOSITORIES}pm/ImportRepository.ts`]: 1 }, askedIn: { file: `${USECASES}pm/import-source.ts`, writer: 'ImportSourceRepository.create(' } },
+    'an invitation to the organization': { write: /\borgInvite\s*\.\s*(?:create|upsert)/g, asks: 'lockOrgMembership', files: { [`${USECASES}org-invites.ts`]: 1 } },
 };
 /** The directory's own invitation names the workspace's system user, which never leaves. */
 const NOBODY_LEAVES: Record<string, number> = { [`${USECASES}tenant-invites.ts`]: 1 };
@@ -140,14 +145,17 @@ describe('an ended membership', () => {
         }
     });
 
-    it.each(Object.entries(MAKERS))('%s is made only by a member, held while it is written', (_what, { write, asks, files }) => {
+    it.each(Object.entries(MAKERS))('%s is made only by a member, held while it is written', (_what, { write, asks, files, askedIn }) => {
         const found = [...sources]
             .map(([rel, code]) => [rel, code.match(write)?.length ?? 0] as const)
             .filter(([, count]) => count > 0);
         expect(Object.fromEntries(found)).toEqual(files);
         for (const [rel, writes] of Object.entries(files)) {
-            const asked = codeIn(rel).match(new RegExp(`\\b${asks}\\s*\\(`, 'g'))?.length ?? 0;
-            expect([rel, asked]).toEqual([rel, writes - (NOBODY_LEAVES[rel] ?? 0)]);
+            const asker = askedIn?.file ?? rel;
+            const asked = codeIn(asker).match(new RegExp(`\\b${asks}\\s*\\(`, 'g'))?.length ?? 0;
+            expect([asker, asked]).toEqual([asker, writes - (NOBODY_LEAVES[rel] ?? 0)]);
+            // The repository's create has that one caller, or somebody else makes one unasked.
+            if (askedIn) expect([...sources].filter(([, code]) => code.includes(askedIn.writer)).map(([file]) => file)).toEqual([askedIn.file]);
         }
     });
 

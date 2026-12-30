@@ -17,25 +17,32 @@ import { isMemberScope } from '@/lib/access-review/scope';
 import { mayShareAuditPacks } from '@/lib/audit-readiness/access';
 import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import {
-    DORMANT_WITHOUT_MAKER,
-    NAMES_SHOWN,
+    LEFT_BEHIND_ORDER,
+    LISTED_MAX,
     STAYING_KINDS,
     STOPPING_KINDS,
     type LeaverAccessGroup,
+    type LeaverAccessItem,
     type LeaverAccessKind,
     type LeaverAccessPreview,
     type LeftBehind,
+    type StayingKind,
+    type StoppingKind,
 } from '@/lib/leaver-access/kinds';
+import type { MemberLeaverAct } from '@/lib/leaver-access/preview';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { isOwnerManagedRole } from '@/lib/roles';
 import { tenantSystemUserId } from '@/lib/tenant-system-user';
 import { assertCanManageMembers } from '../policies/admin.policies';
 import { AccessReviewRepository } from '../repositories/AccessReviewRepository';
 import type { RequestContext } from '../types';
-import { readLeaverAccess, readStayingAccess } from './leaver-access';
+import { countLeaverAccess, readLeaverAccess } from './leaver-access';
+import { countStayingAccess, readStayingAccess } from './leaver-access-staying';
+import type { LeaverAccessRow } from './leaver-access-types';
 
 /** How many memberships one preview reads. A larger selection is asked in parts. */
 export const LEAVER_PREVIEW_MAX = 200;
-/** How many things left behind the list shows, the oldest first. */
+/** How many things left behind the list shows, in the order of `LEFT_BEHIND_ORDER`. */
 export const LEFT_BEHIND_MAX = 200;
 
 export interface Leaving {
@@ -44,13 +51,16 @@ export interface Leaving {
     readonly role: string;
 }
 
-/** Whether this reader may be told the name of a thing of this kind. */
-type MayName = (kind: LeaverAccessKind) => boolean;
+/** Whether this reader may be told the name of a thing of this kind, in this workspace. */
+type MayName = (kind: LeaverAccessKind, tenantId: string) => boolean;
 
 const mayNameIn = (ctx: RequestContext): MayName => {
     const p = ctx.appPermissions;
     const agents = p.admin.agent_registry || p.admin.agent_registry_view;
     const without: Partial<Record<LeaverAccessKind, boolean>> = {
+        API_KEY: !p.admin.manage,
+        DEVICE_TOKEN: !p.admin.manage,
+        SCIM_TOKEN: !p.admin.scim,
         AUDIT_PACK_LINK: !p.audits.view,
         SUPPLIER_LINK: !p.vendors.view,
         INVITATION: !p.admin.members,
@@ -64,46 +74,83 @@ const mayNameIn = (ctx: RequestContext): MayName => {
     return (kind) => !without[kind];
 };
 
-const groupsOf = <K extends LeaverAccessKind>(kinds: readonly K[], rows: ReadonlyArray<{ kind: K; name: string | null }>, mayName: MayName): Array<LeaverAccessGroup<K>> =>
-    kinds.flatMap((kind) => {
-        const of = rows.filter((r) => r.kind === kind);
-        if (of.length === 0) return [];
-        const names = mayName(kind) ? of.flatMap((r) => (r.name ? [r.name] : [])).slice(0, NAMES_SHOWN) : [];
-        return [{ kind, count: of.length, names }];
+interface Told {
+    readonly mayName: MayName;
+    /** What each workspace is called, where the dialog is about more than one. */
+    readonly workspaceNames?: ReadonlyMap<string, string>;
+    readonly skipped?: number;
+}
+
+/** What a dialog is told of each. Nothing, where that would be nothing a reader could tell it by. */
+const itemsOf = (rows: readonly LeaverAccessRow[], { mayName, workspaceNames }: Told): LeaverAccessItem[] =>
+    rows.flatMap((r) => {
+        const named = mayName(r.kind, r.tenantId);
+        const item = {
+            name: named ? r.name : null,
+            hint: named ? (r.hint ?? null) : null,
+            workspace: workspaceNames?.get(r.tenantId) ?? null,
+            lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
+            makerUnknown: r.userId === null,
+        };
+        return item.name === null && item.workspace === null && !item.makerUnknown ? [] : [item];
     });
 
-/** What ending these memberships would do. The organization's own preview is `previewOrgMemberLeaving` (`org-members.ts`). */
-export async function previewOf(db: PrismaTx, leaving: readonly Leaving[], mayName: MayName): Promise<LeaverAccessPreview> {
+/**
+ * What ending these memberships would do: several people's of one workspace, or
+ * one person's of several. The organization's own preview is
+ * `previewOrgMemberLeaving` (`org-members.ts`).
+ *
+ * How many is counted by the database and only the first are read: how many
+ * things a person made is theirs to decide.
+ */
+export async function previewOf(db: PrismaTx, leaving: readonly Leaving[], told: Told): Promise<LeaverAccessPreview> {
     const now = new Date();
-    const pair = (r: { tenantId: string; userId: string }) => `${r.tenantId}:${r.userId}`;
-    const pairs = new Set(leaving.map(pair));
-    // A directory sync token of an unrecorded maker is one of whoever ran the workspace.
-    const ranIt = new Set(leaving.filter((m) => m.role === 'OWNER' || m.role === 'ADMIN').map((m) => m.tenantId));
     const scope = {
         tenantIds: [...new Set(leaving.map((m) => m.tenantId))],
         makers: { in: [...new Set(leaving.map((m) => m.userId))] },
+        // A directory sync token of an unrecorded maker is one of whoever ran the workspace.
+        unrecordedIn: [...new Set(leaving.filter((m) => m.role === 'OWNER' || m.role === 'ADMIN').map((m) => m.tenantId))],
     };
-    const stops = (await readLeaverAccess(db, scope, now)).filter((r) => pairs.has(pair(r)));
-    const staying = (await readStayingAccess(db, scope, now)).filter(({ userId, tenantId }) =>
-        userId === null ? ranIt.has(tenantId) : pairs.has(pair({ tenantId, userId })),
-    );
-    return { people: leaving.length, stops: groupsOf(STOPPING_KINDS, stops, mayName), staying: groupsOf(STAYING_KINDS, staying, mayName) };
+    const counted = await countLeaverAccess(db, scope, now);
+    const made = STOPPING_KINDS.flatMap((kind) => {
+        const count = counted.reduce((sum, c) => (c.kind === kind ? sum + c.count : sum), 0);
+        return count > 0 ? [{ kind, count }] : [];
+    });
+    const rows = await readLeaverAccess(db, scope, now, { kinds: made.map((m) => m.kind), take: LISTED_MAX });
+    const stops = made.map(({ kind, count }) => ({ kind, count, items: itemsOf(rows.filter((r) => r.kind === kind), told) }));
+
+    const staying: Array<LeaverAccessGroup<StayingKind>> = [];
+    for (const kind of leaving.length > 0 ? STAYING_KINDS : []) {
+        const count = await countStayingAccess(db, kind, scope, now);
+        if (count > 0) staying.push({ kind, count, items: itemsOf(await readStayingAccess(db, kind, scope, now, LISTED_MAX), told) });
+    }
+    return { people: leaving.length, skipped: told.skipped ?? 0, stops, staying };
 }
 
-/** Members page: before one or several members are removed or deactivated. */
-export async function previewMembersLeaving(ctx: RequestContext, membershipIds: readonly string[]): Promise<LeaverAccessPreview> {
+/**
+ * Members page: before one or several members are removed or deactivated. Whom
+ * the act will refuse is left out, with everything they made, and counted: a
+ * selection of everybody holds the reader too.
+ */
+export async function previewMembersLeaving(ctx: RequestContext, act: MemberLeaverAct, membershipIds: readonly string[]): Promise<LeaverAccessPreview> {
     assertCanManageMembers(ctx);
     const ids = [...new Set(membershipIds)];
     if (ids.length === 0 || ids.length > LEAVER_PREVIEW_MAX) {
         throw badRequest(`Name between 1 and ${LEAVER_PREVIEW_MAX} members.`);
     }
     return runInTenantContext(ctx, async (db) => {
-        const leaving = await db.tenantMembership.findMany({
+        const chosen = await db.tenantMembership.findMany({
             where: { tenantId: ctx.tenantId, id: { in: ids } },
-            select: { tenantId: true, userId: true, role: true },
+            select: { tenantId: true, userId: true, role: true, status: true },
             take: LEAVER_PREVIEW_MAX,
         });
-        return previewOf(db, leaving, mayNameIn(ctx));
+        const leaving = chosen.filter(
+            (m) =>
+                m.userId !== ctx.userId &&
+                (act === 'remove' || m.status === 'ACTIVE') &&
+                (!isOwnerManagedRole(m.role) || ctx.appPermissions.admin.owner_management),
+        );
+        return previewOf(db, leaving, { mayName: mayNameIn(ctx), skipped: chosen.length - leaving.length });
     });
 }
 
@@ -120,17 +167,20 @@ export async function previewAccessReviewClose(ctx: RequestContext, accessReview
         const leaving = decisions.flatMap((d) =>
             d.decision === 'REVOKE' && d.membership ? [{ tenantId: ctx.tenantId, userId: d.membership.userId, role: d.membership.role }] : [],
         );
-        return previewOf(db, leaving, mayNameIn(ctx));
+        return previewOf(db, leaving, { mayName: mayNameIn(ctx) });
     });
 }
 
+const isStopping = (kind: LeaverAccessKind): kind is StoppingKind => (STOPPING_KINDS as readonly string[]).includes(kind);
+
 /** Kinds that hang on a module, listed only where the workspace still holds it. */
-const MODULE_OF: Partial<Record<LeaverAccessKind, GrantedModuleId>> = { QUOTE_LINK: 'CRM', PUBLIC_LINK: 'PM', IMPORT_SOURCE: 'PM' };
+const MODULE_OF: Partial<Record<LeaverAccessKind, GrantedModuleId>> = { PUBLIC_LINK: 'PM', IMPORT_SOURCE: 'PM' };
 
 /**
- * What people who are no active members any more still have here, the oldest
- * first. A link or a pending invitation that is refused without its maker is
- * left out: it does nothing, and this list is of what still works.
+ * What people who are no active members any more still have here, what the
+ * owner's decision 5 is about first (`LEFT_BEHIND_ORDER`). A link or a pending
+ * invitation that is refused without its maker is left out: it does nothing,
+ * and this list is of what still works.
  */
 export async function listLeftBehindAccess(ctx: RequestContext): Promise<LeftBehind> {
     assertCanManageMembers(ctx);
@@ -139,13 +189,18 @@ export async function listLeftBehindAccess(ctx: RequestContext): Promise<LeftBeh
         // What a directory's own sync sent is the workspace's, and nobody left it.
         const scope = { tenantIds: [ctx.tenantId], makers: { notIn: [...members.map((m) => m.userId), tenantSystemUserId(ctx.tenantId)] } };
         const now = new Date();
-        const rows = [...(await readLeaverAccess(db, scope, now)), ...(await readStayingAccess(db, scope, now))]
-            .flatMap((r) => (r.userId === null || DORMANT_WITHOUT_MAKER.has(r.kind) ? [] : [{ ...r, userId: r.userId }]))
-            .filter((r) => {
-                const held = MODULE_OF[r.kind];
-                return !held || (ctx.heldModules ?? []).includes(held);
-            })
-            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+        const rows: Array<LeaverAccessRow & { userId: string }> = [];
+        for (const kind of LEFT_BEHIND_ORDER) {
+            const held = MODULE_OF[kind];
+            if (held && !(ctx.heldModules ?? []).includes(held)) continue;
+            // One past the most the list shows, so that a cut is known.
+            const take = LEFT_BEHIND_MAX + 1 - rows.length;
+            if (take <= 0) break;
+            const found = isStopping(kind)
+                ? await readLeaverAccess(db, scope, now, { kinds: [kind], take })
+                : await readStayingAccess(db, kind, scope, now, take);
+            rows.push(...found.flatMap((r) => (r.userId === null ? [] : [{ ...r, userId: r.userId }])));
+        }
         const shown = rows.slice(0, LEFT_BEHIND_MAX);
         const makers = await db.user.findMany({
             where: { id: { in: [...new Set(shown.map((r) => r.userId))] } },
@@ -158,7 +213,8 @@ export async function listLeftBehindAccess(ctx: RequestContext): Promise<LeftBeh
             items: shown.map((r) => ({
                 id: r.id,
                 kind: r.kind,
-                name: mayName(r.kind) ? r.name : null,
+                name: mayName(r.kind, r.tenantId) ? r.name : null,
+                hint: mayName(r.kind, r.tenantId) ? (r.hint ?? null) : null,
                 madeBy: { id: r.userId, name: nameOf.get(r.userId) ?? null },
                 createdAt: r.createdAt.toISOString(),
                 lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
@@ -170,7 +226,7 @@ export async function listLeftBehindAccess(ctx: RequestContext): Promise<LeftBeh
     });
 }
 
-/** The existing revoke acts the list offers, each as its own route decides it. The rest are stopped on their own page. */
+/** Whether the reader may act on one from the list: revoke it as its own route decides, or replace a directory sync token. The rest are stopped on their own page. */
 const mayStopHere = (ctx: RequestContext): ((kind: LeaverAccessKind) => boolean) => {
     const p = ctx.appPermissions;
     const runsWorkspace = ctx.permissions.canAdmin;

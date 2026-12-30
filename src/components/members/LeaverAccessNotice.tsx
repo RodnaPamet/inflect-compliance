@@ -10,13 +10,14 @@
  * answer is on screen; when the reading failed the button works, because the
  * act stops the same things either way.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { apiGet } from '@/lib/api-client';
-import type { LeaverAccessGroup, LeaverAccessPreview } from '@/lib/leaver-access/kinds';
+import type { LeaverAccessGroup, LeaverAccessItem, LeaverAccessPreview } from '@/lib/leaver-access/kinds';
 import { mergePreviews } from '@/lib/leaver-access/preview';
+import { formatDate } from '@inflect/ui/lib/format-date';
 
 interface Props {
     /** Where to read it: one address, or several parts of a large selection. */
@@ -58,36 +59,74 @@ export function LeaverAccessNotice({ urls, onChecking }: Props) {
             </div>
         );
     }
-    const { people, stops, staying } = answer.preview;
-    if (people === 0) return null;
-    if (stops.length === 0 && staying.length === 0) {
-        return <p className="text-sm text-content-muted" data-testid="leaver-access-none">{t('none')}</p>;
-    }
+    const { people, skipped, stops, staying } = answer.preview;
+    if (people === 0 && skipped === 0 && stops.length === 0) return null;
     return (
         <div className="space-y-compact text-sm text-content-default" data-testid="leaver-access">
-            {stops.length > 0 && <Groups heading={t('stops')} groups={stops} id="stops" />}
-            {staying.length > 0 && <Groups heading={t('staying')} groups={staying} id="staying" />}
+            {skipped > 0 && <p data-testid="leaver-access-skipped">{t('skipped', { count: skipped })}</p>}
+            {people > 0 && stops.length + staying.length === 0 && (
+                <p className="text-content-muted" data-testid="leaver-access-none">{t('none')}</p>
+            )}
+            {stops.length > 0 && (
+                <Groups groups={stops} id="stops">
+                    {t('stops')} {stops.some((g) => g.kind === 'API_KEY') && t('stopsKey')}
+                </Groups>
+            )}
+            {staying.length > 0 && (
+                <Groups groups={staying} id="staying">
+                    {t(staying.some((g) => g.items.some((i) => i.workspace)) ? 'stayingInEach' : 'staying')}
+                </Groups>
+            )}
         </div>
     );
 }
 
-function Groups({ heading, groups, id }: { heading: string; groups: readonly LeaverAccessGroup[]; id: string }) {
-    const t = useTranslations('leaverAccess');
+/** Shown before "Show all": a dialog is read, not scrolled. */
+const FIRST = 5;
+
+function Groups({ children, groups, id }: { children: ReactNode; groups: readonly LeaverAccessGroup[]; id: string }) {
     return (
         <div data-testid={`leaver-access-${id}`}>
-            <p className="text-content-emphasis">{heading}</p>
+            <p className="text-content-emphasis">{children}</p>
             <ul className="list-disc pl-5">
-                {groups.map(({ kind, count, names }) => {
-                    const what = t(`count.${kind}`, { count });
-                    const list = names.join(', ');
-                    const more = count - names.length;
-                    return (
-                        <li key={kind} className="wrap-anywhere">
-                            {names.length === 0 ? what : more > 0 ? t('namedAndMore', { what, names: list, more }) : t('named', { what, names: list })}
-                        </li>
-                    );
-                })}
+                {groups.map((group) => <Group key={group.kind} {...group} />)}
             </ul>
         </div>
+    );
+}
+
+function Group({ kind, count, items }: LeaverAccessGroup) {
+    const t = useTranslations('leaverAccess');
+    const [all, setAll] = useState(false);
+    const lines = useMemo(() => {
+        const textOf = ({ name, hint, workspace, lastUsedAt, makerUnknown }: LeaverAccessItem) =>
+            [
+                name && (hint ? `${name} (${hint}…)` : name),
+                workspace,
+                lastUsedAt ? t('lastUsed', { date: formatDate(lastUsedAt) }) : kind === 'API_KEY' && t('neverUsed'),
+                makerUnknown && t('makerUnknown'),
+            ].filter(Boolean).join(' · ');
+        // Two that read alike, as several of one workspace that are only counted do, are one line.
+        const times = new Map<string, number>();
+        for (const item of items) times.set(textOf(item), (times.get(textOf(item)) ?? 0) + 1);
+        return [...times].map(([text, n]) => (n > 1 ? `${text} × ${n}` : text));
+    }, [items, kind, t]);
+    const shown = all ? lines : lines.slice(0, FIRST);
+    return (
+        <li className="wrap-anywhere">
+            {t(`count.${kind}`, { count })}
+            {lines.length > 0 && (
+                <ul className="text-content-muted">
+                    {shown.map((line) => <li key={line}>{line}</li>)}
+                    {lines.length > shown.length ? (
+                        <li>
+                            <Button variant="ghost" size="xs" onClick={() => setAll(true)} aria-label={t('showAllOf', { what: t(`count.${kind}`, { count }) })}>
+                                {t('left.showAll', { count })}
+                            </Button>
+                        </li>
+                    ) : count > items.length && <li>{t('andMore', { count: count - items.length })}</li>}
+                </ul>
+            )}
+        </li>
     );
 }

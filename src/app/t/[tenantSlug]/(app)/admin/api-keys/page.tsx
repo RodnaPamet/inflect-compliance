@@ -776,7 +776,11 @@ export default function ApiKeysPage() {
                     header: t('apiKeys.colStatus'),
                     cell: ({ row }) =>
                         row.original.revokedAt ? (
-                            <StatusBadge variant="error" size="sm">{t('apiKeys.revoked')}</StatusBadge>
+                            <span className="text-content-subtle">
+                                <StatusBadge variant="error" size="sm">{t('apiKeys.revoked')}</StatusBadge>
+                                <br />
+                                {formatDateTime(row.original.revokedAt)}
+                            </span>
                         ) : (
                             <StatusBadge variant="warning" size="sm">{t('apiKeys.expired')}</StatusBadge>
                         ),
@@ -785,7 +789,13 @@ export default function ApiKeysPage() {
                     accessorKey: 'createdAt',
                     header: t('apiKeys.colCreated'),
                     cell: ({ row }) => (
-                        <span className="text-content-subtle">{formatDateTime(row.original.createdAt)}</span>
+                        <span className="text-content-subtle">
+                            {formatDateTime(row.original.createdAt)}
+                            <br />
+                            <span>
+                                {t('apiKeys.byCreator', { name: row.original.createdBy?.name || row.original.createdBy?.email || '—' })}
+                            </span>
+                        </span>
                     ),
                 },
             ]),
@@ -855,8 +865,6 @@ export default function ApiKeysPage() {
                     {success}
                 </InlineNotice>
             )}
-
-            <LeftBehindAccess onRevoked={() => void fetchKeys()} />
 
             {/* Created Key Display (show once) */}
             {createdKey && (
@@ -1013,6 +1021,10 @@ export default function ApiKeysPage() {
                     </div>
                 </div>
             )}
+
+            {/* Under the new key and the form: a key is shown once, and must not
+                be pushed out of sight. */}
+            <LeftBehindAccess only="API_KEY" onRevoked={() => void fetchKeys()} />
 
             {/* Active Keys. R13-PR5 — the outer
                 `cardVariants({ density: 'none' })` wrapper was dropped

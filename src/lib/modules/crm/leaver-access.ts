@@ -3,4 +3,4 @@
  * (`src/app-layer/usecases/leaver-access-hooks.ts`, a SEAM in
  * `eslint-rules/module-boundaries.js`): `src/app-layer/usecases/crm/leaver-access.ts`.
  */
-export { crmLeaverAccessHook } from '@/app-layer/usecases/crm/leaver-access';
+export { crmLeaverAccess } from '@/app-layer/usecases/crm/leaver-access';

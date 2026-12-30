@@ -27,13 +27,16 @@ import { createApiKey, revokeApiKey } from '@/app-layer/usecases/api-keys';
 import { generateShareLink, getPackByShareToken, addShareComment, getShareLinkLocale, revokeShare } from '@/app-layer/usecases/audit-readiness/sharing';
 import { unassignStaffFromClient } from '@/app-layer/usecases/firm-client-team';
 import { listLeftBehindAccess, previewAccessReviewClose, previewMembersLeaving } from '@/app-layer/usecases/leaver-access-views';
+import { stopLeaverAccessInTx } from '@/app-layer/usecases/leaver-access';
+import { createOrgInviteToken, redeemOrgInvite } from '@/app-layer/usecases/org-invites';
 import { changeOrgMemberRole, previewOrgMemberLeaving, removeOrgMember } from '@/app-layer/usecases/org-members';
 import { deleteTenantUnderOrg } from '@/app-layer/usecases/org-tenants';
 import { scimDeleteUser, scimPatchUser, scimPutUser } from '@/app-layer/usecases/scim-users';
 import { deactivateTenantMember, removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { createInviteToken, redeemInvite, revokeInvite } from '@/app-layer/usecases/tenant-invites';
+import { auditLogDetailsText } from '@/lib/audit/audit-log-display';
 import { verifyApiKey } from '@/lib/auth/api-key-auth';
-import type { LeaverAccessPreview } from '@/lib/leaver-access/kinds';
+import { LEFT_BEHIND_ORDER, LISTED_MAX, type LeaverAccessPreview } from '@/lib/leaver-access/kinds';
 import { getOrgPermissions } from '@/lib/permissions';
 import type { ScimContext } from '@/lib/scim/auth';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -201,6 +204,8 @@ describeFn('the keys and links of a member who leaves', () => {
         await prisma.tenantApiKey.deleteMany({ where });
         await prisma.tenantScimToken.deleteMany({ where });
         await prisma.tenantInvite.deleteMany({ where });
+        await prisma.orgInvite.deleteMany({ where: { organizationId: { in: orgs } } });
+        await prisma.notification.deleteMany({ where });
         await prisma.task.deleteMany({ where });
         await deleteAuditRowsForTenants(prisma, tenants);
         await deleteOrgAuditRowsForOrganizations(prisma, orgs);
@@ -244,7 +249,7 @@ describeFn('the keys and links of a member who leaves', () => {
         const theirs = await everythingOf(w.tenantId, leaver.id);
         const colleagues = await everythingOf(w.tenantId, w.admin.userId);
         const inTheOther = await everythingOf(elsewhere.tenantId, leaver.id);
-        expect(counted(await previewMembersLeaving(w.admin, [leaver.membershipId]))).toEqual({ people: 1, ...ONE_OF_EACH });
+        expect(counted(await previewMembersLeaving(w.admin, 'remove', [leaver.membershipId]))).toEqual({ people: 1, ...ONE_OF_EACH });
 
         await act(w, leaver);
 
@@ -259,10 +264,20 @@ describeFn('the keys and links of a member who leaves', () => {
             actorType: because === 'DIRECTORY_SYNC' ? 'SCIM' : 'USER',
             detailsJson: { targetUserId: leaver.id, because, stopped: idsOf(theirs) },
         });
+        // What the audit log's page shows: how many of what, and nobody's name.
+        expect(auditLogDetailsText(row!.details, row!.detailsJson)).toBe('Stopped 1 API key, 1 shared audit pack link, 1 open invitation and 1 import connection of a member who left');
+        // A directory asks nobody first, so whoever runs the workspace is told after.
+        const told = await prisma.notification.findMany({ where: { tenantId: w.tenantId, dedupeKey: { startsWith: 'SCIM_KEYS_AND_LINKS_STOPPED:' } }, select: { userId: true, title: true, message: true, linkUrl: true } });
+        if (because === 'DIRECTORY_SYNC') {
+            expect(told.map((n) => n.userId).sort()).toEqual([w.owner.userId, w.admin.userId].sort());
+            expect(told[0]).toMatchObject({ message: expect.stringMatching(/^Mira Petrova \d+ was deactivated .*for good: 4\./), linkUrl: `/t/${w.slug}/admin/api-keys` });
+        } else {
+            expect(told).toEqual([]);
+        }
         // By id only (#5950): neither the person nor what they named.
         expect(JSON.stringify(row)).not.toMatch(/Mira|Petrova|@leaver\.test|Key \d|Pack \d/);
         // Nothing left that a dialog would name again.
-        expect(counted(await previewMembersLeaving(w.admin, [leaver.membershipId])).stops).toEqual({});
+        expect(counted(await previewMembersLeaving(w.admin, 'remove', [leaver.membershipId])).stops).toEqual({});
     });
 
     it('a workspace that is removed takes everybody’s, and its own entry names them', async () => {
@@ -309,6 +324,71 @@ describeFn('the keys and links of a member who leaves', () => {
             ]);
             expect(await stopRows(byHand.tenantId)).toEqual([]);
         }
+    });
+
+    it.each([
+        ['COMPLIANCE', 'remove'], ['COMPLIANCE', 'demote'], ['AUDIT', 'remove'], ['AUDIT', 'demote'],
+    ] as const)('in %s, an invitation to the organization its sender made cannot bring them back (%s)', async (edition, act) => {
+        const org = await makeOrg(edition);
+        const boss = await firmMember(org, 'ORG_OWNER');
+        const admin = await firmMember(org, 'ORG_ADMIN');
+        const w = await workspace(org);
+        await member(w.tenantId, { userId: admin.id, provisionedByOrgId: org.id });
+        // An address of their own, and one a colleague has invited again since.
+        const second = await makeUser('second');
+        const taken = await makeUser('taken');
+        const { url, invite } = await createOrgInviteToken(admin.ctx, { email: second.email, role: 'ORG_ADMIN' });
+        await createOrgInviteToken(admin.ctx, { email: taken.email, role: 'ORG_ADMIN' });
+        const colleagues = await createOrgInviteToken(boss.ctx, { email: taken.email, role: 'ORG_READER' });
+        const shown = await previewOrgMemberLeaving(boss.ctx, { act, userId: admin.id });
+        expect(shown.stops.find((g) => g.kind === 'ORG_INVITATION')).toEqual({ kind: 'ORG_INVITATION', count: 1, items: [] });
+
+        if (act === 'remove') await removeOrgMember(boss.ctx, { userId: admin.id });
+        else await changeOrgMemberRole(boss.ctx, { userId: admin.id, role: 'ORG_READER' });
+
+        await expect(redeemOrgInvite({ token: inviteTokenOf(url), userId: second.id, userEmail: second.email })).rejects.toMatchObject({ status: 410 });
+        expect(await prisma.tenantMembership.count({ where: { userId: second.id } })).toBe(0);
+        expect((await prisma.orgInvite.findUniqueOrThrow({ where: { id: colleagues.invite.id } })).revokedAt).toBeNull();
+        const rows = await prisma.orgAuditLog.findMany({ where: { organizationId: org.id, action: 'ORG_INVITE_REVOKED' }, select: { detailsJson: true } });
+        expect(rows.map((r) => r.detailsJson)).toMatchObject([{ inviteId: invite.id, sentByUserId: admin.id }]);
+        expect(JSON.stringify(rows)).not.toContain('@leaver.test');
+        // Nor may they send another.
+        await expect(createOrgInviteToken(admin.ctx, { email: second.email, role: 'ORG_ADMIN' })).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('nobody sends an invitation to the organization while their administration is being ended', async () => {
+        const org = await makeOrg();
+        const admin = await firmMember(org, 'ORG_ADMIN');
+        const { email } = await makeUser('late');
+        await expect(duringUncommitted(
+            prisma,
+            (tx) => tx.orgMembership.delete({ where: { organizationId_userId: { organizationId: org.id, userId: admin.id } } }),
+            () => createOrgInviteToken(admin.ctx, { email, role: 'ORG_ADMIN' }),
+        )).rejects.toMatchObject({ status: 403 });
+        expect(await prisma.orgInvite.count({ where: { organizationId: org.id } })).toBe(0);
+    });
+
+    it('says which workspace each thing is in, and its name only where the reader runs that workspace', async () => {
+        const org = await makeOrg();
+        const boss = await firmMember(org, 'ORG_OWNER');
+        const admin = await firmMember(org, 'ORG_ADMIN');
+        const [run1, other] = [await workspace(org), await workspace(org)];
+        await member(run1.tenantId, { userId: boss.id });
+        const made: Everything[] = [];
+        for (const { tenantId } of [run1, other]) {
+            await member(tenantId, { userId: admin.id, provisionedByOrgId: org.id });
+            made.push(await everythingOf(tenantId, admin.id));
+        }
+        // From before its maker was recorded, in the workspace the reader does not run.
+        await prisma.tenantScimToken.create({ data: { tenantId: other.tenantId, label: 'Old directory', tokenHash: sha(`old-org-${run}`) } });
+
+        const { stops, staying } = await previewOrgMemberLeaving(boss.ctx, { act: 'remove', userId: admin.id });
+        const said = (groups: LeaverAccessPreview['stops'] | LeaverAccessPreview['staying'], kind: string) =>
+            groups.find((g) => g.kind === kind)!.items.map((i) => [i.name, i.workspace, i.makerUnknown]);
+        expect(said(stops, 'API_KEY')).toEqual([[made[0]!.key.name, run1.slug, false], [null, other.slug, false]]);
+        expect(said(stops, 'IMPORT_SOURCE')).toEqual([[null, run1.slug, false], [null, other.slug, false]]);
+        expect(said(staying, 'SCIM_TOKEN').sort()).toEqual([[made[0]!.scim.label, run1.slug, false], [null, other.slug, false], [null, other.slug, true]].sort());
+        for (const hidden of [made[1]!.key.name, made[1]!.key.keyPrefix, made[1]!.invite.email, 'Old directory']) expect(JSON.stringify([stops, staying])).not.toContain(hidden);
     });
 
     it('a promotion that replaces an assignment stops nothing, because they are a member after it', async () => {
@@ -407,9 +487,58 @@ describeFn('the keys and links of a member who leaves', () => {
         await prisma.tenantApiKey.update({ where: { id: theirs.key.id }, data: { expiresAt: YESTERDAY() } });
         await prisma.auditPackShare.update({ where: { id: theirs.share.id }, data: { expiresAt: YESTERDAY() } });
         await prisma.tenantInvite.update({ where: { id: theirs.invite.id }, data: { expiresAt: YESTERDAY() } });
-        expect(counted(await previewMembersLeaving(w.admin, [p.membershipId])).stops).toEqual({ IMPORT_SOURCE: 1 });
+        expect(counted(await previewMembersLeaving(w.admin, 'remove', [p.membershipId])).stops).toEqual({ IMPORT_SOURCE: 1 });
         await removeTenantMember(w.admin, { membershipId: p.membershipId });
         expect((await works(theirs)).stopping).toEqual([true, true, true, false]);
+    });
+
+    // ── However many ─────────────────────────────────────────────────────
+
+    it('somebody with thousands of open invitations is removed like anybody else, and so is their workspace', async () => {
+        const org = await makeOrg();
+        const orgOwner = await firmMember(org, 'ORG_OWNER');
+        const w = await workspace(org);
+        const p = await member(w.tenantId);
+        const invites = (userId: string, n: number) => prisma.tenantInvite.createMany({
+            data: Array.from({ length: n }, (_, i) => ({
+                tenantId: w.tenantId, email: `many-${userId}-${i}@leaver.test`, role: 'READER' as const, tokenHash: sha(`many-${userId}-${i}`), invitedById: userId, expiresAt: TOMORROW(),
+            })),
+        });
+        await invites(p.id, 2000);
+        await invites(w.admin.userId, 1000);
+        const reserved = await prisma.tenantInvite.findFirstOrThrow({ where: { invitedById: p.id }, select: { id: true } });
+        const seat = await prisma.organizationModuleSeat.create({ data: { organizationId: org.id, module: 'CRM', state: 'RESERVED', inviteId: reserved.id, reservedUntil: TOMORROW() } });
+        const shown = (await previewMembersLeaving(w.admin, 'remove', [p.membershipId])).stops.find((g) => g.kind === 'INVITATION')!;
+        expect([shown.count, shown.items.length]).toEqual([2000, LISTED_MAX]);
+
+        await removeTenantMember(w.admin, { membershipId: p.membershipId });
+
+        const live = () => prisma.tenantInvite.count({ where: { tenantId: w.tenantId, revokedAt: null } });
+        expect(await live()).toBe(1000);
+        expect(await prisma.organizationModuleSeat.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ state: 'RELEASED', releaseCode: 'INVITE_REVOKED' });
+        await deleteTenantUnderOrg(orgOwner.ctx, w.tenantId);
+        expect(await live()).toBe(0);
+    });
+
+    it('somebody with more links than a statement takes parameters is previewed, removed, and named by id', async () => {
+        const MANY = 40_000;
+        const w = await workspace();
+        const p = await member(w.tenantId);
+        const { id: auditPackId } = await pack(w.tenantId, w.admin.userId);
+        await prisma.$executeRawUnsafe(
+            `INSERT INTO "AuditPackShare" ("id", "tenantId", "auditPackId", "tokenHash", "createdByUserId", "expiresAt")
+             SELECT $1 || '-' || n, $2, $3, $1 || '-' || n, $4, now() + interval '1 day' FROM generate_series(1, ${MANY}) n`,
+            `flood-${run}`, w.tenantId, auditPackId, p.id,
+        );
+        const shown = (await previewMembersLeaving(w.admin, 'remove', [p.membershipId])).stops.find((g) => g.kind === 'AUDIT_PACK_LINK')!;
+        expect([shown.count, shown.items.length]).toEqual([MANY, LISTED_MAX]);
+
+        await removeTenantMember(w.admin, { membershipId: p.membershipId });
+
+        expect(await prisma.auditPackShare.count({ where: { tenantId: w.tenantId, revokedAt: null } })).toBe(0);
+        const [row] = await stopRows(w.tenantId);
+        const { stopped } = row!.detailsJson as { stopped: Array<{ kind: string; ids: string[] }> };
+        expect(new Set(stopped.find((g) => g.kind === 'AUDIT_PACK_LINK')!.ids).size).toBe(MANY);
     });
 
     // ── Two at once ──────────────────────────────────────────────────────
@@ -451,6 +580,45 @@ describeFn('the keys and links of a member who leaves', () => {
         expect((await prisma.tenantApiKey.findUniqueOrThrow({ where: { id } })).revokedAt).not.toBeNull();
     });
 
+    it('of several workspaces, only what is in those where no active membership is left', async () => {
+        const [left, stays] = [await workspace(), await workspace()];
+        const p = await member(left.tenantId, { status: 'DEACTIVATED' });
+        await member(stays.tenantId, { userId: p.id });
+        const ending = await everythingOf(left.tenantId, p.id);
+        const staying = await everythingOf(stays.tenantId, p.id);
+        const stopped = await prisma.$transaction((tx) => stopLeaverAccessInTx(tx, left.admin, { tenantIds: [left.tenantId, stays.tenantId], userIds: [p.id] }));
+        expect(stopped).toEqual([{ tenantId: left.tenantId, userId: p.id, stopped: idsOf(ending) }]);
+        expect(await works(ending)).toEqual(ALL_STOPPED);
+        expect(await works(staying)).toEqual(NOTHING_STOPPED);
+    });
+
+    it('somebody being brought back at the same moment keeps everything', async () => {
+        const w = await workspace();
+        const p = await member(w.tenantId, { status: 'DEACTIVATED' });
+        const theirs = await everythingOf(w.tenantId, p.id);
+        const stopped = await duringUncommitted(
+            prisma,
+            (tx) => tx.tenantMembership.update({ where: { id: p.membershipId }, data: { status: 'ACTIVE' } }),
+            () => prisma.$transaction((tx) => stopLeaverAccessInTx(tx, w.admin, { tenantIds: [w.tenantId], userIds: [p.id] })),
+        );
+        expect(stopped).toEqual([]);
+        expect(await works(theirs)).toEqual(NOTHING_STOPPED);
+    });
+
+    it('an invitation a colleague is sending again at the same moment is the colleague’s', async () => {
+        const w = await workspace();
+        const p = await member(w.tenantId);
+        const theirs = await everythingOf(w.tenantId, p.id);
+        await duringUncommitted(
+            prisma,
+            (tx) => tx.tenantInvite.update({ where: { id: theirs.invite.id }, data: { invitedById: w.admin.userId } }),
+            () => removeTenantMember(w.admin, { membershipId: p.membershipId }),
+        );
+        expect((await works(theirs)).stopping).toEqual([false, false, true, false]);
+        const [row] = await stopRows(w.tenantId);
+        expect(JSON.stringify(row!.detailsJson)).not.toContain(theirs.invite.id);
+    });
+
     // ── People who had left already ──────────────────────────────────────
 
     it('what a person who left before the rule still has is listed, and stopped one at a time by hand', async () => {
@@ -472,8 +640,10 @@ describeFn('the keys and links of a member who leaves', () => {
                 ['SCIM_TOKEN', of.scim.id, by], ['DEVICE_TOKEN', of.device.id, by], ['SUPPLIER_LINK', of.supplier.id, by],
             ]).sort(),
         );
+        // Keys and pack links first, then what should be replaced.
+        expect(list.items.map((i) => i.kind)).toEqual(LEFT_BEHIND_ORDER.flatMap((k) => list.items.filter((i) => i.kind === k).map(() => k)));
         const key = list.items.find((i) => i.id === theirs.key.id)!;
-        expect(key).toMatchObject({ name: theirs.key.name, madeBy: { name: expect.stringContaining('Mira Petrova') }, lastUsedAt: expect.any(String), canStop: true });
+        expect(key).toMatchObject({ hint: theirs.key.keyPrefix, name: theirs.key.name, madeBy: { name: expect.stringContaining('Mira Petrova') }, lastUsedAt: expect.any(String), canStop: true });
         expect(list.items.find((i) => i.kind === 'AUDIT_PACK_LINK' && i.id === theirs.share.id)).toMatchObject({ parentId: theirs.auditPack.id });
         // A module's record is counted, never named, and never shown where the module is not held.
         expect(list.items.find((i) => i.kind === 'IMPORT_SOURCE')).toMatchObject({ name: null, canStop: false });
@@ -503,25 +673,45 @@ describeFn('the keys and links of a member who leaves', () => {
         const w = await workspace();
         const gone = await member(w.tenantId, { status: 'DEACTIVATED' });
         const theirs = await everythingOf(w.tenantId, gone.id);
-        expect(counted(await previewMembersLeaving(w.admin, [gone.membershipId]))).toEqual({ people: 1, ...ONE_OF_EACH });
+        expect(counted(await previewMembersLeaving(w.admin, 'remove', [gone.membershipId]))).toEqual({ people: 1, ...ONE_OF_EACH });
         await removeTenantMember(w.admin, { membershipId: gone.membershipId });
         expect(await works(theirs)).toEqual(ALL_STOPPED);
     });
 
     // ── What a dialog is told, and who is told ───────────────────────────
 
-    it('several at once are counted together, and named up to five', async () => {
+    it('several at once are counted together, those in use first', async () => {
         const w = await workspace();
         const one = await member(w.tenantId);
         const two = await member(w.tenantId, { role: 'EDITOR' });
         for (let i = 0; i < 4; i += 1) await everythingOf(w.tenantId, one.id);
         for (let i = 0; i < 3; i += 1) await everythingOf(w.tenantId, two.id);
-        const preview = await previewMembersLeaving(w.admin, [one.membershipId, two.membershipId, one.membershipId, 'nobody']);
+        const used = await prisma.tenantApiKey.findFirstOrThrow({ where: { createdById: two.id }, orderBy: { createdAt: 'desc' } });
+        await prisma.tenantApiKey.update({ where: { id: used.id }, data: { lastUsedAt: YESTERDAY() } });
+        const preview = await previewMembersLeaving(w.admin, 'remove', [one.membershipId, two.membershipId, one.membershipId, 'nobody']);
         expect(preview.people).toBe(2);
         const keys = preview.stops.find((g) => g.kind === 'API_KEY')!;
         expect(keys.count).toBe(7);
-        expect(keys.names).toHaveLength(5);
-        expect(preview.stops.find((g) => g.kind === 'IMPORT_SOURCE')).toEqual({ kind: 'IMPORT_SOURCE', count: 7, names: [] });
+        expect(keys.items).toHaveLength(7);
+        // What it is matched to the other system by, and that it is in use.
+        expect(keys.items[0]).toEqual({ name: used.name, hint: used.keyPrefix, workspace: null, lastUsedAt: expect.any(String), makerUnknown: false });
+        expect(preview.stops.find((g) => g.kind === 'IMPORT_SOURCE')).toEqual({ kind: 'IMPORT_SOURCE', count: 7, items: [] });
+    });
+
+    it('leaves out whom the act will refuse, with everything they made', async () => {
+        const w = await workspace();
+        const p = await member(w.tenantId);
+        const gone = await member(w.tenantId, { status: 'DEACTIVATED' });
+        for (const userId of [w.owner.userId, w.admin.userId, p.id, gone.id]) await everythingOf(w.tenantId, userId);
+        const everybody = (await prisma.tenantMembership.findMany({ where: { tenantId: w.tenantId }, select: { id: true } })).map((m) => m.id);
+        const of = async (ctx: RequestContext, act: 'remove' | 'deactivate') => {
+            const { people, skipped, stops } = await previewMembersLeaving(ctx, act, everybody);
+            return { people, skipped, keys: stops.find((g) => g.kind === 'API_KEY')?.count ?? 0 };
+        };
+        // Oneself, an Owner for an Admin, and somebody who is deactivated already.
+        expect(await of(w.admin, 'remove')).toEqual({ people: 2, skipped: 2, keys: 2 });
+        expect(await of(w.admin, 'deactivate')).toEqual({ people: 1, skipped: 3, keys: 1 });
+        expect(await of(w.owner, 'remove')).toEqual({ people: 3, skipped: 1, keys: 3 });
     });
 
     it('a sync token whose maker was not recorded is shown of an admin, and not of an editor', async () => {
@@ -529,8 +719,10 @@ describeFn('the keys and links of a member who leaves', () => {
         const admin = await member(w.tenantId);
         const editor = await member(w.tenantId, { role: 'EDITOR' });
         await prisma.tenantScimToken.create({ data: { tenantId: w.tenantId, label: 'Old directory', tokenHash: sha(`old-${run}`) } });
-        const of = async (id: string) => (await previewMembersLeaving(w.admin, [id])).staying;
-        expect(await of(admin.membershipId)).toEqual([{ kind: 'SCIM_TOKEN', count: 1, names: ['Old directory'] }]);
+        const of = async (id: string) => (await previewMembersLeaving(w.admin, 'remove', [id])).staying;
+        expect(await of(admin.membershipId)).toEqual([
+            { kind: 'SCIM_TOKEN', count: 1, items: [{ name: 'Old directory', hint: null, workspace: null, lastUsedAt: null, makerUnknown: true }] },
+        ]);
         expect(await of(editor.membershipId)).toEqual([]);
         // Nobody can say its maker left, so the list of what leavers have does not hold it.
         expect((await listLeftBehindAccess(w.admin)).items).toEqual([]);
@@ -543,7 +735,7 @@ describeFn('the keys and links of a member who leaves', () => {
         for (const role of ['EDITOR', 'READER', 'AUDITOR'] as const) {
             const ctx = makeRequestContext(role, { tenantId: w.tenantId });
             await expect(listLeftBehindAccess(ctx)).rejects.toMatchObject({ status: 403 });
-            await expect(previewMembersLeaving(ctx, [gone.membershipId])).rejects.toMatchObject({ status: 403 });
+            await expect(previewMembersLeaving(ctx, 'remove', [gone.membershipId])).rejects.toMatchObject({ status: 403 });
             await expect(previewAccessReviewClose(ctx, 'any')).rejects.toMatchObject({ status: 403 });
         }
         const org = await firmMember(w.org, 'ORG_READER');
@@ -554,10 +746,16 @@ describeFn('the keys and links of a member who leaves', () => {
         const items = (await listLeftBehindAccess(narrowed)).items;
         expect(items.find((i) => i.id === theirs.share.id)).toMatchObject({ name: null, canStop: false });
         expect(items.find((i) => i.id === theirs.supplier.id)).toMatchObject({ name: null, canStop: false });
+        // Nor a key, a sync token or a device token, to somebody who runs neither.
+        const membersOnly = { ...w.admin, appPermissions: { ...p, admin: { ...p.admin, view: false, manage: false, scim: false } } };
+        expect((await listLeftBehindAccess(membersOnly)).items.filter((i) => ['API_KEY', 'SCIM_TOKEN', 'DEVICE_TOKEN'].includes(i.kind)).map((i) => [i.name, i.hint, i.canStop]))
+            .toEqual([[null, null, false], [null, null, false], [null, null, false]]);
+        const { stops, staying } = await previewMembersLeaving(membersOnly, 'remove', [gone.membershipId]);
+        for (const hidden of [theirs.key.name, theirs.key.keyPrefix, theirs.scim.label, theirs.device.name]) expect(JSON.stringify([stops, staying])).not.toContain(hidden);
         // Another workspace's administrator sees none of it.
         const other = await workspace();
         expect((await listLeftBehindAccess(other.admin)).items).toEqual([]);
-        expect((await previewMembersLeaving(other.admin, [gone.membershipId])).people).toBe(0);
+        expect((await previewMembersLeaving(other.admin, 'remove', [gone.membershipId])).people).toBe(0);
     });
 
     // ── A removed workspace ──────────────────────────────────────────────
