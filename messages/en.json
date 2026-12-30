@@ -28979,9 +28979,9 @@
         "DOES_NOT_MULTIPLY": "The list has no row whose arithmetic could be tested."
       },
       "NONE_OF": {
-        "ABOVE_SELLING_PRICE": "{count, plural, one {The one item tested is not carried above what it can be sold for by more than the smallest difference shown.} other {None of the {tested} items tested is carried above what it can be sold for by more than the smallest difference shown.}}",
-        "ABOVE_LAST_PURCHASE": "{count, plural, one {The one item compared is not carried above its last purchase cost by more than the smallest difference shown.} other {None of the {tested} items compared is carried above its last purchase cost by more than the smallest difference shown.}}",
-        "DOES_NOT_MULTIPLY": "{count, plural, one {In the one row tested} other {In the {tested} rows tested}} no item is off by more than rounding or the smallest difference shown."
+        "ABOVE_SELLING_PRICE": "{count, plural, one {{tested} item was tested, and it is not carried above what it can be sold for by more than the smallest difference shown.} other {{tested} items were tested, and none of them is carried above what it can be sold for by more than the smallest difference shown.}}",
+        "ABOVE_LAST_PURCHASE": "{count, plural, one {{tested} item was compared, and it is not carried above its last purchase cost by more than the smallest difference shown.} other {{tested} items were compared, and none of them is carried above its last purchase cost by more than the smallest difference shown.}}",
+        "DOES_NOT_MULTIPLY": "{count, plural, one {{tested} row was tested} other {{tested} rows were tested}}, and no item is off by more than rounding or the smallest difference shown."
       },
       "tested": {
         "selling": "Tested against a selling price: {items} of {all} items, {value} of {allValue}.",

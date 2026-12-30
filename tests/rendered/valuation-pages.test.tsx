@@ -419,7 +419,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         it('says "none" of a comparison only with how much was compared, and another sentence where nothing was', () => {
             const { selling, purchases } = runView().figures;
             open({ figures: figures({ selling: { ...selling!, above: NOTHING }, purchases: { ...purchases!, above: NOTHING } }) });
-            expect(textOf(byId('valuation-above'))).toContain(either('None of the 30 items tested', 'Нито един от 30 проверени артикула'));
+            expect(textOf(byId('valuation-above'))).toContain(either('30 items were tested, and none of them', 'Нито един от 30 проверени артикула'));
             expect(textOf(byId('valuation-conclusion-open'))).not.toContain(words().said.NOT_COMPARED.ABOVE_SELLING_PRICE);
             cleanup();
             open({ figures: figures({ selling: null, purchases: null }) });
@@ -703,14 +703,14 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(textOf(byId('inventory-valuation'))).toContain(either('25,000.00 EUR', '25 000,00 EUR'));
         // Of one item a part of the value is not known, and nothing was off against the purchases.
         expect(textOf(byId('inventory-valuation'))).toContain(either('Not tested: 7 items, at least 25,000.00 EUR.', 'Непроверено: 7 артикула, поне 25 000,00 EUR.'));
-        expect(textOf(byId('inventory-valuation'))).toContain(either('None of the 18 items compared', 'Нито един от 18 сравнени артикула'));
+        expect(textOf(byId('inventory-valuation'))).toContain(either('18 items were compared, and none of them', 'Нито един от 18 сравнени артикула'));
         expect(textOf(byId('inventory-valuation'))).toContain(countWords().conclusion.state.outOfDate);
         cleanup();
         // Only the arithmetic was asked for: that is no word about prices.
         const none = { ABOVE_SELLING_PRICE: NOTHING, ABOVE_LAST_PURCHASE: NOTHING, DOES_NOT_MULTIPLY: NOTHING };
         render(<ListValuation tenantSlug="acme" currency="EUR" valuation={{ id: 'r-1', number: 2, someGroups: false, tested: { ...figuresThen().tested, selling: null, purchases: null }, found: none, notTested: { items: 0, value: '0', unknown: 0 }, conclusion: 'none' }} />);
         expect(textOf(byId('inventory-valuation'))).toContain(words().said.NOT_COMPARED.ABOVE_SELLING_PRICE);
-        expect(textOf(byId('inventory-valuation'))).toContain(either('In the 60 rows tested no item', 'В 60 проверени реда'));
+        expect(textOf(byId('inventory-valuation'))).toContain(either('60 rows were tested, and no item', 'В 60 проверени реда'));
         cleanup();
         render(
             <ItemValuations

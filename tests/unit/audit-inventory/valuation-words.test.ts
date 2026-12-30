@@ -22,8 +22,8 @@ it('never says that nothing was found of what was not looked at', () => {
     const say = (tested: Parameters<typeof foundSaid>[1]) => foundSaid('ABOVE_SELLING_PRICE', tested, NONE, wordsOf());
     expect(say({ all, selling: null, purchases: null, ownRows: null })).toBe('Not compared with a selling price.');
     expect(say({ all, selling: side(0, '0'), purchases: null, ownRows: null })).toBe('Nothing could be tested against a selling price.');
-    expect(say({ all, selling: side(1, '5'), purchases: null, ownRows: null })).toMatch(/^The one item tested is not/);
-    expect(say({ all, selling: side(3, '5'), purchases: null, ownRows: null })).toMatch(/^None of the 3 items tested/);
+    expect(say({ all, selling: side(1, '5'), purchases: null, ownRows: null })).toMatch(/^1 item was tested, and it is not/);
+    expect(say({ all, selling: side(3, '5'), purchases: null, ownRows: null })).toMatch(/^3 items were tested, and none/);
 });
 
 it('says beside each comparison how much could be looked at', () => {
@@ -31,14 +31,14 @@ it('says beside each comparison how much could be looked at', () => {
     const found = { ABOVE_SELLING_PRICE: { items: 1, amount: '-155' }, ABOVE_LAST_PURCHASE: NONE, DOES_NOT_MULTIPLY: { items: 2, amount: '7.5' } };
     expect(valuationSaid(tested, found, { items: 2, value: '400', unknown: 1 }, wordsOf())).toEqual([
         'Carried above what it can be sold for: 1 item, 155.00 EUR.',
-        expect.stringMatching(/^The one item compared is not/),
+        expect.stringMatching(/^1 item was compared, and it is not/),
         'Quantity by unit cost is not the amount: 2 items, 7.50 EUR.',
         'Tested against a selling price: 2 of 4 items, 600.00 EUR of 1,000.00 EUR.',
         'Not tested: 2 items, at least 400.00 EUR.',
     ]);
     // The list's own arithmetic is said when something is off in it, or when there was nothing else.
-    expect(valuationSaid(tested, NOTHING, { items: 0, value: '0', unknown: 0 }, wordsOf()).join()).not.toMatch(/arithmetic|rows tested/);
-    expect(valuationSaid({ all, selling: null, purchases: null, ownRows: 4 }, NOTHING, { items: 0, value: '0', unknown: 0 }, wordsOf()).join()).toMatch(/In the 4 rows tested no item/);
+    expect(valuationSaid(tested, NOTHING, { items: 0, value: '0', unknown: 0 }, wordsOf()).join()).not.toMatch(/arithmetic|rows were tested/);
+    expect(valuationSaid({ all, selling: null, purchases: null, ownRows: 4 }, NOTHING, { items: 0, value: '0', unknown: 0 }, wordsOf()).join()).toMatch(/4 rows were tested, and no item/);
 });
 
 it.each(['en', 'bg'] as const)('never says 0.00 for something, nor for what is not known (%s)', (locale) => {
