@@ -30,6 +30,7 @@ import PDFDocument from 'pdfkit';
 import { countSheetPages, renderCountSheets } from '@/lib/pdf/inventory-count-sheet';
 import { runInTenantContext } from '@/lib/db-context';
 import { MEMO_QUESTIONS, standingOf, type EntryKind } from '@/lib/audit-inventory/count';
+import { AuditInventoryReadRepository } from '@/app-layer/repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '@/app-layer/repositories/AuditRepository';
 import { removeAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryCount, listInventoryCounts, listInventoryPlaces, setInventoryCountAside, startInventoryCount, type CountView } from '@/app-layer/usecases/audit-inventory-counts';
@@ -269,6 +270,17 @@ describe('a number sent again', () => {
 });
 
 describe('it is blind', () => {
+    it('the sheet does not say how chance chose its lines either', async () => {
+        // None is certain: three steps. From this seed the hits of the first two both fall on the second line.
+        const seed = '1efedcba9876543210fedcba98765432';
+        const asItIs = AuditInventoryReadRepository.drawByValue.bind(AuditInventoryReadRepository);
+        jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { seed }));
+        const view = await drawn(LIST, { tolerable: '600000' });
+        expect(view.draw).toMatchObject({ seed: expect.stringMatching(/^[0-9a-f]{32}$/), startAt: '189326.74', interval: '200000.00' });
+        expect(view.lines.map(({ hitAt, secondHitAt, runningTo }) => [hitAt, secondHitAt, runningTo])).toEqual([['189326.74', '200558.9', '287179.62'], ['416380.17', null, '430769.43']]);
+        expectBlind(await getInventoryCountSheet(boris(), view.id), view.draw!.seed!, seed, '189326.74', '200558.9', '200558.90', '287179.62', '416380.17', '430769.43', '200000');
+    });
+
     it('the sheet has these keys and no others, and says nothing of the book or of another’s number', async () => {
         const view = await drawn();
         const his = await count(boris(), view.id, lineOf(view, 'K-3'), '8641', { note: 'Seen by Boris' });

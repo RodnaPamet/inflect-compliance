@@ -17,11 +17,12 @@ import { Prisma, Role, type PrismaClient } from '@prisma/client';
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn(async () => ({ id: 'j' })) }));
 jest.mock('@/lib/audit-datasets/quiet-hours', () => jest.requireActual('../helpers/dataset-work').hours);
 jest.mock('@/app-layer/services/upload-disk-room', () => jest.requireActual('../helpers/dataset-work').disk);
-const USUAL = { decisions: 50, signOffs: 100, attachments: 200, version: 1 };
-const limits = { ...USUAL };
+const USUAL = { decisions: 50, signOffs: 100, attachments: 200 };
+/** `version`: of the rules, when they are to have changed. */
+const limits: typeof USUAL & { version?: number } = { ...USUAL };
 jest.mock('@/lib/audit-inventory/draw', () => Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/draw') }, { DRAWS_AN_HOUR: { value: 1_000 } }));
 jest.mock('@/lib/audit-inventory/results', () =>
-    Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/results') }, { DECISIONS_PER_LINE: { get: () => limits.decisions }, SIGN_OFFS_PER_COUNT: { get: () => limits.signOffs }, ATTACHMENTS_PER_COUNT: { get: () => limits.attachments }, RESULTS_VERSION: { get: () => limits.version } }),
+    Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/results') }, { DECISIONS_PER_LINE: { get: () => limits.decisions }, SIGN_OFFS_PER_COUNT: { get: () => limits.signOffs }, ATTACHMENTS_PER_COUNT: { get: () => limits.attachments }, rulesVersionOf: { value: (of: { method: string; methodVersion: number }) => limits.version ?? jest.requireActual('@/lib/audit-inventory/results').rulesVersionOf(of) } }),
 );
 
 import { prismaTestClient } from '../helpers/db';
@@ -53,7 +54,7 @@ const { A, B, COMPLIANCE, at, ctxOf, stockList } = world;
 
 beforeAll(world.make);
 afterEach(async () => {
-    Object.assign(limits, USUAL);
+    Object.assign(limits, USUAL, { version: undefined });
     jest.restoreAllMocks();
     resetMachine();
     await world.clearWork();
@@ -89,10 +90,10 @@ const EXAMPLE: StockLine[] = ([
     ['A01', '120', '10'], ['A02', '1300', '20'], ['A03', '345', '10'], ['A04', '80', '10'], ['A05', '990', '10'], ['A06', '1400', '10'], ['A07', '515', '10'], ['A08', '50', '10'], ['A09', '700', '10'], ['A10', '200', '10'], ['A11', '5', '0'], ['A12', '-35', '10'], ['A13', '3', null],
 ] as const).map(([itemCode, quantity, unitCost]) => ({ itemCode, quantity, unitCost, itemName: `Name of ${itemCode}`, unit: 'pcs' }));
 
-/** Drawn by value with the start 4,321.00: A02 and A06 for certain, then A03, A05 and A09. */
+const asItIs = AuditInventoryReadRepository.drawByValue.bind(AuditInventoryReadRepository);
+/** Drawn by value, each step's hit 4,321.00 into it: A02 and A06 for certain, then A03, A05 and A09. */
 async function example(): Promise<CountView> {
-    const asItIs = AuditInventoryReadRepository.drawByValue.bind(AuditInventoryReadRepository);
-    jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, BigInt(432_099)));
+    jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { start: '4321.00' }));
     const view = await startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: await stockList(EXAMPLE), tolerable: '30000', certainty: 95 }));
     expect([view.draw!.startAt, view.lines.map(({ code }) => code)]).toEqual(['4321.00', ['A02', 'A03', 'A05', 'A06', 'A09']]);
     return view;
@@ -101,6 +102,60 @@ async function countAll(view: CountView, typed: Record<string, string>, more: Re
     for (const [code, number] of Object.entries(typed)) await count(ann(), view.id, idOf(view, code), number, more[code]);
 }
 const COUNTED = { A02: '1267.5', A03: '351.9', A05: '940.5', A06: '1400', A09: '700' };
+
+/** From the seed of the draw's own worked example: A05 is drawn by the hits of steps 0 and 1, A09 by the last one. */
+async function drawnTwice(): Promise<CountView> {
+    jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { seed: '0123456789abcdef0123456789abcdef' }));
+    return startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: await stockList(EXAMPLE), tolerable: '30000', certainty: 95 }));
+}
+
+describe('a line drawn twice', () => {
+    it('makes a conclusion of a release that knows nothing of it one given under other rules', async () => {
+        const view = await drawnTwice();
+        await countAll(view, { A02: '1300', A05: '940.5', A06: '1400', A09: '700' });
+        const given = await conclude(ann(), view.id, await results(view.id));
+        expect(given.conclusions).toMatchObject([{ rulesChanged: false }]);
+        const { id: _id, signedAt: _at, figures, ...stored } = await prisma.auditInventorySignOff.findFirstOrThrow({ where: { countId: view.id } });
+        expect(stored.rulesVersion).toBe(2);
+        // What such a release writes: the same, under the rules it has.
+        await prisma.auditInventorySignOff.create({ data: { ...stored, figures: figures!, rulesVersion: 1, ordinal: 2, commandKey: randomUUID() } });
+        expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, conclusions: [{ ordinal: 2, rulesChanged: true }, { ordinal: 1, rulesChanged: false }] });
+        // A count drawn at random has the rules it had.
+        const random = await startInventoryCount(ann(), starting({ method: 'RANDOM', datasetId: view.list!.datasetId, asked: 2, sizeReason: 'A small shop', redrawReason: 'x' }));
+        await conclude(ann(), random.id, await results(random.id));
+        expect((await prisma.auditInventorySignOff.findFirstOrThrow({ where: { countId: random.id } })).rulesVersion).toBe(1);
+    });
+
+    it('with an error in every line says there are too many errors, not that there are more lines with one than there are', async () => {
+        // Each is worth 0.99 of a step, so many are drawn twice: well over a hundred hits on fewer than a hundred lines.
+        const lines = Array.from({ length: 110 }, (_, i): StockLine => ({ itemCode: `N${i}`, quantity: '100', unitCost: '0.99' }));
+        jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { seed: 'many-0' }));
+        const view = await startInventoryCount(ann(), starting({ method: 'VALUE', datasetId: await stockList(lines), tolerable: '300', certainty: 95 }));
+        const hits = view.lines.reduce((sum, { secondHitAt }) => sum + (secondHitAt === null ? 1 : 2), 0);
+        expect([hits > 100, view.lines.length < 100]).toEqual([true, true]);
+        await countAll(view, Object.fromEntries(view.lines.map(({ code }) => [code!, '99'])));
+        expect((await results(view.id)).projection.before).toMatchObject({ errors: view.lines.length, limit: null, verdict: 'TOO_MANY_ERRORS' });
+        for (const [locale, sheet, limit] of [['en', 'Summary', 'None: far too many errors'], ['bg', 'Обобщение', 'Няма: твърде много грешки']] as const) {
+            const values = (await sheetsIn((await exportInventoryCount(ann(), view.id, locale)).bytes))[sheet]!.map(([, value]) => value);
+            expect(values.filter((value) => value === limit)).toHaveLength(2);
+            expect(values.filter((value) => /100 (errors|грешки)/.test(String(value)))).toEqual([]);
+        }
+    });
+
+    it('is one line to count, stands for both steps in every figure, and is told of in the file', async () => {
+        const view = await drawnTwice();
+        expect(view.lines.map(({ code, secondHitAt }) => [code, secondHitAt])).toEqual([['A02', null], ['A05', '14544.71'], ['A06', null], ['A09', null]]);
+        await countAll(view, { A02: '1300', A05: '940.5', A06: '1400', A09: '700' });
+        const found = await results(view.id);
+        // A05 is 5% too high, for two steps of 10,000. In the limit it is two errors: 1.75 and 1.55 of 5% of a step.
+        expect(found.projection.before).toMatchObject({ total: '-1000', errors: 1, limit: { amount: '31650', forErrors: '1650' }, verdict: 'NOT_ENOUGH' });
+        expect(found.lines.map(({ code, hits, projected }) => [code, hits, projected])).toEqual([['A02', 1, '0'], ['A05', 2, '-1000'], ['A06', 1, '0'], ['A09', 1, '0']]);
+        const { Summary: record, Lines: lines } = await sheetsIn((await exportInventoryCount(ann(), view.id, 'en')).bytes);
+        expect(new Map(record!.map(([what, value]) => [what, value])).get('Lines drawn twice')).toBe('1 line was drawn twice, by the hits of two steps in a row. It is counted once, and in the figures it stands for both steps.');
+        const second = lines![0]!.indexOf('Second point that drew it');
+        expect(lines!.slice(1).map((row) => row[second])).toEqual([null, 14_544.71, null, null]);
+    });
+});
 
 describe('the worked example', () => {
     it('is worked out once every line has an answer: 950 too high, up to 31,525, not enough', async () => {
@@ -385,7 +440,7 @@ describe('a conclusion and its review', () => {
         const view = await example();
         await countAll(view, COUNTED);
         await conclude(ann(), view.id, await results(view.id));
-        limits.version = 2;
+        limits.version = 3;
         expect(await results(view.id)).toMatchObject({ conclusionOutOfDate: false, conclusions: [{ rulesChanged: true, figures: { said: { limit: '31525' } } }] });
     });
 
@@ -671,10 +726,10 @@ describe('the Excel file', () => {
         expect(Object.fromEntries([...said].filter(([what]) => !/^To draw it again|^Drawn by|^This file|^SHA-256|^Concluded by|^Reviewed by/.test(String(what))))).toEqual({
             What: 'Value', Client: `${A} Ltd`, 'Audit firm': expect.stringMatching(/-firm$/), Audit: 'FY2025', 'Test count': '1. Year end', State: 'In use', 'Counted on': '2025-12-31, at the end of the day',
             'The client’s file': 'stock.csv', 'Stock list': 'Stock', 'Day of the list': DAY, Currency: 'EUR', 'What is drawn': 'An item, in the order of the file', 'Place chosen': 'All places',
-            Method: 'Sample by value', 'Version of the method': 1, 'Tolerable misstatement': 30_000, 'How sure to be, in percent': 95, 'Factor for no errors': 3, 'Items drawn from': 10, 'Their value': 70_000,
+            Method: 'Sample by value', 'Version of the method': 2, 'Tolerable misstatement': 30_000, 'How sure to be, in percent': 95, 'Factor for no errors': 3, 'Items drawn from': 10, 'Their value': 70_000,
             'Left out: Quantity zero or below': 1, 'Left out: No value, or not on every row': 1, 'Left out: Value zero or below': 1, 'Its value': 0,
             'Round 1: drawn from': 70_000, 'Round 1: step': 10_000, 'Round 1: items taken for certain': 2, 'Round 1: their value': 40_000,
-            'Step of the draw (J)': 10_000, 'Random start (S)': 4_321, 'Draws from this list in the audit': 1,
+            'Step of the draw (J)': 10_000, Seed: view.draw!.seed, 'Draws from this list in the audit': 1,
             'Lines still to count': 0, 'Differences without a decision': 2, 'Goods found that the list does not have there': 1, 'What the sample is about': expect.stringContaining('Quantity zero or below: 1 item, -350.00 EUR'), 'Lines of the sample checked another way and not counted': 0, 'Lines of the sample that had another number before': 0, 'Lines that could not be counted, taken as nothing there': 0, 'How to read the amounts below': 'Minus: the books are too high. Plus: the books are too low.',
             'Projected misstatement, before decisions': -950, 'Books too high, before decisions': -1_150, 'Books too low, before decisions': 200, 'Of it, in what was taken for certain, before decisions': -650,
             'Upper limit of what the books are too high by, before decisions': 31_525, 'Upper limit: with no errors, before decisions': 30_000, 'Upper limit: for the errors found, before decisions': 875, 'Upper limit: in what was taken for certain, before decisions': 650, 'Upper limit: value of what was not drawn from, before decisions': 0,

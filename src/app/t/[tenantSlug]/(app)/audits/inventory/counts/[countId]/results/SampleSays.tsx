@@ -17,7 +17,7 @@ import { Heading } from '@/components/ui/typography';
 import type { CountResultsView } from '@/app-layer/usecases/audit-inventory-count-results';
 import type { ResultGroup } from '@/lib/audit-inventory/result-groups';
 import type { ProjectedFigures, Verdict } from '@/lib/audit-inventory/results';
-import { booksSaid, otherwiseSaid, scopeSaid, verdictSaid } from '@/lib/audit-inventory/results-words';
+import { booksSaid, drawnTwiceSaid, otherwiseSaid, scopeSaid, verdictSaid } from '@/lib/audit-inventory/results-words';
 
 import { useCountWords } from '../../_components/count-ui';
 
@@ -154,6 +154,7 @@ export function SampleSays({ results, currency, onShow, onPlaces }: { results: C
     const verdict = after.verdict && sentence(after);
     /** The decisions are what makes it enough, or not enough. */
     const turned = before.verdict !== after.verdict;
+    const twice = drawnTwiceSaid(results.lines.filter(({ hits }) => hits === 2).length, said);
     const scope = draw === null ? [] : scopeSaid(draw, results.count.places, said);
 
     return (
@@ -194,6 +195,7 @@ export function SampleSays({ results, currency, onShow, onPlaces }: { results: C
                 {otherwiseSaid(lines, said).map(({ group, text }) => (
                     <Asked key={group} id={group === 'CHECKED_OTHERWISE' ? 'count-checked-otherwise' : 'count-said-otherwise'} text={text} onShow={() => onShow(group)} />
                 ))}
+                {twice && <p id="count-drawn-twice">{twice}</p>}
                 {projection.notDrawnFrom !== null && projection.notDrawnFrom.units > 0 && <p>{t('draw.rest', { count: projection.notDrawnFrom.units, units: number(projection.notDrawnFrom.units), value: cents(projection.notDrawnFrom.value, currency) })}</p>}
                 <OutsideTheSample results={results} currency={currency} />
                 <p className="text-content-muted" id={byValue ? 'count-not-understated' : 'count-no-limit'}>

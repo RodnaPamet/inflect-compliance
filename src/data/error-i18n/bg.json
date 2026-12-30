@@ -4145,7 +4145,7 @@
   "This workspace keeps no more stock connections.": "Това работно пространство не може да има повече връзки със склад.",
   "This workspace made {0} draws in the last hour. Try again later.": "В това работно пространство са изтеглени {0} извадки през последния час. Опитайте отново по-късно.",
   "This workspace no longer takes clients. Ask for a new invitation.": "Това работно пространство вече не приема клиенти. Поискайте нова покана.",
-  "This would draw {0} lines, and a count holds up to {1}.": "Така ще се изтеглят {0} реда, а едно преброяване съдържа най-много {1}.",
+  "This would draw about {0} lines, and a count holds up to {1}.": "Така ще се изтеглят около {0} реда, а едно преброяване съдържа най-много {1}.",
   "This write goes to Work IQ, which sends it under the approving person's own Microsoft sign-in. Approve it from the proposals page, which asks you to sign in with Microsoft. Nothing was approved or sent.": "Този запис отива към Work IQ, който го изпраща със собственото влизане в Microsoft на одобряващия. Одобрете го от страницата с предложения, която ще ви поиска да влезете с Microsoft. Нищо не е одобрено или изпратено.",
   "This year already holds as many entries as it takes.": "Тази година вече съдържа максималния брой записи.",
   "This year is locked, so its tax is prepared for filing instead.": "Тази година е заключена, затова данъкът ѝ се подготвя за подаване.",
