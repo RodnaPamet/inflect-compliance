@@ -19,6 +19,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { permissionsForMembership } from '@/lib/permissions';
 import { billMatchDecisionAllowed } from '@/lib/erp/bill-match';
 import { billOrderNeed } from '@/lib/erp/bill-order-need';
+import { wrotePurchaseOrder } from '@/lib/erp/purchase-author';
 import { purchaseOrderLabel, purchaseStepAllowed } from '@/lib/erp/purchasing';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { ERP_STOCK_WRITES_ACTIVE } from '@/lib/erp/stock-brake';
@@ -155,7 +156,7 @@ function orderAffordances(ctx: RequestContext, order: ErpPurchaseOrderView, stoc
     const moves = holdsErpInventoryKey(ctx, 'warehouse') && stockBlock === null;
     const arrived = order.lines.some((l) => quantityOf(l.receivedQuantity) > quantityOf('0'));
     const kept = order.lines.some((l) => quantityOf(l.receivedQuantity) > quantityOf(l.returnedQuantity));
-    const wroteIt = order.createdByUserId === ctx.userId || order.submittedByUserId === ctx.userId;
+    const wroteIt = wrotePurchaseOrder(ctx.userId, order) || order.submittedByUserId === ctx.userId;
     const receivable = order.status === 'APPROVED' || order.status === 'PARTIALLY_RECEIVED';
     return {
         edit: buys && purchaseStepAllowed('EDIT', order.status),

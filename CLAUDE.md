@@ -7830,8 +7830,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Keys are `erp_inventory.*`: `view`, `warehouse` (moves stock), `purchasing`,
   `sales` (writes, confirms, cancels and closes sales orders: OWNER, ADMIN and
   EDITOR, a person, in no API-key scope), `manage` and `approve` (OWNER and
-  ADMIN). A purchase order is approved by somebody who neither wrote nor
-  submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
+  ADMIN). A purchase order is approved by somebody who neither wrote,
+  last edited (`revisedByUserId`) nor submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
   workspace asks a second person (`ErpPurchasingPolicy.salesOrderSecondPerson`,
   off by default, set by a person holding `manage` on the sales orders page):
   then by an `approve` holder who wrote neither the order nor its last edit.
