@@ -54,6 +54,11 @@ export function scopeSaid(draw: { populationUnits: number; populationValue: stri
     ];
 }
 
+/** That some lines were drawn twice, and what they stand for. Null: none was. */
+export function drawnTwiceSaid(lines: number, { t, number }: Pick<ResultsWords, 't' | 'number'>): string | null {
+    return lines === 0 ? null : t('draw.twice', { count: lines, lines: number(lines) });
+}
+
 /** What a shortage can go by without a decision about it. Beside the figures and in what a reviewer confirms. */
 export const otherwiseSaid = ({ checkedOtherwise, saidOtherwise }: Pick<Projection['lines'], 'checkedOtherwise' | 'saidOtherwise'>, { t, number }: ResultsWords) =>
     ([['CHECKED_OTHERWISE', 'results.checkedOtherwise', checkedOtherwise], ['SAID_OTHERWISE', 'results.saidOtherwise', saidOtherwise]] as const).flatMap(([group, key, count]) => (count === 0 ? [] : [{ group, text: t(key, { count: number(count) }) }]));

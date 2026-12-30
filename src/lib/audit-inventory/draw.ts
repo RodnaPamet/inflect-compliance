@@ -3,14 +3,24 @@
  * which method, and what is left out. The draw itself is one statement
  * (`AuditInventoryReadRepository.drawByValue`, `drawAtRandom`).
  *
- * By VALUE, version 1. The interval `J` is the tolerable misstatement divided by
- * the factor for no errors, or the population divided by the number typed; both
- * cut down to the cent. Each unit worth `J` or more is taken for certain. With a
- * number typed that is repeated over the rest, for the numbers left, until none is
- * taken. A start `S` from 0.01 to `J`, and the hits `S`, `S+J`, `S+2J` … draw the
- * unit whose running total, in the order of the client's file, first reaches each.
- * So every unit's chance is in proportion to its value, none is hit twice, and
- * the number drawn can be one more or less than expected.
+ * By VALUE. The interval `J` is the tolerable misstatement divided by the factor for
+ * no errors, or the population divided by the number typed; both cut down to the
+ * cent. Each unit worth `J` or more is taken for certain. With a number typed that is
+ * repeated over the rest, for the numbers left, until none is taken. What is left, in
+ * the order of the client's file, is cut into steps of `J`: step 0 is what lies above 0
+ * and up to `J` of the running total, step 1 up to `2J`, and so on. Each step has one
+ * hit, and a hit draws the unit whose running total first reaches it. One past the end
+ * of the list draws nothing. So every cent of value has the same chance.
+ *
+ *   Version 2: the hit of step `k` lies a new random number of cents into it, from 1 to
+ *   `J`. That is the SHA-256 of `seed`, a new line and `k`, read as one whole number:
+ *   its remainder after dividing by `J` in cents, and 1. 256 bits leave no unevenness
+ *   that could be seen, whatever `J` is. A unit can hold the last hit of one step and
+ *   the first of the next, never more. It is one line, and it stands for both hits.
+ *
+ *   Version 1, of the counts drawn before it: the same number of cents in every step,
+ *   the start. None is hit twice, and a list that repeats in the rhythm of `J` can give
+ *   the same kind of item each time.
  *
  * At RANDOM, version 1. The units in the order of the SHA-256 of
  * `seed`, a new line, the code, a new line and the place; the first so many.
@@ -24,7 +34,8 @@ export type DrawMethod = (typeof DRAW_METHODS)[number];
 /** A count without a list draws nothing: each line is typed. */
 export const COUNT_METHODS = [...DRAW_METHODS, 'NO_LIST'] as const;
 export type CountMethod = (typeof COUNT_METHODS)[number];
-export const DRAW_METHOD_VERSION = 1;
+/** Of a count drawn now. */
+export const DRAW_METHOD_VERSION: Readonly<Record<CountMethod, number>> = { VALUE: 2, RANDOM: 1, NO_LIST: 1 };
 
 /** The largest number of lines a person may ask for, and the most a count holds however it came to them. */
 export const SAMPLE_ASKED_MAX = 500;
@@ -85,7 +96,7 @@ export function intervalFromNumber(total: string, asked: number): string {
     return withCents(toCentDown(toMillionths(total) / BigInt(asked)));
 }
 
-/** About how many lines an interval gives, for a page to show before the draw. */
+/** How many steps an interval cuts so much value into, which is the most lines it can give. */
 export function aboutHowMany(total: string, interval: string): number {
     const [of, by] = [toMillionths(total), toMillionths(interval)];
     return of <= ZERO ? 0 : Number((of + by - ONE) / by);

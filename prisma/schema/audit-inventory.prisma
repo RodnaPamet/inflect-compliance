@@ -89,6 +89,7 @@ model AuditInventoryCount {
   byPlace          Boolean
   /// `VALUE`, `RANDOM` or `NO_LIST`.
   method           String
+  /// By value 1 or 2: one start for the whole list, or a new one in each step.
   methodVersion    Int
   /// `FROM_MISSTATEMENT` or `TYPED`; NULL without a list.
   sizeBasis        String?
@@ -106,10 +107,11 @@ model AuditInventoryCount {
   /// Per reason, what could not; and each round of the interval. Amounts as text.
   leftOut          Json?
   steps            Json?
-  /// The last interval and the start in it. No start when everything was certain.
+  /// The last interval and the hit in its first step. None when nothing was left to chance.
   interval         Decimal?  @db.Decimal(30, 2)
   startAt          Decimal?  @db.Decimal(30, 2)
-  /// The random method's; shown, so anybody can repeat it.
+  /// What chance was made from, shown so that anybody can repeat it: at random, and
+  /// by value from version 2 on when something was left to chance.
   seed             String?
   /// Why the same list was drawn from again. Encrypted.
   redrawReason     String?
@@ -205,6 +207,8 @@ model AuditInventoryCountLine {
   /// The hit that drew it, and the running total up to and with it.
   hitAt         Decimal? @db.Decimal(30, 6)
   runningTo     Decimal? @db.Decimal(30, 6)
+  /// The hit of the next step, when that drew the line too. It then stands for both.
+  secondHitAt   Decimal? @db.Decimal(30, 6)
   /// Both for a line added by hand; a drawn one came with its count.
   addedByUserId String?
   commandKey    String?  @db.VarChar(64)
@@ -341,7 +345,7 @@ model AuditInventorySignOff {
   reviewedByUserId    String?
   /// SHA-256 of what it was given on: every record of the work, as it was then.
   standsOn            String   @db.VarChar(64)
-  /// `RESULTS_VERSION` then, of a run its `formulaVersion`. A later one makes no conclusion out of date by itself.
+  /// Of a count, what `rulesVersionOf` gave then; of a run, its `formulaVersion`. A later one makes no conclusion out of date by itself.
   rulesVersion        Int
   /// Of a conclusion: what it was given on, as it read then (`FiguresThen`). Amounts as text.
   figures             Json?

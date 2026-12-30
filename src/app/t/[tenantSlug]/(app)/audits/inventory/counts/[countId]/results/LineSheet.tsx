@@ -116,7 +116,7 @@ export function LineSheet({ tenantSlug, line, currency, at, onClose, onAsked }: 
         ...(line.damaged === '0' ? [] : [{ label: t('results.damaged'), value: pieces(line.damaged, line.unit), note: t('results.damagedNote') }]),
         { label: words.field('warehouse'), value: words.place(line.place) },
         { label: t('lines.basis'), value: t(`basis.${line.basis}`), note: line.basis === 'FLOOR' && line.inList !== 'NO_LIST' ? t(`inList.${line.inList}`) : null },
-        ...(line.projected === null || line.projected === '0' ? [] : [{ label: t('results.standsFor'), value: cents(line.projected, currency), note: line.basis === 'CERTAIN' ? t('results.standsForItself') : t('results.standsForStep', { step: cents(results.draw?.interval ?? '0', currency) }) }]),
+        ...(line.projected === null || line.projected === '0' ? [] : [{ label: t('results.standsFor'), value: cents(line.projected, currency), note: line.basis === 'CERTAIN' ? t('results.standsForItself') : t(line.hits === 2 ? 'results.standsForTwoSteps' : 'results.standsForStep', { step: cents(results.draw?.interval ?? '0', currency) }) }]),
     ];
     return (
         <Sheet open onOpenChange={(next) => !next && (touched ? setLeaving(true) : onClose())} size="lg" title={name}>

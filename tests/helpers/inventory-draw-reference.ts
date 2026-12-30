@@ -1,7 +1,8 @@
 /**
  * THE DRAW OF A TEST COUNT, WRITTEN PLAINLY (Infleqt Audit 7b): the reference its
- * SQL is held to. Lines and units are walked one by one, in whole millionths. It
- * shares nothing with the product but the way an amount is read.
+ * SQL is held to, by value in both versions of the method and at random. Lines and
+ * units are walked one by one, in whole millionths. It shares nothing with the product
+ * but the way an amount is read.
  */
 import { createHash } from 'crypto';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
@@ -61,8 +62,11 @@ const countBy = (units: readonly Unit[], byValue: boolean) => {
     return counts;
 };
 
-/** `size`: an interval in cents, or how many. `start`: in cents of the last interval, 1 or more. */
-export function drawByValuePlainly(lines: readonly ListLine[], from: { byPlace: boolean; places: readonly string[] }, size: { interval: string } | { asked: number }, random: bigint) {
+type Size = { interval: string } | { asked: number };
+type From = { byPlace: boolean; places: readonly string[] };
+
+/** What is taken for certain, and the units and the last interval of the rest. `size`: an interval in cents, or how many. */
+function setApart(lines: readonly ListLine[], from: From, size: Size) {
     const all = unitsOf(lines, from.byPlace, from.places);
     let rest = all.filter((unit) => whyNot(unit, true) === null).sort((a, b) => a.line - b.line);
     const population = total(rest);
@@ -83,27 +87,50 @@ export function drawByValuePlainly(lines: readonly ListLine[], from: { byPlace: 
         left -= taken.length;
         if (taken.length === 0 || left <= 0 || rest.length === 0) break;
     }
-    const drawn: Array<{ unit: Unit; hitAt: bigint; runningTo: bigint }> = [];
-    const start = ((random % (interval / CENT)) + BigInt(1)) * CENT;
     const draws = rest.length > 0 && (left === null || left > 0);
-    if (draws) {
-        let hit = start;
+    return { rest: draws ? rest : [], interval, said: { population: fromMillionths(population), rounds, certain: certain.map(nameOf).sort(), leftOut: countBy(all, true) } };
+}
+
+/** By value, version 1: one start for the whole list, `random` cents and one, of the last interval. */
+export function drawByValuePlainly(lines: readonly ListLine[], from: From, size: Size, random: bigint) {
+    const { rest, interval, said } = setApart(lines, from, size);
+    const drawn: Array<[name: string, hitAt: string, secondHitAt: null, runningTo: string]> = [];
+    const start = ((random % (interval / CENT)) + BigInt(1)) * CENT;
+    let [hit, running] = [start, ZERO];
+    for (const unit of rest) {
+        running += unit.value;
+        if (hit > running) continue;
+        drawn.push([nameOf(unit), fromMillionths(hit), null, fromMillionths(running)]);
+        hit += interval;
+    }
+    return { ...said, startAt: rest.length > 0 ? fromMillionths(start) : null, drawn };
+}
+
+/** Where the hit of a step lies in it, in cents from 1 to `cents`: the count's seed and the number of the step, in SHA-256, as one whole number. */
+export const centsIntoStep = (seed: string, step: number, cents: bigint) => (BigInt(`0x${createHash('sha256').update(`${seed}\n${step}`, 'utf8').digest('hex')}`) % cents) + BigInt(1);
+
+/** By value, version 2: step by step, each with its own hit, and each hit looked up in the list from its beginning. */
+export function drawInStepsPlainly(lines: readonly ListLine[], from: From, size: Size, seed: string) {
+    const { rest, interval, said } = setApart(lines, from, size);
+    const end = total(rest);
+    const hits: bigint[] = [];
+    for (let step = 0; BigInt(step) * interval < end; step++) hits.push(BigInt(step) * interval + centsIntoStep(seed, step, interval / CENT) * CENT);
+    const drawn = new Map<Unit, { hits: bigint[]; runningTo: bigint }>();
+    for (const hit of hits) {
         let running = ZERO;
-        for (const unit of rest) {
-            running += unit.value;
-            if (hit <= running) {
-                drawn.push({ unit, hitAt: hit, runningTo: running });
-                hit += interval;
-            }
-        }
+        const unit = rest.find(({ value }) => (running += value) >= hit);
+        if (unit) drawn.set(unit, { hits: [...(drawn.get(unit)?.hits ?? []), hit], runningTo: running });
     }
     return {
-        population: fromMillionths(population),
-        rounds,
-        startAt: draws ? fromMillionths(start) : null,
-        certain: certain.map(nameOf).sort(),
-        drawn: drawn.map(({ unit, hitAt, runningTo }) => [nameOf(unit), fromMillionths(hitAt), fromMillionths(runningTo)]),
-        leftOut: countBy(all, true),
+        ...said,
+        startAt: hits.length > 0 ? fromMillionths(hits[0]!) : null,
+        drawn: [...drawn].map(([unit, { hits: [first, second, ...more], runningTo }]): [string, string, string | null, string] => {
+            if (more.length > 0) throw new Error('three hits on one unit');
+            return [nameOf(unit), fromMillionths(first!), second === undefined ? null : fromMillionths(second), fromMillionths(runningTo)];
+        }),
+        /** Every step has one, also a hit that lies past the end of the list and draws nothing. */
+        hits: hits.map(fromMillionths),
+        pastTheEnd: hits.filter((hit) => hit > end).length,
     };
 }
 

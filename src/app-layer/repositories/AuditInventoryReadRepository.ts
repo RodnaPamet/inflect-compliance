@@ -140,7 +140,7 @@ const summedUp = (from: ListToDraw) => sql`
 const drawnLines = (ctx: Ctx, from: ListToDraw) => sql`
     (SELECT COALESCE(jsonb_agg(jsonb_build_object('basis', d."basis", 'code', d."code", 'place', d."place", 'line', d."line", 'name', i."itemName", 'group', i."productGroup", 'unit', d."unit",
                 'quantity', trim_scale(d."quantity")::text, 'value', CASE WHEN d."whole" THEN trim_scale(d."value")::text END,
-                'hitAt', trim_scale(d."hitAt")::text, 'runningTo', trim_scale(d."runningTo")::text) ORDER BY d."line"), '[]')
+                'hitAt', trim_scale(d."hitAt")::text, 'secondHitAt', trim_scale(d."secondHitAt")::text, 'runningTo', trim_scale(d."runningTo")::text) ORDER BY d."line"), '[]')
        FROM drawn d LEFT JOIN "AuditDatasetItem" i ON i."tenantId" = ${ctx.tenantId} AND i."datasetId" = ${from.datasetId} AND i."itemCode" = d."code") AS "lines"`;
 
 export interface ListToDraw {
@@ -163,6 +163,8 @@ export interface DrawnLine {
     quantity: string;
     value: string | null;
     hitAt: string | null;
+    /** By value: it holds the hit of the next step too. */
+    secondHitAt: string | null;
     runningTo: string | null;
 }
 
@@ -173,18 +175,21 @@ export interface Drawn {
     value: string | null;
     leftOut: LeftOut[];
     placesFound: number;
-    /** Not read when there are more than a count holds. */
+    /** Not all of them when there are more than a count holds. */
     lines: DrawnLine[];
-    /** Exact, also then. */
+    /** Exact, also then, but for a draw by value of more hits than twice what a count holds: of that it is the number of hits. */
     linesDrawn: number;
 }
 
 export interface DrawnByValue extends Drawn {
     rounds: DrawRound[];
     interval: string;
-    /** Null: everything was certain. */
+    /** The hit in the first step. Null: nothing was left to chance. */
     startAt: string | null;
 }
+
+/** Where the hit of each step lies: a new place in each, from the seed (version 2), or the same in all, to draw a count of version 1 again. In cents, up to the interval. */
+export type HitsOf = { seed: string } | { start: string };
 
 /** What can be drawn by value. */
 export interface Drawable {
@@ -335,15 +340,17 @@ export class AuditInventoryReadRepository {
 
     /**
      * Draw by value (`lib/audit-inventory/draw.ts`), in one pass over the list. `size`
-     * is the interval the misstatement gave, or the number asked for. `random` is a
-     * whole number far larger than any interval, from a secure source: the start is
-     * its remainder. Every division is of whole numbers, so none is rounded up.
+     * is the interval the misstatement gave, or the number asked for. Every division is
+     * of whole numbers, so none is rounded up.
      */
-    static async drawByValue(db: PrismaTx, ctx: Ctx, from: ListToDraw, size: { interval: string } | { asked: number }, random: bigint): Promise<DrawnByValue> {
+    static async drawByValue(db: PrismaTx, ctx: Ctx, from: ListToDraw, size: { interval: string } | { asked: number }, hits: HitsOf): Promise<DrawnByValue> {
         const asked = 'asked' in size ? size.asked : null;
         const interval = 'interval' in size ? size.interval : null;
         // No number typed can make more certain than this: `J` is at least half of what an equal share would be.
         const top = COUNT_LINES_MAX + 1;
+        const intoStep = 'start' in hits
+            ? sql`${hits.start}::numeric`
+            : sql`(mod(('0x' || encode(sha256(convert_to(${hits.seed} || chr(10) || k, 'UTF8')), 'hex'))::numeric, p."interval" * 100) + 1) / 100`;
         const [found] = await db.$queryRaw<Array<Omit<DrawnByValue, 'rounds'> & { rounds: DrawRound[] }>>`
             WITH RECURSIVE units AS MATERIALIZED (SELECT u.*, CASE ${raw(WHY_LEFT_OUT_BY_VALUE)} END AS "why" FROM (${unitsOf(ctx, from)}) u),
             population AS MATERIALIZED (SELECT count(*)::int AS "units", COALESCE(sum("value"), 0) AS "total" FROM units WHERE "why" IS NULL),
@@ -361,29 +368,36 @@ export class AuditInventoryReadRepository {
                        LATERAL (SELECT greatest(div((r."total" - r."worth") * 100, r."asked" - r."taken") / 100, 0.01)::numeric AS "interval") j,
                        LATERAL (SELECT count(*) AS "taken", COALESCE(sum("value"), 0) AS "worth" FROM largest WHERE "rank" > r."before" + r."taken" AND "value" >= j."interval") t
                  WHERE r."asked" > r."taken" AND r."taken" > 0 AND r."total" > r."worth"),
+            -- A line has two hits at most, so more than twice what a count holds is too much
+            -- wherever they fall. Then none is worked out, which is what takes longest.
             plan AS MATERIALIZED (
-                SELECT e.*, e."rest" > 0 AND (e."asked" IS NULL OR e."asked" > e."taken") AS "draws",
-                       mod(${random.toString()}::numeric, e."interval" * 100) / 100 + 0.01 AS "start"
+                SELECT e.*, c.*, c."chance" AND 2 * e."certain" + c."fullSteps" <= ${2 * COUNT_LINES_MAX} AS "draws"
                   FROM (SELECT r."asked", r."taken", r."interval", r."total" - r."worth" AS "rest",
                                (SELECT min("interval") FROM rounds WHERE "taken" > 0) AS "certainFrom", (SELECT sum("taken") FROM rounds) AS "certain"
-                          FROM rounds r ORDER BY r."round" DESC LIMIT 1) e),
+                          FROM rounds r ORDER BY r."round" DESC LIMIT 1) e,
+                       LATERAL (SELECT e."rest" > 0 AND (e."asked" IS NULL OR e."asked" > e."taken") AS "chance", div(e."rest", e."interval") AS "fullSteps") c),
+            -- What is left are units below the interval, so there are never more steps than units.
+            steps AS MATERIALIZED (SELECT k AS "step", k * p."interval" + ${intoStep} AS "hitAt" FROM plan p, LATERAL generate_series(0, div(p."rest", p."interval")::bigint) k WHERE p."draws"),
             running AS (
-                SELECT u.*, p."start", p."interval", sum(u."value") OVER (ORDER BY u."line" ROWS UNBOUNDED PRECEDING) AS "upTo"
+                SELECT u.*, p."interval", sum(u."value") OVER (ORDER BY u."line" ROWS UNBOUNDED PRECEDING) AS "upTo"
                   FROM units u, plan p WHERE p."draws" AND u."why" IS NULL AND (p."certainFrom" IS NULL OR u."value" < p."certainFrom")),
-            -- How many hits lie at or below an amount: div(amount - start + interval, interval).
-            hit AS (
-                SELECT r.*, div(r."upTo" - r."start" + r."interval", r."interval") AS "hits" FROM running r
-                 WHERE div(r."upTo" - r."start" + r."interval", r."interval") > div(r."upTo" - r."value" - r."start" + r."interval", r."interval")),
+            -- A unit lies in the step it begins in and at most in the next one, where it ends.
+            hit AS MATERIALIZED (
+                SELECT r.*, CASE WHEN f."hitAt" > r."upTo" - r."value" AND f."hitAt" <= r."upTo" THEN f."hitAt" END AS "first",
+                       CASE WHEN l."step" > f."step" AND l."hitAt" <= r."upTo" THEN l."hitAt" END AS "next"
+                  FROM running r JOIN steps f ON f."step" = div(r."upTo" - r."value", r."interval")::bigint
+                       JOIN steps l ON l."step" = div(r."upTo", r."interval")::bigint
+                 WHERE (f."hitAt" > r."upTo" - r."value" AND f."hitAt" <= r."upTo") OR (l."step" > f."step" AND l."hitAt" <= r."upTo")),
             drawn AS (
-                (SELECT 'CERTAIN' AS "basis", "code", "place", "line", "unit", "quantity", "value", "whole", NULL::numeric AS "hitAt", NULL::numeric AS "runningTo"
+                (SELECT 'CERTAIN' AS "basis", "code", "place", "line", "unit", "quantity", "value", "whole", NULL::numeric AS "hitAt", NULL::numeric AS "secondHitAt", NULL::numeric AS "runningTo"
                   FROM units WHERE "why" IS NULL AND "value" >= (SELECT "certainFrom" FROM plan) LIMIT ${COUNT_LINES_MAX})
                 UNION ALL
-                (SELECT 'DRAWN', "code", "place", "line", "unit", "quantity", "value", "whole", "start" + "interval" * ("hits" - 1), "upTo" FROM hit LIMIT ${COUNT_LINES_MAX}))
+                (SELECT 'DRAWN', "code", "place", "line", "unit", "quantity", "value", "whole", COALESCE("first", "next"), CASE WHEN "first" IS NOT NULL THEN "next" END, "upTo" FROM hit LIMIT ${COUNT_LINES_MAX}))
             SELECT p."units", trim_scale(p."total")::text AS "value", ${summedUp(from)},
                    (SELECT jsonb_agg(jsonb_build_object('total', trim_scale("total")::text, 'asked', "asked", 'interval', round("interval", 2)::text,
                                                         'taken', "taken", 'takenValue', trim_scale("worth")::text) ORDER BY "round") FROM rounds) AS "rounds",
-                   round(plan."interval", 2)::text AS "interval", CASE WHEN plan."draws" THEN round(plan."start", 2)::text END AS "startAt",
-                   (plan."certain" + CASE WHEN plan."draws" THEN div(plan."rest" - plan."start" + plan."interval", plan."interval") ELSE 0 END)::int AS "linesDrawn",
+                   round(plan."interval", 2)::text AS "interval", (SELECT round("hitAt", 2)::text FROM steps WHERE "step" = 0) AS "startAt",
+                   (plan."certain" + CASE WHEN plan."chance" AND NOT plan."draws" THEN plan."fullSteps" ELSE (SELECT count(*) FROM hit) END)::int AS "linesDrawn",
                    ${drawnLines(ctx, from)}
               FROM population p, plan`;
         return found!;
@@ -394,7 +408,7 @@ export class AuditInventoryReadRepository {
         const [found] = await db.$queryRaw<Drawn[]>`
             WITH units AS MATERIALIZED (SELECT u.*, CASE ${raw(WHY_LEFT_OUT)} END AS "why" FROM (${unitsOf(ctx, from)}) u),
             drawn AS MATERIALIZED (
-                SELECT 'DRAWN' AS "basis", "code", "place", "line", "unit", "quantity", "value", "whole", NULL::numeric AS "hitAt", NULL::numeric AS "runningTo"
+                SELECT 'DRAWN' AS "basis", "code", "place", "line", "unit", "quantity", "value", "whole", NULL::numeric AS "hitAt", NULL::numeric AS "secondHitAt", NULL::numeric AS "runningTo"
                   FROM units WHERE "why" IS NULL
                  ORDER BY sha256(convert_to(${seed} || chr(10) || "code" || chr(10) || "place", 'UTF8')) LIMIT ${asked})
             SELECT p."units", CASE WHEN p."whole" THEN trim_scale(p."total")::text END AS "value", ${summedUp(from)}, (SELECT count(*)::int FROM drawn) AS "linesDrawn", ${drawnLines(ctx, from)}
@@ -403,9 +417,9 @@ export class AuditInventoryReadRepository {
     }
 
     /** One item in one place, as the list has it, for a line added by hand. `elsewhere`: the list has the item, but not there. */
-    static async unitInList(db: PrismaTx, ctx: Ctx, from: ListToDraw, code: string, place: string): Promise<{ unit: Omit<DrawnLine, 'basis' | 'hitAt' | 'runningTo' | 'quantity'> & { quantity: string | null } | null; elsewhere: boolean }> {
+    static async unitInList(db: PrismaTx, ctx: Ctx, from: ListToDraw, code: string, place: string): Promise<{ unit: Omit<DrawnLine, 'basis' | 'hitAt' | 'secondHitAt' | 'runningTo' | 'quantity'> & { quantity: string | null } | null; elsewhere: boolean }> {
         const lines = linesOf(ctx, from.datasetId, []);
-        const [unit] = await db.$queryRaw<Array<Omit<DrawnLine, 'basis' | 'hitAt' | 'runningTo' | 'quantity'> & { quantity: string | null }>>`
+        const [unit] = await db.$queryRaw<Array<Omit<DrawnLine, 'basis' | 'hitAt' | 'secondHitAt' | 'runningTo' | 'quantity'> & { quantity: string | null }>>`
             SELECT l."itemCode" AS "code", ${place} AS "place", min(l."lineNo") AS "line", min(l."itemName" COLLATE "C") AS "name", min(l."productGroup" COLLATE "C") AS "group",
                    min(l."unit" COLLATE "C") AS "unit",
                    -- Pieces added to boxes are no quantity.
