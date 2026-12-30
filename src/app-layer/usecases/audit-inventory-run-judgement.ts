@@ -1,5 +1,5 @@
 /**
- * WHAT THE AUDITOR MAKES OF A CALCULATION (Infleqt Audit 7c, 7d): a decision about a listed
+ * WHAT THE AUDITOR MAKES OF A CALCULATION (Infleqt Audit 7c, 7d, 7e): a decision about a listed
  * item, a conclusion about the run, and another person's review of it. The same records
  * as a test count's (`usecases/audit-inventory-count-results.ts`), under the same rules:
  *
@@ -30,8 +30,9 @@ import { holdRun, keyReused } from '../services/audit-inventory-hold';
 import { cleanOrNull } from '../services/audit-inventory-records';
 import { differenceOf, runFiguresThen, runsStandOn, toResultRows, toRunView, type ResultRow, type RunView } from '../services/audit-inventory-runs';
 import { signOffStanding } from '../services/audit-inventory-sign-off';
-import type { ConcludeInventoryCountInput, DecideAgeingResultInput, DecideInventoryResultInput, ReviewInventoryCountInput } from '../schemas/audit-inventory.schemas';
+import type { ConcludeInventoryCountInput, DecideAgeingResultInput, DecideComparisonResultInput, DecideInventoryResultInput, ReviewInventoryCountInput } from '../schemas/audit-inventory.schemas';
 import { ageingFiguresThen, toAgeingRows, toAgeingView, type AgeingResultRow, type AgeingRunView } from '../services/audit-inventory-ageing-runs';
+import { comparisonFiguresThen, toComparisonRows, toComparisonView, type ComparisonResultRow, type ComparisonRunView } from '../services/audit-inventory-comparison-runs';
 import type { RunProcedure } from '@/lib/audit-inventory/runs';
 import type { RequestContext } from '../types';
 
@@ -64,6 +65,11 @@ export interface DecidedAgeingView {
     run: AgeingRunView;
 }
 
+export interface DecidedComparisonView {
+    row: ComparisonResultRow;
+    run: ComparisonRunView;
+}
+
 /** What differs between the procedures: how a run and a row are shown, and what was said when somebody concluded. */
 interface Kit<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row> {
     procedure: RunProcedure;
@@ -83,6 +89,12 @@ const AGEING: Kit<AgeingRunView, AgeingResultRow> = {
     toView: toAgeingView,
     toRow: async (db, ctx, run, row, canDecide) => (await toAgeingRows(db, ctx, run, [row], canDecide))[0]!,
     figuresThen: ageingFiguresThen,
+};
+const COMPARISON: Kit<ComparisonRunView, ComparisonResultRow> = {
+    procedure: 'COUNT_COMPARISON',
+    toView: toComparisonView,
+    toRow: async (db, ctx, run, row, canDecide) => (await toComparisonRows(db, ctx, run, [row], canDecide))[0]!,
+    figuresThen: comparisonFiguresThen,
 };
 
 async function toDecided<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(db: PrismaTx, ctx: RequestContext, kit: Kit<View, Row>, run: StoredRun, row: StoredResult): Promise<{ row: Row; run: View }> {
@@ -111,7 +123,14 @@ export async function decideAgeingResult(ctx: RequestContext, runId: string, inp
     return decide(ctx, runId, input, AGEING);
 }
 
-async function decide<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: DecideInventoryResultInput | DecideAgeingResultInput, kit: Kit<View, Row>): Promise<{ row: Row; run: View }> {
+/** Decide about a difference of a count on another day: that it is an error, or how much of it is none and why. */
+export async function decideComparisonResult(ctx: RequestContext, runId: string, input: DecideComparisonResultInput): Promise<DecidedComparisonView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
+    return decide(ctx, runId, input, COMPARISON);
+}
+
+async function decide<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: DecideInventoryResultInput | DecideAgeingResultInput | DecideComparisonResultInput, kit: Kit<View, Row>): Promise<{ row: Row; run: View }> {
     // Its callers ask the permission and the edition, each in its own body.
     const { code, commandKey, outcome, rank } = input;
     const note = cleanOrNull(input.note, DECISION_NOTE_MAX);
@@ -179,6 +198,12 @@ export async function concludeAgeingRun(ctx: RequestContext, runId: string, inpu
     return conclude(ctx, runId, input, AGEING);
 }
 
+export async function concludeComparisonRun(ctx: RequestContext, runId: string, input: ConcludeInventoryCountInput): Promise<ComparisonRunView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
+    return conclude(ctx, runId, input, COMPARISON);
+}
+
 async function conclude<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: ConcludeInventoryCountInput, kit: Kit<View, Row>): Promise<View> {
     // Its callers ask the permission and the edition, each in its own body.
     const conclusion = cleanOrNull(input.conclusion, CONCLUSION_MAX);
@@ -219,6 +244,12 @@ export async function reviewAgeingRun(ctx: RequestContext, runId: string, input:
     assertCanReviewInventory(ctx);
     await assertInEdition(ctx);
     return review(ctx, runId, input, AGEING);
+}
+
+export async function reviewComparisonRun(ctx: RequestContext, runId: string, input: ReviewInventoryCountInput): Promise<ComparisonRunView> {
+    assertCanReviewInventory(ctx);
+    await assertInEdition(ctx);
+    return review(ctx, runId, input, COMPARISON);
 }
 
 async function review<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: ReviewInventoryCountInput, kit: Kit<View, Row>): Promise<View> {

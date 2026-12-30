@@ -14,6 +14,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { movementFactsSql, movementTypesSql, type MovementFacts } from './AuditInventoryAgeingSql';
+import { COMPARISON_LIST_ROWS_MAX, COMPARISON_MOVE_ROWS_MAX, comparisonLastDaySql, comparisonListSql, comparisonMovesSql, type ListOfItem, type MoveRow } from './AuditInventoryComparisonSql';
 import type { PrismaTx } from '@/lib/db-context';
 import { DATASET_KIND_SPECS, columnTypeOf, valueSql, type DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { DATASETS_PER_AUDIT } from '@/lib/audit-datasets/limits';
@@ -222,6 +223,27 @@ export interface MovementType {
 }
 
 export class AuditInventoryReadRepository {
+    /** What a stock list has of the items of a count on another day (Infleqt Audit 7e). `cut`: more than the most read. */
+    static async listForComparison(db: PrismaTx, ctx: Ctx, read: Parameters<typeof comparisonListSql>[1]): Promise<{ rows: ListOfItem[]; cut: boolean }> {
+        if (read.itemCodes.length === 0) return { rows: [], cut: false };
+        const rows = await db.$queryRaw<ListOfItem[]>(comparisonListSql(ctx, read));
+        return { rows: rows.slice(0, COMPARISON_LIST_ROWS_MAX), cut: rows.length > COMPARISON_LIST_ROWS_MAX };
+    }
+
+    /** The movements of those items in the days between. `cut`: more than the most read. */
+    static async movesForComparison(db: PrismaTx, ctx: Ctx, read: Parameters<typeof comparisonMovesSql>[1]): Promise<{ rows: MoveRow[]; cut: boolean }> {
+        if (read.itemCodes.length === 0 || read.datasetIds.length === 0) return { rows: [], cut: false };
+        const rows = await db.$queryRaw<MoveRow[]>(comparisonMovesSql(ctx, read));
+        return { rows: rows.slice(0, COMPARISON_MOVE_ROWS_MAX), cut: rows.length > COMPARISON_MOVE_ROWS_MAX };
+    }
+
+    /** The last day these files of movements move something on. */
+    static async lastMovementDay(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<string | null> {
+        if (datasetIds.length === 0) return null;
+        const [row] = await db.$queryRaw<Array<{ lastDay: string | null }>>(comparisonLastDaySql(ctx, datasetIds));
+        return row?.lastDay ?? null;
+    }
+
     /** The movement types of these files of movements (Infleqt Audit 7d), at most 101: one more says there are too many to tick. */
     static async movementTypes(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<MovementType[]> {
         return db.$queryRaw<MovementType[]>(movementTypesSql(ctx, datasetIds));

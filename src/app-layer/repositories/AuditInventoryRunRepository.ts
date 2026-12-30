@@ -38,6 +38,9 @@ export interface RunToAdd {
     parameters: object;
     warnings: readonly string[];
     commandKey: string;
+    /** A comparison's count, and the mark of what was recorded in it then (7e). */
+    countId?: string | null;
+    standsOn?: string | null;
     sources: ReadonlyArray<{ datasetId: string; role: RunSourceRole; contentHash: string }>;
 }
 
@@ -69,9 +72,9 @@ export class AuditInventoryRunRepository {
         await db.$queryRaw`
             WITH ${calculation},
                  made AS (
-                    INSERT INTO "AuditInventoryRun" ("id", "tenantId", "auditId", "number", "procedure", "formulaVersion", "stockDatasetId", "stockDatasetHash", "asAtOn", "currency", "parameters", "figures", "warnings", "commandKey", "createdByUserId", "createdAt")
+                    INSERT INTO "AuditInventoryRun" ("id", "tenantId", "auditId", "number", "procedure", "formulaVersion", "stockDatasetId", "stockDatasetHash", "asAtOn", "currency", "parameters", "figures", "warnings", "countId", "standsOn", "commandKey", "createdByUserId", "createdAt")
                     SELECT ${id}, ${ctx.tenantId}, ${run.auditId}, ${run.number}::int, ${run.procedure}, ${run.formulaVersion}::int, ${run.stockDatasetId}, ${run.stockDatasetHash}, ${run.asAtOn}::date, ${run.currency},
-                           ${JSON.stringify(run.parameters)}::jsonb, f."figures", ${[...run.warnings]}::text[], ${run.commandKey}, ${ctx.userId}, now() AT TIME ZONE 'UTC'
+                           ${JSON.stringify(run.parameters)}::jsonb, f."figures", ${[...run.warnings]}::text[], ${run.countId ?? null}, ${run.standsOn ?? null}, ${run.commandKey}, ${ctx.userId}, now() AT TIME ZONE 'UTC'
                       FROM figures f),
                  read AS (
                     INSERT INTO "AuditInventoryRunSource" ("tenantId", "runId", "datasetId", "role", "contentHash")
@@ -137,6 +140,11 @@ export class AuditInventoryRunRepository {
     static async results(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, after: number, most: number, decided?: boolean): Promise<StoredResult[]> {
         const decisions = decided === undefined ? {} : { decisions: decided ? { some: {} } : { none: {} } };
         return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, outcome, rank: { gt: after }, ...decisions }, orderBy: { rank: 'asc' }, take: most });
+    }
+
+    /** Every row of a run, of every outcome: of a comparison, a row for each line of its count. */
+    static async allOf(db: PrismaTx, ctx: Ctx, runId: string, most: number): Promise<StoredResult[]> {
+        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId }, orderBy: [{ outcome: 'asc' }, { rank: 'asc' }], take: most });
     }
 
     static async result(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, rank: number): Promise<StoredResult | null> {
