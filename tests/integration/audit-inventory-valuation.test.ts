@@ -223,10 +223,12 @@ describe('what a file says and what was really sold', () => {
         const list = await dataset('STOCK_LIST', inUnits([{ itemCode: 'P1', quantity: '10', amount: '150' }]));
         const older = { itemCode: 'P1', unitPrice: '20', validFrom: '2025-06-01' };
         const undated = { itemCode: 'P1', unitPrice: '12', validFrom: null };
-        const over = async (lines: object[], day: string, later: object) => {
-            const run = await make(list, { selling: fromPrices(await dataset('PRICE_LIST', inUnits(lines), { day, vatIncluded: false }), { later }) });
+        const priceList = (lines: object[], day: string) => dataset('PRICE_LIST', inUnits(lines), { day, vatIncluded: false });
+        const against = async (prices: string, later: object) => {
+            const run = await make(list, { selling: fromPrices(prices, { later }) });
             return { row: (await listed(run)).P1!, run };
         };
+        const over = async (lines: object[], day: string, later: object) => against(await priceList(lines, day), later);
         // Newer than the dated one, and of the stock list's day.
         expect((await over([older, undated], '2025-12-31', { days: 90, used: false })).row.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: '12', priceOn: '2025-12-31', laterPrice: null, excess: '30' });
         // A price list of March says nothing about December's price, but it is a lower price soon after.
@@ -237,8 +239,9 @@ describe('what a file says and what was really sold', () => {
         expect(only.row.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: null, priceOn: null, priceInFile: null, laterPrice: '11', laterPriceOn: '2026-01-20', realisable: '110', excess: '40', signs: ['ONLY_LATER_PRICE'] });
         expect(only.run.figures.selling!.signs).toMatchObject({ ONLY_LATER_PRICE: 1, LOWER_PRICE_LATER: 0 });
         expect(only.run.sources[0]).toMatchObject({ day: '2026-03-01' });
-        for (const later of [{ days: 90, used: false }, { days: 59, used: true }]) expect((await over([undated], '2026-03-01', later)).row).toEqual({ NOT_TESTED: expect.objectContaining({ sellingWhyNot: 'FIRST_PRICE_IS_LATER' }) });
-        expect((await over([undated], '2026-03-01', { days: 60, used: true })).row.ABOVE_SELLING_PRICE).toMatchObject({ laterPrice: '12', excess: '30' });
+        const alone = await priceList([undated], '2026-03-01');
+        for (const later of [{ days: 90, used: false }, { days: 59, used: true }]) expect((await against(alone, later)).row).toEqual({ NOT_TESTED: expect.objectContaining({ sellingWhyNot: 'FIRST_PRICE_IS_LATER' }) });
+        expect((await against(alone, { days: 60, used: true })).row.ABOVE_SELLING_PRICE).toMatchObject({ laterPrice: '12', excess: '30' });
     });
 
     it('what came back was not sold, and a sale that was cancelled gives no price', async () => {

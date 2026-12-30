@@ -11,6 +11,7 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { DatasetUse } from '@/app-layer/usecases/audit-datasets';
 import type { DatasetStatus } from '@/lib/audit-datasets/statuses';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
+import { fieldWordOf } from '@/lib/audit-datasets/warning-words';
 import { DATASET_MAX_ROWS, WORKSPACE_LINES_MAX } from '@/lib/audit-datasets/limits';
 import { formatBytes } from '@/lib/format-bytes';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
@@ -114,9 +115,7 @@ export function useDatasetWords() {
             status: (status: string) => (t.has(`status.${status}`) ? t(`status.${status}`) : status),
             /** A field as its kind calls it: the amount of a sale is not a cost, and a purchase has a price paid. */
             field: (field: string, kind?: string | null) => {
-                const own = kind === 'SALES_LINES' ? 'sales' : kind === 'PURCHASE_COSTS' ? 'purchase' : null;
-                const ofKind = `${own}${field.charAt(0).toUpperCase()}${field.slice(1)}`;
-                const key = own && t.has(`field.${ofKind}`) ? ofKind : field;
+                const key = fieldWordOf(field, kind);
                 return t.has(`field.${key}`) ? t(`field.${key}`) : field;
             },
             /** What stopped a file, a request or an import, in one sentence. */

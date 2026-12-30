@@ -307,6 +307,7 @@ export function valuationSql(ctx: Ctx, run: ValuationToRun): Prisma.Sql {
                 'aboveZero', ${itemsAt('"value" > 0')},
                 'belowZero', ${itemsAt('"value" < 0')},
                 'unknown', ${some('"unknown"')},
+                'marked', ${some('"isMarked"')},
                 'nothingInStock', ${some(`"why" = 'NOTHING'`)},
                 'selling', ${selling === null ? 'NULL::jsonb' : `jsonb_build_object(
                     'found', ${some('"inPrices"')}, 'tested', ${testedAt('"sellingTested"')},

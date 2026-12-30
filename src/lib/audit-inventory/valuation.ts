@@ -207,6 +207,8 @@ export interface ValuationFigures {
     belowZero: ItemsAt;
     /** Items with no value, or only a part of it. */
     unknown: number;
+    /** Items listed for a sign, without a difference. */
+    marked: number;
     /** Quantity 0 at value 0: there is nothing to test. In no other figure. */
     nothingInStock: number;
     selling: null | {
@@ -253,9 +255,12 @@ const HUNDRED = BigInt(100);
 const ZERO = BigInt(0);
 
 /** The number of items not tested, and what they are carried at: against a selling price when there was one to compare. */
-export function notTestedOf({ selling, purchases }: ValuationFigures): { items: number; value: string } {
-    const reasons = (selling ?? purchases)?.notTested ?? [];
-    return { items: reasons.reduce((sum, { items }) => sum + items, 0), value: fromMillionths(reasons.reduce((sum, { value }) => sum + toMillionths(value), ZERO)) };
+export const notTestedOf = ({ selling, purchases }: ValuationFigures): ItemsAt & { unknown: number } => togetherOf((selling ?? purchases)?.notTested ?? []);
+/** With both comparisons: what was not compared with a purchase, whatever the other one said. */
+export const notComparedOf = ({ selling, purchases }: ValuationFigures): ItemsAt & { unknown: number } => togetherOf(selling === null || purchases === null ? [] : purchases.notTested);
+function togetherOf(reasons: ReadonlyArray<NotTested<string>>): ItemsAt & { unknown: number } {
+    const count = (of: 'items' | 'unknown') => reasons.reduce((sum, reason) => sum + reason[of], 0);
+    return { items: count('items'), value: fromMillionths(reasons.reduce((sum, { value }) => sum + toMillionths(value), ZERO)), unknown: count('unknown') };
 }
 
 /**
@@ -263,16 +268,17 @@ export function notTestedOf({ selling, purchases }: ValuationFigures): { items: 
  * nothing. Null: it was not asked for, or there was nothing to do it with.
  */
 export interface TestedOf {
+    /** `value`, here and below: of what is carried above zero, so that a part is never more than the whole. */
     all: ItemsAt;
     selling: ItemsAt | null;
     purchases: ItemsAt | null;
     /** Rows of the list with a quantity, a unit cost and an amount. */
     ownRows: number | null;
 }
-export const testedOf = ({ all, selling, purchases, arithmetic }: ValuationFigures): TestedOf => ({
-    all,
-    selling: selling && { items: selling.tested.items, value: selling.tested.value },
-    purchases: purchases && { items: purchases.tested.items, value: purchases.tested.value },
+export const testedOf = ({ all, aboveZero, selling, purchases, arithmetic }: ValuationFigures): TestedOf => ({
+    all: { items: all.items, value: aboveZero.value },
+    selling: selling && { items: selling.tested.items, value: selling.tested.aboveZero },
+    purchases: purchases && { items: purchases.tested.items, value: purchases.tested.aboveZero },
     ownRows: arithmetic && arithmetic.lines,
 });
 /** What one outcome says when it lists nothing: it was not compared, there was nothing to test, or none of so many was off. */
@@ -289,6 +295,12 @@ export function foundOf(figures: ValuationFigures, outcome: FoundOutcome): { ite
     if (figures.arithmetic === null) return { items: 0, amount: '0' };
     const { tooHigh, tooLow } = figures.arithmetic;
     return { items: tooHigh.items + tooLow.items, amount: fromMillionths(toMillionths(tooHigh.amount) + toMillionths(tooLow.amount)) };
+}
+
+/** How many items were found of an outcome, listed or not. */
+export function howManyOf(figures: ValuationFigures, outcome: ValuationOutcome): number {
+    if (outcome === 'MARKED') return figures.marked;
+    return (outcome === 'NOT_TESTED' ? notTestedOf(figures) : outcome === 'NOT_COMPARED_WITH_PURCHASE' ? notComparedOf(figures) : foundOf(figures, outcome)).items;
 }
 
 /** A part of a whole as a whole percent, half away from zero; null when there is no whole. Never 100 for less than all, nor 0 for more than nothing. */

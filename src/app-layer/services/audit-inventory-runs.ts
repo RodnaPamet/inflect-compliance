@@ -7,6 +7,7 @@ import { createHash } from 'crypto';
 import type { PrismaTx } from '@/lib/db-context';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import { warningsToSay } from '@/lib/audit-datasets/warning-words';
 import type { RunDecisionCode, RunProcedure, RunSetAsideCode } from '@/lib/audit-inventory/runs';
 import {
     VALUATION_FORMULA_VERSION,
@@ -64,7 +65,7 @@ export interface FileOfRun {
     currency: string | null;
     /** The day it shows, or the last one it covers. A price without a first day is of the price list's. */
     day: string;
-    /** What the import said of it, as `DatasetWarning` codes. */
+    /** What the import said of it, for `warningSaid`. */
     warnings: string[];
     kind: string;
     /** Its rows were removed after the run, so they cannot be opened. */
@@ -109,7 +110,7 @@ export interface RunFiguresThen {
     tested: TestedOf;
     /** Of each outcome what was found, over every item, and what was decided. */
     found: Record<FoundOutcome, { items: number; amount: string; decided: DecidedAbout }>;
-    notTested: { items: number; value: string };
+    notTested: { items: number; value: string; unknown: number };
     /** What test counts had found damaged: the item, the count, how much, of how much. */
     damaged: DamageMark[];
 }
@@ -320,8 +321,8 @@ export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: re
     const ids = runs.map(({ id }) => id);
     const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(runs.flatMap(({ stockDatasetId, sources }) => [stockDatasetId, ...sources.map(({ datasetId }) => datasetId)]))]);
     const fileOf = (datasetId: string, contentHash: string): FileOfRun => {
-        const { label = '', currency = null, periodEnd = null, warnings = [], datasetKind: kind = '', linesRemovedAt = null, deleted = true } = called.get(datasetId) ?? {};
-        return { datasetId, label, contentHash, currency, day: isoDay(periodEnd) ?? '', warnings, kind, rowsRemoved: linesRemovedAt !== null, deleted };
+        const { label = '', currency = null, periodEnd = null, warnings = [], roundedCells = null, datasetKind: kind = '', linesRemovedAt = null, deleted = true } = called.get(datasetId) ?? {};
+        return { datasetId, label, contentHash, currency, day: isoDay(periodEnd) ?? '', warnings: warningsToSay({ warnings, roundedCells }), kind, rowsRemoved: linesRemovedAt !== null, deleted };
     };
     const standsOn = await runsStandOn(db, ctx, runs);
     const signOffs = Map.groupBy(await AuditInventoryJudgementRepository.signOffMarksOfRuns(db, ctx, ids), ({ runId }) => runId!);

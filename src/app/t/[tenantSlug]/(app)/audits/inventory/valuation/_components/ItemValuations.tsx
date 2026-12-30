@@ -26,10 +26,12 @@ export function ItemValuations({ tenantSlug, valuations }: { tenantSlug: string;
                             {of.otherList && <span className="text-content-muted">, {t('onItem.otherList')}</span>}
                             {of.setAside && <span className="text-content-muted">, {t('onItem.setAside')}</span>}
                         </p>
-                        {of.rows.map(({ outcome, about, left, whyNot, decision }) => (
+                        {of.rows.map(({ outcome, about, left, whyNot, signs, decision }) => (
                             <p key={outcome} className="text-content-default">
                                 {about === null
-                                    ? whyNot && t('item.notTested', { why: t(`why.${whyNot}`) })
+                                    ? whyNot === null
+                                        ? signs.map((sign) => t(`sign.${sign}`)).join('. ')
+                                        : t(outcome === 'NOT_COMPARED_WITH_PURCHASE' ? 'item.notCompared' : 'item.notTested', { why: t(`why.${whyNot}`) })
                                     : [
                                           t('onItem.found', { outcome: t(`outcome.${outcome}`), amount: amount(about, of.currency) }),
                                           decision && t(`decision.${decision}`),

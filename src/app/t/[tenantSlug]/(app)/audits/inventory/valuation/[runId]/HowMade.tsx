@@ -19,7 +19,7 @@ export function HowMade({ tenantSlug, run }: { tenantSlug: string; run: RunView 
         </>
     );
     const percent = (value: string) => `${decimal(value)}%`;
-    const vat = (rate: string | null) => (rate === null ? t('how.noVat') : percent(rate));
+    const vat = (rate: string | null) => (rate === null ? t('how.noVat') : t('how.vatOff', { percent: decimal(rate) }));
     const price = sources.find(({ role }) => role === 'PRICE' || role === 'SALES');
     const cost = sources.find(({ role }) => role === 'PURCHASES');
     const facts: Array<{ label: string; value: React.ReactNode }> = [
@@ -28,9 +28,10 @@ export function HowMade({ tenantSlug, run }: { tenantSlug: string; run: RunView 
         ...(selling && price
             ? [
                   { label: t('how.selling'), value: called(price) },
-                  { label: t('how.vat'), value: vat(selling.vatRate) },
+                  { label: t('how.sellingVat'), value: vat(selling.vatRate) },
                   ...(selling.from === 'PRICE_LIST'
                       ? [
+                            { label: t('how.priceListDay'), value: day(price.day) },
                             { label: t('how.discount'), value: percent(selling.discount) },
                             { label: t('how.later'), value: t(selling.later.used ? 'how.laterUsed' : 'how.laterMarked', { days: number(selling.later.days) }) },
                         ]
@@ -45,7 +46,7 @@ export function HowMade({ tenantSlug, run }: { tenantSlug: string; run: RunView 
         ...(purchases && cost
             ? [
                   { label: t('how.purchases'), value: called(cost) },
-                  { label: t('how.vat'), value: vat(purchases.vatRate) },
+                  { label: t('how.purchaseVat'), value: vat(purchases.vatRate) },
               ]
             : []),
         { label: t('how.smallest'), value: t('how.smallestBoth', { amount: amount(smallest.amount, list.currency), percent: decimal(smallest.percent) }) },

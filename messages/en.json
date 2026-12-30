@@ -28388,7 +28388,9 @@
       "ABOVE_SELLING_PRICE": "Carried above what it can be sold for",
       "ABOVE_LAST_PURCHASE": "Carried above the last purchase cost",
       "DOES_NOT_MULTIPLY": "Quantity by unit cost is not the amount",
-      "NOT_TESTED": "Not tested"
+      "NOT_TESTED": "Not tested",
+      "MARKED": "With a note, and no difference",
+      "NOT_COMPARED_WITH_PURCHASE": "Not compared with a purchase"
     },
     "why": {
       "ITEM_HAS_SEVERAL_UNITS": "The stock list has this item in several units of measure",
@@ -28403,15 +28405,21 @@
       "PRICE_NOT_POSITIVE": "The price is zero or negative",
       "SOLD_TOO_FEW": "Too few were sold to say what the rest can be sold for",
       "NOT_IN_PURCHASES": "No purchase of it up to the day of the stock list",
-      "COST_IS_ZERO": "It was only received free of charge"
+      "COST_IS_ZERO": "It was only received free of charge",
+      "ALL_RETURNED": "Everything sold in these days came back"
     },
     "sign": {
       "LOWER_PRICE_LATER": "Lower price after the day of the list",
       "FEW_SOLD": "Few were sold",
-      "RETURNS_LEFT_OUT": "Returns left out",
+      "RETURNS_LEFT_OUT": "Some of it was returned",
       "FREE_GOODS": "Some received free of charge",
-      "UNIT_NOT_NAMED": "One of the files names no unit",
-      "DAMAGED_AT_COUNT": "Found damaged at a test count"
+      "DAMAGED_AT_COUNT": "Found damaged at a test count",
+      "ONLY_LATER_PRICE": "Its only price is from after the day of the list",
+      "SALES_CANCELLED": "Cancelled sales left out",
+      "ROWS_EVEN_OUT": "Differences in its rows cancel each other out",
+      "UNIT_NOT_IN_LIST": "No unit of measure in the stock list",
+      "UNIT_NOT_IN_PRICES": "No unit of measure with the selling price",
+      "UNIT_NOT_IN_PURCHASES": "No unit of measure with the purchase"
     },
     "warning": {
       "LEV_AND_EURO_COMPARED": "Amounts in lev and in euro were compared at the fixed rate, 1 euro = 1.95583 lev.",
@@ -28423,7 +28431,8 @@
       "PRICE_NOT_TYPICAL": "The price is not a usual one",
       "WRITTEN_DOWN_ELSEWHERE": "Already written down elsewhere in the books",
       "UNIT_DIFFERENCE": "Another unit of measure",
-      "OTHER": "Another reason"
+      "OTHER": "Another reason",
+      "OTHER_COSTS": "Transport, customs or other costs are part of its cost"
     },
     "title": "Valuation",
     "description": "Compares what the client carries its goods at with what they can be sold for. It shows differences, and you judge them.",
@@ -28447,13 +28456,16 @@
     "list": {
       "name": "Valuation",
       "stockList": "Stock list",
-      "above": "Above what it can be sold for",
+      "above": "Above what it can be sold for, after the costs",
       "notCompared": "Not compared",
       "nothingTested": "Nothing tested",
-      "nothing": "None among those tested",
+      "nothing": "None of those tested",
       "made": "Made",
       "setAside": "Set aside",
-      "someGroups": "Some product groups"
+      "someGroups": "Some product groups",
+      "aboveCost": "Above the last purchase: {amount}",
+      "own": "Arithmetic of the list: {amount}",
+      "testedOf": "{items} of {all} items tested"
     },
     "howMany": {
       "withoutConclusion": "{count, plural, one {# valuation has no conclusion.} other {# valuations have no conclusion.}}",
@@ -28478,7 +28490,7 @@
       "from": "Where the selling price comes from",
       "PRICE_LIST": "A price list",
       "fromHint": {
-        "PRICE_LIST": "The price that applied on the day of the stock list.",
+        "PRICE_LIST": "The price that applied on the day of the stock list. A price without a date of its own counts from the day of the price list.",
         "SALES": "What the goods were really sold for, on average.",
         "NONE": "Then nothing is known about what they can be sold for."
       },
@@ -28496,13 +28508,13 @@
       "discount": "Usual discount, %",
       "discountHint": "A price list often shows prices before discounts. Write 0 if there are none.",
       "sellingCost": "Costs of selling, % of the price",
-      "sellingCostHint": "Commission, delivery, packing and the like. Write 0 only if there are none.",
+      "sellingCostHint": "Of the price without VAT and after the discount. Commission, delivery, packing and the like. Write 0 only if there are none.",
       "completionCost": "Costs of completing, % of the price",
-      "completionCostHint": "For goods that are not finished. Write 0 for finished ones.",
+      "completionCostHint": "Of the same price. For goods that are not finished. Write 0 for finished ones.",
       "later": "A lower price soon after the day of the stock list",
       "laterUsed": "Compare with it",
       "laterMarked": "Only mark it",
-      "laterHint": "Proposed: compare with it. A price cut soon after the day often shows what the goods were worth on it.",
+      "laterHint": "Proposed: compare with it. A price cut soon after the day often shows what the goods were worth on it. If an item has only later prices, the lowest of them is used, and that is said.",
       "laterDays": "How many days after it",
       "laterDaysHint": "Proposed: {days}.",
       "firstDay": "Sales from",
@@ -28510,11 +28522,11 @@
       "daysHint": "Proposed: from {from} to {to}. The file covers {first} to {last}.",
       "daysHintOpen": "Proposed: from {from} to {to}. The file goes on to {last}.",
       "smallestShare": "Smallest part of the quantity that was sold, %",
-      "smallestShareHint": "Proposed: {percent}. If less was sold, the item is not tested, unless it was sold for less than it is carried at.",
+      "smallestShareHint": "Proposed: {percent}. What was returned does not count as sold. If less was sold, the item is not tested, unless it was sold for less than it is carried at.",
       "purchaseSection": "What was last paid for them",
       "purchaseQuestion": "Compare with the last purchase cost",
       "purchaseYes": "Compare",
-      "purchaseYesHint": "The last purchase of each item up to the day of the stock list.",
+      "purchaseYesHint": "The last purchase of each item up to the day of the stock list: its amount for its quantity, and the unit cost where one of them is missing.",
       "purchaseNo": "Do not compare",
       "purchaseNoHint": "The last purchase costs are left out.",
       "purchasesMissing": "There are no purchase costs in this audit.",
@@ -28525,14 +28537,14 @@
       "yes": "Yes",
       "no": "No",
       "smallestSection": "What is shown item by item",
-      "smallestHint": "An item is shown when its difference is above both. The smaller ones are added up in one line.",
+      "smallestHint": "An item is shown when its difference is above both, and above what the rounding of the prices in the files can come to. The smaller ones are added up in one line.",
       "smallestAmount": "Smallest difference, {currency}",
       "smallestPercent": "Smallest difference, % of the value",
       "proposed": "Proposed: {value}.",
       "ownToo": "The arithmetic of the list is tested too: quantity by unit cost against the amount.",
       "ownOnly": "Nothing is chosen to compare with. Only the arithmetic of the list is tested: quantity by unit cost against the amount.",
       "submit": "Compare",
-      "working": "It is being worked out. A long list takes up to a minute.",
+      "working": "It is being worked out. A very long list takes up to three minutes.",
       "cannotChange": "The result is not changed afterwards. A wrong one is set aside and stays visible.",
       "stillNeeded": "Some answers are missing. They are marked above.",
       "leaveConfirm": "This valuation is not made yet. Leave the page?",
@@ -28551,17 +28563,20 @@
         "includesVat": "Choose yes or no.",
         "amount": "Write an amount with up to two decimals, for example 1 or 250.50.",
         "nothing": "Choose a price list, sales or purchase costs. This list has nothing of its own to test."
-      }
+      },
+      "sellingText": "What a client can sell its goods for, less the costs of completing and selling them, is their net realisable value. Goods that somebody has already bought by a signed contract are judged at the price in the contract, not at the one here.",
+      "priceListLater": "This price list is from {day}, after the day of the stock list. Its prices without a date count as later prices.",
+      "daysBefore": "These sales are from up to the day of the stock list. They show a price, but not that the goods in the list were sold. Sales after that day are better evidence."
     },
     "waiting": {
       "ANOTHER_CALCULATION": "Another calculation is running in this workspace. Yours starts by itself when it ends.",
       "CLIENT_DATA": "Client data is being imported or added up. Yours starts by itself when that ends.",
       "LOST": "No answer came. The page asks again, and nothing is worked out twice.",
       "stop": "Stop waiting",
-      "gaveUp": "It could not start for two minutes. Your choices are kept here. Try again in a while.",
-      "stopped": "You stopped waiting. If the calculation had already begun, it is among the valuations of this audit in a minute.",
+      "gaveUp": "It could not start for four minutes. Your choices are kept here. Try again in a while.",
+      "stopped": "You stopped waiting. If the calculation had already begun, it is among the valuations of this audit in a few minutes.",
       "QUIET_HOURS": "Long lists are not worked out at night. Try again after {time}. Your choices are kept while this page is open.",
-      "HOUR_IS_FULL": "This workspace made as many calculations as it can in an hour. Try again after {time}. Your choices are kept while this page is open."
+      "HOUR_IS_FULL": "This workspace started as many calculations as it can in an hour. Try again after {time}. Your choices are kept while this page is open."
     },
     "result": {
       "list": "Stock list",
@@ -28575,24 +28590,23 @@
       "found": "What was found",
       "tested": "Tested against a selling price",
       "ofAll": "{part} of {all}",
-      "testedNote": "{percent}% of the value, {items} of {all} items",
+      "testedNote": "{percent}% of the value above zero, {items} of {all} items",
       "testedItems": "{items} of {all} items",
       "sold": "Really sold in those days",
-      "soldNote": "{percent}% of the value. The rest of the quantity was not sold then.",
-      "soldNoteOnly": "What the quantity sold is carried at",
+      "soldNote": "{percent}% of the value. What was returned is not in it. The rest of the quantity was not sold then.",
+      "soldNoteOnly": "What the quantity sold and not returned is carried at",
       "soldUnknown": "Not known",
       "soldUnknownNote": "A price list shows what is asked, not what was sold. Sales show that.",
-      "above": "Carried above what it can be sold for",
+      "above": "Carried above what it can be sold for, after the costs of selling",
       "aboveCost": "Carried above the last purchase cost",
       "costNote": "{items}. Compared: {tested} of {all} items, {value}.",
       "own": "The arithmetic of the list",
       "ownNote": "{items} where quantity by unit cost is not the amount. Too high: {high}. Too low: {low}.",
-      "ownNone": "In no item is the amount different from quantity by unit cost by more than what you chose or rounding.",
-      "none": "None among those tested",
+      "none": "None of those tested",
       "nothingTested": "Nothing could be tested",
       "nothingTestedNote": "So this says nothing about the goods. See why under Not tested.",
       "notComparedSelling": "These goods were not compared with a selling price, so nothing here says what they can be sold for.",
-      "apart": "Items are never set off against each other.",
+      "apart": "Items are never set off against each other. The rows of one item are added together.",
       "small": {
         "selling": "Above what they can be sold for, but by no more than your smallest difference: {items}, {amount} in all.",
         "purchases": "Above the last purchase cost only by rounding or by no more than your smallest difference: {items}, {amount} in all.",
@@ -28600,7 +28614,6 @@
       },
       "signs": "Look at these too",
       "sign": "{sign}: {items}",
-      "unitNotNamed": "Compared although one of the files names no unit of measure: {items}",
       "notTested": "Not tested, and why",
       "notTestedText": "An item that was not tested is not an item without a problem.",
       "notTestedCost": "Not compared with a purchase, and why",
@@ -28611,18 +28624,32 @@
       "damagedText": "Goods of this list that a test count found damaged. Nothing is worked out from it: judge what they can be sold for.",
       "damagedItem": "{damaged} of {counted} counted, on {day}:",
       "excel": "Download as Excel",
-      "excelFailed": "The file could not be made. Try again."
+      "excelFailed": "The file could not be made. Try again.",
+      "soldBefore": "Sold in those days, up to the day of the list",
+      "soldBeforeNote": "As much as {percent}% of the value. These sales are from before the end of the day of the list, so they show a price, and not that these goods were sold.",
+      "soldSomeBefore": "Some of these days are up to the day of the list. What was sold on them was no longer in it.",
+      "costOften": "To be above the last purchase is often normal: transport, customs and earlier purchases at other prices are part of the cost too. It is a reason to look, not an error by itself.",
+      "belowZero": "Carried below zero: {items}, {value} in all. They are in no percentage here.",
+      "unknown": "Without a value, or with only a part of it: {items}. They are not in the percentages.",
+      "evenOut": "Rows that are off one way and the other, so that the item as a whole is not: {items}. The differences of the single rows come to {amount}.",
+      "signsOf": {
+        "selling": "Compared with a selling price",
+        "purchases": "Compared with the last purchase"
+      },
+      "signsText": "An item with a note is listed with its difference. One without a difference is listed apart for a lower price later, returns, cancelled sales, free goods and rows that cancel each other out. The other notes are shown only where there is a difference.",
+      "fileNote": "{label}: {warning}",
+      "fileNotes": "What the import said of these files",
+      "excelRefused": "The file could not be made. {why}"
     },
     "how": {
       "title": "What was compared",
       "groups": "Product groups",
       "all": "All",
       "selling": "Selling price from",
-      "vat": "VAT taken off",
-      "noVat": "Without VAT",
+      "noVat": "The prices are without VAT",
       "discount": "Usual discount",
-      "sellingCost": "Costs of selling",
-      "completionCost": "Costs of completing",
+      "sellingCost": "Costs of selling, of the price without VAT and after the discount",
+      "completionCost": "Costs of completing, of the same price",
       "later": "Lower prices after the day of the list",
       "laterUsed": "Compared with, up to {days} days after",
       "laterMarked": "Only marked, up to {days} days after",
@@ -28632,7 +28659,12 @@
       "purchases": "Last purchase cost from",
       "smallest": "Smallest difference shown",
       "smallestBoth": "{amount} and {percent}% of the value",
-      "hash": "Rows of the stock list, SHA-256"
+      "hash": "Rows of the stock list, SHA-256",
+      "sellingVat": "VAT in the selling prices",
+      "purchaseVat": "VAT in the purchase costs",
+      "vatOff": "{percent}%, taken off",
+      "priceListDay": "Day of the price list",
+      "rounding": "What counts as rounding"
     },
     "lines": {
       "title": "Item by item",
@@ -28641,8 +28673,10 @@
       "cut": "{listed} of {all} items are shown here, the largest first. The figures above are of all of them.",
       "none": {
         "NOT_TESTED": "Every item was tested.",
-        "FOUND": "There are no such items among those tested.",
-        "NOTHING_TESTED": "No item could be tested, so nothing can be said about this."
+        "MARKED": "No item without a difference has such a note.",
+        "NOT_COMPARED_WITH_PURCHASE": "Every item was compared with a purchase.",
+        "yes": "No item here has a decision yet.",
+        "no": "Every item listed here has a decision."
       },
       "carriedEach": "Carried, for one",
       "soldEach": "Can be sold for, for one",
@@ -28656,7 +28690,15 @@
       "undecided": "Not decided",
       "partExplained": "{decision}: {explained} of {all}",
       "more": "Show more",
-      "moreFailed": "These could not be read. Try again."
+      "moreFailed": "These could not be read. Try again.",
+      "which": "Which",
+      "decided": {
+        "ALL": "All",
+        "no": "Not decided",
+        "yes": "Decided"
+      },
+      "whyNotCompared": "Why it was not compared",
+      "note": "Note"
     },
     "item": {
       "quantity": "Quantity",
@@ -28672,21 +28714,32 @@
       "selling": "What it can be sold for",
       "purchase": "What was last paid for it",
       "own": "Quantity by unit cost",
-      "ownText": "In the client’s own rows the amount is not quantity by unit cost. Only the rows that have all three are compared, and the differences of this item’s rows are added up here.",
+      "ownText": "In the client’s own rows quantity by unit cost is not the amount. Only the rows that have all three are compared, and they are added together.",
       "notTested": "Not tested: {why}.",
       "toRow": "See its rows in the stock list",
       "priceOn": "Price from {day}",
-      "priceUndated": "The price has no day in the file.",
       "boughtOn": "Bought on {day}",
       "soldFacts": "Sold {sold}, at prices from {low} to {high} as in the file.",
-      "soldReturned": "Returned and left out: {returned}.",
+      "soldReturned": "Returned: {returned}. It is not in the price, and it is taken off what was really sold.",
       "laterUsed": "There is a lower price from {day}, and it is compared with. On the day of the list the price was {before}.",
       "laterMarked": "There is a lower price from {day}: {price}. You chose only to mark it.",
       "signs": "Notes",
       "damaged": "{damaged} of {counted} counted were damaged, on {day}:",
       "gone": "This item could not be read. Close it and try again.",
       "decide": "Your decision",
-      "leaveConfirm": "Discard decision"
+      "leaveConfirm": "Discard decision",
+      "ownEven": "The rows of this item are off one way and the other. Together they come to {amount}, but the differences of the single rows come to {apart}.",
+      "ownRows": "{count, plural, one {{rows} row} other {{rows} rows}}",
+      "ownRowsLabel": "Rows compared",
+      "ownMultiplied": "Quantity by unit cost",
+      "ownMultipliedSum": "Quantity by unit cost, added up",
+      "ownAmount": "Amount in the list",
+      "ownDifference": "Amount less quantity by unit cost",
+      "rowsRemoved": "The rows of the stock list were removed after this valuation, so they cannot be opened here. Look at the client’s own file.",
+      "soldCancelled": "Sold and returned in full, so left out: {cancelled}.",
+      "priceCorrections": "Credit and debit notes on the price alone: {amount}. They are in the price.",
+      "laterOnly": "Up to the day of the list there is no price. The lowest one soon after it, from {day}, is used.",
+      "notCompared": "Not compared: {why}."
     },
     "step": {
       "title": "How it is worked out",
@@ -28694,7 +28747,7 @@
         "selling": "Price for one in the file",
         "purchase": "Cost for one in the file"
       },
-      "IN_FILE_LATER": "Lower price for one after the day of the list, in the file",
+      "IN_FILE_LATER": "Price for one after the day of the list, in the file",
       "FOR_ONE": {
         "selling": "Sold in those days, for one",
         "purchase": "Last purchase, for one"
@@ -28702,11 +28755,11 @@
       "WITHOUT_VAT": "Less {percent}% VAT",
       "LESS_DISCOUNT": "Less {percent}% usual discount",
       "IN_CURRENCY": "In {currency}, at the fixed rate",
-      "LESS_COSTS": "Less {selling}% costs of selling and {completion}% costs of completing",
-      "LESS_SELLING": "Less {percent}% costs of selling",
-      "LESS_COMPLETION": "Less {percent}% costs of completing",
+      "LESS_COSTS": "Less {selling}% costs of selling and {completion}% costs of completing: net realisable value for one",
+      "LESS_SELLING": "Less {percent}% costs of selling: net realisable value for one",
+      "LESS_COMPLETION": "Less {percent}% costs of completing: net realisable value for one",
       "TIMES_QUANTITY": {
-        "selling": "The whole quantity can be sold for",
+        "selling": "The whole quantity can be sold for (net realisable value)",
         "purchase": "The whole quantity at the last cost"
       },
       "DIFFERENCE": {
@@ -28727,15 +28780,18 @@
       "noneYet": "Nobody has concluded from this valuation.",
       "open": {
         "undecided": "{outcome}: {count} not decided.",
-        "notTested": "Not tested: {items}, {value}.",
-        "notCompared": "Not compared with a selling price.",
-        "damaged": "Found damaged at a test count: {items}."
+        "damaged": "Found damaged at a test count: {items}.",
+        "show": "Show them"
       },
       "then": {
-        "found": "{outcome}: {items}, {amount}. Decided: {decided}. Explained: {explained}.",
-        "none": "Nothing was found above.",
-        "notTested": "Not tested: {items}, {value}.",
-        "damaged": "Found damaged at a test count: {items}."
+        "damaged": "Found damaged at a test count: {items}.",
+        "decided": "Decided: {decided}. Explained: {explained}."
+      },
+      "changed": {
+        "title": "What was recorded after this conclusion",
+        "decision": "{item}: {decision}, {name}, {at}",
+        "more": "There are more of them. The Excel file has them all.",
+        "damaged": "A test count now says something else about damaged goods of: {items}."
       }
     },
     "others": {
@@ -28797,19 +28853,50 @@
       "GROUP_NOT_IN_LIST": "The stock list has nothing in these product groups.",
       "RUNS_MAX_LIVE": "This audit already has {max} valuations. Set one aside first.",
       "RUNS_MAX_KEPT": "This audit already keeps {max} calculations, the most it can, those set aside included.",
-      "CALCULATION_TOO_LONG": "This took too long and was stopped. Choose fewer product groups, or try again later."
+      "CALCULATION_TOO_LONG": "This took too long and was stopped. Compare the prices and the purchases in two valuations, choose fewer product groups, or try again later."
     },
     "all": "Valuations",
     "onList": {
       "found": "{name} of this list:",
-      "someGroups": "Only of some product groups.",
-      "one": "{outcome}: {items}, {amount}."
+      "someGroups": "Only of some product groups."
     },
     "onItem": {
       "title": "Valuations",
       "otherList": "of another stock list",
       "setAside": "set aside",
       "found": "{outcome}: {amount}"
+    },
+    "value": {
+      "unknown": "value not known",
+      "atLeast": "at least {value}"
+    },
+    "said": {
+      "found": "{outcome}: {items}, {amount}.",
+      "NOT_COMPARED": {
+        "ABOVE_SELLING_PRICE": "Not compared with a selling price.",
+        "ABOVE_LAST_PURCHASE": "Not compared with the last purchase.",
+        "DOES_NOT_MULTIPLY": "The arithmetic of the list was not tested."
+      },
+      "NOTHING_TESTED": {
+        "ABOVE_SELLING_PRICE": "Nothing could be tested against a selling price.",
+        "ABOVE_LAST_PURCHASE": "Nothing could be compared with the last purchase.",
+        "DOES_NOT_MULTIPLY": "The list has no row whose arithmetic could be tested."
+      },
+      "NONE_OF": {
+        "ABOVE_SELLING_PRICE": "{count, plural, one {The one item tested is not carried above what it can be sold for by more than the smallest difference shown.} other {None of the {tested} items tested is carried above what it can be sold for by more than the smallest difference shown.}}",
+        "ABOVE_LAST_PURCHASE": "{count, plural, one {The one item compared is not carried above its last purchase cost by more than the smallest difference shown.} other {None of the {tested} items compared is carried above its last purchase cost by more than the smallest difference shown.}}",
+        "DOES_NOT_MULTIPLY": "{count, plural, one {In the one row tested} other {In the {tested} rows tested}} no item is off by more than rounding or the smallest difference shown."
+      },
+      "tested": {
+        "selling": "Tested against a selling price: {items} of {all} items, {value} of {allValue}.",
+        "purchases": "Compared with the last purchase: {items} of {all} items, {value} of {allValue}."
+      },
+      "notTested": "Not tested: {items}, {value}."
+    },
+    "rounding": {
+      "purchase": "The unit costs in the file of the purchases show {decimals} decimals. Up to half of the last one, {half} for each piece, is only rounding, so such a difference is not listed.",
+      "purchaseAmount": "Where the file gives an amount for a quantity, its rounding is up to {half} for that quantity.",
+      "own": "The unit costs of the stock list show {decimals} decimals. Up to {half} for each piece between quantity by unit cost and the amount is only rounding, so it is not listed."
     }
   },
   "externalAudit": {

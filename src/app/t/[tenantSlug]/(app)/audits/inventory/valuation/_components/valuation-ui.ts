@@ -5,9 +5,9 @@ import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 
 import type { RunSummary } from '@/app-layer/usecases/audit-inventory-runs';
-import { toMillionths } from '@/lib/audit-datasets/kinds';
-import { withoutSign } from '@/lib/audit-inventory/result-groups';
-import type { ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { warningSaid } from '@/lib/audit-datasets/warning-words';
+import { VALUATION_FOUND, foundOf, type FoundOutcome, type ValuationFigures, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { itemsSaid, sizeSaid, type ValuationTexts } from '@/lib/audit-inventory/valuation-words';
 
 import { refusedBecause } from '../../../datasets/_components/dataset-ui';
 import { useCountWords } from '../../counts/_components/count-ui';
@@ -16,7 +16,10 @@ import { inventoryHref } from '../../_components/inventory-ui';
 export const RUNS_PATH = '/audits/inventory/runs';
 export const valuationsPath = (auditId: string) => `${RUNS_PATH}?${new URLSearchParams({ auditId, procedure: 'VALUATION' }).toString()}`;
 export const runPath = (runId: string) => `${RUNS_PATH}/${encodeURIComponent(runId)}`;
-export const itemsOfPath = (runId: string, outcome: ValuationOutcome, after?: string) => `${runPath(runId)}/results?${new URLSearchParams({ outcome, ...(after ? { after } : {}) }).toString()}`;
+/** Which of an outcome's items are shown: all of them, or those with a decision or without one. */
+export const WHICH = ['ALL', 'no', 'yes'] as const;
+export type Which = (typeof WHICH)[number];
+export const itemsOfPath = (runId: string, outcome: ValuationOutcome, which: Which = 'ALL', after?: string) => `${runPath(runId)}/results?${new URLSearchParams({ outcome, ...(which === 'ALL' ? {} : { decided: which }), ...(after ? { after } : {}) }).toString()}`;
 
 export const valuationsHref = (tenantSlug: string, auditId?: string) => `/t/${tenantSlug}/audits/inventory/valuation${auditId ? `?audit=${encodeURIComponent(auditId)}` : ''}`;
 export const newValuationHref = (tenantSlug: string, auditId?: string, listId?: string) =>
@@ -25,26 +28,26 @@ export const newValuationHref = (tenantSlug: string, auditId?: string, listId?: 
 export const valuationHref = (tenantSlug: string, runId: string, at?: { outcome: ValuationOutcome; rank: number }) =>
     `/t/${tenantSlug}/audits/inventory/valuation/${encodeURIComponent(runId)}${at ? `?${new URLSearchParams({ show: at.outcome, item: String(at.rank) }).toString()}` : ''}`;
 
-const HALF_A_CENT = BigInt(5_000);
-
 export function useValuationWords() {
     const words = useCountWords();
     const t = useTranslations('auditInventoryValuation');
     const tCount = words.t;
     return useMemo(() => {
-        const { number, cents } = words;
+        const { number, cents, decimal } = words;
+        /** What the sentences about a valuation are worded with, in the currency of its list. */
+        const said = (currency: string | null): ValuationTexts => ({ t, number, decimal, cents: (amount) => cents(amount, currency) });
         return {
             ...words,
             t,
             /** What the pages of a test count say of a decision and a conclusion is said here too. */
             tCount,
+            said,
             name: ({ number: of }: { number: number }) => t('name', { number: of }),
-            /** In cents, without a sign. What would be read as 0.00 says that it is not nothing. */
-            amount: (amount: string, currency: string | null) => {
-                const size = withoutSign(amount);
-                return toMillionths(size) > BigInt(0) && toMillionths(size) < HALF_A_CENT ? t('lessThan', { amount: cents('0.01', currency) }) : cents(size, currency);
-            },
-            items: (count: number) => t('items', { count, items: number(count) }),
+            /** How large a difference is: in cents and without a sign. What something is carried at keeps its sign, and is `cents`. */
+            amount: (amount: string, currency: string | null) => sizeSaid(amount, said(currency)),
+            items: (count: number) => itemsSaid(count, said(null)),
+            /** What the import said of a file this was made from. */
+            fileWarning: (warning: string, kind: string) => warningSaid(warning, { t: words.tData, field: (field) => words.field(field, kind) }),
             group: (group: string | null) => group ?? t('noGroup'),
             /** Why a request was refused, in one sentence. The figures in it are the server's. */
             refusal: (err: unknown): string => {
@@ -57,6 +60,8 @@ export function useValuationWords() {
     }, [words, t, tCount]);
 }
 export type ValuationWords = ReturnType<typeof useValuationWords>;
+
+export const foundByOutcome = (figures: ValuationFigures) => Object.fromEntries(VALUATION_FOUND.map((outcome) => [outcome, foundOf(figures, outcome)])) as Record<FoundOutcome, ReturnType<typeof foundOf>>;
 
 /** How far those are that were not set aside, as the list has them. */
 export function toConcludeOf(runs: readonly RunSummary[]) {

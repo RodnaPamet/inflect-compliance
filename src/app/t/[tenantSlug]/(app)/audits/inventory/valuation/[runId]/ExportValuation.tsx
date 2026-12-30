@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 
-import { fileNameOf } from '@/components/evidence-requests/ExportExcelButton';
+import { exportRefusalReason, fileNameOf } from '@/components/evidence-requests/ExportExcelButton';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { saveBlob } from '@/lib/save-blob';
@@ -25,7 +25,9 @@ export function ExportValuation({ runId }: { runId: string }) {
         try {
             const res = await fetch(apiUrl(`${runPath(runId)}/export`), { signal: AbortSignal.timeout(EXPORT_MS) });
             if (!res.ok) {
-                toast.error(t('result.excelFailed'));
+                const reason = exportRefusalReason(await res.json().catch(() => null));
+                const why = words.refusal({ status: res.status, details: reason === null ? undefined : { reason } });
+                toast.error(reason !== null || res.status === 404 ? t('result.excelRefused', { why }) : t('result.excelFailed'));
                 return;
             }
             saveBlob(await res.blob(), fileNameOf(res.headers.get('Content-Disposition'), 'valuation.xlsx'));

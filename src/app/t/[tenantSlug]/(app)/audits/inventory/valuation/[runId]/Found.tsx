@@ -12,7 +12,8 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import type { RunView } from '@/app-layer/usecases/audit-inventory-runs';
-import { foundOf, percentOf, type NotTested, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { foundOf, percentOf, testedOf, type FoundOutcome, type NotTested, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { carriedSaid, foundSaid, roundingSaid, salesDaysSaid } from '@/lib/audit-inventory/valuation-words';
 
 import { countHref } from '../../counts/_components/count-ui';
 import { useValuationWords } from '../_components/valuation-ui';
@@ -27,8 +28,8 @@ function Fact({ id, label, value, note }: { id: string; label: string; value: st
     );
 }
 
-function Reasons({ id, title, text, reasons, currency, onShow }: { id: string; title: string; text?: string; reasons: ReadonlyArray<NotTested<string>>; currency: string | null; onShow?: () => void }) {
-    const { t, items, amount } = useValuationWords();
+function Reasons({ id, title, text, reasons, currency, onShow }: { id: string; title: string; text?: string; reasons: ReadonlyArray<NotTested<string>>; currency: string | null; onShow: () => void }) {
+    const { t, items, said } = useValuationWords();
     return (
         <section className="space-y-tight" aria-labelledby={`${id}-heading`} id={id}>
             <Heading level={3} id={`${id}-heading`}>
@@ -38,41 +39,45 @@ function Reasons({ id, title, text, reasons, currency, onShow }: { id: string; t
             <ul className="space-y-1 text-sm text-content-default">
                 {[...reasons]
                     .sort((a, b) => b.items - a.items)
-                    .map(({ why, items: count, value }) => (
+                    .map(({ why, items: count, ...at }) => (
                         <li key={why} className="flex flex-wrap justify-between gap-x-default border-b border-border-subtle py-1 last:border-b-0">
                             <span className="min-w-0">{t(`why.${why}`)}</span>
                             <span className="tabular-nums text-content-muted">
-                                {items(count)}, {amount(value, currency)}
+                                {items(count)}, {carriedSaid(at, said(currency))}
                             </span>
                         </li>
                     ))}
             </ul>
-            {onShow && (
-                <Button variant="ghost" size="sm" onClick={onShow}>
-                    {t('result.showThem')}
-                </Button>
-            )}
+            <Button variant="ghost" size="sm" onClick={onShow}>
+                {t('result.showThem')}
+            </Button>
         </section>
     );
 }
 
 export function Found({ tenantSlug, run, onShow, onOpen }: { tenantSlug: string; run: RunView; onShow: (outcome: ValuationOutcome) => void; onOpen: (at: { outcome: ValuationOutcome; rank: number }) => void }) {
     const words = useValuationWords();
-    const { t, tCount, number, day, amount, items, pieces } = words;
-    const { figures: { all, selling, purchases, arithmetic, nothingInStock }, list: { currency } } = run;
+    const { t, tCount, number, day, amount, cents, items, pieces } = words;
+    const { figures: { all, aboveZero, belowZero, unknown, selling, purchases, arithmetic, nothingInStock }, list: { currency } } = run;
+    /** A difference, without a sign. What goods are carried at keeps its own. */
     const money = (value: string) => amount(value, currency);
-    const ofAll = (part: string) => t('result.ofAll', { part: money(part), all: money(all.value) });
+    const carried = (value: string) => cents(value, currency);
+    const ofAll = (part: string) => t('result.ofAll', { part: carried(part), all: carried(aboveZero.value) });
     const none = (tested: number) => t(tested === 0 ? 'result.nothingTested' : 'result.none');
+    const nothing = (outcome: FoundOutcome) => foundSaid(outcome, testedOf(run.figures), { items: 0, amount: '0' }, words.said(currency));
     const own = foundOf(run.figures, 'DOES_NOT_MULTIPLY');
-    const testedPercent = selling && percentOf(selling.tested.value, all.value);
-    const soldPercent = selling?.soldValue ? percentOf(selling.soldValue, all.value) : null;
+    const testedPercent = selling && percentOf(selling.tested.aboveZero, aboveZero.value);
+    const soldPercent = selling?.soldValue ? percentOf(selling.soldValue, aboveZero.value) : null;
+    const salesDays = salesDaysSaid(run.parameters.selling, run.list.day);
     const small = [
         ...(selling && selling.small.items > 0 ? [t('result.small.selling', { items: items(selling.small.items), amount: money(selling.small.amount) })] : []),
         ...(purchases && purchases.small.items > 0 ? [t('result.small.purchases', { items: items(purchases.small.items), amount: money(purchases.small.amount) })] : []),
         ...(arithmetic && arithmetic.small.items > 0 ? [t('result.small.own', { items: items(arithmetic.small.items), amount: money(arithmetic.small.amount) })] : []),
     ];
-    const signs = [...Object.entries(selling?.signs ?? {}), ...Object.entries(purchases?.signs ?? {})].filter(([, count]) => count > 0);
-    const unnamed = (selling?.unitNotNamed ?? 0) + (purchases?.unitNotNamed ?? 0);
+    const rounding = roundingSaid(run.figures, words.said(currency));
+    // Of each comparison for itself: one item can have the same note in both, and is not two.
+    const signs = ([['selling', selling?.signs], ['purchases', purchases?.signs]] as const).map(([side, its]) => ({ side, its: Object.entries(its ?? {}).filter(([, count]) => count > 0) })).filter(({ its }) => its.length > 0);
+    const evenOut = arithmetic?.evenOut;
     return (
         <section className="space-y-default" aria-labelledby="valuation-found-heading" id="valuation-found">
             <Heading level={2} id="valuation-found-heading">
@@ -89,20 +94,24 @@ export function Found({ tenantSlug, run, onShow, onOpen }: { tenantSlug: string;
                         <Fact
                             id="valuation-tested"
                             label={t('result.tested')}
-                            value={ofAll(selling.tested.value)}
+                            value={ofAll(selling.tested.aboveZero)}
                             note={testedPercent === null ? t('result.testedItems', { items: number(selling.tested.items), all: number(all.items) }) : t('result.testedNote', { percent: number(testedPercent), items: number(selling.tested.items), all: number(all.items) })}
                         />
                         <Fact
                             id="valuation-sold"
-                            label={t('result.sold')}
-                            value={selling.soldValue === null ? t('result.soldUnknown') : money(selling.soldValue)}
-                            note={selling.soldValue === null ? t('result.soldUnknownNote') : soldPercent === null ? t('result.soldNoteOnly') : t('result.soldNote', { percent: number(soldPercent) })}
+                            label={t(salesDays === 'BEFORE' ? 'result.soldBefore' : 'result.sold')}
+                            value={selling.soldValue === null ? t('result.soldUnknown') : carried(selling.soldValue)}
+                            note={
+                                selling.soldValue === null
+                                    ? t('result.soldUnknownNote')
+                                    : [soldPercent === null ? t('result.soldNoteOnly') : t(salesDays === 'BEFORE' ? 'result.soldBeforeNote' : 'result.soldNote', { percent: number(soldPercent) }), salesDays === 'SOME_BEFORE' && t('result.soldSomeBefore')].filter(Boolean).join(' ')
+                            }
                         />
                         <Fact
                             id="valuation-above"
                             label={t('result.above')}
                             value={selling.above.items === 0 ? none(selling.tested.items) : money(selling.above.amount)}
-                            note={selling.above.items > 0 ? items(selling.above.items) : selling.tested.items === 0 ? t('result.nothingTestedNote') : null}
+                            note={selling.above.items > 0 ? items(selling.above.items) : selling.tested.items === 0 ? t('result.nothingTestedNote') : nothing('ABOVE_SELLING_PRICE')}
                         />
                     </>
                 )}
@@ -111,7 +120,7 @@ export function Found({ tenantSlug, run, onShow, onOpen }: { tenantSlug: string;
                         id="valuation-above-cost"
                         label={t('result.aboveCost')}
                         value={purchases.above.items === 0 ? none(purchases.tested.items) : money(purchases.above.amount)}
-                        note={t('result.costNote', { items: items(purchases.above.items), tested: number(purchases.tested.items), all: number(all.items), value: money(purchases.tested.value) })}
+                        note={t('result.costNote', { items: items(purchases.above.items), tested: number(purchases.tested.items), all: number(all.items), value: carried(purchases.tested.aboveZero) })}
                     />
                 )}
                 {arithmetic && (
@@ -119,11 +128,16 @@ export function Found({ tenantSlug, run, onShow, onOpen }: { tenantSlug: string;
                         id="valuation-own"
                         label={t('result.own')}
                         value={own.items === 0 ? t('result.none') : money(own.amount)}
-                        note={own.items === 0 ? t('result.ownNone') : t('result.ownNote', { items: items(own.items), high: money(arithmetic.tooHigh.amount), low: money(arithmetic.tooLow.amount) })}
+                        note={own.items === 0 ? nothing('DOES_NOT_MULTIPLY') : t('result.ownNote', { items: items(own.items), high: money(arithmetic.tooHigh.amount), low: money(arithmetic.tooLow.amount) })}
                     />
                 )}
             </dl>
-            <p className="text-sm text-content-muted">{t('result.apart')}</p>
+            <div className="space-y-1 text-sm text-content-muted">
+                <p>{t('result.apart')}</p>
+                {belowZero.items > 0 && <p id="valuation-below-zero">{t('result.belowZero', { items: items(belowZero.items), value: carried(belowZero.value) })}</p>}
+                {unknown > 0 && <p id="valuation-unknown">{t('result.unknown', { items: items(unknown) })}</p>}
+                {purchases && <p id="valuation-cost-often">{t('result.costOften')}</p>}
+            </div>
             {small.length > 0 && (
                 <div className="space-y-1 text-sm text-content-default" id="valuation-small">
                     {small.map((one) => (
@@ -131,21 +145,43 @@ export function Found({ tenantSlug, run, onShow, onOpen }: { tenantSlug: string;
                     ))}
                 </div>
             )}
-            {(signs.length > 0 || unnamed > 0) && (
+            {rounding.length > 0 && (
+                <div className="space-y-1 text-sm text-content-muted" id="valuation-rounding">
+                    {rounding.map((one) => (
+                        <p key={one}>{one}</p>
+                    ))}
+                </div>
+            )}
+            {(signs.length > 0 || (evenOut !== undefined && evenOut.items > 0)) && (
                 <section className="space-y-tight" aria-labelledby="valuation-signs-heading" id="valuation-signs">
                     <Heading level={3} id="valuation-signs-heading">
                         {t('result.signs')}
                     </Heading>
-                    <ul className="list-disc space-y-1 pl-5 text-sm text-content-default">
-                        {signs.map(([sign, count]) => (
-                            <li key={sign}>{t('result.sign', { sign: t(`sign.${sign}`), items: items(count) })}</li>
-                        ))}
-                        {unnamed > 0 && <li>{t('result.unitNotNamed', { items: items(unnamed) })}</li>}
-                    </ul>
+                    <p className="text-sm text-content-muted">{t('result.signsText')}</p>
+                    {signs.map(({ side, its }) => (
+                        <div key={side} className="space-y-1 text-sm text-content-default" id={`valuation-signs-${side}`}>
+                            <p className="text-content-muted">{t(`result.signsOf.${side}`)}</p>
+                            <ul className="list-disc space-y-1 pl-5">
+                                {its.map(([sign, count]) => (
+                                    <li key={sign}>{t('result.sign', { sign: t(`sign.${sign}`), items: items(count) })}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    ))}
+                    {evenOut !== undefined && evenOut.items > 0 && (
+                        <p className="text-sm text-content-default" id="valuation-even-out">
+                            {t('result.evenOut', { items: items(evenOut.items), amount: money(evenOut.amount) })}
+                        </p>
+                    )}
+                    {run.figures.marked > 0 && (
+                        <Button variant="ghost" size="sm" onClick={() => onShow('MARKED')} id="valuation-show-marked">
+                            {t('lines.group', { outcome: t('outcome.MARKED'), count: number(run.figures.marked) })}
+                        </Button>
+                    )}
                 </section>
             )}
             {selling && (selling.notTested.length > 0 ? <Reasons id="valuation-not-tested" title={t('result.notTested')} text={t('result.notTestedText')} reasons={selling.notTested} currency={currency} onShow={() => onShow('NOT_TESTED')} /> : selling.tested.items > 0 && <p className="text-sm text-content-default">{t('result.allTested')}</p>)}
-            {purchases && purchases.notTested.length > 0 && <Reasons id="valuation-not-tested-cost" title={t('result.notTestedCost')} reasons={purchases.notTested} currency={currency} onShow={selling === null ? () => onShow('NOT_TESTED') : undefined} />}
+            {purchases && purchases.notTested.length > 0 && <Reasons id="valuation-not-tested-cost" title={t('result.notTestedCost')} reasons={purchases.notTested} currency={currency} onShow={() => onShow(selling === null ? 'NOT_TESTED' : 'NOT_COMPARED_WITH_PURCHASE')} />}
             {nothingInStock > 0 && <p className="text-sm text-content-muted">{t('result.nothingInStock', { items: items(nothingInStock) })}</p>}
             {run.damaged.length > 0 && (
                 <section className="space-y-tight" aria-labelledby="valuation-damaged-heading" id="valuation-damaged">
