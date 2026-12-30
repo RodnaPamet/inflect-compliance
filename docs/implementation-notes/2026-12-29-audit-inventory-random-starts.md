@@ -49,7 +49,7 @@ This is the cell method of monetary-unit sampling. Checked against what is known
 
 | File | What |
 | --- | --- |
-| `prisma/migrations/20270328100000_audit_inventory_random_starts` | `secondHitAt` on a line; what a count of each version keeps |
+| `prisma/migrations/20270329100000_audit_inventory_random_starts` | `secondHitAt` on a line; what a count of each version keeps |
 | `AuditInventoryReadRepository.drawByValue` | One statement for both: from a seed, or from the start of a version 1 count |
 | `lib/audit-inventory/draw-recipe.ts` | The steps that repeat a draw, by the version of the count |
 | `lib/audit-inventory/results.ts` | A drawn line has 1 or 2 hits |
