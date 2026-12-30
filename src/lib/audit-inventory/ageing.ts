@@ -168,7 +168,8 @@ export function yearsOfStockOf(quantity: string, issued: string | null, days: nu
     if (issued === null) return null;
     const out = toMillionths(issued);
     if (out <= ZERO) return null;
-    const top = toMillionths(quantity) * BigInt(days) * MILLION * BigInt(2);
+    // The days first: a quantity times a price is a line's value, which only kinds.ts works out.
+    const top = BigInt(days) * MILLION * BigInt(2) * toMillionths(quantity);
     const bottom = out * BigInt(YEAR_DAYS);
     const doubled = top / bottom;
     return fromMillionths((doubled + BigInt(1)) / BigInt(2));

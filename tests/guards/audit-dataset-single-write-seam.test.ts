@@ -28,6 +28,7 @@ const REPOSITORY = 'src/app-layer/repositories/AuditDatasetRepository.ts';
 const SUMMARIES = 'src/app-layer/repositories/AuditDatasetSummaryRepository.ts';
 const READS = 'src/app-layer/repositories/AuditInventoryReadRepository.ts';
 const VALUATION = 'src/app-layer/repositories/AuditInventoryValuationSql.ts';
+const AGEING = 'src/app-layer/repositories/AuditInventoryAgeingSql.ts';
 const LEDGER = 'src/app-layer/repositories/AuditInventoryLedgerRepository.ts';
 const COUNTS = 'src/app-layer/repositories/AuditInventoryCountRepository.ts';
 const JUDGEMENT = 'src/app-layer/repositories/AuditInventoryJudgementRepository.ts';
@@ -40,11 +41,11 @@ const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
 const datasetFiles = sources.filter(({ rel }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(rel));
 const codeOfFile = (path: string) => sources.find(({ rel }) => rel === path)!.code;
-const [repository, summaries, reads, ledger, counts, judgement, valuation, runs] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT, VALUATION, RUNS].map(codeOfFile) as [string, string, string, string, string, string, string, string];
+const [repository, summaries, reads, ledger, counts, judgement, valuation, runs, ageing] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT, VALUATION, RUNS, AGEING].map(codeOfFile) as [string, string, string, string, string, string, string, string, string];
 
 describe('the tables of imported client data', () => {
-    it('are touched by four repositories and nothing else', () => {
-        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel).sort()).toEqual([REPOSITORY, SUMMARIES, READS, VALUATION].sort());
+    it('are touched by five repositories and nothing else', () => {
+        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel).sort()).toEqual([REPOSITORY, SUMMARIES, READS, VALUATION, AGEING].sort());
     });
 
     it('are only read by the inventory work, which asks each time that the import is complete', () => {
@@ -75,6 +76,21 @@ describe('the tables of imported client data', () => {
         expect(valuation.match(/"AuditDatasetItem"/g)).toHaveLength(2);
         expect(valuation).toMatch(/FROM "AuditDatasetItem" i\s+WHERE [^`]*d\."datasetKind" = 'STOCK_LIST' AND d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/);
         expect(valuation).toMatch(/called AS \(SELECT [^`]*FROM "AuditDatasetItem" i WHERE i\."tenantId" = \$\{ctx\.tenantId\} AND i\."datasetId" = \$\{stockDatasetId\}\)`/);
+    });
+
+    it('are read by an ageing through one condition each, that they are complete and there', () => {
+        // It writes nothing and runs nothing: the run repository keeps what it finds, the read repository runs what the form reads.
+        expect(ageing).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b|\$(?:execute|query)Raw|\bdb\b/);
+        // The lines of the movements, through one condition that every file chosen is complete and has its lines.
+        expect(ageing.match(/"AuditDatasetMovementRow"/g)).toHaveLength(1);
+        expect(ageing).toMatch(/const movementRows = [^`]*`\s*"AuditDatasetMovementRow" r WHERE [^`]*d\."datasetKind" = 'STOCK_MOVEMENTS' AND d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL\) = \$\{datasetIds\.length\}`/);
+        expect(ageing).not.toMatch(/"AuditDataset(?:Stock|Sales|Cost|Price)Row"/);
+        // The items of the list: as an ageing and its facts read them, and what those listed are called.
+        expect(ageing.match(/"AuditDatasetItem"/g)).toHaveLength(3);
+        expect(ageing.match(/FROM "AuditDatasetItem" i\s+WHERE [^`]*d\."datasetKind" = 'STOCK_LIST' AND d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/g)).toHaveLength(2);
+        expect(ageing).toMatch(/called AS \(SELECT [^`]*FROM "AuditDatasetItem" i WHERE i\."tenantId" = \$\{ctx\.tenantId\} AND i\."datasetId" = \$\{stockDatasetId\}\)`/);
+        // Every use of the lines goes through that condition.
+        expect(ageing.match(/\$\{movementRows\(ctx, [^)]*\)\}/g)).toHaveLength(3);
     });
 
     it('have the calculations over them beside them, added by one repository, of which a run is only set aside', () => {
