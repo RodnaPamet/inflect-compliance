@@ -24,7 +24,7 @@
   ],
   "sideEffects": false,
   "dependencies": {
-    "@radix-ui/react-tooltip": "^1.5.1",
+    "@radix-ui/react-tooltip": "^1.5.2",
     "@tanstack/react-table": "^9.3.8",
     "@visx/axis": "^4.0.0",
     "@visx/clip-path": "^4.0.0",
