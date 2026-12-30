@@ -32958,7 +32958,7 @@
           "people": "Contacts in this answer",
           "cannotOpenPerson": "This contact is not available to you.",
           "failedPerson": "This contact could not be read.",
-          "noDetails": "No phone or e-mail on record."
+          "noDetails": "No phone or e-mail yet"
         },
         "views": {
           "reports": "Open these figures",

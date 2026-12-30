@@ -88,7 +88,7 @@ describe.each(['en', 'bg'] as const)('the customers an answer names, in %s', (lo
         const list = screen.getByRole('list', { name: said.people });
         expect(await within(list).findByRole('link', { name: 'Мария Петрова' })).toHaveAttribute('href', `/t/acme/crm/people/${id('a')}`);
         expect(within(list).getByRole('link', { name: '+359 88 734 55 21' })).toHaveAttribute('href', 'tel:+359887345521');
-        expect(within(list).getByRole('link', { name: 'maria@example.test' })).toHaveAttribute('href', 'mailto:maria%40example.test');
+        expect(within(list).getByRole('link', { name: 'maria@example.test' })).toHaveAttribute('href', 'mailto:maria@example.test');
         const [, ivan, gone] = within(list).getAllByRole('listitem');
         expect(ivan).toHaveTextContent(`Ivan Ivanov${said.noDetails}`);
         expect(gone!.textContent).toBe(said.cannotOpenPerson);

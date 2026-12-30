@@ -77,7 +77,7 @@ function Contacts({ records, onFollow }: ModuleRecordsProps) {
                             </TextLink>
                         )}
                         {email && (
-                            <TextLink external href={`mailto:${encodeURIComponent(email)}`} className="block break-all">
+                            <TextLink external href={`mailto:${encodeURIComponent(email).replace('%40', '@')}`} className="block break-all">
                                 {email}
                             </TextLink>
                         )}
