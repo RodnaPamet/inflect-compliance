@@ -77,6 +77,7 @@ describeFn('Epic D — org invite lifecycle (integration)', () => {
             data: { email: `inviter-${slugSuffix}@org-invite-test.local` },
         });
         inviterId = inviter.id;
+        await prisma.orgMembership.create({ data: { organizationId, userId: inviterId, role: 'ORG_ADMIN' } });
 
         inviteeEmail = `invitee-${slugSuffix}@org-invite-test.local`;
         const invitee = await prisma.user.create({

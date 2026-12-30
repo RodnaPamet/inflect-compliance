@@ -141,6 +141,7 @@ describeFn('an invitation link is shown once and stored only as its hash', () =>
 
         const org = await prisma.organization.create({ data: { name: tag, slug: tag } });
         organizationId = org.id;
+        await prisma.orgMembership.create({ data: { organizationId, userId: admin.id, role: 'ORG_ADMIN' } });
         orgCtx = {
             requestId: `${tag}-req`,
             userId: admin.id,
