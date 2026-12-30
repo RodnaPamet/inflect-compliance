@@ -340,7 +340,7 @@ const ROWS_AT_A_TIME = 1_000;
 async function readWorkbook(ctx: RequestContext, runId: string): Promise<Omit<Workbook, 'client' | 'firm'> & { auditId: string }> {
     const { run, view, files, decidedUntil } = await runInTenantContext(ctx, async (db) => {
         const found = await AuditInventoryRunRepository.get(db, ctx, runId);
-        if (!found) throw notFound('Calculation not found');
+        if (!found || found.procedure !== 'VALUATION') throw notFound('Calculation not found');
         const its: FileOf[] = [];
         for (const datasetId of [found.stockDatasetId, ...found.sources.map((source) => source.datasetId)]) {
             const file = await AuditInventoryReadRepository.fileOf(db, ctx, datasetId);

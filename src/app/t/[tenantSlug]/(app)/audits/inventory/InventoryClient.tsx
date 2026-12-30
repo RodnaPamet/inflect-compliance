@@ -50,6 +50,7 @@ import { countsHref } from './counts/_components/count-ui';
 import { ToConclude } from './counts/_components/ToConclude';
 import { ListValuation } from './valuation/_components/ListValuation';
 import { valuationsHref } from './valuation/_components/valuation-ui';
+import { ageingsHref } from './ageing/_components/ageing-ui';
 import { ValuationsToConclude } from './valuation/_components/ValuationsToConclude';
 import { askHref, facetsPath, inventoryHref, keepInAddress, ledgerPath, readinessPath, useInventoryWords, type ItemsQuery } from './_components/inventory-ui';
 import { useItems } from './_components/use-items';
@@ -260,6 +261,9 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                             </Link>
                             <Link href={valuationsHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-valuations">
                                 {tValuation('all')}
+                            </Link>
+                            <Link href={ageingsHref(tenantSlug, view.audit.id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="inventory-ageings">
+                                {t('ageings')}
                             </Link>
                             {view.can.import && list && (
                                 <OverflowAction label={tData('importAction')} icon={Upload} href={chooseHref(tenantSlug, view.audit.id)}>

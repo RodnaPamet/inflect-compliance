@@ -19,7 +19,7 @@ export const runPath = (runId: string) => `${RUNS_PATH}/${encodeURIComponent(run
 /** Which of an outcome's items are shown: all of them, or those with a decision or without one. */
 export const WHICH = ['ALL', 'no', 'yes'] as const;
 export type Which = (typeof WHICH)[number];
-export const itemsOfPath = (runId: string, outcome: ValuationOutcome, which: Which = 'ALL', after?: string) => `${runPath(runId)}/results?${new URLSearchParams({ outcome, ...(which === 'ALL' ? {} : { decided: which }), ...(after ? { after } : {}) }).toString()}`;
+export const itemsOfPath = (runId: string, outcome: string, which: Which = 'ALL', after?: string) => `${runPath(runId)}/results?${new URLSearchParams({ outcome, ...(which === 'ALL' ? {} : { decided: which }), ...(after ? { after } : {}) }).toString()}`;
 
 export const valuationsHref = (tenantSlug: string, auditId?: string) => `/t/${tenantSlug}/audits/inventory/valuation${auditId ? `?audit=${encodeURIComponent(auditId)}` : ''}`;
 export const newValuationHref = (tenantSlug: string, auditId?: string, listId?: string) =>
@@ -64,7 +64,7 @@ export type ValuationWords = ReturnType<typeof useValuationWords>;
 export const foundByOutcome = (figures: ValuationFigures) => Object.fromEntries(VALUATION_FOUND.map((outcome) => [outcome, foundOf(figures, outcome)])) as Record<FoundOutcome, ReturnType<typeof foundOf>>;
 
 /** How far those are that were not set aside, as the list has them. */
-export function toConcludeOf(runs: readonly RunSummary[]) {
+export function toConcludeOf(runs: ReadonlyArray<Pick<RunSummary, 'setAside' | 'conclusion'>>) {
     const its = runs.filter(({ setAside }) => setAside === null).map(({ conclusion }) => conclusion);
     const given = its.filter((conclusion) => conclusion !== null);
     const standing = given.filter(({ outOfDate }) => !outOfDate);
