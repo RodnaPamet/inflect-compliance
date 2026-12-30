@@ -162,7 +162,7 @@ export function ageingSql(ctx: Ctx, run: AgeingToRun): Prisma.Sql {
                         WHEN j."ageDays" >= ${obsolete} THEN 'OBSOLETE'
                         WHEN j."ageDays" >= ${slow} THEN 'SLOW'
                         WHEN j."years" > ${limit} THEN 'MANY_YEARS_OF_STOCK'
-                        WHEN j."atLeast" THEN 'NOT_TESTED' END AS "outcome",
+                        WHEN j."atLeast" THEN 'NOT_TESTED' END AS "found",
                    CASE WHEN j."whyNot" IS NOT NULL THEN j."whyNot"
                         WHEN j."ageDays" < ${slow} AND COALESCE(j."years" <= ${limit}, true) AND j."atLeast" THEN 'MOVEMENTS_TOO_SHORT' END AS "why"
               FROM (SELECT d.*, ${aged},
@@ -173,28 +173,28 @@ export function ageingSql(ctx: Ctx, run: AgeingToRun): Prisma.Sql {
 
     const some = (where: string) => `count(*) FILTER (WHERE ${where})::int`;
     const itemsAt = (where: string) => `jsonb_build_object('items', ${some(where)}, 'value', ${text(`sum("value") FILTER (WHERE ${where})`)})`;
-    const found = (outcome: string) => `'${outcome}', ${itemsAt(`"outcome" = '${outcome}'`)}`;
+    const found = (outcome: string) => `'${outcome}', ${itemsAt(`"found" = '${outcome}'`)}`;
     const figures = raw(`,
         figures AS (
             SELECT jsonb_build_object(
                 'all', ${itemsAt('true')},
                 'nothingInStock', (SELECT count(*)::int FROM list WHERE "quantity" = 0),
-                'moving', ${itemsAt('"outcome" IS NULL')},
+                'moving', ${itemsAt('"found" IS NULL')},
                 'found', jsonb_build_object(${found('OBSOLETE')}, ${found('SLOW')}, ${found('MANY_YEARS_OF_STOCK')}),
-                'obsoleteUnknown', ${itemsAt(`"outcome" = 'SLOW' AND "atLeast"`)},
+                'obsoleteUnknown', ${itemsAt(`"found" = 'SLOW' AND "atLeast"`)},
                 'atLeast', ${some('"atLeast" AND "whyNot" IS NULL')},
-                'notTested', (SELECT COALESCE(jsonb_agg(jsonb_build_object('why', y."why", 'items', y."items", 'value', ${text('y."value"')}) ORDER BY y."why"), '[]') FROM (SELECT "why", count(*)::int AS "items", sum("value") AS "value" FROM judged WHERE "outcome" = 'NOT_TESTED' GROUP BY 1) y),
+                'notTested', (SELECT COALESCE(jsonb_agg(jsonb_build_object('why', y."why", 'items', y."items", 'value', ${text('y."value"')}) ORDER BY y."why"), '[]') FROM (SELECT "why", count(*)::int AS "items", sum("value") AS "value" FROM judged WHERE "found" = 'NOT_TESTED' GROUP BY 1) y),
                 'unknown', ${some('"unknown"')},
                 'leftOut', ${fromList ? 'NULL::jsonb' : `(SELECT jsonb_build_object('lines', "lines", 'quantity', ${text('"quantity"')}, 'value', ${text('"value"')}) FROM leftOut)`},
                 'movedAfter', ${some('"after"')},
                 'firstDay', ${fromList ? 'NULL::text' : `'${isoDay(run.firstDay!)}'`},
                 'lastDay', ${fromList ? 'NULL::text' : `(SELECT max("onDate")::text FROM lines WHERE "flow" IN ('IN', 'OUT') AND "quantity" <> 0)`},
                 'yearDays', ${run.yearDays === null ? 'NULL::int' : whole(run.yearDays, YEAR_DAYS)},
-                'listed', jsonb_build_object(${['OBSOLETE', 'SLOW', 'MANY_YEARS_OF_STOCK', 'NOT_TESTED'].map((outcome) => `'${outcome}', least(${some(`"outcome" = '${outcome}'`)}, ${RESULTS_LISTED_MAX})`).join(', ')})
+                'listed', jsonb_build_object(${['OBSOLETE', 'SLOW', 'MANY_YEARS_OF_STOCK', 'NOT_TESTED'].map((outcome) => `'${outcome}', least(${some(`"found" = '${outcome}'`)}, ${RESULTS_LISTED_MAX})`).join(', ')})
               ) AS "figures" FROM judged)`);
 
     const largest = (outcome: string) => `
-            (SELECT '${outcome}' AS "outcome", row_number() OVER ()::int AS "rank", t.* FROM (SELECT * FROM judged WHERE "outcome" = '${outcome}' ORDER BY "value" DESC NULLS LAST, "code" COLLATE "C" LIMIT ${RESULTS_LISTED_MAX}) t)`;
+            (SELECT '${outcome}' AS "outcome", row_number() OVER ()::int AS "rank", t.* FROM (SELECT * FROM judged WHERE "found" = '${outcome}' ORDER BY "value" DESC NULLS LAST, "code" COLLATE "C" LIMIT ${RESULTS_LISTED_MAX}) t)`;
     const called = sql`,
         called AS (SELECT i."itemCode", i."itemName", i."productGroup", i."unit" FROM "AuditDatasetItem" i WHERE i."tenantId" = ${ctx.tenantId} AND i."datasetId" = ${stockDatasetId})`;
     const listed = raw(`,
@@ -202,7 +202,10 @@ export function ageingSql(ctx: Ctx, run: AgeingToRun): Prisma.Sql {
             SELECT u."outcome", u."rank", u."code", n."itemName", n."productGroup", n."unit", u."quantity", u."value",
                    array_remove(ARRAY[CASE WHEN u."outcome" = 'SLOW' AND u."atLeast" THEN 'OBSOLETE_UNKNOWN' END, CASE WHEN u."several" THEN 'SEVERAL_UNITS' END,
                                       CASE WHEN u."after" THEN 'MOVED_AFTER_LIST_DAY' END, CASE WHEN u."unknown" THEN 'VALUE_INCOMPLETE' END], NULL) AS "signs",
-                   u."why", u."lastOutOn", u."lastMovementOn", u."agedFrom", u."ageDays", u."atLeast", u."receivedSince", u."issuedInYear", u."years"
+                   -- What was not aged at all says only when it last moved.
+                   u."why", u."lastOutOn", u."lastMovementOn",
+                   CASE WHEN u."ageDays" IS NOT NULL THEN u."agedFrom" END, u."ageDays", u."atLeast" AND u."ageDays" IS NOT NULL,
+                   CASE WHEN u."ageDays" IS NOT NULL THEN u."receivedSince" END, CASE WHEN u."ageDays" IS NOT NULL THEN u."issuedInYear" END, CASE WHEN u."ageDays" IS NOT NULL THEN u."years" END
               FROM (${['OBSOLETE', 'SLOW', 'MANY_YEARS_OF_STOCK', 'NOT_TESTED'].map(largest).join(' UNION ALL ')}) u
               JOIN called n ON n."itemCode" = u."code")`);
 
@@ -217,7 +220,7 @@ export function movementTypesSql(ctx: Ctx, datasetIds: readonly string[]): Prism
         SELECT r."movementType" AS "type", r."flow", count(*)::int AS "lines", trim_scale(sum(abs(r."quantity")))::text AS "quantity"
           FROM ${movementRows(ctx, datasetIds)}
          GROUP BY 1, 2
-         ORDER BY count(*) DESC, 1 COLLATE "C" NULLS LAST, 2
+         ORDER BY count(*) DESC, r."movementType" COLLATE "C" NULLS LAST, r."flow"
          LIMIT 101`;
 }
 
