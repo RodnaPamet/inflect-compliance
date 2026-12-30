@@ -132,8 +132,9 @@ beforeEach(() => {
 
 describe('runKeyRotation — DEK re-wrap', () => {
     test('unwraps + re-wraps + writes; clears cache; audit entries present', async () => {
+        // A workspace from before the `dk1:` form was written: its wrap is `v1:`.
         const originalDek = generateDek();
-        const originalWrapped = wrapDek(originalDek);
+        const originalWrapped = encryptField(originalDek.toString('base64'));
         tenantFindUnique.mockResolvedValueOnce({ encryptedDek: originalWrapped, previousEncryptedDek: null });
 
         // No v1 ciphertexts anywhere.
@@ -161,8 +162,8 @@ describe('runKeyRotation — DEK re-wrap', () => {
         });
         expect(Object.keys(updateArgs.data)).toEqual(['encryptedDek']);
         const newWrapped = updateArgs.data.encryptedDek;
-        // New wrapping is still a valid wrapped DEK.
-        expect(isEncryptedValue(newWrapped)).toBe(true);
+        // The rotation moves it to the form sealed under a key of its own.
+        expect(newWrapped).toMatch(/^dk1:/);
         // Re-wrap produces DIFFERENT ciphertext (new IV) but the same
         // underlying DEK bytes.
         expect(newWrapped).not.toBe(originalWrapped);

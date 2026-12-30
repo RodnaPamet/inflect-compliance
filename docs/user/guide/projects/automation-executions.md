@@ -53,6 +53,7 @@ Running a rule again adds a new line that names you as its cause. The action is 
 | {{ui:modules.pm.automations.log.emptyFiltered}} | Your filters hide them all | Clear a filter |
 | {{ui:modules.pm.automations.reason.CONDITIONS_NOT_MET}} | The item was not one the rule is meant for | Nothing, or change the rule's conditions |
 | {{ui:modules.pm.automations.reason.LIMIT_REACHED}} | Rules ran too often in the last hour | Find the rule that runs too often and narrow it |
+| {{ui:modules.pm.automations.reason.PERSON_WITHOUT_SEAT}} | Somebody the rule names has no seat in {{ui:modules.names.PM}} | Run it again once they have one, or name somebody else in the rule |
 | {{ui:modules.pm.automations.execution.itemHidden}} | The execution is about an item you may not see | Nothing |
 
 ## Related

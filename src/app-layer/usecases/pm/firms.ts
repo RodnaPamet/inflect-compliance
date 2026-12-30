@@ -19,8 +19,9 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageFirms, assertCanReadFirms, mayManageFirms } from '@/app-layer/policies/pm/firms';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
-import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { PmMemberRepository, type NamedMember } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectAccessRepository } from '@/app-layer/repositories/pm/ProjectAccessRepository';
+import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -28,6 +29,8 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { FIRM_NAME_MAX, FIRMS_PER_WORKSPACE, type FirmChoice, type FirmPerson, type FirmsData } from '@/lib/pm/firms/firm';
 import { comparedFirmName, tidyFirmName } from '@/lib/pm/firms/name-hash';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+
+import { refuseForSeat } from './person-refusal';
 
 const noFirm = () => notFound('Firm not found');
 
@@ -55,9 +58,13 @@ async function named<T>(work: Promise<T>): Promise<T> {
 
 // ─── Reading ────────────────────────────────────────────────────────────────
 
-/** The people the reader may be told of here: everybody of the workspace with a role in the module, and the guests of the projects they see. */
+/**
+ * The people the reader may be told of here: everybody of the workspace with a role in the module, and the guests of the
+ * projects they see. A person is also told of whoever has no seat or is deactivated, marked: they are still from their firm (8.1d).
+ */
 async function peopleSeen(db: PrismaTx, ctx: RequestContext): Promise<FirmPerson[]> {
-    const own = (await PmMemberRepository.roster(db, ctx, null)).map((m) => ({ userId: m.user.id, name: m.user.name?.trim() || null, isGuest: false }));
+    const members: readonly NamedMember[] = isPersonContext(ctx) ? await PmMemberRepository.listNamed(db, ctx) : await PmMemberRepository.listNameable(db, ctx, null);
+    const own = members.map((m): FirmPerson => ({ userId: m.id, name: m.name?.trim() || null, isGuest: false, ...(m.away ? { away: m.away } : {}) }));
     const v = await visibleProjects(ctx, db);
     const near = await ProjectAccessRepository.guestsAmong(db, ctx, v.kind === 'ALL' ? undefined : v.projectIds);
     const guests = (await PmMemberRepository.guests(db, ctx)).filter((g) => near.has(g.userId)).map((g) => ({ userId: g.userId, name: g.name, isGuest: true }));
@@ -72,7 +79,7 @@ async function shown(db: PrismaTx, ctx: RequestContext): Promise<FirmsData> {
     return {
         firms: firms.map((f) => ({ id: f.id, name: f.name, retired: f.retired === true, people: people.filter((p) => firmOf.get(p.userId) === f.id) })),
         mayManage,
-        without: mayManage ? people.filter((p) => !firmOf.has(p.userId)) : [],
+        without: mayManage ? people.filter((p) => !p.away && !firmOf.has(p.userId)) : [],
     };
 }
 
@@ -127,16 +134,19 @@ export async function updateFirm(ctx: RequestContext, firmId: string, input: { n
 
 // ─── Who is from which ──────────────────────────────────────────────────────
 
-/** A person the reader may be told of on the Firms page, or a 404 that says no more than that. */
-async function personHere(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
-    if (!(await peopleSeen(db, ctx)).some((p) => p.userId === userId)) throw notFound('This person is not in the workspace.');
+/** A person the reader may be told of on the Firms page, or a 404 that says no more than that. Who is put in a firm may also be given work, so is not away. */
+async function personHere(db: PrismaTx, ctx: RequestContext, userId: string, { toPutIn }: { toPutIn: boolean }): Promise<void> {
+    const person = (await peopleSeen(db, ctx)).find((p) => p.userId === userId);
+    if (person && !(toPutIn && person.away)) return;
+    await refuseForSeat(db, ctx, [userId]);
+    throw notFound('This person is not in the workspace.');
 }
 
 /** Say that a person is from this firm, in place of the one they were from. */
 export async function putPersonInFirm(ctx: RequestContext, firmId: string, userId: string): Promise<FirmsData> {
     await assertCanManageFirms(ctx, firmId);
     return runInPmContext(ctx, async (db) => {
-        await personHere(db, ctx, userId);
+        await personHere(db, ctx, userId, { toPutIn: true });
         await setFirmOfPersonInTx(db, ctx, { userId, firmId, addedById: ctx.userId });
         return shown(db, ctx);
     });
@@ -145,7 +155,7 @@ export async function putPersonInFirm(ctx: RequestContext, firmId: string, userI
 export async function takePersonOutOfFirm(ctx: RequestContext, firmId: string, userId: string): Promise<FirmsData> {
     await assertCanManageFirms(ctx, firmId);
     return runInPmContext(ctx, async (db) => {
-        await personHere(db, ctx, userId);
+        await personHere(db, ctx, userId, { toPutIn: false });
         const [was] = await FirmRepository.memberships(db, ctx, [userId]);
         if (was?.firmId !== firmId) throw notFound('This person is not from this firm.');
         await FirmRepository.takeOut(db, ctx, userId);

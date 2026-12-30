@@ -50,6 +50,7 @@ import {
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { refuseForSeat } from './person-refusal';
 import { assertProjectWritable, preconditionRequired } from './work-item-shared';
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
@@ -217,7 +218,9 @@ async function assertTypesExist(db: PrismaTx, ctx: RequestContext, typeIds: read
 /**
  * A suggested signer (a project checklist only): an ACTIVE member who reads
  * checklists and sees the project, their membership read `FOR KEY SHARE` so a
- * removal in flight is waited for.
+ * removal in flight is waited for. Only one who is newly named is asked about: a
+ * signer the version before names stays until somebody chooses another (8.1d), and is
+ * asked about again as a record starts.
  */
 async function assertSignersEligible(db: PrismaTx, ctx: RequestContext, projectId: string | null, signerIds: readonly string[]) {
     if (signerIds.length === 0) return;
@@ -227,14 +230,17 @@ async function assertSignersEligible(db: PrismaTx, ctx: RequestContext, projectI
     const eligible = await PmMemberRepository.checklistReadersAmong(db, ctx, projectId, signerIds, true);
     const refused = signerIds.filter((id) => !eligible.has(id));
     if (refused.length > 0) {
+        await refuseForSeat(db, ctx, refused, { reason: 'SIGNER_NOT_ELIGIBLE', userIds: refused });
         throw badRequest('A suggested signer must be an active member who reads checklists and sees the project.', { reason: 'SIGNER_NOT_ELIGIBLE', userIds: refused });
     }
 }
 
-async function planFor(db: PrismaTx, ctx: RequestContext, projectId: string | null, content: ChecklistContentInput & { description: string | null }, previous: PreviousKeys | null): Promise<PlannedVersion> {
+async function planFor(db: PrismaTx, ctx: RequestContext, projectId: string | null, content: ChecklistContentInput & { description: string | null }, previous: PreviousKeys | null, signersBefore: ReadonlySet<string> = new Set()): Promise<PlannedVersion> {
     const plan = planChecklistVersion(content, previous, () => randomUUID());
     await assertTypesExist(db, ctx, plan.workItemTypeIds);
-    await assertSignersEligible(db, ctx, projectId, plan.signerUserIds);
+    // Whoever stays is locked too, so a removal in flight is waited for and seen.
+    const staying = await PmMemberRepository.lockMembers(db, ctx, plan.signerUserIds.filter((id) => signersBefore.has(id)));
+    await assertSignersEligible(db, ctx, projectId, plan.signerUserIds.filter((id) => !staying.has(id)));
     return plan;
 }
 
@@ -385,7 +391,8 @@ export async function saveChecklistVersion(
         const previous: PreviousKeys = current
             ? { sectionKeys: new Set(current.sections.map((s) => s.sectionKey)), checkKeys: new Set(current.checks.map((c) => c.checkKey)) }
             : { sectionKeys: new Set(), checkKeys: new Set() };
-        const plan = await planFor(db, ctx, projectId, content, previous);
+        const signersBefore = new Set((current?.sections ?? []).flatMap((s) => (s.defaultSignerUserId ? [s.defaultSignerUserId] : [])));
+        const plan = await planFor(db, ctx, projectId, content, previous, signersBefore);
         const versionSaved = !current || plan.contentHash !== current.version.contentHash;
 
         const number = versionSaved ? row.currentVersionNumber + 1 : row.currentVersionNumber;

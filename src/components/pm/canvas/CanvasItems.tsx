@@ -41,11 +41,11 @@ const CanvasItemsContext = createContext<CanvasItemsData>({ refs: new Map(), peo
 export function CanvasItemsProvider({ ids, children }: { ids: readonly string[]; children: ReactNode }) {
     const refs = useWorkItemRefs(ids);
     const assigned = useMemo(() => [...refs.values()].some((r) => r.access === 'read' && r.assigneeId !== null), [refs]);
-    const { members } = useMembers(assigned);
-    const people = useMemo(() => new Map(members.flatMap((m): Array<[string, string]> => {
+    const { named } = useMembers(assigned);
+    const people = useMemo(() => new Map(named.flatMap((m): Array<[string, string]> => {
         const label = memberLabel(m);
         return label ? [[m.id, label]] : [];
-    })), [members]);
+    })), [named]);
     const value = useMemo(() => ({ refs, people }), [refs, people]);
     return <CanvasItemsContext.Provider value={value}>{children}</CanvasItemsContext.Provider>;
 }

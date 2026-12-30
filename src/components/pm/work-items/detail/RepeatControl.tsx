@@ -225,6 +225,10 @@ export function RepeatControl({ itemId, hasDueDate }: { itemId: string; hasDueDa
                         <p role="status" className="text-xs text-content-warning">
                             {tRepeat(`held.${rule.heldReason}`)}
                         </p>
+                    ) : rule.ownerWithoutSeat ? (
+                        <p role="status" className="text-xs text-content-warning">
+                            {tRepeat('ownerWithoutSeat')}
+                        </p>
                     ) : (
                         rule.nextOccurrenceOn && <p className="text-xs text-content-muted">{tRepeat('next', { date: formatDate(rule.nextOccurrenceOn), lead: rule.leadDays })}</p>
                     )}

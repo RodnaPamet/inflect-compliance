@@ -93,6 +93,7 @@ import { recordChecklistEvent } from './automation-events';
 import { ringSignOffs } from './bells';
 import { afterRecordCompleted, PDF_WINDOW_MS, recordPdfsAreFiled } from './checklist-record-pdf-queue';
 import type { ItemTextInput } from './item-text';
+import { refuseForSeat } from './person-refusal';
 import { refusePm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { createWorkItemInTx } from './work-item';
@@ -252,8 +253,9 @@ function sectionResultsHash(state: State, j: JudgedState, section: ChecklistReco
 const eligibleSigners = (db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[], lock: boolean): Promise<Set<string>> =>
     PmMemberRepository.checklistReadersAmong(db, ctx, projectId, [...new Set(userIds)], lock);
 
-function signerNotEligible(userIds: readonly string[]) {
-    return badRequest('A signer must be an active member who reads checklists and sees the project.', { reason: 'SIGNER_NOT_ELIGIBLE', userIds: [...userIds] });
+async function refuseSigner(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<never> {
+    await refuseForSeat(db, ctx, userIds, { reason: 'SIGNER_NOT_ELIGIBLE', userIds: [...userIds] });
+    throw badRequest('A signer must be an active member who reads checklists and sees the project.', { reason: 'SIGNER_NOT_ELIGIBLE', userIds: [...userIds] });
 }
 
 async function peopleOf(db: PrismaTx, ctx: RequestContext, ids: Iterable<string | null | undefined>): Promise<Record<string, string | null>> {
@@ -600,7 +602,7 @@ export async function startChecklistRecord(ctx: RequestContext, input: StartChec
         if (unknown.length > 0) throw badRequest('A signer is named for a section that asks for no sign-off.', { reason: 'SIGNER_SECTION_UNKNOWN', sectionKeys: unknown });
         const eligible = await eligibleSigners(db, ctx, project.id, [...Object.values(named), ...sections.map((s) => s.defaultSignerUserId).filter((x): x is string => !!x)], true);
         const refused = Object.values(named).filter((userId) => !eligible.has(userId));
-        if (refused.length > 0) throw signerNotEligible(refused);
+        if (refused.length > 0) await refuseSigner(db, ctx, refused);
         const signOffs = sections.map((s) => ({
             sectionId: s.id,
             sectionKey: s.sectionKey,
@@ -887,7 +889,7 @@ export async function nameChecklistRecordSigner(ctx: RequestContext, recordId: s
         const section = j.judged.find((s) => s.id === sectionId);
         if (!section?.signOff) throw notFound('Sign-off not found');
         if (section.signOff.signedAt) throw new ConflictError('This section is already signed off.', { reason: 'SECTION_SIGNED' });
-        if (!(await eligibleSigners(db, ctx, header.projectId, [signerUserId], true)).has(signerUserId)) throw signerNotEligible([signerUserId]);
+        if (!(await eligibleSigners(db, ctx, header.projectId, [signerUserId], true)).has(signerUserId)) await refuseSigner(db, ctx, [signerUserId]);
         if (section.signOff.signerUserId === signerUserId) return false;
         if ((await ChecklistRecordRepository.setSigner(db, ctx, noticed(header), section.signOff.id, signerUserId)) !== 1) {
             throw new ConflictError('This sign-off changed. Reload and try again.', { reason: 'VERSION_CONFLICT' });
@@ -976,7 +978,7 @@ async function planMove(db: PrismaTx, ctx: RequestContext, header: ChecklistReco
         ...sections.map((s) => s.defaultSignerUserId).filter((x): x is string => !!x),
     ], lock);
     const refused = Object.values(namedSigners).filter((userId) => !eligible.has(userId));
-    if (refused.length > 0) throw signerNotEligible(refused);
+    if (refused.length > 0) await refuseSigner(db, ctx, refused);
     const plan = planChecklistRecordMove({
         from: moveVersionOf(state.sections, state.checks),
         to: moveVersionOf(sections, checks),

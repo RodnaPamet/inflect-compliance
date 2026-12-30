@@ -21,7 +21,7 @@ import {
     type TenantDekBackfillOptions,
     type TenantDekBackfillDeps,
 } from '../../scripts/generate-tenant-deks';
-import { isEncryptedValue } from '@/lib/security/encryption';
+import { isWrappedDek } from '@/lib/security/tenant-keys';
 
 function makeDeps(options?: {
     batches?: Array<Array<{ id: string }>>;
@@ -99,7 +99,7 @@ describe('backfillTenantDeks', () => {
         // Every UPDATE's first parameter is a wrapped DEK.
         for (const call of deps.execCalls) {
             const wrapped = call.params[0] as string;
-            expect(isEncryptedValue(wrapped)).toBe(true);
+            expect(isWrappedDek(wrapped)).toBe(true);
             // SQL is the idempotent shape.
             expect(call.sql).toContain('"encryptedDek" IS NULL');
         }

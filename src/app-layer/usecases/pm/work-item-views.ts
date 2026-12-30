@@ -7,6 +7,7 @@
  * project's page (A5c) adds that project's live custom fields and its
  * custom-field rules; every type's built-in rules are always there (A10b).
  */
+import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { seesTheWorkspacesOwn, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayTrackTime, mayViewTime } from '@/app-layer/policies/pm/time';
@@ -95,8 +96,11 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
 /**
  * The members a picker offers: the ACTIVE members who see the project the picker is
  * in, or every one of several (8.4a; a 404 when the reader does not), or with none named, those holding a role
- * in the module that sees its projects. A guest is told the people of the projects
- * asked about, or of all of theirs, by name alone (8.4f). Each with their firm (8.4h), so
+ * in the module that sees its projects. A person's answer with no project named also
+ * holds whoever has no seat or is deactivated, each marked `away` (8.1d): the pages name
+ * by it whoever a record names, and offer nobody marked. A guest is told the people of
+ * the projects asked about, or of all of theirs, by name alone (8.4f), and of somebody
+ * without a seat only that they are not offered. Each with their firm (8.4h), so
  * that two people of one name are told apart.
  */
 export async function listPmMembers(ctx: RequestContext, { projectId: of }: { projectId?: readonly string[] } = {}): Promise<Member[]> {
@@ -107,7 +111,11 @@ export async function listPmMembers(ctx: RequestContext, { projectId: of }: { pr
             // guardrail-allow: n+1 — the few private projects of one choice (`PEOPLE_OF_MANY_MAX`).
             if (!(await ProjectRepository.getVisible(db, ctx, v, id))) throw notFound('Project not found');
         }
-        const people: Member[] = v.kind === 'GRANTED' && v.projectsOnly ? (await PmMemberRepository.namedIn(db, ctx, of ?? v.projectIds)).map((m) => ({ ...m, email: '', image: null })) : await PmMemberRepository.listNameable(db, ctx, of ?? null);
+        const people: Member[] = v.kind === 'GRANTED' && v.projectsOnly
+            ? (await PmMemberRepository.namedIn(db, ctx, of ?? v.projectIds)).map(({ away, ...m }) => ({ ...m, email: '', image: null, ...(away && { away: 'NOT_SAID' as const }) }))
+            : of || !isPersonContext(ctx)
+              ? await PmMemberRepository.listNameable(db, ctx, of ?? null)
+              : await PmMemberRepository.listNamed(db, ctx);
         const firmOf = await FirmRepository.firmNamesOfPeople(db, ctx, people.map((m) => m.id));
         return firmOf.size === 0 ? people : people.map((m) => ({ ...m, ...(firmOf.has(m.id) ? { firm: firmOf.get(m.id) } : {}) }));
     });

@@ -164,14 +164,20 @@ other.
 
 - **Per person and workspace**, as the authenticator is, because a workspace's own
   identity provider can sign somebody in to that workspace alone. At most ten.
-- **Tied to a host.** A browser offers a passkey only on the host it was made on
-  (its RP ID). That is the request's host, and only when the deployment itself
+- **Tied to a host.** A passkey belongs to the host it was made on (its RP ID).
+  That is the request's host, and only when the deployment itself
   names it: `NEXTAUTH_URL`, `AUTH_URL`, `APP_URL`, `APP_HOSTS` or `AUDIT_EDITION_HOSTS`
   (`src/lib/auth/passkey-host.ts`). Any other host, a plain-http one or an IP
-  address gets no passkeys, and the authenticator works there. Changing the
-  production host name orphans every passkey made on the old one: its owner is
-  pointed to the old host at sign-in, so keep that host answering until people
-  have added another factor.
+  address gets no passkeys, and the authenticator works there.
+- **It may answer on our other hosts.** The challenge asks for a passkey made on
+  this host first, else for one made on another host of this deployment. A
+  browser allows the second when `/.well-known/webauthn` on the passkey's own host
+  lists the page's origin (WebAuthn Level 3, related origins). A browser or
+  password manager that does not support this refuses, and the page points to the
+  host the passkey was made on and still offers the person's phone. So after a change of the production host name the
+  old host must keep answering that path itself, never with a redirect, and people
+  whose browser refuses need another factor
+  ([the domain move](runbooks/app-domain-move.md)).
 - **On a phone, by a QR code of our own** (`usecases/passkey-phone.ts`, owner decision,
   2026-12-29). The browser's own code needs Bluetooth and is missing in Firefox on
   Linux; ours shows in every browser. The phone opens `/passkey#<secret>`, signed in

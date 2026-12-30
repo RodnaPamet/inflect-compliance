@@ -230,6 +230,21 @@ describe('the PM work-item detail', () => {
         expect(offered.join()).not.toMatch(/Ana Petrova|Unassigned/);
     });
 
+    it('names an assignee who has no seat, says so in the picker, and offers them to nothing else (8.1d)', async () => {
+        const late = { id: 'u-late', name: 'Late Ivanov', email: 'late@example.test', image: null, away: 'NO_SEAT' };
+        const view = renderSheet(ALL, CONFIG, { assigneeId: 'u-late' });
+        mockReads['/pm/members'] = [...(mockReads['/pm/members'] as unknown[]), late];
+        view.rerender(sheet());
+        const user = userEvent.setup();
+        const assignee = screen.getByRole('combobox', { name: 'Assignee' });
+        expect(assignee).toHaveTextContent('Late Ivanov');
+        await user.click(assignee);
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toContain('Late Ivanov (no seat)');
+        await user.keyboard('{Escape}');
+        await user.click(within(screen.getByRole('region', { name: 'Watchers' })).getByRole('combobox', { name: 'Add a watcher' }));
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent).join()).not.toContain('Late');
+    });
+
     it('says that its project is private, who can see it, and offers those people alone (8.4d)', async () => {
         const open = renderSheet();
         const link = () => screen.getByRole('link', { name: 'Who can see this' });

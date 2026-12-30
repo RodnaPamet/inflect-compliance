@@ -44,7 +44,7 @@ export default function PhonePasskeyPage() {
         try {
             const answer = await answerPhoneLink(window.location.hash.slice(1), link);
             if ('number' in answer) return setState({ step: 'done', number: answer.number });
-            await open(t(`failed.${answer.why}`));
+            await open(t(`failed.${answer.why}`, { host: 'madeOn' in answer ? answer.madeOn : '' }));
         } catch {
             setState({ step: 'openFailed' });
         } finally {
