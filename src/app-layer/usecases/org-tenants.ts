@@ -60,6 +60,7 @@ import { readModuleAccess } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { ModulePolicyMode } from '@/lib/modules/policy';
 import { clearStandingInTx, clearedCodes } from './membership-standing';
+import { stopLeaverAccessInTx } from './leaver-access';
 
 export interface CreateTenantUnderOrgInput {
     name: string;
@@ -415,6 +416,9 @@ export async function deleteTenantUnderOrg(
         // what each person held. No auditor agent is reported: the workspace
         // its finding would be read in is gone.
         const ended = await clearStandingInTx(tx, { tenantId: tenant.id });
+        // And whatever anybody made that opens the workspace: none of it works
+        // in a removed one, and none of it comes back with a restored one.
+        const accessStopped = await stopLeaverAccessInTx(tx, ctx, { tenantIds: [tenant.id] });
 
     /*
         THIRD: invalidate every affected session (#3166).
@@ -561,6 +565,9 @@ export async function deleteTenantUnderOrg(
                 revokedScimTokens: revokedScimTokens.count,
                 ...(ended.length > 0
                     ? { standingCleared: ended.map((held) => ({ userId: held.userId, ...clearedCodes(held) })) }
+                    : {}),
+                ...(accessStopped.length > 0
+                    ? { accessStopped: accessStopped.map(({ userId, stopped }) => ({ userId, stopped })) }
                     : {}),
             },
             requestId: ctx.requestId,

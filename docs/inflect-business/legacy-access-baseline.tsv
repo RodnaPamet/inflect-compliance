@@ -381,6 +381,7 @@ api	access-reviews/[reviewId]/decisions/[decisionId]	PUT	ADMIT	ADMIT	REFUSE
 api	access-reviews/[reviewId]/decisions/[decisionId]/revoke	POST	ADMIT	ADMIT	REFUSE
 api	access-reviews/[reviewId]/evidence	GET	ADMIT	ADMIT	REFUSE
 api	access-reviews/[reviewId]/evidence/regenerate	POST	ADMIT	ADMIT	REFUSE
+api	access-reviews/[reviewId]/leaver-access	GET	ADMIT	ADMIT	REFUSE
 api	access-reviews/agents	POST	ADMIT	ADMIT	REFUSE
 api	access-reviews/connected	POST	ADMIT	ADMIT	REFUSE
 api	access-reviews/legacy	POST	ADMIT	ADMIT	REFUSE
@@ -702,6 +703,8 @@ api	admin/members/[membershipId]/deactivate	POST	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/line-of-defence	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/module-roles	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
+api	admin/members/leaver-access	GET	ADMIT	ADMIT	ADMIT
+api	admin/members/left-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	GET	ADMIT	ADMIT	REFUSE
@@ -2924,6 +2927,7 @@ org-api	maturity/trend	GET	N/A	ADMIT	REFUSE
 org-api	members	POST	N/A	ADMIT	ADMIT
 org-api	members	PUT	N/A	ADMIT	ADMIT
 org-api	members	DELETE	N/A	ADMIT	ADMIT
+org-api	members/leaver-access	GET	N/A	ADMIT	ADMIT
 org-api	module-plans	GET	N/A	ADMIT	REFUSE
 org-api	module-plans/trials	POST	N/A	ADMIT	REFUSE
 org-api	module-seats	GET	N/A	ADMIT	REFUSE

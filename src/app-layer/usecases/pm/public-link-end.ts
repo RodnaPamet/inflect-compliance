@@ -33,15 +33,15 @@ export type PublicLinksEnded =
 
 /**
  * End links in the caller's transaction, with one entry in the audit log that names each
- * by its id and what it showed by id, never by a name. Answers how many ended.
+ * by its id and what it showed by id, never by a name. Answers which ended.
  *
  * `{ projectId }` is a project's own link and those of its pages. Whoever makes a project
  * private calls it so, after writing the project's row: the row's lock is what a link
  * being made at the same moment waits for.
  */
-export async function endPublicLinks(db: PrismaTx, ctx: RequestContext, of: EndedLinks, because: PublicLinksEnded = 'PROJECT_PRIVATE'): Promise<number> {
+export async function endPublicLinks(db: PrismaTx, ctx: RequestContext, of: EndedLinks, because: PublicLinksEnded = 'PROJECT_PRIVATE'): Promise<string[]> {
     const ended = await PublicLinkRepository.end(db, ctx, of);
-    if (ended.length === 0) return 0;
+    if (ended.length === 0) return [];
     await logEvent(db, ctx, {
         action: 'PUBLIC_LINKS_ENDED',
         entityType: 'PublicLink',
@@ -50,7 +50,7 @@ export async function endPublicLinks(db: PrismaTx, ctx: RequestContext, of: Ende
         detailsJson: { category: 'entity_lifecycle', entityName: 'PublicLink', operation: 'deleted', summary: 'PUBLIC_LINKS_ENDED' },
         metadata: { because, links: ended.map(({ id, projectId, pageId }) => ({ id, ...(projectId ? { projectId } : { pageId }) })) },
     });
-    return ended.length;
+    return ended.map((l) => l.id);
 }
 
 /**
@@ -60,5 +60,5 @@ export async function endPublicLinks(db: PrismaTx, ctx: RequestContext, of: Ende
  */
 export async function endPublicLinksOfLostWorkspace(tenantId: string): Promise<number> {
     const ctx = await buildTenantSystemJobContext({ tenantId, job: 'pm-public-links-end' });
-    return runInPmContext(ctx, (db) => withPmRowsVisible(db, () => endPublicLinks(db, ctx, 'ALL', 'MODULE_LOST')));
+    return runInPmContext(ctx, async (db) => (await withPmRowsVisible(db, () => endPublicLinks(db, ctx, 'ALL', 'MODULE_LOST'))).length);
 }

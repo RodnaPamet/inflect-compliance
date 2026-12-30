@@ -717,10 +717,10 @@ Only the owner can do these. The how is in
 7. **Two walkthroughs on the live product**, an auditor's and a client's, recorded
    on #6249.
 
-One decision waits too, for both products: whether the API keys, SCIM tokens and
-audit pack links a person made stop working when they leave. They do not today, so a
-firm revokes them by hand
-([the security review](security/infleqt-audit-security-review.md#what-is-open)).
+The owner decided on 29 December 2026, for both products, that the API keys and audit
+pack links a person made stop working when they leave, and that a SCIM token goes on
+with a warning
+(`docs/implementation-notes/2026-12-29-leavers-keys-and-links.md`).
 
 ### Phase 6: client data intake
 

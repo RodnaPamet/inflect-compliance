@@ -10,6 +10,7 @@ import { RequestContext } from '../types';
 import { assertCanManageMembers, assertCanViewAdminSettings } from '../policies/admin.policies';
 import { assertMayGrant } from '../policies/role-grant.policies';
 import { logEvent } from '../events/audit';
+import { lockActiveMaker } from './active-maker';
 import { appendAuditEntry } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
@@ -479,6 +480,9 @@ export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput
         // RETIRED — otherwise this key would land behind the retirement's
         // cascade, unrevoked (#3698). Its refusal is the same answer the read
         // above gives.
+        // Nor one that outlives its maker: whoever is ending their membership
+        // is waited for, or waits for this (`usecases/leaver-access.ts`).
+        await lockActiveMaker(db, ctx);
         let apiKey;
         try {
             apiKey = await db.tenantApiKey.create({

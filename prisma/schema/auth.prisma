@@ -3151,6 +3151,9 @@ model TenantScimToken {
   lastUsedAt DateTime?
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
+  /// Who made it, by id. NULL on a token made before 2026-12-29: not recorded,
+  /// and shown so. The token goes on working after they leave (owner decision).
+  createdByUserId String?
   updatedAt  DateTime  @updatedAt
   tenant     Tenant    @relation(fields: [tenantId], references: [id])
 

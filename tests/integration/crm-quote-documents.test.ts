@@ -40,6 +40,8 @@ import {
     revokeCrmQuoteDocumentLink,
     sha256Hex,
 } from '@/app-layer/usecases/crm/quote-documents';
+import { previewMembersLeaving } from '@/app-layer/usecases/leaver-access-views';
+import { deactivateTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { openCrmQuoteDocumentLink } from '@/app-layer/usecases/crm/quote-document-public';
 import { listCrmQuotePresentations, logCrmQuotePresentation } from '@/app-layer/usecases/crm/quote-presentations';
 
@@ -402,6 +404,26 @@ describe('customer links', () => {
         await reviseCrmQuote(seller, q.quoteId, { expectedVersion: quote.quote.version, commandId: randomUUID(), lines: packages() });
         await expect(openCrmQuoteDocumentLink(live.token!)).rejects.toMatchObject({ status: 404 });
         await expect(link()).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('ends with its maker’s membership for good, also asked by somebody who may not read CRM', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const manager = await ctxOf(T1, user.manager);
+        const q = await approvedQuote(seller);
+        const made = await createCrmQuoteDocumentLink(seller, q.revisionId, { locale: 'en', commandId: randomUUID() });
+        const colleagues = await createCrmQuoteDocumentLink(manager, q.revisionId, { locale: 'en', commandId: randomUUID() });
+        const { id: membershipId } = await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: T1, userId: user.seller } });
+        // An administrator whose own keys leave CRM out still ends it.
+        const blind = { ...manager, heldModules: [] };
+        expect((await previewMembersLeaving(blind, 'deactivate', [membershipId])).stops).toEqual([{ kind: 'QUOTE_LINK', count: expect.any(Number), items: [] }]);
+        await deactivateTenantMember(blind, { membershipId });
+        try {
+            expect(await prisma.crmQuoteDocumentLink.findUniqueOrThrow({ where: { id: made.link.id } })).toMatchObject({ revokedByUserId: user.manager, revokedAt: expect.any(Date) });
+        } finally {
+            await prisma.tenantMembership.update({ where: { id: membershipId }, data: { status: 'ACTIVE', deactivatedAt: null } });
+        }
+        await expect(openCrmQuoteDocumentLink(made.token!)).rejects.toMatchObject({ status: 404 });
+        expect((await openCrmQuoteDocumentLink(colleagues.token!)).bytes.length).toBeGreaterThan(0);
     });
 
     it('closes every link when the workspace stops holding CRM', async () => {

@@ -105,6 +105,31 @@ describe('prisma client freshness check is local-only and read-only', () => {
         }
     });
 
+    it('does not count a column no client can carry as a missing one', () => {
+        // This repo's own schema, so the two added lines are the only difference.
+        const dir = makeStaleFixture();
+        const schema = path.join(dir, 'prisma', 'schema');
+        try {
+            fs.rmSync(path.join(schema, 'fixture.prisma'));
+            fs.cpSync(path.join(process.cwd(), 'prisma', 'schema'), schema, { recursive: true });
+            const auth = path.join(schema, 'auth.prisma');
+            fs.writeFileSync(
+                auth,
+                fs.readFileSync(auth, 'utf8').replace(
+                    /^model Tenant \{$/m,
+                    'model Tenant {\n  searchWords Unsupported("tsvector")\n  notInAnyClient String',
+                ),
+                'utf8',
+            );
+            const { status, out } = run(dir, {});
+            expect(status).toBe(1);
+            expect(out).toContain('model Tenant.notInAnyClient: field in the schema, NOT in the client');
+            expect(out).toContain('1 thing(s) the client is missing, 0 it has');
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('says nothing and exits 0 under CI, where it could only fire on the innocent', () => {
         const dir = makeStaleFixture();
         try {

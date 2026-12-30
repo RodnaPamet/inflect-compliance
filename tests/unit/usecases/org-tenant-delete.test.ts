@@ -65,6 +65,7 @@ const appendOrgAuditEntry = jest.fn(async (..._a: unknown[]) => {
     return { id: 'org-audit-1', entryHash: 'h', previousHash: null };
 });
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../../helpers/leaver-access-double').leavesNothing());
 // How far the removal reaches each person is read from several tables, and
 // proven against the database in
 // tests/integration/admin-reach-follows-membership-agreement.test.ts.

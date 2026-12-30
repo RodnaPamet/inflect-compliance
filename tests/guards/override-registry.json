@@ -172,5 +172,11 @@
     "advisory": "GHSA-ghv9-86vm-4v8m",
     "patchedFrom": "7.1.0",
     "reason": "Command injection on Windows when spawning batch files (critical), cross-spawn >=7.0.0 <7.1.0. It turned the npm-audit gate red on every open PR on 2026-12-01. The production copy comes through @flue/runtime -> @modelcontextprotocol/client (its stdio transport); the rest of the tree (eslint, jest, execa, cross-env, dotenv-cli, patch-package, prisma's foreground-child) is dev. Every dependent requests ^7.0.x, so the patched 7.1 line is a same-major move with the same three dependencies; 8.0.0 is not taken. The lockfile delta is that one package, 7.0.6 -> 7.1.2. Not exemptible: a released version resolves it. Drop this entry once every dependent resolves cross-spawn >=7.1.0 without it (npm ls cross-spawn then shows no rewrite)."
+  },
+  "parse5": {
+    "kind": "security",
+    "advisory": "GHSA-wp8c-jm64-5g84",
+    "patchedFrom": "8.1.1",
+    "reason": "Denial of service through incorrect low-surrogate pairing (high), parse5 >=7.0.0 <8.1.1. Development only: jest-environment-jsdom brings it in through jsdom 26 and @types/jsdom, and nothing of it is in the production image. No 7.x release carries the fix, so the affected range alone is moved to 8.1.1, the line jsdom 28 and later use; the 5.x and 6.x copies under semantic-release are outside the advisory and are left alone. parse5 8 is an ES module and jsdom 26 loads it with require(), which Node 22.12 and later allow. Drop this entry once jest-environment-jsdom ships a jsdom that asks for parse5 >=8.1.1."
   }
 }

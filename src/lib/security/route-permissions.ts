@@ -2958,6 +2958,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'closeConnectedAccessReview: OWNER + ADMIN.',
     },
     {
+        path: new RegExp(`^${T}\\/access-reviews\\/[^/]+\\/leaver-access$`),
+        methods: ['GET'],
+        permission: 'access_reviews.close',
+        note:
+            'What closing would stop: the keys and links of the people the ' +
+            'campaign revokes, asked by the dialog that closes it. The key of ' +
+            'the act it describes, never the view key every role holds.',
+    },
+    {
         // BEFORE the decision pattern below, for readability rather than
         // necessity: `/decisions/X/revoke` cannot match
         // `^…/decisions/[^/]+$` because `[^/]+` admits no slash, so neither

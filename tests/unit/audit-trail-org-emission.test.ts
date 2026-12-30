@@ -21,6 +21,7 @@ const deprovisionOrgAdminMock = jest.fn();
 const appendAuditEntryMock = jest.fn();
 const appendOrgAuditEntryMock = jest.fn();
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
 jest.mock('@/lib/prisma', () => {
     const client = {
         user: { upsert: (...a: unknown[]) => userUpsertMock(...a) },
@@ -210,6 +211,7 @@ describe('removeOrgMember — org audit emission', () => {
             cb({
                 $executeRawUnsafe: async () => 0,
                 tenantMembership: { findMany: async () => [] },
+                orgInvite: { updateManyAndReturn: async () => [] },
                 orgMembership: {
                     findUnique: (...a: unknown[]) => orgMembershipFindUniqueMock(...a),
                     delete: (...a: unknown[]) => orgMembershipDeleteMock(...a),
@@ -283,6 +285,7 @@ describe('changeOrgMemberRole — org audit emission', () => {
             cb({
                 $executeRawUnsafe: async () => 0,
                 tenantMembership: { findMany: async () => [] },
+                orgInvite: { updateManyAndReturn: async () => [] },
                 orgMembership: {
                     findUnique: (...a: unknown[]) => orgMembershipFindUniqueMock(...a),
                     update: (...a: unknown[]) => orgMembershipUpdateMock(...a),
@@ -310,6 +313,7 @@ describe('changeOrgMemberRole — org audit emission', () => {
             cb({
                 $executeRawUnsafe: async () => 0,
                 tenantMembership: { findMany: async () => [] },
+                orgInvite: { updateManyAndReturn: async () => [] },
                 orgMembership: {
                     findUnique: (...a: unknown[]) => orgMembershipFindUniqueMock(...a),
                     update: (...a: unknown[]) => orgMembershipUpdateMock(...a),

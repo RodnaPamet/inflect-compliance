@@ -43,11 +43,13 @@ jest.mock('@/lib/prisma', () => ({
         tenantScimToken: {
             findMany: (...args: unknown[]) => mockScimFindMany(...args),
         },
+        user: { findMany: async () => [] },
     },
     prisma: {
         tenantScimToken: {
             findMany: (...args: unknown[]) => mockScimFindMany(...args),
         },
+        user: { findMany: async () => [] },
     },
 }));
 

@@ -74,6 +74,8 @@ If a decision was recorded against the wrong person or with the wrong verdict, c
 
 When every subject is decided, an Owner or Admin clicks **{{ui:accessReviews.closeCampaign}}**, reads what will happen, and clicks **{{ui:accessReviews.closeGenerate}}**. Closing carries out every **{{ui:accessReviews.verdictLabels.REVOKE}}** and **{{ui:accessReviews.verdictLabels.MODIFY}}** decision and generates the evidence PDF.
 
+In a review of members, the dialog also names the API keys, shared links and open invitations of the people being revoked. They stop for good when the campaign closes. It names what goes on too, such as a directory sync token, so that you can replace it.
+
 A campaign with no subjects, or with any subject still undecided, cannot be closed. In a review of registered agents, every proposed narrowing and spending withdrawal must be decided too.
 
 ### Download the evidence

@@ -135,6 +135,14 @@ test('a passkey on a phone is added and used by a QR code, from a computer that 
         await test.step('sign in with it', async () => {
             await requireSecondFactor(page, slug);
             await signInToTheChallenge(page, slug, ownerEmail, ownerPassword);
+            // One passkey button: the QR code is offered once this computer's own
+            // passkey prompt has not worked, here closed as a person would.
+            await expect(main.locator('#mfa-phone-passkey-btn')).toHaveCount(0);
+            await page.evaluate(() => {
+                navigator.credentials.get = () => Promise.reject(new DOMException('closed', 'NotAllowedError'));
+            });
+            await main.locator('#mfa-use-passkey').click();
+            await expect(main.getByTestId('mfa-challenge-error')).toBeVisible({ timeout: 30_000 });
             await byPhone(page, phone);
             await page.waitForURL((url) => !url.pathname.includes('/auth/mfa'), {
                 waitUntil: 'domcontentloaded',
