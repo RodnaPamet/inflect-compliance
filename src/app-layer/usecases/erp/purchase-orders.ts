@@ -49,6 +49,7 @@ import {
     type PurchaseTerm,
     type PurchaseUnit,
 } from '@/lib/erp/purchasing';
+import { wrotePurchaseOrder } from '@/lib/erp/purchase-author';
 import {
     assertErpInventory,
     assertErpInventoryPerson,
@@ -85,7 +86,7 @@ export interface ErpPurchaseOrderContentInput {
 
 const orderSelect = {
     id: true, orderNumber: true, supplierId: true, warehouseId: true, currency: true, expectedDay: true, status: true,
-    revision: true, lineCount: true, netMinor: true, contentHash: true, approvalTaskId: true,
+    revision: true, revisedByUserId: true, lineCount: true, netMinor: true, contentHash: true, approvalTaskId: true,
     submittedByUserId: true, submittedAt: true, approvedByUserId: true, approvedAt: true,
     decisionCode: true, returnedByUserId: true, returnedAt: true, cancelCode: true, closeCode: true,
     endedByUserId: true, endedAt: true, createdByUserId: true, commandHash: true, version: true, createdAt: true,
@@ -401,8 +402,8 @@ export async function updateErpPurchaseOrder(ctx: RequestContext, orderId: strin
         const contentHash = purchaseContentHash({ orderNumber: order.orderNumber, ...priced });
         await moveOrder(db, ctx, order, {
             supplierId: priced.supplierId, warehouseId: priced.warehouseId, currency: priced.currency,
-            expectedDay: dayAsDate(priced.expectedDay), revision: order.revision + 1, lineCount: priced.lines.length,
-            netMinor: priced.netMinor, contentHash,
+            expectedDay: dayAsDate(priced.expectedDay), revision: order.revision + 1, revisedByUserId: ctx.userId,
+            lineCount: priced.lines.length, netMinor: priced.netMinor, contentHash,
         });
         await writeLines(db, ctx, order.id, order.revision + 1, priced);
         await logEvent(db, ctx, {
@@ -431,16 +432,17 @@ export async function memberHoldsErpInventoryKeyInTx(
 
 /**
  * Submit a draft to a named approver, who gets one task about it. The
- * approver is somebody else: neither who wrote the order nor who submits it.
+ * approver is somebody else: neither who wrote the order or its last edit, nor
+ * who submits it.
  */
 export async function submitErpPurchaseOrder(ctx: RequestContext, orderId: string, input: { expectedVersion: number; approverUserId: string }) {
     await assertErpInventoryPerson(ctx, 'purchasing', 'ErpPurchaseOrder', orderId);
     const approverUserId = input.approverUserId;
     const view = await runInTenantContext(ctx, async (db) => {
         const { order, lines } = await readForStep(db, ctx, orderId, input.expectedVersion, 'SUBMIT');
-        if (!isErpRecordId(approverUserId) || approverUserId === ctx.userId || approverUserId === order.createdByUserId
+        if (!isErpRecordId(approverUserId) || approverUserId === ctx.userId || wrotePurchaseOrder(approverUserId, order)
             || !(await memberHoldsErpInventoryKeyInTx(db, ctx, approverUserId, 'approve'))) {
-            throw badRequest('Choose an approver who may approve purchase orders and neither wrote nor submits this one.', {
+            throw badRequest('Choose an approver who may approve purchase orders and neither wrote, last edited nor submits this one.', {
                 reason: 'ERP_PURCHASE_APPROVER_INELIGIBLE', field: 'approverUserId',
             });
         }
@@ -494,9 +496,9 @@ export async function approveErpPurchaseOrder(ctx: RequestContext, orderId: stri
     await assertErpInventoryPerson(ctx, 'approve', 'ErpPurchaseOrder', orderId);
     const view = await runInTenantContext(ctx, async (db) => {
         const peek = await readPurchaseOrderInTx(db, ctx, orderId);
-        if (peek.order.createdByUserId === ctx.userId || peek.order.submittedByUserId === ctx.userId) {
+        if (wrotePurchaseOrder(ctx.userId, peek.order) || peek.order.submittedByUserId === ctx.userId) {
             await recordErpDenial(ctx, 'ErpPurchaseOrder', orderId, 'ERP_PURCHASE_ORDER_SECOND_PERSON');
-            throw forbidden('A purchase order is approved by a person who neither wrote nor submitted it.', { reason: 'ERP_PURCHASE_ORDER_SECOND_PERSON' });
+            throw forbidden('A purchase order is approved by a person who neither wrote, last edited nor submitted it.', { reason: 'ERP_PURCHASE_ORDER_SECOND_PERSON' });
         }
         const { order, lines } = await readForStep(db, ctx, orderId, input.expectedVersion, 'APPROVE');
         if (order.contentHash !== input.expectedContentHash) {
