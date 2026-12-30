@@ -3124,7 +3124,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         // the route's own docblock makes that argument. So the gate is about
         // what the assistant may READ: the compliance product
         // (`controls.view`), or a held module that declares itself to the
-        // assistant (`pm.view`, Islestone module 6.4d). One function then says
+        // assistant (`crm.view`, `erp.bank_view`, `pm.view`; Islestone module
+        // 6.4d, #6958). One function then says
         // who has it and for which of the two (`requireAssistantAccess`).
         //
         // The streaming route must MATCH this, never loosen it: a transport
@@ -3132,7 +3133,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         // escalation introduced by a change of transport.
         path: new RegExp(`^${T}\\/assistant\\/ask$`),
         methods: ['POST'],
-        permission: ['controls.view', 'pm.view'],
+        permission: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'],
         mode: 'any',
         note:
             'Asks the assistant and returns a finished answer. Reader-level '
@@ -3142,7 +3143,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/assistant\\/stream$`),
         methods: ['POST'],
-        permission: ['controls.view', 'pm.view'],
+        permission: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'],
         mode: 'any',
         note:
             'The same turn as /assistant/ask, streamed as SSE. Same keys by '

@@ -31,6 +31,7 @@ import {
     type BankMovementsPage,
 } from '@/lib/erp/bank-match-ui';
 import { BankNav } from '../BankNav';
+import { useAssistantBook } from '../use-assistant-book';
 import { useBankList } from '../use-bank-work';
 import { BANK_TRANSACTION_FILTER_KEYS, buildBankTransactionFilters, type BankTransactionFilterOptions } from './filter-defs';
 import { TransactionSheet } from './TransactionSheet';
@@ -92,6 +93,8 @@ function TransactionsInner({ books, initialBookId, initialAccounts, initial, ini
         setOpenId(id);
         writeOpenBankRecord('transaction', id);
     }, []);
+
+    useAssistantBook(bookId, filter.bankAccountId ?? null, openId);
 
     const term = search.trim().toLowerCase();
     const rows = useMemo(() => {

@@ -58,7 +58,7 @@ const SUITE = randomUUID().slice(0, 8);
 const BESIDE = `pm-who-b-${SUITE}`;
 /** Holds PM and no compliance product. */
 const ALONE = `pm-who-a-${SUITE}`;
-/** Neither the compliance product nor a module that tells the assistant anything. */
+/** CRM alone, which tells the assistant about itself too (#6958). */
 const SALES = `pm-who-s-${SUITE}`;
 /** No module at all. */
 const PLAIN = `pm-who-p-${SUITE}`;
@@ -237,10 +237,12 @@ describeFn('who has the assistant, and what it reaches for them', () => {
         it.each<[string, string, string, Person[]]>([
             ['beside the compliance product', BESIDE, '1', [...EDITORS, ...MODULE_WRITERS]],
             ['with the module alone', ALONE, '1', [...EDITORS, ...MODULE_WRITERS]],
-            ['with a module that tells it nothing', SALES, '1', []],
+            // Who may write in CRM: no built-in role below Editor does.
+            ['with CRM alone', SALES, '1', EDITORS],
             ['with no module', PLAIN, '1', EDITORS],
             ['beside the compliance product, not opened to modules', BESIDE, '0', EDITORS],
             ['with the module alone, not opened to modules', ALONE, '0', []],
+            ['with CRM alone, not opened to modules', SALES, '0', []],
             ['with no module, not opened to modules', PLAIN, '0', EDITORS],
         ])('%s', async (_where, tenant, open, expected) => {
             process.env.AI_ASSISTANT_MODULE_ACCESS = open;

@@ -26,6 +26,7 @@ import {
     type BankMatchStatusValue,
 } from '@/lib/erp/bank-match-ui';
 import { BankNav } from '../BankNav';
+import { useAssistantBook } from '../use-assistant-book';
 import { useBankList, useBankMemberName } from '../use-bank-work';
 import { BANK_MATCH_FILTER_KEYS, buildBankMatchFilters } from './filter-defs';
 import { MatchSheet } from './MatchSheet';
@@ -61,6 +62,7 @@ function MatchesInner({ initialBookId, initial, initialPath, initialMatchId, fil
     const { state, hasActive, search } = useFilters();
     const bookId = state.book?.[0] ?? initialBookId;
     const filter = { status: state.status?.[0] };
+    useAssistantBook(bookId);
     const path = bookId ? bankMatchesPath(bookId, filter) : null;
     const list = useBankList<BankMatchRow>(path, (cursor) => bankMatchesPath(bookId as string, filter, cursor), { path: initialPath, page: initial });
     const nameOf = useBankMemberName(t('erp.bankWork.matches.member'));

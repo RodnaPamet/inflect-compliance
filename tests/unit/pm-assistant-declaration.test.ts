@@ -323,7 +323,8 @@ describe('the first questions', () => {
         expect(startersOn('/pm/cycles/x', null, (key) => key !== 'pm_analytics.view')).toEqual(['cycleLeft', 'cycleAtRisk']);
         for (const path of ['/pm/analytics', '/pm/pages/x']) expect(startersOn(path, null, (key) => !['pm_analytics.view', 'pm_pages.view'].includes(key))).toEqual(['anyOverdue', 'anyUnassigned', 'anyCycle']);
         expect(moduleAssistantsFor(['PM'], () => false)).toEqual([]);
-        expect(moduleAssistantsFor(['CRM', 'ERP'], all)).toEqual([]);
+        // Of a module the workspace holds, and of no other.
+        expect(moduleAssistantsFor(['PM'], all).map((m) => m.module)).toEqual(['PM']);
         expect(Object.keys(MODULE_ASSISTANTS).sort()).toEqual(['CRM', 'ERP', 'PM']);
     });
 

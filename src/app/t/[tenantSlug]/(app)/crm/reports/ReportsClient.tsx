@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
+import { useReportAssistantContext } from '@/components/assistant/assistant-page-context';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useLocalStorage } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -23,6 +24,7 @@ import { MetricRecords } from './MetricRecords';
 import { ReportFilters, type ReportPipelineOption } from './ReportFilters';
 import {
     currenciesOf,
+    metricsApiQuery,
     metricsPath,
     reportSearch,
     restoredQuery,
@@ -90,6 +92,14 @@ export function ReportsClient({ initialReport, initialQuery, initialPath, initia
         },
         [query],
     );
+
+    // The assistant hears of the figures on screen in its tools' own words (#6958): a preset is a number of days there.
+    const tellAssistant = useReportAssistantContext();
+    useEffect(() => {
+        const asked = Object.entries(metricsApiQuery(query)).map(([key, value]) => [key, String(value)]);
+        tellAssistant({ filters: Object.fromEntries([...asked, ...(metric ? [['metricId', metric]] : [])]) });
+        return () => tellAssistant({});
+    }, [tellAssistant, query, metric]);
 
     const path = metricsPath(query);
     const read = useTenantSWR<CrmSalesReportRow>(path, { fallbackData: path === initialPath ? initialReport : undefined });

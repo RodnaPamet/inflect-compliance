@@ -7,7 +7,7 @@ import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
 import { assistantAccess, assistantReach, coversAccess, type AssistantAccess, type AssistantCaller } from '@/lib/modules/assistant-access';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { MODULE_POLICY_MODES, type ModulePolicyMode } from '@/lib/modules/policy';
-import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { getPermissionsForRole, withModuleRoles, withRestrictedAccess } from '@/lib/permissions';
 import { ROUTE_PERMISSIONS } from '@/lib/security/route-permissions';
 
 const ROLES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR'] as const;
@@ -72,7 +72,7 @@ it('gives no one more without the compliance product than beside it: the gate as
 
 it.each<[string, Partial<AssistantCaller>]>([
     ['an API key, which keeps what it had', { person: false }],
-    ['a module that tells the assistant nothing', { heldModules: ['CRM', 'ERP'] as GrantedModuleId[] }],
+    ['a module whose own key the person does not hold, as nobody holds the bank’s by a role', { heldModules: ['ERP'] as GrantedModuleId[] }],
     ['a module the workspace does not hold, whatever keys the person has', { heldModules: [] }],
 ])('is not opened by %s', (_what, over) => {
     for (const [role, pm] of everybody) expect(assistantAccess(caller(role, pm, over), at('EXPLICIT'))).toBeNull();
@@ -91,11 +91,17 @@ it('a writer whose own role lost the key to the controls has the module and none
 it.each(MODULE_POLICY_MODES)('the settings page has the assistant in an %s workspace exactly where somebody can have it', (policy) => {
     for (const modulesOpen of [true, false]) {
         for (const held of [[], ['PM'], ['CRM', 'ERP']] as GrantedModuleId[][]) {
-            const somebody = everybody.some(([role, pm]) => assistantAccess(caller(role, pm, { heldModules: held }), at(policy, modulesOpen)) !== null);
+            // Beside the roles, one whose custom role keeps CRM's accounts: CRM and ERP have no roles of their own.
+            const reader = getPermissionsForRole('READER');
+            const people = [
+                ...everybody.map(([role, pm]) => caller(role, pm, { heldModules: held })),
+                caller('READER', null, { heldModules: held, appPermissions: { ...reader, crm: { ...reader.crm, accounts_manage: true } } }),
+            ];
+            const somebody = people.some((who) => assistantAccess(who, at(policy, modulesOpen)) !== null);
             const reach = assistantReach(held, at(policy, modulesOpen));
             expect({ held, modulesOpen, any: reach.any }).toEqual({ held, modulesOpen, any: somebody });
             // And names a module exactly where it brings a person inflect's roles do not.
-            const wider = everybody.some(([role, pm]) => !caller(role, pm).permissions.canWrite && assistantAccess(caller(role, pm, { heldModules: held }), at(policy, modulesOpen)) !== null);
+            const wider = people.some((who) => !who.permissions.canWrite && assistantAccess(who, at(policy, modulesOpen)) !== null);
             expect(reach.modules.length > 0).toBe(wider);
         }
     }
@@ -116,6 +122,31 @@ describe('a turn goes on only while the person still has all it began with', () 
 
     it('and is not cut for having gained some', () => {
         expect(coversAccess(full, { compliance: false, modules: ['PM'], proposes: false })).toBe(true);
+    });
+});
+
+describe('CRM and ERP (#6958)', () => {
+    const people = (policy: ModulePolicyMode, heldModules: GrantedModuleId[], over: Partial<AssistantCaller> = {}) =>
+        Object.fromEntries(ROLES.map((role) => [role, letter(assistantAccess(caller(role, null, { heldModules, ...over }), at(policy)))]));
+
+    it('beside the compliance product bring it to nobody new, and make it about them for those who have it', () => {
+        expect(people('LEGACY', ['CRM'])).toEqual({ OWNER: 'B', ADMIN: 'B', EDITOR: 'B', READER: '-', AUDITOR: '-' });
+        // ERP is opened by the bank key, which no role brings.
+        expect(people('LEGACY', ['ERP'])).toEqual({ OWNER: 'C', ADMIN: 'C', EDITOR: 'C', READER: '-', AUDITOR: '-' });
+    });
+
+    it('alone are the assistant’s whole subject for those who may write, and only where the deployment opened it', () => {
+        expect(people('EXPLICIT', ['CRM'])).toEqual({ OWNER: 'M', ADMIN: 'M', EDITOR: 'M', READER: '-', AUDITOR: '-' });
+        expect(people('EXPLICIT', ['ERP'])).toEqual({ OWNER: '-', ADMIN: '-', EDITOR: '-', READER: '-', AUDITOR: '-' });
+        for (const role of ROLES) expect(assistantAccess(caller(role, null, { heldModules: ['CRM', 'ERP'] }), at('EXPLICIT', false))).toBeNull();
+    });
+
+    it('are opened by a person’s own keys: a custom role that keeps accounts, and the bank key an owner gave', () => {
+        const reader = getPermissionsForRole('READER');
+        const keeper = { ...reader, crm: { ...reader.crm, accounts_manage: true } };
+        expect(assistantAccess(caller('READER', null, { heldModules: ['CRM'], appPermissions: keeper }), at('EXPLICIT'))).toEqual({ compliance: false, modules: ['CRM'], proposes: false });
+        const bank = withRestrictedAccess(getPermissionsForRole('EDITOR'), ['erp.bank_view']);
+        expect(assistantAccess(caller('EDITOR', null, { heldModules: ['CRM', 'ERP'], appPermissions: bank }), at('LEGACY'))).toEqual({ compliance: true, modules: ['CRM', 'ERP'], proposes: true });
     });
 });
 

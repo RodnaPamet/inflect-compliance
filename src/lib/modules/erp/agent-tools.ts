@@ -113,8 +113,12 @@ export const erpSuggestBankMatchesTool: McpReadTool<z.infer<typeof suggestArgs>>
         mirrors: 'GET /api/t/:slug/erp/bank-movements/:movementId/suggestions',
     },
     run: async (ctx, args) => {
-        const { movement, ...ranked } = await suggestErpBankMatches(ctx, args.bankTransactionId);
-        return { transaction: transactionFacts(movement), ...ranked };
+        const { movement, bookCurrency, itemsTruncated, suggestions, mayRepeat } = await suggestErpBankMatches(ctx, args.bankTransactionId);
+        return {
+            transaction: transactionFacts(movement), bookCurrency, itemsTruncated, suggestions,
+            // Named one by one, as above: the usecase answers the bank screen, which shows a person the bank's words.
+            mayRepeat: mayRepeat.map((m) => ({ id: m.id, bankAccountId: m.bankAccountId, bookingDay: m.bookingDay, amount: m.amount, currency: m.currency })),
+        };
     },
 };
 

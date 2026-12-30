@@ -82,6 +82,8 @@ export interface ListCrmAccountsInput {
     q?: string;
     limit?: number;
     cursor?: string;
+    /** Only these, of the ones the caller sees. */
+    ids?: readonly string[];
 }
 
 /** The accounts the caller may see, most recently changed first. */
@@ -99,6 +101,8 @@ export async function listCrmAccounts(
                 ...visibleRecordWhere(ctx),
                 ...(input.status ? { status: input.status } : {}),
                 ...(key ? { nameKey: { contains: key } } : {}),
+                // Beside the visibility above, never instead of it: an id the caller may not see is simply not in the answer.
+                ...(input.ids ? { id: { in: [...input.ids] } } : {}),
             },
             orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
             take: take + 1,

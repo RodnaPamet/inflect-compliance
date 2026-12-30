@@ -11,11 +11,13 @@
  */
 import type { ModuleAssistant, ModuleAssistantStarter } from './assistant-types';
 import type { GrantedModuleId } from './gate';
+import { CRM_ASSISTANT } from './crm/assistant';
+import { ERP_ASSISTANT } from './erp/assistant';
 import { PM_ASSISTANT } from './pm/assistant';
 
 export const MODULE_ASSISTANTS: Readonly<Record<GrantedModuleId, ModuleAssistant | null>> = {
-    CRM: null,
-    ERP: null,
+    CRM: CRM_ASSISTANT,
+    ERP: ERP_ASSISTANT,
     PM: PM_ASSISTANT,
 };
 
