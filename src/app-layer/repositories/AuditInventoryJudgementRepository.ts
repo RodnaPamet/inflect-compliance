@@ -32,6 +32,9 @@ export interface DecidedOf {
     explained: string;
 }
 
+const DECISION_OF_ITEM = { resultOutcome: true, resultRank: true, decisionCode: true, decidedByUserId: true, decidedAt: true, result: { select: { itemCode: true, itemName: true } } } as const satisfies Prisma.AuditInventoryDecisionSelect;
+export type DecisionOfItem = Prisma.AuditInventoryDecisionGetPayload<{ select: typeof DECISION_OF_ITEM }>;
+
 export class AuditInventoryJudgementRepository {
     // ─── Decisions ───
 
@@ -74,6 +77,11 @@ export class AuditInventoryJudgementRepository {
                       FROM "AuditInventoryDecision" WHERE "tenantId" = ${ctx.tenantId} AND "source" = 'RESULT' AND "runId" = ANY (${[...runIds]}::text[])
                      ORDER BY "runId", "resultOutcome", "resultRank", "ordinal" DESC) l
              GROUP BY 1, 2`;
+    }
+
+    /** Of a run, those made after this moment, the last one first, each with the item it is about. */
+    static async decisionsAfter(db: PrismaTx, ctx: Ctx, runId: string, at: Date, most: number): Promise<DecisionOfItem[]> {
+        return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, runId, source: 'RESULT', decidedAt: { gt: at } }, orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }], take: most, select: DECISION_OF_ITEM });
     }
 
     static async decisionByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredDecision | null> {

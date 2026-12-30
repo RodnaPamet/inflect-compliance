@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
-import { RESULTS_PAGE, RUNS_PER_AUDIT_READ, type RunProcedure } from '@/lib/audit-inventory/runs';
+import { RUNS_PER_AUDIT_READ, type RunProcedure } from '@/lib/audit-inventory/runs';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -95,21 +95,21 @@ export class AuditInventoryRunRepository {
         return db.auditInventoryRun.findMany({ where: { tenantId: ctx.tenantId, auditId, procedure }, orderBy: { number: 'desc' }, take: RUNS_PER_AUDIT_READ, include: WITH_SOURCES });
     }
 
-    static async newestLive(db: PrismaTx, ctx: Ctx, auditId: string, procedure: string): Promise<string | null> {
-        const newest = await db.auditInventoryRun.findFirst({ where: { tenantId: ctx.tenantId, auditId, procedure, setAsideAt: null }, orderBy: { number: 'desc' }, select: { id: true } });
-        return newest && newest.id;
+    /** Those of its procedure made after this one over the same rows, the newest first, those set aside left out. */
+    static async madeAfter(db: PrismaTx, ctx: Ctx, run: Pick<StoredRun, 'auditId' | 'procedure' | 'stockDatasetHash' | 'number'>): Promise<Array<Pick<StoredRun, 'id' | 'number' | 'parameters'>>> {
+        const { auditId, procedure, stockDatasetHash, number } = run;
+        return db.auditInventoryRun.findMany({
+            where: { tenantId: ctx.tenantId, auditId, procedure, stockDatasetHash, number: { gt: number }, setAsideAt: null },
+            orderBy: { number: 'desc' },
+            take: RUNS_PER_AUDIT_READ,
+            select: { id: true, number: true, parameters: true },
+        });
     }
 
     /** What the limits ask of every run of an audit, the newest first. */
     static async howMany(db: PrismaTx, ctx: Ctx, auditId: string): Promise<Array<{ number: number; procedure: string; live: boolean }>> {
         const runs = await db.auditInventoryRun.findMany({ where: { tenantId: ctx.tenantId, auditId }, orderBy: { number: 'desc' }, take: RUNS_PER_AUDIT_READ, select: { number: true, procedure: true, setAsideAt: true } });
         return runs.map(({ number, procedure, setAsideAt }) => ({ number, procedure, live: setAsideAt === null }));
-    }
-
-    /** When the runs of the last hour were made in the workspace, the first one first. */
-    static async madeSince(db: PrismaTx, ctx: Ctx, since: Date, most: number): Promise<Date[]> {
-        const made = await db.auditInventoryRun.findMany({ where: { tenantId: ctx.tenantId, createdAt: { gt: since } }, orderBy: { createdAt: 'desc' }, take: most, select: { createdAt: true } });
-        return made.map(({ createdAt }) => createdAt).reverse();
     }
 
     /** What stands on a dataset: the runs that read it, as their list or beside it, and were not set aside. */
@@ -133,9 +133,10 @@ export class AuditInventoryRunRepository {
 
     // ─── What it found ───
 
-    /** The rows of one outcome after this one, the largest first. */
-    static async results(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, after: number, most: number = RESULTS_PAGE): Promise<StoredResult[]> {
-        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, outcome, rank: { gt: after } }, orderBy: { rank: 'asc' }, take: most });
+    /** The rows of one outcome after this one, the largest first. `decided`: only those with a decision, or only those without. */
+    static async results(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, after: number, most: number, decided?: boolean): Promise<StoredResult[]> {
+        const decisions = decided === undefined ? {} : { decisions: decided ? { some: {} } : { none: {} } };
+        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, outcome, rank: { gt: after }, ...decisions }, orderBy: { rank: 'asc' }, take: most });
     }
 
     static async result(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, rank: number): Promise<StoredResult | null> {

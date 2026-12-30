@@ -26,7 +26,7 @@ import { whyNoItems, type NotEnough } from '@/lib/audit-datasets/column-uses';
 import { vatIn } from '@/lib/audit-datasets/header-suggestions';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { REASON_MAX } from '@/lib/audit-inventory/count';
-import { CALCULATION_TIMEOUT_MS, CALCULATION_TRANSACTION_MS, RESULTS_PAGE, RUNS_KEPT_MAX, RUNS_LIVE_MAX, type RunProcedure } from '@/lib/audit-inventory/runs';
+import { CALCULATION_TIMEOUT_MS, CALCULATION_TRANSACTION_MS, LARGE_CALCULATION_ROWS, LARGE_CALCULATION_TIMEOUT_MS, RESULTS_PAGE, RUNS_KEPT_MAX, RUNS_LIVE_MAX, type RunProcedure } from '@/lib/audit-inventory/runs';
 import { VALUATION_FORMULA_VERSION, rateBetween, type ValuationParameters, type ValuationWarning } from '@/lib/audit-inventory/valuation';
 import { assertCanReadInventory, assertCanRecordInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryReadRepository, type DatasetForInventory } from '../repositories/AuditInventoryReadRepository';
@@ -43,7 +43,7 @@ import { StoredMappingSchema } from '../schemas/audit-dataset.schemas';
 import type { InventoryResultsQuery, InventoryRunsQuery, MakeInventoryRunInput, SetInventoryRunAsideInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
 
-export type { DamagedAtCount, DecidedAbout, ResultRow, RunConclusionView, RunDecisionView, RunFiguresThen, RunSummary, RunView };
+export type { ChangedSince, DamagedAtCount, DecidedAbout, ResultRow, RunConclusionView, RunDecisionView, RunFiguresThen, RunSummary, RunView };
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
@@ -190,7 +190,7 @@ export async function listInventoryResults(ctx: RequestContext, runId: string, q
     return runInTenantContext(ctx, async (db) => {
         const run = await readRun(db, ctx, runId);
         const audit = await readAudit(db, ctx, run.auditId);
-        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, query.outcome, Number(query.after ?? 0), RESULTS_PAGE + 1);
+        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, query.outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes');
         const page = found.slice(0, RESULTS_PAGE);
         const mayDecide = !isAuditReadOnly(audit.status) && run.setAsideAt === null && mayRecordInventory(ctx);
         return { rows: await toResultRows(db, ctx, run, page, mayDecide), nextAfter: found.length > RESULTS_PAGE ? String(page.at(-1)!.rank) : null, listed: figuresOf(run).listed[query.outcome] };
@@ -337,14 +337,14 @@ export async function makeInventoryRun(ctx: RequestContext, input: MakeInventory
         return await runInTenantContext(ctx, (db) => make(db, ctx, input, parameters), { timeout: CALCULATION_TRANSACTION_MS });
     } catch (err) {
         if (failureCode(err) !== STOPPED) throw err;
-        throw new ConflictError('This calculation took too long and was stopped. Choose fewer product groups, or try again later.', { reason: 'CALCULATION_TOO_LONG' });
+        throw new ConflictError('This calculation took too long and was stopped. Compare the prices and the purchases in two calculations, choose fewer product groups, or try again later.', { reason: 'CALCULATION_TOO_LONG' });
     }
 }
 
 async function make(db: PrismaTx, ctx: RequestContext, input: MakeInventoryRunInput, parameters: ValuationParameters): Promise<RunView> {
     const audit = await readAudit(db, ctx, input.auditId);
-    const known = await madeBefore(db, ctx, input, parameters);
-    if (known) return toRunView(db, ctx, known);
+    const before = await madeBefore(db, ctx, input, parameters);
+    if (before) return toRunView(db, ctx, before);
     await nextNumber(db, ctx, audit, input.procedure);
     const data = await dataToCompare(db, ctx, input, parameters);
     const { list, selling, purchases } = data;
@@ -356,12 +356,16 @@ async function make(db: PrismaTx, ctx: RequestContext, input: MakeInventoryRunIn
     if (own.columns && !own.rows) warnings.push('LIST_ROWS_REMOVED');
     if (purchases && parameters.purchases!.vatRate === null && vatIn((await costHeaderOf(db, ctx, purchases.id)) ?? '') === 'INCLUDED') warnings.push('COST_HEADER_SAYS_VAT');
 
-    await takeCalculationTurn(db, ctx, list.rowsTotal + (selling?.rowsTotal ?? 0) + (purchases?.rowsTotal ?? 0));
+    const rows = list.rowsTotal + (selling?.rowsTotal ?? 0) + (purchases?.rowsTotal ?? 0);
+    await takeCalculationTurn(db, ctx, rows);
+    // The same request sent twice: the first one can have ended between the question above and this turn.
+    const meanwhile = await madeBefore(db, ctx, input, parameters);
+    if (meanwhile) return toRunView(db, ctx, meanwhile);
     const sources: Array<[RunSourceRole, DatasetForInventory | null]> = [[parameters.selling?.from === 'SALES' ? 'SALES' : 'PRICE', selling], ['PURCHASES', purchases]];
     // Under the workspace's turn, so no other run takes this number.
     const number = await nextNumber(db, ctx, audit, input.procedure);
     const listDay = isoDay(list.periodEnd)!;
-    await AuditInventoryRunRepository.prepare(db, CALCULATION_TIMEOUT_MS);
+    await AuditInventoryRunRepository.prepare(db, rows > LARGE_CALCULATION_ROWS ? LARGE_CALCULATION_TIMEOUT_MS : CALCULATION_TIMEOUT_MS);
     const id = await AuditInventoryRunRepository.add(
         db,
         ctx,
@@ -379,7 +383,7 @@ async function make(db: PrismaTx, ctx: RequestContext, input: MakeInventoryRunIn
             commandKey: input.commandKey,
             sources: sources.flatMap(([role, dataset]) => (dataset === null ? [] : [{ datasetId: dataset.id, role, contentHash: dataset.contentHash! }])),
         },
-        valuationSql(ctx, { stockDatasetId: list.id, listDay, parameters, sellingRate, purchaseRate, ownArithmetic: own.columns && own.rows }),
+        valuationSql(ctx, { stockDatasetId: list.id, listDay, priceListDay: parameters.selling?.from === 'PRICE_LIST' ? isoDay(selling!.periodEnd) : null, parameters, sellingRate, purchaseRate, ownArithmetic: own.columns && own.rows }),
         VALUATION_COLUMNS,
     );
     await AuditInventoryRunRepository.planAsUsual(db);

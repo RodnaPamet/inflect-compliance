@@ -17,19 +17,26 @@ export const RUNS_PER_AUDIT_READ = 1_000;
 export const RESULTS_LISTED_MAX = 10_000;
 export const RESULTS_PAGE = 50;
 
-/** One statement, and the transaction around it with what is asked before and after. */
-export const CALCULATION_TIMEOUT_MS = 60_000;
-export const CALCULATION_TRANSACTION_MS = 90_000;
-/** In a workspace. */
-export const CALCULATIONS_AN_HOUR = 30;
-/** Reading more rows than this together, a calculation takes the turn of the imports. */
+/** Reading more rows than this together, a calculation takes the turn of the imports and may take longer. */
 export const LARGE_CALCULATION_ROWS = 200_000;
+/** One statement, and one that is large: a million items against three million sales and as many purchases has to fit. */
+export const CALCULATION_TIMEOUT_MS = 60_000;
+export const LARGE_CALCULATION_TIMEOUT_MS = 180_000;
+/** The transaction around either, with what is asked before and after. A page waits a little longer (`use-make.ts`). */
+export const CALCULATION_TRANSACTION_MS = 210_000;
+/** In a workspace, those that were refused or stopped on the way included. */
+export const CALCULATIONS_AN_HOUR = 30;
 
 export const RUN_SET_ASIDE_CODES = ['WRONG_DATA', 'WRONG_SETTINGS', 'OTHER_REASON'] as const;
 export type RunSetAsideCode = (typeof RUN_SET_ASIDE_CODES)[number];
 
-/** `ERROR`, or why a listed difference is none: the price used is not what these goods go for, or the client wrote them down in another account. */
-export const RUN_DECISION_CODES = ['ERROR', 'PRICE_NOT_TYPICAL', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'OTHER'] as const;
+/**
+ * `ERROR`, or why a listed difference is none: the price used is not what these goods go
+ * for, transport or duty belongs to their cost beside the last purchase, or the client
+ * wrote them down in another account. Of a valuation; the database takes the codes of the
+ * other procedures too, and each of them offers its own.
+ */
+export const RUN_DECISION_CODES = ['ERROR', 'PRICE_NOT_TYPICAL', 'OTHER_COSTS', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'OTHER'] as const;
 export type RunDecisionCode = (typeof RUN_DECISION_CODES)[number];
 
 export const CALCULATION_WAITS_FOR = ['ANOTHER_CALCULATION', 'CLIENT_DATA', 'QUIET_HOURS', 'HOUR_IS_FULL'] as const;

@@ -292,12 +292,13 @@ model AuditInventoryDecision {
   ordinal               Int
   /// The difference it speaks of; of a count line, in quantity. Minus: a shortage.
   /// Of a row of a run, an amount in the currency of the list.
-  about                 Decimal  @db.Decimal(30, 6)
+  about                 Decimal  @db.Decimal(50, 6)
   /// How much of it is no error, with the same sign: 0 says it is one.
-  explained             Decimal  @db.Decimal(30, 6)
+  explained             Decimal  @db.Decimal(50, 6)
   /// `ERROR`, or why it is none: `GOODS_IN_TRANSIT`, `MOVED_DURING_COUNT`,
   /// `UNIT_DIFFERENCE`, `CORRECTED_AFTER_COUNT` or `OTHER`. Of a row of a run also
-  /// `PRICE_NOT_TYPICAL` and `WRITTEN_DOWN_ELSEWHERE`, and nothing of a count.
+  /// `PRICE_NOT_TYPICAL`, `OTHER_COSTS` and `WRITTEN_DOWN_ELSEWHERE`; each procedure
+  /// offers its own of them.
   decisionCode          String
   /// Encrypted.
   inventoryDecisionNote String
@@ -446,7 +447,6 @@ model AuditInventoryRun {
   @@unique([tenantId, commandKey])
   @@index([tenantId, stockDatasetId])
   @@index([tenantId, countId])
-  @@index([tenantId, createdAt])
   @@schema("public")
 }
 
@@ -498,8 +498,12 @@ model AuditInventoryResult {
   excess           Decimal?  @db.Decimal(50, 6)
   laterPrice       Decimal?  @db.Decimal(50, 6)
   laterPriceOn     DateTime? @db.Date
+  /// Sales that came back in full, line for line, are in neither: they are `quantityCancelled`.
   quantitySold     Decimal?  @db.Decimal(30, 6)
   quantityReturned Decimal?  @db.Decimal(30, 6)
+  quantityCancelled Decimal? @db.Decimal(30, 6)
+  /// Credit and debit notes on the price alone, as the file has them. In the price.
+  priceCorrections Decimal?  @db.Decimal(50, 6)
   priceLow         Decimal?  @db.Decimal(50, 6)
   priceHigh        Decimal?  @db.Decimal(50, 6)
   purchaseCost     Decimal?  @db.Decimal(50, 6)
@@ -514,6 +518,15 @@ model AuditInventoryResult {
   laterPriceInFile Decimal?  @db.Decimal(50, 6)
   costInFile       Decimal?  @db.Decimal(50, 6)
   costPieces       Decimal?  @db.Decimal(30, 6)
+  /// The rows of the list `multiplied` is about: how many, their quantity, quantity by
+  /// unit cost and amount added up, and the differences of the single rows without a sign.
+  /// The unit cost when they all have one.
+  rowsCompared     Int?
+  rowsQuantity     Decimal?  @db.Decimal(50, 6)
+  rowsUnitCost     Decimal?  @db.Decimal(50, 6)
+  rowsMultiplied   Decimal?  @db.Decimal(50, 6)
+  rowsAmount       Decimal?  @db.Decimal(50, 6)
+  rowsApart        Decimal?  @db.Decimal(50, 6)
   // AGEING
   lastOutOn        DateTime? @db.Date
   lastMovementOn   DateTime? @db.Date

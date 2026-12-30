@@ -280,7 +280,7 @@ export type MakeInventoryRunInput = z.infer<typeof MakeInventoryRunSchema>;
 export const SetInventoryRunAsideSchema = z.object({ setAside: z.object({ code: z.enum(RUN_SET_ASIDE_CODES), note: plainText(REASON_MAX).nullable().default(null) }).strict() }).strict();
 export type SetInventoryRunAsideInput = z.infer<typeof SetInventoryRunAsideSchema>;
 
-export const InventoryResultsQuerySchema = z.object({ outcome: z.enum(VALUATION_OUTCOMES), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
+export const InventoryResultsQuerySchema = z.object({ outcome: z.enum(VALUATION_OUTCOMES), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
 export type InventoryResultsQuery = z.infer<typeof InventoryResultsQuerySchema>;
 
 export const DecideInventoryResultSchema = z

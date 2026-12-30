@@ -1,13 +1,16 @@
 -- Infleqt Audit 7c: the calculations over whole lists, valuation the first of them.
 --
 -- Additive: three tables, columns that may be empty on the decisions and the sign-offs,
--- and what those two may be about, widened. The build before it runs unchanged on it:
+-- and what those two may be about, widened; an amount in a decision may be as large as
+-- the difference it speaks of, which rewrites no row. The build before it runs unchanged on it:
 -- it writes neither of the new sources, and reads each of them by its own.
 
 -- AlterTable
 ALTER TABLE "AuditInventoryDecision" ADD COLUMN     "resultOutcome" TEXT,
 ADD COLUMN     "resultRank" INTEGER,
-ADD COLUMN     "runId" TEXT;
+ADD COLUMN     "runId" TEXT,
+ALTER COLUMN "about" SET DATA TYPE DECIMAL(50,6),
+ALTER COLUMN "explained" SET DATA TYPE DECIMAL(50,6);
 
 -- AlterTable
 ALTER TABLE "AuditInventorySignOff" ADD COLUMN     "runId" TEXT;
@@ -76,6 +79,8 @@ CREATE TABLE "AuditInventoryResult" (
     "laterPriceOn" DATE,
     "quantitySold" DECIMAL(30,6),
     "quantityReturned" DECIMAL(30,6),
+    "quantityCancelled" DECIMAL(30,6),
+    "priceCorrections" DECIMAL(50,6),
     "priceLow" DECIMAL(50,6),
     "priceHigh" DECIMAL(50,6),
     "purchaseCost" DECIMAL(50,6),
@@ -86,6 +91,12 @@ CREATE TABLE "AuditInventoryResult" (
     "laterPriceInFile" DECIMAL(50,6),
     "costInFile" DECIMAL(50,6),
     "costPieces" DECIMAL(30,6),
+    "rowsCompared" INTEGER,
+    "rowsQuantity" DECIMAL(50,6),
+    "rowsUnitCost" DECIMAL(50,6),
+    "rowsMultiplied" DECIMAL(50,6),
+    "rowsAmount" DECIMAL(50,6),
+    "rowsApart" DECIMAL(50,6),
     "lastOutOn" DATE,
     "lastMovementOn" DATE,
     "agedFromOn" DATE,
@@ -110,9 +121,6 @@ CREATE INDEX "AuditInventoryRun_tenantId_stockDatasetId_idx" ON "AuditInventoryR
 
 -- CreateIndex
 CREATE INDEX "AuditInventoryRun_tenantId_countId_idx" ON "AuditInventoryRun"("tenantId", "countId");
-
--- CreateIndex
-CREATE INDEX "AuditInventoryRun_tenantId_createdAt_idx" ON "AuditInventoryRun"("tenantId", "createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "AuditInventoryRun_tenantId_id_key" ON "AuditInventoryRun"("tenantId", "id");
@@ -191,7 +199,7 @@ ALTER TABLE "AuditInventoryResult"
     -- Of its own procedure, which its key to the run holds equal to the run's.
     ADD CONSTRAINT "AuditInventoryResult_outcome_known" CHECK (
         CASE "procedure"
-            WHEN 'VALUATION' THEN "outcome" IN ('ABOVE_SELLING_PRICE', 'ABOVE_LAST_PURCHASE', 'DOES_NOT_MULTIPLY', 'NOT_TESTED')
+            WHEN 'VALUATION' THEN "outcome" IN ('ABOVE_SELLING_PRICE', 'ABOVE_LAST_PURCHASE', 'DOES_NOT_MULTIPLY', 'MARKED', 'NOT_TESTED', 'NOT_COMPARED_WITH_PURCHASE')
             WHEN 'AGEING' THEN "outcome" IN ('OBSOLETE', 'SLOW', 'MANY_YEARS_OF_STOCK', 'NOT_TESTED')
             WHEN 'COUNT_COMPARISON' THEN "outcome" IN ('SHORTAGE', 'SURPLUS', 'EQUAL', 'NOT_COMPARED')
             ELSE false END),
@@ -199,13 +207,15 @@ ALTER TABLE "AuditInventoryResult"
     ADD CONSTRAINT "AuditInventoryResult_signs_there" CHECK ("signs" IS NOT NULL AND array_position("signs", NULL) IS NULL),
     -- What was not tested says why.
     ADD CONSTRAINT "AuditInventoryResult_why_not" CHECK (
-        "outcome" NOT IN ('NOT_TESTED', 'NOT_COMPARED') OR "whyNot" IS NOT NULL OR "sellingWhyNot" IS NOT NULL OR "purchaseWhyNot" IS NOT NULL),
+        ("outcome" NOT IN ('NOT_TESTED', 'NOT_COMPARED') OR "whyNot" IS NOT NULL OR "sellingWhyNot" IS NOT NULL OR "purchaseWhyNot" IS NOT NULL)
+        AND ("outcome" <> 'NOT_COMPARED_WITH_PURCHASE' OR "purchaseWhyNot" IS NOT NULL)),
     -- What was found says by how much.
     ADD CONSTRAINT "AuditInventoryResult_found_shape" CHECK (
         CASE "outcome"
             WHEN 'ABOVE_SELLING_PRICE' THEN COALESCE("excess", 0) > 0 AND "realisable" IS NOT NULL AND "sellingWhyNot" IS NULL
             WHEN 'ABOVE_LAST_PURCHASE' THEN COALESCE("purchaseExcess", 0) > 0 AND "purchaseWhyNot" IS NULL
-            WHEN 'DOES_NOT_MULTIPLY' THEN COALESCE("multiplied", 0) <> 0
+            WHEN 'DOES_NOT_MULTIPLY' THEN COALESCE("multiplied", 0) <> 0 AND "rowsMultiplied" IS NOT NULL AND "rowsAmount" IS NOT NULL
+            WHEN 'MARKED' THEN cardinality("signs") > 0
             ELSE true END);
 
 -- ─── What a decision and a conclusion may be about, widened ────────────────
@@ -224,7 +234,8 @@ ALTER TABLE "AuditInventoryDecision"
     ADD CONSTRAINT "AuditInventoryDecision_code_known" CHECK (
         CASE "source"
             WHEN 'COUNT_LINE' THEN "decisionCode" IN ('ERROR', 'GOODS_IN_TRANSIT', 'MOVED_DURING_COUNT', 'UNIT_DIFFERENCE', 'CORRECTED_AFTER_COUNT', 'OTHER')
-            WHEN 'RESULT' THEN "decisionCode" IN ('ERROR', 'PRICE_NOT_TYPICAL', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'OTHER')
+            -- Of every procedure; which of them each one offers is the usecase's to say.
+            WHEN 'RESULT' THEN "decisionCode" IN ('ERROR', 'PRICE_NOT_TYPICAL', 'OTHER_COSTS', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'GOODS_IN_TRANSIT', 'MOVED_DURING_COUNT', 'CORRECTED_AFTER_COUNT', 'OTHER')
             ELSE false END);
 
 ALTER TABLE "AuditInventorySignOff"
@@ -246,6 +257,25 @@ CREATE TRIGGER audit_inventory_added_only BEFORE UPDATE ON "AuditInventoryRunSou
     FOR EACH ROW EXECUTE FUNCTION audit_inventory_added_only();
 CREATE TRIGGER audit_inventory_added_only BEFORE UPDATE ON "AuditInventoryResult"
     FOR EACH ROW EXECUTE FUNCTION audit_inventory_added_only();
+
+-- What a run read and found is added by the transaction that made the run, and by none
+-- after it: a finished run is never added to. Its row carries who wrote it, and nothing
+-- moves that on but setting it aside.
+CREATE FUNCTION audit_inventory_run_is_whole() RETURNS trigger LANGUAGE plpgsql VOLATILE AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM (SELECT DISTINCT "tenantId", "runId" FROM added) a
+         WHERE NOT EXISTS (
+            SELECT 1 FROM "AuditInventoryRun" r
+             WHERE r."tenantId" = a."tenantId" AND r."id" = a."runId" AND r."setAsideAt" IS NULL AND r.xmin = pg_current_xact_id()::xid)) THEN
+        RAISE EXCEPTION 'INVENTORY_RUN_IS_WHOLE: nothing is added to a finished calculation' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER audit_inventory_run_is_whole AFTER INSERT ON "AuditInventoryRunSource"
+    REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION audit_inventory_run_is_whole();
+CREATE TRIGGER audit_inventory_run_is_whole AFTER INSERT ON "AuditInventoryResult"
+    REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION audit_inventory_run_is_whole();
 
 DO $$
 DECLARE

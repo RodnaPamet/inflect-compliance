@@ -10,15 +10,19 @@
  *     When both come at once, one of them tries again.
  *   - The audit is not held here at all: that is for the end, for milliseconds.
  *
+ * What is counted in an hour is every calculation that starts, not only those that are
+ * kept: one that finds nothing to compare, or is stopped, was just as much work. One that
+ * was told to wait is not counted.
+ *
  * Nobody waits in line. Whoever finds it taken is told what they wait for.
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { prisma } from '@/lib/prisma';
 import { ConflictError } from '@/lib/errors/types';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 import { CALCULATIONS_AN_HOUR, CALCULATION_TRANSACTION_MS, LARGE_CALCULATION_ROWS } from '@/lib/audit-inventory/runs';
 import { AuditDatasetRepository } from '../repositories/AuditDatasetRepository';
 import { AuditInventoryReadRepository } from '../repositories/AuditInventoryReadRepository';
-import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRepository';
 import type { RequestContext } from '../types';
 import { pausedUntil } from './audit-dataset-pause';
 
@@ -29,13 +33,15 @@ export async function takeCalculationTurn(db: PrismaTx, ctx: RequestContext, row
     if (!(await AuditInventoryReadRepository.takeDrawTurn(db, ctx))) {
         throw new ConflictError('Another calculation is running in this workspace. Try again in a minute.', { reason: 'CALCULATION_WAITS', waitsFor: 'ANOTHER_CALCULATION' });
     }
-    const made = await AuditInventoryRunRepository.madeSince(db, ctx, new Date(Date.now() - HOUR), CALCULATIONS_AN_HOUR);
-    if (made.length >= CALCULATIONS_AN_HOUR) {
-        const after = new Date(made[0]!.getTime() + HOUR).toISOString();
-        throw new ConflictError(`This workspace made ${CALCULATIONS_AN_HOUR} calculations in the last hour. Try again later.`, { reason: 'CALCULATION_WAITS', waitsFor: 'HOUR_IS_FULL', after });
+    if (rows > LARGE_CALCULATION_ROWS) await takeLargePlace(db);
+    const { allowed, retryAfterMs } = checkRateLimit(`inventory-calculation:${ctx.tenantId}`, { maxAttempts: CALCULATIONS_AN_HOUR, windowMs: HOUR });
+    if (!allowed) {
+        const after = new Date(Date.now() + retryAfterMs).toISOString();
+        throw new ConflictError(`This workspace started ${CALCULATIONS_AN_HOUR} calculations in the last hour. Try again later.`, { reason: 'CALCULATION_WAITS', waitsFor: 'HOUR_IS_FULL', after });
     }
-    if (rows <= LARGE_CALCULATION_ROWS) return;
+}
 
+async function takeLargePlace(db: PrismaTx): Promise<void> {
     if (!(await AuditDatasetRepository.takeCalculationPlace(db))) {
         throw new ConflictError('Another large calculation is running. Try again in a minute.', { reason: 'CALCULATION_WAITS', waitsFor: 'ANOTHER_CALCULATION' });
     }

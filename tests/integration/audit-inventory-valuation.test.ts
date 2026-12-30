@@ -3,7 +3,7 @@
  * Audit 7c), against a real database: the calculation. What is recorded about a run, and
  * who may, is `audit-inventory-runs.test.ts`.
  *
- *   - the worked examples of the design, V1 to V16, word for word;
+ *   - the worked examples of the design, V1 to V16, word for word, and more of the kind;
  *   - the SQL says what a plain walk over the lines says, on random data, and each listed
  *     figure comes out again when it is worked out from the files step by step;
  *   - rounding at its edges, and amounts a binary number would lose digits of.
@@ -20,7 +20,7 @@ import { prismaTestClient } from '../helpers/db';
 import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal } from '../helpers/inventory-world';
 import { valuePlainly, type Plain, type PlainRun } from '../helpers/inventory-valuation-reference';
-import { VALUATION_OUTCOMES, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { VALUATION_OUTCOMES, percentOf, signsFor, type ValuationOutcome, type ValuationSign } from '@/lib/audit-inventory/valuation';
 import { purchaseSteps, sellingSteps } from '@/lib/audit-inventory/valuation-steps';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { listInventoryResults, makeInventoryRun, type ResultRow, type RunView } from '@/app-layer/usecases/audit-inventory-runs';
@@ -82,7 +82,7 @@ describe('the worked examples', () => {
         expect(rows.V3).toEqual({ NOT_TESTED: expect.objectContaining({ value: '900', sellingWhyNot: 'NOT_IN_PRICES', about: null, canDecide: false }) });
         expect(run.figures).toMatchObject({
             all: { items: 3, value: '2500' },
-            selling: { found: 2, tested: { items: 2, value: '1600' }, above: { items: 1, amount: '155' }, small: { items: 0, amount: '0' }, notTested: [{ why: 'NOT_IN_PRICES', items: 1, value: '900' }], soldValue: null },
+            selling: { found: 2, tested: { items: 2, value: '1600' }, above: { items: 1, amount: '155' }, small: { items: 0, amount: '0' }, notTested: [{ why: 'NOT_IN_PRICES', items: 1, value: '900', unknown: 0 }], soldValue: null },
             listed: { ABOVE_SELLING_PRICE: 1, NOT_TESTED: 1 },
         });
     });
@@ -156,7 +156,7 @@ describe('the worked examples', () => {
         // With no smallest difference of the auditor's own, so that only the rounding is left to say it.
         const run = await make(list, { purchases: lastBought(costs), smallest: { amount: '0', percent: '0' } });
         expect(await listed(run)).toEqual({});
-        // V8 and V9 are equal to the last digit; V10 is 0.01 under 0.015 and V11 33.00 under 50.00.
+        // V8 and V9 are what was paid for as many; V10 is 0.01 under 0.015 and V11 33.00 under 50.00.
         expect(run.figures.purchases).toMatchObject({ tested: { items: 4 }, above: { items: 0, amount: '0' }, small: { items: 2, amount: '33.01' }, decimals: 2 });
     });
 
@@ -216,6 +216,124 @@ describe('the worked examples', () => {
     });
 });
 
+describe('what a file says and what was really sold', () => {
+    /** With a unit in every file, so that no sign is about that. */
+    const inUnits = <T extends object>(lines: readonly T[]) => lines.map((line) => ({ unit: 'бр', ...line }));
+    it('a price without a first day is of the price list\'s own day', async () => {
+        const list = await dataset('STOCK_LIST', inUnits([{ itemCode: 'P1', quantity: '10', amount: '150' }]));
+        const older = { itemCode: 'P1', unitPrice: '20', validFrom: '2025-06-01' };
+        const undated = { itemCode: 'P1', unitPrice: '12', validFrom: null };
+        const over = async (lines: object[], day: string, later: object) => {
+            const run = await make(list, { selling: fromPrices(await dataset('PRICE_LIST', inUnits(lines), { day, vatIncluded: false }), { later }) });
+            return { row: (await listed(run)).P1!, run };
+        };
+        // Newer than the dated one, and of the stock list's day.
+        expect((await over([older, undated], '2025-12-31', { days: 90, used: false })).row.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: '12', priceOn: '2025-12-31', laterPrice: null, excess: '30' });
+        // A price list of March says nothing about December's price, but it is a lower price soon after.
+        const march = await over([older, undated], '2026-03-01', { days: 90, used: true });
+        expect(march.row.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: '20', priceOn: '2025-06-01', laterPrice: '12', laterPriceOn: '2026-03-01', excess: '30', signs: ['LOWER_PRICE_LATER'] });
+        // With no earlier price it is the only one there is.
+        const only = await over([undated, { ...undated, validFrom: '2026-01-20', unitPrice: '11' }], '2026-03-01', { days: 90, used: true });
+        expect(only.row.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: null, priceOn: null, priceInFile: null, laterPrice: '11', laterPriceOn: '2026-01-20', realisable: '110', excess: '40', signs: ['ONLY_LATER_PRICE'] });
+        expect(only.run.figures.selling!.signs).toMatchObject({ ONLY_LATER_PRICE: 1, LOWER_PRICE_LATER: 0 });
+        expect(only.run.sources[0]).toMatchObject({ day: '2026-03-01' });
+        for (const later of [{ days: 90, used: false }, { days: 59, used: true }]) expect((await over([undated], '2026-03-01', later)).row).toEqual({ NOT_TESTED: expect.objectContaining({ sellingWhyNot: 'FIRST_PRICE_IS_LATER' }) });
+        expect((await over([undated], '2026-03-01', { days: 60, used: true })).row.ABOVE_SELLING_PRICE).toMatchObject({ laterPrice: '12', excess: '30' });
+    });
+
+    it('what came back was not sold, and a sale that was cancelled gives no price', async () => {
+        const stock = (itemCode: string) => ({ itemCode, quantity: '100', amount: '1000' });
+        const list = await dataset('STOCK_LIST', inUnits(['BACK', 'PART', 'GONE', 'MORE', 'TWICE'].map(stock)));
+        const line = (itemCode: string, quantity: string, amount: string, day = '2026-01-05') => ({ itemCode, onDate: day, quantity, amount });
+        const sales = await dataset('SALES_LINES', inUnits([
+            // Sold for 90 a piece by mistake and cancelled; the real sale is at 9.
+            line('BACK', '10', '900'), line('BACK', '-10', '-900', '2026-01-06'), line('BACK', '50', '450', '2026-01-07'),
+            // Fifty sold and thirty of them returned: twenty were really sold.
+            line('PART', '50', '450'), line('PART', '-30', '-270', '2026-01-09'),
+            line('GONE', '40', '4000'), line('GONE', '-40', '-4000', '2026-01-09'),
+            // More came back than was sold in these days, at another price.
+            line('MORE', '5', '45'), line('MORE', '-8', '-80', '2026-01-09'),
+            // Two sales alike, and one of them cancelled.
+            line('TWICE', '2', '18'), line('TWICE', '2', '18'), line('TWICE', '-2', '-18', '2026-01-09'),
+        ]), { ...sold, vatIncluded: false });
+        const run = await make(list, { selling: fromSales(sales) });
+        const rows = await listed(run);
+        expect(rows.BACK!.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: '9', excess: '100', quantitySold: '50', quantityReturned: null, quantityCancelled: '10', priceLow: '9', priceHigh: '9', signs: ['SALES_CANCELLED'] });
+        expect(rows.PART!.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: '9', quantitySold: '50', quantityReturned: '30', quantityCancelled: null, signs: ['RETURNS_LEFT_OUT'] });
+        expect(rows.GONE).toEqual({ NOT_TESTED: expect.objectContaining({ sellingWhyNot: 'ALL_RETURNED', netPrice: null, quantitySold: '0', quantityCancelled: '40' }) });
+        expect(rows.MORE).toEqual({ NOT_TESTED: expect.objectContaining({ sellingWhyNot: 'ALL_RETURNED', quantitySold: '5', quantityReturned: '8' }) });
+        expect(rows.TWICE!.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: '9', quantitySold: '2', quantityCancelled: '2' });
+        // Of what was tested: 50, 20 and 2 of a hundred pieces at 10.00.
+        expect(run.figures.selling).toMatchObject({ tested: { items: 3 }, soldValue: '720', signs: { SALES_CANCELLED: 2, RETURNS_LEFT_OUT: 1 } });
+    });
+
+    it('a note on the price alone is said for itself', async () => {
+        const list = await dataset('STOCK_LIST', [{ itemCode: 'N1', quantity: '100', amount: '1300' }]);
+        const sales = await dataset('SALES_LINES', [{ itemCode: 'N1', onDate: '2026-01-05', quantity: '100', amount: '1200' }, { itemCode: 'N1', onDate: '2026-01-10', quantity: '0', amount: '-60' }], { ...sold, vatIncluded: false });
+        expect((await listed(await make(list, { selling: fromSales(sales) }))).N1!.ABOVE_SELLING_PRICE).toMatchObject({ netPrice: '11.4', priceInFile: '1140', priceCorrections: '-60', excess: '160' });
+    });
+
+    it('the last purchase is what was paid, and the unit cost only where that is not told', async () => {
+        const list = await dataset('STOCK_LIST', ['LESS', 'MISSING', 'ZERO', 'EVEN'].map((itemCode) => ({ itemCode, quantity: '10', amount: '100' })));
+        const costs = await dataset('PURCHASE_COSTS', [
+            // 10.00 a piece on the invoice, less a discount: 80 for ten.
+            { itemCode: 'LESS', onDate: '2025-12-10', quantity: '10', unitCost: '10', amount: '80' },
+            { itemCode: 'MISSING', onDate: '2025-12-10', unitCost: '9' },
+            // A unit cost of 0 beside an amount is a column nobody filled in.
+            { itemCode: 'ZERO', onDate: '2025-12-10', quantity: '10', unitCost: '0', amount: '90' },
+            // Half a cent on what three cost is 0.016667 for ten, and this is 0.033333 off. Half a cent on each of ten would hide it.
+            { itemCode: 'EVEN', onDate: '2025-12-10', quantity: '3', unitCost: '10', amount: '29.99' },
+        ], { from: '2025-01-01' });
+        const run = await make(list, { purchases: lastBought(costs), smallest: { amount: '0', percent: '0' } });
+        const rows = await listed(run);
+        expect(rows.LESS!.ABOVE_LAST_PURCHASE).toMatchObject({ purchaseCost: '8', costInFile: '80', costPieces: '10', purchaseExcess: '20' });
+        expect(rows.MISSING!.ABOVE_LAST_PURCHASE).toMatchObject({ purchaseCost: '9', costInFile: '9', costPieces: '1', purchaseExcess: '10' });
+        expect(rows.ZERO!.ABOVE_LAST_PURCHASE).toMatchObject({ purchaseCost: '9', costInFile: '90', purchaseExcess: '10' });
+        expect(rows.EVEN!.ABOVE_LAST_PURCHASE).toMatchObject({ purchaseExcess: '0.033333' });
+        expect(run.figures.purchases).toMatchObject({ decimals: 2, amountDecimals: 2 });
+    });
+
+    it('goods below zero take nothing off what was tested', async () => {
+        const list = await dataset('STOCK_LIST', [{ itemCode: 'GOOD', quantity: '10', amount: '1000' }, { itemCode: 'BELOW', quantity: '-5', amount: '-500' }, { itemCode: 'BLANK', quantity: '2', amount: null }, { itemCode: 'PARTLY', quantity: '1', amount: '20' }, { itemCode: 'PARTLY', quantity: '1', amount: null }]);
+        const prices = await dataset('PRICE_LIST', ['GOOD', 'BELOW', 'BLANK', 'PARTLY'].map((itemCode) => ({ itemCode, unitPrice: '500' })), { vatIncluded: false });
+        const { figures } = await make(list, { selling: fromPrices(prices) });
+        expect(figures).toMatchObject({ all: { items: 4, value: '520' }, aboveZero: { items: 2, value: '1020' }, belowZero: { items: 1, value: '-500' }, unknown: 2, selling: { tested: { items: 1, value: '1000', aboveZero: '1000' } } });
+        expect(percentOf(figures.selling!.tested.aboveZero, figures.aboveZero.value)).toBe(98);
+        expect(figures.selling!.notTested.find(({ why }) => why === 'COST_INCOMPLETE')).toEqual({ why: 'COST_INCOMPLETE', items: 2, value: '20', unknown: 2 });
+    });
+
+    it('an item with a sign and without a difference can be found', async () => {
+        const list = await dataset('STOCK_LIST', inUnits([{ itemCode: 'M1', quantity: '10', amount: '50' }, { itemCode: 'M2', quantity: '10', amount: '200' }, { itemCode: 'M3', quantity: '10', amount: '50' }]));
+        const prices = await dataset('PRICE_LIST', inUnits(['M1', 'M2'].flatMap((itemCode) => [{ itemCode, unitPrice: '20', validFrom: '2025-06-01' }, { itemCode, unitPrice: '10', validFrom: '2026-01-10' }]).concat({ itemCode: 'M3', unitPrice: '20', validFrom: '2025-06-01' })), { vatIncluded: false });
+        const run = await make(list, { selling: fromPrices(prices) });
+        const rows = await listed(run);
+        expect(rows).toEqual({ M1: { MARKED: expect.objectContaining({ signs: ['LOWER_PRICE_LATER'], excess: null, about: null, canDecide: false, realisable: '100' }) }, M2: { ABOVE_SELLING_PRICE: expect.objectContaining({ signs: ['LOWER_PRICE_LATER'] }) } });
+        expect(run.figures).toMatchObject({ selling: { signs: { LOWER_PRICE_LATER: 2 } }, listed: { MARKED: 1 } });
+    });
+
+    it('rows of one item are added together, and what that hides is said', async () => {
+        const list = await dataset('STOCK_LIST', [
+            { itemCode: 'HIDE', quantity: '100', unitCost: '10', amount: '1700' }, { itemCode: 'HIDE', quantity: '100', unitCost: '10', amount: '300' },
+            { itemCode: 'ONE', quantity: '3', unitCost: '4', amount: '20' },
+        ]);
+        const run = await make(list, {});
+        const rows = await listed(run);
+        expect(rows.HIDE).toEqual({ MARKED: expect.objectContaining({ signs: ['ROWS_EVEN_OUT'], multiplied: '0', rowsCompared: 2, rowsUnitCost: null, rowsMultiplied: '2000', rowsAmount: '2000', rowsApart: '1400' }) });
+        expect(rows.ONE).toEqual({ DOES_NOT_MULTIPLY: expect.objectContaining({ multiplied: '8', rowsCompared: 1, rowsQuantity: '3', rowsUnitCost: '4', rowsMultiplied: '12', rowsAmount: '20' }) });
+        expect(run.figures.arithmetic).toMatchObject({ lines: 3, evenOut: { items: 1, amount: '1400' }, tooHigh: { items: 1, amount: '8' } });
+    });
+
+    it('with both comparisons, what was not compared with a purchase is named too', async () => {
+        const list = await dataset('STOCK_LIST', [V1, { itemCode: 'NEVER', quantity: '1', amount: '9', unit: 'бр' }]);
+        const prices = await dataset('PRICE_LIST', ['V1', 'NEVER'].map((itemCode) => ({ itemCode, unitPrice: '50', unit: null })), { vatIncluded: false });
+        const costs = await dataset('PURCHASE_COSTS', [{ itemCode: 'V1', onDate: '2025-12-10', unitCost: '11.4', unit: 'бр' }], { from: '2025-01-01' });
+        const run = await make(list, { selling: fromPrices(prices), purchases: lastBought(costs) });
+        expect(await listed(run)).toEqual({ V1: { ABOVE_LAST_PURCHASE: expect.objectContaining({ signs: ['UNIT_NOT_IN_LIST'] }) }, NEVER: { NOT_COMPARED_WITH_PURCHASE: expect.objectContaining({ purchaseWhyNot: 'NOT_IN_PURCHASES', sellingWhyNot: null }) } });
+        // Each file that names no unit is said for itself.
+        expect(run.figures).toMatchObject({ selling: { signs: { UNIT_NOT_IN_LIST: 1, UNIT_NOT_IN_PRICES: 2 } }, purchases: { signs: { UNIT_NOT_IN_LIST: 1, UNIT_NOT_IN_PURCHASES: 0 } }, listed: { NOT_TESTED: 0, NOT_COMPARED_WITH_PURCHASE: 1 } });
+    });
+});
+
 /** Repeats itself for a seed. */
 function lots(seed: number) {
     let state = seed;
@@ -239,6 +357,8 @@ function expectWorkedOutAgain({ parameters: { selling, purchases }, list, source
 async function expectSame(run: RunView, plain: PlainRun): Promise<void> {
     const items = valuePlainly(plain);
     const by: Record<ValuationOutcome, (item: (typeof items)[number]) => string | null> = {
+        MARKED: (item) => item.value,
+        NOT_COMPARED_WITH_PURCHASE: (item) => item.value,
         ABOVE_SELLING_PRICE: (item) => item.excess,
         ABOVE_LAST_PURCHASE: (item) => item.purchaseExcess,
         DOES_NOT_MULTIPLY: (item) => item.multiplied && item.multiplied.replace('-', ''),
@@ -250,30 +370,45 @@ async function expectSame(run: RunView, plain: PlainRun): Promise<void> {
         const size = (item: (typeof items)[number]) => (by[outcome](item) === null ? null : toMillionths(by[outcome](item)!));
         const expected = items
             .filter(({ outcomes }) => outcomes.includes(outcome))
+            .map((item) => ({ ...item, signs: signsFor(outcome, item.signs as ValuationSign[]) }))
             .sort((a, b) => (size(a) === size(b) ? (a.code < b.code ? -1 : 1) : size(a) === null ? 1 : size(b) === null ? -1 : size(a)! > size(b)! ? -1 : 1));
         expect(rows.map(({ rank }) => rank)).toEqual(rows.map((_, i) => i + 1));
-        expect(rows.map(({ code, value, sellingWhyNot, purchaseWhyNot, netPrice, laterPrice, realisable, excess, purchaseCost, purchaseExcess, multiplied, signs }) => ({ code, value, sellingWhyNot, purchaseWhyNot, netPrice, laterPrice, realisable, excess, purchaseCost, purchaseExcess, multiplied, signs: [...signs].sort() }))).toEqual(
-            expected.map(({ outcomes: _, nothing: __, signs, ...rest }) => ({ ...rest, signs: [...signs].sort() })),
-        );
+        const said = expected.map(({ outcomes: _, nothing: __, unknown: ___, signs, ...rest }) => ({ ...rest, signs: [...signs].sort() }));
+        // Every column the plain one has, and no other.
+        expect(rows.map((row) => Object.fromEntries(Object.keys(said[0] ?? {}).map((column) => [column, column === 'signs' ? [...row.signs].sort() : row[column as keyof ResultRow]])))).toEqual(said);
+        expect(rows).toHaveLength(said.length);
     }
     const total = (amounts: ReadonlyArray<string | null>) => fromMillionths(amounts.reduce((sum, amount) => sum + toMillionths(amount ?? '0'), BigInt(0)));
     const { figures } = run;
-    expect(figures.all).toEqual({ items: items.length, value: total(items.map(({ value }) => value)) });
+    const worth = (those: typeof items) => ({ items: those.length, value: total(those.map(({ value }) => value)) });
+    const positive = (those: typeof items) => those.filter(({ value }) => value !== null && toMillionths(value) > BigInt(0));
+    expect(figures.all).toEqual(worth(items));
+    expect(figures.aboveZero).toEqual(worth(positive(items)));
+    expect(figures.belowZero).toEqual(worth(items.filter(({ value }) => value !== null && toMillionths(value) < BigInt(0))));
+    expect(figures.unknown).toBe(items.filter(({ unknown }) => unknown).length);
+    const signed = <S extends ValuationSign>(those: typeof items, signs: readonly S[]) => Object.fromEntries(signs.map((sign) => [sign, those.filter((item) => item.signs.includes(sign)).length]));
     expect(figures.nothingInStock).toBe(items.filter(({ nothing }) => nothing).length);
-    const reasons = (of: (item: (typeof items)[number]) => string | null) => Object.fromEntries([...Map.groupBy(items.filter((item) => of(item) !== null), (item) => of(item)!)].map(([why, those]) => [why, { items: those.length, value: total(those.map(({ value }) => value)) }]));
+    const reasons = (of: (item: (typeof items)[number]) => string | null) => Object.fromEntries([...Map.groupBy(items.filter((item) => of(item) !== null), (item) => of(item)!)].map(([why, those]) => [why, { ...worth(those), unknown: those.filter(({ unknown }) => unknown).length }]));
     const said = (notTested: ReadonlyArray<{ why: string; items: number; value: string }>) => Object.fromEntries(notTested.map(({ why, ...rest }) => [why, rest]));
     if (figures.selling) {
         const tested = items.filter(({ nothing, sellingWhyNot }) => !nothing && sellingWhyNot === null);
-        expect(figures.selling.tested).toEqual({ items: tested.length, value: total(tested.map(({ value }) => value)) });
+        expect(figures.selling.tested).toEqual({ ...worth(tested), aboveZero: worth(positive(tested)).value });
         expect(said(figures.selling.notTested)).toEqual(reasons(({ sellingWhyNot }) => sellingWhyNot));
         expect(figures.selling.above).toEqual({ items: tested.filter(({ excess }) => excess).length, amount: total(tested.map(({ excess }) => excess)) });
         const small = tested.map(({ value, realisable, excess }) => (excess === null ? toMillionths(value!) - toMillionths(realisable!) : BigInt(0))).filter((left) => left > BigInt(0));
         expect(figures.selling.small).toEqual({ items: small.length, amount: fromMillionths(small.reduce((a, b) => a + b, BigInt(0))) });
-        expect(figures.selling.signs).toEqual(Object.fromEntries((['LOWER_PRICE_LATER', 'FEW_SOLD', 'RETURNS_LEFT_OUT'] as const).map((sign) => [sign, tested.filter(({ signs }) => signs.includes(sign)).length])));
+        expect(figures.selling.signs).toEqual(signed(tested, ['LOWER_PRICE_LATER', 'ONLY_LATER_PRICE', 'FEW_SOLD', 'RETURNS_LEFT_OUT', 'SALES_CANCELLED', 'UNIT_NOT_IN_LIST', 'UNIT_NOT_IN_PRICES']));
     }
     if (figures.purchases) {
+        const compared = items.filter(({ nothing, purchaseWhyNot }) => !nothing && purchaseWhyNot === null);
+        expect(figures.purchases.tested).toEqual({ ...worth(compared), aboveZero: worth(positive(compared)).value });
+        expect(figures.purchases.signs).toEqual(signed(compared, ['FREE_GOODS', 'UNIT_NOT_IN_LIST', 'UNIT_NOT_IN_PURCHASES']));
         expect(said(figures.purchases.notTested)).toEqual(reasons(({ purchaseWhyNot }) => purchaseWhyNot));
         expect(figures.purchases.above).toEqual({ items: items.filter(({ purchaseExcess }) => purchaseExcess).length, amount: total(items.map(({ purchaseExcess }) => purchaseExcess)) });
+    }
+    if (figures.arithmetic) {
+        const even = items.filter(({ signs }) => signs.includes('ROWS_EVEN_OUT'));
+        expect(figures.arithmetic.evenOut).toEqual({ items: even.length, amount: total(even.map(({ rowsApart }) => rowsApart)) });
     }
 }
 
@@ -309,13 +444,17 @@ describe('against a plain walk over the lines', () => {
         const shared = { sellingCost: percent(), completionCost: percent(), vatRate: vat(included), currency: currency() };
         if (maybe(0.5)) {
             const lines = chosen(codes.flatMap((itemCode) => Array.from({ length: 1 + whole(4) }, (): Plain => ({ itemCode, unit: unit(), unitPrice: maybe(0.05) ? '0' : maybe(0.3) ? '7.5' : amount(60), validFrom: maybe(0.2) ? null : maybe(0.3) ? '2025-12-01' : day(one([2024, 2025, 2026])) }))));
-            selling = { from: 'PRICE_LIST', lines, ...shared, discount: percent(), later: { days: one([30, 90, 366]), used: maybe(0.5) } };
-            sellingId = await dataset('PRICE_LIST', lines, { currency: shared.currency, vatIncluded: included, day: '2026-12-31' });
+            const listed = one(['2025-12-20', '2025-12-31', '2026-01-15', '2026-12-31']);
+            selling = { from: 'PRICE_LIST', lines, day: listed, ...shared, discount: percent(), later: { days: one([30, 90, 366]), used: maybe(0.5) } };
+            sellingId = await dataset('PRICE_LIST', lines, { currency: shared.currency, vatIncluded: included, day: listed });
         } else if (maybe(0.8)) {
             const lines = chosen(codes.flatMap((itemCode) => Array.from({ length: 1 + whole(5) }, (): Plain => {
                 const quantity = maybe(0.1) ? '0' : `${maybe(0.2) ? '-' : ''}${amount(40)}`.replace(/^-0$/, '0');
                 return maybe(0.5) ? { itemCode, unit: unit(), onDate: day(2025), quantity, unitPrice: amount(60), amount: null } : { itemCode, unit: unit(), onDate: day(2025), quantity, unitPrice: null, amount: `${quantity.startsWith('-') || maybe(0.05) ? '-' : ''}${amount(900)}`.replace(/^-0$/, '0') };
             })));
+            // Some of them came back in full, one of those twice.
+            const minus = (text: string | null | undefined) => (text ? (text.startsWith('-') ? text.slice(1) : `-${text}`.replace(/^-0$/, '0')) : text);
+            lines.push(...lines.filter(({ quantity }) => quantity !== '0' && maybe(0.25)).flatMap((line) => Array.from({ length: maybe(0.2) ? 2 : 1 }, () => ({ ...line, onDate: day(2025), quantity: minus(line.quantity), amount: minus(line.amount) }))));
             selling = { from: 'SALES', lines, ...shared, firstDay: '2025-03-01', lastDay: '2025-11-15', smallestShare: one(['0', '1', '20']) };
             sellingId = await dataset('SALES_LINES', lines, { currency: shared.currency, vatIncluded: included, from: '2025-01-01', day: '2025-12-31' });
         }

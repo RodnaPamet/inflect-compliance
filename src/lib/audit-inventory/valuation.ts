@@ -7,8 +7,12 @@
  *   - `realisable = round6(P × quantity × rate × (100 − discount) × (100 − selling −
  *     completion) ÷ (Pq × (100 + VAT) × 100))`: a price is a fraction, P for Pq pieces,
  *     and each amount is one expression rounded once, half away from zero.
- *   - What is carried is the client's amount, never quantity by unit cost.
- *   - Items are never set off against each other.
+ *   - What is carried is the client's amount, never quantity by unit cost. So too the
+ *     last purchase: its amount by its quantity, and its unit cost only where one is missing.
+ *   - A price without a first day counts as of the price list's own day.
+ *   - What came back was not sold: a sale returned in full is left out, and only what was
+ *     kept counts as sold.
+ *   - Items are never set off against each other. The rows of one item are.
  *   - What was not tested is said, with its value and why. It is never "no problem".
  *
  * For goods and finished products. What materials for production are worth is not
@@ -24,7 +28,17 @@ export const VALUATION_FORMULA_VERSION = 1;
 /** The lev and the euro at the fixed rate, and no other two currencies (owner decision 199). */
 export const LEV_FOR_ONE_EURO = '1.95583';
 
-export const VALUATION_OUTCOMES = ['ABOVE_SELLING_PRICE', 'ABOVE_LAST_PURCHASE', 'DOES_NOT_MULTIPLY', 'NOT_TESTED'] as const;
+export const VALUATION_OUTCOMES = [
+    'ABOVE_SELLING_PRICE',
+    'ABOVE_LAST_PURCHASE',
+    'DOES_NOT_MULTIPLY',
+    /** Tested without a difference, but with a sign that is worth a look. */
+    'MARKED',
+    /** Against a selling price; against a purchase when there was no price to compare. */
+    'NOT_TESTED',
+    /** Only when both were asked for. */
+    'NOT_COMPARED_WITH_PURCHASE',
+] as const;
 export type ValuationOutcome = (typeof VALUATION_OUTCOMES)[number];
 /** Those with a difference, which can be decided about. */
 export const VALUATION_FOUND = ['ABOVE_SELLING_PRICE', 'ABOVE_LAST_PURCHASE', 'DOES_NOT_MULTIPLY'] as const satisfies readonly ValuationOutcome[];
@@ -35,9 +49,10 @@ export const ITEM_WHY_NOT = ['ITEM_HAS_SEVERAL_UNITS', 'COST_INCOMPLETE', 'QUANT
 export const SELLING_WHY_NOT = [
     ...ITEM_WHY_NOT,
     'NOT_IN_PRICES',
-    /** It is in the price list, but its first price is from a day after the stock list's. */
+    /** It is in the price list, but its first price is from a day after the stock list's, and no later one may be used. */
     'FIRST_PRICE_IS_LATER',
     'NOT_SOLD_IN_THESE_DAYS',
+    'ALL_RETURNED',
     'UNITS_DIFFER',
     'PRICE_INCOMPLETE',
     /** Two prices from one day. */
@@ -49,9 +64,39 @@ export type SellingWhyNot = (typeof SELLING_WHY_NOT)[number];
 export const PURCHASE_WHY_NOT = [...ITEM_WHY_NOT, 'NOT_IN_PURCHASES', 'UNITS_DIFFER', 'COST_IS_ZERO'] as const;
 export type PurchaseWhyNot = (typeof PURCHASE_WHY_NOT)[number];
 
-export const VALUATION_SIGNS = ['LOWER_PRICE_LATER', 'FEW_SOLD', 'RETURNS_LEFT_OUT', 'FREE_GOODS', 'UNIT_NOT_NAMED', 'DAMAGED_AT_COUNT'] as const;
+export const VALUATION_SIGNS = [
+    'LOWER_PRICE_LATER',
+    /** There was none up to the day of the stock list, so the lowest one soon after it was used. */
+    'ONLY_LATER_PRICE',
+    'FEW_SOLD',
+    'RETURNS_LEFT_OUT',
+    /** Sales that came back in full, which are in no price. */
+    'SALES_CANCELLED',
+    'FREE_GOODS',
+    /** Its rows are off one way and the other, and together they are not. */
+    'ROWS_EVEN_OUT',
+    'UNIT_NOT_IN_LIST',
+    'UNIT_NOT_IN_PRICES',
+    'UNIT_NOT_IN_PURCHASES',
+    'DAMAGED_AT_COUNT',
+] as const;
 /** `DAMAGED_AT_COUNT` is read from the test counts each time, and is not stored with the run. */
 export type ValuationSign = (typeof VALUATION_SIGNS)[number];
+/** An item with one of these is listed also when nothing was found on it. */
+export const MARKED_SIGNS = ['LOWER_PRICE_LATER', 'RETURNS_LEFT_OUT', 'SALES_CANCELLED', 'FREE_GOODS', 'ROWS_EVEN_OUT'] as const satisfies readonly ValuationSign[];
+
+const OF_THE_PRICE: readonly ValuationSign[] = ['LOWER_PRICE_LATER', 'ONLY_LATER_PRICE', 'FEW_SOLD', 'RETURNS_LEFT_OUT', 'SALES_CANCELLED', 'UNIT_NOT_IN_LIST', 'UNIT_NOT_IN_PRICES', 'DAMAGED_AT_COUNT'];
+const OF_THE_PURCHASE: readonly ValuationSign[] = ['FREE_GOODS', 'UNIT_NOT_IN_LIST', 'UNIT_NOT_IN_PURCHASES', 'DAMAGED_AT_COUNT'];
+const SHOWN_WITH: Readonly<Record<ValuationOutcome, readonly ValuationSign[]>> = {
+    ABOVE_SELLING_PRICE: OF_THE_PRICE,
+    ABOVE_LAST_PURCHASE: OF_THE_PURCHASE,
+    DOES_NOT_MULTIPLY: [],
+    MARKED: [...MARKED_SIGNS, 'DAMAGED_AT_COUNT'],
+    NOT_TESTED: ['RETURNS_LEFT_OUT', 'SALES_CANCELLED', 'FREE_GOODS', 'DAMAGED_AT_COUNT'],
+    NOT_COMPARED_WITH_PURCHASE: ['FREE_GOODS', 'DAMAGED_AT_COUNT'],
+};
+/** The signs that say something about what a row is listed for, of all those of its item. */
+export const signsFor = (outcome: ValuationOutcome, signs: readonly ValuationSign[]): ValuationSign[] => signs.filter((sign) => SHOWN_WITH[outcome].includes(sign));
 
 export const VALUATION_WARNINGS = [
     /** The price or the cost is in the other one of lev and euro. */
@@ -140,6 +185,12 @@ export interface ItemsAt {
 }
 export interface NotTested<Why extends string> extends ItemsAt {
     why: Why;
+    /** How many of them have no value, or only a part of it: `value` is then the least they are carried at. */
+    unknown: number;
+}
+export interface TestedAt extends ItemsAt {
+    /** Of those carried above zero, which is what a part of the whole is told of. */
+    aboveZero: string;
 }
 /** Items, and the difference found on them. */
 export interface Found {
@@ -149,36 +200,39 @@ export interface Found {
 
 /** Exact, over every item of the groups chosen. */
 export interface ValuationFigures {
-    /** All of them, and what they are carried at. */
+    /** All of them, and what they are carried at: those above zero less those below it. */
     all: ItemsAt;
+    aboveZero: ItemsAt;
+    /** With its minus. */
+    belowZero: ItemsAt;
+    /** Items with no value, or only a part of it. */
+    unknown: number;
     /** Quantity 0 at value 0: there is nothing to test. In no other figure. */
     nothingInStock: number;
     selling: null | {
         /** How many of the list's items are in the other file at all. */
         found: number;
-        /** Compared although one of the two names no unit. */
-        unitNotNamed: number;
-        tested: ItemsAt;
-        /** From sales: what the quantity really sold in those days is carried at, of what was tested. */
+        tested: TestedAt;
+        /** From sales: what the quantity sold in those days and not returned is carried at, of what was tested. */
         soldValue: string | null;
         /** Carried above what it can be sold for. */
         above: Found;
         /** So too, but under the smallest difference that counts. */
         small: Found;
         notTested: Array<NotTested<SellingWhyNot>>;
-        signs: Record<'LOWER_PRICE_LATER' | 'FEW_SOLD' | 'RETURNS_LEFT_OUT', number>;
+        signs: Record<'LOWER_PRICE_LATER' | 'ONLY_LATER_PRICE' | 'FEW_SOLD' | 'RETURNS_LEFT_OUT' | 'SALES_CANCELLED' | 'UNIT_NOT_IN_LIST' | 'UNIT_NOT_IN_PRICES', number>;
     };
     purchases: null | {
         found: number;
-        unitNotNamed: number;
-        tested: ItemsAt;
+        tested: TestedAt;
         above: Found;
-        /** Equal within the rounding of a unit cost, or under the smallest difference that counts. */
+        /** Equal within half of the last decimal of the cost, or under the smallest difference that counts. */
         small: Found;
         notTested: Array<NotTested<PurchaseWhyNot>>;
-        signs: Record<'FREE_GOODS', number>;
-        /** Decimals the cost column shows, at least 2. */
+        signs: Record<'FREE_GOODS' | 'UNIT_NOT_IN_LIST' | 'UNIT_NOT_IN_PURCHASES', number>;
+        /** Decimals the column of the unit cost shows, and that of the amount; at least 2. */
         decimals: number;
+        amountDecimals: number;
     };
     /** The list's own arithmetic, over its lines with a quantity, a unit cost and an amount. Null: there are none to test. */
     arithmetic: null | {
@@ -187,6 +241,8 @@ export interface ValuationFigures {
         tooHigh: Found;
         tooLow: Found;
         small: Found;
+        /** Items whose rows are off one way and the other: by how much, each row for itself. */
+        evenOut: Found;
         decimals: number;
     };
     /** How many rows of each outcome are kept. Fewer than were found: only the largest are listed. */
@@ -200,6 +256,30 @@ const ZERO = BigInt(0);
 export function notTestedOf({ selling, purchases }: ValuationFigures): { items: number; value: string } {
     const reasons = (selling ?? purchases)?.notTested ?? [];
     return { items: reasons.reduce((sum, { items }) => sum + items, 0), value: fromMillionths(reasons.reduce((sum, { value }) => sum + toMillionths(value), ZERO)) };
+}
+
+/**
+ * How much each comparison could look at, so that "nothing was found" is never said of
+ * nothing. Null: it was not asked for, or there was nothing to do it with.
+ */
+export interface TestedOf {
+    all: ItemsAt;
+    selling: ItemsAt | null;
+    purchases: ItemsAt | null;
+    /** Rows of the list with a quantity, a unit cost and an amount. */
+    ownRows: number | null;
+}
+export const testedOf = ({ all, selling, purchases, arithmetic }: ValuationFigures): TestedOf => ({
+    all,
+    selling: selling && { items: selling.tested.items, value: selling.tested.value },
+    purchases: purchases && { items: purchases.tested.items, value: purchases.tested.value },
+    ownRows: arithmetic && arithmetic.lines,
+});
+/** What one outcome says when it lists nothing: it was not compared, there was nothing to test, or none of so many was off. */
+export type NothingFound = { said: 'NOT_COMPARED' } | { said: 'NOTHING_TESTED' } | { said: 'NONE_OF'; of: number };
+export function nothingFound({ selling, purchases, ownRows }: TestedOf, outcome: FoundOutcome): NothingFound {
+    const of = outcome === 'ABOVE_SELLING_PRICE' ? selling && selling.items : outcome === 'ABOVE_LAST_PURCHASE' ? purchases && purchases.items : ownRows;
+    return of === null ? { said: 'NOT_COMPARED' } : of === 0 ? { said: 'NOTHING_TESTED' } : { said: 'NONE_OF', of };
 }
 
 /** Of one outcome, over every item: how many, and by how much. Without a sign. */

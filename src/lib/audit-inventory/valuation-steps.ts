@@ -124,11 +124,12 @@ export function sellingSteps(
     { file, list }: { file: string; list: string },
 ): WorkingStep[] | null {
     const { quantity, value, priceInFile, laterPriceInFile, quantitySold, realisable } = row;
-    if (quantity === null || value === null || priceInFile === null || realisable === null || rateBetween(file, list) === null) return null;
-    const work = walk(file);
     const later = choice.from === 'PRICE_LIST' && choice.later.used && laterPriceInFile !== null;
-    if (later) work.start('IN_FILE_LATER', laterPriceInFile, null);
-    else work.start('IN_FILE', priceInFile, choice.from === 'SALES' ? quantitySold : null);
+    const price = later ? laterPriceInFile : priceInFile;
+    if (quantity === null || value === null || price === null || realisable === null || rateBetween(file, list) === null) return null;
+    const work = walk(file);
+    if (later) work.start('IN_FILE_LATER', price, null);
+    else work.start('IN_FILE', price, choice.from === 'SALES' ? quantitySold : null);
     work.withoutVat(choice.vatRate);
     if (choice.from === 'PRICE_LIST') work.less('LESS_DISCOUNT', [choice.discount]);
     work.into(list);
