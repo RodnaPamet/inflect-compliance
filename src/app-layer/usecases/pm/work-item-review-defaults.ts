@@ -53,6 +53,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { TypeReviewStepsData } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { refuseForSeat } from './person-refusal';
 import { eligibleReviewers } from './work-item-review-engine';
 
 // ─── A type's defaults ─────────────────────────────────────────────────────
@@ -94,14 +95,21 @@ export async function getTypeReviewSteps(ctx: RequestContext, typeId: string): P
     return runInPmReadContext(ctx, (db) => read(db, ctx, typeId));
 }
 
-/** Check and clean the defaults an admin sends: names, active members whose role in the module sees the projects, and the workspace's live lists. */
-async function cleanDefaultSteps(db: PrismaTx, ctx: RequestContext, input: readonly WorkItemReviewStepInput[]): Promise<NewDefaultStep[]> {
+/**
+ * Check and clean the defaults an admin sends: names, active members whose role in the module sees the projects, and
+ * the workspace's live lists. A reviewer named `before` stays, also one who may not be chosen any more (8.1d): every
+ * save sends all the steps, and an item asks each reviewer again as its review opens.
+ */
+async function cleanDefaultSteps(db: PrismaTx, ctx: RequestContext, input: readonly WorkItemReviewStepInput[], before: ReadonlySet<string>): Promise<NewDefaultStep[]> {
     const memberIds = [...new Set(input.flatMap((s) => s.memberIds))];
     // FOR KEY SHARE: a removal in flight is waited for and refused as naming a
     // non-member, never met by the reviewer rows' foreign key.
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, null, memberIds);
-    const inactive = memberIds.filter((id) => !active.has(id));
+    const staying = await PmMemberRepository.lockMembers(db, ctx, memberIds.filter((id) => before.has(id)));
+    const added = memberIds.filter((id) => !staying.has(id));
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, null, added);
+    const inactive = added.filter((id) => !active.has(id));
     if (inactive.length > 0) {
+        await refuseForSeat(db, ctx, inactive, { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: inactive });
         throw badRequest('A default reviewer must be an active member who can see projects.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: inactive });
     }
     const listIds = [...new Set(input.flatMap((s) => s.recipientListIds))];
@@ -148,8 +156,8 @@ export async function setTypeReviewSteps(
     return runInPmContext(ctx, async (db) => {
         await TypeReviewStepRepository.lockType(db, ctx, typeId);
         const type = await loadType(db, ctx, typeId);
-        const steps = await cleanDefaultSteps(db, ctx, input.steps);
         const before = await TypeReviewStepRepository.list(db, ctx, type.id);
+        const steps = await cleanDefaultSteps(db, ctx, input.steps, new Set(before.flatMap((s) => s.reviewers.flatMap((r) => (r.userId ? [r.userId] : [])))));
         const switched = type.reviewRequiredForDone !== input.reviewRequiredForDone;
         await TypeReviewStepRepository.replace(db, ctx, type.id, steps);
         if (switched) await TypeReviewStepRepository.setRequiredForDone(db, ctx, type.id, input.reviewRequiredForDone);
@@ -300,7 +308,9 @@ export async function copyTypeReviewDefaultsInTx(
     }
     const named = defaults.flatMap((s) => s.reviewers.flatMap((r) => (r.userId ? [r.userId] : [])));
     const eligible = await eligibleReviewers(db, ctx, item, { memberIds: named, listIds: [] });
-    const allowed = new Set(eligible.userIds);
+    // Who only lacks a seat stays named (8.1d): the item asks each reviewer again as its review opens.
+    const unseated = await PmMemberRepository.lockLackingOnlyASeat(db, ctx, eligible.dropped.flatMap((d) => (d.reason === 'NOT_ELIGIBLE' ? [d.userId] : [])));
+    const allowed = new Set([...eligible.userIds, ...unseated]);
     const lists = defaults.flatMap((s) => s.reviewers.flatMap((r) => (r.list ? [r.list] : [])));
     // Only the workspace's live lists: the defaults' own rule, asked again now.
     const liveLists = new Set(lists.filter((l) => l.archivedAt === null && l.projectId === null).map((l) => l.id));
@@ -319,7 +329,7 @@ export async function copyTypeReviewDefaultsInTx(
         })),
     );
     const droppedListIds = [...new Set(lists.map((l) => l.id).filter((id) => !liveLists.has(id)))];
-    return { roundId: round.id, stepCount: defaults.length, dropped: eligible.dropped, droppedListIds };
+    return { roundId: round.id, stepCount: defaults.length, dropped: eligible.dropped.filter((d) => !unseated.has(d.userId)), droppedListIds };
 }
 
 /** The create's audit metadata for a copy: counts and ids, never a name. */

@@ -185,7 +185,7 @@ const NOTHING = { edit: false, submit: false, approve: false, sendBack: false, c
 function order(over: Record<string, unknown> = {}) {
     return {
         id: 'o1', orderNumber: 12, orderLabel: 'PO-0012', supplierId: 's1', warehouseId: 'w1', status: 'SUBMITTED', currency: 'EUR',
-        expectedDay: '2026-04-20', pricesShown: true, netMinor: 120000, vatMinor: 24000, grossMinor: 144000, lineCount: 1, revision: 1, version: 5, contentHash: 'c'.repeat(64),
+        expectedDay: '2026-04-20', pricesShown: true, netMinor: 120000, vatMinor: 24000, grossMinor: 144000, lineCount: 1, revision: 1, revisedByUserId: null, version: 5, contentHash: 'c'.repeat(64),
         createdByUserId: 'u-ivan', createdAt: '2026-04-01T09:00:00.000Z', submittedByUserId: 'u-ivan', submittedAt: '2026-04-02T09:00:00.000Z',
         approvedByUserId: null, approvedAt: null, returnedByUserId: null, returnedAt: null, decisionCode: null,
         endedByUserId: null, endedAt: null, cancelCode: null, closeCode: null, approverUserId: 'u-ana', stockBlock: null,
@@ -333,6 +333,13 @@ describe('one purchase order', () => {
         fetchMock.mockImplementationOnce(() => respond(200, { id: 'o1' }));
         await click('erp-purchase-submit-confirm');
         expect(sent(0)).toEqual({ url: '/api/t/acme/erp/purchasing/orders/o1/submit', body: { expectedVersion: 5, approverUserId: 'u-ana' } });
+    });
+
+    it('does not offer whoever last edited the order as its approver, and says who that was', async () => {
+        openOrder({ status: 'DRAFT', revision: 2, revisedByUserId: 'u-ana', can: { ...NOTHING, submit: true } });
+        expect(screen.getByTestId('erp-purchase-order-fact-revised').textContent).toBe('Ana Petrova');
+        await click('erp-purchase-order-submit');
+        expect(within(screen.getByTestId('erp-purchase-approver')).getAllByRole('option').map((o) => o.textContent)).toEqual(['—']);
     });
 
     it('sends an order back only with a reason', async () => {

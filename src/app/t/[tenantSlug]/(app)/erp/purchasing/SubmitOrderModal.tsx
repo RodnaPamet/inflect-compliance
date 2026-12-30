@@ -2,8 +2,8 @@
 
 /**
  * Ask somebody to approve a draft (Inflect Business P25.3d1). The approver is
- * another person who may approve purchases, neither who wrote the order nor
- * who submits it, and gets one task about it.
+ * another person who may approve purchases, neither who wrote the order or its
+ * last edit nor who submits it, and gets one task about it.
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import type { ErpPurchasingDesk } from '@/app-layer/usecases/erp/purchasing-screens';
 import type { Wire } from '@/lib/erp/ledger-ui';
+import { wrotePurchaseOrder } from '@/lib/erp/purchase-author';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { Picker } from './_shared/Picker';
@@ -25,7 +26,7 @@ export function SubmitOrderModal({
     onStale,
 }: {
     desk: Wire<ErpPurchasingDesk>;
-    order: { id: string; orderLabel: string; version: number; createdByUserId: string };
+    order: { id: string; orderLabel: string; version: number; createdByUserId: string; revision: number; revisedByUserId: string | null };
     open: boolean;
     onClose: () => void;
     onDone: () => void;
@@ -39,7 +40,7 @@ export function SubmitOrderModal({
     const [wasOpen, setWasOpen] = useState(false);
 
     const approvers = desk.approvers
-        .filter((p) => p.id !== desk.userId && p.id !== order.createdByUserId)
+        .filter((p) => p.id !== desk.userId && !wrotePurchaseOrder(p.id, order))
         .map((p) => ({ value: p.id, label: p.label }));
 
     if (open && !wasOpen) {

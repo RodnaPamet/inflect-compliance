@@ -65,7 +65,7 @@ flowchart LR
   for production's revision, whose parser term names Docling), measures D-L4-9's two
   retrieval figures over `VectorRepository.search` against an exact scan of
   its own (`scripts/rag-eval/probe.ts`), and runs the Ragas judge
-  (`evals/rag/`, Ragas 0.4.3, every dependency locked by version and hash)
+  (`evals/rag/`, Ragas 0.4.4, every dependency locked by version and hash)
   through a metering proxy that holds the key — `RAGAS_ANTHROPIC_API_KEY`
   when set, the repository's `ANTHROPIC_API_KEY` otherwise — and the ragas
   share (`evals/cost-meter/anthropic-proxy.mjs`). The retrieval stage issues
@@ -587,7 +587,10 @@ a vendor is still text to a vendor), G1.
       than two weeks) and its WHOLE dependency set in `requirements.lock`,
       installed `--no-deps` and `pip check`ed — a floating resolution of
       0.4.3 breaks on import (langchain-community 0.4.2 removed a module it
-      uses). The image's first stage runs the harness's tests. The judge is
+      uses). Since 2026-12-29 Ragas alone is 0.4.4; every request it makes to
+      the judge is the one 0.4.3 made, so the figures stay comparable, though
+      the history starts a new series because it is kept per Ragas version.
+      The image's first stage runs the harness's tests. The judge is
       the cost meter's share model through `anthropic-proxy.mjs`, which holds
       the key and reserves every call against the ragas share before it is
       sent; `answer_relevancy` embeds with the deployment's own TEI. *Since

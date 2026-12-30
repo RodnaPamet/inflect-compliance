@@ -47,7 +47,7 @@ To end all their projects together, somebody who manages members can remove them
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | No **{{ui:modules.pm.guests.invite.action}}** button | Guests are turned off, the project is archived, or your role may not invite | Ask an Owner of the module. If the page says that this deployment has no guests, ask whoever runs it |
-| {{ui:modules.pm.guests.list.dead}} | The invitation waits and opens nothing | Invite the person again |
+| {{ui:modules.pm.guests.list.dead}} | The invitation waits and opens nothing. Often whoever sent it may no longer invite, or has no seat in {{ui:modules.names.PM}} now | Invite the person again. If the sender gets their seat back in time, the invitation works again |
 | They say the invitation was sent to another address | They signed in with an address you did not invite, and the invitation is used up | Invite them again, at the address they sign in with |
 | There are as many guests as there may be | The number of guests is limited | End somebody's access, take back an invitation, or ask an Owner about more seats |
 

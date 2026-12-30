@@ -160,6 +160,7 @@ export const PM_BELLS = sentences({
     PM_AUTOMATION_RULE_HELD_PROJECT: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: its project is archived or deleted.' },
     PM_AUTOMATION_RULE_HELD_SETTING: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: something it names is gone.' },
     PM_AUTOMATION_RULE_HELD_ASKER: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: the person whose rights its agent works with may no longer hand work to agents.' },
+    PM_AUTOMATION_RULE_HELD_SEAT: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: somebody it names has no seat in Islestone. Turn it on again once they have one, or name somebody else.' },
     PM_AUTOMATION_LIMIT_RULE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'The rule "{rule}" reached its limit for this hour. Until the next hour it does nothing.' },
     PM_AUTOMATION_LIMIT_WORKSPACE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.' },
     // Whose rules they were is not said: a person who left has no name here. The words for more than three rules come first: the others would read them too.

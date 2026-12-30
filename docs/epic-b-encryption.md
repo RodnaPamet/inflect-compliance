@@ -44,19 +44,22 @@ in `Tenant.encryptedDek` and `Tenant.previousEncryptedDek`:
 
 | Form | Key | Written |
 |---|---|---|
-| `v1:` | the KEK that also seals `v1:` field values | while `DEK_WRAPPED_UNDER_OWN_KEY` is `false` (today) |
-| `dk1:` | a key derived from `DATA_ENCRYPTION_KEY` for wrapping alone (HKDF info `inflect-tenant-dek-wrap`) | once the constant is `true` |
+| `v1:` | the KEK that also seals `v1:` field values | before `DEK_WRAPPED_UNDER_OWN_KEY` was `true`; a DEK keeps this wrap until a rotation |
+| `dk1:` | a key derived from `DATA_ENCRYPTION_KEY` for wrapping alone (HKDF info `inflect-tenant-dek-wrap`) | for every new tenant and every rotated DEK |
 
-The constant is in `src/lib/security/dek-wrap-activation.ts`. The change goes
-out in two deploys, because a container built before the `dk1:` form cannot
-open one:
+The constant is in `src/lib/security/dek-wrap-activation.ts` and is `true`. A
+master-key rotation re-wraps every existing DEK in the `dk1:` form; nothing else
+moves an existing one.
 
-1. Deploy the build that reads both forms, on every container (web, worker,
-   scheduler). Nothing stored changes.
-2. In a later change, set the constant to `true`. New tenants and rotated DEKs
-   are then wrapped in the `dk1:` form, and the next master-key rotation
-   re-wraps every existing one. To go back, set the constant to `false`; do not
-   deploy a build from before step 1 while a `dk1:` wrap exists.
+A container built before that file cannot open a `dk1:` wrap:
+
+- To stop writing the form, set the constant to `false`. Both forms stay
+  readable.
+- Do not deploy a build from before the file. A tenant created or rotated since
+  would be unreadable to it.
+- A deployment that upgrades across it takes two deploys: first a build that
+  carries the file with the constant `false`, on every container (web, worker,
+  scheduler), then the current one.
 
 ## Environment variables
 

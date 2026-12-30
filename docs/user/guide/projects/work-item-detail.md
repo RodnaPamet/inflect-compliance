@@ -79,7 +79,7 @@ A project's own fields follow. A field the item's type requires is marked **{{ui
 
 **Record time.** Start the timer on the item, or add an entry by hand. Your week is under [{{ui:modules.pm.time.myTime.title}}](my-time.md).
 
-**Make it repeat.** Give the item a due date, then click **{{ui:modules.pm.workItems.repeat.set}}**. A copy is made for each date, a number of days before it is due.
+**Make it repeat.** Give the item a due date, then click **{{ui:modules.pm.workItems.repeat.set}}**. A copy is made for each date, a number of days before it is due. It is made in the name of whoever set the repeat.
 
 **Hand it to an agent.** Choose an agent beside {{ui:modules.pm.workItems.fields.delegate}} and say what it should do. A person stays assigned and answers for the work. The agent writes back on the item, and what it wants to change waits for a person to approve, unless your workspace lets that agent make its changes at once. **{{ui:modules.pm.workItems.delegate.stop}}** ends its work at any time.
 
@@ -102,6 +102,7 @@ The assignee, the people you mention and the watchers are told in their [{{ui:mo
 | {{ui:modules.pm.workItems.toast.conflict}} | A colleague saved a change before you | Look at the item, then make your change again |
 | A line that begins "Required fields not filled yet" | The item's type requires them | Fill them in, or choose another type |
 | {{ui:modules.pm.workItems.repeat.held.SOURCE_TYPE_ARCHIVED}} | An archived type takes no new items, so no copy is made | Do what the line says. **{{ui:modules.pm.workItems.repeat.resume}}** is under it. You become the person the copies are made as |
+| {{ui:modules.pm.workItems.repeat.ownerWithoutSeat}} | Whoever set the repeat has no seat in {{ui:modules.names.PM}} now | Nothing, if they get one again: the copies go on by themselves. Or set the repeat yourself |
 | {{ui:modules.pm.workItems.answer.locked}} | The comment is the item's answer | Click **{{ui:modules.pm.workItems.answer.clear}}** first |
 | {{ui:modules.pm.workItems.delegate.run.HELD_BY_GUARD}} | The workspace's check on AI found something in what the agent read or wrote, such as a text that reads like an order to an AI, or a password | Look through the item and what it links to, stop the agent, then hand the item over again. An administrator can open the run. Whoever handed the item over and its assignee get a notification, within a quarter of an hour |
 | {{ui:modules.pm.workItems.delegate.notThisMonth}} | The AI that your plan includes is used up for this month | Hand the item over next month, or do it yourself |

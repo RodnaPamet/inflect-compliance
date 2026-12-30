@@ -6,6 +6,7 @@
  * filter, a lane, a figure) a firm is `firm:<id>` and a person their id, which holds no
  * colon.
  */
+import type { MemberAway } from '@/lib/pm/work-items/types';
 
 export const FIRM_NAME_MAX = 100;
 /** The firms of a workspace, retired ones among them: a picker holds them all. */
@@ -22,6 +23,8 @@ export interface FirmPerson {
     userId: string;
     name: string | null;
     isGuest: boolean;
+    /** They have no seat or are deactivated: still from their firm, and put in no other (8.1d). */
+    away?: MemberAway;
 }
 
 /** A firm on the Firms page, with its people. */

@@ -47,6 +47,7 @@ import { auditWords } from './audit-words';
 import { checkCustomFieldValues } from './custom-field';
 import { cycleToday } from './cycle';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
+import { refuseForSeat } from './person-refusal';
 import { assertLabelsUsable } from './work-item';
 import { estimateWriteFor } from './work-item-estimate';
 import { assertProjectWritable } from './work-item-shared';
@@ -188,12 +189,13 @@ export interface ItemTemplateInput {
     subItems?: Array<{ title: string }>;
 }
 
-/** Check and clean what a save names, against the project as it is now. */
+/** Check and clean what a save names, against the project as it is now. The assignee it has (`assigneeNow`) stays, also when they may not be chosen any more (8.1d): the form sends every field, and a new item leaves them out. */
 async function checkedColumns(
     db: PrismaTx,
     ctx: RequestContext,
     project: { id: string; teamId: string },
     input: ItemTemplateInput,
+    assigneeNow: string | null = null,
 ): Promise<{ data: Partial<WorkItemTemplateColumns>; labelIds?: string[] }> {
     const data: Partial<WorkItemTemplateColumns> = {};
     if (input.name !== undefined) data.name = cleanName(input.name);
@@ -219,7 +221,9 @@ async function checkedColumns(
             // past its membership lock is waited for and the assignee refused;
             // one that comes later clears it again.
             const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [input.assigneeId]);
-            if (!active.has(input.assigneeId)) throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
+            const stays = active.size > 0 || (input.assigneeId === assigneeNow && (await PmMemberRepository.lockMembers(db, ctx, [input.assigneeId])).size > 0);
+            if (!stays) await refuseForSeat(db, ctx, [input.assigneeId], { reason: 'NOT_A_MEMBER' });
+            if (!stays) throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
         }
         data.assigneeId = input.assigneeId;
     }
@@ -321,7 +325,7 @@ export async function updateWorkItemTemplate(
         // The template's row before any person it names (Islestone's issue #113).
         await WorkItemTemplateRepository.lock(db, ctx, templateId);
         const row = await loadTemplate(db, ctx, project.id, templateId);
-        const { data, labelIds } = await checkedColumns(db, ctx, project, input);
+        const { data, labelIds } = await checkedColumns(db, ctx, project, input, row.assigneeId);
         if (data.name !== undefined && data.name !== row.name && (await WorkItemTemplateRepository.nameTaken(db, ctx, project.id, data.name, row.id))) {
             nameTaken(data.name);
         }

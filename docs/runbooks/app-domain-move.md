@@ -46,7 +46,7 @@ upload a file, while `app.inflect.bg` works as before.
 
 | Count in `app-domain` | What it means for the switch |
 | --- | --- |
-| `people_with_only_an_old_passkey` | They cannot pass the second step on the new name, and after the redirect they cannot reach the old one. Not zero: do not redirect until each has added an authenticator app or a passkey on the new name, or an administrator has reset their second factor |
+| `people_with_only_an_old_passkey` | Their passkey works on the new name in a browser that supports related origins ([Passkeys](../mfa-session-security.md#passkeys)). In one that does not, the page sends them to the old name, which after the redirect leads nowhere. So ask them to sign in once on the new name and add an authenticator app or a new passkey there, and redirect only when the count is zero or the rest are known to get in. An Owner's second factor can be reset only by another Owner, so check every Owner first |
 | `saml_sign_ins` | Our identifier and our reply address both follow the address the sign-in runs on. Each customer adds the new pair at their identity provider BEFORE the redirect: `https://app.infleqt.io/saml/metadata/<workspace>` and `https://app.infleqt.io/api/auth/sso/saml/callback` |
 | `oidc_sign_ins` | The same, with one address: `https://app.infleqt.io/api/auth/sso/oidc/callback` |
 | `scim_tokens` | Keep working on the old name. Change at the customer's convenience |
@@ -95,6 +95,10 @@ redirect drops a sign-in token or turns a `POST` into a `GET`:
 
 Start with a temporary redirect (302). Make it permanent (308) after a week: a
 browser remembers a permanent one, and it cannot be taken back.
+
+`/.well-known/webauthn` is among the paths above for a second reason: it is what
+lets a passkey made on the old name work on the new one, and a browser reads it
+from the old name each time.
 
 The old name, its DNS record and its certificate stay. Links in emails, filed
 PDFs, customers' API clients and Microsoft's subscriptions keep using it.

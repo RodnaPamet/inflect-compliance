@@ -38,7 +38,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useUsableRecipientLists, useWorkspaceRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
-import { memberLabel, useMembersOf } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonOptions } from '@/components/pm/work-items/data/use-work-config';
 import { ApiClientError } from '@/lib/pm/data/api-client';
 import {
     CHECKLIST_CHECKS_MAX,
@@ -144,7 +144,8 @@ export function ChecklistEditor({ initial, project, canManage, files = false, ty
     const [confirmArchive, setConfirmArchive] = useState(false);
     const editable = canManage && !(checklist?.archived ?? false);
     const projectId = project?.id ?? checklist?.projectId ?? null;
-    const { members } = useMembersOf(projectId, editable && projectId !== null);
+    // Whoever signs a section today is named also when they may not be chosen any more (8.1d).
+    const { options: memberOptions, isLoading: membersLoading } = usePersonOptions(projectId, [...(checklist?.current.sections ?? []), ...draft.sections].map((s) => s.defaultSignerUserId), projectId !== null);
     const projectLists = useUsableRecipientLists(projectId);
     const workspaceLists = useWorkspaceRecipientLists(projectId === null);
     const lists = projectId === null ? workspaceLists.data : projectLists.data;
@@ -155,7 +156,6 @@ export function ChecklistEditor({ initial, project, canManage, files = false, ty
     // A list archived since is still the checklist's: said, so that it can be cleared or replaced.
     const chosenList = listOptions.find((o) => o.value === draft.recipientListId) ?? (draft.recipientListId && lists ? { value: draft.recipientListId, label: t('formerRecipientList') } : null);
     const typeOptions = useMemo<ComboboxOption[]>(() => types.map((ty) => ({ value: ty.id, label: ty.name })), [types]);
-    const memberOptions = useMemo<ComboboxOption[]>(() => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })), [members]);
 
     const patchSection = (localId: string, patch: Partial<SectionDraft>) =>
         setDraft((d) => ({ ...d, sections: d.sections.map((s) => (s.localId === localId ? { ...s, ...patch } : s)) }));
@@ -353,7 +353,7 @@ export function ChecklistEditor({ initial, project, canManage, files = false, ty
                                     <Combobox
                                         id={`section-signer-${section.localId}`}
                                         disabled={!editable}
-                                        selected={memberOptions.find((o) => o.value === section.defaultSignerUserId) ?? (section.defaultSignerUserId ? { value: section.defaultSignerUserId, label: t('formerSigner') } : null)}
+                                        selected={memberOptions.find((o) => o.value === section.defaultSignerUserId) ?? (section.defaultSignerUserId && membersLoading ? { value: section.defaultSignerUserId, label: '…' } : null)}
                                         setSelected={(o) => patchSection(section.localId, { defaultSignerUserId: o?.value ?? null })}
                                         options={memberOptions}
                                         placeholder={t('noSigner')}

@@ -1,0 +1,12 @@
+{
+  "name": "@semantic-release/npm",
+  "version": "13.999.0",
+  "private": true,
+  "license": "BUSL-1.1",
+  "description": "Stands in for the registry's @semantic-release/npm, which semantic-release depends on and this repository does not use. See README.md.",
+  "main": "./index.js",
+  "files": [
+    "index.js"
+  ],
+  "sideEffects": true
+}

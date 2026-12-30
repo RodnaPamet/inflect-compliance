@@ -34,7 +34,9 @@ A workspace whose Microsoft Entra ID rules did not admit this sign-in is left ou
 
 Click its row. Its dashboard opens. Clicking an organization's row opens that organization's pages.
 
-To move to another workspace later, use the workspace switcher at the top of any page instead of coming back here.
+To move to another workspace later, use the workspace switcher at the top of any page instead of coming back here. It lists your organizations too.
+
+On a phone the switcher is in your account menu: tap your photo at the top of the page. Your organizations and workspaces are at the top of the menu, under **{{ui:common.ui.switcherOrganizations}}** and **{{ui:common.ui.switcherWorkspaces}}**. Tap one to open it.
 
 ### Sign out
 

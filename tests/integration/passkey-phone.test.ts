@@ -41,9 +41,9 @@ import {
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 
-const HOST = { rpId: 'app.example.test', origins: ['https://app.example.test'] };
+const HOST = { rpId: 'app.example.test', origins: ['https://app.example.test'], related: ['old.example.test'] };
 const HERE = { rpId: HOST.rpId, origin: HOST.origins[0] };
-const OTHER_HOST = { rpId: 'audit.example.test', origins: ['https://audit.example.test'] };
+const OTHER_HOST = { rpId: 'audit.example.test', origins: ['https://audit.example.test'], related: [] };
 
 describeFn('a passkey on the phone, by QR code', () => {
     let prisma: PrismaClient;
@@ -254,6 +254,22 @@ describeFn('a passkey on the phone, by QR code', () => {
             expect(await useOnPhone(token, new PasskeyDevice())).toBeNull();
             expect(await makeOnPhone(token, new PasskeyDevice())).toBeNull();
             expect(await mine()).toBe(1);
+        });
+
+        it('takes a passkey made on another of our hosts, on this host’s page only', async () => {
+            const phone = await withPhone();
+            await prisma.userPasskey.updateMany({ where: { userId }, data: { rpId: 'old.example.test' } });
+            const answer = async (token: string, origin: string) => {
+                const link = await openPhoneLink({ token, host: HOST, productName: 'Inflect' });
+                expect(link!.options).toMatchObject({ rpId: 'old.example.test' });
+                const made = { challenge: link!.options.challenge, rpId: 'old.example.test', origin };
+                return answerPhoneLink({ token, host: HOST, response: phone.get(made) });
+            };
+            const { token } = await startPhoneChallenge(asker());
+            expect(await answer(token, 'https://old.example.test')).toBeNull();
+            const number = (await answer(token, HERE.origin))!;
+            expect(await finishPhoneChallenge({ ...asker(), token, number })).toEqual({ success: true });
+            expect(await passes()).toEqual([tenantId]);
         });
 
         it('is not offered to somebody with no passkey here', async () => {

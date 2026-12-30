@@ -774,7 +774,11 @@ it('the audit trail names no item, quantity, amount, person or word', async () =
     const own = rows.filter(({ action }) => !/COUNT_DRAWN|ENTRY_RECORDED/.test(action));
     expect(own.map(({ action }) => action)).toEqual(['INVENTORY_DIFFERENCE_DECIDED', 'INVENTORY_CONCLUDED', 'INVENTORY_REVIEWED', 'INVENTORY_EVIDENCE_ATTACHED', 'INVENTORY_EVIDENCE_DETACHED', 'INVENTORY_EXPORTED']);
     const said = JSON.stringify(own.map(({ details, detailsJson, diffJson }) => ({ details, detailsJson, diffJson })));
-    for (const secret of ['A05', '49.5', '40.5', '940', 'Word of', 'Name of', 'Ann', 'Борис', 'Signed sheet', '30000']) expect([secret, said.includes(secret)]).toEqual([secret, false]);
+    // The short ones each on its own: an id, a hash or a time may hold one by chance.
+    const holds = (text: string, secret: string) => new RegExp(`(?<!\\w)${secret.replace('.', '\\.')}(?!\\w)`).test(text);
+    expect(['{"quantity":"940.5"}', '{"quantity":-940}', '{"id":"cm940x"}', '{"at":"10:00:00.940Z"}'].map((text) => holds(text, '940'))).toEqual([true, true, false, false]);
+    for (const secret of ['A05', '49.5', '40.5', '940', 'Ann', '30000']) expect([secret, holds(said, secret)]).toEqual([secret, false]);
+    for (const secret of ['Word of', 'Name of', 'Борис', 'Signed sheet']) expect([secret, said.includes(secret)]).toEqual([secret, false]);
     // The words are not in the clear in the database either.
     const raw = await prisma.$queryRaw<Array<{ text: string }>>`SELECT "inventoryDecisionNote" AS "text" FROM "AuditInventoryDecision" WHERE "countId" = ${view.id} UNION ALL SELECT "inventoryConclusion" FROM "AuditInventorySignOff" WHERE "countId" = ${view.id} AND "inventoryConclusion" IS NOT NULL`;
     expect(raw).toEqual([{ text: expect.stringMatching(/^v[12]:/) }, { text: expect.stringMatching(/^v[12]:/) }]);

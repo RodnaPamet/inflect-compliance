@@ -43,12 +43,13 @@
  *
  *  C. **The one carve-out stays inert** — npm's own bundled
  *     dependency tree (`node_modules/npm/node_modules/**`) is
- *     unreachable by overrides. That is only acceptable because `npm`
- *     is a DEV-only dependency (pulled by `@semantic-release/npm`), so
- *     it is outside `npm audit --omit=dev`. This guard asserts that
- *     precondition rather than assuming it — if `npm` ever becomes a
- *     production dependency, the carve-out starts hiding real CVEs and
- *     this test fails.
+ *     unreachable by overrides. That is only acceptable while `npm`
+ *     would be a DEV-only dependency, outside `npm audit --omit=dev`.
+ *     This guard asserts that precondition rather than assuming it — if
+ *     `npm` ever becomes a production dependency, the carve-out starts
+ *     hiding real CVEs and this test fails. Today it hides nothing: the
+ *     one package that brought npm in, `@semantic-release/npm`, is out
+ *     of the tree (`release-tools-install-no-npm-cli.test.ts`).
  *
  * ─── What this guard deliberately does NOT do ───────────────────────
  *

@@ -12,6 +12,8 @@ export type PasskeyOutcome =
     | { ok: true }
     /** The person closed the browser's prompt, or it timed out. */
     | { ok: false; why: 'cancelled' }
+    /** This browser does not use a passkey made on another address; it was made on `madeOn`. */
+    | { ok: false; why: 'madeElsewhere'; madeOn: string }
     /** This device already holds a passkey for this workspace. */
     | { ok: false; why: 'alreadyAdded' }
     /** The server said no; `status` and `body` are its answer. */
@@ -34,7 +36,7 @@ export async function answerWithPasskey(apiUrl: ApiUrl): Promise<PasskeyOutcome>
     return exchange(apiUrl('/security/mfa/challenge/passkey'), async (optionsJSON: PublicKeyCredentialRequestOptionsJSON) => {
         const { startAuthentication } = await import('@simplewebauthn/browser');
         return startAuthentication({ optionsJSON });
-    });
+    }, (options) => options.rpId);
 }
 
 // ─── On the phone, by a QR code (`usecases/passkey-phone.ts`) ───────
@@ -88,7 +90,7 @@ export async function openPhoneLink(token: string): Promise<PhoneLink | null> {
 export async function answerPhoneLink(
     token: string,
     link: PhoneLink,
-): Promise<{ number: string } | { why: 'cancelled' | 'alreadyAdded' | 'refused' }> {
+): Promise<{ number: string } | NotUsed | { why: 'refused' }> {
     let response: unknown;
     try {
         const { startRegistration, startAuthentication } = await import('@simplewebauthn/browser');
@@ -97,30 +99,43 @@ export async function answerPhoneLink(
                 ? await startRegistration({ optionsJSON: link.options })
                 : await startAuthentication({ optionsJSON: link.options });
     } catch (err) {
-        return { why: whyNot(err) };
+        return whyNot(err, link.purpose === 'challenge' ? link.options.rpId : undefined);
     }
     const answered = await post('/api/auth/passkey-phone/answer', { token, response });
     const number = answered.ok ? (answered.body as { number: string | null }).number : null;
     return number ? { number } : { why: 'refused' };
 }
 
-function whyNot(err: unknown): 'cancelled' | 'alreadyAdded' {
-    return err instanceof Error && err.name === 'InvalidStateError' ? 'alreadyAdded' : 'cancelled';
+type NotUsed = Extract<PasskeyOutcome, { why: 'cancelled' | 'alreadyAdded' | 'madeElsewhere' }>;
+
+/** Why the browser gave no answer, for a passkey of the host `rpId`. */
+function whyNot(err: unknown, rpId: string | undefined): NotUsed {
+    const name = err instanceof Error ? err.name : '';
+    // The browser refused the host itself, before showing anything.
+    if (name === 'SecurityError' && rpId && rpId !== window.location.hostname) {
+        return { ok: false, why: 'madeElsewhere', madeOn: rpId };
+    }
+    return { ok: false, why: name === 'InvalidStateError' ? 'alreadyAdded' : 'cancelled' };
 }
 
-/** Fetch the options, ask the browser, send back what it answered. */
+/**
+ * Fetch the options, ask the browser, send back what it answered. `madeOn`
+ * reads the host a passkey being used was made on; one being made has none.
+ */
 async function exchange<Options>(
     base: string,
     ask: (options: Options) => Promise<unknown>,
+    madeOn?: (options: Options) => string | undefined,
 ): Promise<PasskeyOutcome> {
     const started = await post(`${base}/start`);
     if (!started.ok) return started.refusal;
 
+    const { options } = started.body as { options: Options };
     let response: unknown;
     try {
-        response = await ask((started.body as { options: Options }).options);
+        response = await ask(options);
     } catch (err) {
-        return { ok: false, why: whyNot(err) };
+        return whyNot(err, madeOn?.(options));
     }
 
     const finished = await post(`${base}/verify`, { response });

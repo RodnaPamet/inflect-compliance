@@ -23,7 +23,7 @@ import { useMemo, useState } from 'react';
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useHiddenDates } from '@/components/pm/work-items/data/use-field-sets';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonFilterOptions } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
 import { FilterProvider, createFilterDefs, parseUrlToFilterState, useFilterContext, useFilters, type FilterDefInput, type FilterType } from '@/components/ui/filter';
 import { ApiClientError } from '@/lib/pm/data/api-client';
@@ -74,18 +74,18 @@ export interface WorkloadViewProps {
 
 function useWorkloadFilterDefs({ projects, teams, recipientLists, readsItems }: WorkloadPageOptions) {
     const tFilters = useTranslations('modules.pm.workload.filters');
-    const { members } = useMembers(readsItems);
+    const people = usePersonFilterOptions(readsItems);
     return useMemo(() => {
         const oneOf = (options: readonly NamedOption[]) => options.map((o) => ({ value: o.id, label: o.name }));
         const input: Record<string, FilterDefInput> = {
-            ...(readsItems ? { userId: { label: tFilters('people'), icon: UserCheck, multiple: true, options: members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })) } } : {}),
+            ...(readsItems ? { userId: { label: tFilters('people'), icon: UserCheck, multiple: true, options: people } } : {}),
             ...(projects.length > 0 ? { projectId: { label: tFilters('project'), icon: Folder, singleSelect: true, options: oneOf(projects) } } : {}),
             ...(teams.length > 0 ? { teamId: { label: tFilters('team'), icon: Users, singleSelect: true, options: oneOf(teams) } } : {}),
             ...(recipientLists.length > 0 ? { recipientListId: { label: tFilters('recipientList'), icon: ListChecks, singleSelect: true, options: oneOf(recipientLists) } } : {}),
             over: { label: tFilters('over'), icon: CalendarClock, singleSelect: true, options: [{ value: 'true', label: tFilters('overOnly') }] },
         };
         return createFilterDefs(input);
-    }, [members, projects, readsItems, recipientLists, tFilters, teams]);
+    }, [people, projects, readsItems, recipientLists, tFilters, teams]);
 }
 
 export function WorkloadView({ serverFilters, ...props }: WorkloadViewProps) {
