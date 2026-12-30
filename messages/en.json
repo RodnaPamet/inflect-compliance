@@ -29742,7 +29742,7 @@
     "says": {
       "title": "What it says of the whole",
       "anotherList": "This is not the list the count was drawn from, so the differences are about these lines only.",
-      "notCompared": "{count, plural, one {Nothing is said of the whole while this drawn line is not compared:} other {Nothing is said of the whole while these # drawn lines are not compared:}}",
+      "notCompared": "Nothing is said of the whole while drawn lines are not compared. Not compared: {count}.",
       "sameRules": "Worked out by the same rules as the count's results, from the differences at the list's day and what you decided about them."
     },
     "line": {
