@@ -397,7 +397,7 @@ describeFn('public links', () => {
             await ends({ projectId }, 'MAKER_LEFT', () => removeTenantMember(owner, { membershipId: membership.id }), undefined, w.as('leaver', 'ADMIN'));
             expect(await shown(kept)).not.toBeNull();
             // Removed a moment ago, with a request still on its way.
-            expect(await refusal(makePublicLink(w.as('leaver', 'ADMIN'), { projectId }, { lastDay: day(1) }))).toBe('403');
+            expect(await refusal(makePublicLink(w.as('leaver', 'ADMIN'), { projectId }, { lastDay: day(1) }))).toBe('MAKER_NOT_A_MEMBER');
         });
 
         it('its maker being deactivated; back in the workspace, no address of theirs opens again', async () => {
