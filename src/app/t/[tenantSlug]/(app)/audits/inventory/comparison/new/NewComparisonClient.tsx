@@ -183,7 +183,7 @@ export function NewComparisonClient({ tenantSlug, initialAuditId, initialCountId
                         <FormSection title={t('form.whatSection')}>
                             {counts.length === 0 ? (
                                 <InlineNotice variant="warning" id="comparison-count-none">
-                                    {t('form.noCounts')}
+                                    {t('form.countsMissing')}
                                 </InlineNotice>
                             ) : (
                                 <FileChoice

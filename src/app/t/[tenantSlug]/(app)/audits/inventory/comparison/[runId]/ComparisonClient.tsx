@@ -62,7 +62,7 @@ function HowMade({ tenantSlug, run }: { tenantSlug: string; run: ComparisonRunVi
                     {figures.days && `. ${t('result.covered', { from: day(figures.days.from), to: day(figures.days.to) })}`}
                 </p>
             ) : (
-                <p>{t('result.noMovements')}</p>
+                <p>{t('result.movementsNotNeeded')}</p>
             )}
             {parameters.leftOut.length > 0 && <p id="comparison-left-out">{t('result.leftOut', { types: parameters.leftOut.map(words.type).join(', '), lines: number(figures.leftOut.lines), quantity: decimal(figures.leftOut.quantity) })}</p>}
             {figures.comparedBy.length > 0 && <p>{figures.comparedBy.map(({ by, lines }) => t('result.comparedBy', { how: t(`by.${by}`), lines: number(lines) })).join(' ')}</p>}
