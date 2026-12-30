@@ -29128,7 +29128,7 @@
     "noGroup": "Without a product group",
     "items": "{count, plural, one {{items} item} other {{items} items}}",
     "days": "{count, plural, one {{days} day} other {{days} days}}",
-    "daysAtLeast": "{count, plural, one {at least {days} day} other {at least {days} days}}",
+    "daysAtLeast": "{count, plural, one {{days} day or more} other {{days} days or more}}",
     "outcome": {
       "OBSOLETE": "Not issued for a long time",
       "SLOW": "Slow-moving",

@@ -45,7 +45,7 @@ import type { RequestContext } from '../types';
 
 export type { ChangedSince, DamagedAtCount, DecidedAbout, ResultRow, RunConclusionView, RunDecisionView, RunFiguresThen, RunSummary, RunView };
 
-export async function assertInEdition(ctx: RequestContext): Promise<void> {
+async function assertInEdition(ctx: RequestContext): Promise<void> {
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
         throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
     }
@@ -201,8 +201,8 @@ export async function listInventoryResults(ctx: RequestContext, runId: string, q
     await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const run = await readRun(db, ctx, runId);
-        const outcome = query.outcome as ValuationOutcome;
-        if (!VALUATION_OUTCOMES.includes(outcome)) throw badRequest('A valuation has no such outcome.', { reason: 'OUTCOME_UNKNOWN' });
+        const outcome = VALUATION_OUTCOMES.find((one) => one === query.outcome);
+        if (!outcome) throw badRequest('A valuation has no such outcome.', { reason: 'OUTCOME_UNKNOWN' });
         const audit = await readAudit(db, ctx, run.auditId);
         const found = await AuditInventoryRunRepository.results(db, ctx, run.id, outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes');
         const page = found.slice(0, RESULTS_PAGE);

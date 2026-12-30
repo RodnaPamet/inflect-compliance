@@ -8,8 +8,10 @@
  * made meanwhile is left out, so every sheet says the same. Nothing runs as a formula.
  * Worded in the exporter's language. Fieldwork. Audit edition only.
  */
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { runInTenantContext } from '@/lib/db-context';
-import { notFound } from '@/lib/errors/types';
+import { forbidden, notFound } from '@/lib/errors/types';
 import { readPartyNames } from '@/lib/edition/party-names';
 import { AGEING_OUTCOMES, type AgeingOutcome } from '@/lib/audit-inventory/ageing';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
@@ -23,7 +25,12 @@ import { logEvent } from '../events/audit';
 import { toAgeingRows, toAgeingView, type AgeingResultRow, type AgeingRunView } from '../services/audit-inventory-ageing-runs';
 import type { RequestContext } from '../types';
 import { amountCell, atUtc, nameOf, sheetOf, type Column } from './audit-inventory-count-export';
-import { assertInEdition } from './audit-inventory-runs';
+
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
 
 interface Words {
     /** Of this file. */

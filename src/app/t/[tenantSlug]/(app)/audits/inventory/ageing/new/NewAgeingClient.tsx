@@ -280,22 +280,24 @@ export function NewAgeingClient({ tenantSlug, initialAuditId, initialListId }: {
                                         <FormField label={t('form.files')} description={t('form.filesHint', { max: number(MOVEMENT_FILES_MAX) })} error={wrong.files}>
                                             <ul className="space-y-tight" id="ageing-files">
                                                 {choices.movements.map((file) => (
-                                                    <ShadedRow as="li" key={file.datasetId} selected={chosenFiles.includes(file.datasetId)} className="flex min-h-11 items-start gap-compact">
-                                                        <Checkbox
-                                                            id={`ageing-file-${file.datasetId}`}
-                                                            checked={chosenFiles.includes(file.datasetId)}
-                                                            disabled={file.why !== null}
-                                                            onCheckedChange={(on) => {
-                                                                answer('files');
-                                                                setLeftOut([]);
-                                                                setFileIds(on ? [...chosenFiles, file.datasetId] : chosenFiles.filter((one) => one !== file.datasetId));
-                                                            }}
-                                                            className="mt-0.5"
-                                                        />
-                                                        <label htmlFor={`ageing-file-${file.datasetId}`} className="min-w-0 text-sm">
-                                                            <span className="block font-medium text-content-emphasis wrap-anywhere">{file.label}</span>
-                                                            <span className="block text-xs text-content-muted">{period(file.periodStart, file.periodEnd)}</span>
-                                                            {file.why !== null && <span className="block text-xs text-content-warning">{tInventory(`why.${file.why}`)}</span>}
+                                                    <ShadedRow as="li" key={file.datasetId} selected={chosenFiles.includes(file.datasetId)} className="min-h-11">
+                                                        <label className="flex min-h-11 cursor-pointer items-start gap-compact">
+                                                            <Checkbox
+                                                                id={`ageing-file-${file.datasetId}`}
+                                                                checked={chosenFiles.includes(file.datasetId)}
+                                                                disabled={file.why !== null}
+                                                                onCheckedChange={(on) => {
+                                                                    answer('files');
+                                                                    setLeftOut([]);
+                                                                    setFileIds(on ? [...chosenFiles, file.datasetId] : chosenFiles.filter((one) => one !== file.datasetId));
+                                                                }}
+                                                                className="mt-0.5"
+                                                            />
+                                                            <span className="min-w-0 text-sm">
+                                                                <span className="block font-medium text-content-emphasis wrap-anywhere">{file.label}</span>
+                                                                <span className="block text-xs text-content-muted">{period(file.periodStart, file.periodEnd)}</span>
+                                                                {file.why !== null && <span className="block text-xs text-content-warning">{tInventory(`why.${file.why}`)}</span>}
+                                                            </span>
                                                         </label>
                                                     </ShadedRow>
                                                 ))}
@@ -332,16 +334,18 @@ export function NewAgeingClient({ tenantSlug, initialAuditId, initialListId }: {
                                                             const key = keyOf(one.type);
                                                             const id = `ageing-type-${encodeURIComponent(`${key}-${one.flow}`)}`;
                                                             return (
-                                                                <ShadedRow as="li" key={`${key} ${one.flow}`} selected={leftOut.includes(key)} className="flex min-h-11 items-start gap-compact">
-                                                                    <Checkbox
-                                                                        id={id}
-                                                                        checked={leftOut.includes(key)}
-                                                                        onCheckedChange={(on) => (setTouched(true), setLeftOut(on ? [...new Set([...leftOut, key])] : leftOut.filter((k) => k !== key)))}
-                                                                        className="mt-0.5"
-                                                                    />
-                                                                    <label htmlFor={id} className="min-w-0 text-sm">
-                                                                        <span className="block font-medium text-content-emphasis wrap-anywhere">{words.type(one.type)}</span>
-                                                                        <span className="block text-xs text-content-muted tabular-nums">{t('form.typeSaid', { flow: t(`flow.${one.flow}`), lines: number(one.lines), quantity: decimal(one.quantity) })}</span>
+                                                                <ShadedRow as="li" key={`${key} ${one.flow}`} selected={leftOut.includes(key)} className="min-h-11">
+                                                                    <label className="flex min-h-11 cursor-pointer items-start gap-compact">
+                                                                        <Checkbox
+                                                                            id={id}
+                                                                            checked={leftOut.includes(key)}
+                                                                            onCheckedChange={(on) => (setTouched(true), setLeftOut(on ? [...new Set([...leftOut, key])] : leftOut.filter((k) => k !== key)))}
+                                                                            className="mt-0.5"
+                                                                        />
+                                                                        <span className="min-w-0 text-sm">
+                                                                            <span className="block font-medium text-content-emphasis wrap-anywhere">{words.type(one.type)}</span>
+                                                                            <span className="block text-xs text-content-muted tabular-nums">{t('form.typeSaid', { flow: t(`flow.${one.flow}`), lines: number(one.lines), quantity: decimal(one.quantity) })}</span>
+                                                                        </span>
                                                                     </label>
                                                                 </ShadedRow>
                                                             );

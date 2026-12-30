@@ -13,10 +13,12 @@
  *
  * Fieldwork, while the audit is planned or in progress. Audit edition only.
  */
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { canonicalJson } from '@/lib/canonical-json';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { failureCode } from '@/lib/errors/failure-code';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { whyNoItems, type NotEnough } from '@/lib/audit-datasets/column-uses';
@@ -36,7 +38,13 @@ import { ageingFiguresOf, ageingParametersOf, toAgeingRows, toAgeingSummaries, t
 import { StoredReadingSchema } from '../schemas/audit-dataset.schemas';
 import type { InventoryResultsQuery, MakeAgeingRunInput, SetInventoryRunAsideInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
-import { STOPPED, assertInEdition, nextNumber, readAudit, readRun, setRunAside, whyNoRows } from './audit-inventory-runs';
+import { STOPPED, nextNumber, readAudit, readRun, setRunAside, whyNoRows } from './audit-inventory-runs';
+
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
 
 export type { AgeingResultRow, AgeingRunSummary, AgeingRunView };
 
@@ -156,8 +164,8 @@ export async function listAgeingResults(ctx: RequestContext, runId: string, quer
     await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const run = await readRun(db, ctx, runId, 'AGEING');
-        const outcome = query.outcome as AgeingOutcome;
-        if (!AGEING_OUTCOMES.includes(outcome)) throw badRequest('An ageing has no such outcome.', { reason: 'OUTCOME_UNKNOWN' });
+        const outcome = AGEING_OUTCOMES.find((one) => one === query.outcome);
+        if (!outcome) throw badRequest('An ageing has no such outcome.', { reason: 'OUTCOME_UNKNOWN' });
         const audit = await readAudit(db, ctx, run.auditId);
         const found = await AuditInventoryRunRepository.results(db, ctx, run.id, outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes');
         const page = found.slice(0, RESULTS_PAGE);
