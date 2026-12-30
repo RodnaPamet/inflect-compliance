@@ -20,7 +20,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
 import { standingOfConclusion } from '../../counts/_components/count-ui';
 import { keepInAddress } from '../../_components/inventory-ui';
-import { runPath, useValuationCrumbs, useValuationWords, valuationHref, valuationsPath } from '../_components/valuation-ui';
+import { runPath, useValuationCrumbs, useValuationWords, valuationHref, valuationsPath, type Which } from '../_components/valuation-ui';
 import { ConclusionSection } from './ConclusionSection';
 import { ExportValuation } from './ExportValuation';
 import { Found } from './Found';
@@ -42,6 +42,7 @@ export function ValuationClient({ tenantSlug, runId, ...address }: { tenantSlug:
     const { data: run, error, mutate } = useTenantSWR<RunView>(runPath(runId), { keepPreviousData: false });
     const crumbs = useValuationCrumbs(tenantSlug, run?.audit);
     const [settingAside, setSettingAside] = useState(false);
+    const notes = run ? [run.list, ...run.sources].flatMap(({ label, kind, warnings }) => warnings.map((warning) => t('result.fileNote', { label, warning: words.fileWarning(warning, kind) }))) : [];
     const concluded = run && standingOfConclusion(run.conclusion);
     const onRun = useCallback((next: RunView) => void mutate(next, { revalidate: false }), [mutate]);
     const readRun = useCallback(() => void mutate(), [mutate]);
@@ -108,6 +109,16 @@ export function ValuationClient({ tenantSlug, runId, ...address }: { tenantSlug:
                             {t('materials')}
                         </p>
                         <HowMade tenantSlug={tenantSlug} run={run} />
+                        {notes.length > 0 && (
+                            <div className="space-y-1 text-sm text-content-default wrap-anywhere" id="valuation-file-notes">
+                                <p>{t('result.fileNotes')}:</p>
+                                <ul className="list-disc space-y-1 pl-5">
+                                    {notes.map((one) => (
+                                        <li key={one}>{one}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                     </div>
                     <Results tenantSlug={tenantSlug} run={run} onRun={onRun} readRun={readRun} {...address} />
                     {settingAside && (
@@ -130,20 +141,25 @@ function Results({ tenantSlug, run, onRun, readRun, initialShow, initialItem }: 
     const { t, name } = useValuationWords();
     const [outcome, setOutcome] = useState<ValuationOutcome>(() => VALUATION_OUTCOMES.find((one) => one === initialShow) ?? firstOutcome(run));
     const [open, setOpen] = useState<OpenItem | null>(() => (initialItem && /^[1-9]\d{0,5}$/.test(initialItem) ? { outcome, rank: Number(initialItem) } : null));
-    const results = useResults(run.id, outcome);
+    const [which, setWhich] = useState<Which>('ALL');
+    const results = useResults(run.id, outcome, which);
     const { readAgain: readRows, replace } = results;
-    // The figures of the others stand beside these, and the newest of them is said.
+    // The figures of the others stand beside these.
     const others = useTenantSWR<RunsView>(valuationsPath(run.audit.id), { keepPreviousData: false }).data?.runs.filter(({ id }) => id !== run.id) ?? [];
-    const newer = others.find(({ id, number }) => id === run.newestId && number > run.number);
     const readAgain = useCallback(() => {
         readRun();
         readRows();
     }, [readRun, readRows]);
     const at = { run, onRun, readAgain };
 
-    const show = (next: ValuationOutcome) => {
+    const show = (next: ValuationOutcome, only: Which) => {
         setOutcome(next);
+        setWhich(only);
         keepInAddress({ show: next, item: null });
+    };
+    const showBelow = (next: ValuationOutcome, only: Which) => {
+        show(next, only);
+        document.getElementById('valuation-rows')?.scrollIntoView({ block: 'start' });
     };
     const openItem = useCallback((item: OpenItem) => {
         setOutcome(item.outcome);
@@ -153,22 +169,19 @@ function Results({ tenantSlug, run, onRun, readRun, initialShow, initialItem }: 
     const openRow = useCallback((row: ResultRow) => openItem({ outcome: row.outcome, rank: row.rank }), [openItem]);
     return (
         <>
-            {newer && (
+            {run.newer && (
                 <InlineNotice variant="info" id="valuation-newer">
-                    {t('result.newer')} <TextLink href={valuationHref(tenantSlug, newer.id)}>{name(newer)}</TextLink>
+                    {t('result.newer')} <TextLink href={valuationHref(tenantSlug, run.newer.id)}>{name(run.newer)}</TextLink>
                 </InlineNotice>
             )}
             <Found
                 tenantSlug={tenantSlug}
                 run={run}
-                onShow={(next) => {
-                    show(next);
-                    document.getElementById('valuation-rows')?.scrollIntoView({ block: 'start' });
-                }}
+                onShow={(next) => showBelow(next, 'ALL')}
                 onOpen={openItem}
             />
-            <ResultRows run={run} outcome={outcome} results={results} onOutcome={show} onOpen={openRow} />
-            <ConclusionSection at={at} />
+            <ResultRows run={run} outcome={outcome} which={which} results={results} onShow={show} onOpen={openRow} />
+            <ConclusionSection at={at} onShow={showBelow} />
             <OtherValuations tenantSlug={tenantSlug} runs={others} />
             {open && (
                 <ItemSheet

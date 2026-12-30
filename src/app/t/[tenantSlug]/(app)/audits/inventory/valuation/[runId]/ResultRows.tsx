@@ -7,28 +7,29 @@ import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { DataTable, createColumns } from '@/components/ui/table';
+import { ToggleGroup } from '@/components/ui/toggle-group';
 import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { Heading } from '@/components/ui/typography';
 import type { ResultRow, RunView } from '@/app-layer/usecases/audit-inventory-runs';
-import { VALUATION_OUTCOMES, foundOf, notTestedOf, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { VALUATION_FOUND, VALUATION_OUTCOMES, foundOf, howManyOf, testedOf, type FoundOutcome, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { foundSaid } from '@/lib/audit-inventory/valuation-words';
 import { extractMutationError } from '@/lib/mutations';
 
 import { wholeChoice } from '../../../datasets/_components/dataset-ui';
-import { useValuationWords } from '../_components/valuation-ui';
+import { WHICH, useValuationWords, type Which } from '../_components/valuation-ui';
 import type { useResults } from './use-run';
 
 /** Every column is on a screen of 1280 px: what is said wraps, and only a number stands whole. */
 const WRAPS = 'block min-w-0 md:max-w-44 md:whitespace-normal wrap-anywhere';
 
-/** How many were found of an outcome, listed or not. */
-export const howManyOf = ({ figures }: Pick<RunView, 'figures'>, outcome: ValuationOutcome) => (outcome === 'NOT_TESTED' ? notTestedOf(figures) : foundOf(figures, outcome)).items;
+const canBeDecided = (outcome: ValuationOutcome): outcome is FoundOutcome => VALUATION_FOUND.some((one) => one === outcome);
 /** Which outcomes this run can have at all. */
 const askedFor = ({ figures: { selling, purchases, arithmetic } }: RunView): ValuationOutcome[] =>
-    VALUATION_OUTCOMES.filter((outcome) => ({ ABOVE_SELLING_PRICE: selling !== null, ABOVE_LAST_PURCHASE: purchases !== null, DOES_NOT_MULTIPLY: arithmetic !== null, NOT_TESTED: selling !== null || purchases !== null })[outcome]);
+    VALUATION_OUTCOMES.filter((outcome) => ({ ABOVE_SELLING_PRICE: selling !== null, ABOVE_LAST_PURCHASE: purchases !== null, DOES_NOT_MULTIPLY: arithmetic !== null, MARKED: true, NOT_TESTED: selling !== null || purchases !== null, NOT_COMPARED_WITH_PURCHASE: selling !== null && purchases !== null })[outcome]);
 /** What the page opens with: the first that has something in it. */
 export const firstOutcome = (run: RunView): ValuationOutcome => {
     const asked = askedFor(run);
-    return asked.find((outcome) => howManyOf(run, outcome) > 0) ?? asked[0] ?? 'DOES_NOT_MULTIPLY';
+    return asked.find((outcome) => howManyOf(run.figures, outcome) > 0) ?? asked[0] ?? 'DOES_NOT_MULTIPLY';
 };
 
 /** The last decision in a few words; how much it explains when that is not all of it. */
@@ -40,26 +41,27 @@ function DecisionSaid({ row, currency }: { row: ResultRow; currency: string | nu
     return <span className="text-content-default">{last.code !== 'ERROR' && last.explained !== last.about ? t('lines.partExplained', { decision, explained: amount(last.explained, currency), all: amount(last.about, currency) }) : decision}</span>;
 }
 
-/** "None" is said only of what was tested. */
-function NoneToShow({ run, outcome }: { run: RunView; outcome: ValuationOutcome }) {
-    const { t } = useValuationWords();
-    const { selling, purchases } = run.figures;
-    const tested = outcome === 'ABOVE_SELLING_PRICE' ? selling?.tested.items : outcome === 'ABOVE_LAST_PURCHASE' ? purchases?.tested.items : run.figures.arithmetic?.lines;
+/** "None" is said only of what was tested, and with how much that was. */
+function NoneToShow({ run, outcome, which }: { run: RunView; outcome: ValuationOutcome; which: Which }) {
+    const { t, said } = useValuationWords();
+    const none = !canBeDecided(outcome) ? t(`lines.none.${outcome}`) : which === 'ALL' || howManyOf(run.figures, outcome) === 0 ? foundSaid(outcome, testedOf(run.figures), foundOf(run.figures, outcome), said(run.list.currency)) : t(`lines.none.${which}`);
     return (
         <p className="p-default text-center text-sm text-content-muted" id="valuation-none-to-show">
-            {t(outcome === 'NOT_TESTED' ? 'lines.none.NOT_TESTED' : tested ? 'lines.none.FOUND' : 'lines.none.NOTHING_TESTED')}
+            {none}
         </p>
     );
 }
 
-export function ResultRows({ run, outcome, results, onOutcome, onOpen }: { run: RunView; outcome: ValuationOutcome; results: ReturnType<typeof useResults>; onOutcome: (outcome: ValuationOutcome) => void; onOpen: (row: ResultRow) => void }) {
+export function ResultRows({ run, outcome, which, results, onShow, onOpen }: { run: RunView; outcome: ValuationOutcome; which: Which; results: ReturnType<typeof useResults>; onShow: (outcome: ValuationOutcome, which: Which) => void; onOpen: (row: ResultRow) => void }) {
     const words = useValuationWords();
     const { t, tInventory, tData, number, money, day, amount, pieces } = words;
     const { currency } = run.list;
-    const options = askedFor(run).map((value) => ({ value, label: t('lines.group', { outcome: t(`outcome.${value}`), count: number(howManyOf(run, value)) }) }));
+    const options = askedFor(run).map((value) => ({ value, label: t('lines.group', { outcome: t(`outcome.${value}`), count: number(howManyOf(run.figures, value)) }) }));
     const chosen = options.find(({ value }) => value === outcome) ?? null;
-    const all = howManyOf(run, outcome);
+    const all = howManyOf(run.figures, outcome);
+    const listed = run.figures.listed[outcome];
     const columns = useMemo(() => {
+        const whyOf = (row: ResultRow) => (run.parameters.selling === null || outcome === 'NOT_COMPARED_WITH_PURCHASE' ? row.purchaseWhyNot : row.sellingWhyNot);
         const each = (id: string, header: string, of: (row: ResultRow) => string | null, under?: (row: ResultRow) => string | null) => ({
             id,
             header,
@@ -99,17 +101,21 @@ export function ResultRows({ run, outcome, results, onOutcome, onOpen }: { run: 
             ...(outcome === 'ABOVE_SELLING_PRICE' ? [each('carried', t('lines.carriedEach'), (row) => row.valueEach), each('sold', t('lines.soldEach'), (row) => row.realisableEach), difference] : []),
             ...(outcome === 'ABOVE_LAST_PURCHASE' ? [each('carried', t('lines.carriedEach'), (row) => row.valueEach), each('cost', t('lines.costEach'), (row) => row.purchaseCost, (row) => row.purchaseOn && day(row.purchaseOn)), difference] : []),
             ...(outcome === 'DOES_NOT_MULTIPLY' ? [whole, difference] : []),
-            ...(outcome === 'NOT_TESTED'
+            ...(outcome === 'MARKED' ? [whole] : []),
+            ...(outcome === 'NOT_TESTED' || outcome === 'NOT_COMPARED_WITH_PURCHASE'
                 ? [
                       whole,
                       {
                           id: 'why',
-                          header: t('lines.whyNot'),
-                          accessorFn: (row: ResultRow) => row.sellingWhyNot ?? row.purchaseWhyNot ?? '',
-                          cell: ({ row: { original: row } }: { row: { original: ResultRow } }) => <span className="block min-w-0 text-content-default md:max-w-80 md:whitespace-normal">{t(`why.${(run.parameters.selling === null ? row.purchaseWhyNot : row.sellingWhyNot) ?? 'COST_INCOMPLETE'}`)}</span>,
+                          header: t(outcome === 'NOT_TESTED' ? 'lines.whyNot' : 'lines.whyNotCompared'),
+                          accessorFn: (row: ResultRow) => whyOf(row) ?? '',
+                          cell: ({ row: { original: row } }: { row: { original: ResultRow } }) => <span className="block min-w-0 text-content-default md:max-w-80 md:whitespace-normal">{t(`why.${whyOf(row) ?? 'COST_INCOMPLETE'}`)}</span>,
                       },
                   ]
-                : [{ id: 'decision', header: t('lines.decision'), accessorFn: (row: ResultRow) => row.decisions.length, cell: ({ row: { original: row } }: { row: { original: ResultRow } }) => <div className={WRAPS}><DecisionSaid row={row} currency={currency} /></div> }]),
+                : []),
+            ...(canBeDecided(outcome)
+                ? [{ id: 'decision', header: t('lines.decision'), accessorFn: (row: ResultRow) => row.decisions.length, cell: ({ row: { original: row } }: { row: { original: ResultRow } }) => <div className={WRAPS}><DecisionSaid row={row} currency={currency} /></div> }]
+                : []),
         ]);
     }, [words, t, outcome, currency, run.parameters.selling, money, day, amount, pieces, onOpen]);
     return (
@@ -118,13 +124,18 @@ export function ResultRows({ run, outcome, results, onOutcome, onOpen }: { run: 
                 <Heading level={2} id="valuation-rows-heading">
                     {t('lines.title')}
                 </Heading>
+                {canBeDecided(outcome) && all > 0 && (
+                    <FormField label={t('lines.which')} className="max-md:w-full">
+                        <ToggleGroup size="sm" ariaLabel={t('lines.which')} options={WHICH.map((value) => ({ value, label: t(`lines.decided.${value}`) }))} selected={which} selectAction={(next) => onShow(outcome, next as Which)} />
+                    </FormField>
+                )}
                 <FormField label={t('lines.show')} className="w-full md:max-w-md">
-                    <Combobox id="valuation-outcome" options={options} selected={chosen} setSelected={(option) => option && onOutcome(option.value as ValuationOutcome)} matchTriggerWidth forceDropdown hideSearch {...wholeChoice(t('lines.show'), chosen?.label)} caret />
+                    <Combobox id="valuation-outcome" options={options} selected={chosen} setSelected={(option) => option && onShow(option.value as ValuationOutcome, 'ALL')} matchTriggerWidth forceDropdown hideSearch {...wholeChoice(t('lines.show'), chosen?.label)} caret />
                 </FormField>
             </div>
-            {results.listed > 0 && results.listed < all && (
+            {listed > 0 && listed < all && (
                 <p className="text-sm text-content-default" id="valuation-rows-cut">
-                    {t('lines.cut', { listed: number(results.listed), all: number(all) })}
+                    {t('lines.cut', { listed: number(listed), all: number(all) })}
                 </p>
             )}
             <DataTable
@@ -137,7 +148,7 @@ export function ResultRows({ run, outcome, results, onOutcome, onOpen }: { run: 
                 loading={results.loading}
                 error={results.error ? extractMutationError(results.error, tData('loadFailed')) : undefined}
                 resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')}
-                emptyState={<NoneToShow run={run} outcome={outcome} />}
+                emptyState={<NoneToShow run={run} outcome={outcome} which={which} />}
             />
             {results.hasMore && (
                 <Button variant="secondary" size="sm" onClick={() => void results.more()} loading={results.loadingMore} id="valuation-more">

@@ -49,6 +49,38 @@ function Decided({ decision, currency, left }: { decision: RunDecisionView; curr
     );
 }
 
+/** Quantity by unit cost in the client's own rows against their amount: every number it was worked out from. */
+function OwnRows({ row, currency }: { row: ResultRow; currency: string | null }) {
+    const { t, number, amount, cents, money, pieces } = useValuationWords();
+    if (row.rowsCompared === null || row.rowsMultiplied === null || row.rowsAmount === null || row.multiplied === null) return null;
+    const apart = row.rowsApart !== null && row.rowsApart !== withoutSign(row.multiplied) ? row.rowsApart : null;
+    const facts = [
+        { label: t('item.ownRowsLabel'), value: number(row.rowsCompared) },
+        row.rowsUnitCost !== null && row.rowsQuantity !== null
+            ? { label: t('item.ownMultiplied'), value: `${pieces(row.rowsQuantity, row.unit)} × ${money(row.rowsUnitCost, null)} = ${money(row.rowsMultiplied, currency)}` }
+            : { label: t('item.ownMultipliedSum'), value: money(row.rowsMultiplied, currency) },
+        { label: t('item.ownAmount'), value: money(row.rowsAmount, currency) },
+        { label: t('item.ownDifference'), value: money(row.multiplied, currency) },
+    ];
+    return (
+        <section className="space-y-tight" aria-labelledby="valuation-item-own-heading" id="valuation-item-own">
+            <Heading level={3} id="valuation-item-own-heading">
+                {t('item.own')}
+            </Heading>
+            <p className="text-sm text-content-default">{t('item.ownText')}</p>
+            <dl className="grid grid-cols-1 gap-default text-sm wrap-anywhere sm:grid-cols-2">
+                {facts.map(({ label, value }) => (
+                    <div key={label} className="min-w-0">
+                        <dt className="text-xs text-content-muted">{label}</dt>
+                        <dd className="tabular-nums text-content-default">{value}</dd>
+                    </div>
+                ))}
+            </dl>
+            {apart && <p className="text-sm text-content-default" id="valuation-item-apart">{t('item.ownEven', { amount: cents(row.multiplied, currency), apart: amount(apart, currency) })}</p>}
+        </section>
+    );
+}
+
 /** What it can be sold for, or why that is not known. */
 function Selling({ row, run }: { row: ResultRow; run: RunView }) {
     const { t, day, money, pieces } = useValuationWords();
@@ -68,10 +100,16 @@ function Selling({ row, run }: { row: ResultRow; run: RunView }) {
                 <p className="text-sm text-content-default">{t('item.soldFacts', { sold: pieces(row.quantitySold, row.unit), low: priced(row.priceLow), high: priced(row.priceHigh) })}</p>
             )}
             {row.quantityReturned !== null && row.quantityReturned !== '0' && <p className="text-sm text-content-default">{t('item.soldReturned', { returned: pieces(row.quantityReturned, row.unit) })}</p>}
-            {selling.from === 'PRICE_LIST' && row.netPrice !== null && <p className="text-sm text-content-muted">{row.priceOn === null ? t('item.priceUndated') : t('item.priceOn', { day: day(row.priceOn) })}</p>}
+            {row.quantityCancelled !== null && row.quantityCancelled !== '0' && <p className="text-sm text-content-default">{t('item.soldCancelled', { cancelled: pieces(row.quantityCancelled, row.unit) })}</p>}
+            {row.priceCorrections !== null && row.priceCorrections !== '0' && (
+                <p className="text-sm text-content-default" id="valuation-item-corrections">
+                    {t('item.priceCorrections', { amount: priced(row.priceCorrections) })}
+                </p>
+            )}
+            {row.priceOn !== null && <p className="text-sm text-content-muted">{t('item.priceOn', { day: day(row.priceOn) })}</p>}
             {row.laterPrice !== null && row.laterPriceOn !== null && (
                 <p className="text-sm text-content-default" id="valuation-item-later">
-                    {usesLater ? t('item.laterUsed', { day: day(row.laterPriceOn), before: priced(row.priceInFile) }) : t('item.laterMarked', { day: day(row.laterPriceOn), price: priced(row.laterPriceInFile) })}
+                    {row.priceInFile === null ? t('item.laterOnly', { day: day(row.laterPriceOn) }) : usesLater ? t('item.laterUsed', { day: day(row.laterPriceOn), before: priced(row.priceInFile) }) : t('item.laterMarked', { day: day(row.laterPriceOn), price: priced(row.laterPriceInFile) })}
                 </p>
             )}
             {steps && <Working id="valuation-steps-selling" side="selling" steps={steps} unit={row.unit} />}
@@ -90,7 +128,7 @@ function Purchase({ row, run }: { row: ResultRow; run: RunView }) {
             <Heading level={3} id="valuation-item-purchase-heading">
                 {t('item.purchase')}
             </Heading>
-            {row.purchaseWhyNot !== null && <p className="text-sm text-content-default">{t('item.notTested', { why: t(`why.${row.purchaseWhyNot}`) })}</p>}
+            {row.purchaseWhyNot !== null && <p className="text-sm text-content-default">{t('item.notCompared', { why: t(`why.${row.purchaseWhyNot}`) })}</p>}
             {row.purchaseOn !== null && <p className="text-sm text-content-muted">{t('item.boughtOn', { day: day(row.purchaseOn) })}</p>}
             {steps && <Working id="valuation-steps-purchase" side="purchase" steps={steps} unit={row.unit} />}
         </section>
@@ -131,15 +169,13 @@ function Item({ tenantSlug, row, at, onDecided, onTouched }: { tenantSlug: strin
                     {t(`item.difference.${about}`, { amount: amount(row.about, currency) })}
                 </p>
             )}
-            {row.outcome === 'DOES_NOT_MULTIPLY' && (
-                <section className="space-y-tight" aria-labelledby="valuation-item-own-heading" id="valuation-item-own">
-                    <Heading level={3} id="valuation-item-own-heading">
-                        {t('item.own')}
-                    </Heading>
-                    <p className="text-sm text-content-default">{t('item.ownText')}</p>
-                </section>
+            {(row.outcome === 'DOES_NOT_MULTIPLY' || row.signs.includes('ROWS_EVEN_OUT')) && <OwnRows row={row} currency={currency} />}
+            {list.rowsRemoved && (
+                <p className="text-sm text-content-muted" id="valuation-item-rows-removed">
+                    {t('item.rowsRemoved')}
+                </p>
             )}
-            {!list.deleted && (
+            {!list.deleted && !list.rowsRemoved && (
                 <p className="text-sm">
                     <TextLink href={`${inventoryHref(tenantSlug, audit.id, list.datasetId)}&item=${encodeURIComponent(row.code)}`}>{t('item.toRow')}</TextLink>
                 </p>
@@ -219,7 +255,7 @@ export function ItemSheet({ tenantSlug, open, listed, at, onDecided, onClose }: 
     const [touched, setTouched] = useState(false);
     const [leaving, setLeaving] = useState(false);
     // The page of the results that begins with this item, for one opened from a link or from a page not read yet.
-    const own = useTenantSWR<ResultsPageView>(listed ? null : itemsOfPath(at.run.id, open.outcome, String(open.rank - 1)), { keepPreviousData: false });
+    const own = useTenantSWR<ResultsPageView>(listed ? null : itemsOfPath(at.run.id, open.outcome, 'ALL', String(open.rank - 1)), { keepPreviousData: false });
     const row = listed ?? own.data?.rows.find(({ rank }) => rank === open.rank);
     const gone = !row && (own.error !== undefined || own.data !== undefined);
     const name = row ? (row.name ?? row.code) : t(`outcome.${open.outcome}`);

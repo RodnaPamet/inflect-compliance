@@ -1,24 +1,25 @@
 'use client';
 
 /**
- * Making a valuation (Infleqt Audit 7c). A long list takes up to a minute, and
+ * Making a valuation (Infleqt Audit 7c). A very long list takes up to three minutes, and
  * sometimes it has to wait for an import or for another calculation: the page then asks
- * again by itself, for two minutes. It always sends the same key until an answer in the
+ * again by itself, for four minutes. It always sends the same key until an answer in the
  * form changes, so a run whose answer was lost is found and not made twice.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { RunView } from '@/app-layer/usecases/audit-inventory-runs';
 import { apiPost } from '@/lib/api-client';
+import { CALCULATION_TRANSACTION_MS } from '@/lib/audit-inventory/runs';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { refusedBecause } from '../../../datasets/_components/dataset-ui';
 import { RUNS_PATH } from '../_components/valuation-ui';
 
-/** The server stops a calculation after 90 seconds. */
-const ANSWER_MS = 100_000;
+/** The server ends the whole of it before this. */
+const ANSWER_MS = CALCULATION_TRANSACTION_MS + 10_000;
 const AGAIN_MS = 5_000;
-const PATIENCE_MS = 120_000;
+const PATIENCE_MS = 240_000;
 /** Said by what stands before the application, which knows nothing of the calculation. */
 const NO_ANSWER: ReadonlySet<number | undefined> = new Set([undefined, 502, 503, 504]);
 

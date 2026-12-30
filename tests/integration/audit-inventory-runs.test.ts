@@ -22,7 +22,7 @@ const USUAL = { hour: 1_000, live: 20, kept: 100, large: 200_000, listed: 10_000
 const limits = { ...USUAL };
 jest.mock('@/lib/audit-inventory/runs', () =>
     Object.defineProperties({ ...jest.requireActual('@/lib/audit-inventory/runs') }, {
-        CALCULATIONS_AN_HOUR: { get: () => limits.hour }, RUNS_LIVE_MAX: { get: () => ({ VALUATION: limits.live, SLOW_MOVING: 20, COUNT_COMPARISON: 100 }) }, RUNS_KEPT_MAX: { get: () => limits.kept },
+        CALCULATIONS_AN_HOUR: { get: () => limits.hour }, RUNS_LIVE_MAX: { get: () => ({ VALUATION: limits.live, AGEING: 20, COUNT_COMPARISON: 100 }) }, RUNS_KEPT_MAX: { get: () => limits.kept },
         LARGE_CALCULATION_ROWS: { get: () => limits.large }, RESULTS_LISTED_MAX: { get: () => limits.listed },
     }),
 );
@@ -31,13 +31,16 @@ import { prismaTestClient } from '../helpers/db';
 import { machine, resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal, refusalDetails } from '../helpers/inventory-world';
 import { runInTenantContext } from '@/lib/db-context';
+import { clearAllRateLimits } from '@/lib/security/rate-limit';
 import { AuditDatasetRepository } from '@/app-layer/repositories/AuditDatasetRepository';
+import { AuditInventoryReadRepository } from '@/app-layer/repositories/AuditInventoryReadRepository';
 import { AuditInventoryRunRepository } from '@/app-layer/repositories/AuditInventoryRunRepository';
 import { nextTurnAt } from '@/app-layer/services/audit-dataset-turn';
 import { deleteAuditDataset } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryItem, getInventoryReadiness } from '@/app-layer/usecases/audit-inventory';
 import { setInventoryCountAside, startInventoryCount } from '@/app-layer/usecases/audit-inventory-counts';
 import { recordInventoryEntry } from '@/app-layer/usecases/audit-inventory-counting';
+import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { exportInventoryRun } from '@/app-layer/usecases/audit-inventory-run-export';
 import { concludeInventoryRun, decideInventoryResult, reviewInventoryRun } from '@/app-layer/usecases/audit-inventory-run-judgement';
 import { getInventoryRun, listInventoryResults, listInventoryRuns, makeInventoryRun, setInventoryRunAside, type ResultRow, type RunView } from '@/app-layer/usecases/audit-inventory-runs';
@@ -53,6 +56,7 @@ const world = inventoryWorld(prisma);
 const { A, B, COMPLIANCE, at, ctxOf, dataset, stockList } = world;
 
 beforeAll(world.make);
+beforeEach(clearAllRateLimits);
 afterEach(async () => {
     Object.assign(limits, USUAL);
     jest.restoreAllMocks();
@@ -100,9 +104,9 @@ describe('a run', () => {
         const { run, list, priceList } = await example();
         const [stock, price] = await Promise.all([list, priceList].map((id) => prisma.auditDataset.findUniqueOrThrow({ where: { id } })));
         expect(run).toMatchObject({
-            number: 1, procedure: 'VALUATION', formulaVersion: 1, formulasChanged: false, closed: false, newestId: run.id, warnings: [], setAside: null, conclusion: null, conclusions: [], conclusionOutOfDate: false, lastSignOff: 0, damaged: [],
-            list: { datasetId: list, label: 'Stock', day: '2025-12-31', currency: 'EUR', contentHash: stock!.contentHash, deleted: false },
-            sources: [{ role: 'PRICE', datasetId: priceList, label: 'Цени', contentHash: price!.contentHash, deleted: false }],
+            number: 1, procedure: 'VALUATION', formulaVersion: 1, formulasChanged: false, closed: false, newer: null, warnings: [], setAside: null, conclusion: null, conclusions: [], conclusionOutOfDate: false, changedSince: null, lastSignOff: 0, damaged: [],
+            list: { datasetId: list, label: 'Stock', day: '2025-12-31', currency: 'EUR', contentHash: stock!.contentHash, kind: 'STOCK_LIST', warnings: [], rowsRemoved: false, deleted: false },
+            sources: [{ role: 'PRICE', datasetId: priceList, label: 'Цени', contentHash: price!.contentHash, day: '2025-12-31', currency: 'EUR', kind: 'PRICE_LIST', deleted: false }],
             parameters: { groups: null, selling: { from: 'PRICE_LIST', datasetId: priceList, sellingCost: '5', completionCost: '0', vatRate: '20', discount: '0', later: { days: 90, used: true } }, purchases: null, smallest: { amount: '1', percent: '0' } },
             audit: { id: at[A]!.audit, title: 'FY2025', status: 'IN_PROGRESS' }, madeBy: { id: world.people.ann, name: 'Ann Auditor' },
             decided: { ABOVE_SELLING_PRICE: { items: 0, amount: '0', explained: '0' } },
@@ -130,6 +134,30 @@ describe('a run', () => {
         expect(await refusal(makeInventoryRun(ann(), { ...input, smallest: { amount: '2', percent: '0' } }))).toEqual([409, 'COMMAND_KEY_REUSED']);
         expect(await refusal(makeInventoryRun(boris(), input))).toEqual([409, 'COMMAND_KEY_REUSED']);
         expect(await prisma.auditInventoryRun.count({ where: { tenantId: A } })).toBe(1);
+    });
+
+    it('sent again and let in only after the first was kept is the first, and no second one', async () => {
+        const [list, priceList] = [await stockList(LIST), await prices()];
+        const input = making(list, { selling: fromPrices(priceList) });
+        const asItIs = AuditInventoryReadRepository.takeDrawTurn.bind(AuditInventoryReadRepository);
+        let first: RunView | undefined;
+        jest.spyOn(AuditInventoryReadRepository, 'takeDrawTurn').mockImplementationOnce(async (...args) => {
+            first = await makeInventoryRun(ann(), input);
+            return asItIs(...args);
+        });
+        expect((await makeInventoryRun(ann(), input)).id).toBe(first!.id);
+        expect(await prisma.auditInventoryRun.count({ where: { tenantId: A } })).toBe(1);
+    });
+
+    it('is of one audit: the list and the prices of another one in the workspace are not found', async () => {
+        const [list, priceList] = [await stockList(LIST), await prices()];
+        const other = await prisma.audit.create({ data: { tenantId: A, title: 'FY2024', status: 'IN_PROGRESS' } });
+        const asked = (datasetId: string, choices: object) => refusal(makeInventoryRun(ann(), { ...making(datasetId, choices), auditId: other.id }));
+        expect(await asked(list, { selling: fromPrices(priceList) })).toEqual([404, null]);
+        await make(list, { selling: fromPrices(priceList) });
+        const { runs, choices } = await listInventoryRuns(ann(), { auditId: other.id, procedure: 'VALUATION' });
+        expect([runs, choices.stockLists, choices.priceLists]).toEqual([[], [], []]);
+        await prisma.audit.delete({ where: { id: other.id } });
     });
 
     it('two at once are two with their own numbers, or one waits by name', async () => {
@@ -297,6 +325,21 @@ describe('what cannot be compared is refused by name, and nothing is kept', () =
     });
 });
 
+it('has the database stop it: a usual one after a minute, a large one after three', async () => {
+    const [list, priceList] = [await stockList(LIST), await prices()];
+    const said: string[] = [];
+    const asItIs = AuditInventoryRunRepository.planAsUsual.bind(AuditInventoryRunRepository);
+    jest.spyOn(AuditInventoryRunRepository, 'planAsUsual').mockImplementation(async (db) => {
+        const [now] = await db.$queryRaw<Array<{ at: string }>>`SELECT current_setting('statement_timeout') AS "at"`;
+        said.push(now!.at);
+        await asItIs(db);
+    });
+    await make(list, { selling: fromPrices(priceList) });
+    limits.large = 4;
+    await make(list, { selling: fromPrices(priceList) });
+    expect(said).toEqual(['1min', '3min']);
+});
+
 describe('a large one takes its turn', () => {
     it('beside imports, the night and another large one; a small one asks nobody', async () => {
         const [list, priceList] = [await stockList(LIST), await prices()];
@@ -330,9 +373,15 @@ describe('a large one takes its turn', () => {
         expect([turns[0] instanceof Date, turns[1]]).toEqual([true, null]);
     });
 
-    it('and a workspace makes so many in an hour', async () => {
-        const { list, priceList } = await example();
-        limits.hour = 1;
+    it('and a workspace starts so many in an hour: one that was refused was work too, one told to wait or already made was not', async () => {
+        limits.hour = 2;
+        const [list, priceList, input] = await example().then(({ list: l, priceList: p }) => [l, p, making(l, { selling: fromPrices(p) })] as const);
+        await prisma.$transaction(async (other) => {
+            await AuditInventoryReadRepository.takeDrawTurn(other, ann());
+            expect(await refusal(makeInventoryRun(ann(), input))).toEqual([409, 'CALCULATION_WAITS']);
+        });
+        const elsewhere = await dataset('PRICE_LIST', [{ itemCode: 'ДРУГ', unitPrice: '10' }], { vatIncluded: true });
+        expect(await refusal(make(list, { selling: fromPrices(elsewhere) }))).toEqual([409, 'NO_ITEM_IN_COMMON']);
         expect(await refusalDetails(make(list, { selling: fromPrices(priceList) }))).toEqual({ reason: 'CALCULATION_WAITS', waitsFor: 'HOUR_IS_FULL', after: expect.stringMatching(/^\d{4}-/) });
     });
 });
@@ -345,7 +394,7 @@ describe('the client’s data under a run', () => {
         }
         expect(await refusal(setInventoryRunAside(ann(), run.id, asideFor('OTHER_REASON')))).toEqual([400, 'NOTE_NEEDED']);
         const aside = await setInventoryRunAside(ann(), run.id, asideFor('OTHER_REASON', 'Грешен файл'));
-        expect(aside).toMatchObject({ setAside: { code: 'OTHER_REASON', note: 'Грешен файл', by: { name: 'Ann Auditor' } }, newestId: null, can: { record: false, review: false, export: true } });
+        expect(aside).toMatchObject({ setAside: { code: 'OTHER_REASON', note: 'Грешен файл', by: { name: 'Ann Auditor' } }, newer: null, can: { record: false, review: false, export: true } });
         expect(await setInventoryRunAside(ann(), run.id, asideFor('OTHER_REASON', 'Грешен файл'))).toEqual(aside);
         expect(await refusal(setAside(run))).toEqual([409, 'RUN_SET_ASIDE']);
         for (const act of [decide(run), conclude(run, aside), review(run, 1)]) expect(await refusal(act)).toEqual([409, 'RUN_SET_ASIDE']);
@@ -391,6 +440,15 @@ describe('a decision', () => {
         expect(second.run.standsOn).not.toBe(first.run.standsOn);
     });
 
+    it('is taken about the largest difference client data can make, and is told in the figures', async () => {
+        const most = '999999999999999.999999';
+        const run = await make(await stockList([{ itemCode: 'КОД-1', quantity: most, unitCost: most, amount: '1' }, { itemCode: 'КОД-1', quantity: most, unitCost: most, amount: '1' }]));
+        const [row] = await rowsOf(run, 'DOES_NOT_MULTIPLY');
+        expect(row!.about).toBe('-1999999999999999999995999999998');
+        const { row: decided } = await decide(run, { outcome: 'DOES_NOT_MULTIPLY', code: 'UNIT_DIFFERENCE', explained: '1' });
+        expect(decided.decisions[0]).toMatchObject({ about: row!.about, explained: '-1' });
+    });
+
     it('is refused with its reason, and sent again it is one', async () => {
         const { run } = await example();
         const explained = { code: 'PRICE_NOT_TYPICAL' };
@@ -422,7 +480,7 @@ describe('a conclusion and its review', () => {
         const { run: decided } = await decide(run, { code: 'PRICE_NOT_TYPICAL', explained: '55' });
         expect(await refusal(conclude(run, run))).toEqual([409, 'RESULTS_CHANGED']);
         const concluded = await conclude(run, decided);
-        const figures = { found: { ABOVE_SELLING_PRICE: { items: 1, amount: '155', decided: { items: 1, amount: '155', explained: '55' } }, ABOVE_LAST_PURCHASE: { items: 0, amount: '0', decided: { items: 0, amount: '0', explained: '0' } }, DOES_NOT_MULTIPLY: { items: 0, amount: '0', decided: { items: 0, amount: '0', explained: '0' } } }, notTested: { items: 1, value: '900' }, damaged: 0 };
+        const figures = { found: { ABOVE_SELLING_PRICE: { items: 1, amount: '155', decided: { items: 1, amount: '155', explained: '55' } }, ABOVE_LAST_PURCHASE: { items: 0, amount: '0', decided: { items: 0, amount: '0', explained: '0' } }, DOES_NOT_MULTIPLY: { items: 0, amount: '0', decided: { items: 0, amount: '0', explained: '0' } } }, notTested: { items: 1, value: '900', unknown: 0 }, tested: { all: { items: 3, value: '2500' }, selling: { items: 2, value: '1600' }, purchases: null, ownRows: null }, damaged: [] };
         expect(concluded).toMatchObject({ lastSignOff: 1, conclusionOutOfDate: false, conclusion: { by: { name: 'Ann Auditor' }, outOfDate: false, reviewed: null } });
         expect(concluded.conclusions).toEqual([{ ordinal: 1, text: 'Обезценката трябва да се осчетоводи', by: { id: world.people.ann, name: 'Ann Auditor' }, at: expect.any(String), review: null, figures }]);
         expect(await refusal(conclude(run, decided))).toEqual([409, 'CONCLUSION_CHANGED']);
@@ -434,8 +492,11 @@ describe('a conclusion and its review', () => {
         expect(reviewed.conclusions[0]!.review).toMatchObject({ by: { name: 'Борис Преброител' } });
         expect(await refusal(review(run, 1))).toEqual([409, 'ALREADY_REVIEWED']);
         expect(await offered()).toBe(false);
+        expect(reviewed.changedSince).toBeNull();
         const { run: later } = await decide(run, { after: 1 });
         expect(later).toMatchObject({ conclusionOutOfDate: true, conclusion: { outOfDate: true } });
+        // What was recorded after it, so that nobody has to look for it.
+        expect(later.changedSince).toEqual({ decisions: [{ outcome: 'ABOVE_SELLING_PRICE', rank: 1, code: 'КОД-1', name: 'Меден чайник', decision: 'ERROR', by: { id: world.people.ann, name: 'Ann Auditor' }, at: expect.any(String) }], more: false, damaged: [] });
         expect((await conclude(run, later, 'Втора мисъл', manager())).conclusions.map(({ ordinal, text }) => [ordinal, text])).toEqual([[3, 'Втора мисъл'], [1, 'Обезценката трябва да се осчетоводи']]);
         expect(await refusal(review(run, 1, ann()))).toEqual([409, 'CONCLUSION_CHANGED']);
         await decide(run, { after: 2 });
@@ -478,7 +539,10 @@ it('what a test count of the list found damaged is said beside its item, and mak
         { code: 'КОД-1', name: 'Меден чайник', group: 'Съдове', unit: 'бр', ...by, damaged: '7', counted: '100', listed: [{ outcome: 'ABOVE_SELLING_PRICE', rank: 1 }] },
         { code: 'КОД-2', name: '=1+1', group: 'Съдове', unit: 'бр', ...by, damaged: '2', counted: '50', listed: [] },
     ]);
-    expect(said.conclusionOutOfDate).toBe(true);
+    expect(said).toMatchObject({ conclusionOutOfDate: true, changedSince: { decisions: [], damaged: ['КОД-1', 'КОД-2'] } });
+    // Another list of the audit is other goods, whatever their codes are.
+    const elsewhere = await make(await stockList([{ itemCode: 'КОД-1', quantity: '1', amount: '900', unit: 'бр' }], { label: 'Другият склад' }), { selling: run.parameters.selling });
+    expect([elsewhere.damaged, (await rowsOf(elsewhere))[0]!.signs]).toEqual([[], []]);
     expect((await rowsOf(run))[0]).toMatchObject({ signs: ['DAMAGED_AT_COUNT'], damaged: [{ damaged: '7', counted: '100' }] });
     // The run itself found the same as before.
     expect(said.figures).toEqual(run.figures);
@@ -525,31 +589,60 @@ describe('the Excel file', () => {
         await review(run, 1);
         const { bytes, fileName } = await exportInventoryRun(boris(), run.id, 'en');
         expect(fileName).toBe('valuation-1.xlsx');
-        const { Summary: summary, 'Above selling price': above, 'Above purchase cost': dearer, 'Not tested': notTested, Decisions: decisions, 'Damaged at a count': damaged, Conclusions: conclusions, ...none } = await sheetsIn(bytes);
+        const { Summary: summary, 'Above selling price': above, 'Above purchase cost': dearer, 'Not tested': notTested, Decisions: decisions, 'No purchase to compare': notCompared, 'Damaged at a count': damaged, Conclusions: conclusions, ...none } = await sheetsIn(bytes);
         expect(none).toEqual({});
         const said = new Map(summary!.map(([what, value]) => [what, value]));
-        expect(Object.fromEntries([...said].filter(([what]) => !/SHA-256|^This file|^Calculated by|^Concluded by|^Reviewed by|^Item|^How to/.test(String(what))))).toEqual({
+        expect(said.get('How the net realisable value is worked out')).toMatch(/less the usual discount/);
+        expect(Object.fromEntries([...said].filter(([what]) => !/SHA-256|^This file|^Calculated by|^Concluded by|^Reviewed by|^How|^What counts|^What this/.test(String(what))))).toEqual({
             What: 'Value', Client: `${A} Ltd`, 'Audit firm': expect.stringMatching(/-firm$/), Audit: 'FY2025', Calculation: 'Valuation 1', State: 'In use', 'Version of the formulas': 1,
-            'Stock list': 'Stock', 'Stock list: the client’s file': 'stock.csv', 'Day of the list': '2025-12-31', Currency: 'EUR', 'Product group': 'All',
-            'Price list': 'Цени', 'Price list: the client’s file': 'stock.csv', 'Usual discount, % of the price': 0, 'Lower prices looked for so many days after the list': 90, 'A later lower price is compared with': 'Yes', 'VAT in the selling prices, %': 20, 'Costs of selling, % of the price': 5, 'Costs of completing, % of the price': 0,
-            'Purchase costs': 'Доставки', 'Purchase costs: the client’s file': 'stock.csv', 'VAT in the purchase costs, %': 'They do not include VAT', 'Smallest difference listed': 1, 'Smallest difference listed, % of the value': 0,
-            'Their value': '123456791512.345678',
-            'Price list: items of the list that are in it': 2, 'Price list: items tested': 2, 'Price list: their value': 1_600, 'Price list: items carried above it': 1, 'Price list: by': 0, 'Price list: items above it by less than is listed': 0,
-            'Price list: not tested. Not in the price list': 2, 'Price list: their value. Not in the price list': '123456789912.345678',
-            'Purchase costs: items of the list that are in it': 1, 'Purchase costs: items tested': 1, 'Purchase costs: their value': 1_200, 'Purchase costs: items carried above it': 1, 'Purchase costs: by': 0, 'Purchase costs: items above it by less than is listed': 0,
-            'Purchase costs: not tested. No purchase of it up to the day of the stock list': 3, 'Purchase costs: their value. No purchase of it up to the day of the stock list': '123456790312.345678',
-            'Carried above what it can be sold for: items listed': 1, 'Carried above the last purchase cost: items listed': 1, 'Not tested: items listed': 2,
-            'Carried above what it can be sold for: items decided on': 1, 'Carried above what it can be sold for: difference decided on': 155, 'Carried above what it can be sold for: explained of it': 100,
+            'Stock list': 'Stock', 'Currency of the stock list, and of every figure worked out': 'EUR', 'Day of the stock list': '2025-12-31', 'File of the client with the stock list': 'stock.csv', 'Product group': 'All',
+            'Price list': 'Цени', 'Currency of the price list': 'EUR', 'Day of the price list, from which a price without a date counts': '2025-12-31', 'File of the client with the prices': 'stock.csv',
+            'Usual discount, % of the price': 0, 'Lower prices looked for so many days after the list': 90, 'A later lower price is compared with': 'Yes', 'VAT in the selling prices, %, taken off': 20, 'Costs of selling, % of the price without VAT and after the discount': 5, 'Costs of completing, % of the same price': 0,
+            'Purchase costs': 'Доставки', 'Currency of the purchase costs': 'EUR', 'Last day the purchases cover': '2025-12-31', 'File of the client with the purchases': 'stock.csv', 'VAT in the purchase costs, %, taken off': 'The prices are without VAT', 'Smallest difference listed': 1, 'Smallest difference listed, % of the value': 0,
+            'Items of the list': 4, 'What they are carried at, together': '123456791512.345678', 'Of that, items carried above zero': '123456791512.345678', 'Items carried below zero': 0, 'What those below zero are carried at': 0, 'Items without a value, or with only a part of it': 0, 'Items with neither quantity nor value': 0,
+            'Items of the stock list that are in the price list': 2, 'Items tested against a selling price': 2, 'What the items tested against a selling price are carried at, of those above zero': 1_600, 'Items carried above what they can be sold for': 1,
+            'Items above what they can be sold for by no more than your smallest difference, not listed': 0, 'Items not tested against a selling price. Not in the price list': 2, 'What those not tested against a selling price are carried at. Not in the price list': '123456789912.345678',
+            'Items of the stock list that are in the purchases': 1, 'Items compared with the last purchase': 1, 'What the items compared with the last purchase are carried at, of those above zero': 1_200, 'Items carried above the last purchase cost': 1,
+            'Items above the last purchase only by rounding or by no more than your smallest difference, not listed': 0, 'Items not compared with a purchase. No purchase of it up to the day of the stock list': 3, 'What those not compared with a purchase are carried at. No purchase of it up to the day of the stock list': '123456790312.345678',
+            'By how much they are carried above what they can be sold for, after the costs of selling': 155, 'By how much those are above what they can be sold for': 0, 'By how much they are carried above the last purchase cost': 60, 'By how much those are above the last purchase': 0,
+            'Carried above what it can be sold for: items listed': 1, 'Carried above the last purchase cost: items listed': 1, 'Not tested: items listed': 2, 'Not compared with a purchase: items listed': 3,
+            'Carried above what it can be sold for: items decided on': 1, 'Carried above what it can be sold for: difference decided on': 155, 'Carried above what it can be sold for: explained of it': 100, 'Items found damaged at a test count': 0,
             Conclusion: '+Обезценка', 'Given before the last change': 'No',
         });
+        expect(summary!.map(([what]) => what).filter((what, i, all) => all.indexOf(what) !== i && what !== 'What counts only as rounding')).toEqual([]);
         const column = (sheet: Array<Array<string | number | null>>, name: string) => sheet.slice(1).map((row) => row[sheet[0]!.indexOf(name)] ?? null);
-        expect([column(above!, 'Code'), column(above!, 'Selling price for one, without VAT'), column(above!, 'Can be sold for, less the costs'), column(above!, 'Carried above it by'), column(above!, 'Last decision'), column(above!, 'Left as an error')]).toEqual([['КОД-1'], [11], [1_045], [155], ['The price is not a usual one'], [55]]);
-        expect([column(dearer!, 'Last purchase cost for one, without VAT'), column(dearer!, 'Bought on'), column(dearer!, 'Carried above the last cost by')]).toEqual([[11.4], ['2025-12-10'], [60]]);
-        expect([column(notTested!, 'Code'), column(notTested!, 'Value in the list'), column(notTested!, 'Why it was not tested against a selling price')]).toEqual([['=КОД-4', 'КОД-3'], ['123456789012.345678', 900], ['Not in the price list', 'Not in the price list']]);
+        expect([column(above!, 'Code'), column(above!, 'Selling price for one, without VAT and after the discount (EUR)'), column(above!, 'Net realisable value: can be sold for, less the costs of selling and completing (EUR)'), column(above!, 'Carried above the net realisable value by (EUR)'), column(above!, 'Last decision'), column(above!, 'Left as an error (EUR)')]).toEqual([['КОД-1'], [11], [1_045], [155], ['The price is not a usual one'], [55]]);
+        expect([column(dearer!, 'Last purchase cost for one, without VAT (EUR)'), column(dearer!, 'Bought on'), column(dearer!, 'Carried above the last purchase cost by (EUR)')]).toEqual([[11.4], ['2025-12-10'], [60]]);
+        expect([column(notTested!, 'Code'), column(notTested!, 'Value in the list (EUR)'), column(notTested!, 'Why it was not tested against a selling price')]).toEqual([['=КОД-4', 'КОД-3'], ['123456789012.345678', 900], ['Not in the price list', 'Not in the price list']]);
         expect(decisions!.slice(1).map((row) => row.slice(1, 9))).toEqual([['КОД-1', 'Меден чайник', 1, 155, 'Another reason', 55, '@виж фактурата', 'No'], ['КОД-1', 'Меден чайник', 2, 155, 'The price is not a usual one', 100, 'Говорихме с продавача', 'Yes']]);
-        expect(damaged).toHaveLength(1);
+        expect(column(notCompared!, 'Why it was not compared with a purchase')).toEqual(Array(3).fill('No purchase of it up to the day of the stock list'));
+        expect(damaged!.slice(1).flat().filter((cell) => cell !== null)).toEqual(['No test count of this list found damaged goods.']);
         expect([column(conclusions!, 'Conclusion'), column(conclusions!, 'Now'), column(conclusions!, 'Reviewed by')]).toEqual([['+Обезценка'], ['The last one'], ['Борис Преброител']]);
-        expect(String(column(conclusions!, 'What the calculation said then')[0])).toContain('Carried above what it can be sold for: 1 items, 155.00 EUR. Decided: 1 items, 100.00 EUR explained.');
+        expect(String(column(conclusions!, 'What the calculation said then')[0])).toBe('Carried above what it can be sold for: 1 item, 155.00 EUR.\nCarried above the last purchase cost: 1 item, 60.00 EUR.\nTested against a selling price: 2 of 4 items, 1,600.00 EUR of 123,456,791,512.35 EUR.\nNot tested: 2 items, 123,456,789,912.35 EUR.\nCarried above what it can be sold for. Decided: 1. Explained: 100.00 EUR.');
+    });
+
+    it('names the currency of each file, where the two differ, and has every row of the list’s arithmetic', async () => {
+        const list = await stockList([{ itemCode: 'КОД-1', quantity: '10', unitCost: '10', amount: '80' }, { itemCode: 'КОД-2', quantity: '1', unitCost: '5', amount: '15' }, { itemCode: 'КОД-2', quantity: '1', unitCost: '5', amount: '-5' }], { currency: 'BGN' });
+        const run = await make(list, { selling: fromPrices(await dataset('PRICE_LIST', [{ itemCode: 'КОД-1', unitPrice: '1' }, { itemCode: 'КОД-2', unitPrice: '100' }], { vatIncluded: false }), { vatRate: null }) });
+        const { Summary: summary, 'Above selling price': above, Arithmetic: own, 'With a note': marked } = await sheetsIn((await exportInventoryRun(ann(), run.id, 'en')).bytes);
+        const said = new Map(summary!.map(([what, value]) => [what, value]));
+        expect([said.get('Currency of the stock list, and of every figure worked out'), said.get('Currency of the price list')]).toEqual(['BGN', 'EUR']);
+        const at_ = (sheet: typeof above, name: string) => { expect(sheet![0]).toContain(name); return sheet![1]![sheet![0]!.indexOf(name)]; };
+        expect([at_(above, 'Selling price for one in the file (EUR)'), at_(above, 'Carried above the net realisable value by (BGN)')]).toEqual([1, 61.419615]);
+        expect(['Rows compared', 'Quantity in those rows', 'Unit cost, when it is one row (BGN)', 'Quantity by unit cost, added up (BGN)', 'Amounts of those rows, added up (BGN)', 'Amount less quantity by unit cost (BGN)'].map((name) => at_(own, name))).toEqual([1, 10, 10, 100, 80, -20]);
+        expect(['Code', 'Amount less quantity by unit cost (BGN)', 'Differences of the single rows, added up (BGN)', 'Notes'].map((name) => at_(marked, name))).toEqual(['КОД-2', 0, 20, 'Differences in its rows cancel each other out']);
+    });
+
+    it('says the same on every sheet, also when somebody decides while it is made', async () => {
+        const { run } = await example();
+        const asItIs = AuditInventoryRunRepository.results.bind(AuditInventoryRunRepository);
+        jest.spyOn(AuditInventoryRunRepository, 'results').mockImplementationOnce(async (...args) => {
+            await decide(run);
+            return asItIs(...args);
+        });
+        const during = await sheetsIn((await exportInventoryRun(ann(), run.id, 'en')).bytes);
+        expect(during.Decisions!.slice(1).flat().filter((cell) => cell !== null)).toEqual(['No decision was made about an item.']);
+        expect((await sheetsIn((await exportInventoryRun(ann(), run.id, 'en')).bytes)).Decisions).toHaveLength(2);
     });
 
     it('in either language has a word for everything', async () => {
@@ -592,10 +685,11 @@ it('the register says what the newest valuation of a list found, and the sheet o
     const second = await make(list, { selling: fromPrices(priceList), groups: ['Съдове'] });
     expect(await listOf(other)).toBeNull();
     expect(await listOf(list)).toEqual({
-        id: second.id, number: 2, someGroups: true, notTested: { items: 0, value: '0' },
+        id: second.id, number: 2, someGroups: true, notTested: { items: 0, value: '0', unknown: 0 }, conclusion: 'none',
+        tested: { all: { items: 2, value: '1600' }, selling: { items: 2, value: '1600' }, purchases: null, ownRows: null },
         found: { ABOVE_SELLING_PRICE: { items: 1, amount: '155' }, ABOVE_LAST_PURCHASE: { items: 0, amount: '0' }, DOES_NOT_MULTIPLY: { items: 0, amount: '0' } },
     });
-    const row = { outcome: 'ABOVE_SELLING_PRICE', rank: 1, about: '155', left: '155', whyNot: null, decision: null };
+    const row = { outcome: 'ABOVE_SELLING_PRICE', rank: 1, about: '155', left: '155', whyNot: null, signs: [], decision: null };
     expect(await itemOf(list, 'КОД-1')).toEqual([
         { id: second.id, number: 2, setAside: false, currency: 'EUR', otherList: false, rows: [row] },
         { id: run.id, number: 1, setAside: false, currency: 'EUR', otherList: false, rows: [{ ...row, left: '100.5', decision: 'OTHER' }] },
@@ -625,6 +719,16 @@ it('the audit trail names no item, amount, person or word', async () => {
     expect(raw!.text).toMatch(/^v[12]:/);
 });
 
+it('nothing is added to a finished run, for every role: no row, no file', async () => {
+    const { run } = await example();
+    const row = await prisma.auditInventoryResult.findFirstOrThrow({ where: { runId: run.id, outcome: 'ABOVE_SELLING_PRICE' } });
+    const source = await prisma.auditInventoryRunSource.findFirstOrThrow({ where: { runId: run.id } });
+    await expect(prisma.auditInventoryResult.create({ data: { ...row, rank: 2 } })).rejects.toThrow(/INVENTORY_RUN_IS_WHOLE/);
+    await expect(prisma.auditInventoryRunSource.create({ data: { ...source, role: 'PURCHASES' } })).rejects.toThrow(/INVENTORY_RUN_IS_WHOLE/);
+    await expect(runInTenantContext(ann(), (db) => db.auditInventoryResult.create({ data: { ...row, rank: 2 } }))).rejects.toThrow(/INVENTORY_RUN_IS_WHOLE|permission denied/);
+    expect(await rowsOf(run)).toHaveLength(1);
+});
+
 it('no run, source or row is changed, for every role; the app’s own only sets a run aside', async () => {
     const { run } = await example();
     const where = { id: run.id };
@@ -649,7 +753,7 @@ it('no run, source or row is changed, for every role; the app’s own only sets 
     const live = await make(run.list.datasetId, { selling: run.parameters.selling });
     await decide(live);
     const { id: _d, ordinal: _o, commandKey: _k, ...decided } = await prisma.auditInventoryDecision.findFirstOrThrow({ where: { runId: live.id } });
-    for (const wrong of [{ explained: '-1' }, { explained: '156', decisionCode: 'OTHER' }, { decisionCode: 'GOODS_IN_TRANSIT', explained: '1' }, { runId: null }, { resultRank: null }, { source: 'COUNT' }]) {
+    for (const wrong of [{ explained: '-1' }, { explained: '156', decisionCode: 'OTHER' }, { decisionCode: 'ELSE', explained: '1' }, { runId: null }, { resultRank: null }, { source: 'COUNT' }]) {
         await expect(prisma.auditInventoryDecision.create({ data: { ...decided, ordinal: 9, commandKey: randomUUID(), ...wrong } })).rejects.toThrow(/AuditInventoryDecision_/);
     }
     // Of a row that is not listed there is no decision.
@@ -704,4 +808,26 @@ describe('who may', () => {
         await expect(runInTenantContext(ctxOf(B), (db) => db.auditInventoryRun.create({ data: copy(A, same.auditId) }))).rejects.toThrow(/row-level security/);
         await expect(prisma.auditInventoryRun.create({ data: copy(B, at[B]!.audit) })).rejects.toThrow(/Foreign key/i);
     });
+});
+
+it('a run goes with its audit and with its workspace, with everything said about it', async () => {
+    const TABLES = ['AuditInventoryRun', 'AuditInventoryRunSource', 'AuditInventoryResult', 'AuditInventoryDecision', 'AuditInventorySignOff'];
+    const kept = (db: Pick<PrismaClient, '$queryRawUnsafe'> = prisma) => Promise.all(TABLES.map(async (table) => (await db.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS "n" FROM "${table}" WHERE "tenantId" = '${B}'`))[0]!.n));
+    const ctx = ctxOf(B);
+    const run = await makeInventoryRun(ctx, making(await stockList(LIST, { tenantId: B }), { selling: fromPrices(await prices(B)) }, B));
+    await conclude(run, (await decide(run, {}, ctx)).run, 'Вярно', ctx);
+    const all = [1, 1, 2, 1, 1];
+    expect(await kept()).toEqual(all);
+    const none = TABLES.map(() => 0);
+    let without: number[] = [];
+    await expect(
+        prisma.$transaction(async (db) => {
+            await db.audit.delete({ where: { id: at[B]!.audit } });
+            without = await kept(db);
+            throw new Error('put back');
+        }),
+    ).rejects.toThrow('put back');
+    expect([without, await kept()]).toEqual([none, all]);
+    await purgeSoftDeletedTenants({ tenantId: B });
+    expect(await kept()).toEqual(none);
 });

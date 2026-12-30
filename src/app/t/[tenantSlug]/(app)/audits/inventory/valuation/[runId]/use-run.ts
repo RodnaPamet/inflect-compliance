@@ -11,7 +11,7 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { refusedBecause } from '../../../datasets/_components/dataset-ui';
 import { ANSWER_MS } from '../../counts/_components/count-ui';
-import { itemsOfPath, runPath, useValuationWords } from '../_components/valuation-ui';
+import { itemsOfPath, runPath, useValuationWords, type Which } from '../_components/valuation-ui';
 
 export interface RunAt {
     run: RunView;
@@ -23,9 +23,9 @@ export interface RunAt {
 
 const withRow = (page: ResultsPageView, row: ResultRow): ResultsPageView => ({ ...page, rows: page.rows.map((one) => (one.outcome === row.outcome && one.rank === row.rank ? row : one)) });
 
-export function useResults(runId: string, outcome: ValuationOutcome) {
+export function useResults(runId: string, outcome: ValuationOutcome, which: Which) {
     const apiUrl = useTenantApiUrl();
-    const path = itemsOfPath(runId, outcome);
+    const path = itemsOfPath(runId, outcome, which);
     const first = useTenantSWR<ResultsPageView>(path, { keepPreviousData: false });
     const { mutate } = first;
     const [further, setFurther] = useState<{ path: string; pages: ResultsPageView[] } | null>(null);
@@ -39,13 +39,13 @@ export function useResults(runId: string, outcome: ValuationOutcome) {
         if (next === null || now === 'loading') return;
         setState({ path, now: 'loading' });
         try {
-            const page = await apiGet<ResultsPageView>(apiUrl(itemsOfPath(runId, outcome, next)));
+            const page = await apiGet<ResultsPageView>(apiUrl(itemsOfPath(runId, outcome, which, next)));
             setFurther((known) => ({ path, pages: [...(known?.path === path ? known.pages : []), page] }));
             setState(null);
         } catch {
             setState({ path, now: 'failed' });
         }
-    }, [apiUrl, runId, outcome, path, next, now]);
+    }, [apiUrl, runId, outcome, which, path, next, now]);
     /** A row as a decision left it. */
     const replace = useCallback(
         (row: ResultRow) => {
@@ -58,7 +58,7 @@ export function useResults(runId: string, outcome: ValuationOutcome) {
         setFurther(null);
         void mutate();
     }, [mutate]);
-    return { rows, listed: first.data?.listed ?? 0, error: first.data ? undefined : first.error, loading: !first.data && !first.error, hasMore: next !== null, more, loadingMore: now === 'loading', moreFailed: now === 'failed', replace, readAgain };
+    return { rows, error: first.data ? undefined : first.error, loading: !first.data && !first.error, hasMore: next !== null, more, loadingMore: now === 'loading', moreFailed: now === 'failed', replace, readAgain };
 }
 
 /** What the page shows is no longer so. It is read again, and the person decides on what it says then. */

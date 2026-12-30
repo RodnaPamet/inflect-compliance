@@ -263,7 +263,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(byId('inventory-valuations')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation?audit=a-1');
         cleanup();
         answers[READINESS] = view({
-            lists: [list({ valuation: { id: 'r-1', number: 3, someGroups: false, found: { ABOVE_SELLING_PRICE: { items: 2, amount: '461' }, ABOVE_LAST_PURCHASE: nothing, DOES_NOT_MULTIPLY: nothing }, notTested: { items: 7, value: '25000' } } })],
+            lists: [list({ valuation: { id: 'r-1', number: 3, someGroups: false, tested: { all: { items: 40, value: '100000' }, selling: { items: 30, value: '75000' }, purchases: null, ownRows: 60 }, found: { ABOVE_SELLING_PRICE: { items: 2, amount: '461' }, ABOVE_LAST_PURCHASE: nothing, DOES_NOT_MULTIPLY: nothing }, notTested: { items: 7, value: '25000', unknown: 0 }, conclusion: 'none' } })],
             valuations: { all: 1, withoutConclusion: 1, conclusionOutOfDate: 0, notReviewed: 0 },
         });
         show();

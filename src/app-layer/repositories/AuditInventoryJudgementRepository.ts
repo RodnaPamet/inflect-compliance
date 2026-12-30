@@ -79,6 +79,11 @@ export class AuditInventoryJudgementRepository {
              GROUP BY 1, 2`;
     }
 
+    /** When the last decision about a row of this run was made. */
+    static async lastDecidedAt(db: PrismaTx, ctx: Ctx, runId: string): Promise<Date | null> {
+        return (await db.auditInventoryDecision.findFirst({ where: { tenantId: ctx.tenantId, runId, source: 'RESULT' }, orderBy: { decidedAt: 'desc' }, select: { decidedAt: true } }))?.decidedAt ?? null;
+    }
+
     /** Of a run, those made after this moment, the last one first, each with the item it is about. */
     static async decisionsAfter(db: PrismaTx, ctx: Ctx, runId: string, at: Date, most: number): Promise<DecisionOfItem[]> {
         return db.auditInventoryDecision.findMany({ where: { tenantId: ctx.tenantId, runId, source: 'RESULT', decidedAt: { gt: at } }, orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }], take: most, select: DECISION_OF_ITEM });

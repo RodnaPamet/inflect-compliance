@@ -359,6 +359,8 @@ class Sums {
     private readonly sums = new Map<string, bigint>();
     private firstOn: string | null = null;
     private lastOn: string | null = null;
+    /** The last day a line speaks of, a price's first one too. */
+    private lastDay: string | null = null;
     private signsDiffer = 0;
     private farFromPrice = 0;
     /** The last line's quantity and amounts: a total stands under what it is the sum of. */
@@ -389,6 +391,8 @@ class Sums {
             if (this.firstOn === null || day < this.firstOn) this.firstOn = day;
             if (this.lastOn === null || day > this.lastOn) this.lastOn = day;
         }
+        const speaksOf = day ?? cell('validFrom');
+        if (speaksOf !== null && (this.lastDay === null || speaksOf > this.lastDay)) this.lastDay = speaksOf;
         this.last = new Map();
         for (const column of ['quantity', 'amount', 'costAmount']) {
             const value = cell(column);
@@ -457,7 +461,7 @@ class Sums {
         // Of two lines with one figure nobody would say that one is the sum of the other.
         const summed = this.rows < 3 ? undefined : [...this.last].find(([column, last]) => last !== ZERO && this.sums.get(column) === last * TWO)?.[0];
         if (summed) found.push(`LAST_ROW_IS_THE_SUM:${summed}`);
-        if (currency === 'BGN' && this.lastOn !== null && this.lastOn >= LEV_ENDED_ON) found.push('LEV_AFTER_CHANGEOVER');
+        if (currency === 'BGN' && this.lastDay !== null && this.lastDay >= LEV_ENDED_ON) found.push('LEV_AFTER_CHANGEOVER');
         for (const { column, numeric } of this.present) {
             // Every value is 0, as when a workbook's formulas were never calculated.
             if (numeric && !this.notZero.has(column) && this.blankCells[column]! < this.rows) found.push(`ZERO_COLUMN:${column}`);

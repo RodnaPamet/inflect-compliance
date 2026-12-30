@@ -25757,7 +25757,9 @@
           "NOT_TESTED": "Not tested",
           "decisions": "Decisions",
           "damaged": "Damaged at a count",
-          "conclusions": "Conclusions"
+          "conclusions": "Conclusions",
+          "MARKED": "With a note",
+          "NOT_COMPARED_WITH_PURCHASE": "No purchase to compare"
         },
         "yes": "Yes",
         "no": "No",
@@ -25777,24 +25779,15 @@
           "byAt": "{name}, {at}",
           "madeBy": "Calculated by",
           "formula": "Version of the formulas",
-          "list": "Stock list",
-          "price": "Price list",
-          "sales": "Sales",
-          "purchases": "Purchase costs",
           "deleted": "{label} (deleted since)",
-          "file": "{of}: the client’s file",
-          "fileHash": "{of}: SHA-256 of the file",
-          "rowsHash": "{of}: SHA-256 of the imported rows",
-          "listDay": "Day of the list",
-          "currency": "Currency",
           "groups": "Product group",
           "allGroups": "All",
           "noGroup": "Without a product group",
-          "sellingCost": "Costs of selling, % of the price",
-          "completionCost": "Costs of completing, % of the price",
-          "sellingVat": "VAT in the selling prices, %",
-          "purchaseVat": "VAT in the purchase costs, %",
-          "withoutVat": "They do not include VAT",
+          "sellingCost": "Costs of selling, % of the price without VAT and after the discount",
+          "completionCost": "Costs of completing, % of the same price",
+          "sellingVat": "VAT in the selling prices, %, taken off",
+          "purchaseVat": "VAT in the purchase costs, %, taken off",
+          "withoutVat": "The prices are without VAT",
           "discount": "Usual discount, % of the price",
           "laterDays": "Lower prices looked for so many days after the list",
           "laterUsed": "A later lower price is compared with",
@@ -25806,34 +25799,23 @@
           "warning": "Note",
           "notCompared": "Not compared with it",
           "all": "Items of the list",
-          "allValue": "Their value",
+          "allValue": "What they are carried at, together",
           "nothingInStock": "Items with neither quantity nor value",
-          "found": "{of}: items of the list that are in it",
-          "unitNotNamed": "{of}: compared although one file names no unit",
-          "tested": "{of}: items tested",
-          "testedValue": "{of}: their value",
-          "soldValue": "Value of what was really sold in these days",
-          "above": "{of}: items carried above it",
-          "aboveAmount": "{of}: by",
-          "small": "{of}: items above it by less than is listed",
-          "smallAmount": "{of}: by",
-          "notTested": "{of}: not tested. {why}",
-          "notTestedValue": "{of}: their value. {why}",
-          "sign": "{of}: {sign}",
+          "soldValue": "What the quantity really sold in these days, without what was returned, is carried at",
           "multiplied": "Rows with a quantity, a unit cost and an amount",
           "tooHigh": "Items whose amount is more than quantity by unit cost",
-          "tooHighAmount": "By",
+          "tooHighAmount": "By how much those amounts are more",
           "tooLow": "Items whose amount is less than quantity by unit cost",
-          "tooLowAmount": "By",
-          "ownSmall": "Items that differ by less than is listed",
-          "ownSmallAmount": "By",
+          "tooLowAmount": "By how much those amounts are less",
+          "ownSmall": "Items that differ only by rounding or by no more than your smallest difference, not listed",
+          "ownSmallAmount": "By how much those differ",
           "listed": "{outcome}: items listed",
           "listedCut": "{listed} of {all}, the largest first",
           "decided": "{outcome}: items decided on",
           "decidedAmount": "{outcome}: difference decided on",
           "explained": "{outcome}: explained of it",
           "damaged": "Items found damaged at a test count",
-          "rule": "How to read it",
+          "rule": "How to read the figures",
           "ruleApart": "Items are never set off against each other, and an item not tested is not an item without a problem.",
           "conclusion": "Conclusion",
           "conclusionBy": "Concluded by",
@@ -25842,7 +25824,109 @@
           "notReviewed": "Not reviewed",
           "noConclusion": "No conclusion was given",
           "conclusionsApart": "Every conclusion and review is on its own sheet",
-          "made": "This file was made"
+          "made": "This file was made",
+          "materials": "What this is for",
+          "fileNote": "What the import said of {label}",
+          "data": {
+            "LIST": "Stock list",
+            "PRICE": "Price list",
+            "SALES": "Sales",
+            "PURCHASES": "Purchase costs"
+          },
+          "currency": {
+            "LIST": "Currency of the stock list, and of every figure worked out",
+            "PRICE": "Currency of the price list",
+            "SALES": "Currency of the sales",
+            "PURCHASES": "Currency of the purchase costs"
+          },
+          "day": {
+            "LIST": "Day of the stock list",
+            "PRICE": "Day of the price list, from which a price without a date counts",
+            "SALES": "Last day the sales cover",
+            "PURCHASES": "Last day the purchases cover"
+          },
+          "file": {
+            "LIST": "File of the client with the stock list",
+            "PRICE": "File of the client with the prices",
+            "SALES": "File of the client with the sales",
+            "PURCHASES": "File of the client with the purchases"
+          },
+          "fileHash": {
+            "LIST": "SHA-256 of the file with the stock list",
+            "PRICE": "SHA-256 of the file with the prices",
+            "SALES": "SHA-256 of the file with the sales",
+            "PURCHASES": "SHA-256 of the file with the purchases"
+          },
+          "rowsHash": {
+            "LIST": "SHA-256 of the imported rows of the stock list",
+            "PRICE": "SHA-256 of the imported prices",
+            "SALES": "SHA-256 of the imported sales",
+            "PURCHASES": "SHA-256 of the imported purchases"
+          },
+          "salesDaysNote": "About these days",
+          "how": {
+            "selling": "How the net realisable value is worked out",
+            "purchase": "How the last purchase cost is worked out",
+            "own": "How the arithmetic of the list is tested",
+            "rounded": "How amounts are rounded"
+          },
+          "howText": {
+            "PRICE": "The price for one in the file, less its VAT, less the usual discount, in the currency of the stock list, less the costs of selling and of completing, by the quantity in the list. An item is shown when its value in the list is above that. Used is the last price up to the day of the list, and a lower one soon after it when that was chosen.",
+            "SALES": "What the item was sold for in these days, by the quantity sold: the average price for one. Returns are in neither, and sales returned in full are left out. It is taken without VAT, in the currency of the stock list, less the costs of selling and of completing, by the quantity in the list. An item is shown when its value in the list is above that.",
+            "PURCHASES": "The amount of the last purchase up to the day of the list, by its quantity, or the unit cost where one of them is missing; without VAT, in the currency of the stock list, by the quantity in the list. Goods received free of charge are left out.",
+            "own": "The amount in each row of the list less its quantity by its unit cost. The rows of one item are added together.",
+            "rounded": "Each amount for the whole quantity is worked out in one piece and rounded once, to six decimals. The prices for one are rounded only to be shown. 1 euro is 1.95583 lev."
+          },
+          "rounding": "What counts only as rounding",
+          "costOften": "How to read this comparison",
+          "aboveZero": "Of that, items carried above zero",
+          "belowZero": "Items carried below zero",
+          "belowZeroValue": "What those below zero are carried at",
+          "unknown": "Items without a value, or with only a part of it",
+          "found": {
+            "PRICE": "Items of the stock list that are in the price list",
+            "SALES": "Items of the stock list that are in the sales",
+            "PURCHASES": "Items of the stock list that are in the purchases"
+          },
+          "tested": {
+            "selling": "Items tested against a selling price",
+            "purchase": "Items compared with the last purchase"
+          },
+          "testedValue": {
+            "selling": "What the items tested against a selling price are carried at, of those above zero",
+            "purchase": "What the items compared with the last purchase are carried at, of those above zero"
+          },
+          "soldValueBefore": "What as much as was sold in these days, up to the day of the list, is carried at",
+          "above": {
+            "selling": "Items carried above what they can be sold for",
+            "purchase": "Items carried above the last purchase cost"
+          },
+          "aboveAmount": {
+            "selling": "By how much they are carried above what they can be sold for, after the costs of selling",
+            "purchase": "By how much they are carried above the last purchase cost"
+          },
+          "small": {
+            "selling": "Items above what they can be sold for by no more than your smallest difference, not listed",
+            "purchase": "Items above the last purchase only by rounding or by no more than your smallest difference, not listed"
+          },
+          "smallAmount": {
+            "selling": "By how much those are above what they can be sold for",
+            "purchase": "By how much those are above the last purchase"
+          },
+          "notTested": {
+            "selling": "Items not tested against a selling price. {why}",
+            "purchase": "Items not compared with a purchase. {why}"
+          },
+          "notTestedValue": {
+            "selling": "What those not tested against a selling price are carried at. {why}",
+            "purchase": "What those not compared with a purchase are carried at. {why}"
+          },
+          "sign": {
+            "selling": "Items compared with a selling price, with this note: {sign}",
+            "purchase": "Items compared with a purchase, with this note: {sign}"
+          },
+          "evenOut": "Items whose rows are off one way and the other, and together are not",
+          "evenOutAmount": "The differences of those single rows, added up"
         },
         "columns": {
           "rank": "No.",
@@ -25853,28 +25937,27 @@
           "quantity": "Quantity",
           "value": "Value in the list",
           "valueEach": "Value for one",
-          "priceInFile": "Selling price in the file",
+          "priceInFile": "Selling price for one in the file",
           "soldFor": "Sold for in all, as in the file",
-          "laterPriceInFile": "Later price in the file",
-          "costInFile": "Purchase cost in the file",
-          "costPieces": "For how many",
-          "netPrice": "Selling price for one, without VAT",
+          "laterPriceInFile": "Later selling price for one in the file",
+          "costInFile": "Cost of the last purchase in the file",
+          "costPieces": "For how many it was",
+          "netPrice": "Selling price for one, without VAT and after the discount",
           "priceOn": "Price from",
-          "laterPrice": "Later lower price for one, without VAT",
+          "laterPrice": "Later selling price for one, without VAT and after the discount",
           "laterPriceOn": "Later price from",
-          "realisable": "Can be sold for, less the costs",
-          "realisableEach": "Can be sold for, for one",
-          "excess": "Carried above it by",
+          "realisable": "Net realisable value: can be sold for, less the costs of selling and completing",
+          "realisableEach": "Net realisable value for one",
+          "excess": "Carried above the net realisable value by",
           "quantitySold": "Quantity sold",
-          "quantityReturned": "Quantity returned",
           "priceLow": "Lowest price sold at, as in the file",
           "priceHigh": "Highest price sold at, as in the file",
           "purchaseCost": "Last purchase cost for one, without VAT",
           "purchaseOn": "Bought on",
-          "purchaseExcess": "Carried above the last cost by",
+          "purchaseExcess": "Carried above the last purchase cost by",
           "multiplied": "Amount less quantity by unit cost",
           "sellingWhyNot": "Why it was not tested against a selling price",
-          "purchaseWhyNot": "Why it was not tested against a purchase",
+          "purchaseWhyNot": "Why it was not compared with a purchase",
           "signs": "Notes",
           "decision": "Last decision",
           "left": "Left as an error",
@@ -25898,9 +25981,23 @@
           "lastOld": "The last one, given before the last change",
           "replaced": "A later one replaced it",
           "givenOn": "What the calculation said then",
-          "givenFound": "{outcome}: {items} items, {amount}. Decided: {decided} items, {explained} explained.",
-          "givenNotTested": "Not tested: {items} items, {value}.",
-          "givenDamaged": "Found damaged at a test count: {items} items."
+          "inCurrency": "{column} ({currency})",
+          "soldNet": "Average selling price for one, without VAT",
+          "quantityReturned": "Returned, not in the two columns before",
+          "quantityCancelled": "Sold and returned in full, left out",
+          "priceCorrections": "Credit and debit notes on the price alone, as in the file",
+          "rowsCompared": "Rows compared",
+          "rowsQuantity": "Quantity in those rows",
+          "rowsUnitCost": "Unit cost, when it is one row",
+          "rowsMultiplied": "Quantity by unit cost, added up",
+          "rowsAmount": "Amounts of those rows, added up",
+          "rowsApart": "Differences of the single rows, added up",
+          "decided": "Decision"
+        },
+        "none": {
+          "decisions": "No decision was made about an item.",
+          "damaged": "No test count of this list found damaged goods.",
+          "conclusions": "No conclusion was given."
         }
       }
     },
@@ -28566,7 +28663,8 @@
       },
       "sellingText": "What a client can sell its goods for, less the costs of completing and selling them, is their net realisable value. Goods that somebody has already bought by a signed contract are judged at the price in the contract, not at the one here.",
       "priceListLater": "This price list is from {day}, after the day of the stock list. Its prices without a date count as later prices.",
-      "daysBefore": "These sales are from up to the day of the stock list. They show a price, but not that the goods in the list were sold. Sales after that day are better evidence."
+      "daysBefore": "These sales are from up to the day of the stock list. They show a price, but not that the goods in the list were sold. Sales after that day are better evidence.",
+      "daysSomeBefore": "Some of these days are up to the day of the stock list. What was sold on them was no longer in it. Sales after that day are better evidence."
     },
     "waiting": {
       "ANOTHER_CALCULATION": "Another calculation is running in this workspace. Yours starts by itself when it ends.",
@@ -28663,8 +28761,7 @@
       "sellingVat": "VAT in the selling prices",
       "purchaseVat": "VAT in the purchase costs",
       "vatOff": "{percent}%, taken off",
-      "priceListDay": "Day of the price list",
-      "rounding": "What counts as rounding"
+      "priceListDay": "Day of the price list"
     },
     "lines": {
       "title": "Item by item",
@@ -28714,7 +28811,7 @@
       "selling": "What it can be sold for",
       "purchase": "What was last paid for it",
       "own": "Quantity by unit cost",
-      "ownText": "In the client’s own rows quantity by unit cost is not the amount. Only the rows that have all three are compared, and they are added together.",
+      "ownText": "The rows of the stock list that have a quantity, a unit cost and an amount are compared, and they are added together.",
       "notTested": "Not tested: {why}.",
       "toRow": "See its rows in the stock list",
       "priceOn": "Price from {day}",
@@ -28729,7 +28826,6 @@
       "decide": "Your decision",
       "leaveConfirm": "Discard decision",
       "ownEven": "The rows of this item are off one way and the other. Together they come to {amount}, but the differences of the single rows come to {apart}.",
-      "ownRows": "{count, plural, one {{rows} row} other {{rows} rows}}",
       "ownRowsLabel": "Rows compared",
       "ownMultiplied": "Quantity by unit cost",
       "ownMultipliedSum": "Quantity by unit cost, added up",

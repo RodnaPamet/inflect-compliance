@@ -38,7 +38,7 @@ import { takeCalculationTurn } from '../services/audit-inventory-calculation-tur
 import { factsOf } from '../services/audit-inventory-facts';
 import { holdRun, keyReused } from '../services/audit-inventory-hold';
 import { cleanOrNull } from '../services/audit-inventory-records';
-import { figuresOf, parametersOf, toResultRows, toRunSummaries, toRunView, type DamagedAtCount, type DecidedAbout, type ResultRow, type RunConclusionView, type RunDecisionView, type RunFiguresThen, type RunSummary, type RunView } from '../services/audit-inventory-runs';
+import { figuresOf, parametersOf, toResultRows, toRunSummaries, toRunView, type ChangedSince, type DamagedAtCount, type DecidedAbout, type ResultRow, type RunConclusionView, type RunDecisionView, type RunFiguresThen, type RunSummary, type RunView } from '../services/audit-inventory-runs';
 import { StoredMappingSchema } from '../schemas/audit-dataset.schemas';
 import type { InventoryResultsQuery, InventoryRunsQuery, MakeInventoryRunInput, SetInventoryRunAsideInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';

@@ -520,7 +520,7 @@ model AuditInventoryResult {
   costPieces       Decimal?  @db.Decimal(30, 6)
   /// The rows of the list `multiplied` is about: how many, their quantity, quantity by
   /// unit cost and amount added up, and the differences of the single rows without a sign.
-  /// The unit cost when they all have one.
+  /// The unit cost when it is one row.
   rowsCompared     Int?
   rowsQuantity     Decimal?  @db.Decimal(50, 6)
   rowsUnitCost     Decimal?  @db.Decimal(50, 6)

@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import type { RunSummary, RunsView } from '@/app-layer/usecases/audit-inventory-runs';
+import { foundOf } from '@/lib/audit-inventory/valuation';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -23,7 +24,7 @@ import { newValuationHref, toConcludeOf, useValuationCrumbs, useValuationWords, 
 
 export function ValuationsClient({ tenantSlug, initialAuditId }: { tenantSlug: string; initialAuditId?: string }) {
     const words = useValuationWords();
-    const { t, tCount, tInventory, tData, day, moment, amount, items } = words;
+    const { t, tCount, tInventory, tData, number, day, moment, amount, items } = words;
     const push = useGuardedPush();
     const { audits, auditId, choose, error: auditsFailed } = useAuditChoice(initialAuditId, (id) => valuationsHref(tenantSlug, id));
     const { data, error: failed } = useTenantSWR<RunsView>(auditId ? valuationsPath(auditId) : null, { keepPreviousData: false });
@@ -52,15 +53,30 @@ export function ValuationsClient({ tenantSlug, initialAuditId }: { tenantSlug: s
                     id: 'above',
                     header: t('list.above'),
                     accessorFn: (r) => r.figures.selling?.above.items ?? -1,
-                    cell: ({ row: { original: { figures: { selling }, list } } }) =>
-                        selling === null || selling.tested.items === 0 || selling.above.items === 0 ? (
-                            <span className="text-content-muted">{t(selling === null ? 'list.notCompared' : selling.tested.items === 0 ? 'list.nothingTested' : 'list.nothing')}</span>
-                        ) : (
-                            <span className="tabular-nums text-content-emphasis">
-                                {amount(selling.above.amount, list.currency)}
-                                <span className="block text-xs text-content-muted">{items(selling.above.items)}</span>
+                    cell: ({ row: { original: { figures, list } } }) => {
+                        const { all, selling } = figures;
+                        const [cost, own] = [foundOf(figures, 'ABOVE_LAST_PURCHASE'), foundOf(figures, 'DOES_NOT_MULTIPLY')];
+                        const under = [
+                            ...(selling && selling.above.items > 0 ? [items(selling.above.items)] : []),
+                            ...(selling && selling.tested.items > 0 ? [t('list.testedOf', { items: number(selling.tested.items), all: number(all.items) })] : []),
+                            ...(cost.items > 0 ? [t('list.aboveCost', { amount: amount(cost.amount, list.currency) })] : []),
+                            ...(own.items > 0 ? [t('list.own', { amount: amount(own.amount, list.currency) })] : []),
+                        ];
+                        return (
+                            <span className="block min-w-0 tabular-nums md:whitespace-normal">
+                                {selling === null || selling.tested.items === 0 || selling.above.items === 0 ? (
+                                    <span className="text-content-muted">{t(selling === null ? 'list.notCompared' : selling.tested.items === 0 ? 'list.nothingTested' : 'list.nothing')}</span>
+                                ) : (
+                                    <span className="text-content-emphasis">{amount(selling.above.amount, list.currency)}</span>
+                                )}
+                                {under.map((one) => (
+                                    <span key={one} className="block text-xs text-content-muted">
+                                        {one}
+                                    </span>
+                                ))}
                             </span>
-                        ),
+                        );
+                    },
                 },
                 {
                     id: 'conclusion',
@@ -88,7 +104,7 @@ export function ValuationsClient({ tenantSlug, initialAuditId }: { tenantSlug: s
                     ),
                 },
             ]),
-        [t, tCount, tData, words, day, moment, amount, items, tenantSlug],
+        [t, tCount, tData, words, number, day, moment, amount, items, tenantSlug],
     );
     const getRowId = useCallback((r: RunSummary) => r.id, []);
 

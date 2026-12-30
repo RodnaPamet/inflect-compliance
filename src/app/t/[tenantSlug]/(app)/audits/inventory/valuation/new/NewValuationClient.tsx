@@ -297,7 +297,7 @@ export function NewValuationClient({ tenantSlug, initialAuditId, initialListId }
                             {facets.data?.cut && <p className="text-sm text-content-muted">{t('form.groupsCut', { count: number(facets.data.groups.length) })}</p>}
                         </FormSection>
 
-                        <FormSection title={t('form.sellingSection')}>
+                        <FormSection title={t('form.sellingSection')} description={t('form.sellingText')}>
                             {noneAtAll && (
                                 <InlineNotice variant="info" id="valuation-no-prices">
                                     {t('form.noneThere')} <TextLink href={datasetsHref(tenantSlug, auditId)}>{t('form.toData')}</TextLink>. <TextLink href={askHref(tenantSlug, view.data.audit.id, 'PRICES', list?.datasetId)}>{tInventory('askAction.PRICES')}</TextLink>.
@@ -336,6 +336,16 @@ export function NewValuationClient({ tenantSlug, initialAuditId, initialListId }
                                         <p id="valuation-selling-data" tabIndex={-1} className="text-sm text-content-warning">
                                             {t(`form.noneOfThis.${from}`)}
                                         </p>
+                                    )}
+                                    {price && list && price.periodEnd > list.day && (
+                                        <InlineNotice variant="warning" id="valuation-price-list-later">
+                                            {t('form.priceListLater', { day: day(price.periodEnd) })}
+                                        </InlineNotice>
+                                    )}
+                                    {days && list && days.firstDay <= list.day && (
+                                        <InlineNotice variant="info" id="valuation-days-before">
+                                            {t(days.lastDay <= list.day ? 'form.daysBefore' : 'form.daysSomeBefore')}
+                                        </InlineNotice>
                                     )}
                                     {beside && (
                                         <p className="text-sm text-content-muted" id="valuation-vat-basis">

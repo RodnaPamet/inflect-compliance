@@ -64,7 +64,7 @@ import { ListValuation } from '@/app/t/[tenantSlug]/(app)/audits/inventory/valua
 import type { ResultRow, ResultsPageView, RunSummary, RunView } from '@/app-layer/usecases/audit-inventory-runs';
 import { RUN_DECISION_CODES, RUN_SET_ASIDE_CODES } from '@/lib/audit-inventory/runs';
 import { PURCHASE_WHY_NOT, SELLING_WHY_NOT, VALUATION_OUTCOMES, VALUATION_SIGNS, VALUATION_WARNINGS, type ValuationFigures } from '@/lib/audit-inventory/valuation';
-import { NOTHING, resultRow, resultsPage, runDecision, runView, runsView } from '../helpers/valuation';
+import { NOTHING, figuresThen, resultRow, resultsPage, runDecision, runView, runsView } from '../helpers/valuation';
 import en from '../../messages/en.json';
 import bg from '../../messages/bg.json';
 
@@ -82,7 +82,7 @@ const either = (en_: string, bg_: string) => (mockLocale === 'en' ? en_ : bg_);
 
 const RUNS = '/audits/inventory/runs?auditId=a-1&procedure=VALUATION';
 const RUN = '/audits/inventory/runs/r-1';
-const itemsOf = (outcome: string, after?: string) => `${RUN}/results?outcome=${outcome}${after ? `&after=${after}` : ''}`;
+const itemsOf = (outcome: string, after?: string, decided?: 'yes' | 'no') => `${RUN}/results?outcome=${outcome}${decided ? `&decided=${decided}` : ''}${after ? `&after=${after}` : ''}`;
 const FACETS = '/audits/inventory/facets?datasetId=d-1';
 
 let sent: { url: string; method: string; body: Record<string, unknown> }[];
@@ -111,8 +111,10 @@ beforeEach(() => {
         [RUN]: runView(),
         [itemsOf('ABOVE_SELLING_PRICE')]: resultsPage(),
         [itemsOf('ABOVE_LAST_PURCHASE')]: resultsPage([resultRow({ outcome: 'ABOVE_LAST_PURCHASE', about: '200', left: '200' })]),
-        [itemsOf('DOES_NOT_MULTIPLY')]: resultsPage([resultRow({ outcome: 'DOES_NOT_MULTIPLY', about: '-30', left: '-30', multiplied: '-30' })]),
+        [itemsOf('DOES_NOT_MULTIPLY')]: resultsPage([resultRow({ outcome: 'DOES_NOT_MULTIPLY', about: '-30', left: '-30', multiplied: '-30', rowsCompared: 1, rowsQuantity: '100', rowsUnitCost: '20.3', rowsMultiplied: '2030', rowsAmount: '2000', rowsApart: '30' })]),
         [itemsOf('NOT_TESTED')]: resultsPage([resultRow({ outcome: 'NOT_TESTED', about: null, left: null, canDecide: false, sellingWhyNot: 'NOT_IN_PRICES', purchaseWhyNot: 'NOT_IN_PURCHASES', realisable: null, realisableEach: null, excess: null, netPrice: null, priceOn: null, purchaseCost: null, purchaseOn: null, purchaseExcess: null, priceInFile: null, costInFile: null, costPieces: null })]),
+        [itemsOf('MARKED')]: resultsPage([resultRow({ outcome: 'MARKED', about: null, left: null, canDecide: false, signs: ['ROWS_EVEN_OUT'], multiplied: '0', rowsCompared: 2, rowsQuantity: '100', rowsMultiplied: '2000', rowsAmount: '2000', rowsApart: '40' })]),
+        [itemsOf('NOT_COMPARED_WITH_PURCHASE')]: resultsPage([resultRow({ outcome: 'NOT_COMPARED_WITH_PURCHASE', about: null, left: null, canDecide: false, purchaseWhyNot: 'NOT_IN_PURCHASES' })]),
     };
 });
 afterEach(() => {
@@ -142,7 +144,7 @@ it('has no long dash, and nothing about writing down, in either language', () =>
     const all = JSON.stringify([en.auditInventoryValuation, bg.auditInventoryValuation]);
     expect(all).not.toMatch(/[–—]/);
     expect(all).not.toMatch(/write-?down needed|has to be written down|нужна е обезценка|трябва да се обезцени/i);
-    const shape = (of: object): unknown => Object.fromEntries(Object.entries(of).map(([key, value]) => [key, typeof value === 'object' ? shape(value as object) : [...String(value).matchAll(/\{(\w+)/g)].map(([, name]) => name).sort()]));
+    const shape = (of: object): unknown => Object.fromEntries(Object.entries(of).map(([key, value]) => [key, typeof value === 'object' ? shape(value as object) : [...String(value).matchAll(/\{(\w+)[,}]/g)].map(([, name]) => name).sort()]));
     expect(shape(bg.auditInventoryValuation)).toEqual(shape(en.auditInventoryValuation));
 });
 
@@ -184,7 +186,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
                     summary({ id: 'r-6', number: 6, setAside: { at: AT, by, code: 'WRONG_DATA', note: null } }),
                     summary({ id: 'r-5', number: 5, conclusion: given(false, true) }),
                     summary({ id: 'r-4', number: 4, figures: figures({ selling: null }), conclusion: given(false, false) }),
-                    summary({ id: 'r-3', number: 3, figures: figures({ selling: { ...selling!, tested: { items: 0, value: '0' }, above: NOTHING } }), conclusion: given(true, true) }),
+                    summary({ id: 'r-3', number: 3, figures: figures({ selling: { ...selling!, tested: { items: 0, value: '0', aboveZero: '0' }, above: NOTHING } }), conclusion: given(true, true) }),
                     summary({ id: 'r-2', number: 2, figures: figures({ selling: { ...selling!, above: NOTHING } }), parameters: { ...runView().parameters, groups: ['Kitchen'] } }),
                 ],
             });
@@ -227,9 +229,21 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             expect(said()).toContain('Price with VAT');
             press('valuation-from-SALES');
             noKeys();
+            expect(byId('valuation-days-before')).toBeNull();
             expect(byId('valuation-selling-vat')).toBeNull();
             expect(textOf(byId('valuation-smallest-share-description'))).toContain(either('Proposed', 'Предложено'));
             expect(textOf(byId('valuation-first-day-description'))).toContain(either('Proposed', 'Предложено'));
+        });
+
+        it('says when a price list is from after the day of the stock list, and when sales are from before it', () => {
+            const view = runsView();
+            const [prices, sales] = [view.choices.priceLists[0]!, view.choices.sales[0]!];
+            mockAnswers[RUNS] = { ...view, choices: { ...view.choices, priceLists: [{ ...prices, periodEnd: '2026-02-15' }], sales: [{ ...sales, periodEnd: '2025-12-20' }] } };
+            show();
+            expect(textOf(byId('valuation-price-list-later'))).toMatch(/2026/);
+            press('valuation-from-SALES');
+            expect(textOf(byId('valuation-days-before'))).toBe(words().form.daysBefore);
+            noKeys();
         });
 
         it('warns when the cost column says otherwise than what was answered, in both directions', () => {
@@ -325,13 +339,13 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             expect(sent[2]!.body.commandKey).not.toBe(sent[0]!.body.commandKey);
         });
 
-        it('gives up after two minutes, and says when quiet hours end', async () => {
+        it('gives up after four minutes, and says when quiet hours end', async () => {
             jest.useFakeTimers();
             show();
             fill();
             reply = () => refuse('CALCULATION_WAITS', { waitsFor: 'ANOTHER_CALCULATION' });
             press('valuation-make');
-            for (let i = 0; i < 26; i++) await act(() => jest.advanceTimersByTimeAsync(5_000));
+            for (let i = 0; i < 50; i++) await act(() => jest.advanceTimersByTimeAsync(5_000));
             expect(textOf(byId('valuation-new-said'))).toBe(words().waiting.gaveUp);
             const asked = sent.length;
             reply = () => refuse('CALCULATION_WAITS', { waitsFor: 'QUIET_HOURS', after: '2026-01-13T04:30:00.000Z' });
@@ -393,13 +407,99 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
 
         it('never reads nothing tested as no problem', () => {
             const { selling } = runView().figures;
-            open({ figures: figures({ selling: { ...selling!, tested: { items: 0, value: '0' }, above: NOTHING, small: NOTHING }, purchases: null, arithmetic: null }) });
+            open({ figures: figures({ selling: { ...selling!, tested: { items: 0, value: '0', aboveZero: '0' }, above: NOTHING, small: NOTHING }, purchases: null, arithmetic: null }) });
             expect(textOf(byId('valuation-above'))).toContain(words().result.nothingTested);
             expect(textOf(byId('valuation-above'))).not.toContain(words().result.none);
             mockAnswers[itemsOf('ABOVE_SELLING_PRICE')] = resultsPage([]);
             cleanup();
-            open({ figures: figures({ selling: { ...selling!, tested: { items: 0, value: '0' }, above: NOTHING }, purchases: null, arithmetic: null }) }, { initialShow: 'ABOVE_SELLING_PRICE' });
-            expect(textOf(byId('valuation-none-to-show'))).toBe(words().lines.none.NOTHING_TESTED);
+            open({ figures: figures({ selling: { ...selling!, tested: { items: 0, value: '0', aboveZero: '0' }, above: NOTHING }, purchases: null, arithmetic: null }) }, { initialShow: 'ABOVE_SELLING_PRICE' });
+            expect(textOf(byId('valuation-none-to-show'))).toBe(words().said.NOTHING_TESTED.ABOVE_SELLING_PRICE);
+        });
+
+        it('says "none" of a comparison only with how much was compared, and another sentence where nothing was', () => {
+            const { selling, purchases } = runView().figures;
+            open({ figures: figures({ selling: { ...selling!, above: NOTHING }, purchases: { ...purchases!, above: NOTHING } }) });
+            expect(textOf(byId('valuation-above'))).toContain(either('None of the 30 items tested', 'Нито един от 30 проверени артикула'));
+            expect(textOf(byId('valuation-conclusion-open'))).not.toContain(words().said.NOT_COMPARED.ABOVE_SELLING_PRICE);
+            cleanup();
+            open({ figures: figures({ selling: null, purchases: null }) });
+            expect(textOf(byId('valuation-conclusion-open'))).toContain(words().said.NOT_COMPARED.ABOVE_SELLING_PRICE);
+            expect(textOf(byId('valuation-conclusion-open'))).toContain(words().said.NOT_COMPARED.ABOVE_LAST_PURCHASE);
+        });
+
+        it('says what is in no percentage, what counts as rounding, and never two notes as one item', () => {
+            open();
+            expect(textOf(byId('valuation-below-zero'))).toContain(either('-1,000.00 EUR', '-1000,00 EUR'));
+            expect(textOf(byId('valuation-unknown'))).toContain(either('1 item', '1 артикул'));
+            expect(textOf(byId('valuation-not-tested'))).toContain(either('at least 5,000.00 EUR', 'поне 5000,00 EUR'));
+            expect(textOf(byId('valuation-rounding'))).toContain(either('0.005', '0,005'));
+            // The same two items lack a unit in both comparisons.
+            for (const side of ['selling', 'purchases']) expect(textOf(byId(`valuation-signs-${side}`))).toContain(either(`${words().sign.UNIT_NOT_IN_LIST}: 2 items`, `${words().sign.UNIT_NOT_IN_LIST}: 2 артикула`));
+            expect(textOf(byId('valuation-even-out'))).toContain(either('40.00 EUR', '40,00 EUR'));
+            press('valuation-show-marked');
+            expect(textOf(byId('valuation-table'))).toContain(words().sign.ROWS_EVEN_OUT);
+            openItem('Copper kettle');
+            expect(textOf(byId('valuation-item-apart'))).toContain(either('40.00 EUR', '40,00 EUR'));
+            noKeys();
+        });
+
+        it('says that sales up to the day of the list sold nothing of it, and what an import said of a file', () => {
+            const { selling } = runView().figures;
+            const days = (firstDay: string, lastDay: string): RunView['parameters'] => ({ ...runView().parameters, selling: { from: 'SALES', datasetId: 'd-4', sellingCost: '5', completionCost: '2', vatRate: null, firstDay, lastDay, smallestShare: '10' } });
+            const sold = figures({ selling: { ...selling!, soldValue: '20000' } });
+            const list = { ...runView().list, warnings: ['LEV_AFTER_CHANGEOVER', 'ZERO_COLUMN:amount'] };
+            open({ parameters: days('2025-10-01', '2025-12-31'), figures: sold, list });
+            expect(textOf(byId('valuation-sold'))).toContain(words().result.soldBefore);
+            const notes = textOf(byId('valuation-file-notes'));
+            expect(notes).toContain((mockLocale === 'en' ? en : bg).auditDatasets.warning.LEV_AFTER_CHANGEOVER);
+            expect(notes).toContain((mockLocale === 'en' ? en : bg).auditDatasets.field.amount);
+            noKeys();
+            cleanup();
+            open({ parameters: days('2025-12-31', '2026-02-28'), figures: sold });
+            expect(textOf(byId('valuation-sold'))).toContain(words().result.sold);
+            expect(textOf(byId('valuation-sold'))).toContain(words().result.soldSomeBefore);
+        });
+
+        it('shows each row of the list’s arithmetic with its numbers, and says when the rows are gone', () => {
+            open({}, { initialShow: 'DOES_NOT_MULTIPLY' });
+            openItem('Copper kettle');
+            expect(textOf(byId('valuation-item-own'))).toContain(either('100 pcs × 20.30 = 2,030.00 EUR', '100 pcs × 20,30 = 2030,00 EUR'));
+            expect(byId('valuation-item-rows-removed')).toBeNull();
+            cleanup();
+            open({ list: { ...runView().list, rowsRemoved: true } }, { initialShow: 'DOES_NOT_MULTIPLY' });
+            openItem('Copper kettle');
+            expect(textOf(byId('valuation-item-rows-removed'))).toBe(words().item.rowsRemoved);
+            expect([...byId('valuation-item')!.querySelectorAll('a')].map(({ textContent }) => textContent)).not.toContain(words().item.toRow);
+        });
+
+        it('says what a price was corrected by, what was cancelled, and when there was only a later price', () => {
+            const parameters: RunView['parameters'] = { ...runView().parameters, selling: { from: 'SALES', datasetId: 'd-4', sellingCost: '5', completionCost: '0', vatRate: null, firstDay: '2026-01-01', lastDay: '2026-02-28', smallestShare: '1' } };
+            mockAnswers[itemsOf('ABOVE_SELLING_PRICE')] = resultsPage([resultRow({ quantitySold: '40', priceLow: '15', priceHigh: '22', priceOn: null, quantityReturned: '2', quantityCancelled: '5', priceCorrections: '-60' })]);
+            open({ parameters, sources: [{ ...runView().sources[0]!, role: 'SALES' }, runView().sources[1]!] });
+            openItem('Copper kettle');
+            expect(textOf(byId('valuation-item-corrections'))).toContain(either('-60.00 EUR', '-60,00 EUR'));
+            expect(textOf(byId('valuation-item-selling'))).toContain(either('left out: 5 pcs', 'не са включени: 5 pcs'));
+            cleanup();
+            mockAnswers[itemsOf('ABOVE_SELLING_PRICE')] = resultsPage([resultRow({ netPrice: null, priceOn: null, priceInFile: null, laterPrice: '16.2', laterPriceInFile: '21.6', laterPriceOn: '2026-02-01', signs: ['ONLY_LATER_PRICE'] })]);
+            open();
+            openItem('Copper kettle');
+            expect(textOf(byId('valuation-item-later'))).toContain(either('there is no price', 'няма цена'));
+            expect(byId('valuation-steps-selling')).not.toBeNull();
+            noKeys();
+        });
+
+        it('says what was recorded after a conclusion, and opens what is not decided', () => {
+            const given = { ordinal: 1, text: 'Fairly stated', by, at: AT, review: null, figures: figuresThen() };
+            mockAnswers[itemsOf('ABOVE_SELLING_PRICE', undefined, 'no')] = resultsPage([resultRow({ name: 'Undecided tray' })]);
+            open({
+                conclusions: [given], conclusionOutOfDate: true, lastSignOff: 1,
+                changedSince: { decisions: [{ outcome: 'ABOVE_SELLING_PRICE', rank: 1, code: 'K-100', name: 'Copper kettle', decision: 'OTHER_COSTS', by, at: AT }], more: true, damaged: ['K-200'] },
+            });
+            const since = textOf(byId('valuation-conclusion-since'));
+            for (const text of ['Copper kettle, K-100', words().decision.OTHER_COSTS, 'Boris', 'K-200', words().conclusion.changed.more]) expect(since).toContain(text);
+            fireEvent.click(within(byId('valuation-conclusion-open')!).getAllByRole('button', { name: words().conclusion.open.show })[0]!);
+            expect(textOf(byId('valuation-table'))).toContain('Undecided tray');
+            noKeys();
         });
 
         it('has words for every state, warning, sign and reason', () => {
@@ -428,14 +528,14 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         it('shows the items of what is asked for, and says when not all are listed', async () => {
             mockAnswers[itemsOf('ABOVE_SELLING_PRICE')] = resultsPage(undefined, { nextAfter: '50', listed: 60 });
             const { selling } = runView().figures;
-            open({ figures: figures({ selling: { ...selling!, above: { items: 1_200, amount: '961' } } }) });
+            open({ figures: figures({ selling: { ...selling!, above: { items: 1_200, amount: '961' } }, listed: { ...runView().figures.listed, ABOVE_SELLING_PRICE: 60 } }) });
             expect(textOf(byId('valuation-rows-cut'))).toContain(either('60 of 1,200', '60 от 1200'));
             reply = () => ({ status: 200, json: resultsPage([resultRow({ rank: 51, code: 'K-900', name: 'Late tray' })], { listed: 60 }) });
             press('valuation-more');
             await waitFor(() => expect(textOf(byId('valuation-table'))).toContain('Late tray'));
             expect(sent[0]!.url).toBe(`/api/t/acme${itemsOf('ABOVE_SELLING_PRICE', '50')}`);
             expect(byId('valuation-more')).toBeNull();
-            for (const outcome of ['ABOVE_LAST_PURCHASE', 'DOES_NOT_MULTIPLY', 'NOT_TESTED']) {
+            for (const outcome of VALUATION_OUTCOMES.slice(1)) {
                 cleanup();
                 open({}, { initialShow: outcome });
                 noKeys();
@@ -533,7 +633,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             expect(sent).toHaveLength(0);
             expect(textOf(byId('valuation-conclusion-text-error'))).toBe(words().refused.CONCLUSION_NEEDED);
             type('valuation-conclusion-text', 'Fairly stated');
-            const theirs = { ordinal: 1, text: 'I think not', by, at: AT, review: null, figures: { found: { ABOVE_SELLING_PRICE: { items: 2, amount: '961', decided: { items: 0, amount: '0', explained: '0' } }, ABOVE_LAST_PURCHASE: { ...NOTHING, decided: { items: 0, amount: '0', explained: '0' } }, DOES_NOT_MULTIPLY: { ...NOTHING, decided: { items: 0, amount: '0', explained: '0' } } }, notTested: { items: 7, value: '25000' }, damaged: 1 } };
+            const theirs = { ordinal: 1, text: 'I think not', by, at: AT, review: null, figures: figuresThen({ damaged: [['K-100', 'c-1', '3', '99']] }) };
             mockNow[RUN] = runView({ conclusions: [theirs], lastSignOff: 1, conclusion: { at: AT, by, outOfDate: false, reviewed: null } });
             reply = () => refuse('CONCLUSION_CHANGED');
             press('valuation-conclude');
@@ -549,7 +649,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         });
 
         it('lets another person review, saying what is open first', async () => {
-            const given = { ordinal: 3, text: 'Fairly stated', by, at: AT, review: null, figures: { found: { ABOVE_SELLING_PRICE: { ...NOTHING, decided: { items: 0, amount: '0', explained: '0' } }, ABOVE_LAST_PURCHASE: { ...NOTHING, decided: { items: 0, amount: '0', explained: '0' } }, DOES_NOT_MULTIPLY: { ...NOTHING, decided: { items: 0, amount: '0', explained: '0' } } }, notTested: { items: 0, value: '0' }, damaged: 0 } };
+            const given = { ordinal: 3, text: 'Fairly stated', by, at: AT, review: null, figures: figuresThen() };
             open({ conclusions: [given], lastSignOff: 3, can: { record: true, review: true, export: true } });
             expect(primaries()).toEqual(['valuation-review']);
             press('valuation-review');
@@ -563,9 +663,13 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
 
         it('sets it aside with why, names the newer one, and saves the Excel file', async () => {
             mockAnswers[RUNS] = runsView({ runs: [summary({ id: 'r-9', number: 9 }), summary(), summary({ id: 'r-0', number: 1, setAside: { at: AT, by, code: 'WRONG_SETTINGS', note: 'No discount' } })], newestId: 'r-9' });
-            open({ newestId: 'r-9' });
+            open({ newer: { id: 'r-9', number: 9 } });
             expect(byId('valuation-newer')!.querySelector('a')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation/r-9');
             expect(textOf(byId('valuation-others'))).toContain('No discount');
+            reply = () => refuse('NOT_FIELDWORK', {}, 403);
+            press('valuation-export');
+            await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(expect.stringContaining(words().refused.NOT_FIELDWORK)));
+            reply = () => ({ status: 200, json: {} });
             press('valuation-export');
             await waitFor(() => expect(mockSaveBlob).toHaveBeenCalledWith(expect.anything(), 'valuation-2.xlsx'));
             press('valuation-set-aside');
@@ -593,20 +697,27 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
     });
 
     it('is told on the register and on its item', () => {
-        render(<ListValuation tenantSlug="acme" currency="EUR" valuation={{ id: 'r-1', number: 2, someGroups: true, found: { ABOVE_SELLING_PRICE: { items: 2, amount: '961' }, ABOVE_LAST_PURCHASE: NOTHING, DOES_NOT_MULTIPLY: NOTHING }, notTested: { items: 7, value: '25000' } }} />);
+        render(<ListValuation tenantSlug="acme" currency="EUR" valuation={{ id: 'r-1', number: 2, someGroups: true, tested: figuresThen().tested, found: { ABOVE_SELLING_PRICE: { items: 2, amount: '961' }, ABOVE_LAST_PURCHASE: NOTHING, DOES_NOT_MULTIPLY: NOTHING }, notTested: { items: 7, value: '25000', unknown: 1 }, conclusion: 'outOfDate' }} />);
         noKeys();
         expect(textOf(byId('inventory-valuation'))).toContain(either('961.00 EUR', '961,00 EUR'));
         expect(textOf(byId('inventory-valuation'))).toContain(either('25,000.00 EUR', '25 000,00 EUR'));
+        // Of one item a part of the value is not known, and nothing was off against the purchases.
+        expect(textOf(byId('inventory-valuation'))).toContain(either('Not tested: 7 items, at least 25,000.00 EUR.', 'Непроверено: 7 артикула, поне 25 000,00 EUR.'));
+        expect(textOf(byId('inventory-valuation'))).toContain(either('None of the 18 items compared', 'Нито един от 18 сравнени артикула'));
+        expect(textOf(byId('inventory-valuation'))).toContain(countWords().conclusion.state.outOfDate);
         cleanup();
-        render(<ListValuation tenantSlug="acme" currency="EUR" valuation={{ id: 'r-1', number: 2, someGroups: false, found: { ABOVE_SELLING_PRICE: NOTHING, ABOVE_LAST_PURCHASE: NOTHING, DOES_NOT_MULTIPLY: NOTHING }, notTested: { items: 0, value: '0' } }} />);
-        expect(textOf(byId('inventory-valuation'))).toContain(words().conclusion.then.none);
+        // Only the arithmetic was asked for: that is no word about prices.
+        const none = { ABOVE_SELLING_PRICE: NOTHING, ABOVE_LAST_PURCHASE: NOTHING, DOES_NOT_MULTIPLY: NOTHING };
+        render(<ListValuation tenantSlug="acme" currency="EUR" valuation={{ id: 'r-1', number: 2, someGroups: false, tested: { ...figuresThen().tested, selling: null, purchases: null }, found: none, notTested: { items: 0, value: '0', unknown: 0 }, conclusion: 'none' }} />);
+        expect(textOf(byId('inventory-valuation'))).toContain(words().said.NOT_COMPARED.ABOVE_SELLING_PRICE);
+        expect(textOf(byId('inventory-valuation'))).toContain(either('In the 60 rows tested no item', 'В 60 проверени реда'));
         cleanup();
         render(
             <ItemValuations
                 tenantSlug="acme"
                 valuations={[
-                    { id: 'r-1', number: 2, setAside: false, currency: 'EUR', otherList: true, rows: [{ outcome: 'ABOVE_SELLING_PRICE', rank: 4, about: '461', left: '61', whyNot: null, decision: 'OTHER' }] },
-                    { id: 'r-0', number: 1, setAside: true, currency: 'EUR', otherList: false, rows: [{ outcome: 'NOT_TESTED', rank: 9, about: null, left: null, whyNot: 'NOT_IN_PRICES', decision: null }] },
+                    { id: 'r-1', number: 2, setAside: false, currency: 'EUR', otherList: true, rows: [{ outcome: 'ABOVE_SELLING_PRICE', rank: 4, about: '461', left: '61', whyNot: null, signs: [], decision: 'OTHER' }] },
+                    { id: 'r-0', number: 1, setAside: true, currency: 'EUR', otherList: false, rows: [{ outcome: 'NOT_TESTED', rank: 9, about: null, left: null, whyNot: 'NOT_IN_PRICES', signs: [], decision: null }] },
                 ]}
             />,
         );

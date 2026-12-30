@@ -17,40 +17,61 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@/components/ui/typography';
-import type { RunConclusionView, RunView } from '@/app-layer/usecases/audit-inventory-runs';
+import type { ChangedSince, RunConclusionView, RunView } from '@/app-layer/usecases/audit-inventory-runs';
 import { CONCLUSION_MAX } from '@/lib/audit-inventory/results';
-import { VALUATION_FOUND, foundOf, notTestedOf } from '@/lib/audit-inventory/valuation';
+import { VALUATION_FOUND, nothingFound, notComparedOf, notTestedOf, testedOf, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { carriedSaid, foundSaid, valuationSaid } from '@/lib/audit-inventory/valuation-words';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
 
-import { useValuationWords, type ValuationWords } from '../_components/valuation-ui';
+import { foundByOutcome, useValuationWords, type ValuationWords, type Which } from '../_components/valuation-ui';
 import { useRunAct, type RunAt } from './use-run';
 
-/** What this valuation leaves open, in sentences. */
-function openSaid({ figures, decided, damaged, list }: RunView, { t, number, items, amount }: ValuationWords): string[] {
-    const notTested = notTestedOf(figures);
+/** One thing this valuation leaves open, and where to see it. */
+interface Open {
+    text: string;
+    show: null | { outcome: ValuationOutcome; which: Which };
+}
+
+function openSaid({ figures, decided, damaged, list }: RunView, words: ValuationWords): Open[] {
+    const { t, number, items } = words;
+    const [tested, notTested, notCompared] = [testedOf(figures), notTestedOf(figures), notComparedOf(figures)];
     const its = new Set(damaged.map(({ code }) => code)).size;
+    const found = foundByOutcome(figures);
     return [
-        ...VALUATION_FOUND.map((outcome) => ({ outcome, left: foundOf(figures, outcome).items - decided[outcome].items }))
+        ...VALUATION_FOUND.map((outcome) => ({ outcome, left: found[outcome].items - decided[outcome].items }))
             .filter(({ left }) => left > 0)
-            .map(({ outcome, left }) => t('conclusion.open.undecided', { outcome: t(`outcome.${outcome}`), count: number(left) })),
-        ...(notTested.items > 0 ? [t('conclusion.open.notTested', { items: items(notTested.items), value: amount(notTested.value, list.currency) })] : []),
-        ...(figures.selling === null ? [t('conclusion.open.notCompared')] : []),
-        ...(its > 0 ? [t('conclusion.open.damaged', { items: items(its) })] : []),
+            .map(({ outcome, left }): Open => ({ text: t('conclusion.open.undecided', { outcome: t(`outcome.${outcome}`), count: number(left) }), show: { outcome, which: 'no' } })),
+        ...(notTested.items > 0 ? [{ text: t('said.notTested', { items: items(notTested.items), value: carriedSaid(notTested, words.said(list.currency)) }), show: { outcome: 'NOT_TESTED' as const, which: 'ALL' as const } }] : []),
+        ...(notCompared.items > 0 ? [{ text: `${t('outcome.NOT_COMPARED_WITH_PURCHASE')}: ${items(notCompared.items)}.`, show: { outcome: 'NOT_COMPARED_WITH_PURCHASE' as const, which: 'ALL' as const } }] : []),
+        // What was not asked for at all, or could look at nothing, is open too.
+        ...(['ABOVE_SELLING_PRICE', 'ABOVE_LAST_PURCHASE'] as const).filter((outcome) => nothingFound(tested, outcome).said !== 'NONE_OF' && found[outcome].items === 0).map((outcome): Open => ({ text: foundSaid(outcome, tested, found[outcome], words.said(list.currency)), show: null })),
+        ...(its > 0 ? [{ text: t('conclusion.open.damaged', { items: items(its) }), show: null }] : []),
     ];
 }
 
 /** What it said when somebody concluded. */
-function thenSaid({ found, notTested, damaged }: RunConclusionView['figures'], currency: string | null, { t, number, items, amount }: ValuationWords): string[] {
-    const some = VALUATION_FOUND.filter((outcome) => found[outcome].items > 0);
-    return [
-        ...some.map((outcome) => {
-            const { items: count, amount: by, decided } = found[outcome];
-            return t('conclusion.then.found', { outcome: t(`outcome.${outcome}`), items: items(count), amount: amount(by, currency), decided: number(decided.items), explained: amount(decided.explained, currency) });
-        }),
-        ...(some.length === 0 ? [t('conclusion.then.none')] : []),
-        ...(notTested.items > 0 ? [t('conclusion.then.notTested', { items: items(notTested.items), value: amount(notTested.value, currency) })] : []),
-        ...(damaged > 0 ? [t('conclusion.then.damaged', { items: items(damaged) })] : []),
-    ];
+function thenSaid({ tested, found, notTested, damaged }: RunConclusionView['figures'], currency: string | null, words: ValuationWords): string[] {
+    const { t, number, items, amount } = words;
+    const decided = VALUATION_FOUND.filter((outcome) => found[outcome].decided.items > 0).map((outcome) => `${t(`outcome.${outcome}`)}. ${t('conclusion.then.decided', { decided: number(found[outcome].decided.items), explained: amount(found[outcome].decided.explained, currency) })}`);
+    const its = new Set(damaged.map(([code]) => code)).size;
+    return [...valuationSaid(tested, found, notTested, words.said(currency)), ...decided, ...(its > 0 ? [t('conclusion.then.damaged', { items: items(its) })] : [])];
+}
+
+/** What was recorded after a conclusion, which is why it no longer stands. */
+function Changed({ since }: { since: ChangedSince }) {
+    const { t, tData, moment } = useValuationWords();
+    return (
+        <div className="space-y-1 text-sm text-content-default wrap-anywhere" id="valuation-conclusion-since">
+            <p>{t('conclusion.changed.title')}:</p>
+            <ul className="list-disc space-y-1 pl-5">
+                {since.decisions.map(({ outcome, rank, code, name, decision, by, at }) => (
+                    <li key={`${outcome} ${rank} ${at}`}>{t('conclusion.changed.decision', { item: name === null ? code : `${name}, ${code}`, decision: t(`decision.${decision}`), name: by.name ?? tData('someone'), at: moment(at) })}</li>
+                ))}
+                {since.more && <li>{t('conclusion.changed.more')}</li>}
+                {since.damaged.length > 0 && <li>{t('conclusion.changed.damaged', { items: since.damaged.join(', ') })}</li>}
+            </ul>
+        </div>
+    );
 }
 
 function Said({ conclusion, currency, badge }: { conclusion: RunConclusionView; currency: string | null; badge?: React.ReactNode }) {
@@ -82,7 +103,7 @@ function Said({ conclusion, currency, badge }: { conclusion: RunConclusionView; 
     );
 }
 
-export function ConclusionSection({ at }: { at: RunAt }) {
+export function ConclusionSection({ at, onShow }: { at: RunAt; onShow: (outcome: ValuationOutcome, which: Which) => void }) {
     const words = useValuationWords();
     const { t, tCount, tData, number } = words;
     const { run } = at;
@@ -147,6 +168,7 @@ export function ConclusionSection({ at }: { at: RunAt }) {
                         }
                     />
                     {outOfDate && <p className="text-sm text-content-default">{tCount(!mayWrite ? 'conclusion.outOfDateClosed' : last.review === null ? 'conclusion.outOfDateText' : 'conclusion.outOfDateReviewedText')}</p>}
+                    {outOfDate && run.changedSince && <Changed since={run.changedSince} />}
                     {last.review === null && !outOfDate && !run.can.review && !run.closed && run.setAside === null && <p className="text-xs text-content-muted">{tCount('conclusion.whoReviews')}</p>}
                 </ShadedRow>
             )}
@@ -154,8 +176,15 @@ export function ConclusionSection({ at }: { at: RunAt }) {
                 <div className="text-sm text-content-default" id="valuation-conclusion-open">
                     <p>{tCount('conclusion.nowOpen')}</p>
                     <ul className="list-disc space-y-1 pl-5">
-                        {open.map((one) => (
-                            <li key={one}>{one}</li>
+                        {open.map(({ text: one, show }) => (
+                            <li key={one}>
+                                {one}
+                                {show && (
+                                    <Button variant="ghost" size="sm" className="ml-1" onClick={() => onShow(show.outcome, show.which)}>
+                                        {t('conclusion.open.show')}
+                                    </Button>
+                                )}
+                            </li>
                         ))}
                     </ul>
                     {shown && mayWrite && <p>{tCount('conclusion.allTheSame')}</p>}
@@ -266,7 +295,7 @@ export function ConclusionSection({ at }: { at: RunAt }) {
                     title={tCount('conclusion.reviewTitle')}
                     description={
                         <span id="valuation-review-text" className="block space-y-tight">
-                            {[tCount('conclusion.reviewText', { name: last.by.name ?? tData('someone') }), ...(open.length > 0 ? [tCount('conclusion.nowOpen'), ...open] : [])].map((one) => (
+                            {[tCount('conclusion.reviewText', { name: last.by.name ?? tData('someone') }), ...(open.length > 0 ? [tCount('conclusion.nowOpen'), ...open.map(({ text: one }) => one)] : [])].map((one) => (
                                 <span key={one} className="block">
                                     {one}
                                 </span>

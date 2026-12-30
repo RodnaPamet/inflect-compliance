@@ -428,13 +428,21 @@ export async function toRunView(db: PrismaTx, ctx: RequestContext, run: StoredRu
     };
 }
 
-/** These rows of one outcome of a run, with what was decided about each. `damagedGoods`: of its list, as `readDamaged` gives them, which is as much work for one row as for all. */
-export async function toResultRows(db: PrismaTx, ctx: RequestContext, run: StoredRun, rows: readonly StoredResult[], canDecide: boolean, damagedGoods?: readonly DamagedAtCount[]): Promise<ResultRow[]> {
+/** How everything of a run is read in parts: with one reading of the damaged goods, and as its view was. */
+export interface AsOfView {
+    /** Of its list, as `readDamaged` gives them: as much work for one row as for all. */
+    damaged: readonly DamagedAtCount[];
+    /** Decisions after this moment are not in the view. Null: there were none. */
+    decidedUntil: Date | null;
+}
+/** These rows of one outcome of a run, with what was decided about each. */
+export async function toResultRows(db: PrismaTx, ctx: RequestContext, run: StoredRun, rows: readonly StoredResult[], canDecide: boolean, asOf?: AsOfView): Promise<ResultRow[]> {
     if (rows.length === 0) return [];
     const [first, last] = [rows[0]!, rows.at(-1)!];
-    const decisions = Map.groupBy<number, StoredDecision>(await AuditInventoryJudgementRepository.decisionsOfResults(db, ctx, run.id, first.outcome, { from: first.rank, to: last.rank }), ({ resultRank }) => resultRank!);
+    const read = await AuditInventoryJudgementRepository.decisionsOfResults(db, ctx, run.id, first.outcome, { from: first.rank, to: last.rank });
+    const decisions = Map.groupBy<number, StoredDecision>(asOf ? read.filter(({ decidedAt }) => asOf.decidedUntil !== null && decidedAt <= asOf.decidedUntil) : read, ({ resultRank }) => resultRank!);
     const named = await peopleNamed(db, [...decisions.values()].flat().map(({ decidedByUserId }) => decidedByUserId));
-    const damaged = Map.groupBy(damagedGoods ?? (await readDamaged(db, ctx, run.auditId, run.stockDatasetHash)), ({ code }) => code);
+    const damaged = Map.groupBy(asOf?.damaged ?? (await readDamaged(db, ctx, run.auditId, run.stockDatasetHash)), ({ code }) => code);
     return rows.map((row) => {
         const about = differenceOf(row);
         const decided = decisions.get(row.rank) ?? [];
