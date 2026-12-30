@@ -175,6 +175,8 @@ export async function listAgeingResults(ctx: RequestContext, runId: string, quer
 }
 
 export async function setAgeingRunAside(ctx: RequestContext, runId: string, input: SetInventoryRunAsideInput): Promise<AgeingRunView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
     return setRunAside(ctx, runId, input, 'AGEING', toAgeingView);
 }
 

@@ -443,13 +443,15 @@ function assertCompared(run: StoredRun): void {
 
 /** Set a run aside: it no longer counts, what is in it stays, and the data it read can be deleted. Asked again the same way it answers with it. */
 export async function setInventoryRunAside(ctx: RequestContext, runId: string, input: SetInventoryRunAsideInput): Promise<RunView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
     return setRunAside(ctx, runId, input, 'VALUATION', toRunView);
 }
 
 /** Of any procedure, shown as its own view. */
 export async function setRunAside<View>(ctx: RequestContext, runId: string, input: SetInventoryRunAsideInput, procedure: RunProcedure, toView: (db: PrismaTx, ctx: RequestContext, run: StoredRun) => Promise<View>): Promise<View> {
+    // Its callers ask the edition, each in its own body, after the permission.
     assertCanRecordInventory(ctx);
-    await assertInEdition(ctx);
     const note = cleanOrNull(input.setAside.note, REASON_MAX);
     const { code } = input.setAside;
     if (code === 'OTHER_REASON' && note === null) throw badRequest('Say why this calculation is set aside.', { reason: 'NOTE_NEEDED' });

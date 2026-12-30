@@ -99,17 +99,20 @@ async function holdRunOf(db: PrismaTx, ctx: RequestContext, runId: string, proce
 
 /** Decide about one listed item: that the difference is an error, or how much of it is none and why. */
 export async function decideInventoryResult(ctx: RequestContext, runId: string, input: DecideInventoryResultInput): Promise<DecidedResultView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
     return decide(ctx, runId, input, VALUATION);
 }
 
 /** Decide about one aged item: that it needs writing down, or how much of its value does not and why. */
 export async function decideAgeingResult(ctx: RequestContext, runId: string, input: DecideAgeingResultInput): Promise<DecidedAgeingView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
     return decide(ctx, runId, input, AGEING);
 }
 
 async function decide<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: DecideInventoryResultInput | DecideAgeingResultInput, kit: Kit<View, Row>): Promise<{ row: Row; run: View }> {
-    assertCanRecordInventory(ctx);
-    await assertInEdition(ctx);
+    // Its callers ask the permission and the edition, each in its own body.
     const { code, commandKey, outcome, rank } = input;
     const note = cleanOrNull(input.note, DECISION_NOTE_MAX);
     if (note === null) throw badRequest('Say in words why you decide so.', { reason: 'NOTE_NEEDED' });
@@ -165,16 +168,19 @@ const nextSignOff = (signOffs: readonly StoredSignOff[]): number => {
 
 /** Conclude about a run in words, on what it said when it was read. The last conclusion counts. */
 export async function concludeInventoryRun(ctx: RequestContext, runId: string, input: ConcludeInventoryCountInput): Promise<RunView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
     return conclude(ctx, runId, input, VALUATION);
 }
 
 export async function concludeAgeingRun(ctx: RequestContext, runId: string, input: ConcludeInventoryCountInput): Promise<AgeingRunView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
     return conclude(ctx, runId, input, AGEING);
 }
 
 async function conclude<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: ConcludeInventoryCountInput, kit: Kit<View, Row>): Promise<View> {
-    assertCanRecordInventory(ctx);
-    await assertInEdition(ctx);
+    // Its callers ask the permission and the edition, each in its own body.
     const conclusion = cleanOrNull(input.conclusion, CONCLUSION_MAX);
     if (conclusion === null) throw badRequest('Write what you conclude.', { reason: 'CONCLUSION_NEEDED' });
     return runInTenantContext(ctx, async (db) => {
@@ -204,16 +210,19 @@ async function conclude<View extends { can: { record: boolean }; standsOn: strin
 
 /** Review the last conclusion, as another person who manages audits. It is refused for one given before the last change. */
 export async function reviewInventoryRun(ctx: RequestContext, runId: string, input: ReviewInventoryCountInput): Promise<RunView> {
+    assertCanReviewInventory(ctx);
+    await assertInEdition(ctx);
     return review(ctx, runId, input, VALUATION);
 }
 
 export async function reviewAgeingRun(ctx: RequestContext, runId: string, input: ReviewInventoryCountInput): Promise<AgeingRunView> {
+    assertCanReviewInventory(ctx);
+    await assertInEdition(ctx);
     return review(ctx, runId, input, AGEING);
 }
 
 async function review<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: ReviewInventoryCountInput, kit: Kit<View, Row>): Promise<View> {
-    assertCanReviewInventory(ctx);
-    await assertInEdition(ctx);
+    // Its callers ask the permission and the edition, each in its own body.
     return runInTenantContext(ctx, async (db) => {
         const { run, assertOpen } = await holdRunOf(db, ctx, runId, kit.procedure, 'ALONE');
         await AuditInventoryCountRepository.waitTurn(db, ctx, `command:${input.commandKey}`);
