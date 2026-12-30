@@ -151,21 +151,24 @@ describe.each([
         expect(namingElements(dialog)).toEqual([screen.getByRole('heading', { level: 2, name: 'Add a supplier' })]);
     });
 
-    it('mounts its header\'s title once as it opens', () => {
+    it('puts its header\'s title into the page once as it opens', () => {
         // A title that was first an ordinary heading and then Radix's would be
-        // mounted twice, and focus placed inside it would be lost in between.
-        let mounts = 0;
-        function Counted() {
-            React.useEffect(() => {
-                mounts += 1;
-            }, []);
-            return <>Add a supplier</>;
-        }
-        const { rerender } = render(surface({ open: false }, <Header title={<Counted />} />));
-        rerender(surface({ open: true }, <Header title={<Counted />} />));
+        // taken out and put in again, and focus placed inside it would be lost
+        // in between.
+        const { rerender } = render(surface({ open: false }, <Header title="Add a supplier" />));
+        const page = new MutationObserver(() => {});
+        page.observe(document.body, { childList: true, subtree: true });
+        rerender(surface({ open: true }, <Header title="Add a supplier" />));
+        const takenOut = page
+            .takeRecords()
+            .flatMap((record) => [...record.removedNodes])
+            .filter((node): node is Element => node instanceof Element)
+            .flatMap((node) => (node.matches('h2') ? [node] : [...node.querySelectorAll('h2')]));
+        page.disconnect();
 
+        expect(takenOut).toEqual([]);
+        expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
         expect(screen.getByRole('dialog')).toHaveAccessibleName('Add a supplier');
-        expect(mounts).toBe(1);
         expect(titleWarnings()).toEqual([]);
     });
 
