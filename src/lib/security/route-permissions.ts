@@ -2016,7 +2016,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         path: new RegExp(`^${T}\\/admin\\/security-settings\\/external-ai-acknowledgement$`),
         permission: 'admin.manage',
         note:
-            'Recording or withdrawing the tenant acknowledgement that data read ' +
+            'Reading, recording or withdrawing the tenant acknowledgement that data read ' +
             'over a connection marked as reaching a business system may be sent ' +
             'to an external model provider. Without it, an EXTERNAL-residency ' +
             'agent run over such a connection refuses (#3872).',

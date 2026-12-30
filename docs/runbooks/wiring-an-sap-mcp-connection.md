@@ -79,12 +79,13 @@ default.
 
 Two ways to proceed, and they are genuinely alternatives:
 
-- **Acknowledge it.** `PUT /api/t/{slug}/admin/security-settings/external-ai-acknowledgement`
-  with `{"acknowledged": true}`. It takes `admin.manage` **and** a person — a
-  credential, an agent or a job is refused, because accepting a transfer on a
-  company's behalf is not something an API key does. The acknowledgement is
-  recorded with its author and its date, is audited, and can be withdrawn with
-  `{"acknowledged": false}`.
+- **Acknowledge it.** On Admin → AI features, under "Business data and external
+  AI", press Confirm. It takes `admin.manage` **and** a person — a credential,
+  an agent or a job is refused, because accepting a transfer on a company's
+  behalf is not something an API key does. The acknowledgement is recorded with
+  its author and its date, is audited, and can be withdrawn in the same place.
+  The page calls `PUT /api/t/{slug}/admin/security-settings/external-ai-acknowledgement`
+  with `{"acknowledged": true}` or `false`.
 - **Set AI residency to `LOCAL_ONLY`.** Inference then runs on the workspace's
   own gateway and nothing is transferred, so no acknowledgement is needed.
 
