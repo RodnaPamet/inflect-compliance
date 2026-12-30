@@ -73,7 +73,7 @@ interface CapturedCreate {
     data: Record<string, unknown>;
 }
 const mockCaptured: CapturedCreate[] = [];
-const mockEnv: { PIPELOCK_PUBLIC_KEY?: string; PIPELOCK_STRICT_MODE?: string } = {};
+const mockEnv: { PIPELOCK_PUBLIC_KEY?: string } = {};
 const mockAppend = jest.fn(() => Promise.resolve({ id: 'audit-1', entryHash: 'h', previousHash: null }));
 
 jest.mock('@/env', () => ({ env: mockEnv }));
