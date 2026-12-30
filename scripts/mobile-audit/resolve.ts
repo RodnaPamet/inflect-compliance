@@ -302,6 +302,9 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // Infleqt Audit 7d: the newest ageing.
     [`${T}/audits/inventory/ageing/[runId]`]: async ({ db, tenantId }) =>
         one('runId', 'ageing', (await db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'AGEING' }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    // Infleqt Audit 7e: the newest comparison.
+    [`${T}/audits/inventory/comparison/[runId]`]: async ({ db, tenantId }) =>
+        one('runId', 'comparison', (await db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'COUNT_COMPARISON' }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/external/[assessmentId]`]: async ({ db, tenantId }) =>
         one('assessmentId', 'external NIS2 assessment', (await db.nis2ExternalAssessment.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/respond/[assignmentId]`]: async ({ db, tenantId }) =>

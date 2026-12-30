@@ -79,6 +79,8 @@ export interface ComparisonRunView extends ComparisonRunSummary {
     formulasChanged: boolean;
     /** Null: the list is not the count's own, so nothing is said of the whole. */
     projection: Projection | null;
+    /** How the count was drawn, for the sentence the projection is said in. Null with no projection. */
+    draw: { method: string; certainty: number | null; tolerable: string | null } | null;
     /** The drawn lines that keep the whole from being said. */
     notCompared: LineNotCompared[];
     conclusions: ComparisonConclusionView[];
@@ -149,8 +151,9 @@ export async function toComparisonSummaries(db: PrismaTx, ctx: RequestContext, r
 }
 
 /** What the lines say of the whole, and the drawn lines that keep it from being said. Of the count's own list only. */
-async function readProjection(db: PrismaTx, ctx: RequestContext, run: StoredRun, count: StoredCount): Promise<{ projection: Projection | null; notCompared: LineNotCompared[] }> {
-    if (!comparisonParametersOf(run).listIsCountsOwn) return { projection: null, notCompared: [] };
+async function readProjection(db: PrismaTx, ctx: RequestContext, run: StoredRun, count: StoredCount): Promise<{ projection: Projection | null; draw: ComparisonRunView['draw']; notCompared: LineNotCompared[] }> {
+    const draw = toDraw(count);
+    if (!comparisonParametersOf(run).listIsCountsOwn || draw === null) return { projection: null, draw: null, notCompared: [] };
     const rows = await AuditInventoryRunRepository.allOf(db, ctx, run.id, COUNT_LINES_MAX * COMPARISON_OUTCOMES.length);
     const lines = new Map((await AuditInventoryCountRepository.lines(db, ctx, count.id)).map((line) => [line.id, line]));
     const decisions = await lastDecisions(db, ctx, run, rows);
@@ -164,7 +167,7 @@ async function readProjection(db: PrismaTx, ctx: RequestContext, run: StoredRun,
         .filter(({ line, row }) => (line.basis === 'CERTAIN' || line.basis === 'DRAWN') && row.outcome === 'NOT_COMPARED')
         .slice(0, 50)
         .map(({ row, stored }) => ({ outcome: row.outcome as ComparisonOutcome, rank: row.rank, code: row.itemCode, place: stored.place, why: row.whyNot as ComparisonWhyNot }));
-    return { projection: projectionOf(toDraw(count), all), notCompared };
+    return { projection: projectionOf(draw, all), draw: { method: draw.method, certainty: draw.certainty, tolerable: draw.tolerable }, notCompared };
 }
 
 /** A row as the rules of a count's results read it: what is left of its difference after what was explained. */
@@ -229,13 +232,14 @@ export async function toComparisonView(db: PrismaTx, ctx: RequestContext, run: S
     const closed = isAuditReadOnly(audit.status);
     const open = !closed && run.setAsideAt === null;
     const { conclusion, outOfDate, review } = signOffStanding(signOffs, standsOn);
-    const { projection, notCompared } = await readProjection(db, ctx, run, count);
+    const { projection, draw, notCompared } = await readProjection(db, ctx, run, count);
     return {
         ...summary!,
         audit,
         closed,
         formulasChanged: run.formulaVersion !== COMPARISON_FORMULA_VERSION,
         projection,
+        draw,
         notCompared,
         conclusions: signOffs.flatMap((one: StoredSignOff, i) => (one.step === 'CONCLUDED' ? [{ ...toConclusion(one, signOffs.slice(i + 1), named), figures: one.figures as unknown as ComparisonFiguresThen }] : [])).reverse(),
         conclusionOutOfDate: outOfDate,

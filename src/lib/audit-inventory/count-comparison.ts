@@ -227,7 +227,8 @@ function worthOf(list: { quantity: string | null; value: string | null }, quanti
     if (list.quantity === null || list.value === null) return null;
     const pieces = toMillionths(list.quantity);
     if (pieces <= ZERO) return null;
-    return fromMillionths(rounded(toMillionths(list.value) * quantity, pieces));
+    const worth = toMillionths(list.value);
+    return fromMillionths(rounded(worth * quantity, pieces));
 }
 
 interface Rolled {

@@ -79,6 +79,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/valuation/[runId]/ValuationClient.tsx", entity: "Valuation" },
   // One ageing (Infleqt Audit 7d). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingClient.tsx", entity: "Ageing" },
+  // One count brought to another day (Infleqt Audit 7e). Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/comparison/[runId]/ComparisonClient.tsx", entity: "Comparison" },
   // Islestone module A3b — a PM work item, on EntityDetailLayout through WorkItemDetail.
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.

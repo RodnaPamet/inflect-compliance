@@ -424,6 +424,9 @@ export const SUBPAGES: readonly string[] = [
     '/audits/inventory/ageing', // Infleqt Audit 7d — slow-moving and obsolete stock
     '/audits/inventory/ageing/new', // 7d — making one
     '/audits/inventory/ageing/[runId]', // 7d — one ageing
+    '/audits/inventory/comparison', // Infleqt Audit 7e — counts on another day
+    '/audits/inventory/comparison/new', // 7e — making one
+    '/audits/inventory/comparison/[runId]', // 7e — one comparison
 
     // Auth (in-app)
     '/auth/mfa',

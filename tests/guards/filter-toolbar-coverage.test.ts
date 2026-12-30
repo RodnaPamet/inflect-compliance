@@ -258,6 +258,8 @@ const EXEMPTIONS: Record<string, string> = {
         "One valuation (Infleqt Audit 7c) — the items it lists, the largest first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingRows.tsx":
         "One ageing (Infleqt Audit 7d) — the items it lists, the largest first, with one choice above the table: what was found of them.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/comparison/[runId]/ComparisonRows.tsx":
+        "One comparison (Infleqt Audit 7e) — the lines of a count, the largest difference first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/risks/import/page.tsx":
         "Risk import wizard — staged workflow, each step has its own controls; not an ongoing browse surface.",
     "src/app/t/[tenantSlug]/(app)/assets/import/page.tsx":

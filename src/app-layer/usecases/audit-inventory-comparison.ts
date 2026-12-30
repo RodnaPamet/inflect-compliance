@@ -77,6 +77,8 @@ export interface CountChoice {
     /** The list it was drawn from, when it has one and it is still there to compare with. */
     ownListId: string | null;
     listDay: string | null;
+    /** The day proposed for its numbers; each part may have its own. */
+    countedOn: string;
     setAside: boolean;
 }
 
@@ -146,7 +148,7 @@ async function readChoices(db: PrismaTx, ctx: RequestContext, auditId: string): 
     }
     const counts = await AuditInventoryCountRepository.listForAudit(db, ctx, auditId);
     return {
-        counts: counts.map((count) => ({ countId: count.id, number: count.number, label: count.label, ownListId: count.datasetId !== null && lists.some(({ id }) => id === count.datasetId) ? count.datasetId : null, listDay: isoDay(count.listDay), setAside: count.setAsideAt !== null })),
+        counts: counts.map((count) => ({ countId: count.id, number: count.number, label: count.label, ownListId: count.datasetId !== null && lists.some(({ id }) => id === count.datasetId) ? count.datasetId : null, listDay: isoDay(count.listDay), countedOn: isoDay(count.countedOn)!, setAside: count.setAsideAt !== null })),
         stockLists: lists.map((list) => ({ datasetId: list.id, label: list.label, rows: list.rowsTotal, day: isoDay(list.periodEnd)!, why: whyNotAList(list) })),
         movements,
     };

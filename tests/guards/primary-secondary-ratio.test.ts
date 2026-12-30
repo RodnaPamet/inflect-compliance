@@ -890,7 +890,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-30 — Infleqt Audit 7d ageing: 357 -> 362. The same five as the valuation's,
 // for the same acts: "Make the ageing" on the form, "Save the decision" on the open
 // item, "Save the conclusion" or "Review", and the last button of the set-aside window.
-const MAX_PRIMARY_COUNT = 362;
+// 2026-12-30 — Infleqt Audit 7e count on another day: 362 -> 367. The same five again:
+// "Compare" on the form, "Save the decision" on the open line, "Save the conclusion" or
+// "Review", and the last button of the set-aside window.
+const MAX_PRIMARY_COUNT = 367;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
