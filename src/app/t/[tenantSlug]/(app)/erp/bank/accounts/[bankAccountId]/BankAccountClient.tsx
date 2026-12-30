@@ -31,6 +31,7 @@ import type { Wire } from '@/lib/erp/ledger-ui';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useAssistantBook } from '../../use-assistant-book';
 import { FeedPanel } from './FeedPanel';
 import { ReconciliationPanel } from './ReconciliationPanel';
 import { ReviewPanel } from './ReviewPanel';
@@ -60,6 +61,7 @@ export function BankAccountClient({
     const router = useRouter();
     const [tab, setTab] = useState<TabKey>('reconciliation');
     const { account } = initialReconciliation;
+    useAssistantBook(account.bookId);
 
     const latest = useTenantSWR<BankReconciliationWire>(bankReconciliationPath(account.id), { fallbackData: initialReconciliation });
     const statementsRead = useTenantSWR<BankStatementsWire>(bankStatementsPath(account.id), { fallbackData: initialStatements });

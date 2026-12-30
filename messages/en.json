@@ -10938,6 +10938,25 @@
       "save": "Save",
       "forbidden": "Only an administrator can change where AI runs."
     },
+    "externalAiData": {
+      "title": "Business data and external AI",
+      "description": "Some connections reach a business system, such as an ERP or HR system. Agents and the assistant may pass what they read there to an external AI model only after an administrator confirms it here. The external NIS2 assessment, which sends a client’s documents to an external model, needs the same confirmation. While AI runs locally only, nothing is sent, whatever is confirmed here.",
+      "loadFailed": "This confirmation couldn’t be loaded.",
+      "confirmed": "Confirmed",
+      "notConfirmed": "Not confirmed",
+      "stateConfirmed": "Business data may be sent to an external AI model.",
+      "stateNotConfirmed": "Agent runs that would send business data to an external AI model are refused.",
+      "confirmedBy": "Confirmed by {person} on {date}.",
+      "confirmedByFormer": "Confirmed on {date} by somebody who is no longer a member of this workspace.",
+      "confirm": "Confirm",
+      "withdraw": "Withdraw",
+      "confirmDialogTitle": "Let business data go to an external AI model?",
+      "confirmDialogBody": "What agents and the assistant read in your business systems, and the documents of external NIS2 assessments, may then be sent to the external model providers this deployment uses. This can include personal data. Your name and the date are recorded, and you can withdraw it at any time.",
+      "withdrawDialogTitle": "Withdraw the confirmation?",
+      "withdrawDialogBody": "New agent runs that would send business data to an external AI model will be refused, and so will new external NIS2 evaluations. What was already sent is not called back.",
+      "saveFailedHeading": "The confirmation was not changed",
+      "saveFailedBody": "Try again. If it keeps failing, reload the page."
+    },
     "assistantSettings": {
       "heading": "What the assistant may do",
       "intro": "What people may use in the assistant’s window. Each person’s own text stays theirs: nobody else can read it, not even an owner.",
@@ -34084,6 +34103,34 @@
             "FINANCE": "Finance"
           }
         }
+      },
+      "assistant": {
+        "starters": {
+          "dealsClosing": "Which deals are expected to close this month?",
+          "dealsLate": "Which open deals are past their expected close date?",
+          "dealsUnowned": "Which open deals does nobody own?",
+          "accountDeals": "Which deals do we have with this account?",
+          "reportsSummary": "Sum up these figures.",
+          "reportsUnpaid": "How much do customers still owe us?",
+          "anyOpenValue": "What are our open deals worth?",
+          "anyMine": "Which of my deals need attention?",
+          "anyOverdue": "Which sales tasks are overdue?"
+        },
+        "tools": {
+          "crm_list_deals": "Looking up deals",
+          "crm_get_sales_metrics": "Reading the sales figures",
+          "crm_list_sales_metric_records": "Looking up what is behind a figure",
+          "crm_propose_task": "Proposing a follow-up"
+        },
+        "records": {
+          "accounts": "Accounts in this answer",
+          "loading": "Loading…",
+          "cannotOpen": "This account is not available to you.",
+          "failed": "This account could not be read."
+        },
+        "views": {
+          "reports": "Open these figures"
+        }
       }
     },
     "erp": {
@@ -45086,6 +45133,18 @@
             "BANK_MATCH": "This may already be paid: a bank match paid exactly what is left from the same account. Check it before you pay.",
             "CASH_VOUCHER": "This may already be paid: cash voucher {number} paid exactly what is left from the same account. Check it before you pay."
           }
+        }
+      },
+      "assistant": {
+        "starters": {
+          "unmatched": "Which bank transactions still need a match?",
+          "likely": "Which transactions have one likely match?",
+          "waiting": "Which transactions have a match waiting for approval?"
+        },
+        "tools": {
+          "erp_list_unmatched_bank_transactions": "Looking up unmatched bank transactions",
+          "erp_suggest_bank_matches": "Looking up what a transaction may have paid",
+          "erp_propose_bank_match": "Proposing a bank match"
         }
       }
     },

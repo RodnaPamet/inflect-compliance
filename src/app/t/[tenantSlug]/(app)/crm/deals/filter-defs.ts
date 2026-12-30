@@ -8,15 +8,16 @@
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
 // FilterDefInput.icon is typed LucideIcon; allowlisted like every *filter-defs.ts.
 import { CalendarClock, CircleDot, Coins, Flag, User } from 'lucide-react';
+import { closeWindow, DEAL_CLOSE_VALUES, type DealCloseFilter } from '@/lib/crm/deal-close-window';
+
+// The windows are the assistant's too (`src/lib/modules/crm/assistant.ts`); this page's readers keep their one import.
+export { closeWindow, DEAL_CLOSE_VALUES, type DealCloseFilter };
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 type TGroup = (key: string) => string;
 
 export const DEAL_OUTCOME_VALUES = ['open', 'won', 'lost'] as const;
 export type DealOutcomeFilter = (typeof DEAL_OUTCOME_VALUES)[number];
-/** Expected close windows, each a range of whole UTC days. */
-export const DEAL_CLOSE_VALUES = ['past', 'thisMonth', 'nextMonth', 'thisQuarter'] as const;
-export type DealCloseFilter = (typeof DEAL_CLOSE_VALUES)[number];
 /** The owner filter's value for deals nobody owns (the API's own spelling). */
 export const DEAL_OWNER_NONE = 'none';
 
@@ -131,27 +132,6 @@ export function dealQuery(raw: {
         ...(currency ? { currency } : {}),
         ...(q ? { q } : {}),
     };
-}
-
-const day = (d: Date) => d.toISOString().slice(0, 10);
-const utcDate = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
-
-/** The whole UTC days an expected close window covers, from `today`. */
-export function closeWindow(close: DealCloseFilter, today: Date): { from?: string; to?: string } {
-    const y = today.getUTCFullYear();
-    const m = today.getUTCMonth();
-    switch (close) {
-        case 'past':
-            return { to: day(utcDate(y, m, today.getUTCDate() - 1)) };
-        case 'thisMonth':
-            return { from: day(utcDate(y, m, 1)), to: day(utcDate(y, m + 1, 0)) };
-        case 'nextMonth':
-            return { from: day(utcDate(y, m + 1, 1)), to: day(utcDate(y, m + 2, 0)) };
-        case 'thisQuarter': {
-            const start = m - (m % 3);
-            return { from: day(utcDate(y, start, 1)), to: day(utcDate(y, start + 3, 0)) };
-        }
-    }
 }
 
 /** The API's own filter names, which the list and the pipeline report both take. */

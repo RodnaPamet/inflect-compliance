@@ -32,6 +32,9 @@
 
 import { z } from 'zod';
 
+import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
+import { moduleOwningPathname } from '@/lib/modules/gate';
+
 import { modulePlaceOf, NO_MODULE_SCOPE, type AssistantModuleScope, type ModulePlace } from './module-scope';
 import { baseRouteOf, normaliseRoute } from './nav-routes';
 
@@ -121,7 +124,10 @@ export function describePageContext(
     }
     if (pc.entity !== undefined) lines.push(`entity: ${pc.entity}`);
 
-    const filters = Object.entries(pc.filters ?? {});
+    // A page of CRM or ERP in the admin console: what was typed into its search is as private there.
+    const owner = moduleOwningPathname(pc.route);
+    const hidesSearch = owner !== null && MODULE_ASSISTANTS[owner]?.hidesSearch === true;
+    const filters = Object.entries(pc.filters ?? {}).map(([k, v]) => [k, k === 'q' && hidesSearch ? 'not-shown' : v] as const);
     if (filters.length > 0) {
         lines.push(
             `filters: ${filters
@@ -158,7 +164,9 @@ function describeModulePlace(place: ModulePlace, pc: PageContext): string {
     const selected = pc.selectedIds ?? [];
     const beside = pc.entity === assistant.beside.kind && selected.length === 1;
     const filters = Object.entries(pc.filters ?? {})
-        .map(([k, v]) => `${Object.hasOwn(assistant.filterNames, k) ? assistant.filterNames[k] : k}=${k === 'q' ? v : v.replaceAll(' ', ',')}`)
+        // Said here and not in the browser, so that nobody's browser decides it.
+        .map(([k, v]) => [k, k === 'q' ? (assistant.hidesSearch ? 'not-shown' : v) : v.replaceAll(' ', ',')] as const)
+        .map(([k, v]) => `${Object.hasOwn(assistant.filterNames, k) ? assistant.filterNames[k] : k}=${v}`)
         .sort();
     return [
         CONTEXT_HEADER,

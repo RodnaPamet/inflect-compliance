@@ -273,10 +273,6 @@ export const env = createEnv({
         // ingest usecase normalises it. Absent ⇒ every receipt is flagged
         // verified:false (fail-safe: unverifiable, never auto-trusted).
         PIPELOCK_PUBLIC_KEY: z.string().optional(),
-        // Strict-mode hook (default OFF). When "1", the MCP guard seam may
-        // reject agent tool actions that arrive without a valid verified
-        // receipt. Off by default — balanced (detect+sign) is the norm.
-        PIPELOCK_STRICT_MODE: z.enum(["0", "1"]).default("0"),
 
         // Data Protection (Epic 8) — GAP-03 enforcement.
         //
@@ -533,9 +529,9 @@ export const env = createEnv({
         AI_RISK_SUGGESTIONS_ENABLED: z.string().default('true'),
         AI_ASSISTANT_ENABLED: z.string().default('true'),
         // Who has the assistant through a module (Islestone module 6.4d). '1'
-        // opens it in a workspace that holds the PM module and not the
-        // compliance product, and to everyone whose role in the module may
-        // write; anything else, and it is for whom it was: Editors and above
+        // opens it in a workspace that holds PM, CRM or ERP and not the
+        // compliance product, and to everyone who may write in the module;
+        // anything else, and it is for whom it was: Editors and above
         // of a workspace that has the compliance product. More people share
         // the same AI_RISK_DAILY_QUOTA.
         AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
@@ -1275,7 +1271,6 @@ export const env = createEnv({
         DERIVED_SUBKEY_KEY: process.env.DERIVED_SUBKEY_KEY,
 
         PIPELOCK_PUBLIC_KEY: process.env.PIPELOCK_PUBLIC_KEY,
-        PIPELOCK_STRICT_MODE: process.env.PIPELOCK_STRICT_MODE,
 
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         DATA_ENCRYPTION_KEY_PREVIOUS: process.env.DATA_ENCRYPTION_KEY_PREVIOUS,

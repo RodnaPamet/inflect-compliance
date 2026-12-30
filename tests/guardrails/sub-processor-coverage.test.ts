@@ -175,10 +175,8 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // Compose stack (not a third-party SaaS). PIPELOCK_PUBLIC_KEY is the PUBLIC
     // half of the mediator's Ed25519 signing keypair, used only to VERIFY
     // ingested receipts — no customer/personal data is ever sent to a third
-    // party, so pipelock is not a sub-processor. PIPELOCK_STRICT_MODE is an
-    // operator feature flag.
+    // party, so pipelock is not a sub-processor.
     PIPELOCK_PUBLIC_KEY: 'public Ed25519 verify key for the self-hosted pipelock MCP mediator — verify-only, no data sent externally, not a sub-processor',
-    PIPELOCK_STRICT_MODE: 'operator feature flag toggling strict receipt enforcement — not an external endpoint',
     // Agent DRIVER seam — selects which engine executes an agentic run. `flue`
     // names `@flue/runtime`, an IN-PROCESS framework library (an npm package we
     // import and run ourselves), not a hosted service: turning this flag on

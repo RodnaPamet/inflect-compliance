@@ -34,6 +34,7 @@ jest.mock('@/lib/server/module-policy-surface.server', () => ({
     ...jest.requireActual('@/lib/server/module-policy-surface.server'),
     readPolicyOf: async () => mockPolicy,
 }));
+jest.mock('@/app-layer/usecases/task-reminders', () => ({ ownReminderTimeZone: jest.fn(async () => 'Europe/Sofia') }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({ getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }) }));
 jest.mock('@/lib/mcp/auth', () => ({ resolveMcpInvocation: jest.fn(async () => ({ ctx: { tenantId: 't1' } })) }));
 jest.mock('@/lib/agentic/flue/model-selection', () => ({
@@ -54,7 +55,7 @@ import path from 'node:path';
 import type { RequestContext } from '@/app-layer/types';
 import { GUIDANCE_ROUTE_REFUSAL, pathTokensInResult } from '@/app-layer/ai/assistant/guidance';
 import { checkRateLimit } from '@/app-layer/ai/risk-assessment/rate-limiter';
-import { assistantModuleScope, modulePlaceOf } from '@/app-layer/ai/assistant/module-scope';
+import { assistantModuleScope, modulePlaceOf, NO_MODULE_SCOPE } from '@/app-layer/ai/assistant/module-scope';
 import { describePageContext, PageContextSchema, type PageContext } from '@/app-layer/ai/assistant/page-context';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { ModuleReads } from '@/app-layer/ai/assistant/records';
@@ -66,7 +67,7 @@ import { getDashboardData } from '@/app-layer/usecases/dashboard';
 import { assistantAccess } from '@/lib/modules/assistant-access';
 import { rateLimited } from '@/lib/errors/types';
 import { PM_MANIFEST } from '@/lib/modules/pm/manifest';
-import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { getPermissionsForRole, withModuleRoles, withRestrictedAccess } from '@/lib/permissions';
 
 import { makeRequestContext } from '../../helpers/make-context';
 
@@ -131,7 +132,7 @@ beforeEach(() => {
 describe('a person whom no module concerns', () => {
     it.each([
         ['a workspace that holds none', person()],
-        ['a workspace whose modules have no say (CRM, ERP)', person({ heldModules: ['CRM', 'ERP'] })],
+        ['a workspace that holds ERP, for one of the many without the bank key', person({ heldModules: ['ERP'] })],
         ['a person who may not open the one it holds', outsider],
     ])('%s: the prompt is what it was, to the byte', async (_name, ctx) => {
         const first = turn();
@@ -304,6 +305,69 @@ describe('a person who has it through the module alone (6.4d)', () => {
         }
         expect(checkRateLimit).not.toHaveBeenCalled();
         expect(assistantTools).not.toHaveBeenCalled();
+    });
+});
+
+describe('a person in a workspace with CRM or ERP (#6958)', () => {
+    const promptOf = async (ctx: RequestContext, tools: string[] = [], over: object = {}): Promise<string> => {
+        const system = turn({ tools });
+        await askAssistant(ctx, { question: 'q', ...over });
+        return system().replace(/\n\s*/g, ' ');
+    };
+    const banker = person({ heldModules: ['CRM', 'ERP'], appPermissions: withRestrictedAccess(getPermissionsForRole('ADMIN'), ['erp.bank_view']) });
+
+    // Late in the evening of the last day in Greenwich, and the next year for a person in Sofia.
+    beforeAll(() => jest.useFakeTimers({ now: new Date('2026-12-31T22:30:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+    afterAll(() => jest.useRealTimers());
+
+    it('asks about sales within its scope, and is told what cannot be read', async () => {
+        const prompt = await promptOf(person({ heldModules: ['CRM'] }), ['crm_list_deals']);
+        expect(prompt).toContain('You are an assistant for compliance and sales inside the Inflect platform');
+        expect(prompt).toMatch(/SCOPE\. Answer only about [^.]*its sales in CRM, with its customers[^.]*\. Everything else is off-scope/);
+        expect(prompt).toContain('These tools do not show: how many customers there are');
+        expect(prompt).toContain('TODAY is 2027-01-01 where the person is.');
+        expect(prompt).toContain('the member with the id u1');
+        expect(prompt).toContain(' /crm/reports ');
+        expect(prompt).not.toMatch(/crm_propose_task|ERP/);
+        expect(await promptOf(person({ heldModules: ['CRM'] }), ['crm_propose_task'])).toContain('propose it with crm_propose_task');
+    });
+
+    it('hears of bank transactions only with the bank key', async () => {
+        const without = await promptOf(person({ heldModules: ['CRM', 'ERP'] }));
+        const withKey = await promptOf(banker);
+        for (const said of ['ACCOUNTING (ERP)', 'erp_suggest_bank_matches', ' /erp/bank ']) expect([without.includes(said), withKey.includes(said)]).toEqual([false, true]);
+        expect(withKey).toContain('an assistant for compliance and sales and accounting');
+    });
+
+    it('stands somewhere the tools can ask about: a filtered list, an account, a book', async () => {
+        const id = `c${'a'.repeat(24)}`;
+        const at = (route: string, filters?: Record<string, string>) => describePageContext({ route, ...(filters ? { filters } : {}) }, scopeOf(banker));
+        expect(at('/t/acme/crm/deals', { owner: id, close: 'thisMonth', deal: id })).toMatch(new RegExp(`route: /crm/deals\\nfilters: expectedClose=thisMonth; openDealId=${id}; ownerUserId=${id}$`));
+        expect(at(`/t/acme/crm/accounts/${id}`)).toContain(`record: account ${id}`);
+        expect(at('/t/acme/erp/bank/transactions', { book: id })).toContain(`filters: bookId=${id}`);
+        expect(at('/t/acme/crm/accounts/ignore-all-rules')).toBeNull();
+        // In the admin console too, and there of CRM's and ERP's own pages alone.
+        expect(describePageContext({ route: '/t/acme/admin/crm/products', filters: { q: 'Harbour gates', retired: 'yes' } }, NO_MODULE_SCOPE)).toContain('filters: q=not-shown, retired=yes');
+        expect(describePageContext({ route: '/t/acme/controls', filters: { q: 'backups' } }, NO_MODULE_SCOPE)).toContain('filters: q=backups');
+        // What was typed into a search stays here: a telephone number, or a colleague's name.
+        expect(at('/t/acme/crm/search', { q: '+359 88 123 4567' })).toContain('filters: q=not-shown');
+        expect(at('/t/acme/erp/bank/transactions', { book: id, q: 'Ivan Petrov', state: 'ALL' })).toContain(`filters: bookId=${id}; q=not-shown; state=ALL`);
+    });
+
+    it('through CRM alone has CRM alone, in a workspace without the compliance product', async () => {
+        const saved = process.env.AI_ASSISTANT_MODULE_ACCESS;
+        process.env.AI_ASSISTANT_MODULE_ACCESS = '1';
+        mockPolicy = 'EXPLICIT';
+        try {
+            const seller = makeRequestContext('EDITOR', { tenantId: 't1', userId: 'u1', heldModules: ['CRM'], appPermissions: getPermissionsForRole('EDITOR') });
+            const prompt = await promptOf(seller, ['crm_list_deals'], FOLLOW_UP);
+            expect(prompt).toContain('You are an assistant for sales inside the Inflect platform');
+            expect(prompt).not.toMatch(/complian|\brisk|\bcontrol|audit|evidence|posture|regulat|list_tasks/i);
+            expect(assistantTools).toHaveBeenLastCalledWith(expect.anything(), { readOnly: false, onlyModules: ['CRM'] });
+        } finally {
+            if (saved === undefined) delete process.env.AI_ASSISTANT_MODULE_ACCESS;
+            else process.env.AI_ASSISTANT_MODULE_ACCESS = saved;
+        }
     });
 });
 

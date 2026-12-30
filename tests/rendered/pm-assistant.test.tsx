@@ -190,8 +190,8 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         const calls = screen.getByTestId('assistant-calls').textContent;
         expect(calls).toContain(w.modules.pm.assistant.tools.pm_list_work_items);
         expect(calls).toContain(w.assistant.tools.list_risks);
-        // A module with no words of its own keeps the name it had.
-        expect(calls).toContain('crm_list_deals');
+        // Another module's tool in that module's words (#6958).
+        expect(calls).toContain(w.modules.crm.assistant.tools.crm_list_deals);
         expect(screen.getByTestId('assistant-halt').textContent).toContain('24');
         expect(screen.getByTestId('assistant-answer').textContent).not.toContain(notice);
         expect(baseElement.textContent).not.toContain(notice);

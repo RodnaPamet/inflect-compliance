@@ -29,6 +29,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 import { BankNav } from './BankNav';
 import { ConnectBankAccountModal } from './ConnectBankAccountModal';
 import { buildErpBankFilters, ERP_BANK_FILTER_KEYS, type BankFilterOptions } from './filter-defs';
+import { useAssistantBook } from './use-assistant-book';
 
 export type BankOverviewWire = Wire<ErpBankOverviewView>;
 type AccountRow = BankOverviewWire['accounts'][number];
@@ -77,6 +78,7 @@ function OverviewInner({ books, initialBookId, initial, defs }: Props & { defs: 
     const [connecting, setConnecting] = useState(false);
     const bookId = state.book?.[0] ?? initialBookId;
     const book = books.find((b) => b.id === bookId) ?? null;
+    useAssistantBook(bookId);
 
     const read = useTenantSWR<BankOverviewWire>(bookId ? bankOverviewPath(bookId) : null, {
         fallbackData: initial && bookId === initial.bookId ? initial : undefined,

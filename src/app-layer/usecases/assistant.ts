@@ -43,6 +43,8 @@ import { ASSISTANT_SETTINGS_DEFAULTS } from './assistant-settings';
 import { withStandingText } from '@/app-layer/ai/assistant/standing-text';
 import { getDashboardData } from './dashboard';
 import { runInTenantContext } from '@/lib/db-context';
+import { localDateOf } from '@/lib/tasks/deadline';
+import { ownReminderTimeZone } from '@/app-layer/usecases/task-reminders';
 import { logAiDecision } from '@/app-layer/ai/decision-log';
 import {
     RESIDENCY_SELECT,
@@ -837,6 +839,13 @@ async function answerFromKeywords(ctx: RequestContext, q: string): Promise<Assis
     );
 }
 
+/** The person's day in their own zone, for a module whose questions turn on it (#6958). */
+async function withToday(ctx: RequestContext, scope: AssistantModuleScope): Promise<AssistantModuleScope> {
+    if (!scope.modules.some((m) => m.assistant.needsToday)) return scope;
+    const zone = await runInTenantContext(ctx, (db) => ownReminderTimeZone(db, ctx));
+    return { ...scope, today: localDateOf(new Date(), zone) };
+}
+
 /**
  * What a person whose assistant is about a module alone is told when nothing
  * was answered (Islestone module 6.4d): that no model is there to ask, or that
@@ -1096,7 +1105,7 @@ async function answerFromToolLoop(
             contextBlock,
             offeredProposeKinds(set.tools),
             history.length > 0,
-            assistantModuleScope(ctx, access, set.tools),
+            await withToday(ctx, assistantModuleScope(ctx, access, set.tools)),
             ctx.userId,
             attaches,
             standing.instructions !== null,

@@ -32,9 +32,15 @@ import { resolveTenantContext } from '@/lib/tenant-context';
 import { POST } from '@/app/api/mcp/route';
 import { RpcErrorCode } from '@/lib/mcp/protocol';
 import { MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { scanInjection } from '@/app-layer/ai/guard';
+import { joinTexts, stringEdges } from '@/app-layer/ai/guard/own-texts';
 import type { RequestContext } from '@/app-layer/types';
+import { createCrmTask } from '@/app-layer/usecases/crm/tasks';
+import { CRM_SALES_METRIC_IDS } from '@/lib/crm/sales-metrics';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal, listCrmDeals } from '@/app-layer/usecases/crm/deals';
+import { DEFAULT_LOOP_BOUNDS } from '@/app-layer/ai/assistant/tool-loop';
+import { createCrmPipeline } from '@/app-layer/usecases/crm/pipelines';
 import { rebuildRunContext } from '@/app-layer/usecases/workflow-runs';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -149,6 +155,7 @@ beforeAll(async () => {
     const seller = await ctxOf(T1, user.seller);
     const team = await createCrmAccount(seller, { name: 'Albatross Holdings' });
     fixture.teamDealId = (await createCrmDeal(seller, { accountId: team.id, title: 'Albatross renewal', amount: '1250' })).deal.id;
+    await createCrmTask(seller, { accountId: team.id, title: 'Call about the renewal', deadline: { kind: 'DATE', on: '2026-01-05' } });
     const seller2 = await ctxOf(T1, user.seller2);
     const hidden = await createCrmAccount(seller2, { name: 'Hidden Holdings', visibility: 'PRIVATE' });
     fixture.privateDealId = (await createCrmDeal(seller2, { accountId: hidden.id, title: 'Hidden deal', amount: '700' })).deal.id;
@@ -171,6 +178,9 @@ afterAll(async () => {
     await prisma.registeredAgent.deleteMany(inTenants);
     await prisma.aiSystem.deleteMany(inTenants);
     await prisma.moduleOutboxEvent.deleteMany(inTenants);
+    await prisma.taskReminder.deleteMany(inTenants);
+    await prisma.task.deleteMany(inTenants);
+    await prisma.taskKeySequence.deleteMany(inTenants);
     await prisma.crmStageChange.deleteMany(inTenants);
     await prisma.crmDeal.deleteMany(inTenants);
     await prisma.crmStage.deleteMany(inTenants);
@@ -206,6 +216,40 @@ describe('CRM agent tools through /api/mcp', () => {
         expect(resultOf(reply)).toEqual(
             expect.objectContaining({ metrics: expect.objectContaining({ open_value: expect.anything(), outstanding_invoices: expect.anything() }) }),
         );
+    });
+
+    it('answers in words the AI Guard lets through to the model, for every tool and every figure (#6958)', async () => {
+        const calls: Array<[string, Record<string, unknown>]> = [
+            ['crm_get_sales_metrics', {}],
+            ['crm_list_deals', { outcome: 'all' }],
+            ...CRM_SALES_METRIC_IDS.map((metricId): [string, Record<string, unknown>] => ['crm_list_sales_metric_records', { metricId }]),
+        ];
+        expect(new Set(calls.map(([name]) => name))).toEqual(new Set(CRM_TOOLS));
+        for (const [name, args] of calls) {
+            const reply = await callTool(keys.crm, name, args);
+            const { text, edges } = joinTexts(reply.result!.content!.map((block) => block.text), stringEdges);
+            expect({ name, args, scan: scanInjection(text, edges) }).toEqual({ name, args, scan: expect.objectContaining({ verdict: 'clean' }) });
+        }
+        const { metrics } = resultOf(await callTool(keys.crm, 'crm_get_sales_metrics', {})) as { metrics: Record<string, { status: string }> };
+        expect([metrics.open_value!.status, metrics.closed_win_rate!.status]).toEqual(['AVAILABLE', 'NOT_ASSESSED']);
+    });
+
+    it('reads one customer’s deals from every pipeline, and a list without a customer from the main one', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const renewals = await createCrmPipeline(await ctxOf(T1, user.owner), { name: 'Renewals' });
+        const { accountId } = (await listCrmDeals(seller, { outcome: 'all' })).items.find((d) => d.id === fixture.teamDealId)!;
+        const elsewhere = (await createCrmDeal(seller, { accountId, title: 'Next year', amount: '300', pipelineId: renewals.id })).deal.id;
+        const ids = async (args: Record<string, unknown>) => (resultOf(await callTool(keys.crm, 'crm_list_deals', args)) as { items: Array<{ id: string }> }).items.map((d) => d.id).sort();
+        expect(await ids({ accountId })).toEqual([fixture.teamDealId, elsewhere].sort());
+        expect(await ids({ accountId, pipelineId: renewals.id })).toEqual([elsewhere]);
+        expect(await ids({})).toEqual([fixture.teamDealId]);
+        // A page nobody gave a size stays under what a model is shown of one result, cursor included.
+        const page = await callTool(keys.crm, 'crm_list_deals', {});
+        const oneDeal = JSON.stringify((resultOf(page) as { items: unknown[] }).items[0], null, 2).length;
+        expect(25 * (oneDeal * 1.2)).toBeLessThan(DEFAULT_LOOP_BOUNDS.resultBytes);
+        // Every pipeline is still only what the person may see.
+        const hidden = await prisma.crmDeal.findUniqueOrThrow({ where: { id: fixture.privateDealId }, select: { accountId: true } });
+        expect(await ids({ accountId: hidden.accountId })).toEqual([]);
     });
 
     it('a key without crm:read is never offered the tools, and a call is a scope refusal', async () => {

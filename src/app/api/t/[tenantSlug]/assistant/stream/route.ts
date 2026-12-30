@@ -73,7 +73,7 @@ const ACCESS_UNCONFIRMED: SaidSentence = {
 const encoder = new TextEncoder();
 
 export const POST = withApiErrorHandling(
-    requirePermission<{ tenantSlug: string }>({ keys: ['controls.view', 'pm.view'], mode: 'any' }, async (req, _a, ctx) => {
+    requirePermission<{ tenantSlug: string }>({ keys: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'], mode: 'any' }, async (req, _a, ctx) => {
         const opened = await requireAssistantAccess(ctx);
         const body = await parseJsonBody(req as NextRequest, AskAssistantSchema);
         const stillAllowed = await streamAuthority(ctx, req, async (current) => coversAccess(await assistantAccessOf(current), opened));

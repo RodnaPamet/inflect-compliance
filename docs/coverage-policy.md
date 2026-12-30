@@ -310,5 +310,5 @@ guard enforces that those numbers can only travel one direction.
   against a floor of 78, functions 81.56 against 81). It absorbed the
   files that the corrected scope newly enrols at 0% — a change in
   population, not a regression — and the shortfall that created was
-  repaid with tests for `audit/activity-humanize`, `api-error` and
-  `mcp/strict-receipt-guard` rather than by moving the floor.
+  repaid with tests for `audit/activity-humanize` and `api-error`,
+  among others, rather than by moving the floor.

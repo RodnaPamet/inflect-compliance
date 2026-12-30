@@ -24,6 +24,7 @@
  * leaves them without a passing record fails
  * (`tests/unit/agentic/module-text-evaluation.test.ts`), so none is deployed.
  */
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { checkSkillMountable, type MountVerdict } from '@/lib/agentic/flue/skills/mount-gate';
@@ -43,9 +44,11 @@ export interface ModelText {
 /**
  * Where a module's sets and records are. Each path is written out, because
  * `tests/guardrails/catalogue-reaches-production.test.ts` derives from these lines
- * what the runtime image has to carry. CRM and ERP have written no set yet.
+ * what the runtime image has to carry.
  */
 export const MODEL_TEXT_DIRECTORIES: Readonly<Partial<Record<GrantedModuleId, string>>> = {
+    CRM: path.join(process.cwd(), 'src/lib/modules/crm/texts'),
+    ERP: path.join(process.cwd(), 'src/lib/modules/erp/texts'),
     PM: path.join(process.cwd(), 'src/lib/modules/pm/texts'),
 };
 
@@ -81,7 +84,9 @@ export function modelTextDirectory(name: string): string | null {
 /** The skills' own gate on a text: a passing record for its exact words, of `forModel` where one is named, or why there is none. */
 export function modelTextVerdict(text: ModelText, forModel?: string): MountVerdict {
     const dir = modelTextDirectory(text.name);
-    return dir === null ? { ok: false, reason: 'NOT_EVALUATED', detail: 'its module has written no evaluation set' } : checkSkillMountable(modelTextSubject(text), dir, forModel);
+    // A module may have written sets for some of its texts and not for this one.
+    if (dir === null || !fs.existsSync(path.join(dir, MODEL_TEXT_SET_FILE))) return { ok: false, reason: 'NOT_EVALUATED', detail: 'its module has written no evaluation set' };
+    return checkSkillMountable(modelTextSubject(text), dir, forModel);
 }
 
 /** May the builder offer this template's text: the model an agent made from it starts on has passed it, or it waits on the list above? */

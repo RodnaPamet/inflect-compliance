@@ -13,8 +13,8 @@
  * reason the launcher mounts in the shell.
  */
 
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
 
 /**
  * The parts a page can contribute. Mirrors `PageContextSchema` on the server,
@@ -25,6 +25,12 @@ export interface AssistantPageFacts {
     entity?: string;
     /** Visible filter state, as the query-parameter pairs the user can see. */
     filters?: Record<string, string>;
+    /**
+     * What the page shows and its address does not say, or says otherwise: a list
+     * that opened on a default. Laid over the filters of the address, which stay;
+     * `null` takes one of them away.
+     */
+    shown?: Record<string, string | null>;
     /** Ids the user has selected, when the surface supports selection. */
     selectedIds?: string[];
 }
@@ -130,6 +136,16 @@ function filterValue(key: string, value: string): string {
 }
 const MAX_SELECTED_IDS = 50;
 
+const neverTells = (): (() => void) => () => {};
+
+/**
+ * The address as it is now, read again whenever the reader is drawn. Not
+ * `useSearchParams`: a page that keeps its filters in the address with
+ * `history.replaceState(history.state, …)` is not seen by the router, and some
+ * thirty pages do (#6958). The question would name filters nobody has on.
+ */
+const useAddressQuery = (): string => useSyncExternalStore(neverTells, () => window.location.search, () => '');
+
 export function useAssistantPageContext(): {
     route: string;
     entity?: string;
@@ -137,7 +153,7 @@ export function useAssistantPageContext(): {
     selectedIds?: string[];
 } {
     const pathname = usePathname();
-    const searchParams = useSearchParams();
+    const query = useAddressQuery();
     const ctx = useContext(AssistantPageContextCtx);
     const facts = ctx?.facts ?? {};
 
@@ -157,26 +173,28 @@ export function useAssistantPageContext(): {
     const fromUrl = useMemo(() => {
         const filters: Record<string, string> = {};
         const ids: string[] = [];
-        if (searchParams !== null) {
-            for (const [key, value] of searchParams.entries()) {
-                if (key === 'ids') {
-                    for (const id of value.split(',')) {
-                        if (RECORD_ID_OK.test(id) && ids.length < MAX_SELECTED_IDS) ids.push(id);
-                    }
-                    continue;
+        for (const [key, value] of new URLSearchParams(query).entries()) {
+            if (key === 'ids') {
+                for (const id of value.split(',')) {
+                    if (RECORD_ID_OK.test(id) && ids.length < MAX_SELECTED_IDS) ids.push(id);
                 }
-                if (NOT_FILTERS.has(key)) continue;
-                if (value.trim() === '') continue;
-                const named = FILTER_KEY_OK.test(key);
-                if (Object.keys(filters).length >= MAX_FILTERS) break;
-                filters[named ? key : OTHER_FILTERS] = named ? filterValue(key, value) : SEVERAL;
+                continue;
             }
+            if (NOT_FILTERS.has(key)) continue;
+            if (value.trim() === '') continue;
+            const named = FILTER_KEY_OK.test(key);
+            if (Object.keys(filters).length >= MAX_FILTERS) break;
+            filters[named ? key : OTHER_FILTERS] = named ? filterValue(key, value) : SEVERAL;
         }
         return { filters, ids };
-    }, [searchParams]);
+    }, [query]);
 
     return useMemo(() => {
-        const filters = facts.filters ?? fromUrl.filters;
+        const filters = { ...(facts.filters ?? fromUrl.filters) };
+        for (const [key, value] of Object.entries(facts.shown ?? {})) {
+            if (value === null) delete filters[key];
+            else filters[key] = value;
+        }
         const selectedIds = facts.selectedIds ?? fromUrl.ids;
         return {
             route: pathname ?? '/',
@@ -184,5 +202,5 @@ export function useAssistantPageContext(): {
             ...(Object.keys(filters).length === 0 ? {} : { filters }),
             ...(selectedIds.length === 0 ? {} : { selectedIds }),
         };
-    }, [pathname, facts.entity, facts.filters, facts.selectedIds, fromUrl]);
+    }, [pathname, facts.entity, facts.filters, facts.shown, facts.selectedIds, fromUrl]);
 }
