@@ -48,6 +48,11 @@ test('a stock count is drawn, made on a phone without a signal, written up at th
     const uid = Date.now().toString(36);
     const slug = `mobile-count-${uid}`;
     const contexts: BrowserContext[] = [];
+    // Without a limit of its own a press on something covered waits for the whole test.
+    const keep = (ctx: BrowserContext) => {
+        ctx.setDefaultTimeout(60_000);
+        contexts.push(ctx);
+    };
 
     let tenantId = '';
     await test.step('the partner opens a client workspace for this run', async () => {
@@ -65,11 +70,11 @@ test('a stock count is drawn, made on a phone without a signal, written up at th
 
     try {
         const partnerSession = await signedInContext(browser, testInfo, PARTNER);
-        contexts.push(partnerSession.ctx);
+        keep(partnerSession.ctx);
         const firm = partnerSession.page;
         const person = await addClient(firm, browser, slug, 'MANAGER', testInfo, 'mobile-count');
         const clientSession = await signInClient(browser, testInfo, person, slug);
-        contexts.push(clientSession.ctx);
+        keep(clientSession.ctx);
         const client = clientSession.page;
         const api = tenantApi(firm, slug);
         const audit = await created(await api('/audits', { title: 'Одит на годишния финансов отчет' }), 'the audit');
@@ -244,10 +249,11 @@ test('a stock count is drawn, made on a phone without a signal, written up at th
             await expect(on(firm, '#count-figures')).toContainText(/завишени с 200,00 EUR/);
             await holdScreen(firm, 'the results of a count');
             await runA11yScan(firm, 'the results of a count', USER_MENU);
-            await on(firm, '#count-results-table').getByRole('button', { name: 'Артикул 9' }).click();
+            // On a phone a line is a card: its button lies behind the text a finger lands on.
+            await on(firm, '#count-results-table [data-row-id]').filter({ hasText: 'Артикул 9' }).click();
             await expect(firm.locator('#count-decision-form')).toBeVisible();
             await holdScreen(firm, 'one line of the results');
-            await firm.getByText('Стоки на път').click();
+            await firm.locator('#count-decision-form').getByText('Стоки на път').click();
             await firm.fill('#count-decision-note', 'Стокова разписка 41 от 30 декември');
             await holdScreen(firm, 'a difference being decided');
             await runA11yScan(firm, 'a difference being decided', USER_MENU);
@@ -269,7 +275,7 @@ test('a stock count is drawn, made on a phone without a signal, written up at th
         await test.step('a manager of the firm reviews it', async () => {
             const manager = await addTenantMember(firm, browser, slug, 'ADMIN', testInfo, 'mobile-count-manager');
             const session = await signedInContext(browser, testInfo, manager);
-            contexts.push(session.ctx);
+            keep(session.ctx);
             await onPhone(session.page, '360-light-bg', testInfo);
             await go(session.page, resultsPath);
             await on(session.page, '#count-review').click({ timeout: 60_000 });
