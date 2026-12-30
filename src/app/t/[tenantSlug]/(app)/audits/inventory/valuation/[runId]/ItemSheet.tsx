@@ -68,7 +68,7 @@ function Selling({ row, run }: { row: ResultRow; run: RunView }) {
                 <p className="text-sm text-content-default">{t('item.soldFacts', { sold: pieces(row.quantitySold, row.unit), low: priced(row.priceLow), high: priced(row.priceHigh) })}</p>
             )}
             {row.quantityReturned !== null && row.quantityReturned !== '0' && <p className="text-sm text-content-default">{t('item.soldReturned', { returned: pieces(row.quantityReturned, row.unit) })}</p>}
-            {selling.from === 'PRICE_LIST' && row.netPrice !== null && <p className="text-sm text-content-muted">{row.priceOn === null ? t('item.noDay') : t('item.priceOn', { day: day(row.priceOn) })}</p>}
+            {selling.from === 'PRICE_LIST' && row.netPrice !== null && <p className="text-sm text-content-muted">{row.priceOn === null ? t('item.priceUndated') : t('item.priceOn', { day: day(row.priceOn) })}</p>}
             {row.laterPrice !== null && row.laterPriceOn !== null && (
                 <p className="text-sm text-content-default" id="valuation-item-later">
                     {usesLater ? t('item.laterUsed', { day: day(row.laterPriceOn), before: priced(row.priceInFile) }) : t('item.laterMarked', { day: day(row.laterPriceOn), price: priced(row.laterPriceInFile) })}
