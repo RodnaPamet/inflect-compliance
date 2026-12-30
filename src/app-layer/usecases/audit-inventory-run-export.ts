@@ -177,20 +177,22 @@ function recordSheet(book: Workbook, words: Words): XlsxSheet {
 
 /** The columns a sheet of one outcome has beside the item's own. */
 function columnsOf(outcome: ValuationOutcome, { parameters: { selling, purchases } }: RunView): Array<Column<ResultRow>> {
-    const amount = (key: keyof ResultRow, width = 16): Column<ResultRow> => ({ key, width, cell: (row) => amountCell(row[key] as string | null) });
+    // What the file says stands before what was worked out of it, so that a line can be worked out again.
+    const amount = (key: keyof ResultRow, width = 16): Column<ResultRow> => ({ key: key === 'priceInFile' && selling?.from === 'SALES' ? 'soldFor' : key, width, cell: (row) => amountCell(row[key] as string | null) });
     const day = (key: 'priceOn' | 'laterPriceOn' | 'purchaseOn'): Column<ResultRow> => ({ key, width: 12, cell: (row) => row[key] });
     if (outcome === 'DOES_NOT_MULTIPLY') return [amount('multiplied')];
     return [
         ...(selling === null
             ? []
             : [
+                  amount('priceInFile'),
                   amount('netPrice'),
-                  ...(selling.from === 'SALES' ? [amount('quantitySold'), amount('quantityReturned'), amount('priceLow'), amount('priceHigh')] : [day('priceOn'), amount('laterPrice'), day('laterPriceOn')]),
+                  ...(selling.from === 'SALES' ? [amount('quantitySold'), amount('quantityReturned'), amount('priceLow'), amount('priceHigh')] : [day('priceOn'), amount('laterPriceInFile'), amount('laterPrice'), day('laterPriceOn')]),
                   amount('realisable'),
                   amount('realisableEach'),
                   amount('excess'),
               ]),
-        ...(purchases === null ? [] : [amount('purchaseCost'), day('purchaseOn'), amount('purchaseExcess')]),
+        ...(purchases === null ? [] : [amount('costInFile'), amount('costPieces'), amount('purchaseCost'), day('purchaseOn'), amount('purchaseExcess')]),
     ];
 }
 

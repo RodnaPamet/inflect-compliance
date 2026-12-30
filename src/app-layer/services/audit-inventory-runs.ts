@@ -55,7 +55,8 @@ export interface RunSummary {
     procedure: RunProcedure;
     formulaVersion: number;
     list: { datasetId: string; label: string; day: string; currency: string | null; contentHash: string; deleted: boolean };
-    sources: Array<{ role: RunSourceRole; datasetId: string; label: string; contentHash: string; deleted: boolean }>;
+    /** `currency`: of the amounts in that file. */
+    sources: Array<{ role: RunSourceRole; datasetId: string; label: string; contentHash: string; currency: string | null; deleted: boolean }>;
     parameters: ValuationParameters;
     figures: ValuationFigures;
     warnings: ValuationWarning[];
@@ -169,6 +170,11 @@ export interface ResultRow {
     purchaseExcess: string | null;
     /** The list's amount less its quantity by its unit cost. Minus: the amount is less. */
     multiplied: string | null;
+    /** What was worked with, as the files have it: `valuation-steps.ts` shows how. From sales, for the whole quantity sold; a cost, for `costPieces`. */
+    priceInFile: string | null;
+    laterPriceInFile: string | null;
+    costInFile: string | null;
+    costPieces: string | null;
     damaged: DamagedAtCount[];
     /** The difference this outcome is about, with its sign; sent with a decision. Null: not tested, so there is nothing to decide. */
     about: string | null;
@@ -275,7 +281,7 @@ export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: re
             procedure: run.procedure as RunProcedure,
             formulaVersion: run.formulaVersion,
             list: { ...nameOf(run.stockDatasetId), day: isoDay(run.asAtOn)!, currency: run.currency, contentHash: run.stockDatasetHash },
-            sources: run.sources.map(({ role, datasetId, contentHash }) => ({ role: role as RunSourceRole, ...nameOf(datasetId), contentHash })),
+            sources: run.sources.map(({ role, datasetId, contentHash }) => ({ role: role as RunSourceRole, ...nameOf(datasetId), currency: called.get(datasetId)?.currency ?? null, contentHash })),
             parameters: parametersOf(run),
             figures: figuresOf(run),
             warnings: run.warnings as ValuationWarning[],
@@ -388,6 +394,10 @@ export async function toResultRows(db: PrismaTx, ctx: RequestContext, run: Store
             purchaseOn: isoDay(row.purchaseOn),
             purchaseExcess: text(row.purchaseExcess),
             multiplied: text(row.multiplied),
+            priceInFile: text(row.priceInFile),
+            laterPriceInFile: text(row.laterPriceInFile),
+            costInFile: text(row.costInFile),
+            costPieces: text(row.costPieces),
             damaged: its,
             about,
             decisions: decided.map((one) => ({ ordinal: one.ordinal, about: one.about.toFixed(), explained: one.explained.toFixed(), code: one.decisionCode as RunDecisionCode, note: one.inventoryDecisionNote, by: named(one.decidedByUserId), at: one.decidedAt.toISOString() })),

@@ -4,7 +4,8 @@
  * who may, is `audit-inventory-runs.test.ts`.
  *
  *   - the worked examples of the design, V1 to V16, word for word;
- *   - the SQL says what a plain walk over the lines says, on random data;
+ *   - the SQL says what a plain walk over the lines says, on random data, and each listed
+ *     figure comes out again when it is worked out from the files step by step;
  *   - rounding at its edges, and amounts a binary number would lose digits of.
  */
 import { randomUUID } from 'crypto';
@@ -20,6 +21,7 @@ import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal } from '../helpers/inventory-world';
 import { valuePlainly, type Plain, type PlainRun } from '../helpers/inventory-valuation-reference';
 import { VALUATION_OUTCOMES, type ValuationOutcome } from '@/lib/audit-inventory/valuation';
+import { purchaseSteps, sellingSteps } from '@/lib/audit-inventory/valuation-steps';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { listInventoryResults, makeInventoryRun, type ResultRow, type RunView } from '@/app-layer/usecases/audit-inventory-runs';
 import { MakeInventoryRunSchema, type MakeInventoryRunInput } from '@/app-layer/schemas/audit-inventory.schemas';
@@ -74,7 +76,7 @@ describe('the worked examples', () => {
         const rows = await listed(run);
 
         // 13.20 less 20% VAT is 11.00, less 5% is 10.45.
-        expect(rows.V1!.ABOVE_SELLING_PRICE).toMatchObject({ rank: 1, quantity: '100', value: '1200', valueEach: '12', netPrice: '11', realisable: '1045', realisableEach: '10.45', excess: '155', left: '155' });
+        expect(rows.V1!.ABOVE_SELLING_PRICE).toMatchObject({ rank: 1, quantity: '100', value: '1200', valueEach: '12', priceInFile: '13.2', netPrice: '11', realisable: '1045', realisableEach: '10.45', excess: '155', left: '155' });
         // 712.50 against 400: 312.50 of room, and it takes nothing off V1.
         expect(rows.V2).toBeUndefined();
         expect(rows.V3).toEqual({ NOT_TESTED: expect.objectContaining({ value: '900', sellingWhyNot: 'NOT_IN_PRICES', about: null, canDecide: false }) });
@@ -222,6 +224,17 @@ function lots(seed: number) {
     return { whole, one: <T>(of: readonly T[]): T => of[whole(of.length)]!, maybe: (chance: number) => next() < chance };
 }
 
+/** Worked out again from what the files say, step by step, it is the same to the last digit. */
+function expectWorkedOutAgain({ parameters: { selling, purchases }, list, sources }: RunView, row: ResultRow): void {
+    const fileOf = (purchase: boolean) => sources.find(({ role }) => (role === 'PURCHASES') === purchase)!.currency!;
+    if (selling && row.realisable !== null) {
+        const steps = sellingSteps(row, selling, { file: fileOf(false), list: list.currency! })!;
+        expect(steps.at(-2)!.result).toBe(row.realisable);
+        if (row.excess !== null) expect(steps.at(-1)!.result).toBe(row.excess);
+    } else if (selling) expect(sellingSteps(row, selling, { file: fileOf(false), list: list.currency! })).toBeNull();
+    if (purchases && row.purchaseExcess !== null) expect(purchaseSteps(row, purchases.vatRate, { file: fileOf(true), list: list.currency! })!.at(-1)!.result).toBe(row.purchaseExcess);
+}
+
 /** What the run lists and adds up, held against the plain one. */
 async function expectSame(run: RunView, plain: PlainRun): Promise<void> {
     const items = valuePlainly(plain);
@@ -233,6 +246,7 @@ async function expectSame(run: RunView, plain: PlainRun): Promise<void> {
     };
     for (const outcome of VALUATION_OUTCOMES) {
         const rows = await every(run.id, outcome);
+        for (const row of rows) expectWorkedOutAgain(run, row);
         const size = (item: (typeof items)[number]) => (by[outcome](item) === null ? null : toMillionths(by[outcome](item)!));
         const expected = items
             .filter(({ outcomes }) => outcomes.includes(outcome))

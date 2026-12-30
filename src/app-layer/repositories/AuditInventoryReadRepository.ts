@@ -226,9 +226,9 @@ export class AuditInventoryReadRepository {
     }
 
     /** What these are called and whether they are still there, deleted ones too: a record of the work names them. */
-    static async namesOf(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Map<string, { label: string; deleted: boolean }>> {
-        const found = await db.auditDataset.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...datasetIds] } }, select: { id: true, label: true, status: true }, take: datasetIds.length });
-        return new Map(found.map(({ id, label, status }) => [id, { label, deleted: status === 'DELETED' }]));
+    static async namesOf(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Map<string, { label: string; currency: string | null; deleted: boolean }>> {
+        const found = await db.auditDataset.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...datasetIds] } }, select: { id: true, label: true, currency: true, status: true }, take: datasetIds.length });
+        return new Map(found.map(({ id, label, currency, status }) => [id, { label, currency, deleted: status === 'DELETED' }]));
     }
 
     /** Which of these stock lists hold an item worth more than zero: of each its largest value, which the index has first. */

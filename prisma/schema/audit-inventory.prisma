@@ -507,6 +507,13 @@ model AuditInventoryResult {
   purchaseExcess   Decimal?  @db.Decimal(50, 6)
   /// The list's amount less its quantity by its cost, over the lines that have both.
   multiplied       Decimal?  @db.Decimal(50, 6)
+  /// What the figures above were worked out from, as the file has it: with its VAT and
+  /// in its currency. From sales, the price is that of the whole `quantitySold`; a cost
+  /// is that of `costPieces`. With them an item can be worked out again by hand.
+  priceInFile      Decimal?  @db.Decimal(50, 6)
+  laterPriceInFile Decimal?  @db.Decimal(50, 6)
+  costInFile       Decimal?  @db.Decimal(50, 6)
+  costPieces       Decimal?  @db.Decimal(30, 6)
   // AGEING
   lastOutOn        DateTime? @db.Date
   lastMovementOn   DateTime? @db.Date

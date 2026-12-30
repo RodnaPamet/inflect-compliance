@@ -160,7 +160,7 @@ const ITEM_WHY = `CASE WHEN i."several" THEN 'ITEM_HAS_SEVERAL_UNITS' WHEN i."qu
 export const VALUATION_COLUMNS = [
     'outcome', 'rank', 'itemCode', 'itemName', 'productGroup', 'unit', 'quantity', 'value', 'signs', 'sellingWhyNot', 'purchaseWhyNot',
     'netPrice', 'priceOn', 'realisable', 'excess', 'laterPrice', 'laterPriceOn', 'quantitySold', 'quantityReturned', 'priceLow', 'priceHigh',
-    'purchaseCost', 'purchaseOn', 'purchaseExcess', 'multiplied',
+    'purchaseCost', 'purchaseOn', 'purchaseExcess', 'multiplied', 'priceInFile', 'laterPriceInFile', 'costInFile', 'costPieces',
 ] as const;
 
 /**
@@ -293,7 +293,8 @@ export function valuationSql(ctx: Ctx, run: ValuationToRun): Prisma.Sql {
                    array_remove(ARRAY[CASE WHEN "lower" THEN 'LOWER_PRICE_LATER' END, CASE WHEN "few" THEN 'FEW_SOLD' END, CASE WHEN "returned" > 0 THEN 'RETURNS_LEFT_OUT' END, CASE WHEN "free" THEN 'FREE_GOODS' END,
                                       CASE WHEN ("sellingTested" AND "priceUnnamed") OR ("purchaseTested" AND "costUnnamed") THEN 'UNIT_NOT_NAMED' END], NULL) AS "signs",
                    u."sellingWhyNot", u."purchaseWhy", ${each('u."shownPrice"', 'u."pieces"', net, netBelow)} AS "netPrice", CASE WHEN u."shownPrice" IS NOT NULL THEN u."priceOn" END AS "priceOn", u."realisable", CASE WHEN u."isAbove" THEN u."value" - u."realisable" END AS "excess", ${each('u."laterPrice"', null, net, netBelow)} AS "laterPrice", u."laterOn", u."sold", u."returned", u."low", u."high",
-                   ${each('u."shownCost"', 'u."costPieces"', cost, costBelow)} AS "purchaseCost", CASE WHEN u."shownCost" IS NOT NULL THEN u."purchaseOn" END AS "purchaseOn", CASE WHEN u."isDearer" THEN u."dearer" END AS "purchaseExcess", CASE WHEN u."isOff" THEN u."off" END AS "multiplied"
+                   ${each('u."shownCost"', 'u."costPieces"', cost, costBelow)} AS "purchaseCost", CASE WHEN u."shownCost" IS NOT NULL THEN u."purchaseOn" END AS "purchaseOn", CASE WHEN u."isDearer" THEN u."dearer" END AS "purchaseExcess", CASE WHEN u."isOff" THEN u."off" END AS "multiplied",
+                   u."shownPrice" AS "priceInFile", u."laterPrice" AS "laterPriceInFile", u."shownCost" AS "costInFile", CASE WHEN u."shownCost" IS NOT NULL THEN u."costPieces" END AS "costPieces"
               FROM (${[
                   ...(selling === null ? [] : [largest('ABOVE_SELLING_PRICE', '"isAbove"', above)]),
                   ...(purchases === null ? [] : [largest('ABOVE_LAST_PURCHASE', '"isDearer"', '"dearer"')]),

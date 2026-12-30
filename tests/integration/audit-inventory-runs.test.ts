@@ -35,7 +35,7 @@ import { AuditDatasetRepository } from '@/app-layer/repositories/AuditDatasetRep
 import { AuditInventoryRunRepository } from '@/app-layer/repositories/AuditInventoryRunRepository';
 import { nextTurnAt } from '@/app-layer/services/audit-dataset-turn';
 import { deleteAuditDataset } from '@/app-layer/usecases/audit-datasets';
-import { getInventoryReadiness } from '@/app-layer/usecases/audit-inventory';
+import { getInventoryItem, getInventoryReadiness } from '@/app-layer/usecases/audit-inventory';
 import { setInventoryCountAside, startInventoryCount } from '@/app-layer/usecases/audit-inventory-counts';
 import { recordInventoryEntry } from '@/app-layer/usecases/audit-inventory-counting';
 import { exportInventoryRun } from '@/app-layer/usecases/audit-inventory-run-export';
@@ -569,6 +569,33 @@ it('the audit says how many of its valuations have no conclusion, an old one or 
     await review(run, 1);
     await decide(second);
     expect(await seen()).toEqual({ all: 2, withoutConclusion: 0, conclusionOutOfDate: 1, notReviewed: 0 });
+});
+
+it('the register says what the newest valuation of a list found, and the sheet of an item what each one did', async () => {
+    const listOf = async (id: string) => (await getInventoryReadiness(ann(), { auditId: at[A]!.audit })).lists.find((one) => one.id === id)!.valuation;
+    const itemOf = async (datasetId: string, code: string) => (await getInventoryItem(ann(), { datasetId, code })).valuations;
+    const other = await stockList([{ itemCode: 'КОД-1', quantity: '1', amount: '2' }]);
+    expect([await listOf(other), await itemOf(other, 'КОД-1')]).toEqual([null, []]);
+    const { list, priceList, run } = await example();
+    await decide(run, { code: 'OTHER', explained: '54.5' });
+    const second = await make(list, { selling: fromPrices(priceList), groups: ['Съдове'] });
+    expect(await listOf(other)).toBeNull();
+    expect(await listOf(list)).toEqual({
+        id: second.id, number: 2, someGroups: true, notTested: { items: 0, value: '0' },
+        found: { ABOVE_SELLING_PRICE: { items: 1, amount: '155' }, ABOVE_LAST_PURCHASE: { items: 0, amount: '0' }, DOES_NOT_MULTIPLY: { items: 0, amount: '0' } },
+    });
+    const row = { outcome: 'ABOVE_SELLING_PRICE', rank: 1, about: '155', left: '155', whyNot: null, decision: null };
+    expect(await itemOf(list, 'КОД-1')).toEqual([
+        { id: second.id, number: 2, setAside: false, currency: 'EUR', otherList: false, rows: [row] },
+        { id: run.id, number: 1, setAside: false, currency: 'EUR', otherList: false, rows: [{ ...row, left: '100.5', decision: 'OTHER' }] },
+    ]);
+    // Of another list of this audit, and with a reason where nothing was compared.
+    expect((await itemOf(other, 'КОД-1')).map(({ number, otherList }) => [number, otherList])).toEqual([[2, true], [1, true]]);
+    expect(await itemOf(list, 'КОД-3')).toMatchObject([{ number: 1, rows: [{ outcome: 'NOT_TESTED', about: null, left: null, whyNot: 'NOT_IN_PRICES' }] }]);
+    expect(await itemOf(list, 'КОД-2')).toEqual([]);
+    await setAside(second);
+    expect(await listOf(list)).toMatchObject({ number: 1, someGroups: false, notTested: { items: 1, value: '900' } });
+    expect((await itemOf(list, 'КОД-1')).map(({ number, setAside: aside }) => [number, aside])).toEqual([[2, true], [1, false]]);
 });
 
 it('the audit trail names no item, amount, person or word', async () => {

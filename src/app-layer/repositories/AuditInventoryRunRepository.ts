@@ -21,6 +21,8 @@ const { raw } = Prisma;
 const WITH_SOURCES = { sources: { select: { datasetId: true, role: true, contentHash: true } } } as const satisfies Prisma.AuditInventoryRunInclude;
 export type StoredRun = Prisma.AuditInventoryRunGetPayload<{ include: typeof WITH_SOURCES }>;
 export type StoredResult = Prisma.AuditInventoryResultGetPayload<object>;
+const WITH_LAST_DECISION = { decisions: { orderBy: { ordinal: 'desc' }, take: 1, select: { decisionCode: true, explained: true } } } as const satisfies Prisma.AuditInventoryResultInclude;
+export type ResultWithDecision = Prisma.AuditInventoryResultGetPayload<{ include: typeof WITH_LAST_DECISION }>;
 export type RunSourceRole = 'PRICE' | 'SALES' | 'PURCHASES' | 'MOVEMENTS';
 
 export interface RunToAdd {
@@ -138,6 +140,12 @@ export class AuditInventoryRunRepository {
 
     static async result(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, rank: number): Promise<StoredResult | null> {
         return db.auditInventoryResult.findUnique({ where: { tenantId_runId_outcome_rank: { tenantId: ctx.tenantId, runId, outcome, rank } } });
+    }
+
+    /** Everything these runs list of one item, each with the last decision about it. */
+    static async resultsOfItem(db: PrismaTx, ctx: Ctx, runIds: readonly string[], itemCode: string, outcomes: number): Promise<ResultWithDecision[]> {
+        if (runIds.length === 0) return [];
+        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId: { in: [...runIds] }, itemCode }, orderBy: [{ runId: 'asc' }, { outcome: 'asc' }, { rank: 'asc' }], take: runIds.length * outcomes, include: WITH_LAST_DECISION });
     }
 
     /** Under which outcomes these items are listed. */
