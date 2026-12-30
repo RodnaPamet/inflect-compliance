@@ -121,6 +121,21 @@ describe.each([
         expect(shown).not.toHaveAttribute('id');
     });
 
+    it('shows its header\'s title the same, whichever of the two names it', () => {
+        const classesOf = (heading: HTMLElement) => [...heading.classList].sort();
+
+        const first = render(surface({}, <Header title="Acme" />));
+        const asTheName = screen.getByRole('heading', { level: 2, name: 'Acme' });
+        const looks = classesOf(asTheName);
+        expect(looks.length).toBeGreaterThan(0);
+        first.unmount();
+
+        render(surface({ title: 'Edit the supplier' }, <Header title="Acme" />));
+        const asAHeading = screen.getByRole('heading', { level: 2, name: 'Acme' });
+        expect(asAHeading.tagName).toBe(asTheName.tagName);
+        expect(classesOf(asAHeading)).toEqual(looks);
+    });
+
     it('given the same title twice reads it once', () => {
         render(surface({ title: 'Add a supplier' }, <Header title="Add a supplier" />));
         const dialog = screen.getByRole('dialog');

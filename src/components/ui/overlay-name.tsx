@@ -38,6 +38,8 @@ import {
     type ReactNode,
 } from "react";
 
+import { Heading } from "@/components/ui/typography";
+
 type Named = "title" | "description";
 
 const Shows = createContext<((part: Named) => () => void) | null>(null);
@@ -61,8 +63,10 @@ function useShows(part: Named): void {
 export function OverlayTitle({ asChild, ...props }: ComponentProps<typeof Dialog.Title>) {
     useShows("title");
     if (useContext(VisibleTitleNames)) return <Dialog.Title asChild={asChild} {...props} />;
-    // The same element Radix would render, without the dialog's title id.
-    return asChild ? <Slot {...props} /> : <h2 {...props} />;
+    // What Radix would render, without the dialog's title id: the child it was
+    // given, or a second-level heading. The sheet's title is the one caller
+    // without a child, and its classes are that level's own.
+    return asChild ? <Slot {...props} /> : <Heading level={2} {...props} />;
 }
 
 /** Tells the surface when its content has been laid out, and when it is gone. */
