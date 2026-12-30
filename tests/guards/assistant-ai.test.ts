@@ -106,7 +106,10 @@ describe('assistant AI — governance + propose-not-commit', () => {
             'assistant-chats',
             // Keeps what the asker has just said about themselves, for them alone.
             'assistant-memory',
+            // In whose time zone "today" is the asker's (#6958). The turn takes the read alone.
+            'task-reminders',
         ]);
+        expect(usecase).toMatch(/import \{ ownReminderTimeZone \} from '@\/app-layer\/usecases\/task-reminders'/);
         expect(usecase).not.toMatch(/setMyInstructions|setAssistantSettings|deleteMyChat|deleteAllMyChats|openMyChat|(?:add|edit|delete)\w*Memor/);
         // Match every `from './x'` / `from '../x'` / `@/app-layer/usecases/x` import.
         const importRe = /from\s+['"]((?:\.\.?\/|@\/app-layer\/usecases\/)[^'"]+)['"]/g;
@@ -133,9 +136,9 @@ describe('assistant AI — governance + propose-not-commit', () => {
 
     it('the ask route is permission-gated and validates input', () => {
         const route = read('src/app/api/t/[tenantSlug]/assistant/ask/route.ts');
-        // Either of two keys since Islestone 6.4d: the controls', or the view of
+        // Any of these keys since Islestone 6.4d: the controls', or the opening key of
         // a module that declares itself to the assistant.
-        expect(route).toMatch(/requirePermission<\{ tenantSlug: string \}>\(\{ keys: \['controls\.view', 'pm\.view'\], mode: 'any' \}/);
+        expect(route).toMatch(/requirePermission<\{ tenantSlug: string \}>\(\{ keys: \['controls\.view', 'crm\.view', 'erp\.bank_view', 'pm\.view'\], mode: 'any' \}/);
         expect(route).toMatch(/AskAssistantSchema/);
         expect(route).toMatch(/askAssistant\(ctx, body\)/);
     });

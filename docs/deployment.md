@@ -828,14 +828,25 @@ Ask page. Each person may ask 20 questions an hour, and each run counts towards 
 agent's monthly budget. Switched off, the window offers the assistant alone and the Ask
 page refuses by name; runs already started finish.
 
-### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
+### The assistant through a module (`AI_ASSISTANT_MODULE_ACCESS`)
 
 Closed, the assistant is for Editors, Admins and Owners of a workspace that has the
-compliance product. Open, it is also for a workspace that holds the PM module and
-not the compliance product, and for everyone whose role in the module may write
-(Member and above), whatever their role in Inflect. Those people ask about projects
-alone: they are offered the module's tools and nothing of the compliance product
-([`docs/assistant.md`](assistant.md)).
+compliance product. Open, it is also for a workspace that holds a module and not the
+compliance product, and for everyone who may write in the module, whatever their role
+in Inflect. That counts for each module that tells the assistant about itself
+([`docs/assistant.md`](assistant.md)):
+
+| Module | Who may open it | Who may write in it |
+| --- | --- | --- |
+| PM | A role in the module | Member and above |
+| CRM | `crm.view` | `crm.accounts_manage` |
+| ERP | A person an Owner gave the bank key (`erp.bank_view`) | `erp_accounting.accounting_manage` |
+
+Those people ask about the module alone: they are offered its tools and nothing of the
+compliance product. The switch is one for all three: opened for PM, it also sends CRM
+deals and bank transactions of the workspaces that hold those modules to the model.
+Closed, it does not keep them from the model: beside the compliance product, a person
+who already has the assistant can ask it about each of the three they may open.
 
 1. **The cost.** More people ask, and what they ask goes to the same model on the
    same key. The bound is unchanged: `AI_RISK_DAILY_QUOTA` requests a day (50 by

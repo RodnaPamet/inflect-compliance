@@ -277,6 +277,18 @@ describe('CRM seller routes', () => {
         expect(calls[0].args[1]).toEqual({ status: 'CUSTOMER', q: 'acme' });
     });
 
+    it('takes a list of accounts by id, each once and a page of them at most', async () => {
+        getTenantCtxMock.mockResolvedValue(ctxWithout(null));
+        const asked = (ids: string) => ({ ...(CASES.find((x) => x.name === 'accounts GET') as Case), query: `?ids=${ids}` });
+        expect((await call(asked('a1,b2,a1'))).status).toBe(200);
+        expect(calls[0].args[1]).toEqual({ ids: ['a1', 'b2'] });
+        calls.length = 0;
+        const many = (n: number) => Array.from({ length: n }, (_, i) => `a${i}`).join(',');
+        for (const refused of ['', 'a1,', 'a%201', "a1'", many(101)]) expect((await call(asked(refused))).status).toBe(400);
+        expect(calls).toEqual([]);
+        expect((await call(asked(many(100)))).status).toBe(200);
+    });
+
     it('refuses an unknown status in a list query', async () => {
         getTenantCtxMock.mockResolvedValue(ctxWithout(null));
         const c = { ...(CASES.find((x) => x.name === 'leads GET') as Case), query: '?status=WON' };

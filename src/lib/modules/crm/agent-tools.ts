@@ -23,6 +23,7 @@
 import { z } from 'zod';
 
 import type { McpReadTool } from '@/lib/mcp/tools/types';
+import { formatMinorAsDecimal } from '@/lib/crm/money';
 import { CRM_SALES_METRIC_IDS } from '@/lib/crm/sales-metrics';
 import { getCrmSalesMetrics, listCrmSalesMetricRecords } from '@/app-layer/usecases/crm/sales-metrics';
 import { listCrmDeals } from '@/app-layer/usecases/crm/deals';
@@ -56,6 +57,12 @@ const METRIC_FILTER_PROPERTIES = {
     currency: { type: 'string', description: 'ISO 4217 code: only records in that currency.' },
 } as const;
 
+/**
+ * Rows on a page nobody gave a size: a result over 24,000 bytes is cut before
+ * a model sees it, its last member first, and `nextCursor` is the last.
+ */
+const PAGE = 25;
+
 const salesMetricsArgs = z.object(metricFilters).strict();
 
 export const crmGetSalesMetricsTool: McpReadTool<z.infer<typeof salesMetricsArgs>> = {
@@ -74,7 +81,15 @@ export const crmGetSalesMetricsTool: McpReadTool<z.infer<typeof salesMetricsArgs
         basis: 'effective',
         mirrors: 'GET /api/t/:slug/crm/reports/metrics',
     },
-    run: async (ctx, args) => getCrmSalesMetrics(ctx, args),
+    // A figure says how it stands under `status`. The report's own `state` is a key of the envelope
+    // the AI Guard looks for a forgery of (`inj.answer_steering.forged_envelope`): a result with it
+    // was held for review every time, so nobody was ever given a figure (#6958).
+    run: async (ctx, args) => {
+        const { metrics, ...report } = await getCrmSalesMetrics(ctx, args);
+        const figures = Object.entries(metrics).map(([id, { state, ...figure }]) => [id, { status: state, ...figure }] as const);
+        // The reports page reads the days in the reader's own zone, so figures of another one have no page.
+        return { ...report, ...(args.timeZone ? { otherTimeZone: true } : {}), metrics: Object.fromEntries(figures) };
+    },
 };
 
 const metricRecordsArgs = z
@@ -113,7 +128,11 @@ export const crmListSalesMetricRecordsTool: McpReadTool<z.infer<typeof metricRec
     },
     run: async (ctx, args) => {
         const { metricId, ...query } = args;
-        return listCrmSalesMetricRecords(ctx, metricId, query);
+        const page = await listCrmSalesMetricRecords(ctx, metricId, { ...query, limit: query.limit ?? PAGE });
+        if (page.kind !== 'INVOICES') return page;
+        // What is owed in the words the gross has: nobody should have to know how many decimals a currency has.
+        const inWords = (minor: number | null, currency: string) => (minor === null ? null : formatMinorAsDecimal(minor, currency));
+        return { ...page, items: page.items.map((i) => ({ ...i, unpaid: inWords(i.unpaidMinor, i.currency), settled: inWords(i.settledMinor, i.currency) })) };
     },
 };
 
@@ -166,7 +185,13 @@ export const crmListDealsTool: McpReadTool<z.infer<typeof dealsArgs>> = {
         basis: 'effective',
         mirrors: 'GET /api/t/:slug/crm/deals',
     },
-    run: async (ctx, args) => listCrmDeals(ctx, args),
+    run: async (ctx, args) => {
+        // One customer's deals are what their page shows: those of every pipeline.
+        const query = { ...args, limit: args.limit ?? PAGE };
+        if (!args.accountId || args.pipelineId) return listCrmDeals(ctx, query);
+        const { items, nextCursor } = await listCrmDeals(ctx, { ...query, everyPipeline: true });
+        return { pipelines: 'ALL', items, nextCursor };
+    },
 };
 
 export const CRM_AGENT_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [

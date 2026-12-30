@@ -533,9 +533,9 @@ export const env = createEnv({
         AI_RISK_SUGGESTIONS_ENABLED: z.string().default('true'),
         AI_ASSISTANT_ENABLED: z.string().default('true'),
         // Who has the assistant through a module (Islestone module 6.4d). '1'
-        // opens it in a workspace that holds the PM module and not the
-        // compliance product, and to everyone whose role in the module may
-        // write; anything else, and it is for whom it was: Editors and above
+        // opens it in a workspace that holds PM, CRM or ERP and not the
+        // compliance product, and to everyone who may write in the module;
+        // anything else, and it is for whom it was: Editors and above
         // of a workspace that has the compliance product. More people share
         // the same AI_RISK_DAILY_QUOTA.
         AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),

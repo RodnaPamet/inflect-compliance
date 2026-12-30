@@ -23,9 +23,11 @@ const MOVEMENT = {
     externalTransactionId: 'BANK SAID id', payerAccountTail: 'BANK SAID tail',
     pendingMatchIds: ['match0'], suggestion: 'LIKELY',
 };
+/** One that may be the same payment seen twice, as the bank screen is given it. */
+const REPEAT = { ...MOVEMENT, id: 'mv2', bookingDay: '2026-02-11', externalId: 'BANK SAID id' };
 jest.mock('@/app-layer/usecases/erp/bank-matches', () => ({
     listErpBankMovements: jest.fn(async () => ({ bookId: 'book1', matchingActive: true, items: [MOVEMENT], nextCursor: null })),
-    suggestErpBankMatches: jest.fn(async () => ({ movement: MOVEMENT, bookCurrency: 'EUR', itemsTruncated: false, suggestions: [] })),
+    suggestErpBankMatches: jest.fn(async () => ({ movement: MOVEMENT, bookCurrency: 'EUR', itemsTruncated: false, suggestions: [], mayRepeat: [REPEAT] })),
     readErpBankMatchProposalTarget: jest.fn(async () => TARGET),
     assertErpBankMatchProposalHolds: jest.fn(async () => undefined),
     proposeErpBankMatch: jest.fn(async () => ({ match: { id: 'match1' }, replayed: false })),
@@ -100,6 +102,7 @@ describe('ERP agent tools', () => {
         });
         await expect(erpSuggestBankMatchesTool.run(ctx, { bankTransactionId: 'mv1' })).resolves.toEqual({
             transaction: facts, bookCurrency: 'EUR', itemsTruncated: false, suggestions: [],
+            mayRepeat: [{ id: 'mv2', bankAccountId: 'acc1', bookingDay: '2026-02-11', amount: '480.00', currency: 'EUR' }],
         });
     });
 });

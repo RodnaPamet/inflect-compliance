@@ -32893,6 +32893,34 @@
             "FINANCE": "Finance"
           }
         }
+      },
+      "assistant": {
+        "starters": {
+          "dealsClosing": "Which deals are expected to close this month?",
+          "dealsLate": "Which open deals are past their expected close date?",
+          "dealsUnowned": "Which open deals does nobody own?",
+          "accountDeals": "Which deals do we have with this account?",
+          "reportsSummary": "Sum up these figures.",
+          "reportsUnpaid": "How much do customers still owe us?",
+          "anyOpenValue": "What are our open deals worth?",
+          "anyMine": "Which of my deals need attention?",
+          "anyOverdue": "Which sales tasks are overdue?"
+        },
+        "tools": {
+          "crm_list_deals": "Looking up deals",
+          "crm_get_sales_metrics": "Reading the sales figures",
+          "crm_list_sales_metric_records": "Looking up what is behind a figure",
+          "crm_propose_task": "Proposing a follow-up"
+        },
+        "records": {
+          "accounts": "Accounts in this answer",
+          "loading": "Loading…",
+          "cannotOpen": "This account is not available to you.",
+          "failed": "This account could not be read."
+        },
+        "views": {
+          "reports": "Open these figures"
+        }
       }
     },
     "erp": {
@@ -43895,6 +43923,18 @@
             "BANK_MATCH": "This may already be paid: a bank match paid exactly what is left from the same account. Check it before you pay.",
             "CASH_VOUCHER": "This may already be paid: cash voucher {number} paid exactly what is left from the same account. Check it before you pay."
           }
+        }
+      },
+      "assistant": {
+        "starters": {
+          "unmatched": "Which bank transactions still need a match?",
+          "likely": "Which transactions have one likely match?",
+          "waiting": "Which transactions have a match waiting for approval?"
+        },
+        "tools": {
+          "erp_list_unmatched_bank_transactions": "Looking up unmatched bank transactions",
+          "erp_suggest_bank_matches": "Looking up what a transaction may have paid",
+          "erp_propose_bank_match": "Proposing a bank match"
         }
       }
     },

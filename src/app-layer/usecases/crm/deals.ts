@@ -371,7 +371,8 @@ function filterCurrency(value: string | null | undefined): string | null {
  * carries the caller's visibility and one pipeline, so a total is a total of
  * exactly the deals the list would show.
  */
-export function dealListWhere(ctx: RequestContext, pipelineId: string, f: CrmDealFilters): Prisma.CrmDealWhereInput {
+/** `pipelineId` null: every pipeline. */
+export function dealListWhere(ctx: RequestContext, pipelineId: string | null, f: CrmDealFilters): Prisma.CrmDealWhereInput {
     const and: Prisma.CrmDealWhereInput[] = [visibleDealWhere(ctx)];
     if (f.stageId) and.push({ stageId: f.stageId });
     if (f.ownerUserId === 'none') and.push({ ownerUserId: null });
@@ -390,7 +391,7 @@ export function dealListWhere(ctx: RequestContext, pipelineId: string, f: CrmDea
     if (f.closedFrom || f.closedTo) {
         and.push({ closedAt: { not: null, ...(f.closedFrom ? { gte: f.closedFrom } : {}), ...(f.closedTo ? { lte: f.closedTo } : {}) } });
     }
-    return { tenantId: ctx.tenantId, pipelineId, AND: and };
+    return { tenantId: ctx.tenantId, ...(pipelineId === null ? {} : { pipelineId }), AND: and };
 }
 
 /** The pipeline a read names, or the workspace's default one (made on first use). */
@@ -402,17 +403,17 @@ export async function pipelineOf(db: PrismaTx, ctx: RequestContext, pipelineId: 
     return found.id;
 }
 
-/** The deals the caller may see in one pipeline, newest first. */
+/** The deals the caller may see in one pipeline, newest first; with `everyPipeline`, in all of them. */
 export async function listCrmDeals(
     ctx: RequestContext,
-    input: CrmDealFilters & { limit?: number; cursor?: string | null } = {},
+    input: CrmDealFilters & { limit?: number; cursor?: string | null; everyPipeline?: boolean } = {},
 ): Promise<{ pipelineId: string; items: CrmDealView[]; nextCursor: string | null }> {
     await assertCrm(ctx, 'view', 'CrmDeal');
     const take = pageSize(input.limit);
     return runInTenantContext(ctx, async (db) => {
         const pipelineId = await pipelineOf(db, ctx, input.pipelineId);
         const rows = await db.crmDeal.findMany({
-            where: dealListWhere(ctx, pipelineId, input),
+            where: dealListWhere(ctx, input.everyPipeline ? null : pipelineId, input),
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: take + 1,
             ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),

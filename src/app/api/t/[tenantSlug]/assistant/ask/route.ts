@@ -12,7 +12,7 @@ import { jsonResponse } from '@/lib/api-response';
  * the assistant (`pm.view`, Islestone module 6.4d). Who has it, and for what,
  * is decided in the turn by one function (`requireAssistantAccess`).
  */
-export const POST = withApiErrorHandling(requirePermission<{ tenantSlug: string }>({ keys: ['controls.view', 'pm.view'], mode: 'any' }, async (req, _a, ctx) => {
+export const POST = withApiErrorHandling(requirePermission<{ tenantSlug: string }>({ keys: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'], mode: 'any' }, async (req, _a, ctx) => {
     const body = await parseJsonBody(req, AskAssistantSchema);
     return jsonResponse(await askAssistant(ctx, body));
 }));
