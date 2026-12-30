@@ -457,6 +457,15 @@ export class AuditDatasetRepository {
         await owner.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-dataset-work'))`;
     }
 
+    /**
+     * The place of a large calculation of the inventory work (7c), one in the deployment. It keeps it until its
+     * own transaction ends; whoever only asks whether it is free gives it back with a short one. False: it is taken.
+     */
+    static async takeCalculationPlace(db: PrismaTx): Promise<boolean> {
+        const [place] = await db.$queryRaw<Array<{ taken: boolean }>>`SELECT pg_try_advisory_xact_lock(hashtext('audit-inventory-calculation')) AS "taken"`;
+        return place!.taken;
+    }
+
     /** Imports and summaries together: either is as heavy, so they take one turn. */
     static async countTurns(owner: PrismaTx): Promise<{ working: number; waiting: number }> {
         const [found] = await owner.$queryRaw<Array<{ working: number; waiting: number }>>`

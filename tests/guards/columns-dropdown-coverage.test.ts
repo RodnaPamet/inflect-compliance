@@ -203,6 +203,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) one test count (Infleqt Audit 7b-2) — a section of its page; book, counted, difference and decision are read together or not at all.',
     'audits/inventory/counts/[countId]/results/SampleSays.tsx':
         '(b) one test count (Infleqt Audit 7b-2) — five figures before and after decisions.',
+    'audits/inventory/valuation/[runId]/ResultRows.tsx':
+        '(b) one valuation (Infleqt Audit 7c) — a section of its page; its columns follow from what was found and are read together.',
     'risks/import/page.tsx':
         '(b) risk import wizard — staged workflow, each step has its own controls.',
     'assets/import/page.tsx':

@@ -434,6 +434,14 @@ describe('what is worth knowing of an import that worked', () => {
         expect(await warnings(csv(STOCK, ...lines), STOCK, { ...list, reading: { decimalStyles: { quantity: 'comma' } } })).toEqual([]);
     });
 
+    it('lev on a day from after the change to the euro are said, of a price as of a sale', async () => {
+        const [SALES, PRICES] = [['itemCode', 'onDate', 'quantity', 'amount'], ['itemCode', 'validFrom', 'unitPrice']];
+        const sales = (day: string, currency: string) => warnings(csv(SALES, ['A', day, 1, 10]), SALES, { period: ['2025-12-01', '2026-02-28'], currency });
+        const prices = (day: string, currency: string) => warnings(csv(PRICES, ['A', '01.12.2025', 9], ['A', day, 10]), PRICES, { kind: 'PRICE_LIST', period: [null, '2025-12-31'], currency });
+        expect([await sales('31.12.2025', 'BGN'), await sales('01.01.2026', 'BGN'), await sales('01.01.2026', 'EUR')]).toEqual([[], ['LEV_AFTER_CHANGEOVER'], []]);
+        expect([await prices('31.12.2025', 'BGN'), await prices('01.01.2026', 'BGN'), await prices('01.01.2026', 'EUR')]).toEqual([[], ['LEV_AFTER_CHANGEOVER'], []]);
+    });
+
     it('is a minus on one side only, of a sale and of its cost', async () => {
         const headers = [...SALES_HEADERS, 'costAmount'];
         const file = csv(headers, ['A', '14.03.2025', -1, -5, 3], ['B', '14.03.2025', 2, 9, 4], ['C', '14.03.2025', -1, 5, 3]);

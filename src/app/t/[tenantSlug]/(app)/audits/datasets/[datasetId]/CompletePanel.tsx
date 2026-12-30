@@ -14,10 +14,11 @@ import { DataTable, createColumns } from '@/components/ui/table';
 import { Heading } from '@/components/ui/typography';
 import type { DatasetDetailView, DatasetLinesView } from '@/app-layer/usecases/audit-datasets';
 import { DATASET_KIND_SPECS, isDatasetKind, type DatasetColumn } from '@/lib/audit-datasets/kinds';
+import { warningSaid, warningsToSay } from '@/lib/audit-datasets/warning-words';
 
 import { MoreRows } from '../_components/MoreRows';
 import { useDatasetCell } from '../_components/dataset-cell';
-import { datasetPath, useDatasetWords, type DatasetWords } from '../_components/dataset-ui';
+import { datasetPath, useDatasetWords } from '../_components/dataset-ui';
 import { usePages } from '../_components/use-pages';
 import { DatasetFacts } from './DatasetFacts';
 import { RowsRemoved, SummaryState } from './SummaryState';
@@ -25,17 +26,6 @@ import { RowsRemoved, SummaryState } from './SummaryState';
 type Line = DatasetLinesView['lines'][number];
 
 const counts = (cells: unknown): Record<string, number> => (typeof cells === 'object' && cells !== null ? (cells as Record<string, number>) : {});
-
-/** A warning as a sentence; its field or its number stands after the colon. */
-function warningText({ t, field }: DatasetWords, warning: string, dataset: DatasetDetailView): string {
-    const [code = '', about = '', own, texts] = warning.split(':');
-    if (!t.has(`warning.${code}`)) return t('warning.OTHER');
-    const count = code === 'VALUES_ROUNDED' ? Object.values(counts(dataset.roundedCells)).reduce((sum, n) => sum + n, 0) : Number(about) || 0;
-    return t(`warning.${code}`, { count, field: field(about, dataset.datasetKind), own: Number(own) || 0, texts: Number(texts) || 0 });
-}
-
-/** Said in figures beside the totals already. */
-const SAID_ELSEWHERE = ['AMOUNTS_WORKED_OUT', 'VALUES_MISSING', 'ROWS_LEFT_OUT'];
 
 export function CompletePanel({ tenantSlug, dataset: d, onChanged }: { tenantSlug: string; dataset: DatasetDetailView; onChanged: () => Promise<unknown> }) {
     const words = useDatasetWords();
@@ -79,7 +69,7 @@ export function CompletePanel({ tenantSlug, dataset: d, onChanged }: { tenantSlu
             ['detail.leftOutPeriod', d.leftOutOfPeriod],
         ] as const
     ).filter(([, count]) => count > 0);
-    const warnings = d.warnings.filter((warning) => !SAID_ELSEWHERE.includes(warning));
+    const warnings = warningsToSay(d);
     const blank = counts(d.blankCells);
     const absent = spec?.columns.filter((column) => !d.presentColumns.includes(column)) ?? [];
 
@@ -90,7 +80,7 @@ export function CompletePanel({ tenantSlug, dataset: d, onChanged }: { tenantSlu
                 <InlineNotice variant="warning" title={t('detail.warnings')} id="client-data-warnings">
                     <ul className="list-disc space-y-tight pl-5">
                         {warnings.map((warning) => (
-                            <li key={warning}>{warningText(words, warning, d)}</li>
+                            <li key={warning}>{warningSaid(warning, { t, field: (of) => field(of, d.datasetKind) })}</li>
                         ))}
                     </ul>
                 </InlineNotice>

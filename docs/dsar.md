@@ -492,6 +492,10 @@ decision about a difference or the conclusion can name a person too. The erasure
 rest, the record is what the auditor concluded from. Each workspace looks for the
 person in its own counts and decides about them.
 
+**A calculation over a stock list** (`AuditInventoryRun`, Infleqt Audit 7c) asks for no
+person. An item it lists, the note of a decision, a conclusion and the reason it was set
+aside can name one. The erasure neither finds nor changes them, for the same reason.
+
 ## Employment records kept by law
 
 An employer keeps payroll and employment records for fifty years, so Art.

@@ -144,9 +144,12 @@ export function columnsFitKind(kind: DatasetKind, present: readonly string[]): b
 // exactly, so a total does not depend on order or grouping. Postgres's
 // `round(numeric, 6)` rounds the same way; a test holds the two equal.
 
+/** Quantity by price, whatever amount the file gives beside them. */
+export const multipliedSql = ({ price }: ValueTerm) => `round("quantity" * "${price}", 6)`;
+
 /** The value of a line in SQL, over the kind's table. NULL where nothing can be worked out. */
 export function valueSql(term: ValueTerm): string {
-    return `COALESCE("${term.amount}", round("quantity" * "${term.price}", 6))`;
+    return `COALESCE("${term.amount}", ${multipliedSql(term)})`;
 }
 
 /**

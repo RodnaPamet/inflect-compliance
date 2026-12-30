@@ -881,7 +881,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // never two on one view: "Save the decision" on the line that is open; and, once
 // nothing is left to count, "Save the conclusion" or, for the person who may review
 // it, "Review". While lines wait, both are secondary to "Count".
-const MAX_PRIMARY_COUNT = 352;
+// 2026-12-30 — Infleqt Audit 7c valuation: 352 -> 357. Five on three pages, never two on
+// one view, and each the same act as on a test count: "Compare" on the form; "Save the
+// decision" on the item that is open; "Save the conclusion" or, for the person who may
+// review it, "Review"; and the last button of the window that sets a valuation aside,
+// which `modal-action-order` asks for. "Valuation" and "Set aside" on the pages are
+// secondary or links.
+const MAX_PRIMARY_COUNT = 357;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

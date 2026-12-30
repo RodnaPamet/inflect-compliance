@@ -2524,6 +2524,37 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'audits.fieldwork',
         note: 'Set a test count aside, once.',
     },
+    // Infleqt Audit 7c: the calculations over a whole stock list. Audit edition only.
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs(\\/[^/]+(\\/results)?)?$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The calculations of an audit with what another can be made with, one of them, and the items it lists.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+\\/export$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'A calculation as an Excel file.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs(\\/[^/]+\\/(decisions|conclusion))?$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Make a calculation, decide about a listed item, and conclude. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+\\/review$`),
+        methods: ['POST'],
+        permission: 'audits.manage',
+        note: 'Review the conclusion about a calculation, as another person than the one who gave it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'Set a calculation aside, once.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is
