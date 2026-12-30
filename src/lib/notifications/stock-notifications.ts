@@ -7,7 +7,8 @@
  * request, task due, watched-task activity, the NIS2 gap-assessment
  * assignment, evidence review, vendor review and posture alerts, incident
  * reporting deadlines, an automation SLA breach, a SCIM AI-admin
- * deactivation, keys and links that stopped with one, a framework update, an accepted A2A invitation, a comment
+ * deactivation, keys and links that stopped with a SCIM deactivation, a
+ * framework update, an accepted A2A invitation, a comment
  * or reply on a control, evidence, a finding or an audit checklist item, an
  * evidence request's events, the end of an import of client data (Infleqt
  * Audit 6c), a module's commercial term (P12.2c), and a module's month of

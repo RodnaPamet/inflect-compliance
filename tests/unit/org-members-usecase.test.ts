@@ -321,6 +321,8 @@ function wireTransactionPassthrough() {
             $executeRawUnsafe: executeRawUnsafeMock,
             // No workspace membership to end: what was given to one is cleared with it.
             tenantMembership: { findMany: async () => [] },
+            // Nor an invitation they had sent.
+            orgInvite: { updateManyAndReturn: async () => [] },
             orgMembership: {
                 findUnique: orgMembershipFindUniqueMock,
                 update: orgMembershipUpdateMock,

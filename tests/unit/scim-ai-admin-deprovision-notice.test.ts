@@ -132,7 +132,7 @@ describe('a SCIM deprovision of an AI admin notifies every active Owner', () => 
         // Recipients are ACTIVE Owners of THIS workspace, bounded.
         expect(db.tenantMembership.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
-                where: { tenantId: 'tenant-1', role: 'OWNER', status: 'ACTIVE' },
+                where: { tenantId: 'tenant-1', role: { in: ['OWNER'] }, status: 'ACTIVE' },
                 take: 50,
             }),
         );
