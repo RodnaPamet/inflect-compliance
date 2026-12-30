@@ -91,11 +91,25 @@ export const API_KEY_PATH_RESOURCES: Readonly<Record<string, string>> = {
     'vendor-extractions': 'vendors',
     'vendor-proposals': 'vendors',
     vendors: 'vendors',
+    // `finance`, `marketing`, `inbox` and `fulfilment` are here too: their keys
+    // are in no scope, so `requirePermission` refuses them to every key.
+    crm: 'crm',
 };
 
-/** Deeper paths governed by a different resource than their first segment. */
-const SUB_PATH_RESOURCES: ReadonlyArray<{ prefix: string; resource: string }> = [
-    { prefix: 'admin/identity-reconciliation', resource: 'identity_reconciliation' },
+/** Deeper paths governed by a different resource than their first segment, or by one it does not name. */
+export const API_KEY_SUB_PATH_RESOURCES: ReadonlyArray<{ prefix: string; resource: string }> = [
+    { prefix: 'admin/legacy-access/queue', resource: 'identity_reconciliation' },
+    // CRM's section of the admin console is the module's, not the console's.
+    { prefix: 'admin/crm', resource: 'crm' },
+    // ERP has two scope resources, so its paths are named one by one. The rest
+    // (employment, bank, payments, cash) take a person's own keys: no scope
+    // carries one, and they stay unmapped.
+    ...[
+        'accounts', 'allocations', 'books', 'customers', 'dimension-values', 'disputes', 'filings', 'imports', 'items',
+        'journal-lines', 'journals', 'nap-authorities', 'open-items', 'periods', 'policies', 'record-mappings',
+        'registrations', 'routed-sources', 'sales-documents', 'supplier-bills', 'suppliers', 'tax', 'units',
+    ].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_accounting' })),
+    ...['inventory', 'outlets', 'purchasing', 'sales-orders'].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_inventory' })),
 ];
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -105,7 +119,7 @@ export function apiKeyPathResource(pathname: string): string | null {
     const match = /^\/api\/t\/[^/]+\/(.+)$/.exec(pathname);
     if (!match) return null;
     const rest = match[1].replace(/\/+$/, '');
-    for (const { prefix, resource } of SUB_PATH_RESOURCES) {
+    for (const { prefix, resource } of API_KEY_SUB_PATH_RESOURCES) {
         if (rest === prefix || rest.startsWith(`${prefix}/`)) return resource;
     }
     const first = rest.split('/')[0];
