@@ -101,7 +101,7 @@ export function LeftBehindAccess({ onRevoked }: { onRevoked?: () => void }) {
                     const page = PAGE[item.kind];
                     return (
                         <li key={item.id} className="flex flex-wrap items-center justify-between gap-tight py-2" data-testid={`left-behind-${item.id}`}>
-                            <div className="min-w-0">
+                            <div className="min-w-48 flex-1">
                                 <p className="text-sm text-content-emphasis wrap-anywhere">{titleOf(item)}</p>
                                 <p className="text-xs text-content-muted wrap-anywhere">
                                     {t(item.lastUsedAt ? 'left.madeAndUsed' : 'left.made', {
