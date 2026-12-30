@@ -6410,8 +6410,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   case, any script, accents folded), an address or number only WHOLE by its
   keyed hash (never partial, and no contact detail or hash is returned), a
   company number only exactly, per workspace. Each type reads one past its
-  cap and says `truncated`. It is not in the legacy global search: feeding
-  it there needs a seam in the module-boundary rule.
+  cap and says `truncated`. Deals are found by their own title. The command
+  palette asks it as a module's search provider (`crm.search.quick`,
+  `src/lib/search/module-search.ts`, #6957), and only for a person holding
+  `crm.view` (`MODULE_SEARCH_PERMISSION`): a refused request writes an
+  `AUTHZ_DENIED` row for every search they type. A module that joins the
+  palette names its key there.
 - **CRM's screens** (P03.2b, `src/app/t/[tenantSlug]/(app)/crm/`). The
   P01.3 synthetic accounts are gone: the home, the lead inbox, the customer
   list, the lead page, the account profile (People, Timeline, Deals,

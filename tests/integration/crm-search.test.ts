@@ -23,7 +23,8 @@ import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmPerson } from '@/app-layer/usecases/crm/people';
 import { createCrmLead, listCrmLeads } from '@/app-layer/usecases/crm/leads';
 import { getCrmOverview } from '@/app-layer/usecases/crm/overview';
-import { searchCrm, type CrmSearchResult } from '@/app-layer/usecases/crm/search';
+import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
+import { quickSearchCrm, searchCrm, type CrmSearchResult } from '@/app-layer/usecases/crm/search';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -115,9 +116,14 @@ beforeAll(async () => {
         })
     ).lead.id;
     for (const name of ['Trunc Alpha', 'Trunc Beta', 'Trunc Gamma']) await createCrmAccount(seller1, { name });
+    const deal = async (ctx: RequestContext, accountId: string, title: string) => (await createCrmDeal(ctx, { accountId, title, amount: '1200' })).deal.id;
+    id.deal = await deal(seller1, id.petrovT1, 'Годишна поддръжка');
+    id.dealLatin = await deal(seller1, id.muller, 'Café Zürich rollout');
+    id.dealPrivate = await deal(seller1, id.secretAccount, 'Поверителна поддръжка');
 
     const owner2 = await ctxOf(T2, user.owner2);
     id.petrovT2 = (await createCrmAccount(owner2, { name: 'ЕТ Петров', identifiers: [bgNumber] })).id;
+    id.dealT2 = await deal(owner2, id.petrovT2, 'Поддръжка');
 });
 
 afterAll(async () => {
@@ -127,6 +133,10 @@ afterAll(async () => {
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.crmTimelineEvent.deleteMany(inTenants);
     await prisma.crmLead.deleteMany(inTenants);
+    await prisma.crmStageChange.deleteMany(inTenants);
+    await prisma.crmDeal.deleteMany(inTenants);
+    await prisma.crmStage.deleteMany(inTenants);
+    await prisma.crmPipeline.deleteMany(inTenants);
     await prisma.crmAccountPerson.deleteMany(inTenants);
     await prisma.crmIdentifier.deleteMany(inTenants);
     await prisma.crmPerson.deleteMany(inTenants);
@@ -189,9 +199,68 @@ describe('names', () => {
 
     it('needs two characters of name, and reads nothing for an empty query', async () => {
         const seller1 = await ctxOf(T1, user.seller1);
-        const empty = { accounts: [], people: [], leads: [], truncated: { accounts: false, people: false, leads: false } };
+        const empty = { accounts: [], people: [], leads: [], deals: [], truncated: { accounts: false, people: false, leads: false, deals: false } };
         expect(await searchCrm(seller1, '')).toEqual({ query: '', ...empty });
         expect(await searchCrm(seller1, 'п')).toEqual({ query: 'п', ...empty });
+    });
+});
+
+describe('deals', () => {
+    it('finds a deal by its own title, in any case and with Latin accents folded', async () => {
+        const seller2 = await ctxOf(T1, user.seller2);
+        expect((await searchCrm(seller2, 'ГОДИШНА')).deals).toEqual([
+            { id: id.deal, title: 'Годишна поддръжка', subtitle: 'ЕТ Петров', status: 'OPEN', basis: ['NAME'] },
+        ]);
+        expect((await searchCrm(seller2, 'cafe zurich')).deals.map((h) => h.id)).toEqual([id.dealLatin]);
+        // Its account's name finds the account, not every deal there.
+        expect((await searchCrm(seller2, 'петров')).deals).toEqual([]);
+    });
+
+    it("shows a deal at a private account to that account's owner alone", async () => {
+        expect((await searchCrm(await ctxOf(T1, user.seller1), 'поддръжка')).deals.map((h) => h.id).sort()).toEqual([id.deal, id.dealPrivate].sort());
+        for (const who of [user.seller2, user.owner]) {
+            const r = await searchCrm(await ctxOf(T1, who), 'поддръжка', { perType: 1 });
+            expect(r.deals.map((h) => h.id)).toEqual([id.deal]);
+            // One more matches, and the caller may not know it.
+            expect(r.truncated.deals).toBe(false);
+        }
+    });
+
+    it("never finds another workspace's deal", async () => {
+        const owner2 = await ctxOf(T2, user.owner2);
+        expect((await searchCrm(owner2, 'поддръжка')).deals.map((h) => h.id)).toEqual([id.dealT2]);
+        expect((await searchCrm(owner2, 'cafe')).deals).toEqual([]);
+    });
+});
+
+describe("the command palette's answer", () => {
+    it('is one list of links to the records, accounts first', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const r = await quickSearchCrm(seller1, 'петров');
+        expect(r.hits.map((h) => [h.type, h.id])).toEqual([
+            ['account', id.petrovT1],
+            ...(await searchCrm(seller1, 'петров')).people.map((p) => ['person', p.id]),
+            ['lead', id.lead],
+        ]);
+        expect(r.hits.map((h) => h.href)).toEqual(
+            r.hits.map((h) => `/t/${T1}/crm/${{ account: 'accounts', person: 'people', lead: 'leads' }[h.type]}/${h.id}`),
+        );
+        expect(r.meta).toEqual({});
+        expect((await quickSearchCrm(seller1, 'годишна')).hits).toEqual([
+            { type: 'deal', id: id.deal, title: 'Годишна поддръжка', subtitle: 'ЕТ Петров', href: `/t/${T1}/crm/deals?deal=${id.deal}`, matchedIn: 'NAME', snippet: null },
+        ]);
+    });
+
+    it('carries no contact detail and no hash', async () => {
+        const text = JSON.stringify(await quickSearchCrm(await ctxOf(T1, user.seller1), 'maria.petrova@example.test'));
+        const stored = await prisma.crmPerson.findUniqueOrThrow({ where: { id: id.maria }, select: { emailHash: true } });
+        expect(text).toContain(id.maria);
+        expect(text).not.toContain('example.test');
+        expect(text).not.toContain(stored.emailHash as string);
+    });
+
+    it('is not found where CRM is not held', async () => {
+        await expect(quickSearchCrm(await ctxOf(T3, user.owner3), 'петров')).rejects.toMatchObject({ details: { reason: 'MODULE_NOT_GRANTED' } });
     });
 });
 
@@ -247,7 +316,7 @@ describe('limits', () => {
         const seller1 = await ctxOf(T1, user.seller1);
         const cut = await searchCrm(seller1, 'trunc', { perType: 2 });
         expect(cut.accounts).toHaveLength(2);
-        expect(cut.truncated).toEqual({ accounts: true, people: false, leads: false });
+        expect(cut.truncated).toEqual({ accounts: true, people: false, leads: false, deals: false });
         const whole = await searchCrm(seller1, 'trunc', { perType: 3 });
         expect(titles(whole.accounts)).toEqual(['Trunc Alpha', 'Trunc Beta', 'Trunc Gamma']);
         expect(whole.truncated.accounts).toBe(false);
@@ -298,5 +367,20 @@ describe('the open-lead list (P03.2b)', () => {
         expect((await listCrmLeads(owner, { status: 'DISQUALIFIED' })).items).toEqual([]);
         const seller2 = await ctxOf(T1, user.seller2);
         expect((await listCrmLeads(seller2, { status: 'OPEN' })).items).toEqual([]);
+    });
+});
+
+// Last: it adds accounts that the counts above must not see.
+describe("the palette's way to more", () => {
+    it('links to the search page only when a type holds more than it shows', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        expect((await quickSearchCrm(seller1, 'trunc')).meta).toEqual({});
+        for (const name of ['Trunc Delta', 'Trunc Epsilon', 'Trunc & Zeta']) await createCrmAccount(seller1, { name });
+        const cut = await quickSearchCrm(seller1, 'trunc');
+        expect(cut.hits).toHaveLength(5);
+        expect(cut.meta).toEqual({ moreHref: `/t/${T1}/crm/search?q=trunc` });
+        // What was typed is carried as a value, never as part of the address.
+        for (const n of [1, 2, 3, 4, 5]) await createCrmAccount(seller1, { name: `Trunc & Zeta ${n}` });
+        expect((await quickSearchCrm(seller1, ' trunc & zeta ')).meta).toEqual({ moreHref: `/t/${T1}/crm/search?q=trunc%20%26%20zeta` });
     });
 });

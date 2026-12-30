@@ -145,7 +145,7 @@ describe('the scope bridge', () => {
                 <PaletteScopeBridge />
             </TenantProvider>,
         );
-        expect(getPaletteScope()).toEqual({ tenantSlug: 'acme', userId: 'user-1', heldModules: ['ERP'] });
+        expect(getPaletteScope()).toEqual({ tenantSlug: 'acme', userId: 'user-1', heldModules: ['ERP'], searchedModules: ['ERP'] });
         unmount();
         expect(getPaletteScope()).toBeNull();
     });

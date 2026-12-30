@@ -130,6 +130,7 @@ export const CrmTimelineQuery = z.object(page).strip();
 export const CrmSearchQuery = z
     .object({ q: z.string().max(200).default(''), perType: z.coerce.number().int().min(1).max(25).optional() })
     .strip();
+export const CrmQuickSearchQuery = z.object({ q: z.string().max(200).default('') }).strip();
 
 /** A contact point is sent in a body, never in a URL, so it stays out of access logs. */
 export const CrmConsentWithdrawalBody = z

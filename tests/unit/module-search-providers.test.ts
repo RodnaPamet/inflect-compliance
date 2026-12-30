@@ -4,11 +4,11 @@
  * module: the map exists only because the manifests are too heavy for the
  * palette's bundle.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
-import { MODULE_SEARCH_PROVIDERS, moduleSearchPath } from '@/lib/search/module-search';
+import { MODULE_SEARCH_PERMISSION, MODULE_SEARCH_PROVIDERS, moduleSearchPath } from '@/lib/search/module-search';
 
 const API = path.resolve(__dirname, '../../src/app/api/t/[tenantSlug]');
 
@@ -20,7 +20,19 @@ describe('the module search providers', () => {
 
     it('answer on a registered API of their own module', () => {
         const paths = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.search.map((s) => ({ path: moduleSearchPath(s), apis: m.apis })));
-        expect(paths.map((p) => p.path)).toEqual(['pm/search', 'pm/search/pages', 'pm/search/files', 'pm/search/page-files']);
+        expect(paths.map((p) => p.path)).toEqual(['crm/search/quick', 'pm/search', 'pm/search/pages', 'pm/search/files', 'pm/search/page-files']);
         expect(paths.filter((p) => !p.apis.includes(p.path) || !existsSync(path.join(API, p.path, 'route.ts')))).toEqual([]);
+    });
+
+    it('are asked only for a person holding the key their route asks', () => {
+        // A refused request writes an audit row, so the palette must know the key.
+        for (const [module, key] of Object.entries(MODULE_SEARCH_PERMISSION)) {
+            for (const provider of MODULE_SEARCH_PROVIDERS[module as 'CRM'] ?? []) {
+                const route = readFileSync(path.join(API, moduleSearchPath(provider), 'route.ts'), 'utf8');
+                const asked = [...route.matchAll(/requirePermission<[^(]*>\('([^']+)'/g)].map((m) => m[1]);
+                expect(asked).toEqual([key]);
+            }
+        }
+        expect(MODULE_SEARCH_PERMISSION).toEqual({ CRM: 'crm.view' });
     });
 });
