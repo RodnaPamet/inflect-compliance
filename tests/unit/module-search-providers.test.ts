@@ -28,7 +28,9 @@ describe('the module search providers', () => {
         // A refused request writes an audit row, so the palette must know the key.
         for (const [module, key] of Object.entries(MODULE_SEARCH_PERMISSION)) {
             for (const provider of MODULE_SEARCH_PROVIDERS[module as 'CRM'] ?? []) {
-                expect(readFileSync(path.join(API, moduleSearchPath(provider), 'route.ts'), 'utf8')).toContain(`('${key}',`);
+                const route = readFileSync(path.join(API, moduleSearchPath(provider), 'route.ts'), 'utf8');
+                const asked = [...route.matchAll(/requirePermission<[^(]*>\('([^']+)'/g)].map((m) => m[1]);
+                expect(asked).toEqual([key]);
             }
         }
         expect(MODULE_SEARCH_PERMISSION).toEqual({ CRM: 'crm.view' });
