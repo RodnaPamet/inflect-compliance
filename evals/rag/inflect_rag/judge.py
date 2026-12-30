@@ -278,13 +278,23 @@ def anthropic_judge_llm(proxy_url: str, model: str) -> Any:
     The key the SDK is given is a placeholder the proxy discards; the proxy
     holds the real one. `top_p` is dropped from Ragas's defaults because
     Anthropic's current models refuse `temperature` and `top_p` together, and
-    `max_tokens` is the proxy's reservation unit.
+    `max_tokens` is the proxy's reservation unit. `mode` is named because Ragas
+    0.4.4 defaults Anthropic to JSON answers, which the locked `instructor`
+    refuses; a tool call is what every record so far was measured with.
     """
+    import instructor
     from anthropic import AsyncAnthropic
     from ragas.llms import llm_factory
 
     # Not a key: a placeholder the SDK requires, which the proxy discards.
     client = AsyncAnthropic(base_url=proxy_url, api_key="held-by-the-metering-proxy", max_retries=2, timeout=120.0)  # pragma: allowlist secret
-    llm = llm_factory(model, provider="anthropic", client=client, max_tokens=JUDGE_MAX_TOKENS, temperature=0.0)
+    llm = llm_factory(
+        model,
+        provider="anthropic",
+        client=client,
+        mode=instructor.Mode.ANTHROPIC_TOOLS,
+        max_tokens=JUDGE_MAX_TOKENS,
+        temperature=0.0,
+    )
     llm.model_args.pop("top_p", None)
     return llm

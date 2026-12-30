@@ -19,6 +19,7 @@ import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
+import { AwayBadge } from '@/components/pm/work-items/badges';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
 import { TextLink } from '@/components/ui/text-link';
@@ -128,7 +129,10 @@ export function GoalView({
                     </div>
                     <div>
                         <dt className="text-content-muted">{tRoadmap('lead')}</dt>
-                        <dd>{lead ?? tRoadmap('noLead')}</dd>
+                        <dd className="flex flex-wrap items-center gap-tight">
+                            {lead ?? tRoadmap('noLead')}
+                            <AwayBadge away={members.get(goal.leadUserId ?? '')?.away} />
+                        </dd>
                     </div>
                 </dl>
             </section>

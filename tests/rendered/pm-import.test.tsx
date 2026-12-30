@@ -371,6 +371,18 @@ describe('one import', () => {
         expect(writes(calls)[0]).toMatchObject({ method: 'PUT', path: '/pm/imports/imp1/people', ifMatch: '"4"', body: { people: [{ sourceUserId: 's-ada', userId: 'u-ada' }, { sourceUserId: 's-bo', userId: null }] } });
     });
 
+    it('keeps a match with somebody who has no seat, marked, and offers them for nobody else (8.1d)', async () => {
+        const matched = { people: [{ ...PEOPLE.people[0], matchedUserId: 'u-late', basis: 'CHOSEN', decided: true }, PEOPLE.people[1]] };
+        const members = [{ id: 'u-ada', name: 'Ada', email: 'ada@acme.example' }, { id: 'u-late', name: 'Late', email: 'late@acme.example', away: 'NO_SEAT' }];
+        const calls = installFetch({ 'GET /pm/imports/imp1': { body: dto() }, 'GET /pm/imports/imp1/people': { body: matched }, 'GET /pm/members': { body: members }, 'PUT /pm/imports/imp1/people': { body: dto({ version: 5 }) }, 'GET /pm/imports': { body: { imports: [] } } });
+        renderPage(view);
+        const people = await region('People');
+        await waitFor(() => expect(within(people).getByRole('combobox', { name: 'Member for ada@acme.example' })).toHaveTextContent('Late (no seat)'));
+        fireEvent.click(within(people).getByRole('button', { name: 'Save people' }));
+        await waitFor(() => expect(writes(calls)).toHaveLength(1));
+        expect(writes(calls)[0]).toMatchObject({ body: { people: [{ sourceUserId: 's-ada', userId: 'u-late' }, { sourceUserId: 's-bo', userId: null }] } });
+    });
+
     it('still names whom each person became once the import is done', async () => {
         const matched = { people: [{ ...PEOPLE.people[0], matchedUserId: 'u-ada', basis: 'EMAIL', decided: true }] };
         installFetch({ 'GET /pm/imports/imp1': { body: COMPLETED }, 'GET /pm/imports/imp1/people': { body: matched } });

@@ -14,7 +14,9 @@
  *
  * A person holding `admin.tenant_lifecycle` (the workspace's OWNER), never an
  * API key, an agent or a job (403 `MODULE_EXPORT_NEEDS_A_PERSON`, with an
- * `AUTHZ_DENIED` row). The route asks the key first.
+ * `AUTHZ_DENIED` row). The route asks the key first. It does not ask for a seat of
+ * the module (decided 2026-12-29): this is the way out with one's own data, it asks the
+ * Owner's key, and every page of it is audited.
  *
  * ═══ WHEN ═══
  *

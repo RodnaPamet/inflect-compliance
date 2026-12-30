@@ -113,9 +113,9 @@ async function teller(): Promise<ListTeller> {
 }
 
 /** A choice for the model: its id, which the tool takes in place of a name, and what tells it apart. A member's address is not sent. */
-function candidate({ value, name, number, key, of }: ListChoice) {
+function candidate({ value, name, number, key, of, away }: ListChoice) {
     const called = name || (number === undefined ? 'a member without a name' : cycleLabel({ name: null, number }));
-    return { id: value, name: cut(called, NAME_MAX), ...(key === undefined ? {} : { key }), ...(of ? { of: cut(of, NAME_MAX) } : {}) };
+    return { id: value, name: cut(called, NAME_MAX), ...(key === undefined ? {} : { key }), ...(of ? { of: cut(of, NAME_MAX) } : {}), ...(away ? { away } : {}) };
 }
 
 const asked = ({ filter, said, why, couldBe, more }: Unclear) => ({ filter, said: cut(said, NAME_MAX), why: WHY[why], ...(couldBe.length > 0 ? { couldBe: couldBe.map(candidate) } : {}), ...(more > 0 ? { andMore: more } : {}) });

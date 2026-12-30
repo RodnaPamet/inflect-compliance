@@ -19,7 +19,8 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { ReviewOutcomeValue, ReviewRoundData, ReviewStepData, WorkItemReviewData } from '@/lib/pm/work-items/types';
 
-import { memberChoice, useMembersOf } from '../data/use-work-config';
+import { AwayBadge } from '../badges';
+import { memberChoice, useMembers, useMembersOf } from '../data/use-work-config';
 
 export type NameOf = (userId: string | null) => string;
 
@@ -66,6 +67,7 @@ export function ReviewStepItem({
     const tStep = useTranslations('modules.pm.workItems.review');
     const tItem = useTranslations('modules.pm.workItems');
     const { members } = useMembersOf(projectId, actions !== null);
+    const { byId } = useMembers();
     const headingId = useId();
     const viewer = review.viewer;
     const live = round.status === 'PLANNED' || round.status === 'OPEN';
@@ -112,6 +114,7 @@ export function ReviewStepItem({
                         <li key={r.userId} className="text-sm">
                             <div className="flex flex-wrap items-center gap-tight">
                                 <span className={r.withdrawnAt ? 'text-content-muted line-through' : undefined}>{name}</span>
+                                {live && r.withdrawnAt === null && r.outcome === null && <AwayBadge away={byId.get(r.userId)?.away} />}
                                 {r.viaRecipientListId && (
                                     <span className="text-xs text-content-muted">{tStep('via', { list: listName.get(r.viaRecipientListId) ?? tStep('aList') })}</span>
                                 )}

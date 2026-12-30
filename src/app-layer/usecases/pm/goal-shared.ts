@@ -17,6 +17,7 @@ import { GOAL_STATUSES, HEALTH_VALUES } from '@/app-layer/schemas/pm/goal.schema
 import { GOAL_TITLE_MAX, INITIATIVE_NAME_MAX } from '@/lib/pm/goals/limits';
 import type { GoalData, InitiativeData } from '@/lib/pm/goals/types';
 
+import { refuseForSeat } from './person-refusal';
 import { dateOnly } from './work-item-shared';
 
 /** A request's `YYYY-MM-DD` as the date-only column's value. */
@@ -142,6 +143,7 @@ export function checkedDescription(sanitised: string | null | undefined): string
  */
 export async function assertLeadMember(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, null, [userId])).has(userId)) {
+        await refuseForSeat(db, ctx, [userId], { reason: 'LEAD_NOT_MEMBER' });
         throw badRequest('The lead must be an active member of this workspace.', { reason: 'LEAD_NOT_MEMBER' });
     }
 }

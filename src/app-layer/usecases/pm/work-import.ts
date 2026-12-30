@@ -44,6 +44,7 @@ import { CSV_ROW_REFUSALS, type CsvStagedPayload } from './import-csv-plan';
 import { CsvFileRefused, deleteCsvFile, inspectCsvFile, saveCsvUpload, type CsvFileShape } from './import-csv-source';
 import { planProject } from './import-chain';
 import { ISSUE_REFUSAL_CODES, stagedTitle, type StagedPayload } from './import-issue-plan';
+import { refuseForSeat } from './person-refusal';
 import { assertPm } from './policy';
 
 // ─── Stored shapes ─────────────────────────────────────────────────────────
@@ -555,12 +556,15 @@ export async function getWorkImport(ctx: RequestContext, id: string): Promise<Wo
 export async function listImportPeople(ctx: RequestContext, id: string): Promise<ImportPersonDto[]> {
     await assertCanImport(ctx, id);
     return runInPmReadContext(ctx, async (db) => {
-        await loadImport(db, ctx, id);
+        const row = await loadImport(db, ctx, id);
         const rows = await ImportPersonMatchRepository.list(db, ctx, id, 5_000);
+        const suggested = rows.flatMap((r) => (r.basis === 'EMAIL' && !r.decidedByUserId && r.matchedUserId ? [r.matchedUserId] : []));
+        // Whoever may not be chosen any more is not suggested (8.1d): the form chooses a suggestion for its reader, and saving it would be refused.
+        const may = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(parseTargetMapping(row)), suggested);
         return rows.map((r) => ({
             sourceUserId: r.sourceUserId,
             name: r.displayNameEncrypted,
-            suggestedUserId: r.basis === 'EMAIL' && !r.decidedByUserId ? r.matchedUserId : null,
+            suggestedUserId: r.basis === 'EMAIL' && !r.decidedByUserId && r.matchedUserId && may.has(r.matchedUserId) ? r.matchedUserId : null,
             matchedUserId: r.matchedUserId,
             basis: r.basis,
             decided: r.decidedByUserId !== null,
@@ -721,6 +725,7 @@ async function checkMappingTargets(db: PrismaTx, ctx: RequestContext, row: WorkI
     for (const typeId of [mapping.defaultTypeId, ...Object.values(mapping.types)]) if (!types.has(typeId)) throw badRequest('A type is not a live work item type.', { reason: 'MAPPING_INVALID' });
     if (mapping.defaults.assigneeId) {
         const active = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(mapping), [mapping.defaults.assigneeId]);
+        if (!active.has(mapping.defaults.assigneeId)) await refuseForSeat(db, ctx, [mapping.defaults.assigneeId], { reason: 'MAPPING_INVALID' });
         if (!active.has(mapping.defaults.assigneeId)) throw badRequest('The default assignee is not an active member who can see the project.', { reason: 'MAPPING_INVALID' });
     }
 }
@@ -741,8 +746,14 @@ export async function setImportPeople(
     return runInPmContext(ctx, async (db) => {
         const row = await loadImport(db, ctx, id, true);
         const chosen = [...new Set(decisions.flatMap((d) => (d.userId ? [d.userId] : [])))];
-        const members = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(parseTargetMapping(row)), chosen);
-        if (chosen.some((u) => !members.has(u))) throw badRequest('A chosen person is not an active member who can see the project.', { reason: 'NOT_A_MEMBER' });
+        // Every save sends every person, so a match that stands is not asked about again (8.1d); the plan and the
+        // import read who may be named.
+        const matched = new Map((await ImportPersonMatchRepository.list(db, ctx, id, 5_000)).flatMap((p) => (p.decidedByUserId ? [[p.sourceUserId, p.matchedUserId] as const] : [])));
+        const added = [...new Set(decisions.flatMap((d) => (d.userId && matched.get(d.sourceUserId) !== d.userId ? [d.userId] : [])))];
+        const members = await PmMemberRepository.activeUserIds(db, ctx, targetProjectOf(parseTargetMapping(row)), added);
+        const refused = added.filter((u) => !members.has(u));
+        if (refused.length > 0) await refuseForSeat(db, ctx, refused, { reason: 'NOT_A_MEMBER' });
+        if (refused.length > 0) throw badRequest('A chosen person is not an active member who can see the project.', { reason: 'NOT_A_MEMBER' });
         await claimAct(db, ctx, row, ['MAPPING', 'CHECKED'], version, { status: 'MAPPING' }, (at) => new ConflictError('People are matched only before the import starts.', { reason: 'IMPORT_STARTED', ...at }));
         let decided = 0;
         for (const d of decisions) {

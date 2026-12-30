@@ -238,9 +238,10 @@ its lockfile, kept apart from the application's dependency tree. Dependabot
 updates them weekly. The generator runs with the application's own
 dependencies, which the workflow installs first.
 
-`site/package.json` overrides one package, `css-what`, to a release with the
-fixes for its three published advisories: `css-select` and `svgo`, which bring
-it in, still ask for the version before. The sites do not turn on Astro's SVG
-optimizer, so the build never loads it. Remove the override when `css-select`
-and `svgo` ask for `css-what` 8 themselves. Dependabot does not move an
+`site/package.json` overrides two packages to releases with the fixes for their
+published advisories: `css-what`, and `domutils`, which arrives through
+`css-select`. `css-select` 6 and `svgo`, which bring them in, still ask for the
+version before. The sites do not turn on Astro's SVG optimizer, so the build
+never loads either. Remove both overrides when `svgo` moves to `css-select` 7,
+which asks for `css-what` 8 and `domutils` 4 itself. Dependabot does not move an
 override.

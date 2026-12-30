@@ -102,24 +102,27 @@ RUN npm run build:worker
 # those modules.
 RUN npm prune --omit=dev
 
-# Drop the workspace symlink. `npm ci` creates
-# `node_modules/@inflect/ui -> ../../packages/ui` and the prune above KEEPS it,
-# but the runner stage copies `.next`, `node_modules`, `package.json`, `prisma`,
-# `public`, `dist` and two scripts — never `packages/`. So the runtime image
-# shipped a symlink pointing at a path it does not contain (#3204, first read out
-# of the actual image by #3193).
+# Drop the workspace symlinks. `npm ci` creates one per folder in `packages/`
+# (`node_modules/@inflect/ui -> ../../packages/ui` and its siblings) and the prune
+# above KEEPS them, but the runner stage copies `.next`, `node_modules`,
+# `package.json`, `prisma`, `public`, `dist` and two scripts — never `packages/`.
+# So the runtime image shipped symlinks pointing at paths it does not contain
+# (#3204, first read out of the actual image by #3193).
 #
-# Removing it rather than copying `packages/` is the §3 reading of the design:
-# the package ships SOURCE with no build step and the CONSUMER compiles it, so
-# `@inflect/ui` is a build-time specifier. `next build` and `build:worker` both
-# ran above, so nothing after this point needs to resolve it — and if something
-# ever does, this turns a silent dangling link into a loud failure, which is the
-# direction worth failing in.
+# Removing them rather than copying `packages/` is the §3 reading of the design:
+# `@inflect/ui` ships SOURCE with no build step and the CONSUMER compiles it, so
+# it is a build-time specifier. `next build` and `build:worker` both ran above, so
+# nothing after this point needs to resolve it — and if something ever does, this
+# turns a silent dangling link into a loud failure, which is the direction worth
+# failing in. The other two are a development stub and the stand-in for a release
+# plugin; nothing at runtime names either.
 #
-# Targeted at the one link, not `rm -rf node_modules/@inflect`: a future
-# @inflect package that IS needed at runtime must not be swept away by this line.
-# `rmdir` only succeeds while the scope directory is empty.
-RUN rm -f node_modules/@inflect/ui && rmdir node_modules/@inflect 2>/dev/null || true
+# Named one by one, not `rm -rf node_modules/@inflect`: a future @inflect package
+# that IS needed at runtime must not be swept away by this line. `rmdir` only
+# succeeds while a scope directory is empty. A new folder in `packages/` has to be
+# named here: tests/guards/runner-ships-no-dangling-workspace-link.test.ts.
+RUN rm -f node_modules/@inflect/ui node_modules/@inflect/sap-mcp-stub node_modules/@semantic-release/npm \
+ && { rmdir node_modules/@inflect node_modules/@semantic-release 2>/dev/null || true; }
 
 # ─── Stage 3: Runner ──────────────────────────────────────
 FROM node:24.23-alpine AS runner

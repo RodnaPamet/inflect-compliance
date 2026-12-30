@@ -40,6 +40,7 @@ import { dateKeyOf, dateOnlyValue } from '@/lib/pm/time/week';
 
 import { auditWords } from './audit-words';
 import { dueToday } from './bells';
+import { refuseForSeat } from './person-refusal';
 
 /** Today in `NOTIFICATIONS_TZ` through the clock seam: a rate dated after it may be removed. */
 const today = (): string => dateKeyOf(dueToday());
@@ -158,6 +159,7 @@ export function setProjectRate(ctx: RequestContext, projectId: string, input: Se
 export function setMemberRate(ctx: RequestContext, userId: string, input: SetBillableRateInput): Promise<BillableRateData> {
     return setRate(ctx, { level: 'MEMBER', projectId: null, userId }, input, async (db) => {
         const active = await PmMemberRepository.activeUserIds(db, ctx, null, [userId]);
+        if (!active.has(userId)) await refuseForSeat(db, ctx, [userId]);
         if (!active.has(userId)) throw notFound('Member not found');
         return 'member';
     });

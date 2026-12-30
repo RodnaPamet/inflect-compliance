@@ -218,6 +218,27 @@ describe('settings → Intake', () => {
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PUT', '/api/t/acme/pm/projects/p-1/intake', { enabled: true, recipientListId: 'l-own' }, {}));
     });
 
+    it('keeps whoever is on the notify list and may not be chosen any more, marked, when somebody is added (8.1d)', async () => {
+        readsFor();
+        mockReads['/pm/intake/projects'] = PROJECTS.map((p) => (p.projectId === 'p-1' ? { ...p, notifyUserIds: ['u-ana', 'u-late', 'u-gone'] } : p));
+        const offeredHere = [{ id: 'u-ana', name: 'Ana', email: 'ana@example.com' }, { id: 'u-bob', name: 'Bob', email: 'bob@example.com' }];
+        mockReads['/pm/members?projectId=p-1'] = offeredHere;
+        mockReads['/pm/members'] = [
+            ...offeredHere,
+            { id: 'u-late', name: 'Late', email: 'late@example.com', away: 'NO_SEAT' },
+            { id: 'u-gone', name: 'Gone', email: '', away: 'DEACTIVATED' },
+        ];
+        mockSend.mockResolvedValue({});
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        const islands = await screen.findByRole('region', { name: 'Islands (ISL)' });
+        await userEvent.click(await within(islands).findByRole('combobox', { name: 'Notify list of Islands' }));
+        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(offered).toEqual(expect.arrayContaining(['Late (no seat)', 'Gone (deactivated)']));
+        await userEvent.click(screen.getByRole('option', { name: 'Bob' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalled());
+        expect([...(mockSend.mock.calls[0] as [string, string, { notifyUserIds: string[] }])[2].notifyUserIds].sort()).toEqual(['u-ana', 'u-bob', 'u-gone', 'u-late']);
+    });
+
     it('publishes, unpublishes and archives a form on its version', async () => {
         readsFor();
         mockSend.mockResolvedValue({});

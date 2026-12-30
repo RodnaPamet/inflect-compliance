@@ -25,6 +25,7 @@ import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { ProjectName, useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
+import { AwayBadge } from '@/components/pm/work-items/badges';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -263,7 +264,10 @@ export function InitiativeView({
                     </div>
                     <div>
                         <dt className="text-content-muted">{tRoadmap('lead')}</dt>
-                        <dd>{lead ?? tRoadmap('noLead')}</dd>
+                        <dd className="flex flex-wrap items-center gap-tight">
+                            {lead ?? tRoadmap('noLead')}
+                            <AwayBadge away={members.get(initiative.leadUserId ?? '')?.away} />
+                        </dd>
                     </div>
                 </dl>
             </section>
