@@ -60,7 +60,8 @@ describe('the names it uses are the module’s own', () => {
             else expect(takes('crm_list_deals')).toContain(to);
         }
         // Every filter of the page that its tool names otherwise is renamed.
-        for (const key of CRM_DEAL_FILTER_KEYS) expect(takes('crm_list_deals')).toContain({ ...CRM_ASSISTANT.filterNames, close: 'expectedCloseTo' }[key] ?? key);
+        const named: Readonly<Record<string, string>> = { ...CRM_ASSISTANT.filterNames, close: 'expectedCloseTo' };
+        for (const key of CRM_DEAL_FILTER_KEYS) expect(takes('crm_list_deals')).toContain(named[key] ?? key);
     });
 
     it('its keys are the module’s, and the writes that open it are those its proposing tools ask for', () => {

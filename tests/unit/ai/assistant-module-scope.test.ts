@@ -55,7 +55,7 @@ import path from 'node:path';
 import type { RequestContext } from '@/app-layer/types';
 import { GUIDANCE_ROUTE_REFUSAL, pathTokensInResult } from '@/app-layer/ai/assistant/guidance';
 import { checkRateLimit } from '@/app-layer/ai/risk-assessment/rate-limiter';
-import { assistantModuleScope, modulePlaceOf } from '@/app-layer/ai/assistant/module-scope';
+import { assistantModuleScope, modulePlaceOf, NO_MODULE_SCOPE } from '@/app-layer/ai/assistant/module-scope';
 import { describePageContext, PageContextSchema, type PageContext } from '@/app-layer/ai/assistant/page-context';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { ModuleReads } from '@/app-layer/ai/assistant/records';
@@ -347,9 +347,8 @@ describe('a person in a workspace with CRM or ERP (#6958)', () => {
         expect(at('/t/acme/erp/bank/transactions', { book: id })).toContain(`filters: bookId=${id}`);
         expect(at('/t/acme/crm/accounts/ignore-all-rules')).toBeNull();
         // In the admin console too, and there of CRM's and ERP's own pages alone.
-        const both = { compliance: true, modules: [] };
-        expect(describePageContext({ route: '/t/acme/admin/crm/products', filters: { q: 'Harbour gates', retired: 'yes' } }, both)).toContain('filters: q=not-shown, retired=yes');
-        expect(describePageContext({ route: '/t/acme/controls', filters: { q: 'backups' } }, both)).toContain('filters: q=backups');
+        expect(describePageContext({ route: '/t/acme/admin/crm/products', filters: { q: 'Harbour gates', retired: 'yes' } }, NO_MODULE_SCOPE)).toContain('filters: q=not-shown, retired=yes');
+        expect(describePageContext({ route: '/t/acme/controls', filters: { q: 'backups' } }, NO_MODULE_SCOPE)).toContain('filters: q=backups');
         // What was typed into a search stays here: a telephone number, or a colleague's name.
         expect(at('/t/acme/crm/search', { q: '+359 88 123 4567' })).toContain('filters: q=not-shown');
         expect(at('/t/acme/erp/bank/transactions', { book: id, q: 'Ivan Petrov', state: 'ALL' })).toContain(`filters: bookId=${id}; q=not-shown; state=ALL`);
