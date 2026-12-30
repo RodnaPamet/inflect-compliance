@@ -12,7 +12,8 @@
  *     corrections, write-offs, returns from customers) are in no date and no quantity.
  *   - New goods: counting back over the receipts from the newest until they cover the
  *     quantity on hand, the goods are no older than the oldest receipt needed. That day
- *     is used when it is later. It supposes that older goods left first.
+ *     is used when it is later. It supposes that older goods left first. Only an item
+ *     that step 1 does not already call moving is counted back.
  *   - When nothing tells, the day before the data starts is the latest the item can have
  *     moved, and the age is "at least" so many days. Never a guess.
  *   - Years of stock: the quantity on hand by what was issued in the last 365 days, or in
@@ -207,9 +208,10 @@ export function judgeAgeing(item: ItemToAge, data: DataToAge): AgedItem {
             atLeast = true;
         }
     }
-    // Step 2: new goods. An item in several units cannot be counted back.
+    // Step 2: new goods. An item in several units cannot be counted back, and one that step 1 already
+    // calls moving is left as it is: no receipt makes it older, and its age stays the one step 1 gave.
     let receivedSince: string | null = null;
-    if (!item.severalUnits) {
+    if (!item.severalUnits && (atLeast || daysBetween(agedFrom, data.listDay) >= data.slowDays)) {
         const covered = coveredSince(item.receipts, item.quantity);
         if (covered !== null && covered > agedFrom) {
             agedFrom = covered;

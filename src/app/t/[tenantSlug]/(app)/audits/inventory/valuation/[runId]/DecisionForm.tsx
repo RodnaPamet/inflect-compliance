@@ -17,7 +17,7 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import type { ResultRow, RunView } from '@/app-layer/usecases/audit-inventory-runs';
 import { withoutSign } from '@/lib/audit-inventory/result-groups';
 import { DECISION_NOTE_MAX } from '@/lib/audit-inventory/results';
-import { RUN_DECISION_CODES, type RunDecisionCode } from '@/lib/audit-inventory/runs';
+import { VALUATION_DECISION_CODES, type RunDecisionCode } from '@/lib/audit-inventory/runs';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
 
 import { useValuationWords } from '../_components/valuation-ui';
@@ -77,7 +77,7 @@ export function DecisionForm({ row, at, onDecided, onTouched }: { row: ResultRow
         >
             <FormField label={t('decide.whatIsIt', { amount: all })} required error={errorAt('code', tCount('results.chooseOne'))}>
                 <RadioGroup id="valuation-decision-code" aria-label={t('lines.decision')} value={code ?? ''} onValueChange={(next) => (touch(), setCode(next as RunDecisionCode))} className="gap-0">
-                    {RUN_DECISION_CODES.map((one) => (
+                    {VALUATION_DECISION_CODES.map((one) => (
                         <label key={one} htmlFor={`valuation-decision-${one}`} className="flex min-h-11 cursor-pointer items-center gap-compact text-sm text-content-default">
                             <RadioGroupItem value={one} id={`valuation-decision-${one}`} />
                             <span className="min-w-0">

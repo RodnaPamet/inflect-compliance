@@ -27,7 +27,7 @@ import { vatIn } from '@/lib/audit-datasets/header-suggestions';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { REASON_MAX } from '@/lib/audit-inventory/count';
 import { CALCULATION_TIMEOUT_MS, CALCULATION_TRANSACTION_MS, LARGE_CALCULATION_ROWS, LARGE_CALCULATION_TIMEOUT_MS, RESULTS_PAGE, RUNS_KEPT_MAX, RUNS_LIVE_MAX, type RunProcedure } from '@/lib/audit-inventory/runs';
-import { VALUATION_FORMULA_VERSION, rateBetween, type ValuationParameters, type ValuationWarning } from '@/lib/audit-inventory/valuation';
+import { VALUATION_FORMULA_VERSION, VALUATION_OUTCOMES, rateBetween, type ValuationOutcome, type ValuationParameters, type ValuationWarning } from '@/lib/audit-inventory/valuation';
 import { assertCanReadInventory, assertCanRecordInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryReadRepository, type DatasetForInventory } from '../repositories/AuditInventoryReadRepository';
 import { AuditInventoryRunRepository, type RunSourceRole, type StoredRun } from '../repositories/AuditInventoryRunRepository';
@@ -45,7 +45,7 @@ import type { RequestContext } from '../types';
 
 export type { ChangedSince, DamagedAtCount, DecidedAbout, ResultRow, RunConclusionView, RunDecisionView, RunFiguresThen, RunSummary, RunView };
 
-async function assertInEdition(ctx: RequestContext): Promise<void> {
+export async function assertInEdition(ctx: RequestContext): Promise<void> {
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
         throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
     }
@@ -101,7 +101,7 @@ export interface RunsView {
 }
 
 /** Why the rows of a file beside the list cannot be read. */
-const whyNoRows = ({ status, linesRemovedAt }: DatasetForInventory): NotEnough | null => (status !== 'COMPLETE' ? 'DATASET_NOT_COMPLETE' : linesRemovedAt !== null ? 'DATASET_LINES_REMOVED' : null);
+export const whyNoRows = ({ status, linesRemovedAt }: DatasetForInventory): NotEnough | null => (status !== 'COMPLETE' ? 'DATASET_NOT_COMPLETE' : linesRemovedAt !== null ? 'DATASET_LINES_REMOVED' : null);
 const hasOwnArithmetic = (list: DatasetForInventory) => {
     const { filledColumns, linesRemoved } = factsOf(list)!;
     return { columns: filledColumns.includes('unitCost') && filledColumns.includes('amount'), rows: !linesRemoved };
@@ -138,7 +138,7 @@ async function readChoices(db: PrismaTx, ctx: RequestContext, auditId: string): 
     };
 }
 
-async function readAudit(db: PrismaTx, ctx: RequestContext, auditId: string) {
+export async function readAudit(db: PrismaTx, ctx: RequestContext, auditId: string) {
     const audit = await db.audit.findFirst({ where: { id: auditId, tenantId: ctx.tenantId, deletedAt: null }, select: { id: true, title: true, status: true } });
     if (!audit) throw notFound('Audit not found');
     return audit;
@@ -163,10 +163,22 @@ export async function listInventoryRuns(ctx: RequestContext, query: InventoryRun
     });
 }
 
-async function readRun(db: PrismaTx, ctx: RequestContext, runId: string): Promise<StoredRun> {
+/** A run of this procedure: one of another is not found, so that no reader of one reads the other's figures as its own. */
+export async function readRun(db: PrismaTx, ctx: RequestContext, runId: string, procedure: RunProcedure = 'VALUATION'): Promise<StoredRun> {
     const run = await AuditInventoryRunRepository.get(db, ctx, runId);
-    if (!run) throw notFound('Calculation not found');
+    if (!run || run.procedure !== procedure) throw notFound('Calculation not found');
     return run;
+}
+
+/** Which procedure a run is of, for a route that serves them all. */
+export async function procedureOfRun(ctx: RequestContext, runId: string): Promise<RunProcedure> {
+    assertCanReadInventory(ctx);
+    await assertInEdition(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const run = await AuditInventoryRunRepository.get(db, ctx, runId);
+        if (!run) throw notFound('Calculation not found');
+        return run.procedure as RunProcedure;
+    });
 }
 
 export async function getInventoryRun(ctx: RequestContext, runId: string): Promise<RunView> {
@@ -189,11 +201,13 @@ export async function listInventoryResults(ctx: RequestContext, runId: string, q
     await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const run = await readRun(db, ctx, runId);
+        const outcome = query.outcome as ValuationOutcome;
+        if (!VALUATION_OUTCOMES.includes(outcome)) throw badRequest('A valuation has no such outcome.', { reason: 'OUTCOME_UNKNOWN' });
         const audit = await readAudit(db, ctx, run.auditId);
-        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, query.outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes');
+        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes');
         const page = found.slice(0, RESULTS_PAGE);
         const mayDecide = !isAuditReadOnly(audit.status) && run.setAsideAt === null && mayRecordInventory(ctx);
-        return { rows: await toResultRows(db, ctx, run, page, mayDecide), nextAfter: found.length > RESULTS_PAGE ? String(page.at(-1)!.rank) : null, listed: figuresOf(run).listed[query.outcome] };
+        return { rows: await toResultRows(db, ctx, run, page, mayDecide), nextAfter: found.length > RESULTS_PAGE ? String(page.at(-1)!.rank) : null, listed: figuresOf(run).listed[outcome] };
     });
 }
 
@@ -235,7 +249,7 @@ async function madeBefore(db: PrismaTx, ctx: RequestContext, input: MakeInventor
 }
 
 /** The audit takes another run of this procedure. Returns its number. */
-async function nextNumber(db: PrismaTx, ctx: RequestContext, audit: { id: string; status: string }, procedure: RunProcedure): Promise<number> {
+export async function nextNumber(db: PrismaTx, ctx: RequestContext, audit: { id: string; status: string }, procedure: RunProcedure): Promise<number> {
     if (isAuditReadOnly(audit.status)) throw new ConflictError('This audit is completed or cancelled, so nothing can be recorded in it.', { reason: 'AUDIT_CLOSED' });
     const runs = await AuditInventoryRunRepository.howMany(db, ctx, audit.id);
     const most = RUNS_LIVE_MAX[procedure];
@@ -323,7 +337,7 @@ function assertComparable({ list, selling, purchases }: ToCompare, parameters: V
     }
 }
 
-const STOPPED = '57014';
+export const STOPPED = '57014';
 
 /**
  * Compare a stock list with prices, with purchase costs and with itself, and keep what
@@ -429,6 +443,11 @@ function assertCompared(run: StoredRun): void {
 
 /** Set a run aside: it no longer counts, what is in it stays, and the data it read can be deleted. Asked again the same way it answers with it. */
 export async function setInventoryRunAside(ctx: RequestContext, runId: string, input: SetInventoryRunAsideInput): Promise<RunView> {
+    return setRunAside(ctx, runId, input, 'VALUATION', toRunView);
+}
+
+/** Of any procedure, shown as its own view. */
+export async function setRunAside<View>(ctx: RequestContext, runId: string, input: SetInventoryRunAsideInput, procedure: RunProcedure, toView: (db: PrismaTx, ctx: RequestContext, run: StoredRun) => Promise<View>): Promise<View> {
     assertCanRecordInventory(ctx);
     await assertInEdition(ctx);
     const note = cleanOrNull(input.setAside.note, REASON_MAX);
@@ -436,10 +455,11 @@ export async function setInventoryRunAside(ctx: RequestContext, runId: string, i
     if (code === 'OTHER_REASON' && note === null) throw badRequest('Say why this calculation is set aside.', { reason: 'NOTE_NEEDED' });
     return runInTenantContext(ctx, async (db) => {
         const { run, assertOpen } = await holdRun(db, ctx, runId, 'ALONE');
-        if (run.setAsideAt !== null && run.setAsideByUserId === ctx.userId && run.setAsideCode === code && run.setAsideNote === note) return toRunView(db, ctx, run);
+        if (run.procedure !== procedure) throw notFound('Calculation not found');
+        if (run.setAsideAt !== null && run.setAsideByUserId === ctx.userId && run.setAsideCode === code && run.setAsideNote === note) return toView(db, ctx, run);
         assertOpen();
         if (!(await AuditInventoryRunRepository.setAside(db, ctx, run.id, { code, note }))) throw new ConflictError('This calculation was set aside.', { reason: 'RUN_SET_ASIDE' });
-        const view = await toRunView(db, ctx, await readRun(db, ctx, run.id));
+        const view = await toView(db, ctx, await readRun(db, ctx, run.id, procedure));
         await logEvent(db, ctx, {
             action: 'INVENTORY_RUN_SET_ASIDE',
             entityType: 'AuditInventoryRun',

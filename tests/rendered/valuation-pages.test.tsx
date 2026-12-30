@@ -62,7 +62,7 @@ import { ValuationClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/val
 import { ItemValuations } from '@/app/t/[tenantSlug]/(app)/audits/inventory/valuation/_components/ItemValuations';
 import { ListValuation } from '@/app/t/[tenantSlug]/(app)/audits/inventory/valuation/_components/ListValuation';
 import type { ResultRow, ResultsPageView, RunSummary, RunView } from '@/app-layer/usecases/audit-inventory-runs';
-import { RUN_DECISION_CODES, RUN_SET_ASIDE_CODES } from '@/lib/audit-inventory/runs';
+import { RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } from '@/lib/audit-inventory/runs';
 import { PURCHASE_WHY_NOT, SELLING_WHY_NOT, VALUATION_OUTCOMES, VALUATION_SIGNS, VALUATION_WARNINGS, type ValuationFigures } from '@/lib/audit-inventory/valuation';
 import { NOTHING, figuresThen, resultRow, resultsPage, runDecision, runView, runsView } from '../helpers/valuation';
 import en from '../../messages/en.json';
@@ -520,7 +520,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
             for (const code of VALUATION_OUTCOMES) expect(outcome[code]).toBeTruthy();
             for (const code of [...SELLING_WHY_NOT, ...PURCHASE_WHY_NOT]) expect(why[code]).toBeTruthy();
             for (const code of VALUATION_SIGNS) expect(sign[code]).toBeTruthy();
-            for (const code of RUN_DECISION_CODES) expect(decision[code]).toBeTruthy();
+            for (const code of VALUATION_DECISION_CODES) expect(decision[code]).toBeTruthy();
             for (const code of VALUATION_WARNINGS) expect(warning[code]).toBeTruthy();
             for (const code of RUN_SET_ASIDE_CODES) expect(words().aside.code[code]).toBeTruthy();
         });

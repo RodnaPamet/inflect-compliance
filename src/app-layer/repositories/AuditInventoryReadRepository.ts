@@ -13,6 +13,7 @@
  *     would find its index.
  */
 import { Prisma } from '@prisma/client';
+import { movementFactsSql, movementTypesSql, type MovementFacts } from './AuditInventoryAgeingSql';
 import type { PrismaTx } from '@/lib/db-context';
 import { DATASET_KIND_SPECS, columnTypeOf, valueSql, type DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { DATASETS_PER_AUDIT } from '@/lib/audit-datasets/limits';
@@ -213,7 +214,25 @@ async function setSorting(db: PrismaTx, on: boolean): Promise<void> {
     await db.$queryRaw`SELECT set_config('enable_sort', ${on ? 'on' : 'off'}, true)`;
 }
 
+export interface MovementType {
+    type: string | null;
+    flow: string;
+    lines: number;
+    quantity: string;
+}
+
 export class AuditInventoryReadRepository {
+    /** The movement types of these files of movements (Infleqt Audit 7d), at most 101: one more says there are too many to tick. */
+    static async movementTypes(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<MovementType[]> {
+        return db.$queryRaw<MovementType[]>(movementTypesSql(ctx, datasetIds));
+    }
+
+    /** What an ageing's warnings are said from, read before it. */
+    static async movementFacts(db: PrismaTx, ctx: Ctx, run: Parameters<typeof movementFactsSql>[1]): Promise<MovementFacts> {
+        const [facts] = await db.$queryRaw<MovementFacts[]>(movementFactsSql(ctx, run));
+        return facts!;
+    }
+
     /** Before a read of the register: how long a statement may take, and no compiling, which takes longer than the read. Until the transaction ends. */
     static async prepare(db: PrismaTx, timeoutMs: number): Promise<void> {
         await db.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('jit', 'off', true)`;
