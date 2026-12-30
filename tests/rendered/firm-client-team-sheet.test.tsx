@@ -60,7 +60,7 @@ type Call = { url: string; method: string; body?: string };
 let calls: Call[] = [];
 /** What the person made in the client's workspace, as the server answers. */
 let leaves: { status: number; body: unknown };
-const NOTHING = { status: 200, body: { people: 1, stops: [], staying: [] } };
+const NOTHING = { status: 200, body: { people: 1, skipped: 0, stops: [], staying: [] } };
 
 function mockFetch(handler: (call: Call) => { status: number; body: unknown }) {
     (globalThis as { fetch?: unknown }).fetch = jest.fn(async (url: string, init?: RequestInit) => {
@@ -142,7 +142,7 @@ describe('the Team panel', () => {
         const user = userEvent.setup();
         renderSheet();
         for (const [answer, says] of [
-            [{ status: 200, body: { people: 1, stops: [{ kind: 'AUDIT_PACK_LINK', count: 1, names: ['Year end'] }], staying: [] } }, 'Year end'],
+            [{ status: 200, body: { people: 1, skipped: 0, stops: [{ kind: 'AUDIT_PACK_LINK', count: 1, items: [{ name: 'Year end', hint: null, workspace: null, lastUsedAt: null, makerUnknown: false }] }], staying: [] } }, 'Year end'],
             [{ status: 500, body: { error: { code: 'INTERNAL', message: 'no' } } }, 'We could not check'],
         ] as const) {
             leaves = answer;
@@ -152,7 +152,7 @@ describe('the Team panel', () => {
             expect(undoCalls).toHaveLength(0);
             await user.click(screen.getByRole('button', { name: 'Cancel' }));
         }
-        leaves = { status: 200, body: { people: 1, stops: [{ kind: 'API_KEY', count: 1, names: ['Backup'] }], staying: [] } };
+        leaves = { status: 200, body: { people: 1, skipped: 0, stops: [{ kind: 'API_KEY', count: 1, items: [{ name: 'Backup', hint: null, workspace: null, lastUsedAt: null, makerUnknown: false }] }], staying: [] } };
         await user.click(await screen.findByTestId('client-team-remove-u-alice'));
         await screen.findByText(/Backup/);
         await user.click(screen.getByRole('button', { name: 'Remove' }));

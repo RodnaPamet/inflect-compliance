@@ -219,7 +219,7 @@ describe("members page — ending a membership asks in the app's dialog (#4989)"
             if (!String(url).includes('/leaver-access')) return page(url, init);
             asked.push(String(url));
             await held;
-            const body = { people: 1, stops: [{ kind: 'API_KEY', count: 1, names: ['Nightly export'] }], staying: [{ kind: 'SCIM_TOKEN', count: 1, names: ['Okta'] }] };
+            const body = { people: 1, skipped: 0, stops: [{ kind: 'API_KEY', count: 1, items: [{ name: 'Nightly export', hint: null, workspace: null, lastUsedAt: null, makerUnknown: false }] }], staying: [{ kind: 'SCIM_TOKEN', count: 1, items: [{ name: 'Okta', hint: null, workspace: null, lastUsedAt: null, makerUnknown: false }] }] };
             return { ok: true, status: 200, headers: new Headers(), json: async () => body } as unknown as Response;
         }) as unknown as typeof fetch;
         await waitFor(() => expect(page.mock.calls.length).toBeGreaterThanOrEqual(3));
@@ -237,7 +237,7 @@ describe("members page — ending a membership asks in the app's dialog (#4989)"
         await waitFor(() => expect(document.querySelector('[data-testid="leaver-access-stops"]')?.textContent).toContain('Nightly export'));
         expect(document.querySelector('[data-testid="leaver-access-staying"]')?.textContent).toContain('Okta');
         await waitFor(() => expect(confirm.disabled).toBe(false));
-        expect(asked).toEqual(['/api/t/acme/admin/members/leaver-access?membershipId=m-editor']);
+        expect(asked).toEqual([`/api/t/acme/admin/members/leaver-access?act=${action}&membershipId=m-editor`]);
     });
 
     it('Deactivate asks first too, and Cancel sends nothing', async () => {

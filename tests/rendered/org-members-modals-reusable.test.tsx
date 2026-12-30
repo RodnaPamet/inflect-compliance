@@ -46,7 +46,7 @@ const member = (userId: string, role: 'ORG_OWNER' | 'ORG_ADMIN' | 'ORG_READER') 
     user: { id: userId, email: `${userId}@example.com`, name: userId },
 });
 
-const LEAVES = { people: 1, stops: [{ kind: 'API_KEY', count: 1, names: ['Backup'] }], staying: [] };
+const LEAVES = { people: 1, skipped: 0, stops: [{ kind: 'API_KEY', count: 1, items: [{ name: 'Backup', hint: null, workspace: 'Acme', lastUsedAt: null, makerUnknown: false }] }], staying: [] };
 
 beforeEach(() => {
     (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({
