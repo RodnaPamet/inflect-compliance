@@ -4,8 +4,12 @@
  * stopped for somebody who is still a member. The acts themselves are proved on
  * a real database in tests/integration/leaver-keys-and-links.test.ts.
  */
+import { crmLeaverAccess } from '@/app-layer/usecases/crm/leaver-access';
 import { countLeaverAccess, leaverAccessSources, readLeaverAccess, stopLeaverAccessInTx } from '@/app-layer/usecases/leaver-access';
 import { leaverAccessHooks } from '@/app-layer/usecases/leaver-access-hooks';
+import { countStayingAccess, readStayingAccess } from '@/app-layer/usecases/leaver-access-staying';
+import type { LeaverAccessSource } from '@/app-layer/usecases/leaver-access-types';
+import { pmLeaverAccess } from '@/app-layer/usecases/pm/leaver-access';
 import { LEFT_BEHIND_ORDER, STAYING_KINDS, STOPPING_KINDS, USUALLY_KEPT } from '@/lib/leaver-access/kinds';
 
 const ACTOR = { userId: 'u-admin', requestId: 'r-1', actorType: 'USER' as const };
@@ -26,13 +30,36 @@ describe('every kind that stops', () => {
         expect(STOPPING_KINDS.filter((k) => (STAYING_KINDS as readonly string[]).includes(k))).toEqual([]);
     });
 
-    it.each(Object.entries(leaverAccessHooks()))('of a module, a %s, is read without a name', async (_kind, source) => {
+    it.each(Object.entries<LeaverAccessSource>({ ...crmLeaverAccess, ...pmLeaverAccess }))('of a module, a %s, is read without a name', async (_kind, source) => {
         const row = { id: 'x', tenantId: 't', createdByUserId: 'u', connectedByUserId: 'u', createdAt: new Date(0), lastOpenedAt: null, lastOpenedOn: null, lastUsedAt: null, siteUrl: 'https://secret.test', name: 'Secret' };
         const model = { findMany: async () => [row] };
         const db = { crmQuoteDocumentLink: model, publicLink: model, importSource: model, $queryRaw: async () => [{ held: '' }], $executeRaw: async () => 1, $queryRawUnsafe: async () => [{ held: '' }], $executeRawUnsafe: async () => 1 };
         const rows = await source.read(db as never, { tenantIds: ['t'], makers: { in: ['u'] } }, new Date(), 5);
         expect(rows).toHaveLength(1);
         expect(rows.map((r) => [r.name, r.hint ?? null])).toEqual([[null, null]]);
+    });
+});
+
+describe('every kind that goes on', () => {
+    it.each(STAYING_KINDS)('%s is counted and read by one question: live, in these workspaces, made by these people', async (kind) => {
+        const asked: unknown[] = [];
+        const model = {
+            count: async ({ where }: { where: unknown }) => asked.push(where),
+            findMany: async ({ where, take }: { where: unknown; take: number }) => {
+                asked.push(where);
+                expect(take).toBe(5);
+                return [];
+            },
+        };
+        const db = new Proxy({}, { get: () => model }) as never;
+        const now = new Date(0);
+        const scope = { tenantIds: ['t'], makers: { in: ['u'] } };
+        await countStayingAccess(db, kind, scope, now);
+        await readStayingAccess(db, kind, scope, now, 5);
+        expect(asked).toHaveLength(2);
+        expect(asked[1]).toEqual(asked[0]);
+        const where = JSON.stringify(asked[0]);
+        for (const term of ['"tenantId":{"in":["t"]}', '{"in":["u"]}', '"revokedAt":null']) expect(where).toContain(term);
     });
 });
 

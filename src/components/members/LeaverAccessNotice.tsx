@@ -117,7 +117,7 @@ function Group({ kind, count, items }: LeaverAccessGroup) {
         <li className="wrap-anywhere">
             {t(`count.${kind}`, { count })}
             {lines.length > 0 && (
-                <ul className="text-content-muted">
+                <ul className="space-y-tight text-content-muted">
                     {shown.map(({ text }) => <li key={text}>{text}</li>)}
                     {lines.length > shown.length ? (
                         <li>

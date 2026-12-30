@@ -263,7 +263,7 @@ describe('what people who have left still have', () => {
         unmount();
         fetchMock.mockResolvedValueOnce(json({ items: [kept], truncated: false }));
         list();
-        const fold = await screen.findByRole('button', { name: '1 more that normally goes on working' });
+        const fold = await screen.findByRole('button', { name: 'Normally kept (1)' });
         expect(screen.queryByText(/Replace what is still needed/)).toBeNull();
         expect(fold).toHaveAttribute('aria-expanded', 'false');
         fireEvent.click(fold);

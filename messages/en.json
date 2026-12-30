@@ -52086,7 +52086,7 @@
       "failed": "This could not be stopped. Try again.",
       "replace": "Replace",
       "replaceWhat": "Replace: {what}",
-      "kept": "{count, plural, one {# more that normally goes on working} other {# more that normally go on working}}",
+      "kept": "Normally kept ({count})",
       "keptBody": "These serve the workspace, a supplier or another system. They need nothing from you unless you want to stop one.",
       "confirmDevices": "Every device that reports with this token stops reporting at once. This cannot be undone."
     }
