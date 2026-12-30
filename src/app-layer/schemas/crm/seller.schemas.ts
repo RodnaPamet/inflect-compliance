@@ -30,7 +30,7 @@ export const CrmIdentifierBody = z
     .object({ kind: z.enum(IDENTIFIER_KINDS), jurisdiction: z.string().max(8), value: z.string().max(64) })
     .strict();
 
-/** `ids=a,b,c`: those accounts alone, of the ones the caller sees; one page holds them all. */
+/** `ids=a,b,c`: those accounts or people alone, of the ones the caller sees; one page holds them all. */
 const idList = z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}(?:,[A-Za-z0-9_-]{1,64}){0,99}$/)
@@ -62,7 +62,7 @@ export const CrmAccountUpdateBody = z
 
 export const CrmAccountPersonBody = z.object({ personId: id, role: shortText.nullable().optional() }).strict();
 
-export const CrmPersonListQuery = z.object({ q: z.string().max(200).optional(), ...page }).strip();
+export const CrmPersonListQuery = z.object({ q: z.string().max(200).optional(), ids: idList.optional(), ...page }).strip();
 
 export const CrmPersonCreateBody = z
     .object({

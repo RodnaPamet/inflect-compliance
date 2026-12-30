@@ -25,6 +25,7 @@ import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
+import { CRM_ASSISTANT_PAGE, findCrmOrders, readCrmOrder } from '@/app-layer/usecases/crm/assistant-reads';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { moveCrmDeal } from '@/app-layer/usecases/crm/deal-moves';
@@ -582,6 +583,14 @@ describe('reading orders', () => {
         expect(confirmed.items.map((o) => o.id)).toContain(b.order.id);
         await expect(listCrmSalesOrders(seller, { status: 'SHIPPED' })).rejects.toMatchObject({ status: 400 });
 
+        // What the assistant is told: the same orders, by the same rule, without the references somebody typed.
+        const told = await findCrmOrders(seller, { status: 'CONFIRMED' });
+        expect([told.total, told.items.map((o) => o.orderId)]).toEqual([confirmed.items.length, confirmed.items.map((o) => o.id).slice(0, CRM_ASSISTANT_PAGE)]);
+        const asked = await readCrmOrder(seller, b.order.orderReference);
+        expect(asked).toEqual(await readCrmOrder(seller, b.order.id));
+        expect(asked).toMatchObject({ orderReference: b.order.orderReference, accountName: 'Пример Трейд ООД', dealTitle: 'Fit-out', gross: '4800.00', lineCount: 1, lines: [{ unit: 'бр.', ordered: '2', delivered: '0', returned: '0' }] });
+        expect(Object.keys(asked)).not.toEqual(expect.arrayContaining([expect.stringMatching(/customerReference|shopReference|createdBy|note/i)]));
+
         // A reader sees the orders of the deals they see, and changes none of them.
         const reader = await ctxOf(T1, user.reader);
         expect((await getCrmSalesOrder(reader, a.order.id)).can).toEqual({ confirm: false, cancel: false, offer: false, checkStock: false, refreshStock: false });
@@ -596,6 +605,9 @@ describe('reading orders', () => {
         await expect(getCrmSalesOrder(foreign, order.order.id)).rejects.toMatchObject({ status: 404 });
         expect((await listCrmSalesOrders(foreign, { limit: 100 })).items.map((o) => o.id)).not.toContain(order.order.id);
         await expect(confirm(foreign, order)).rejects.toMatchObject({ status: 404 });
+        await expect(readCrmOrder(foreign, order.order.id)).rejects.toMatchObject({ status: 404 });
+        expect((await findCrmOrders(foreign)).items.map((o) => o.orderId)).not.toContain(order.order.id);
+        await expect(findCrmOrders(await ctxOf(T2, user.owner2))).rejects.toMatchObject({ status: 404 });
         await expect(getCrmSalesOrder(await ctxOf(T2, user.owner2), order.order.id)).rejects.toMatchObject({ status: 404 });
         await expect(listCrmSalesOrders(await ctxOf(T2, user.owner2))).rejects.toMatchObject({ status: 404 });
         await expect(getCrmOrderSettings(await ctxOf(T2, user.owner2))).rejects.toMatchObject({ status: 404 });

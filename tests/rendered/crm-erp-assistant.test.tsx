@@ -78,6 +78,32 @@ describe.each(['en', 'bg'] as const)('the customers an answer names, in %s', (lo
         expect(await axe(container)).toHaveNoViolations();
     });
 
+    it('show a contact’s telephone number and e-mail address, read by the browser as the reader', async () => {
+        const person = (letter: string) => ({ ...link(letter), kind: 'person', href: `/t/acme/crm/people/${id(letter)}` });
+        answer = {
+            status: 200,
+            body: { items: [{ id: id('a'), fullName: 'Мария Петрова', phoneNumber: '+359 88 734 55 21', emailAddress: 'maria@example.test' }, { id: id('b'), fullName: 'Ivan Ivanov', phoneNumber: null, emailAddress: null }] },
+        };
+        const { container } = show(<AnswerRecords records={[person('a'), person('b'), person('c')]} onFollow={() => {}} />);
+        const list = screen.getByRole('list', { name: said.people });
+        expect(await within(list).findByRole('link', { name: 'Мария Петрова' })).toHaveAttribute('href', `/t/acme/crm/people/${id('a')}`);
+        expect(within(list).getByRole('link', { name: '+359 88 734 55 21' })).toHaveAttribute('href', 'tel:+359887345521');
+        expect(within(list).getByRole('link', { name: 'maria@example.test' })).toHaveAttribute('href', 'mailto:maria@example.test');
+        const [, ivan, gone] = within(list).getAllByRole('listitem');
+        expect(ivan).toHaveTextContent(`Ivan Ivanov${said.noDetails}`);
+        expect(gone!.textContent).toBe(said.cannotOpenPerson);
+        expect(asked).toEqual([`/api/t/acme/crm/people?limit=100&ids=${id('a')},${id('b')},${id('c')}`]);
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('write a contact’s address into the mail link whole, so nothing in it can add to the message', async () => {
+        const address = '"a@b"+x?cc=c&d@example.test';
+        answer = { status: 200, body: { items: [{ id: id('a'), fullName: 'Ivan Ivanov', phoneNumber: null, emailAddress: address }] } };
+        show(<AnswerRecords records={[{ ...link('a'), kind: 'person', href: `/t/acme/crm/people/${id('a')}` }]} onFollow={() => {}} />);
+        const mail = await screen.findByRole('link', { name: address });
+        expect(mail).toHaveAttribute('href', 'mailto:%22a%40b%22%2Bx%3Fcc%3Dc%26d@example.test');
+    });
+
     it('that cannot be read say so, and an answer that names none draws and reads nothing', async () => {
         answer = { status: 500, body: {} };
         const { unmount } = show(<AnswerRecords records={[link('a')]} onFollow={() => {}} />);

@@ -33715,22 +33715,39 @@
           "reportsUnpaid": "How much do customers still owe us?",
           "anyOpenValue": "What are our open deals worth?",
           "anyMine": "Which of my deals need attention?",
-          "anyOverdue": "Which sales tasks are overdue?"
+          "anyOverdue": "Which sales tasks are overdue?",
+          "accountsCount": "How many customers do we have?",
+          "accountContacts": "Who are our contacts here?",
+          "accountOrders": "What has this account ordered?",
+          "ordersUndelivered": "Which orders are not delivered yet?",
+          "ordersPartly": "What is still to be delivered on partly delivered orders?"
         },
         "tools": {
           "crm_list_deals": "Looking up deals",
           "crm_get_sales_metrics": "Reading the sales figures",
           "crm_list_sales_metric_records": "Looking up what is behind a figure",
-          "crm_propose_task": "Proposing a follow-up"
+          "crm_propose_task": "Proposing a follow-up",
+          "crm_find_customers": "Looking up accounts",
+          "crm_get_customer": "Reading an account",
+          "crm_find_contacts": "Looking up contacts",
+          "crm_find_orders": "Looking up orders",
+          "crm_get_order": "Reading an order"
         },
         "records": {
           "accounts": "Accounts in this answer",
           "loading": "Loading…",
           "cannotOpen": "This account is not available to you.",
-          "failed": "This account could not be read."
+          "failed": "This account could not be read.",
+          "people": "Contacts in this answer",
+          "cannotOpenPerson": "This contact is not available to you.",
+          "failedPerson": "This contact could not be read.",
+          "noDetails": "No phone or e-mail yet"
         },
         "views": {
-          "reports": "Open these figures"
+          "reports": "Open these figures",
+          "customers": "Open these accounts",
+          "orders": "Open these orders",
+          "order": "Open this order"
         }
       }
     },

@@ -167,10 +167,17 @@ proposal, names no records.
 
 CRM and ERP declare what their read tools reach, and that is less than the modules
 hold (#6958). CRM's are the deals, the six sales figures and the records behind
-one; leads, people, mail, bookings, marketing and orders are named in its rules as
-what it cannot read. An answer about a customer links the account, which the sheet
-names again from CRM's own list as the person (`GET /crm/accounts?ids=`), and
-figures link to the reports page with the filters they were read with. ERP's are
+one. A signed-in person's assistant also reads customers, contacts and orders,
+through narrow reads of their own (`usecases/crm/assistant-reads.ts`) under the
+screens' own visibility rules. Leads, notes, mail, bookings and marketing are named
+in its rules as what it cannot read; an agent and an API key are told the shorter
+list. An answer about a customer links the account, which the sheet names again
+from CRM's own list as the person (`GET /crm/accounts?ids=`), and figures link to
+the reports page with the filters they were read with. **A contact's e-mail address
+and telephone number never enter a tool result**: the model is told only whether one
+is on record (from its lookup hash), and the card under the answer reads them in the
+browser (`GET /crm/people?ids=`). `tests/integration/crm-assistant-reads.test.ts`
+searches everything the provider was sent for both. ERP's are
 the bank transactions still to be matched and what one may have paid. Its opening
 key is `erp.bank_view`, which no role brings, so nobody else is told anything of
 ERP. Its tools read one book by id, so the bank pages report the book they show
@@ -184,7 +191,7 @@ envelope. A tool of a module does not return that key
 (`tests/integration/crm-agent-tools.test.ts` scans every CRM tool's real answer).
 
 A module may give a signed-in person's assistant read tools that agents do not
-have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's seven: the figures of its
+have (`MCP_MODULE_PERSON_TOOL_NAMES`; today CRM's five, for customers, contacts and orders, and PM's seven: the figures of its
 Analytics page, the progress of a cycle, a forecast, the search and the text of
 written pages, why a work item or a milestone is late, and a list of work items
 shown to the person). They are ordinary read tools, with the same funnel, the same

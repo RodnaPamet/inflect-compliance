@@ -8,11 +8,13 @@ import en from '../../messages/en.json';
 import bg from '../../messages/bg.json';
 
 import { CRM_DEAL_FILTER_KEYS, dealFiltersOf, dealQuery } from '@/app/t/[tenantSlug]/(app)/crm/deals/filter-defs';
+import { accountListQuery } from '@/app/t/[tenantSlug]/(app)/crm/accounts/filter-defs';
+import { orderListQuery } from '@/app/t/[tenantSlug]/(app)/crm/orders/order-ui';
 import { metricsApiQuery, reportQueryOf } from '@/app/t/[tenantSlug]/(app)/crm/reports/report-ui';
 import { MODULE_PROPOSAL_ACTION_ENTRIES } from '@/lib/agentic/module-proposal-catalogue';
-import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_PERSON_TOOL_NAMES, MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { moduleAssistantsFor, moduleStartersOn } from '@/lib/modules/assistant';
-import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
+import { CRM_AGENT_TOOLS, CRM_PERSON_TOOLS } from '@/lib/modules/crm/agent-tools';
 import { CRM_ASSISTANT } from '@/lib/modules/crm/assistant';
 import { CRM_MANIFEST } from '@/lib/modules/crm/manifest';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
@@ -47,15 +49,15 @@ describe('the names it uses are the module’s own', () => {
     it('every tool its rules name is one of its tools, and each of them is spoken of', () => {
         const named = (text: string) => [...new Set(text.match(/\bcrm_[a-z_]+\b/g) ?? [])].sort();
         expect(named(rules())).toEqual([...MCP_MODULE_READ_TOOL_NAMES.CRM].sort());
-        expect(named(rules(all))).toEqual([...MCP_MODULE_READ_TOOL_NAMES.CRM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM].sort());
-        // Where nobody says what is offered, nothing is said of proposing.
+        expect(named(rules(all))).toEqual([...MCP_MODULE_READ_TOOL_NAMES.CRM, ...MCP_MODULE_PERSON_TOOL_NAMES.CRM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM].sort());
+        // Where nobody says what is offered, nothing is said of proposing, or of what a person alone may ask.
         expect(rules()).toBe(rules(() => false));
     });
 
     it('a filter it renames is one of the page, and becomes an argument of its tool or a word its rules explain', () => {
-        const explained = ['expectedClose', 'openDealId'];
+        const explained = ['expectedClose', 'openDealId', 'openOrderId'];
         for (const [from, to] of Object.entries(CRM_ASSISTANT.filterNames)) {
-            expect([...CRM_DEAL_FILTER_KEYS, 'pipeline', 'deal']).toContain(from);
+            expect([...CRM_DEAL_FILTER_KEYS, 'pipeline', 'deal', 'order']).toContain(from);
             if (explained.includes(to)) expect(rules()).toContain(`${to} is `);
             else expect(takes('crm_list_deals')).toContain(to);
         }
@@ -67,14 +69,14 @@ describe('the names it uses are the module’s own', () => {
     it('its keys are the module’s, and the writes that open it are those its proposing tools ask for', () => {
         const owner = getPermissionsForRole('OWNER');
         for (const key of [CRM_ASSISTANT.permission, ...CRM_ASSISTANT.starters.map((s) => s.permission)]) expect(holdsDottedKey(owner, key)).toBe(true);
-        for (const tool of CRM_AGENT_TOOLS) expect(tool.authorize.keys).toEqual([CRM_ASSISTANT.permission]);
+        for (const tool of [...CRM_AGENT_TOOLS, ...CRM_PERSON_TOOLS]) expect(tool.authorize.keys).toEqual([CRM_ASSISTANT.permission]);
         const asked = MODULE_PROPOSAL_ACTION_ENTRIES.filter((e) => e.module === 'CRM').map((e) => e.permissionKey);
         expect([...CRM_ASSISTANT.writes].sort()).toEqual([...new Set(asked)].sort());
     });
 
-    it('the page of an account is a page of the module', () => {
-        expect(CRM_ASSISTANT.recordPages).toEqual({ account: '/crm/accounts' });
-        expect(CRM_MANIFEST.pages).toContain('crm/accounts/[accountId]');
+    it('the page of an account and of a contact is a page of the module', () => {
+        expect(CRM_ASSISTANT.recordPages).toEqual({ account: '/crm/accounts', person: '/crm/people' });
+        for (const page of ['crm/accounts/[accountId]', 'crm/people/[personId]', 'crm/accounts', 'crm/orders']) expect(CRM_MANIFEST.pages).toContain(page);
     });
 });
 
@@ -84,6 +86,11 @@ describe('its rules', () => {
             expect(rules()).toContain(said);
         }
         expect(rules(all)).toContain('belong to whoever approved it: say so');
+    });
+
+    it('for a person who may ask about contacts and orders, say so, and where a telephone number is shown', () => {
+        for (const said of ['never given a contact\'s e-mail address or telephone number', 'a card below your answer shows the person', 'Never write or guess one yourself', 'total is how many there are in all', 'company numbers and addresses; notes and history; leads']) expect(rules(all)).toContain(said);
+        expect(rules(all)).not.toContain('These tools do not show: how many customers there are');
     });
 
     it('speak of the compliance product only beside it', () => {
@@ -150,6 +157,29 @@ describe('what an answer links', () => {
         for (const odd of [null, 'x', {}, { items: 'x' }]) expect(CRM_ASSISTANT.recordsIn('crm_list_deals', odd)).toEqual([]);
     });
 
+    it('the customers and contacts, a contact found alone even when the answer does not name them', () => {
+        const maria = { personId: A, name: 'Maria', customers: [{ accountId: B, name: 'Gates', role: null }] };
+        const gates = { kind: 'account', id: B, ref: B, name: 'Gates' };
+        expect(CRM_ASSISTANT.recordsIn('crm_find_contacts', { items: [maria] })).toEqual([{ kind: 'person', id: A, ref: A, name: 'Maria', read: true }, gates]);
+        expect(CRM_ASSISTANT.recordsIn('crm_find_contacts', { items: [maria, maria] }).filter((r) => r.read)).toEqual([]);
+        expect(CRM_ASSISTANT.recordsIn('crm_get_customer', { accountId: B, name: 'Gates', contacts: [maria] })).toEqual([gates, { kind: 'person', id: A, ref: A, name: 'Maria' }]);
+        expect(CRM_ASSISTANT.recordsIn('crm_find_customers', { items: [{ accountId: B, name: 'Gates' }] })).toEqual([gates]);
+        for (const [tool, result] of [['crm_find_orders', { items: [{ accountId: B, accountName: 'Gates' }] }], ['crm_get_order', { accountId: B, accountName: 'Gates' }]] as const) expect(CRM_ASSISTANT.recordsIn(tool, result)).toEqual([gates]);
+    });
+
+    it('the page of a list of customers or orders, where its status says all of it, and the one order read', () => {
+        const paths = (tool: string, result: unknown) => CRM_ASSISTANT.viewsIn(tool, result).map((v) => `${v.key} ${v.path}`);
+        const read = (status: string | null, otherFilters = false) => ({ filters: { status, otherFilters }, items: [] });
+        expect(paths('crm_find_customers', read('CUSTOMER'))).toEqual(['customers /crm/accounts?status=CUSTOMER']);
+        expect(paths('crm_find_customers', read(null))).toEqual(['customers /crm/accounts']);
+        expect(paths('crm_find_orders', read('CONFIRMED'))).toEqual(['orders /crm/orders?status=CONFIRMED']);
+        expect(paths('crm_get_order', { orderId: A })).toEqual([`order /crm/orders?order=${A}`]);
+        for (const tool of ['crm_find_customers', 'crm_find_orders']) for (const odd of [read('CONFIRMED', true), read('see all'), {}, null]) expect(paths(tool, odd)).toEqual([]);
+        expect(paths('crm_get_order', { orderId: 'SO-1' })).toEqual([]);
+        expect(orderListQuery({ status: 'CONFIRMED' }).status).toBe('CONFIRMED');
+        expect(accountListQuery({ status: 'CUSTOMER', q: null }).status).toBe('CUSTOMER');
+    });
+
     const figures = (filters: Record<string, unknown> = {}, period: unknown = { from: '2026-11-13', to: '2027-02-10', timeZone: 'Europe/Sofia' }) =>
         CRM_ASSISTANT.viewsIn('crm_get_sales_metrics', { period, filters: { pipelineId: A, pipelineNamed: false, ownerUserId: null, currency: null, ...filters } });
 
@@ -183,9 +213,9 @@ describe.each(['en', 'bg'] as const)('its words in %s', (language) => {
     const said = LANGUAGES[language].modules.crm.assistant;
 
     it('name every tool, first question, record and page, and nothing else', () => {
-        expect(Object.keys(said.tools).sort()).toEqual([...MCP_MODULE_READ_TOOL_NAMES.CRM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM].sort());
+        expect(Object.keys(said.tools).sort()).toEqual([...MCP_MODULE_READ_TOOL_NAMES.CRM, ...MCP_MODULE_PERSON_TOOL_NAMES.CRM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM].sort());
         expect(Object.keys(said.starters).sort()).toEqual(CRM_ASSISTANT.starters.map((s) => s.key).sort());
-        expect(Object.keys(said.views)).toEqual(['reports']);
+        expect(Object.keys(said.views)).toEqual(['reports', 'customers', 'orders', 'order']);
         expect(CRM_ASSISTANT.texts).toBe('modules.crm.assistant');
     });
 });
@@ -193,9 +223,11 @@ describe.each(['en', 'bg'] as const)('its words in %s', (language) => {
 describe('the first questions', () => {
     it('are about the page', () => {
         expect(startersOn('/crm/deals')).toEqual(['dealsClosing', 'dealsLate', 'dealsUnowned']);
-        expect(startersOn('/crm/accounts/x')).toEqual(['accountDeals']);
+        expect(startersOn('/crm/accounts/x')).toEqual(['accountContacts', 'accountDeals', 'accountOrders']);
+        expect(startersOn('/crm/accounts')).toEqual(['accountsCount']);
+        expect(startersOn('/crm/orders')).toEqual(['ordersUndelivered', 'ordersPartly']);
         expect(startersOn('/crm/reports')).toEqual(['reportsSummary', 'reportsUnpaid']);
-        for (const path of ['/crm', '/crm/leads', '/crm/accounts', '/crm/orders']) expect(startersOn(path)).toEqual(['anyOpenValue', 'anyMine', 'anyOverdue']);
+        for (const path of ['/crm', '/crm/leads', '/crm/people/x', '/crm/fulfilment']) expect(startersOn(path)).toEqual(['anyOpenValue', 'anyMine', 'anyOverdue']);
         for (const path of ['/controls', '/crmx', '/erp/bank']) expect(startersOn(path)).toEqual([]);
     });
 

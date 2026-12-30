@@ -6226,6 +6226,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tab offers one only where it does; a grant row left after a module goes
   still resolves nothing, because the registry offers the tool only for a
   held module.
+  Customers, contacts and orders are five more, a signed-in person's assistant's
+  alone (`MCP_MODULE_PERSON_TOOL_NAMES`), over narrow reads of their own
+  (`usecases/crm/assistant-reads.ts`). A contact's e-mail address and telephone
+  number never enter a tool result (owner decision, 2026-12-30): the model is
+  told whether one is on record, and the card under the answer reads them in the
+  browser. Never return either from a tool.
   A module PROPOSES through the one proposal queue (P11.3c3), never a queue
   of its own: kind `MODULE`, with the row naming `sourceModule` and
   `moduleAction` (CHECK-paired, frozen by trigger). A module declares its

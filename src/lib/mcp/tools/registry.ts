@@ -59,7 +59,7 @@ import { OWN_RECORD_TOOL_ANNOTATIONS, READ_TOOL_ANNOTATIONS } from '../tool-anno
 import { conformsToOutputSchema, READ_TOOL_OUTPUT_SCHEMAS, structuredResultOf } from '../tool-output-schemas';
 import { toolMounted } from '../mount-gated-tools';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
+import { CRM_AGENT_TOOLS, CRM_PERSON_TOOLS } from '@/lib/modules/crm/agent-tools';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
 import { PM_AGENT_TOOLS, PM_PERSON_TOOLS } from '@/lib/modules/pm/agent-tools';
 
@@ -199,6 +199,7 @@ export const MODULE_READ_TOOLS: Readonly<Record<GrantedModuleId, ReadonlyArray<M
  * cannot meet one by accident.
  */
 export const MODULE_PERSON_TOOLS: Readonly<Partial<Record<GrantedModuleId, ReadonlyArray<McpReadTool<unknown>>>>> = {
+    CRM: CRM_PERSON_TOOLS,
     PM: PM_PERSON_TOOLS,
 };
 
