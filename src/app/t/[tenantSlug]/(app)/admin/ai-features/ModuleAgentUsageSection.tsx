@@ -5,7 +5,8 @@
  * workspace holds plugs into the one engine it chose, so its agent work is
  * read here, beside that engine, rather than in a register of its own: for
  * each module, its agent tools, the agents granted one, and the tool calls
- * and proposals of the last 30 days. Counts only.
+ * and proposals of the last 30 days, then what people decided about each kind
+ * of proposal. Counts only.
  *
  * Renders nothing while it reads and where the workspace holds no module.
  */
@@ -17,6 +18,7 @@ import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-bad
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Button } from '@/components/ui/button';
 import type { ModuleAgentUsage, ModuleAgentUsageRow } from '@/app-layer/usecases/module-agent-usage';
+import { ModuleSkillRates } from './ModuleSkillRates';
 
 const ACCESS_BADGE: Readonly<Record<ModuleAgentUsageRow['access'], StatusBadgeVariant>> = {
     FULL: 'success',
@@ -114,6 +116,7 @@ export function ModuleAgentUsageSection() {
                                 {t('moduleAgentUsage.quarantined', { count: row.proposals.quarantined })}
                             </p>
                         )}
+                        <ModuleSkillRates module={row.module} skills={row.skills} rule={data.skillRule} mayLift={data.mayLiftSkills} onChanged={mutate} />
                     </li>
                 ))}
             </ul>
