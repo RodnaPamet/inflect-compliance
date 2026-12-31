@@ -539,7 +539,8 @@ export async function updateCrmDeal(ctx: RequestContext, dealId: string, input: 
             changed.push('expectedCloseDate');
         }
         let newOwner: string | null = deal.ownerUserId;
-        if (input.ownerUserId !== undefined) {
+        // The owner it has already is no choice: they stay, with a seat or without one.
+        if (input.ownerUserId !== undefined && input.ownerUserId !== deal.ownerUserId) {
             newOwner =
                 input.ownerUserId === null && deal.account.visibility !== 'PRIVATE'
                     ? await clearOwner(ctx, deal.id)
