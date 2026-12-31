@@ -401,7 +401,7 @@ async function assertMayMakePlan(ctx: RequestContext): Promise<void> {
  */
 export async function makeProposedPlan(ctx: RequestContext, plan: PlanProposal, proposalId: string): Promise<string> {
     await assertMayMakePlan(ctx);
-    const as = carryingOut(ctx, proposalId);
+    const as = carryingOut(ctx, { proposalId });
     const projectId = plan.project.id;
     const make = async (db: PrismaTx): Promise<string> => {
         await lockWorkItemGraph(db, as.tenantId);
