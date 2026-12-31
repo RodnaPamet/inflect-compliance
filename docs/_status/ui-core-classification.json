@@ -162,7 +162,7 @@
  "src/components/layout/support-email.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "A React context for one email address the host hands down, and a line with a mailto link to it. Both strings go through next-intl (`common.support`), it names no product and no domain, holds no storage key and no brand token, and imports `@/components/ui/text-link` only."
+  "reason": "A React context for the two addresses the host hands down, support's email and the status page, and a line with a link to each. Its strings go through next-intl (`common.support`), it names no product and no domain, holds no storage key and no brand token, and imports `@/components/ui/text-link` only."
  },
  "src/components/layout/tenant-switcher.tsx": {
   "classification": "MIXED",
