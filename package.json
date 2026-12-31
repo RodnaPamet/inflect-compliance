@@ -330,7 +330,7 @@
     "sharp": "0.35.6",
     "undici": "$undici",
     "tar": "^8.0.2",
-    "glob": "^14.0.6",
+    "glob": "^15.0.20",
     "picomatch": "^4.0.4",
     "protobufjs": "$protobufjs",
     "@hono/node-server": "^2.1.6",

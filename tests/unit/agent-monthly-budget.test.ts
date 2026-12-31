@@ -22,8 +22,8 @@ import {
     monthlyBudgetSettingRefusal,
     evaluateMonthlyBudget,
     monthStartUtc,
-    monthlyBudgetRefusalMessage,
 } from '@/lib/agentic/monthly-budget';
+import { fitsMonthlyBudget } from '@/lib/agentic/run-budgets';
 import { ENGINE_RUN_CAPS, resolveRunCaps } from '@/lib/agentic/run-caps';
 import { TOKEN_CAP_LADDER, TOKEN_CAP_TOP } from '@/lib/agentic/policy-card';
 
@@ -126,20 +126,9 @@ describe('it refuses on the WORST case, not on what has been spent', () => {
         expect(v.allowed).toBe(false);
     });
 
-    it('a budget below one run ceiling can never admit a run, and says so with both numbers', () => {
-        // A correct refusal that looks like a bug unless the message carries
-        // both figures: the fix is to raise the budget, and no reduction in
-        // usage will ever clear it.
-        const v = evaluateMonthlyBudget({
-            budgetTokens: 50,
-            spentThisMonth: 0,
-            runTokenCap: 200,
-        });
-        expect(v.allowed).toBe(false);
-        const msg = monthlyBudgetRefusalMessage(v);
-        expect(msg).toContain('200');
-        expect(msg).toContain('50');
-        expect(msg).toContain('0 already spent');
+    it('a budget below one run ceiling can never admit a run', () => {
+        // Which is why the setter takes none (`monthlyBudgetSettingRefusal`, below).
+        expect(evaluateMonthlyBudget({ budgetTokens: 50, spentThisMonth: 0, runTokenCap: 200 }).allowed).toBe(false);
     });
 });
 
@@ -200,46 +189,26 @@ describe('the run bound the policy reads is the right one', () => {
     });
 });
 
-describe('the verdict is a CHECK, not a reservation — and the bound on that', () => {
-    // `spentThisMonth` is an aggregate read outside any transaction and
-    // nothing claims the headroom a verdict grants, so starts that interleave
-    // between the read and their first charge all see the same spend.
-    //
-    // Pinned as arithmetic rather than left as a comment: the exposure is
-    // bounded by CONCURRENT STARTS, not by time, and a reader deciding whether
-    // that matters needs the shape, not the adjective.
+describe('the check at the door is not the one that holds', () => {
+    // This suite once pinned the opposite: that the door grants the same room to
+    // every start that read the same spend, and by how much the month may pass
+    // its budget. That sum still knows only what is RECORDED, so since launch
+    // gate H7 the exact question is asked as the run's row is written, over what
+    // live runs may still use as well (`assertWithinWorkspaceBudget`). On real
+    // rows, eight starts at once among them: tests/integration/agent-run-budgets.test.ts.
 
-    it('grants the same headroom to every start that read the same spend', () => {
-        // Two starts, each individually honest about its own worst case.
-        const terms = { budgetTokens: 1_000, spentThisMonth: 400, runTokenCap: 500 };
-        expect(evaluateMonthlyBudget(terms).allowed).toBe(true);
-        expect(evaluateMonthlyBudget(terms).allowed).toBe(true);
-
-        // 400 + 500 = 900 <= 1000 for either alone; together they can reach
-        // 400 + 1000 = 1400. The overshoot is (N - 1) x runTokenCap.
-        const n = 2;
-        expect(terms.spentThisMonth + n * terms.runTokenCap).toBeGreaterThan(terms.budgetTokens);
-        expect(terms.spentThisMonth + n * terms.runTokenCap - terms.budgetTokens).toBe(
-            (n - 1) * terms.runTokenCap - (terms.budgetTokens - terms.spentThisMonth - terms.runTokenCap),
-        );
+    it('grants the same room to every start that reads the same spend, and the sum over live runs does not', () => {
+        const [budgetTokens, runTokenCap, used] = [1_000, 500, 400];
+        const door = () => evaluateMonthlyBudget({ budgetTokens, spentThisMonth: used, runTokenCap }).allowed;
+        expect([door(), door()]).toEqual([true, true]);
+        // The same two starts where they are held: each counts itself and those before it.
+        expect(fitsMonthlyBudget(budgetTokens, { used, held: runTokenCap })).toBe(true);
+        expect(fitsMonthlyBudget(budgetTokens, { used, held: 2 * runTokenCap })).toBe(false);
     });
 
-    it('cannot overshoot at all when starts do not overlap', () => {
-        // The serial case, which is what bounds the exposure in practice: the
-        // second start reads the first's charge and is refused.
-        const budgetTokens = 1_000;
-        const runTokenCap = 500;
-        const first = evaluateMonthlyBudget({ budgetTokens, spentThisMonth: 400, runTokenCap });
-        expect(first.allowed).toBe(true);
-
-        // ...the first run then charges its cap, and the next read sees it.
-        const second = evaluateMonthlyBudget({
-            budgetTokens,
-            spentThisMonth: 400 + runTokenCap,
-            runTokenCap,
-        });
-        expect(second.allowed).toBe(false);
-        expect(second.reason).toBe('MONTHLY_TOKEN_BUDGET_EXCEEDED');
+    it('refuses the next start once the first has recorded what it used', () => {
+        const next = evaluateMonthlyBudget({ budgetTokens: 1_000, spentThisMonth: 900, runTokenCap: 500 });
+        expect(next).toMatchObject({ allowed: false, reason: 'MONTHLY_TOKEN_BUDGET_EXCEEDED' });
     });
 });
 

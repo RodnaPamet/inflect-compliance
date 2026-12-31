@@ -32,7 +32,7 @@ import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { MODULE_RUN_REFUSALS, type ModuleRunRefusal } from '@/lib/modules/agent-run-types';
 import { delegateTextMax } from '@/lib/pm/delegate/doing';
-import type { DelegateEntryDto, DelegateSessionDto, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
+import { PROPOSAL_SAID, type DelegateEntryDto, type DelegateSessionDto, type WorkItemDelegateDto } from '@/lib/pm/delegate/types';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
@@ -508,7 +508,7 @@ describe('the agent session', () => {
         it.each([
             ['RUN_FAILED', /: the agent's run failed$/],
             ['RUN_STOPPED', /: the agent's run was stopped$/],
-            ['ANSWER_WITHHELD', /: the workspace's AI safety check stopped the agent or held back its answer$/],
+            ['ANSWER_WITHHELD', /: the workspace's AI safety check stopped the agent, or its answer is held back because it holds a secret or the agent read personal data outside Islestone$/],
             ['NOT_STARTED', /: the agent could not start$/],
         ] as const)('says how it ended: %s', async (endReason, words) => {
             await shown(ended({ runsHere: true, status: 'ERROR', endReason }));
@@ -582,6 +582,29 @@ describe('the agent session', () => {
         expect(screen.getByRole('link', { name: 'Отваряне на изпълнението' })).toBeInTheDocument();
         expect(screen.getByRole('textbox')).toHaveAccessibleDescription(/^Агентът ще прочете съобщението ви, когато текущото му изпълнение приключи\./);
         expect(screen.getByText(/^Helper: Приключи на .*: агентът не можа да започне\. Бюджетът за агенти .* е изчерпан\.$/)).toBeInTheDocument();
+    });
+
+    it.each<['en' | 'bg', string, string]>([
+        ['en', 'Not the key of any work item here: ENG-99', 'Not the key of any work item here: ENG-98, ENG-99'],
+        ['bg', 'Тук няма работен елемент с такъв ключ: ENG-99', 'Тук няма работен елемент с такъв ключ: ENG-98, ENG-99'],
+    ])('says beside an agent’s words which keys in them are no work item, in %s, and nothing where all are (gate H7)', async (locale, one, two) => {
+        mockLocale = locale;
+        routes(answerOf([session({ entries: [entry(1, 'THOUGHT', 'ENG-99 blocks it.', { unknownKeys: ['ENG-99'] }), entry(2, 'RESPONSE', 'ENG-98 and ENG-99.', { unknownKeys: ['ENG-98', 'ENG-99'] }), entry(3, 'ACTION', 'ENG-1 it is.')] })]));
+        render(<DelegatePanel item={item()} />);
+        const said = (text: string) => within(screen.getByText(text).closest('li')!);
+        await screen.findByText('ENG-99 blocks it.');
+        expect(said('ENG-99 blocks it.').getByText(one)).toBeInTheDocument();
+        expect(said('ENG-98 and ENG-99.').getByText(two)).toBeInTheDocument();
+        expect(said('ENG-1 it is.').queryByText(/Not the key|няма работен/)).toBeNull();
+    });
+
+    it('says in Bulgarian what the server wrote of a proposal, and leaves an agent’s own words as they are', async () => {
+        mockLocale = 'bg';
+        const texts = Object.values(PROPOSAL_SAID);
+        routes(answerOf([session({ entries: [...texts.map((text, i) => entry(i + 1, 'ACTION', text, { proposalId: `pp-${i}` })), entry(4, 'ACTION', PROPOSAL_SAID.proposed), entry(5, 'ACTION', 'The boards have arrived.', { proposalId: 'pp-5' })] })]));
+        render(<DelegatePanel item={item()} />);
+        for (const said of ['Предложи промяна.', 'Предложи промяна, която чака одобрение от човек.', 'Направи промяна самостоятелно, без одобрение.', PROPOSAL_SAID.proposed, 'The boards have arrived.']) expect(await screen.findByText(said)).toBeInTheDocument();
+        for (const text of texts.slice(1)) expect(screen.queryByText(text)).toBeNull();
     });
 
     it('speaks Bulgarian', async () => {

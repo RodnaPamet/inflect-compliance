@@ -167,7 +167,7 @@ describeFn('a suggestion for accepting a request', () => {
             say = () => claimsJson();
             const suggestion = await suggest(await request('Hello', null));
             expect(suggestion).toMatchObject({ project: null, type: null, labels: [], priority: null, gone: [] });
-            expect(await outcome(suggestion.answerId)).toBe('REJECTED');
+            expect(await outcome(suggestion.answerId)).toBe('AUTONOMOUS');
         });
     });
 
@@ -235,7 +235,7 @@ describeFn('a suggestion for accepting a request', () => {
             return claimsJson(...everything(sent));
         };
         expect(await refusal(suggest(id))).toMatchObject({ status: 409, reason: 'ALREADY_DECIDED' });
-        expect((await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' } })).humanOutcome).toBe('REJECTED');
+        expect((await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' } })).humanOutcome).toBe('AUTONOMOUS');
     });
 
     describe('4. refused before a model is asked', () => {
@@ -316,6 +316,7 @@ describeFn('a suggestion for accepting a request', () => {
             const { id, answerId, shown, suggestion } = await filled();
             const input = accept(shown);
             const done = await acceptIntakeRequest(owner, id, { ...input, suggestion }, 1);
+            expect(await prisma.auditLog.findFirst({ where: { tenantId: w.tenantId, entityId: id, action: 'INTAKE_REQUEST_ACCEPTED' }, select: { metadataJson: true } })).toMatchObject({ metadataJson: { suggestionAnswerId: answerId } });
             expect(done.status).toBe('ACCEPTED');
             const item = await prisma.workItem.findUniqueOrThrow({ where: { id: done.workItemId! }, include: { labels: true } });
             // The item is what the person sent, and nobody was given it.

@@ -14,7 +14,7 @@
 // No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
 jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
-jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({ checkRateLimit: jest.fn(), recordGeneration: jest.fn() }));
+jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({ checkRateLimit: jest.fn(), takeGeneration: jest.fn(async () => async () => undefined) }));
 jest.mock('@/app-layer/ai/guard', () => ({
     guardUntrustedInput: jest.fn().mockResolvedValue({ blocked: false, reviewRequired: false }),
     guardEgress: jest.fn().mockResolvedValue({ blocked: false, reviewRequired: false }),

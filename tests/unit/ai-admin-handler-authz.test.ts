@@ -158,6 +158,10 @@ describe('every admin API gate on disk, asked about an AI_ADMIN', () => {
         // reading its public half (GET) stays the agent register key.
         'src/app/api/t/[tenantSlug]/admin/agents/a2a-signing-key/route.ts: admin.tenant_lifecycle':
             'the A2A signing key speaks for the whole tenant to another organisation; rotating it is tenant lifecycle',
+        // 6.3e2 (owner decision 858): whether an agent may write in the project
+        // module without somebody's approval is the workspace Owner's alone.
+        'src/app/api/t/[tenantSlug]/admin/agents/[agentId]/tools/automatic/route.ts: admin.owner_management':
+            'letting an agent write without an approval is an OWNER decision, for one agent and one kind of change at a time',
     };
 
     it('every gate under the agent allowlist names only keys AI_ADMIN holds, or is a listed OWNER-only route', async () => {

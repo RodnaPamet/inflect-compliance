@@ -2502,15 +2502,18 @@ executorRegistry.register('agent-run-execute', async (payload) => {
     const { tenantId, runId, clockBase, segment, pausedAt } = payload;
     const forwarded: NamesEveryField<JobPayload<'agent-run-execute'>> = { tenantId, runId, clockBase, segment, pausedAt };
     const r = await runAgentRunExecute(forwarded);
-    return makeResult(
+    const ran = r.wait || r.skipped ? 0 : 1;
+    const result = makeResult(
         'agent-run-execute',
         startedAt,
         startMs,
         1,
-        r.skipped ? 0 : 1,
-        r.skipped ? 1 : 0,
-        { tenantId, runId, ...(r.skipped ? { reason: r.skipped } : { status: r.status }) },
+        ran,
+        1 - ran,
+        { tenantId, runId, ...(r.wait ? { reason: 'NO_PLACE' } : r.skipped ? { reason: r.skipped } : { status: r.status }) },
     );
+    // No place was free (launch gate H7): nothing ran, and its clock goes back with it.
+    return r.wait ? { ...result, putBackMs: r.wait.ms, putBackWith: { clockBase: r.wait.clockBase } } : result;
 });
 
 executorRegistry.register('automation-event-dispatch', async (payload) => {
@@ -3606,16 +3609,26 @@ executorRegistry.register('external-write-dispatch', async (payload) => {
 // the record of something no human agreed to. The refusal to APPROVE past the
 // deadline lives in the usecase and reads the clock, so this job's failure
 // costs tidiness, not safety.
+//
+// The same daily look at the proposals then counts, for each module's skill, how many
+// of them people refused, and pauses a poor one (`usecases/module-skill-brake.ts`).
+// Neither half waits on the other's success.
 executorRegistry.register('agent-proposal-expiry', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runAgentProposalExpiry } = await import('./agent-proposal-expiry');
+    const { pausePoorModuleSkills } = await import('@/app-layer/usecases/module-skill-brake');
     const { prisma } = await import('@/lib/prisma');
-    const r = await runAgentProposalExpiry(prisma, { tenantId: payload.tenantId });
+    let skills = { workspaces: 0, paused: 0, failed: 0 };
+    const r = await runAgentProposalExpiry(prisma, { tenantId: payload.tenantId }).finally(async () => {
+        skills = await pausePoorModuleSkills({ tenantId: payload.tenantId });
+    });
     return makeResult('agent-proposal-expiry', startedAt, startMs, r.scanned, r.expired, r.raced, {
         backfilled: r.backfilled,
         raced: r.raced,
-    });
+        skillWorkspaces: skills.workspaces,
+        skillsPaused: skills.paused,
+    }, fanOutOutcome('agent-proposal-expiry', skills.failed, 'workspace(s) whose skills could not be counted'));
 });
 
 // ── agent-proposal-sample-audit ─────────────────────────────────────

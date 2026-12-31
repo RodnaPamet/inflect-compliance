@@ -23,7 +23,9 @@
  *   5. an operator's Abort still wins over a held lease (#5366 unchanged);
  *   6. the reaper treats an expired lease as abandoned and a live one as a
  *      live executor;
- *   7. every enqueue names its segment's job, so a duplicate is BullMQ's to
+ *   7. a run that waits for a place in the worker says that it is alive, so the
+ *      reaper leaves it (launch gate H7);
+ *   8. every enqueue names its segment's job, so a duplicate is BullMQ's to
  *      drop.
  */
 const envOverride: Record<string, string | undefined> = {
@@ -64,7 +66,7 @@ import { runAgentRunReaperJob } from '@/app-layer/jobs/agent-run-reaper';
 import { agentRunExecuteJobId } from '@/app-layer/jobs/agent-run-job-id';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { __resetAuditStreamForTests } from '@/app-layer/events/audit-stream';
-import type { RunLeaseTiming } from '@/lib/agentic/run-lease';
+import { noteRunWaits, type RunLeaseTiming } from '@/lib/agentic/run-lease';
 import type { RequestContext } from '@/app-layer/types';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -208,7 +210,7 @@ describeFn('one run executes in at most one place at a time (#5854)', () => {
         await prisma.registeredAgentTool.create({
             data: { tenantId: TENANT, agentId: AGENT, toolName: 'list_risks', grantedByUserId: USERS.owner },
         });
-        await prisma.tenantSecuritySettings.create({ data: { tenantId: TENANT, agentDriver: 'TOOL_RUNNER' } });
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: TENANT, agentDriver: 'TOOL_RUNNER', agentMaxConcurrentRuns: 50 } });
         await createAgentProfile(owner(), AGENT, version());
         await submitAgentProfileVersion(owner(), AGENT, 1);
     });
@@ -381,6 +383,22 @@ describeFn('one run executes in at most one place at a time (#5854)', () => {
         // Reaped, and the lease cleared so a holder that wakes is fenced.
         expect(await runRow(expired)).toMatchObject({ status: 'FAILED', leaseHolder: null, leaseExpiresAt: null });
         expect(await runRow(live)).toMatchObject({ status: 'RUNNING', leaseHolder: 'alive' });
+    });
+
+    it('a run that waits for a place in the worker is alive to the reaper, and one that nobody asks for is not', async () => {
+        const waits = await bareRun(120);
+        const forgotten = await bareRun(120);
+        expect(await noteRunWaits(TENANT, waits)).toBe(true);
+        // By the clock the reaper reads, whatever the session's time zone is.
+        const { updatedAt } = await prisma.workflowRun.findUniqueOrThrow({ where: { id: waits }, select: { updatedAt: true } });
+        expect(Math.abs(updatedAt.getTime() - Date.now())).toBeLessThan(60_000);
+
+        await runAgentRunReaperJob({ tenantId: TENANT });
+        expect(await runRow(waits)).toMatchObject({ status: 'RUNNING', leaseHolder: null });
+        expect(await runRow(forgotten)).toMatchObject({ status: 'FAILED' });
+        // Only a run at work waits: one that ended is not brought back to life, nor is another workspace's.
+        expect(await noteRunWaits(TENANT, forgotten)).toBe(false);
+        expect(await noteRunWaits('another-workspace', waits)).toBe(false);
     });
 
     it("every enqueue names its segment's job: the start by the run's start, a resume by its own claim", async () => {

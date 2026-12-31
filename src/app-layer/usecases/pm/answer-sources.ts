@@ -84,10 +84,20 @@ export async function sourceTexts(db: PrismaTx, ctx: RequestContext, sources: re
     return new Map(read.flat());
 }
 
+/** The days these sources and what they are on say of themselves, by source: an agent is given them with the text. */
+export async function daysOfSources(db: PrismaTx, ctx: RequestContext, sources: readonly SourceRef[]): Promise<ReadonlyMap<string, string[]>> {
+    const comments = [...idsOf(sources, 'WorkItemComment'), ...idsOf(sources, 'PageComment')];
+    const days = await KnowledgeTextRepository.daysOf(db, ctx, { items: idsOf(sources, 'WorkItem'), pages: idsOf(sources, 'Page'), comments });
+    return new Map(sources.map((s) => [sourceKey(s), (days.get(s.sourceId) ?? []).map((d) => d.toISOString())]));
+}
+
+/** Whether a source still says its line, by {@link sourceTexts}. */
+export const standsIn = (texts: ReadonlyMap<string, string>, s: AnswerSource): boolean => saysLine(texts.get(sourceKey(s)) ?? '', s.line);
+
 /** Which of these sources still say their line, whoever may see them: a check, whose answer is a yes or a no and never a text. */
 export async function sourcesThatStand(db: PrismaTx, ctx: RequestContext, sources: readonly AnswerSource[]): Promise<ReadonlySet<AnswerSource>> {
     const texts = await sourceTexts(db, ctx, sources);
-    return new Set(sources.filter((s) => saysLine(texts.get(sourceKey(s)) ?? '', s.line)));
+    return new Set(sources.filter((s) => standsIn(texts, s)));
 }
 
 /** What each of these comments that a person posted from an agent's drafted answer says of itself to this reader, by the comment's id; any other is absent. */

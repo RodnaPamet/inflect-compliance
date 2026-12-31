@@ -30,20 +30,17 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('next-intl', () => {
+    const { createTranslator } = jest.requireActual('../../__mocks__/next-intl.js');
     const en = require('../../messages/en.json');
     const make = (ns: string) => {
         const dict = en[ns] || {};
+        const plain = createTranslator({ locale: 'en', messages: en, namespace: ns });
         const resolve = (key: string) =>
             key.split('.').reduce(
                 (o: unknown, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
                 dict,
             );
-        const t = (key: string, params?: Record<string, unknown>) => {
-            let v = resolve(key);
-            if (typeof v !== 'string') return key;
-            if (params) for (const [p, val] of Object.entries(params)) v = (v as string).replace(new RegExp(`\\{${p}\\}`, 'g'), String(val));
-            return v;
-        };
+        const t = (key: string, params?: Record<string, unknown>) => (typeof resolve(key) === 'string' ? plain(key, params) : key);
         t.rich = (key: string) => {
             const v = resolve(key);
             return typeof v === 'string' ? v.replace(/<\/?b>/g, '') : key;
@@ -267,6 +264,18 @@ describe('the detail page reads an AGENT campaign', () => {
         await waitFor(() => expect(screen.getByTestId('agent-pack-1')).toBeInTheDocument());
         expect(screen.queryByTestId('agent-pack-truncated-1')).not.toBeInTheDocument();
         expect(screen.queryByTestId('agent-pack-truncated-2')).not.toBeInTheDocument();
+    });
+
+    it('says how many tools an Owner lets the agent use without an approval, and nothing where there are none', async () => {
+        const loose = pack('1');
+        loose.sectionsJson = {
+            ...loose.sectionsJson,
+            grants: [{ ...loose.sectionsJson.grants[0], withoutApproval: { allowedByUserId: 'usr_owner', since: '2026-10-01T00:00:00.000Z' } }, loose.sectionsJson.grants[1]],
+        } as typeof loose.sectionsJson;
+        packsPayload = { packs: [loose, pack('2')], narrowings: [], samples: [], evidence: null };
+        renderDetail({}, { isAdmin: false, userId: 'usr_reviewer' });
+        await waitFor(() => expect(screen.getByTestId('agent-pack-1')).toHaveTextContent('May use 1 tool without an approval'));
+        expect(screen.getByTestId('agent-pack-2')).not.toHaveTextContent('without an approval');
     });
 
     it('names a person as the preparer of the preparing agent’s own pack, when no agent prepared it', async () => {

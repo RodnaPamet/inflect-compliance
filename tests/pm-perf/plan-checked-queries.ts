@@ -780,6 +780,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'KnowledgeTextRepository.pages': 'Not a list read: the pages an index run names, by primary key (6.5b1).',
     'KnowledgeTextRepository.itemComments': 'Not a list read: the comments an index run names, by primary key, each with its item (6.5b1).',
     'KnowledgeTextRepository.pageComments': 'Not a list read: the comments an index run names, by primary key, each with its page (6.5b1).',
+    'KnowledgeTextRepository.daysOf': 'Not a list read: the dates of the records a drafted answer names, by primary key (H7).',
     'KnowledgeTextRepository.commentRecords': 'Not a list read: which record each named comment is on, by primary key (6.5b1).',
     'CalendarSyncRepository.connectedOfAssignees':
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
@@ -809,8 +810,12 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'DelegateRepository.entriesOf': "Not a list read: the last entries of at most DELEGATE_LIMITS.sessionsShown sessions, each a range of the unique (tenantId, sessionId, seq) (6.3a).",
     'DelegateRepository.askedInComments': "Not a list read: the agent asked by each comment of one page, at most one entry a comment, on the partial unique `DelegateEntry_comment_once`, with its session by primary key (6.3d).",
     'DelegateRepository.proposalsNamed': "Not a list read: the proposals named by the entries of at most DELEGATE_LIMITS.sessionsShown sessions, each a range of the unique (tenantId, sessionId, seq), at most DELEGATE_LIMITS.proposalsShown (6.3e).",
+    'DelegateRepository.namedIn': "Not a list read: which of one run's proposals one session names, a range of the unique (tenantId, sessionId, seq), at most DELEGATE_LIMITS.entries (H7).",
+    'DelegateRepository.actionSaying': "Not a list read: the last actions of one session, at most DELEGATE_LIMITS.entriesShown, a range of the unique (tenantId, sessionId, seq) (H7).",
+    'DelegateRepository.sessionNaming': "Not a list read: the first entry that names one proposal, on the partial index `DelegateEntry_proposal` (H7).",
     'DelegateRepository.writtenForRun': "Not a list read: the last entries of one session, at most DELEGATE_LIMITS.entriesShown, and its newest message, each a range of the unique (tenantId, sessionId, seq) (6.3c).",
     'DelegateRepository.personWroteSince': "Not a list read: one session's entries past the last one its run was given, on the unique (tenantId, sessionId, seq) (6.3c).",
+    'DelegateRepository.othersWrote': "Not a list read: the first message of one session that is not its starter's, on the unique (tenantId, sessionId, seq) (6.3e2).",
     'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items and pages for the change notices (A31a, A32a).",
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
     'AutomationEventRepository.insertHeard':
@@ -827,6 +832,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
         "Not a list read: the time export's items (at most 50,000) by primary key, the ids a sub-select's array so that each is probed by its key; the export's own check reads the entries (A20d).",
     'WorkItemRepository.recurrenceSource':
         "Not a list read: a repeat's source item, one row by primary key, as the nightly job finds it (A7d).",
+    'WorkItemRepository.outsideAmong': 'Not a list read: the work items about to be copied that came from outside, by primary key (6.3e2).',
     'WorkItemRepository.occurrenceExists':
         "Not a list read: one rule's item for one date, on the partial unique `WorkItem_recurrence_occurrence_key` (A7d).",
     'WorkItemRepository.lockPurgeBatch':
@@ -839,6 +845,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'TimeEntryRepository.anyInProject': "Not a list read: an existence probe, one row, on `TimeEntry_tenantId_projectId_workDate_idx` (the purge's choice of a tombstone, A20f).",
     'WorkItemRepository.findDeletedForRestore': 'Not a list read: one item by primary key, before a restore (A2b).',
     'WorkItemRepository.findByNumber': 'Not a list read: one item by the unique (tenantId, projectId, number), a key lookup (A2b).',
+    'WorkItemRepository.numbersHeld':
+        'Not a list read: whether the few keys a text names exist, by the unique (tenantId, projectId, number) of items and of their former keys (H7).',
     'WorkItemRepository.lockForKeyShare': 'Not a list read: rows by primary key, read FOR KEY SHARE before something is written under them (A2b): one, or at most those an import chunk of 100 rows names.',
     'WorkItemRepository.projectIdHeld': 'Not a list read: one row by primary key, read FOR SHARE while a proposal about it is written (8.4c).',
     'WorkItemRepository.sortKeysOf': 'Not a list read: the given ids by primary key, at most the ids a placement names (A2b).',
