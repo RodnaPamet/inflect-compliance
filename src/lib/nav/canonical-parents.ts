@@ -64,6 +64,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditValuations',
     'parentLabels.auditAgeings',
     'parentLabels.auditComparisons',
+    'parentLabels.auditCutoffTests',
     'parentLabels.businessContinuity',
     'parentLabels.crmAccounts',
     'parentLabels.crmLeads',
@@ -387,6 +388,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/inventory/comparison': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // Infleqt Audit 7e
     '/audits/inventory/comparison/new': { href: '/audits/inventory/comparison', labelKey: 'parentLabels.auditComparisons' }, // 7e
     '/audits/inventory/comparison/[runId]': { href: '/audits/inventory/comparison', labelKey: 'parentLabels.auditComparisons' }, // 7e
+    '/audits/inventory/cut-off': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // 7e, the cut-off test
+    '/audits/inventory/cut-off/new': { href: '/audits/inventory/cut-off', labelKey: 'parentLabels.auditCutoffTests' }, // 7e
+    '/audits/inventory/cut-off/[testId]': { href: '/audits/inventory/cut-off', labelKey: 'parentLabels.auditCutoffTests' }, // 7e
     '/audits/datasets/new': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
     '/audits/datasets/[datasetId]': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
 

@@ -2,7 +2,7 @@
  * What one request asks once (`src/lib/server/request-once.ts`): inside a request that
  * carries several reads an answer stands for that request, and for nothing else.
  */
-import { askTogether, atEndOfRequest, forgetForRequest, keptForRequest, oncePerRequest } from '@/lib/server/request-once';
+import { askTogether, keptForRequest, oncePerRequest } from '@/lib/server/request-once';
 
 const asked = jest.fn(async (who: string, where: string | null): Promise<string> => `${who} in ${where}`);
 const once = oncePerRequest(asked);
@@ -55,19 +55,6 @@ it('a refusal stands for its request too, and not for the next', async () => {
     await expect(askTogether(() => once('ann', 'acme'))).resolves.toBe('ann in acme');
 });
 
-it('ends what a request opened when it is over, also when it failed', async () => {
-    const ends: string[] = [];
-    const own = {};
-    await expect(
-        askTogether(async () => {
-            atEndOfRequest(async () => void ends.push('closed'));
-            keptForRequest(own, 'line', () => 'open');
-            forgetForRequest(own, 'line');
-            expect(keptForRequest(own, 'line', () => 'opened again')).toBe('opened again');
-            expect(ends).toEqual([]);
-            throw new Error('the read failed');
-        }),
-    ).rejects.toThrow('the read failed');
-    expect(ends).toEqual(['closed']);
-    expect(keptForRequest(own, 'line', () => 'open')).toBeNull();
+it('keeps nothing where no request of several reads runs', () => {
+    expect(keptForRequest({}, 'who', () => 'ann')).toBeNull();
 });

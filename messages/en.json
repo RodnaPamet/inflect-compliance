@@ -396,7 +396,8 @@
       "erpFilings": "Tax filings",
       "pmWebhooks": "Webhooks",
       "pmNotificationPreferences": "Notification preferences",
-      "auditComparisons": "Counts on another day"
+      "auditComparisons": "Counts on another day",
+      "auditCutoffTests": "Cut-off tests"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -23798,6 +23799,9 @@
       "INVENTORY_REVIEWED": "Conclusion about the inventory work reviewed",
       "INVENTORY_RUN_MADE": "Stock list compared",
       "INVENTORY_RUN_SET_ASIDE": "Inventory calculation set aside",
+      "INVENTORY_CUTOFF_TEST_MADE": "Cut-off test made",
+      "INVENTORY_CUTOFF_TEST_SET_ASIDE": "Cut-off test set aside",
+      "INVENTORY_CUTOFF_CHECKED": "Document of a cut-off test checked",
       "INVENTORY_EVIDENCE_ATTACHED": "Evidence attached to a test count",
       "INVENTORY_EVIDENCE_DETACHED": "Evidence taken off a test count",
       "AUDIT_DATASET_REFUSED": "Import of client data refused",
@@ -24278,6 +24282,8 @@
       "audit_inventory_run": "Calculation over a stock list",
       "audit_inventory_run_source": "File a calculation read",
       "audit_inventory_result": "Item a calculation lists",
+      "audit_inventory_cutoff_test": "Cut-off test",
+      "audit_inventory_cutoff_check": "Document checked in a cut-off test",
       "audit_inventory_ledger_balance_list": "Stock list the balance covers",
       "audit_evidence_request_note": "Evidence request note",
       "audit_evidence_request_evidence": "Evidence given for a request",
@@ -27708,7 +27714,10 @@
       "stopTitle": "Stop this import?",
       "stopDesc": "“{name}” is stopped, and the rows imported so far are removed.",
       "stopKeep": "Let it go on",
-      "stopped": "Import stopped"
+      "stopped": "Import stopped",
+      "usedByAgeing": "Slow-moving stock {number}. If it is not needed, set it aside first.",
+      "usedByComparison": "Comparison {number}. If it is not needed, set it aside first.",
+      "usedByCutoff": "Cut-off test {number}. If it is not needed, set it aside first."
     },
     "warning": {
       "OTHER": "Something about this data needs a look.",
@@ -27943,7 +27952,8 @@
       "toCounts": "Open the test counts",
       "toValuations": "Open the valuations",
       "toAgeings": "Open the ageings",
-      "toComparisons": "Open the counts on another day"
+      "toComparisons": "Open the counts on another day",
+      "toCutoff": "Open the cut-off tests"
     },
     "why": {
       "NO_STOCK_LIST": "There is no stock list in this audit.",
@@ -29966,6 +29976,248 @@
       "RUNS_MAX_KEPT": "This audit already keeps {max} calculations, the most it can, those set aside included.",
       "CALCULATION_TOO_LONG": "This took too long and was stopped. Choose fewer files of movements, or try again later.",
       "OUTCOME_UNKNOWN": "This comparison has no such result."
+    }
+  },
+  "auditInventoryCutoff": {
+    "title": "Cut-off tests",
+    "description": "Were the receipts and issues near the period end booked on the side of it where the goods really moved?",
+    "name": "Cut-off test {number}",
+    "newAction": "Cut-off test",
+    "resourceSingular": "cut-off test",
+    "resourcePlural": "cut-off tests",
+    "valueNotKnown": "value not known",
+    "closed": {
+      "COMPLETED": "This audit is completed. Its cut-off tests can be read, and nothing can be recorded.",
+      "CANCELLED": "This audit is cancelled. Its cut-off tests can be read, and nothing can be recorded."
+    },
+    "empty": {
+      "title": "There is no cut-off test in this audit yet",
+      "text": "Take the receipts and issues booked near the period end and check the day the goods really moved.",
+      "read": "Somebody who works on the audit can make one.",
+      "closed": "None was made before the audit was completed or cancelled."
+    },
+    "list": {
+      "name": "Test",
+      "window": "Window",
+      "windowText": "Period end {end}, {from} – {to}",
+      "checked": "Checked",
+      "checkedOf": "{checked} of {documents}",
+      "found": "Found",
+      "errors": "{count, plural, one {# error} other {# errors}}",
+      "net": "Net correction {amount}",
+      "setAside": "Set aside",
+      "made": "Made"
+    },
+    "form": {
+      "crumb": "New",
+      "title": "New cut-off test",
+      "description": "Choose the client's movements and the days either side of the period end to look at.",
+      "needsOpenAudit": "A cut-off test is made in an audit that is planned or in progress.",
+      "mayNot": "Only someone doing fieldwork on audits can make a cut-off test.",
+      "whatSection": "Movements",
+      "file": "Stock movements",
+      "movementsMissing": "This audit has no stock movements imported yet.",
+      "toData": "Open the client data",
+      "windowSection": "Window",
+      "windowText": "Every receipt and issue booked in these days is in the test. 7 days each side is proposed, up to 31, or as far as the day of a count.",
+      "periodEnd": "Period end",
+      "periodEndHint": "Proposed: the day of the newest stock list.",
+      "count": "Count",
+      "noCount": "No count",
+      "countName": "Count {number}: {label}",
+      "daysBefore": "Days before",
+      "daysAfter": "Days after",
+      "window": "Documents booked from {from} to {to}.",
+      "make": "Make the test",
+      "leaveConfirm": "Leave this page? The test has not been made."
+    },
+    "result": {
+      "state": "State",
+      "inUse": "In use",
+      "setAside": "Set aside",
+      "file": "Movements",
+      "deleted": "{label} (deleted)",
+      "window": "Period end {end}: documents booked from {from} to {to}.",
+      "made": "Made by {name} on {at}.",
+      "count": "Count",
+      "withoutNumber": "{lines} lines of the window have no document number, worth {value}: they are in no document.",
+      "supplierUnknown": "The file has no supplier, so a document is its number, its way and the day it was booked.",
+      "found": "What the test comes to",
+      "checked": "Documents checked",
+      "checkedOf": "{checked} of {documents}",
+      "valueOf": "{checked} of {all}",
+      "errors": "Errors",
+      "notBooked": "{count} not booked.",
+      "errorsWithoutValue": "{count} of no known value.",
+      "net": "Correction to the stock, net",
+      "gross": "Gross {amount}",
+      "correctionMeans": "Plus: the stock at the period end was too low by this; minus: too high. Each currency apart.",
+      "notProduced": "The paper of {count} documents was not produced."
+    },
+    "warning": {
+      "DATA_ENDS_EARLIER": "The file ends on {day}, before the last day of the window.",
+      "NOTHING_AFTER_PERIOD_END": "The file has nothing after {end}, so what was booked too late is not in it. Ask for the movements of the days after.",
+      "LINES_WITHOUT_NUMBER": "{lines} lines of the window have no document number."
+    },
+    "last": {
+      "title": "The last documents at the count",
+      "IN": "Last receipt {docNo} ({place})",
+      "OUT": "Last issue {docNo} ({place})",
+      "noPlace": "no place",
+      "booked": "Booked on {days}.",
+      "notInFile": "Not in the file.",
+      "unreadable": "The rows of the file were removed, so it cannot be looked for."
+    },
+    "missing": {
+      "title": "Numbers that are missing",
+      "IN": "Receipts: {numbers}",
+      "OUT": "Issues: {numbers}",
+      "text": "A question to ask, not an error: suppliers number their own documents."
+    },
+    "documents": {
+      "title": "Documents of the window",
+      "text": "Nearest to the period end first. Open one to type the day the goods moved.",
+      "docNo": "Number",
+      "flow": "Way",
+      "booked": "Booked",
+      "value": "Value at cost",
+      "lines": "{count, plural, one {# line} other {# lines}}",
+      "check": "Check",
+      "moved": "Moved {day}",
+      "none": "No receipt or issue was booked in the window.",
+      "singular": "document",
+      "plural": "documents",
+      "more": "Show more",
+      "unreadable": {
+        "removed": "The rows of this file were removed. The figures above stand; the documents can no longer be listed.",
+        "gone": "This file can no longer be read. The figures above stand."
+      }
+    },
+    "flow": {
+      "IN": "Receipt",
+      "OUT": "Issue"
+    },
+    "side": {
+      "BEFORE": "on or before the period end",
+      "AFTER": "after the period end"
+    },
+    "outcome": {
+      "NOT_CHECKED": "Not checked",
+      "RIGHT_SIDE": "Right side",
+      "BOOKED_TOO_LATE": "Booked too late",
+      "BOOKED_TOO_EARLY": "Booked too early",
+      "NOT_BOOKED": "Not booked",
+      "NOT_BOOKED_MOVED_AFTER": "Not booked, moved after",
+      "NOT_PRODUCED": "Paper not produced"
+    },
+    "document": {
+      "name": "Document {docNo}",
+      "booked": "booked {day}, {lines} lines",
+      "notBooked": "in no line of the file"
+    },
+    "check": {
+      "none": "Not checked yet.",
+      "movedOn": "Day the goods moved",
+      "movedOnHint": "Received or shipped, as the paper shows: not the day printed on the document.",
+      "movedSide": {
+        "BEFORE": "On or before the period end, {day}.",
+        "AFTER": "After the period end, {day}."
+      },
+      "notProduced": "The paper was not produced",
+      "several": "These are several documents under one number",
+      "wrongValue": "Part on the wrong side",
+      "wrongValueHint": "Without a sign. Leave empty when the whole document is.",
+      "amount": "What the document is worth",
+      "amountHint": "At cost, without a sign. Leave empty when it is not known.",
+      "note": "Note",
+      "noteHint": "Delivery terms, what was seen.",
+      "saveAgain": "Correct the check",
+      "mayNot": "Nothing more can be checked in this test.",
+      "movedOnSaid": "Moved on {day}.",
+      "notProducedSaid": "The paper was not produced.",
+      "correction": "Correction {amount}",
+      "by": "{name}, {at}. {count, plural, one {# check} other {# checks}}.",
+      "leaveTitle": "Close this document?",
+      "leaveText": "What you typed here is not saved.",
+      "leaveConfirm": "Discard what you typed"
+    },
+    "paper": {
+      "action": "Add a document",
+      "title": "A document from the paper",
+      "text": "Look for it in the file by its number. One that is not there is added as not booked.",
+      "docNo": "Document number",
+      "flow": "Way",
+      "look": "Look for it",
+      "inFile": "In the file:",
+      "bookedOn": "Booked {day}, {lines} lines",
+      "check": "Check this one",
+      "notInFile": "No line of the file has this number. Add it as a document nobody booked.",
+      "add": "Add as not booked"
+    },
+    "notBooked": {
+      "title": "Documents nobody booked"
+    },
+    "conclusion": {
+      "yoursHint": "What the test shows about the cut-off of the stock, in your own words.",
+      "noneYet": "Nothing was concluded yet.",
+      "then": "When concluded: {checked} of {documents} documents checked, {errors} errors, net {net}, gross {gross}.",
+      "open": {
+        "unchecked": "{count} documents of the window are not checked.",
+        "withoutValue": "{count} errors have no known value."
+      }
+    },
+    "aside": {
+      "action": "Set aside",
+      "title": "Set this test aside",
+      "text": "What it found stays and can be read, but no longer counts. It cannot be used again. The client data it was made from can then be deleted.",
+      "why": "Why",
+      "confirm": "Set aside",
+      "isAside": "This test was set aside",
+      "by": "{name} set it aside on {at}: {why}.",
+      "code": {
+        "WRONG_DATA": "wrong client data",
+        "WRONG_SETTINGS": "wrong settings",
+        "OTHER_REASON": "another reason"
+      }
+    },
+    "refused": {
+      "OTHER": "This could not be done. Try again.",
+      "NOT_FOUND": "This cut-off test, or what it names, is not there.",
+      "NOT_IN_EDITION": "Cut-off tests are part of Infleqt Audit.",
+      "NOT_FIELDWORK": "Only someone doing fieldwork on audits can record in a cut-off test.",
+      "NOT_REVIEWER": "Only a partner or a manager can review a conclusion.",
+      "COMMAND_KEY_REUSED": "This was already used to record something else. Reload the page.",
+      "AUDIT_CLOSED": "This audit is completed or cancelled, so nothing can be recorded in it.",
+      "DAYS_INVALID": "A window is 1 to {max} days each side of the period end, or as far as the day of the count chosen, up to 62.",
+      "PERIOD_NOT_COVERED": "These movements have no day between {from} and {to}.",
+      "DATASET_NOT_COMPLETE": "These movements were not imported completely.",
+      "DATASET_LINES_REMOVED": "The rows of this file were removed, so nothing more can be read or checked in it.",
+      "DOCUMENT_NUMBER_MISSING": "These movements have no document numbers, so they cannot be grouped into documents.",
+      "WRONG_KIND_OF_DATA": "This client data is not stock movements.",
+      "COUNT_SET_ASIDE": "This count was set aside.",
+      "CUTOFF_TESTS_MAX_LIVE": "An audit holds up to {max} cut-off tests. Set one aside first.",
+      "CUTOFF_TESTS_MAX_KEPT": "An audit keeps up to {max} cut-off tests, those set aside included.",
+      "CUTOFF_SET_ASIDE": "This cut-off test was set aside.",
+      "DOCUMENT_IN_FILE": "This number is in the file. Check it where it was booked.",
+      "SEVERAL_NEEDS_BOOKED": "A document nobody booked is one document.",
+      "WRONG_VALUE_NEEDS_SEVERAL": "Type the part that is wrong only when these are several documents.",
+      "WRONG_VALUE_TOO_LARGE": "The part that is wrong is more than the whole document.",
+      "AMOUNT_INVALID": "This is not an amount. Use digits and one decimal mark.",
+      "CHECK_CHANGED": "Somebody checked this document since you opened the page. Read their check, then correct it if needed.",
+      "CHECKS_MAX": "A document holds up to {max} checks.",
+      "CURSOR_INVALID": "This page cannot be read from there. Reload it.",
+      "MOVED_ON_NEEDED": "Give the day the goods moved, or say that the paper was not produced.",
+      "DOC_NO_NEEDED": "Type the document's number.",
+      "CODE_NEEDED": "Say why it is set aside.",
+      "NOTE_NEEDED": "Say why it is set aside.",
+      "CONCLUSION_NEEDED": "Write what you conclude.",
+      "RESULTS_CHANGED": "Something was recorded in this test since you opened the page. It was read again.",
+      "CONCLUSION_CHANGED": "Somebody concluded or reviewed since you opened the page. It was read again.",
+      "NOT_CONCLUDED": "There is no conclusion to review yet.",
+      "OWN_CONCLUSION": "Another person has to review your conclusion.",
+      "CONCLUSION_OUT_OF_DATE": "This conclusion was given before the last change. It has to be given again first.",
+      "ALREADY_REVIEWED": "This conclusion was already reviewed.",
+      "SIGN_OFFS_MAX": "A cut-off test holds up to {max} conclusions and reviews."
     }
   },
   "externalAudit": {

@@ -602,6 +602,13 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
         reaches: /@\/app-layer\/usecases\/audit-inventory-comparison['"]/,
     }),
     requestFeatureGate({
+        name: 'audit-inventory-cutoff',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-cutoff.ts',
+        entries: ['listCutoffTests', 'getCutoffTest', 'listCutoffDocuments', 'findCutoffDocument', 'makeCutoffTest', 'setCutoffTestAside', 'recordCutoffCheck', 'concludeCutoffTest', 'reviewCutoffTest'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-cutoff['"]/,
+    }),
+    requestFeatureGate({
         name: 'audit-inventory-comparison-export',
         refusedIn: 'src/app-layer/usecases/audit-inventory-comparison-export.ts',
         entries: ['exportComparisonRun'],
@@ -772,6 +779,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/audit-inventory-ageing.ts': reader('GATE', 'Slow-moving and obsolete stock (Infleqt Audit 7d) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-ageing-export.ts': reader('GATE', 'An ageing as an Excel file (Infleqt Audit 7d) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-comparison.ts': reader('GATE', 'A count brought to another day (Infleqt Audit 7e) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-cutoff.ts': reader('GATE', 'A cut-off test (Infleqt Audit 7e) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-comparison-export.ts': reader('GATE', 'A comparison as an Excel file (Infleqt Audit 7e) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-run-export.ts': reader('GATE', 'A calculation as an Excel file (Infleqt Audit 7c) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-datasets.ts': reader('GATE', 'Client data imported for an audit (Infleqt Audit 6a) is the audit edition’s; every entry refuses elsewhere'),

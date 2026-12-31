@@ -540,6 +540,6 @@ export async function readErpSupplierBillFile(ctx: RequestContext, billId: strin
         await readBill(db, ctx, billId);
         return findSupplierBillFile(db, ctx.tenantId, billId);
     });
-    if (!file) throw notFound('Bill not found.');
+    if (!file) throw notFound('Supplier bill not found.');
     return file.read();
 }

@@ -287,7 +287,7 @@ model Tenant {
   workflowRunCheckpoints               WorkflowRunCheckpoint[]
   agentRunCodeArtefacts                AgentRunCodeArtefact[]
   agentMemories                        AgentMemory[]
-  auditWorkpapers                    AuditWorkpaper[]
+  auditWorkpapers                      AuditWorkpaper[]
   auditWorkpaperFindings               AuditWorkpaperFinding[]
   auditWorkpaperSampleReviews          AuditWorkpaperSampleReview[]
   auditWorkpaperNarratives             AuditWorkpaperNarrative[]
@@ -333,6 +333,8 @@ model Tenant {
   auditInventoryLedgerBalances         AuditInventoryLedgerBalance[]
   auditInventoryCounts                 AuditInventoryCount[]
   auditInventoryRuns                   AuditInventoryRun[]
+  auditInventoryCutoffTests            AuditInventoryCutoffTest[]
+  auditInventoryCutoffChecks           AuditInventoryCutoffCheck[]
   auditInventoryDecisions              AuditInventoryDecision[]
   auditInventorySignOffs               AuditInventorySignOff[]
   auditInventoryEvidence               AuditInventoryEvidence[]
@@ -438,410 +440,410 @@ model Tenant {
   legacyIdentityAliases LegacyIdentityAlias[]
 
   /// Modules of its organization this workspace is switched off for (Inflect Business P02, U26).
-  moduleOptOuts                 TenantModuleOptOut[]
-  moduleOutboxEvents            ModuleOutboxEvent[]
-  moduleDispatchHolds           ModuleDispatchHold[]
-  crmAccounts                   CrmAccount[]
-  erpCustomers                  ErpCustomer[]
-  erpSuppliers                  ErpSupplier[]
-  erpTaxRegistrations           ErpTaxRegistration[]
-  erpUnits                      ErpUnit[]
-  erpItems                      ErpItem[]
-  erpCrmMappings                ErpCrmMapping[]
-  erpImportBatches              ErpImportBatch[]
-  erpBooks                      ErpBook[]
-  erpFiscalPeriods              ErpFiscalPeriod[]
-  erpAccountingPolicies         ErpAccountingPolicy[]
-  erpFilingObligations          ErpFilingObligation[]
-  erpNapAuthorities             ErpNapAuthority[]
-  erpIssuerRoutes               ErpIssuerRoute[]
-  erpRoutedSources              ErpRoutedSource[]
-  erpCorrectionApprovalRule     ErpCorrectionApprovalRule?
-  erpAccounts                   ErpAccount[]
-  erpDimensionValues            ErpDimensionValue[]
-  erpJournals                   ErpJournal[]
-  erpJournalLines               ErpJournalLine[]
-  erpSourceEvents               ErpSourceEvent[]
-  erpOpenItems                  ErpOpenItem[]
-  erpSalesDocuments             ErpSalesDocument[]
-  erpSupplierBills              ErpSupplierBill[]
-  erpAllocations                ErpAllocation[]
-  erpOpenItemDisputes           ErpOpenItemDispute[]
-  erpDueReminders               ErpDueReminder[]
-  erpWarehouses                 ErpWarehouse[]
-  erpBins                       ErpBin[]
-  erpStockAuthorities           ErpStockAuthority[]
-  erpItemStockRules             ErpItemStockRule[]
-  erpItemUnitConversions        ErpItemUnitConversion[]
-  erpItemBarcodes               ErpItemBarcode[]
-  erpSupplierItemTerms          ErpSupplierItemTerm[]
-  erpPurchasingPolicies         ErpPurchasingPolicy[]
-  erpPurchaseOrders             ErpPurchaseOrder[]
-  erpPurchaseOrderLines         ErpPurchaseOrderLine[]
-  erpStockLots                  ErpStockLot[]
-  erpStockSerials               ErpStockSerial[]
-  erpStockMovements             ErpStockMovement[]
-  erpStockMovementLines         ErpStockMovementLine[]
-  erpStockBalances              ErpStockBalance[]
-  erpStockReservations          ErpStockReservation[]
-  erpStockActivations           ErpStockActivation[]
-  erpStockCorrections           ErpStockCorrection[]
-  erpReorderRules               ErpReorderRule[]
-  erpReorderProposals           ErpReorderProposal[]
-  erpCostEvents                 ErpCostEvent[]
-  erpBillMatches                ErpBillMatch[]
-  erpBillMatchLines             ErpBillMatchLine[]
-  erpBillOrderStatements        ErpBillOrderStatement[]
+  moduleOptOuts                   TenantModuleOptOut[]
+  moduleOutboxEvents              ModuleOutboxEvent[]
+  moduleDispatchHolds             ModuleDispatchHold[]
+  crmAccounts                     CrmAccount[]
+  erpCustomers                    ErpCustomer[]
+  erpSuppliers                    ErpSupplier[]
+  erpTaxRegistrations             ErpTaxRegistration[]
+  erpUnits                        ErpUnit[]
+  erpItems                        ErpItem[]
+  erpCrmMappings                  ErpCrmMapping[]
+  erpImportBatches                ErpImportBatch[]
+  erpBooks                        ErpBook[]
+  erpFiscalPeriods                ErpFiscalPeriod[]
+  erpAccountingPolicies           ErpAccountingPolicy[]
+  erpFilingObligations            ErpFilingObligation[]
+  erpNapAuthorities               ErpNapAuthority[]
+  erpIssuerRoutes                 ErpIssuerRoute[]
+  erpRoutedSources                ErpRoutedSource[]
+  erpCorrectionApprovalRule       ErpCorrectionApprovalRule?
+  erpAccounts                     ErpAccount[]
+  erpDimensionValues              ErpDimensionValue[]
+  erpJournals                     ErpJournal[]
+  erpJournalLines                 ErpJournalLine[]
+  erpSourceEvents                 ErpSourceEvent[]
+  erpOpenItems                    ErpOpenItem[]
+  erpSalesDocuments               ErpSalesDocument[]
+  erpSupplierBills                ErpSupplierBill[]
+  erpAllocations                  ErpAllocation[]
+  erpOpenItemDisputes             ErpOpenItemDispute[]
+  erpDueReminders                 ErpDueReminder[]
+  erpWarehouses                   ErpWarehouse[]
+  erpBins                         ErpBin[]
+  erpStockAuthorities             ErpStockAuthority[]
+  erpItemStockRules               ErpItemStockRule[]
+  erpItemUnitConversions          ErpItemUnitConversion[]
+  erpItemBarcodes                 ErpItemBarcode[]
+  erpSupplierItemTerms            ErpSupplierItemTerm[]
+  erpPurchasingPolicies           ErpPurchasingPolicy[]
+  erpPurchaseOrders               ErpPurchaseOrder[]
+  erpPurchaseOrderLines           ErpPurchaseOrderLine[]
+  erpStockLots                    ErpStockLot[]
+  erpStockSerials                 ErpStockSerial[]
+  erpStockMovements               ErpStockMovement[]
+  erpStockMovementLines           ErpStockMovementLine[]
+  erpStockBalances                ErpStockBalance[]
+  erpStockReservations            ErpStockReservation[]
+  erpStockActivations             ErpStockActivation[]
+  erpStockCorrections             ErpStockCorrection[]
+  erpReorderRules                 ErpReorderRule[]
+  erpReorderProposals             ErpReorderProposal[]
+  erpCostEvents                   ErpCostEvent[]
+  erpBillMatches                  ErpBillMatch[]
+  erpBillMatchLines               ErpBillMatchLine[]
+  erpBillOrderStatements          ErpBillOrderStatement[]
   erpStockTransfers               ErpStockTransfer[]
   erpStockTransferLines           ErpStockTransferLine[]
   erpStockExceptions              ErpStockException[]
-  erpOutlets                    ErpOutlet[]
-  erpSalesOrders                ErpSalesOrder[]
-  erpSalesOrderLines            ErpSalesOrderLine[]
-  erpDeliveryOutcomes           ErpDeliveryOutcome[]
-  erpBankAccounts               ErpBankAccount[]
-  erpBankStatementProfiles      ErpBankStatementProfile[]
-  erpBankStatements             ErpBankStatement[]
-  erpBankStatementLines         ErpBankStatementLine[]
-  erpBankMovements              ErpBankMovement[]
-  erpBankFeedConnections        ErpBankFeedConnection[]
-  erpBankFeedCheckpoints        ErpBankFeedCheckpoint[]
-  erpBankMatches                ErpBankMatch[]
-  erpBankMatchMovements         ErpBankMatchMovement[]
-  erpBankMatchTargets           ErpBankMatchTarget[]
-  erpPayees                     ErpPayee[]
-  erpPaymentLimits              ErpPaymentLimit[]
-  erpPaymentObligations         ErpPaymentObligation[]
-  erpPaymentBatches             ErpPaymentBatch[]
-  erpPaymentInstructions        ErpPaymentInstruction[]
-  erpPaymentApprovals           ErpPaymentApproval[]
-  erpPaymentDispatches          ErpPaymentDispatch[]
-  erpPaymentNotices             ErpPaymentNotice[]
-  erpCashBoxes                  ErpCashBox[]
-  erpCashVouchers               ErpCashVoucher[]
-  erpCashCounts                 ErpCashCount[]
-  erpBankApprovalSetting        ErpBankApprovalSetting?
-  erpTaxRulesetReviews          ErpTaxRulesetReview[]
-  erpTaxApproverSettings        ErpTaxApproverSetting[]
-  erpTaxCoefficients            ErpTaxCoefficient[]
-  erpTaxEntries                 ErpTaxEntry[]
-  erpTaxFilerProfiles           ErpTaxFilerProfile[]
-  erpTaxPackages                ErpTaxPackage[]
-  erpTaxPackageFiles            ErpTaxPackageFile[]
-  erpTaxPackageEvents           ErpTaxPackageEvent[]
-  erpTaxBridgeSignoffs          ErpTaxBridgeSignoff[]
-  erpEmployments                ErpEmployment[]
-  erpStatutoryRecords           ErpEmployeeStatutoryRecord[]
-  erpContractVersions           ErpEmploymentContractVersion[]
-  erpEmploymentEvents           ErpEmploymentEvent[]
-  erpEmploymentSubmissions      ErpEmploymentSubmission[]
-  erpShifts                     ErpShift[]
-  erpAbsences                   ErpAbsence[]
-  erpLeaveEntries               ErpLeaveEntry[]
-  erpTimeMonths                 ErpTimeMonthApproval[]
-  erpTimeMonthLines             ErpTimeMonthLine[]
-  erpInsuredPersonDetails       ErpInsuredPersonDetail[]
-  erpDeclarationEmployerDetails ErpDeclarationEmployerDetail[]
-  erpDeclarations               ErpDeclaration[]
-  erpDeclarationRecords         ErpDeclarationRecord[]
-  erpDeclarationColumns         ErpDeclarationColumn[]
-  erpDeclarationLiabilities     ErpDeclarationLiability[]
-  erpDeclarationDisputes        ErpDeclarationDispute[]
-  erpDeclarationAttempts        ErpDeclarationAttempt[]
-  erpDeclarationAttemptEvents   ErpDeclarationAttemptEvent[]
-  erpDeclarationProtocols       ErpDeclarationProtocol[]
-  erpSickDocuments              ErpSickDocument[]
-  erpNoiMandates                ErpNoiMandate[]
-  erpNoiCertificates            ErpNoiCertificate[]
-  erpFilingScopes               ErpFilingScope[]
-  erpFilingApproverSettings     ErpFilingApproverSetting[]
-  erpCitYears                   ErpCitYear[]
-  erpCitEntries                 ErpCitEntry[]
-  erpSaftProfiles               ErpSaftProfile[]
-  erpSaftParties                ErpSaftParty[]
-  erpSaftMappings               ErpSaftMapping[]
-  erpFilingPackets              ErpFilingPacket[]
-  erpFilingPacketParts          ErpFilingPacketPart[]
-  erpFilingAttempts             ErpFilingAttempt[]
-  erpFilingAttemptEvents        ErpFilingAttemptEvent[]
-  erpPayrollRuleReviews         ErpPayrollRuleReview[]
-  erpPayrollProfiles            ErpPayrollEmployerProfile[]
-  erpPayrollPostingMaps         ErpPayrollPostingMap[]
-  erpPayTerms                   ErpPayTerms[]
-  erpPayComponents              ErpPayComponent[]
-  erpPayRuns                    ErpPayRun[]
-  erpPayslips                   ErpPayslip[]
-  erpPayrollObligations         ErpPayrollObligation[]
-  erpSalaryInstructions         ErpSalaryInstruction[]
-  erpAssetClasses               ErpAssetClass[]
-  fixedAssets                   FixedAsset[]
-  fixedAssetComponents          FixedAssetComponent[]
-  fixedAssetSchedules           FixedAssetSchedule[]
-  fixedAssetAllocations         FixedAssetAllocation[]
-  fixedAssetEvents              FixedAssetEvent[]
-  erpDepreciationRuns           ErpDepreciationRun[]
-  erpDepreciationLines          ErpDepreciationLine[]
-  erpCloseApproverSettings      ErpCloseApproverSetting[]
-  erpCloseRuns                  ErpCloseRun[]
-  erpCloseSnapshots             ErpCloseSnapshot[]
-  erpCloseItems                 ErpCloseItem[]
-  erpCloseImports               ErpCloseImport[]
-  erpCloseAdjustments           ErpCloseAdjustment[]
-  erpPeriodReopenings           ErpPeriodReopening[]
-  erpReportingProfiles          ErpReportingProfile[]
-  erpStatementMappings          ErpStatementMapping[]
-  erpStatementComparatives      ErpStatementComparative[]
-  erpStatementSets              ErpStatementSet[]
-  erpStatementSignatures        ErpStatementSignature[]
-  erpPublicationPackages        ErpPublicationPackage[]
-  crmPeople                     CrmPerson[]
-  crmAccountPeople              CrmAccountPerson[]
-  crmIdentifiers                CrmIdentifier[]
-  crmLeads                      CrmLead[]
-  crmTimelineEvents             CrmTimelineEvent[]
-  crmIntakeForms                CrmIntakeForm[]
-  crmIntakeFormVersions         CrmIntakeFormVersion[]
-  crmIntakeSubmissions          CrmIntakeSubmission[]
-  crmConsentEvents              CrmConsentEvent[]
-  crmImportBatches              CrmImportBatch[]
-  crmImportRows                 CrmImportRow[]
-  crmImportAliases              CrmImportAlias[]
-  crmImportJournal              CrmImportJournalEntry[]
-  crmPipelines                  CrmPipeline[]
-  crmStages                     CrmStage[]
-  crmDeals                      CrmDeal[]
-  crmStageChanges               CrmStageChange[]
-  crmPrivateNotes               CrmPrivateNote[]
-  assistantProfiles             AssistantProfile[]
-  assistantChats                AssistantChat[]
-  assistantChatTurns            AssistantChatTurn[]
-  assistantMemories             AssistantMemory[]
-  crmProducts                   CrmProduct[]
-  crmQuoteSettings              CrmQuoteSettings?
-  crmQuotes                     CrmQuote[]
-  crmQuoteRevisions             CrmQuoteRevision[]
-  crmQuoteLines                 CrmQuoteLine[]
-  crmQuoteDecisions             CrmQuoteDecision[]
-  crmQuoteDocuments             CrmQuoteDocument[]
-  crmQuoteDocumentLinks         CrmQuoteDocumentLink[]
-  crmQuotePresentations         CrmQuotePresentation[]
-  crmInvoiceIntents             CrmInvoiceIntent[]
-  crmInvoiceIntentEvents        CrmInvoiceIntentEvent[]
-  crmInvoiceHandoffBatches      CrmInvoiceHandoffBatch[]
-  crmInvoiceHandoffRows         CrmInvoiceHandoffRow[]
-  crmInvoiceLinks               CrmInvoiceLink[]
-  crmAccountingConnections      CrmAccountingConnection[]
-  crmChannelConnections         CrmChannelConnection[]
-  crmMailThreads                CrmMailThread[]
-  crmMailMessages               CrmMailMessage[]
-  crmChannelFixtureMessages     CrmChannelFixtureMessage[]
-  crmCalendarEvents             CrmCalendarEvent[]
-  crmChannelFixtureEvents       CrmChannelFixtureEvent[]
-  crmBookingSchedules           CrmBookingSchedule[]
-  crmBookings                   CrmBooking[]
-  crmBookingLinks               CrmBookingLink[]
-  crmMarketingLists             CrmMarketingList[]
-  crmListSubscriptions          CrmListSubscription[]
-  crmSegments                   CrmSegment[]
-  crmSuppressions               CrmSuppression[]
-  crmCampaigns                  CrmCampaign[]
-  crmCampaignRevisions          CrmCampaignRevision[]
-  crmCampaignDecisions          CrmCampaignDecision[]
-  crmCampaignTestSends          CrmCampaignTestSend[]
-  crmCampaignRecipients         CrmCampaignRecipient[]
-  crmMarketingSinkMessages      CrmMarketingSinkMessage[]
-  crmMarketingSinkEntries       CrmMarketingSinkEntry[]
-  crmMarketingSinkAccount       CrmMarketingSinkAccount?
-  crmCampaignDeliveries         CrmCampaignDelivery[]
-  crmMarketingDispatchState     CrmMarketingDispatchState?
-  crmMarketingSinkEvents        CrmMarketingSinkEvent[]
-  crmCampaignDeliveryEvents     CrmCampaignDeliveryEvent[]
-  crmMailReplies                CrmMailReply[]
-  crmAccountingCustomerLinks    CrmAccountingCustomerLink[]
-  crmAccountingItemLinks        CrmAccountingItemLink[]
-  crmInvoiceAttempts            CrmInvoiceAttempt[]
-  crmAccountingFixtureInvoices  CrmAccountingFixtureInvoice[]
-  crmInvoiceBalanceObservations CrmInvoiceBalanceObservation[]
-  crmInvoiceStatusFacts         CrmInvoiceStatusFact[]
-  crmOrderSettings              CrmOrderSettings?
-  crmSalesOrders                CrmSalesOrder[]
-  crmSalesOrderLines            CrmSalesOrderLine[]
-  crmSalesOrderEvents           CrmSalesOrderEvent[]
-  crmStockConnections           CrmStockConnection[]
-  crmStockItemLinks             CrmStockItemLink[]
-  crmStockMovements             CrmStockMovement[]
-  crmStockMovementLines         CrmStockMovementLine[]
-  crmStockFixtureBalances       CrmStockFixtureBalance[]
-  crmStockFixtureMovements      CrmStockFixtureMovement[]
-  crmDeliveryNoteTemplates      CrmDeliveryNoteTemplate[]
+  erpOutlets                      ErpOutlet[]
+  erpSalesOrders                  ErpSalesOrder[]
+  erpSalesOrderLines              ErpSalesOrderLine[]
+  erpDeliveryOutcomes             ErpDeliveryOutcome[]
+  erpBankAccounts                 ErpBankAccount[]
+  erpBankStatementProfiles        ErpBankStatementProfile[]
+  erpBankStatements               ErpBankStatement[]
+  erpBankStatementLines           ErpBankStatementLine[]
+  erpBankMovements                ErpBankMovement[]
+  erpBankFeedConnections          ErpBankFeedConnection[]
+  erpBankFeedCheckpoints          ErpBankFeedCheckpoint[]
+  erpBankMatches                  ErpBankMatch[]
+  erpBankMatchMovements           ErpBankMatchMovement[]
+  erpBankMatchTargets             ErpBankMatchTarget[]
+  erpPayees                       ErpPayee[]
+  erpPaymentLimits                ErpPaymentLimit[]
+  erpPaymentObligations           ErpPaymentObligation[]
+  erpPaymentBatches               ErpPaymentBatch[]
+  erpPaymentInstructions          ErpPaymentInstruction[]
+  erpPaymentApprovals             ErpPaymentApproval[]
+  erpPaymentDispatches            ErpPaymentDispatch[]
+  erpPaymentNotices               ErpPaymentNotice[]
+  erpCashBoxes                    ErpCashBox[]
+  erpCashVouchers                 ErpCashVoucher[]
+  erpCashCounts                   ErpCashCount[]
+  erpBankApprovalSetting          ErpBankApprovalSetting?
+  erpTaxRulesetReviews            ErpTaxRulesetReview[]
+  erpTaxApproverSettings          ErpTaxApproverSetting[]
+  erpTaxCoefficients              ErpTaxCoefficient[]
+  erpTaxEntries                   ErpTaxEntry[]
+  erpTaxFilerProfiles             ErpTaxFilerProfile[]
+  erpTaxPackages                  ErpTaxPackage[]
+  erpTaxPackageFiles              ErpTaxPackageFile[]
+  erpTaxPackageEvents             ErpTaxPackageEvent[]
+  erpTaxBridgeSignoffs            ErpTaxBridgeSignoff[]
+  erpEmployments                  ErpEmployment[]
+  erpStatutoryRecords             ErpEmployeeStatutoryRecord[]
+  erpContractVersions             ErpEmploymentContractVersion[]
+  erpEmploymentEvents             ErpEmploymentEvent[]
+  erpEmploymentSubmissions        ErpEmploymentSubmission[]
+  erpShifts                       ErpShift[]
+  erpAbsences                     ErpAbsence[]
+  erpLeaveEntries                 ErpLeaveEntry[]
+  erpTimeMonths                   ErpTimeMonthApproval[]
+  erpTimeMonthLines               ErpTimeMonthLine[]
+  erpInsuredPersonDetails         ErpInsuredPersonDetail[]
+  erpDeclarationEmployerDetails   ErpDeclarationEmployerDetail[]
+  erpDeclarations                 ErpDeclaration[]
+  erpDeclarationRecords           ErpDeclarationRecord[]
+  erpDeclarationColumns           ErpDeclarationColumn[]
+  erpDeclarationLiabilities       ErpDeclarationLiability[]
+  erpDeclarationDisputes          ErpDeclarationDispute[]
+  erpDeclarationAttempts          ErpDeclarationAttempt[]
+  erpDeclarationAttemptEvents     ErpDeclarationAttemptEvent[]
+  erpDeclarationProtocols         ErpDeclarationProtocol[]
+  erpSickDocuments                ErpSickDocument[]
+  erpNoiMandates                  ErpNoiMandate[]
+  erpNoiCertificates              ErpNoiCertificate[]
+  erpFilingScopes                 ErpFilingScope[]
+  erpFilingApproverSettings       ErpFilingApproverSetting[]
+  erpCitYears                     ErpCitYear[]
+  erpCitEntries                   ErpCitEntry[]
+  erpSaftProfiles                 ErpSaftProfile[]
+  erpSaftParties                  ErpSaftParty[]
+  erpSaftMappings                 ErpSaftMapping[]
+  erpFilingPackets                ErpFilingPacket[]
+  erpFilingPacketParts            ErpFilingPacketPart[]
+  erpFilingAttempts               ErpFilingAttempt[]
+  erpFilingAttemptEvents          ErpFilingAttemptEvent[]
+  erpPayrollRuleReviews           ErpPayrollRuleReview[]
+  erpPayrollProfiles              ErpPayrollEmployerProfile[]
+  erpPayrollPostingMaps           ErpPayrollPostingMap[]
+  erpPayTerms                     ErpPayTerms[]
+  erpPayComponents                ErpPayComponent[]
+  erpPayRuns                      ErpPayRun[]
+  erpPayslips                     ErpPayslip[]
+  erpPayrollObligations           ErpPayrollObligation[]
+  erpSalaryInstructions           ErpSalaryInstruction[]
+  erpAssetClasses                 ErpAssetClass[]
+  fixedAssets                     FixedAsset[]
+  fixedAssetComponents            FixedAssetComponent[]
+  fixedAssetSchedules             FixedAssetSchedule[]
+  fixedAssetAllocations           FixedAssetAllocation[]
+  fixedAssetEvents                FixedAssetEvent[]
+  erpDepreciationRuns             ErpDepreciationRun[]
+  erpDepreciationLines            ErpDepreciationLine[]
+  erpCloseApproverSettings        ErpCloseApproverSetting[]
+  erpCloseRuns                    ErpCloseRun[]
+  erpCloseSnapshots               ErpCloseSnapshot[]
+  erpCloseItems                   ErpCloseItem[]
+  erpCloseImports                 ErpCloseImport[]
+  erpCloseAdjustments             ErpCloseAdjustment[]
+  erpPeriodReopenings             ErpPeriodReopening[]
+  erpReportingProfiles            ErpReportingProfile[]
+  erpStatementMappings            ErpStatementMapping[]
+  erpStatementComparatives        ErpStatementComparative[]
+  erpStatementSets                ErpStatementSet[]
+  erpStatementSignatures          ErpStatementSignature[]
+  erpPublicationPackages          ErpPublicationPackage[]
+  crmPeople                       CrmPerson[]
+  crmAccountPeople                CrmAccountPerson[]
+  crmIdentifiers                  CrmIdentifier[]
+  crmLeads                        CrmLead[]
+  crmTimelineEvents               CrmTimelineEvent[]
+  crmIntakeForms                  CrmIntakeForm[]
+  crmIntakeFormVersions           CrmIntakeFormVersion[]
+  crmIntakeSubmissions            CrmIntakeSubmission[]
+  crmConsentEvents                CrmConsentEvent[]
+  crmImportBatches                CrmImportBatch[]
+  crmImportRows                   CrmImportRow[]
+  crmImportAliases                CrmImportAlias[]
+  crmImportJournal                CrmImportJournalEntry[]
+  crmPipelines                    CrmPipeline[]
+  crmStages                       CrmStage[]
+  crmDeals                        CrmDeal[]
+  crmStageChanges                 CrmStageChange[]
+  crmPrivateNotes                 CrmPrivateNote[]
+  assistantProfiles               AssistantProfile[]
+  assistantChats                  AssistantChat[]
+  assistantChatTurns              AssistantChatTurn[]
+  assistantMemories               AssistantMemory[]
+  crmProducts                     CrmProduct[]
+  crmQuoteSettings                CrmQuoteSettings?
+  crmQuotes                       CrmQuote[]
+  crmQuoteRevisions               CrmQuoteRevision[]
+  crmQuoteLines                   CrmQuoteLine[]
+  crmQuoteDecisions               CrmQuoteDecision[]
+  crmQuoteDocuments               CrmQuoteDocument[]
+  crmQuoteDocumentLinks           CrmQuoteDocumentLink[]
+  crmQuotePresentations           CrmQuotePresentation[]
+  crmInvoiceIntents               CrmInvoiceIntent[]
+  crmInvoiceIntentEvents          CrmInvoiceIntentEvent[]
+  crmInvoiceHandoffBatches        CrmInvoiceHandoffBatch[]
+  crmInvoiceHandoffRows           CrmInvoiceHandoffRow[]
+  crmInvoiceLinks                 CrmInvoiceLink[]
+  crmAccountingConnections        CrmAccountingConnection[]
+  crmChannelConnections           CrmChannelConnection[]
+  crmMailThreads                  CrmMailThread[]
+  crmMailMessages                 CrmMailMessage[]
+  crmChannelFixtureMessages       CrmChannelFixtureMessage[]
+  crmCalendarEvents               CrmCalendarEvent[]
+  crmChannelFixtureEvents         CrmChannelFixtureEvent[]
+  crmBookingSchedules             CrmBookingSchedule[]
+  crmBookings                     CrmBooking[]
+  crmBookingLinks                 CrmBookingLink[]
+  crmMarketingLists               CrmMarketingList[]
+  crmListSubscriptions            CrmListSubscription[]
+  crmSegments                     CrmSegment[]
+  crmSuppressions                 CrmSuppression[]
+  crmCampaigns                    CrmCampaign[]
+  crmCampaignRevisions            CrmCampaignRevision[]
+  crmCampaignDecisions            CrmCampaignDecision[]
+  crmCampaignTestSends            CrmCampaignTestSend[]
+  crmCampaignRecipients           CrmCampaignRecipient[]
+  crmMarketingSinkMessages        CrmMarketingSinkMessage[]
+  crmMarketingSinkEntries         CrmMarketingSinkEntry[]
+  crmMarketingSinkAccount         CrmMarketingSinkAccount?
+  crmCampaignDeliveries           CrmCampaignDelivery[]
+  crmMarketingDispatchState       CrmMarketingDispatchState?
+  crmMarketingSinkEvents          CrmMarketingSinkEvent[]
+  crmCampaignDeliveryEvents       CrmCampaignDeliveryEvent[]
+  crmMailReplies                  CrmMailReply[]
+  crmAccountingCustomerLinks      CrmAccountingCustomerLink[]
+  crmAccountingItemLinks          CrmAccountingItemLink[]
+  crmInvoiceAttempts              CrmInvoiceAttempt[]
+  crmAccountingFixtureInvoices    CrmAccountingFixtureInvoice[]
+  crmInvoiceBalanceObservations   CrmInvoiceBalanceObservation[]
+  crmInvoiceStatusFacts           CrmInvoiceStatusFact[]
+  crmOrderSettings                CrmOrderSettings?
+  crmSalesOrders                  CrmSalesOrder[]
+  crmSalesOrderLines              CrmSalesOrderLine[]
+  crmSalesOrderEvents             CrmSalesOrderEvent[]
+  crmStockConnections             CrmStockConnection[]
+  crmStockItemLinks               CrmStockItemLink[]
+  crmStockMovements               CrmStockMovement[]
+  crmStockMovementLines           CrmStockMovementLine[]
+  crmStockFixtureBalances         CrmStockFixtureBalance[]
+  crmStockFixtureMovements        CrmStockFixtureMovement[]
+  crmDeliveryNoteTemplates        CrmDeliveryNoteTemplate[]
   crmDeliveryNoteTemplateVersions CrmDeliveryNoteTemplateVersion[]
-  crmDeliveryNotes              CrmDeliveryNote[]
-  crmAutomationRuleRevisions    CrmAutomationRuleRevision[]
-  crmAutomationRuns             CrmAutomationRun[]
-  crmAutomationFirings          CrmAutomationFiring[]
-  crmRuleTemplateApplications   CrmRuleTemplateApplication[]
-  taskReminders                 TaskReminder[]
+  crmDeliveryNotes                CrmDeliveryNote[]
+  crmAutomationRuleRevisions      CrmAutomationRuleRevision[]
+  crmAutomationRuns               CrmAutomationRun[]
+  crmAutomationFirings            CrmAutomationFiring[]
+  crmRuleTemplateApplications     CrmRuleTemplateApplication[]
+  taskReminders                   TaskReminder[]
 
   // The PM module's work core (Islestone; module map, A1), in the `pm` schema.
-  pmTeams               Team[]
-  pmWorkflowStates      WorkflowState[]
-  pmProjects            Project[]
-  pmProjectMembers      ProjectMember[]
-  pmProjectKeyPrefixes  ProjectKeyPrefix[]
-  pmProjectKeySequences ProjectKeySequence[]
-  pmWorkItemTypes       WorkItemType[]
-  pmWorkItems           WorkItem[]
-  pmWorkItemKeyAliases  WorkItemKeyAlias[]
-  pmWorkItemRelations   WorkItemRelation[]
-  pmLabels              Label[]
-  pmWorkItemLabels      WorkItemLabel[]
-  pmComments            PmComment[]
-  pmWorkItemWatchers    WorkItemWatcher[]
-  pmWorkItemLinks       WorkItemLink[]
+  pmTeams                    Team[]
+  pmWorkflowStates           WorkflowState[]
+  pmProjects                 Project[]
+  pmProjectMembers           ProjectMember[]
+  pmProjectKeyPrefixes       ProjectKeyPrefix[]
+  pmProjectKeySequences      ProjectKeySequence[]
+  pmWorkItemTypes            WorkItemType[]
+  pmWorkItems                WorkItem[]
+  pmWorkItemKeyAliases       WorkItemKeyAlias[]
+  pmWorkItemRelations        WorkItemRelation[]
+  pmLabels                   Label[]
+  pmWorkItemLabels           WorkItemLabel[]
+  pmComments                 PmComment[]
+  pmWorkItemWatchers         WorkItemWatcher[]
+  pmWorkItemLinks            WorkItemLink[]
   // The PM module's custom fields and saved views (A5a).
-  pmCustomFields        CustomField[]
-  pmCustomFieldOptions  CustomFieldOption[]
-  pmCustomFieldValues   CustomFieldValue[]
-  pmSavedViews          SavedView[]
-  pmWorkItemTypeFields  WorkItemTypeField[]
+  pmCustomFields             CustomField[]
+  pmCustomFieldOptions       CustomFieldOption[]
+  pmCustomFieldValues        CustomFieldValue[]
+  pmSavedViews               SavedView[]
+  pmWorkItemTypeFields       WorkItemTypeField[]
   // A6: cycles, cycle schedules and the transition record.
-  pmCycleSchedules      CycleSchedule[]
-  pmCycles              Cycle[]
-  pmWorkItemTransitions WorkItemTransition[]
+  pmCycleSchedules           CycleSchedule[]
+  pmCycles                   Cycle[]
+  pmWorkItemTransitions      WorkItemTransition[]
   // A7a: milestones.
-  pmWorkItemTemplates      WorkItemTemplate[]
-  pmWorkItemTemplateLabels WorkItemTemplateLabel[]
-  pmProjectTemplates       ProjectTemplate[]
-  pmMilestones          Milestone[]
+  pmWorkItemTemplates        WorkItemTemplate[]
+  pmWorkItemTemplateLabels   WorkItemTemplateLabel[]
+  pmProjectTemplates         ProjectTemplate[]
+  pmMilestones               Milestone[]
   // A7d: repeats.
-  pmWorkItemRecurrences WorkItemRecurrence[]
+  pmWorkItemRecurrences      WorkItemRecurrence[]
   // A8: intake.
-  pmProjectIntakes       ProjectIntake[]
-  pmIntakeNotifyMembers  IntakeNotifyMember[]
-  pmIntakeForms          IntakeForm[]
-  pmIntakeRequests       IntakeRequest[]
+  pmProjectIntakes           ProjectIntake[]
+  pmIntakeNotifyMembers      IntakeNotifyMember[]
+  pmIntakeForms              IntakeForm[]
+  pmIntakeRequests           IntakeRequest[]
   // A9c: inbound email and blocked senders.
-  pmIntakeFollowUps      IntakeFollowUp[]
-  pmIntakeBlockedSenders IntakeBlockedSender[]
-  pmIntakeInboundEmails  IntakeInboundEmail[]
+  pmIntakeFollowUps          IntakeFollowUp[]
+  pmIntakeBlockedSenders     IntakeBlockedSender[]
+  pmIntakeInboundEmails      IntakeInboundEmail[]
   // A14: working calendars.
-  pmWorkingCalendars        WorkingCalendar[]
-  pmWorkingCalendarHolidays WorkingCalendarHoliday[]
+  pmWorkingCalendars         WorkingCalendar[]
+  pmWorkingCalendarHolidays  WorkingCalendarHoliday[]
   // A24: pages and their content.
-  pmPages        Page[]
-  pmPageContents PageContent[]
-  pmPageWatchers     PageWatcher[]
-  pmPageItemMentions PageItemMention[]
+  pmPages                    Page[]
+  pmPageContents             PageContent[]
+  pmPageWatchers             PageWatcher[]
+  pmPageItemMentions         PageItemMention[]
   // A27a: a page's versions.
-  pmPageVersions     PageVersion[]
-  pmSearchVectors    SearchVector[]
-  pmPageSearchVectors PageSearchVector[]
-  pmAttachmentSearchVectors AttachmentSearchVector[]
+  pmPageVersions             PageVersion[]
+  pmSearchVectors            SearchVector[]
+  pmPageSearchVectors        PageSearchVector[]
+  pmAttachmentSearchVectors  AttachmentSearchVector[]
   // A16: goals and initiatives.
-  pmGoals        Goal[]
-  pmInitiatives  Initiative[]
+  pmGoals                    Goal[]
+  pmInitiatives              Initiative[]
   // A19c: time.
-  pmTimeEntries             TimeEntry[]
+  pmTimeEntries              TimeEntry[]
   // A20a: timesheets and the workspace's time tracking settings.
-  pmTimesheets              Timesheet[]
-  pmTimeSettings            TenantTimeSettings?
+  pmTimesheets               Timesheet[]
+  pmTimeSettings             TenantTimeSettings?
   /// Islestone module A20b: the workspace's billable rates.
-  pmBillableRates           BillableRate[]
+  pmBillableRates            BillableRate[]
   // A21a: the default capacity, members' capacity and their time off.
-  pmWorkloadSettings        TenantWorkloadSettings?
-  pmMemberCapacities        MemberCapacity[]
-  pmTimeOff                 TimeOff[]
+  pmWorkloadSettings         TenantWorkloadSettings?
+  pmMemberCapacities         MemberCapacity[]
+  pmTimeOff                  TimeOff[]
   // A23b: dashboards and their widgets.
-  pmDashboards              Dashboard[]
-  pmDashboardWidgets        DashboardWidget[]
+  pmDashboards               Dashboard[]
+  pmDashboardWidgets         DashboardWidget[]
   // A18: calendar sync.
-  pmCalendarSettings        TenantCalendarSettings?
-  pmCalendarConnections     CalendarConnection[]
-  pmCalendarSyncedEvents    CalendarSyncedEvent[]
+  pmCalendarSettings         TenantCalendarSettings?
+  pmCalendarConnections      CalendarConnection[]
+  pmCalendarSyncedEvents     CalendarSyncedEvent[]
   // A31: files and attachments.
-  pmStoredFiles             StoredFile[]
-  pmAttachments             Attachment[]
-  pmFileUploads             FileUpload[]
-  pmFileUsage               TenantFileUsage?
-  pmFileSettings            TenantFileSettings?
+  pmStoredFiles              StoredFile[]
+  pmAttachments              Attachment[]
+  pmFileUploads              FileUpload[]
+  pmFileUsage                TenantFileUsage?
+  pmFileSettings             TenantFileSettings?
   // A35: automation rules and the events waiting for them.
-  pmAutomationRules         PmAutomationRule[]
-  pmAutomationEvents        AutomationEvent[]
-  pmAutomationExecutions    PmAutomationExecution[]
-  pmAutomationCreatedItems  AutomationCreatedWorkItem[]
-  pmAutomationReviewSteps   AutomationReviewStepAddition[]
+  pmAutomationRules          PmAutomationRule[]
+  pmAutomationEvents         AutomationEvent[]
+  pmAutomationExecutions     PmAutomationExecution[]
+  pmAutomationCreatedItems   AutomationCreatedWorkItem[]
+  pmAutomationReviewSteps    AutomationReviewStepAddition[]
   // 6.2b: what approving an agent's proposal made.
-  pmProposalResults         PmProposalResult[]
+  pmProposalResults          PmProposalResult[]
   // 7.1a: what approving an agent's plan made.
-  pmPlanResults             PmPlanResult[]
-  pmPlanResultRecords       PmPlanResultRecord[]
+  pmPlanResults              PmPlanResult[]
+  pmPlanResultRecords        PmPlanResultRecord[]
   // 7.4b: status reports.
-  pmStatusReportDefinitions StatusReportDefinition[]
-  pmStatusReports           StatusReport[]
-  pmStatusReportSends       StatusReportSend[]
+  pmStatusReportDefinitions  StatusReportDefinition[]
+  pmStatusReports            StatusReport[]
+  pmStatusReportSends        StatusReportSend[]
   // 8.3a: exports of the whole workspace.
-  pmWorkspaceExports        WorkspaceExport[]
+  pmWorkspaceExports         WorkspaceExport[]
   // 8.4e: roadmaps and pages shown to anyone with a link.
-  pmPublicLinks             PublicLink[]
-  pmPublicLinkSettings      TenantPublicLinkSettings?
-  pmGuestSettings           TenantGuestSettings?
-  pmProjectGuestInvites     ProjectGuestInvite[]
+  pmPublicLinks              PublicLink[]
+  pmPublicLinkSettings       TenantPublicLinkSettings?
+  pmGuestSettings            TenantGuestSettings?
+  pmProjectGuestInvites      ProjectGuestInvite[]
   // 8.4h: the firms people of a workspace come from.
-  pmFirms                   Firm[]
-  pmFirmMembers             FirmMember[]
-  pmDelegateSessions        DelegateSession[]
-  pmKnowledgeSources        KnowledgeSource[]
-  pmDelegateEntries         DelegateEntry[]
-  pmAutomationSettings      TenantAutomationSettings?
-  pmAutomationUsage         TenantAutomationUsage[]
-  pmApiKeyProjectLimits     ApiKeyProjectLimit[]
-  pmApiIdempotentRequests ApiIdempotentRequest[]
-  pmWebhooks                Webhook[]
-  pmWebhookDeliveries       WebhookDelivery[]
-  pmWebhookDeliveryAttempts WebhookDeliveryAttempt[]
+  pmFirms                    Firm[]
+  pmFirmMembers              FirmMember[]
+  pmDelegateSessions         DelegateSession[]
+  pmKnowledgeSources         KnowledgeSource[]
+  pmDelegateEntries          DelegateEntry[]
+  pmAutomationSettings       TenantAutomationSettings?
+  pmAutomationUsage          TenantAutomationUsage[]
+  pmApiKeyProjectLimits      ApiKeyProjectLimit[]
+  pmApiIdempotentRequests    ApiIdempotentRequest[]
+  pmWebhooks                 Webhook[]
+  pmWebhookDeliveries        WebhookDelivery[]
+  pmWebhookDeliveryAttempts  WebhookDeliveryAttempt[]
   // A39: imports.
-  pmImports                 WorkImport[]
-  pmImportStagedEntities    ImportStagedEntity[]
-  pmImportedEntities        ImportedEntity[]
-  pmImportPersonMatches     ImportPersonMatch[]
+  pmImports                  WorkImport[]
+  pmImportStagedEntities     ImportStagedEntity[]
+  pmImportedEntities         ImportedEntity[]
+  pmImportPersonMatches      ImportPersonMatch[]
   // A39d: connected import sources, and what a source recorded of an item.
-  pmImportSources           ImportSource[]
-  pmImportedChanges         ImportedChange[]
+  pmImportSources            ImportSource[]
+  pmImportedChanges          ImportedChange[]
   // A12d: mentions.
-  pmMentions                Mention[]
+  pmMentions                 Mention[]
   // A12e: each member's notification preferences.
-  pmNotificationPreferences PmNotificationPreference[]
+  pmNotificationPreferences  PmNotificationPreference[]
   // 8.2: who is past My Work's first steps.
-  pmFirstStepsEnds          FirstStepsEnd[]
+  pmFirstStepsEnds           FirstStepsEnd[]
   // A38a: comment by email.
-  pmEmailCommentAddresses   EmailCommentAddress[]
-  pmInboundCommentEmails    InboundCommentEmail[]
+  pmEmailCommentAddresses    EmailCommentAddress[]
+  pmInboundCommentEmails     InboundCommentEmail[]
   // A38b: Slack.
-  pmChatConnections         ChatConnection[]
-  pmChatIdentities          ChatIdentity[]
+  pmChatConnections          ChatConnection[]
+  pmChatIdentities           ChatIdentity[]
   // A38e: the Slack channels automation rules post to.
-  pmChatChannels            ChatChannel[]
+  pmChatChannels             ChatChannel[]
   // A12g: recipient lists.
-  pmRecipientLists          RecipientList[]
-  pmRecipientListMembers    RecipientListMember[]
+  pmRecipientLists           RecipientList[]
+  pmRecipientListMembers     RecipientListMember[]
   // A13: reviews.
-  pmReviewRounds            WorkItemReviewRound[]
-  pmReviewSteps             WorkItemReviewStep[]
-  pmReviewStepLists         WorkItemReviewStepList[]
-  pmReviewers               WorkItemReviewer[]
-  pmTypeReviewSteps         WorkItemTypeReviewStep[]
-  pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
+  pmReviewRounds             WorkItemReviewRound[]
+  pmReviewSteps              WorkItemReviewStep[]
+  pmReviewStepLists          WorkItemReviewStepList[]
+  pmReviewers                WorkItemReviewer[]
+  pmTypeReviewSteps          WorkItemTypeReviewStep[]
+  pmTypeReviewStepReviewers  WorkItemTypeReviewStepReviewer[]
   // A33: checklists and their versions.
-  pmChecklists              Checklist[]
-  pmChecklistVersions       ChecklistVersion[]
-  pmChecklistSections       ChecklistSection[]
-  pmChecklistChecks         ChecklistCheck[]
-  pmChecklistRecords        ChecklistRecord[]
-  pmCheckResults            CheckResult[]
-  pmChecklistSignOffs       ChecklistSignOff[]
+  pmChecklists               Checklist[]
+  pmChecklistVersions        ChecklistVersion[]
+  pmChecklistSections        ChecklistSection[]
+  pmChecklistChecks          ChecklistCheck[]
+  pmChecklistRecords         ChecklistRecord[]
+  pmCheckResults             CheckResult[]
+  pmChecklistSignOffs        ChecklistSignOff[]
   // A34: electrical design's setting and equipment library.
   pmElectricalDesignSettings TenantElectricalDesignSettings?
-  pmElectricalEquipment     ElectricalEquipment[]
+  pmElectricalEquipment      ElectricalEquipment[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -912,7 +914,7 @@ model Organization {
   tenants                      Tenant[]
   memberships                  OrgMembership[]
   invites                      OrgInvite[]
-  provisionedTenantMemberships TenantMembership[]           @relation("OrgProvisionedTenantMemberships")
+  provisionedTenantMemberships TenantMembership[]               @relation("OrgProvisionedTenantMemberships")
   auditLogs                    OrgAuditLog[]
   dashboardWidgets             OrgDashboardWidget[]
   threatLevels                 OrgThreatLevel[]
@@ -953,11 +955,11 @@ model Organization {
 // `provisionedByOrgId` matching this org); manually-granted
 // memberships are preserved.
 model OrgMembership {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   organizationId String
   userId         String
-  role           OrgRole  @default(ORG_READER)
-  createdAt      DateTime @default(now())
+  role           OrgRole   @default(ORG_READER)
+  createdAt      DateTime  @default(now())
   /// When the person themselves joined the organization: they created it or
   /// accepted its invitation. NULL when an administrator added them directly.
   /// The memberships the organization gives them in its workspaces take the
@@ -1255,12 +1257,12 @@ model TenantCustomRole {
 /// Keys are stored as SHA-256 hashes — the plaintext is shown only once at creation.
 /// Supports expiry, revocation, scope restrictions, and last-used tracking.
 model TenantApiKey {
-  id                    String           @id @default(cuid())
+  id                    String                 @id @default(cuid())
   tenantId              String
   name                  String /// Human-friendly label, e.g. "CI/CD Pipeline"
   keyPrefix             String /// First 8 chars of the plaintext key (for identification)
   keyHash               String /// SHA-256 hash of the full plaintext key
-  scopes                Json             @default("[]") /// JSON array of scope strings, e.g. ["controls:read","evidence:write"]
+  scopes                Json                   @default("[]") /// JSON array of scope strings, e.g. ["controls:read","evidence:write"]
   expiresAt             DateTime? /// Optional expiry — null = no expiry
   revokedAt             DateTime? /// Non-null = revoked
   lastUsedAt            DateTime? /// Updated on each successful auth
@@ -1309,15 +1311,15 @@ model TenantApiKey {
   /// the exchange itself, and every `/api/t/**` REST route, still take the key.
   /// It is what the harness criterion `H2.audience_tokens` reads. Set at creation,
   /// never changed: re-issue the key to move it.
-  requiresTokenExchange Boolean          @default(false)
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
-  tenant                Tenant           @relation(fields: [tenantId], references: [id])
-  createdBy             User             @relation("ApiKeyCreator", fields: [createdById], references: [id])
-  agent                 RegisteredAgent? @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  requiresTokenExchange Boolean                @default(false)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id])
+  createdBy             User                   @relation("ApiKeyCreator", fields: [createdById], references: [id])
+  agent                 RegisteredAgent?       @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
   /// The PM module's limit on this key, its projects (Islestone module A37).
   pmProjectLimit        ApiKeyProjectLimit?
-  pmIdempotentRequests ApiIdempotentRequest[]
+  pmIdempotentRequests  ApiIdempotentRequest[]
 
   @@unique([keyHash])
   @@index([tenantId])
@@ -1524,38 +1526,38 @@ model TenantMembership {
   moduleRoles                TenantModuleRole[]
 
   // The PM module's work items this member is accountable for, and watches (A1).
-  pmAssignedWorkItems WorkItem[]         @relation("PmWorkItemAssignee")
-  pmWatchedWorkItems  WorkItemWatcher[]  @relation("PmWorkItemWatcherMember")
+  pmAssignedWorkItems       WorkItem[]                       @relation("PmWorkItemAssignee")
+  pmWatchedWorkItems        WorkItemWatcher[]                @relation("PmWorkItemWatcherMember")
   // A10a: the work items that wait on this member.
-  pmWaitingWorkItems  WorkItem[]         @relation("PmWorkItemWaitingOn")
-  pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
+  pmWaitingWorkItems        WorkItem[]                       @relation("PmWorkItemWaitingOn")
+  pmCustomFieldValues       CustomFieldValue[]               @relation("PmCustomFieldValuePerson")
   // 8.4b: the PM projects this member is in.
-  pmProjects          ProjectMember[]      @relation("PmProjectMembership")
+  pmProjects                ProjectMember[]                  @relation("PmProjectMembership")
   // 8.4h: the firm this member comes from (at most one).
-  pmFirm              FirmMember?          @relation("PmFirmMembership")
+  pmFirm                    FirmMember?                      @relation("PmFirmMembership")
   // A8: the PM projects whose intake notify list names this member.
-  pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
+  pmIntakeNotify            IntakeNotifyMember[]             @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.
-  pmMentions          Mention[]            @relation("PmMentionMember")
-  pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
+  pmMentions                Mention[]                        @relation("PmMentionMember")
+  pmWatchedPages            PageWatcher[]                    @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
-  pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  pmNotificationPreferences PmNotificationPreference[]       @relation("PmNotificationPreferenceMember")
   // 8.2: this member is past My Work's first steps.
-  pmFirstStepsEnds          FirstStepsEnd[]            @relation("PmFirstStepsEndMember")
+  pmFirstStepsEnds          FirstStepsEnd[]                  @relation("PmFirstStepsEndMember")
   // A38a: the addresses this member replies to PM comments at.
-  pmEmailCommentAddresses   EmailCommentAddress[]      @relation("PmEmailCommentAddressMember")
+  pmEmailCommentAddresses   EmailCommentAddress[]            @relation("PmEmailCommentAddressMember")
   // A38b: this member's own Slack users.
-  pmChatIdentities          ChatIdentity[]             @relation("PmChatIdentityMember")
+  pmChatIdentities          ChatIdentity[]                   @relation("PmChatIdentityMember")
   // A21a: this member's hours a week and time off in the PM module.
-  pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
-  pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")
+  pmCapacities              MemberCapacity[]                 @relation("PmMemberCapacityMember")
+  pmTimeOff                 TimeOff[]                        @relation("PmTimeOffMember")
   // A12g: the PM recipient lists this member is on.
-  pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
+  pmRecipientLists          RecipientListMember[]            @relation("PmRecipientListMembership")
   // A13b: the PM types' default review steps that name this member.
-  pmTypeReviewSteps   WorkItemTypeReviewStepReviewer[] @relation("PmTypeReviewStepMember")
+  pmTypeReviewSteps         WorkItemTypeReviewStepReviewer[] @relation("PmTypeReviewStepMember")
   // A16: the PM goals and initiatives this member leads (the removal hook clears both).
-  pmLedGoals          Goal[]               @relation("PmGoalLead")
-  pmLedInitiatives    Initiative[]         @relation("PmInitiativeLead")
+  pmLedGoals                Goal[]                           @relation("PmGoalLead")
+  pmLedInitiatives          Initiative[]                     @relation("PmInitiativeLead")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
@@ -1933,20 +1935,20 @@ model User {
   moduleSeatsHeld               OrganizationModuleSeat[]        @relation("OrganizationModuleSeatHolder")
 
   // What this person made in the PM module (A1): actor stamps the module keeps.
-  pmCreatedWorkItems         WorkItem[]         @relation("PmWorkItemCreator")
-  pmCreatedWorkItemRelations WorkItemRelation[] @relation("PmWorkItemRelationCreator")
-  pmComments                 PmComment[]        @relation("PmCommentAuthor")
-  pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
-  pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
-  pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
-  pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
+  pmCreatedWorkItems         WorkItem[]               @relation("PmWorkItemCreator")
+  pmCreatedWorkItemRelations WorkItemRelation[]       @relation("PmWorkItemRelationCreator")
+  pmComments                 PmComment[]              @relation("PmCommentAuthor")
+  pmCreatedWorkItemLinks     WorkItemLink[]           @relation("PmWorkItemLinkCreator")
+  pmSavedViews               SavedView[]              @relation("PmSavedViewCreator")
+  pmTimeEntries              TimeEntry[]              @relation("PmTimeEntryPerson")
+  pmTimesheets               Timesheet[]              @relation("PmTimesheetPerson")
   /// Islestone module A33b: the checklist sections the person is named to sign.
-  pmChecklistSignOffs        ChecklistSignOff[] @relation("PmChecklistSignOffSigner")
+  pmChecklistSignOffs        ChecklistSignOff[]       @relation("PmChecklistSignOffSigner")
   /// Islestone module 7.4b: the status reports the person writes.
   pmStatusReportDefinitions  StatusReportDefinition[] @relation("PmStatusReportOwner")
   /// Islestone module A20b: the person's own billable rates.
-  pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
-  pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")
+  pmBillableRates            BillableRate[]           @relation("PmBillableRateMember")
+  pmReviewers                WorkItemReviewer[]       @relation("PmWorkItemReviewerPerson")
 
   @@schema("public")
 }
@@ -2974,7 +2976,7 @@ model TenantCalendarConsent {
 }
 
 model UserCalendarConnection {
-  id                    String    @id @default(cuid())
+  id                    String               @id @default(cuid())
   tenantId              String
   userId                String
   /// 'google-calendar' | 'outlook-calendar'.
@@ -2989,7 +2991,7 @@ model UserCalendarConnection {
   /// push that assumes it got what it asked for fails per-event at write time
   /// instead of once at connect time.
   scopesGranted         String[]
-  connectedAt           DateTime  @default(now())
+  connectedAt           DateTime             @default(now())
   /// Set when consent is withdrawn or a refresh returns invalid_grant. The row
   /// is KEPT rather than deleted so the settings UI can say "reconnect" instead
   /// of silently showing a disconnected state, and so C4's cleanup still knows
@@ -3014,17 +3016,17 @@ model UserCalendarConnection {
   calendarRemovedAt     DateTime?
   /// The person's own compliance deadlines are wanted in the calendar. A
   /// connection made for a module's feed alone has this off.
-  deadlinesEnabled      Boolean   @default(true)
+  deadlinesEnabled      Boolean              @default(true)
   /// The modules' feeds that have, or may still have, events in the calendar
   /// (`src/lib/modules/calendar-feeds.ts`). A module adds its feed when it is
   /// turned on and takes it out when its last event is gone, in the
   /// transaction that writes its own row, so the token is never destroyed
   /// while a module still needs it to remove something.
-  moduleFeeds           String[]  @default([])
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
-  tenant                Tenant    @relation(fields: [tenantId], references: [id])
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  moduleFeeds           String[]             @default([])
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  tenant                Tenant               @relation(fields: [tenantId], references: [id])
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// The Islestone module's feed on this connection.
   pmFeeds               CalendarConnection[]
 
@@ -3058,37 +3060,37 @@ model UserCalendarConnection {
 /// entirely by the aggregation and never appears in a new generation, so
 /// "push the new set" leaves orphans nothing ever mentions again.
 model UserCalendarEventMapping {
-  id             String                 @id @default(cuid())
-  tenantId       String
-  userId         String
-  provider       String
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  userId             String
+  provider           String
   /// Which of the calendar's sources this came from (e.g. 'task', 'incident').
-  sourceKey      String
+  sourceKey          String
   /// The source row's id.
-  sourceEntityId String
+  sourceEntityId     String
   /// The provider's id for the event. Empty until the first push succeeds.
-  remoteEventId  String
+  remoteEventId      String
   /// DETERMINISTIC id we supply at creation, derived from the identity columns.
   /// It is what makes a retry a PATCH rather than a second event in someone's
   /// personal calendar — the most visible way this feature can fail, because
   /// the user sees it and we do not.
-  clientEventId  String
+  clientEventId      String
   /// Hash of the event's pushed content, so a change is detected without
   /// reading the remote back. Cheap, and the read would need a scope we do not
   /// request.
-  contentHash    String
+  contentHash        String
   /// The calendar the event was written to (`UserCalendarConnection.externalCalendarId`
   /// then). NULL is the person's first calendar, where the push wrote until
   /// owner decision 856: such an event is taken out there, and written again.
   externalCalendarId String?
-  state          CalendarEventSyncState @default(PUSHED)
+  state              CalendarEventSyncState @default(PUSHED)
   /// Truncated, operator-facing. Never a raw provider body.
-  lastError      String?
-  lastPushedAt   DateTime?
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
-  tenant         Tenant                 @relation(fields: [tenantId], references: [id])
-  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastError          String?
+  lastPushedAt       DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  tenant             Tenant                 @relation(fields: [tenantId], references: [id])
+  user               User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   /// `map:` pins the DB's own constraint name. The migration
   /// (20260818140000_user_calendar_event_mapping) named this index
@@ -3148,18 +3150,18 @@ model TenantInvite {
 }
 
 model TenantScimToken {
-  id         String    @id @default(cuid())
-  tenantId   String
-  label      String
-  tokenHash  String    @unique
-  lastUsedAt DateTime?
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
+  id              String    @id @default(cuid())
+  tenantId        String
+  label           String
+  tokenHash       String    @unique
+  lastUsedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
   /// Who made it, by id. NULL on a token made before 2026-12-29: not recorded,
   /// and shown so. The token goes on working after they leave (owner decision).
   createdByUserId String?
-  updatedAt  DateTime  @updatedAt
-  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  updatedAt       DateTime  @updatedAt
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
   @@schema("public")

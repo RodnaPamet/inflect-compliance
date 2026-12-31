@@ -142,6 +142,9 @@ page	audits/inventory/counts	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/[countId]/enter	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/counts/new	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/cut-off	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/cut-off/[testId]	-	REFUSE	REFUSE	ADMIT
+page	audits/inventory/cut-off/new	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/valuation	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/valuation/[runId]	-	REFUSE	REFUSE	ADMIT
 page	audits/inventory/valuation/new	-	REFUSE	REFUSE	ADMIT
@@ -919,6 +922,15 @@ api	audits/inventory/counts/[countId]/print	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/results	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/review	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/counts/[countId]/sheet	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off/[testId]	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off/[testId]	PATCH	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off/[testId]/checks	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off/[testId]/conclusion	POST	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off/[testId]/document	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off/[testId]/documents	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/cut-off/[testId]/review	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/facets	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/item	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/items	GET	REFUSE	REFUSE	ADMIT

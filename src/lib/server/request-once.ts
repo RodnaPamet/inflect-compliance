@@ -14,42 +14,22 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { cache } from 'react';
 
-interface TogetherRequest {
-    /** By asker, then by what was asked. */
-    readonly answers: Map<object, Map<string, unknown>>;
-    readonly atEnd: Array<() => Promise<void>>;
-}
+/** By asker, then by what was asked. */
+type Answers = Map<object, Map<string, unknown>>;
 
-const requestOfNow = new AsyncLocalStorage<TogetherRequest>();
+const answersOfNow = new AsyncLocalStorage<Answers>();
 
 /** Run the reads of one request: what they ask through this file is asked once. */
-export async function askTogether<T>(reads: () => Promise<T>): Promise<T> {
-    const request: TogetherRequest = { answers: new Map(), atEnd: [] };
-    try {
-        return await requestOfNow.run(request, reads);
-    } finally {
-        for (const end of request.atEnd) await end();
-    }
-}
-
-/** Do `end` when the request of now is over. Only inside `askTogether`. */
-export function atEndOfRequest(end: () => Promise<void>): void {
-    requestOfNow.getStore()?.atEnd.push(end);
-}
+export const askTogether = <T>(reads: () => Promise<T>): Promise<T> => answersOfNow.run(new Map(), reads);
 
 /** What `asker` keeps for the request of now under `asked`, made by `make` the first time; `null` outside `askTogether`. */
 export function keptForRequest<T>(asker: object, asked: string, make: () => T): T | null {
-    const request = requestOfNow.getStore();
-    if (!request) return null;
-    let kept = request.answers.get(asker);
-    if (!kept) request.answers.set(asker, (kept = new Map()));
+    const answers = answersOfNow.getStore();
+    if (!answers) return null;
+    let kept = answers.get(asker);
+    if (!kept) answers.set(asker, (kept = new Map()));
     if (!kept.has(asked)) kept.set(asked, make());
     return kept.get(asked) as T;
-}
-
-/** Forget what `keptForRequest` holds, so that the next one asks again. */
-export function forgetForRequest(asker: object, asked: string): void {
-    requestOfNow.getStore()?.answers.get(asker)?.delete(asked);
 }
 
 type Plain = string | null | undefined;

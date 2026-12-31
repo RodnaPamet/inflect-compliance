@@ -24,9 +24,9 @@ model Milestone {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project   Project    @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  workItems WorkItem[]
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project    Project             @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItems  WorkItem[]
   /// 7.1a: the approved plan that made it, when one did.
   planRecord PmPlanResultRecord?
 

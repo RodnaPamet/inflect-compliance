@@ -83,15 +83,11 @@ describe('what the people do', () => {
         expect(TURNS.reduce((n, t) => n + t.of100, 0)).toBe(100);
         const runner = read('run.mjs');
         expect(runner.match(/: screen\('/g)).toHaveLength(TURNS.filter(({ kind }) => kind === 'page').length);
-        for (const { id, kind } of TURNS) {
-            expect(runner).toMatch(new RegExp(`(^|[\\s{,])'?${id}'?: `, 'm'));
-            expect(LIMITS[kind]).toBeGreaterThan(0);
-        }
-        const launch = read('launch.mjs');
-        for (const { id, kind } of BESIDE) {
-            expect(launch).toContain(`take('${id}'`);
-            expect(LIMITS[kind]).toBeGreaterThan(0);
-        }
+        const known = Array.from(runner.matchAll(/(?:^|[\s{,])'?([a-z][\w-]*)'?: /gm), ([, id]) => id);
+        expect(TURNS.filter(({ id }) => !known.includes(id))).toEqual([]);
+        const taken = Array.from(read('launch.mjs').matchAll(/take\('([\w-]+)'/g), ([, id]) => id);
+        expect(BESIDE.filter(({ id }) => !taken.includes(id))).toEqual([]);
+        expect([...TURNS, ...BESIDE].filter(({ kind }) => !(LIMITS[kind]! > 0))).toEqual([]);
     });
 
     it('falls to a turn by its share, and never outside the list', () => {

@@ -118,12 +118,12 @@ const NOT_OF_ONE_READ = ['if-none-match', 'if-modified-since', 'range'];
 const UNKNOWN = 'null';
 
 /** One read's answer as text, for the array: its route's status and body, or `null` for a read this server does not carry. */
-async function answerTo(asked: string, root: string, headers: Headers, tenantSlug: string): Promise<string> {
+async function answerTo(asked: string, req: NextRequest, headers: Headers, tenantSlug: string): Promise<string> {
     const query = asked.indexOf('?');
     const known = readTogetherOf(query === -1 ? asked : asked.slice(0, query));
     if (!known) return UNKNOWN;
     const reader = READERS[known.read] as Reader<string>;
-    const answer = await reader(new NextRequest(`${root}/${asked}`, { headers }), { params: Promise.resolve({ ...known.params, tenantSlug }) });
+    const answer = await reader(new NextRequest(new URL(`./${asked}`, req.url), { headers }), { params: Promise.resolve({ ...known.params, tenantSlug }) });
     if (!answer.headers.get('content-type')?.startsWith('application/json')) return UNKNOWN;
     return `{"status":${answer.status},"body":${await answer.text()}}`;
 }
@@ -139,14 +139,12 @@ const readTogether = requirePermission<{ tenantSlug: string }>('pm.view', async 
 
     const headers = new Headers(req.headers);
     for (const name of NOT_OF_ONE_READ) headers.delete(name);
-    const { origin, pathname } = req.nextUrl;
-    const root = `${origin}${pathname.slice(0, pathname.lastIndexOf('/'))}`;
     const answers: string[] = [];
     for (const read of asked) {
         // Somebody who has left the screen waits for none of the rest.
         if (req.signal.aborted) break;
         // guardrail-allow: n+1 — one read of the screen after another, on one connection, at most READS_TOGETHER_MAX.
-        answers.push(await answerTo(read, root, headers, params.tenantSlug));
+        answers.push(await answerTo(read, req, headers, params.tenantSlug));
     }
     return new NextResponse(`{"answers":[${answers.join(',')}]}`, { headers: { 'content-type': 'application/json' } });
 });
