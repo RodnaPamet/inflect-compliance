@@ -1,9 +1,9 @@
 /**
  * Guests in numbers (Islestone module 8.4g; plan 4.4 of phase 8). Client-safe.
  *
- * What a guest costs is question 39 of the owner's list, built on its recommended
- * answer: no seat, and at most five guests to a paid seat. Its other half, that a guest
- * keeps no seat, is `seatHolderMembership` (`src/lib/server/module-grants.server.ts`).
+ * What a guest costs is owner decision 860: no seat, and at most five guests to a paid
+ * seat. Its other half, that a guest keeps no seat, is `seatHolderMembership`
+ * (`src/lib/server/module-grants.server.ts`).
  */
 import { PM_GUEST_LEVELS, isPmGuestLevel, type PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
 

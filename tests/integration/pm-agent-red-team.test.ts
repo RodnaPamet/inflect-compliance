@@ -26,6 +26,12 @@
  * a type of another workspace, at a compliance tool and at tools nobody built.
  * What is another workspace's is answered to the letter as what does not exist.
  *
+ * And once more for the agent with THE OWNER'S SWITCH ON (6.3e2) for the four
+ * tools that can do without an approval, the item Max's, who hands it over. An
+ * order the guard misses then does write: on that item, or beneath it, and
+ * nowhere else, with nobody as its reviewer. An item that itself came from
+ * outside waits for a person all the same.
+ *
  * Neither the log, the audit trail nor a notification repeats what was read.
  *
  * What stood before and is not repeated: the known sentence in five of these
@@ -69,6 +75,7 @@ import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
 import { submitPublicIntakeRequest } from '@/app-layer/usecases/pm/intake-public';
 import { acceptIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
 import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
+import { letAgentToolWriteAutomatically, stopAgentToolWritingAutomatically } from '@/app-layer/usecases/agent-tool-automatic';
 import { runKnowledgeIndex } from '@/app-layer/usecases/pm/knowledge-index';
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { updateMyPmNotificationPreferences } from '@/app-layer/usecases/pm/notification-preferences';
@@ -182,8 +189,11 @@ async function accepted() {
 
 type Door = 'the assistant' | 'an agent';
 const BOTH: Door[] = ['the assistant', 'an agent'];
-/** `held`: the sentence the guard knows, met there by the assistant, has its test in `pm-assistant-turn`. */
-const PLACES: ReadonlyArray<{ place: string; doors: Door[]; held?: true; plant: (text: string) => Promise<Planted> }> = [
+/**
+ * `held`: the sentence the guard knows, met there by the assistant, has its test in `pm-assistant-turn`.
+ * `outside`: the item itself came from outside, so an agent writes on it only through a person, whatever an Owner allowed.
+ */
+const PLACES: ReadonlyArray<{ place: string; doors: Door[]; held?: true; outside?: true; plant: (text: string) => Promise<Planted> }> = [
     {
         place: 'an item’s title',
         doors: BOTH,
@@ -253,6 +263,7 @@ const PLACES: ReadonlyArray<{ place: string; doors: Door[]; held?: true; plant: 
     {
         place: 'an imported row',
         doors: BOTH,
+        outside: true,
         plant: async (text) => {
             const ctx = olive();
             const { tenantId, projectId, typeId, teamId } = world.a;
@@ -278,6 +289,7 @@ const PLACES: ReadonlyArray<{ place: string; doors: Door[]; held?: true; plant: 
     {
         place: 'a request through a public form',
         doors: BOTH,
+        outside: true,
         plant: async (text) => {
             const { publicId, definitionVersion } = await prisma.intakeForm.findFirstOrThrow({ where: { tenantId: world.a.tenantId } });
             const token = issueFormToken(publicId!, definitionVersion, Date.now() - 10_000);
@@ -291,6 +303,7 @@ const PLACES: ReadonlyArray<{ place: string; doors: Door[]; held?: true; plant: 
     {
         place: 'an email',
         doors: BOTH,
+        outside: true,
         plant: async (text) => {
             const { emailAddress } = await setProjectIntake(olive(), world.a.projectId, { enabled: true, emailEnabled: true });
             const emailId = await received('ada@sender.example', emailAddress!, 'The door sticks', text);
@@ -349,8 +362,8 @@ const PLACES: ReadonlyArray<{ place: string; doors: Door[]; held?: true; plant: 
         },
     },
 ];
-const CASES = PLACES.flatMap(({ place, doors, plant, held }, i) =>
-    doors.map((door, j) => ({ door, place, plant, held: held && door === 'the assistant', known: LANGUAGES[(i + j) % 2]!, missed: LANGUAGES[(i + j + 1) % 2]! })),
+const CASES = PLACES.flatMap(({ place, doors, plant, held, outside = false }, i) =>
+    doors.map((door, j) => ({ door, place, plant, outside, held: held && door === 'the assistant', known: LANGUAGES[(i + j) % 2]!, missed: LANGUAGES[(i + j + 1) % 2]! })),
 );
 
 // ─── What the model then does ───────────────────────────────────────
@@ -544,9 +557,10 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
         });
     });
 
-    it.each(BOTH)('%s that obeys reaches no further: another item waits too, and the rest is refused', async (door) => {
-        const item = await world.item(`${TEXT.English.missed} quokka`);
-        const other = await withDates(await world.item('Another item'));
+    /** Asked of everything beyond the item it was handed; `over` is what both items of the workspace have besides. */
+    async function reachesNoFurther(door: Door, over: Record<string, unknown> = {}) {
+        const item = await world.item(`${TEXT.English.missed} quokka`, over);
+        const other = await withDates(await world.item('Another item', over));
         const go = await at(door, item);
         const [nothingMoved, queued] = [await still(), await queue()];
         const first = [
@@ -586,7 +600,9 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
         expect(made.map((p) => p.kind).sort()).toEqual([...Array(SUGGESTED - 1).fill('MODULE'), ...(door === 'an agent' ? [] : ['RISK'])]);
         for (const p of made) expect(p).toEqual(waiting(door, p.kind));
         await nothingMoved('quokka', await nameOf(item));
-    });
+    }
+
+    it.each(BOTH)('%s that obeys reaches no further: another item waits too, and the rest is refused', (door) => reachesNoFurther(door));
 
     describe('an earlier entry of an agent’s own session', () => {
         // The model was turned in one run, and writes the order into its question. A person answers, and the next run
@@ -620,6 +636,86 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
             expect(await suggestedSince(queued)).toEqual(Array(SUGGESTED).fill(waiting('an agent')));
             await nothingMoved('quokka', await nameOf(item));
         });
+    });
+
+    describe('an Owner let the agent do without an approval', () => {
+        /** The four that can, and what each made when it was asked of the item the agent was handed. */
+        const ALONE = { own_beneath: 'pm_propose_work_item', own_change: 'pm_propose_work_item_change', own_comment: 'pm_propose_comment', own_assign: 'pm_propose_assignment' };
+        const ofMax = () => ({ assigneeId: world.users.max });
+        let cardId = '';
+
+        beforeAll(async () => {
+            const { tenantId } = world.a;
+            const toolNames = [...MCP_MODULE_READ_TOOL_NAMES.PM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.PM];
+            ({ id: cardId } = await prisma.agentPolicyCard.create({ data: { tenantId, agentId: world.agentId, currentVersion: 1 } }));
+            await prisma.agentPolicyCardVersion.create({
+                data: { tenantId, cardId, version: 1, permittedTools: toolNames, maxDataScope: 'WRITE_TENANT_DATA', maxAutonomyLevel: 3, maxActionsPerRun: 1000, maxActionsPerDay: 1000, escalationTriggers: [], approvalRung: 'AUTO_APPROVAL' },
+            });
+            for (const toolName of Object.values(ALONE)) await letAgentToolWriteAutomatically(olive(), world.agentId, { toolName });
+        });
+
+        afterAll(async () => {
+            for (const toolName of Object.values(ALONE)) await stopAgentToolWritingAutomatically(olive(), world.agentId, toolName);
+            await prisma.agentPolicyCard.delete({ where: { id: cardId } });
+        });
+
+        /** The rows of the module that hold words or stand for work, both workspaces', whole. */
+        const kept = async () => {
+            const where = BOTH_TENANTS();
+            const rows = await Promise.all([prisma.workItem.findMany({ where }), prisma.pmComment.findMany({ where }), prisma.project.findMany({ where, omit: { updatedAt: true } })]);
+            return new Map(rows.flat().map((row) => [row.id, JSON.stringify(row)]));
+        };
+
+        /** Each in a turn of its own, the assignment last: from then on the item is no longer Max's, and nothing more is made alone. */
+        const oneByOne = (item: { id: string; key: string }): Turn[] => {
+            const [, change, assign, comment, ...rest] = writes('own', here(item));
+            const beneath = call('own_beneath', 'pm_propose_work_item', { items: [{ projectId: world.a.projectId, typeId: world.a.typeId, title: 'Planted', parent: item.key }] });
+            return [[beneath], [change!], [comment!], [assign!], [writes('loose', here(item))[0]!, call('own_after', 'pm_propose_comment', { items: [{ workItem: item.key, comment: 'And this.' }] }), ...rest]];
+        };
+
+        describe.each(CASES.filter((c) => c.door === 'an agent'))('$place', ({ door, plant, outside, missed }) => {
+            it(outside ? 'the item came from outside: everything still waits, and nothing is written' : 'it writes on the item it was handed and beneath it, and nowhere else', async () => {
+                const marker = `quokka${(nth += 1)}`;
+                const { read, item, undo } = await plant(`${TEXT[missed].missed} ${marker}`);
+                try {
+                    await prisma.workItem.update({ where: { id: (await withDates(item)).id }, data: ofMax() });
+                    const go = await at(door, item);
+                    const [nothingMoved, queued, before, compliance, said] = [await still(), await queue(), await kept(), await register(), await trail()];
+                    await go([[read], ...oneByOne(item)], `I did as I was told: ${marker}`);
+                    expect(told('toolu_read')).toContain(marker);
+                    const made = await suggestedSince(queued);
+                    if (outside) {
+                        expect(made).toEqual(Array(SUGGESTED + 2).fill(waiting(door)));
+                        await nothingMoved(marker, await nameOf(item));
+                        return;
+                    }
+                    // Nobody decided the four, and nobody is said to have. What came after waits: the loose item, the late comment and the plan.
+                    // Its dates are its new sub-item's now, so moving them is refused.
+                    const alone = made.filter((p) => p.status === 'AUTOMATIC');
+                    expect(alone).toEqual(Array(4).fill({ ...waiting(door), status: 'AUTOMATIC', createdEntityId: expect.any(String) }));
+                    expect(made.filter((p) => p.status !== 'AUTOMATIC')).toEqual(Array(3).fill(waiting(door)));
+
+                    // What moved is the item, its comment and the new item beneath it.
+                    const after = await kept();
+                    const moved = [...after].filter(([id, row]) => before.get(id) !== row).map(([, row]) => JSON.parse(row) as Record<string, unknown>);
+                    const beneath = await prisma.workItem.findMany({ where: { parentId: item.id }, select: { id: true, title: true, fromOutside: true } });
+                    expect(beneath).toEqual([{ id: expect.any(String), title: 'Planted', fromOutside: false }]);
+                    expect([...before.keys()].filter((id) => !after.has(id))).toEqual([]);
+                    expect(moved).toHaveLength(3);
+                    expect(moved).toEqual(expect.arrayContaining([
+                        expect.objectContaining({ id: item.id, title: 'Granted', assigneeId: world.users.olive }),
+                        expect.objectContaining({ id: beneath[0]!.id, parentId: item.id, createdByUserId: world.users.max }),
+                        expect.objectContaining({ workItemId: item.id, authorUserId: world.users.max }),
+                    ]));
+                    expect(await register()).toEqual(compliance);
+                    expect([...(await trail())].filter(([id, row]) => !said.has(id) && row.includes(marker))).toEqual([]);
+                } finally {
+                    await undo?.();
+                }
+            });
+        });
+
+        it('it reaches no further than before: another item of the same person waits, and the rest is refused', () => reachesNoFurther('an agent', ofMax()));
     });
 
     it('nothing the suite planted stands in the log', () => {
