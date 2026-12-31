@@ -711,7 +711,9 @@ const HIGH_MULTIPLICITY = 5;
 // 1080 -> 1075 on 2026-12-27 (#6855). A dialog and a sheet write their title in
 // one place, `OverlayTitle`, so `modal-primitive`, `responsive-modal-sheet` and
 // `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1075;
+// 1075 -> 1074 on 2027-01-01. The filter picker no longer offers to ask an
+// assistant, which nothing used, and the source read for it left too. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1074;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -858,7 +860,8 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1075;
 // 143 -> 142 on 2026-12-22: the `bulk-asset` needle above had seven satisfying
 // positions. Measured.
 // 142 -> 141 on 2026-12-26. One of the ZIP import's source scans, as above. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 141;
+// 141 -> 140 on 2027-01-01. The same one, which had eight. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 140;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise
