@@ -50,6 +50,7 @@ import {
     isDirectoryObjectId,
     servicePrincipalObjectIdOf,
 } from '@/lib/agentic/service-principal-disable';
+import { escapeLike } from '@/lib/search/like';
 
 import { assertAgentGovernanceWrite } from '../policies/agent-governance.policies';
 import { assertCanRead } from '../policies/common';
@@ -113,7 +114,7 @@ export async function servicePrincipalLinkConfirmed(
                 where: {
                     tenantId: ctx.tenantId,
                     discoveredId: {
-                        equals: `${ENTRA_SP_DISCOVERED_PREFIX}${wanted}`,
+                        equals: escapeLike(`${ENTRA_SP_DISCOVERED_PREFIX}${wanted}`),
                         mode: 'insensitive',
                     },
                 },

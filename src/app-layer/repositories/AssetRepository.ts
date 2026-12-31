@@ -4,6 +4,7 @@ import { Prisma, AssetType, AssetStatus, Criticality } from '@prisma/client';
 import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '@/lib/pagination';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { withDeleted } from '@/lib/soft-delete';
+import { escapeLike } from '@/lib/search/like';
 import { parseEnumListFilter } from '../domain/list-filter';
 
 export interface AssetKpiCounts {
@@ -220,14 +221,14 @@ export class AssetRepository {
         );
         if (filters?.q) {
             where.OR = [
-                { name: { contains: filters.q, mode: 'insensitive' } },
-                { classification: { contains: filters.q, mode: 'insensitive' } },
+                { name: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                { classification: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                 // Legacy free-text owner (import fallback) …
-                { owner: { contains: filters.q, mode: 'insensitive' } },
+                { owner: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                 // … AND the resolved assignee's name/email, so searching by the
                 // owner set in the UI (ownerUserId) actually matches.
-                { ownerUser: { is: { name: { contains: filters.q, mode: 'insensitive' } } } },
-                { ownerUser: { is: { email: { contains: filters.q, mode: 'insensitive' } } } },
+                { ownerUser: { is: { name: { contains: escapeLike(filters.q), mode: 'insensitive' } } } },
+                { ownerUser: { is: { email: { contains: escapeLike(filters.q), mode: 'insensitive' } } } },
             ];
         }
 

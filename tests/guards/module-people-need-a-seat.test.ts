@@ -25,9 +25,9 @@ const NEEDS_NO_SEAT: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/erp/hr/records.ts': 'reads names',
 };
 
-const readers = repoFiles('src/app-layer')
+const readers = repoFiles({ under: 'src/app-layer', extensions: ['.ts'] })
     .map(repoRelative)
-    .filter((f) => /\/(?:crm|erp)\//.test(f) && f.endsWith('.ts'))
+    .filter((f) => /\/(?:crm|erp)\//.test(f))
     .map((file) => ({ file, code: codeOf(fs.readFileSync(file, 'utf8')) }))
     .filter(({ code }) => READS_MEMBERS.test(code));
 

@@ -23,6 +23,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
 import { formatMinorAsDecimal, normaliseCurrency, parseAmountToMinor } from '@/lib/crm/money';
+import { escapeLike } from '@/lib/search/like';
 import {
     assertCrm,
     assertMayWorkDeal,
@@ -387,7 +388,7 @@ export function dealListWhere(ctx: RequestContext, pipelineId: string | null, f:
     const currency = filterCurrency(f.currency);
     if (currency) and.push({ currency });
     const q = nameKey(f.q ?? '');
-    if (q) and.push({ OR: [{ titleKey: { contains: q } }, { account: { nameKey: { contains: q } } }] });
+    if (q) and.push({ OR: [{ titleKey: { contains: escapeLike(q) } }, { account: { nameKey: { contains: escapeLike(q) } } }] });
     if (f.closedFrom || f.closedTo) {
         and.push({ closedAt: { not: null, ...(f.closedFrom ? { gte: f.closedFrom } : {}), ...(f.closedTo ? { lte: f.closedTo } : {}) } });
     }
