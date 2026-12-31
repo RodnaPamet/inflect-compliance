@@ -42,9 +42,10 @@ export interface TargetLineProps extends ChartTargetConfig {}
 
 export function TargetLine({ value, label }: TargetLineProps) {
     const ctx = useChartContext();
-    const y = ctx.yScale(value);
-    const left = ctx.leftAxisMargin ?? 0;
-    const right = ctx.width;
+    // The scales begin at the plot, and this is drawn in the whole chart's SVG.
+    const y = ctx.margin.top + ctx.yScale(value);
+    const left = ctx.margin.left;
+    const right = left + ctx.width;
 
     return (
         <g

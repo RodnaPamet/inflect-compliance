@@ -437,7 +437,7 @@
  "packages/ui/src/components/ui/charts/areas.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "Upgraded GENERIC->MIXED by the mechanical pass (brand-as-text): areas.tsx:102 text-brand-default. Audited note: Generic visx area-series renderer driven entirely by ChartContext. No domain vocabulary, no UI copy, no storage. The `text-brand-*` defaults are NOT brand-as-text findings: they set `color` so that the SVG `fill`/`stroke` resolve via `currentColor` — a non-text paint, which the rule explicitly permits (see notes)."
+  "reason": "Upgraded GENERIC->MIXED by the mechanical pass (brand-as-text): the default colours `text-brand-default` and `text-brand-emphasis`. Generic area-series renderer driven entirely by ChartContext. No domain vocabulary, no UI copy, no storage. The `text-brand-*` defaults are NOT brand-as-text findings: they set `color` so that the SVG `fill`/`stroke` and the gradient stops resolve via `currentColor`, a non-text paint, which the rule explicitly permits (see notes)."
  },
  "packages/ui/src/components/ui/charts/bar-field-3d.tsx": {
   "classification": "GENERIC",
@@ -462,7 +462,7 @@
  "packages/ui/src/components/ui/charts/chart-context.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Two React contexts plus their accessor hooks. The two English strings are thrown `Error` messages ('No chart context'), not JSX text, aria-*, title, or a copy parameter default, so they are not `copy` under the stated rule."
+  "reason": "Two React contexts plus their accessor hooks. The two English strings are thrown `Error` messages ('No chart context: ...'), not JSX text, aria-*, title, or a copy parameter default, so they are not `copy` under the stated rule."
  },
  "src/components/ui/charts/chart-frame.tsx": {
   "classification": "MIXED",
@@ -537,12 +537,12 @@
  "packages/ui/src/components/ui/charts/time-series-chart.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "The slice's generic interactive time-series host: context providers, scales, hover capture, tooltip wrapper. Its default empty state reads its text through next-intl (#5312) and its head matter is product-neutral (Islestone #7). It stays MIXED for the mechanical pass alone: the hover dot's default `text-brand-emphasis` (`fill=\"currentColor\"`) trips brand-as-text, the same non-text fill case as areas.tsx and bars.tsx."
+  "reason": "The slice's generic interactive time-series host: context providers, scales, hover capture, tooltip layer. Its default empty state reads its text through next-intl (#5312) and it carries no domain vocabulary. It stays MIXED for the mechanical pass alone: the hover dot's default `text-brand-emphasis` (`fill=currentColor`) trips brand-as-text, the same non-text fill case as areas.tsx and bars.tsx."
  },
  "packages/ui/src/components/ui/charts/tooltip-sync.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "27-line context provider holding a single hovered-Date state. Nothing but React."
+  "reason": "Small context provider holding a single hovered-Date state. Nothing but React."
  },
  "packages/ui/src/components/ui/charts/types.ts": {
   "classification": "GENERIC",
@@ -557,7 +557,7 @@
  "packages/ui/src/components/ui/charts/use-tooltip.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Internal hook wrapping @visx/tooltip with RAF throttling, bisector nearest-point lookup and cross-chart sync. No copy, no domain vocabulary, no storage, no domain imports."
+  "reason": "Internal hook that keeps the hovered date of a chart, its own or the one shared through ChartTooltipSync, and derives the tooltip from it: nearest datum to the pointer, at most one pick per animation frame. No copy, no domain vocabulary, no storage, no domain imports."
  },
  "packages/ui/src/components/ui/charts/utils.ts": {
   "classification": "GENERIC",
@@ -567,12 +567,12 @@
  "packages/ui/src/components/ui/charts/x-axis.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Token-backed visx AxisBottom plus optional grid lines, tick density delegated to layout.ts. All colours are design-system CSS vars (--border-default, --content-muted, --content-emphasis); no brand token, no copy, no domain terms."
+  "reason": "Token-backed visx AxisBottom plus optional grid lines, tick density and tick choice delegated to layout.ts. All colours are design-system CSS vars (--border-default, --border-subtle, --content-muted, --content-emphasis); no brand token, no copy, no domain terms."
  },
  "packages/ui/src/components/ui/charts/y-axis.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Token-backed visx AxisLeft with label-width measurement feeding the left margin back into ChartContext. Same clean token vocabulary as x-axis.tsx; no copy, no domain terms."
+  "reason": "Token-backed visx AxisLeft plus optional grid lines, with label-width measurement feeding the left margin back into ChartContext. Same clean token vocabulary as x-axis.tsx; no copy, no domain terms."
  },
  "src/components/ui/checkbox.tsx": {
   "classification": "GENERIC",
