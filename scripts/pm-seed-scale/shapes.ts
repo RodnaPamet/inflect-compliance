@@ -13,7 +13,7 @@
  * Pure data: the seed and the perf run read the same shape.
  */
 
-export type ShapeName = 'mini' | '10k' | '100k';
+export type ShapeName = 'mini' | '10k' | '100k' | 'launch';
 
 export interface Shape {
     name: ShapeName;
@@ -25,6 +25,10 @@ export interface Shape {
     teams: number;
     /** Items per project, the largest first; the sum is each workspace's size. */
     projects: readonly number[];
+    /** How many workspaces, `<slug>-1` and on, for a shape of many small ones; absent, the heavy one and its sibling. */
+    workspaces?: number;
+    /** How many members of each workspace sign in, the owner first; absent, the heavy workspace's owner alone. */
+    signIn?: number;
 }
 
 const repeat = (n: number, size: number): number[] => Array.from({ length: n }, () => size);
@@ -38,11 +42,16 @@ const repeat = (n: number, size: number): number[] => Array.from({ length: n }, 
  * sibling of a tenth, as this seed had until its 100k run was first judged,
  * one workspace holds ten elevenths of every table, a read of the workspace is
  * a read of the table, and a sequential scan is then rightly the cheapest plan.
+ *
+ * `launch` is many small companies instead, for the run of a launch day
+ * (`scripts/pm-perf/launch.mjs`): four people of each sign in. `--workspaces N`
+ * seeds another number of them.
  */
 export const SHAPES: Readonly<Record<ShapeName, Shape>> = {
     mini: { name: 'mini', slug: 'pm-perf-mini', members: 6, teams: 1, projects: [300, 100, 100] },
     '10k': { name: '10k', slug: 'pm-perf-10k', members: 60, teams: 1, projects: repeat(10, 1_000) },
     '100k': { name: '100k', slug: 'pm-perf-100k', members: 300, teams: 5, projects: [20_000, ...repeat(10, 4_211), ...repeat(9, 4_210)] },
+    launch: { name: 'launch', slug: 'pm-perf-launch', members: 6, teams: 1, projects: [500, 300, 100, 100], workspaces: 50, signIn: 4 },
 };
 
 /** The work items of one workspace of a shape. */
@@ -67,6 +76,11 @@ export const PM_PERF_ORG_SLUG = 'pm-perf-org';
 /** The sibling of a heavy workspace. */
 export function siblingSlug(shape: Shape): string {
     return `${shape.slug}-sib`;
+}
+
+/** Every workspace of a shape, by its slug. */
+export function workspaceSlugs(shape: Shape): string[] {
+    return shape.workspaces === undefined ? [shape.slug, siblingSlug(shape)] : Array.from({ length: shape.workspaces }, (_, i) => `${shape.slug}-${i + 1}`);
 }
 
 /**
