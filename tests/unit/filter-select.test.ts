@@ -7,15 +7,11 @@
  *    drives single/multi-select, per-filter empty states, range token
  *    resolution, and option-membership lookup. Directly testable.
  *
- * 2. **Component contract** (`filter-select.tsx`) — source-level invariants
- *    that pin the observable UX: `cmdk` wired with `loop`, keyboard shortcut
- *    `"f"` to open, Escape cascade (range → back → close), single-select
- *    closes the popover, range panel invoked for `type: "range"` filters,
- *    filter count badge on the trigger, `Enter` on empty input falls through
- *    to `onEmptySubmit`.
- *
- * As with the other filter test suites we stay in node-env jest and rely on
- * source inspection for the React portion.
+ * 2. **Component contract** (`filter-select.tsx`) — the few source-level
+ *    invariants that a rendered test cannot see. What the picker does (the
+ *    Escape cascade, closing after a choice, the range panel, the count, the
+ *    search inside a filter) is asserted in
+ *    `tests/rendered/filter-select.test.tsx`.
  */
 
 import * as fs from 'fs';
@@ -38,11 +34,9 @@ import {
 import { codeOf } from '../helpers/source-blocks';
 
 /**
- * MASKED AT THE READ SEAM — #2246 Class A. The 43 component-contract
- * assertions below matched the bytes on disk, comments included; three of
- * their needles were measured matching fewer times through the mask than raw
- * (`onEscapeKeyDown`, `shouldFilter`, `range`). `codeOf` keeps string
- * literals, so the `cmdk` prop and shortcut-key assertions still bind.
+ * MASKED AT THE READ SEAM — #2246 Class A: a comment that names a thing must
+ * not satisfy an assertion about it. `codeOf` keeps string literals, so the
+ * `cmdk` prop and shortcut-key assertions still bind.
  */
 const SELECT_SRC = codeOf(
     fs.readFileSync(
@@ -227,16 +221,17 @@ describe('FilterSelect — component public contract', () => {
             'onSelect',
             'onRemove',
             'onRemoveFilter',
-            'onOpenFilter',
+            'searchPlaceholder',
+            'searchValue',
             'onSearchChange',
-            'onSelectedFilterChange',
+            'onSearchCommit',
+            'searchId',
+            'hostRef',
             'activeFilters',
-            'isAdvancedFilter',
             'children',
-            'emptyState',
             'className',
         ]) {
-            expect(SELECT_SRC).toContain(prop);
+            expect(SELECT_SRC).toMatch(new RegExp(`^ {4}${prop}\\??: `, 'm'));
         }
     });
 
@@ -254,36 +249,13 @@ describe('FilterSelect — component public contract', () => {
         expect(SELECT_SRC).toMatch(/<kbd[\s\S]*?>[\s\S]*?F[\s\S]*?<\/kbd>/);
     });
 
-    it('Escape cascade: range-with-bounds → close; drill-in → back; top-level → close', () => {
-        // Range path: when both bounds are set, Escape closes rather than drilling back.
-        expect(SELECT_SRC).toMatch(/selectedFilter\?\.type === ['"]range['"]/);
-        expect(SELECT_SRC).toMatch(/goBackOrClose/);
-        expect(SELECT_SRC).toMatch(/onEscapeKeyDown/);
-    });
-
-    it('CommandInput treats Escape / empty-Backspace as goBackOrClose', () => {
-        expect(SELECT_SRC).toMatch(/e\.key === ['"]Escape['"]/);
-        expect(SELECT_SRC).toMatch(/e\.key === ['"]Backspace['"][\s\S]*?Delete/);
-        // Both paths must preventDefault to stop cmdk from swallowing the key.
-        expect(SELECT_SRC).toMatch(/e\.preventDefault\(\)/);
-    });
-
-    it('single-select closes the popover after selection; multi-select stays open', () => {
-        expect(SELECT_SRC).toMatch(/if\s*\(\s*singleSelect\s*\)\s*setIsOpen\(\s*false\s*\)/);
-    });
-
     it('uses isSingleSelect() helper exclusively (no inline duplicate of the decision)', () => {
         expect(SELECT_SRC).toMatch(/isSingleSelect\(/);
-        // Drift sentinel — the old inline expression must not reappear verbatim.
-        expect(SELECT_SRC).not.toMatch(
-            /selectedFilter\?\.singleSelect \|\|\s*\(!isAdvancedFilter && !selectedFilter\?\.multiple\)/,
-        );
+        expect(SELECT_SRC).not.toMatch(/\.(singleSelect|multiple)\b/);
     });
 
-    it('invokes the FilterRangePanel for range filters, the cmdk list otherwise', () => {
+    it('edits a range in the shared FilterRangePanel', () => {
         expect(SELECT_SRC).toMatch(/<FilterRangePanel\b/);
-        // Range branch keys on selectedFilter.type === "range".
-        expect(SELECT_SRC).toMatch(/selectedFilter\?\.type === ['"]range['"][\s\S]*?FilterRangePanel/);
     });
 
     it('scrolls the option list through the shared FilterScroll primitive', () => {
@@ -291,49 +263,10 @@ describe('FilterSelect — component public contract', () => {
         expect(SELECT_SRC).toMatch(/from ['"]\.\/filter-scroll['"]/);
     });
 
-    it('filter count badge appears on the trigger when activeFilters is non-empty', () => {
-        expect(SELECT_SRC).toMatch(/activeFilters\?\.length/);
+    it('the count on the trigger has a colour that flips with the theme', () => {
         // Token-aware badge (Epic 53 gap remediation): brand fill + inverted
         // content colour so the count flips correctly under the theme toggle.
         expect(SELECT_SRC).toMatch(/bg-brand-emphasis[^"]*text-content-inverted/);
-    });
-
-    it('CommandInput onEmptySubmit routes to selectOption(search)', () => {
-        expect(SELECT_SRC).toMatch(/onEmptySubmit/);
-        expect(SELECT_SRC).toMatch(/selectOption\(search\)/);
-    });
-
-    it('notifies the parent of search + selectedFilter changes', () => {
-        expect(SELECT_SRC).toMatch(/onSearchChange\?\.\(search\)/);
-        expect(SELECT_SRC).toMatch(/onSelectedFilterChange\?\.\(selectedFilterKey\)/);
-    });
-
-    it('maintains list dimensions across async option loads (no layout jump)', () => {
-        // The component snapshots listContainer dimensions into a ref so the
-        // loading spinner fills the same box.
-        expect(SELECT_SRC).toMatch(/listDimensions/);
-        expect(SELECT_SRC).toMatch(/LoadingSpinner/);
-    });
-
-    it('respects `shouldFilter` so server-filtered option lists bypass cmdk\'s local filter', () => {
-        expect(SELECT_SRC).toMatch(/shouldFilter/);
-        expect(SELECT_SRC).toMatch(/selectedFilter\.shouldFilter !== false/);
-    });
-
-    it('honours `hideInFilterDropdown` in the top-level filter list', () => {
-        expect(SELECT_SRC).toMatch(/!filter\.hideInFilterDropdown/);
-    });
-
-    it('inserts a CommandSeparator after filters marked `separatorAfter`', () => {
-        expect(SELECT_SRC).toMatch(/filter\.separatorAfter/);
-        expect(SELECT_SRC).toMatch(/Command\.Separator/);
-    });
-
-    it('range clear routes through onRemoveFilter (both URL params) or onRemove(token)', () => {
-        // The range "Clear" button must prefer onRemoveFilter to scrub both
-        // min/max URL params in one action.
-        expect(SELECT_SRC).toMatch(/onRemoveFilter\s*\?\s*onRemoveFilter\(/);
-        expect(SELECT_SRC).toMatch(/onRemove\(\s*selectedFilter\.key/);
     });
 
     it('is config-driven — no page-specific filter keys hardcoded in the source', () => {
@@ -341,7 +274,7 @@ describe('FilterSelect — component public contract', () => {
         for (const token of ['controls', 'risks', 'policies', 'vendors', 'evidence', 'tasks']) {
             // Allow the literal word in comments, but not as a hardcoded key branch.
             expect(SELECT_SRC).not.toMatch(
-                new RegExp(`(selectedFilterKey|filter\\.key)\\s*===\\s*['\"]${token}['\"]`),
+                new RegExp(`\\bkey\\s*===\\s*['"]${token}['"]`),
             );
         }
     });

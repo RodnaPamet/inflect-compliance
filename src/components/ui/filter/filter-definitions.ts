@@ -63,9 +63,8 @@ export interface FilterDefInput {
    * so a new list page could satisfy neither the type nor the guard, and both
    * ways out were laundering.
    *
-   * `Filter.icon` was already `FilterIcon` and `filter-list.tsx` already drew
-   * all three forms (it branches on `isReactNode` at three sites), so this
-   * aligns the input with what was always rendered.
+   * `Filter.icon` is `FilterIcon` too, and `FilterGlyph` in
+   * `filter-option-menu.tsx` draws all three forms.
    */
   icon: FilterIcon;
   /** Filter options. Pass `null` for async-loaded options. */
@@ -74,13 +73,13 @@ export interface FilterDefInput {
   type?: "default" | "range";
   /** Allow multiple selection. Default: false. */
   multiple?: boolean;
-  /** Force single selection even in advanced mode. */
+  /** One value only, also where `multiple` is set. */
   singleSelect?: boolean;
-  /** Hide the IS/IS_NOT operator toggle. */
+  /** Asks for no choice between "is" and "is not". There is none today. */
   hideOperator?: boolean;
   /** Add a visual separator after this filter in the dropdown. */
   separatorAfter?: boolean;
-  /** Disable cmdk's built-in filtering (for externally filtered options). */
+  /** `false` where the options are narrowed elsewhere, so that all of them show. */
   shouldFilter?: boolean;
   /** URL param key override (defaults to the definition key). */
   paramKey?: string;
