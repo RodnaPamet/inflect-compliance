@@ -7413,6 +7413,21 @@ As built (9.2c, a launch day in small), 2026-12-31:
   make each turn cost it less.
 - **Tests.** `tests/unit/pm/launch-load.test.ts`.
 
+As built (9.2d, one request asks once who is asking), 2026-12-31:
+
+- **What the first run showed.** Half of what a small read asked the database was who is asking: the
+  permission check, the module check and the route each asked for the person, the workspace and the modules
+  held, up to three times a request.
+- **One answer a request** (`src/lib/server/request-module-access.ts`). The first answer goes with the
+  request, for that request and no other. Nothing is remembered from one request to the next, so what is
+  withdrawn counts from the next request on, as before.
+- **One statement for a transaction's settings** (`src/lib/db-context.ts`, `tenant-context.ts`). The role,
+  the workspace, the person and what else row-level security reads were bound one statement each.
+- **What it does not do.** No answer about a person's rights is kept in the process or in Redis: that would be
+  a second place where a right is withdrawn late.
+- **Tests.** `tests/unit/request-module-access.test.ts`, `tests/integration/tenant-context-binding.test.ts`,
+  `tests/guards/request-module-access.test.ts`.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no

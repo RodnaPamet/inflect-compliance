@@ -13,6 +13,7 @@ import {
 import { badRequest, forbidden, notFound, unauthorized } from '@/lib/errors/types';
 import { assertEditionAdmitsRequest, readTenantEdition } from '@/lib/edition/tenant-edition';
 import { assertModuleAdmitsRequest } from '@/lib/server/module-grants.server';
+import { keepModuleAccess } from '@/lib/server/request-module-access';
 import { NOT_IN_EDITION, coerceEdition, editionAdmitsOrgPath } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
@@ -249,7 +250,7 @@ export async function getTenantCtx(
     // P02.1: flag, organization grant, no opt-out), asked BEFORE the edition:
     // the Compliance edition admits every path. A module bought by the seat
     // is refused to a person who holds none (P12.1c).
-    await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId });
+    await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId }, ctx.moduleAccess);
     // The workspace's product edition (Infleqt Audit 0b): an API request for a
     // path outside it is refused here, the authority behind the edge's claim.
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
@@ -258,7 +259,7 @@ export async function getTenantCtx(
     // so that logs/traces emitted downstream automatically include them.
     mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
 
-    return {
+    const built: RequestContext = {
         requestId,
         userId: session.userId,
         tenantId: ctx.tenant.id,
@@ -275,6 +276,7 @@ export async function getTenantCtx(
         moduleRoles: ctx.moduleRoles,
         ...(guest ? { projectGuest: { needs: guest.needs } } : {}),
     };
+    return keepModuleAccess(built, ctx.moduleAccess);
 }
 
 /** The refusal `getExternalAuditCtx` gives any caller that is not an External auditor (#6042). */
@@ -466,13 +468,13 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     refuseExternalAuditorOutright(ctx.membership.role);
     refuseClientOutright(ctx.membership.role);
     refuseProjectGuestOutright(ctx.membership.role);
-    await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId });
+    await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId }, ctx.moduleAccess);
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
 
     // Enrich the observability context with tenant and user info
     mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
 
-    return {
+    const built: RequestContext = {
         requestId,
         userId: session.userId,
         tenantId: ctx.tenant.id,
@@ -488,6 +490,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
         ...(ctx.readOnlyModules?.length ? { readOnlyModules: ctx.readOnlyModules } : {}),
         moduleRoles: ctx.moduleRoles,
     };
+    return keepModuleAccess(built, ctx.moduleAccess);
 }
 
 // ─── Hub-and-spoke organization context (Epic O-2) ──────────────────
@@ -675,7 +678,7 @@ async function tryApiKeyAuth(req: NextRequest): Promise<RequestContext | null> {
     await assertApiKeyMayReachPath(result.ctx, { method: req.method, path: req.nextUrl.pathname });
     // A CRM or ERP path the key's workspace does not hold (P01.1), before the
     // edition, as for a session.
-    await assertModuleAdmitsRequest(result.apiKey.tenant, req, { userId: result.apiKey.createdById });
+    await assertModuleAdmitsRequest(result.apiKey.tenant, req, { userId: result.apiKey.createdById }, result.moduleAccess);
     // The workspace's product edition (Infleqt Audit 0b): a key is refused a
     // path outside it as a session is, read from the organization the key's
     // own workspace row names.
@@ -687,7 +690,7 @@ async function tryApiKeyAuth(req: NextRequest): Promise<RequestContext | null> {
         userId: result.ctx.userId,
     });
 
-    return result.ctx;
+    return keepModuleAccess(result.ctx, result.moduleAccess);
 }
 
 
