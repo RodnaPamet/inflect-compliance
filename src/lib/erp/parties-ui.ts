@@ -403,3 +403,11 @@ export function revisionOfRefusal(refusal: Refusal): number | null {
 
 /** True when nobody can say whether the request was carried out. */
 export const wasUnanswered = (refusal: Pick<Refusal, 'status'>) => refusal.status === 0 || refusal.status >= 500;
+
+/** How far this device's clock may be ahead of the server's. */
+const CLOCK_MARGIN_MS = 5 * 60_000;
+
+/** The moment a form was opened, early enough that a record made since is never missed. */
+export function formOpenedAt(): number {
+    return Date.now() - CLOCK_MARGIN_MS;
+}

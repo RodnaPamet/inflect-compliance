@@ -18,7 +18,7 @@ export function RefusalHelp({ id, reason, customerId }: { id: string; reason: st
     return (
         <p className="text-sm">
             <a
-                href={href(place === 'setup' ? '/erp/setup' : `/erp/customers?customer=${customerId}`)}
+                href={href(place === 'setup' ? '/erp/books' : `/erp/customers?customer=${customerId}`)}
                 target="_blank"
                 rel="noopener"
                 className="text-content-emphasis underline"

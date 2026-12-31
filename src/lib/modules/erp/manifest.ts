@@ -21,6 +21,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/bills',
         'erp/bills/[billId]',
         'erp/bills/protocols',
+        'erp/books',
         'erp/cash',
         'erp/cash/boxes',
         'erp/cash/counts',
@@ -67,7 +68,6 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/sales-orders',
         'erp/sales-orders/deliveries',
         'erp/sales-orders/outlets',
-        'erp/setup',
         'erp/suppliers',
         'erp/tax',
         'erp/tax/packages/[packageId]',
@@ -539,7 +539,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         { href: 'erp/hr/payroll/own', labelKey: 'erp.nav.ownPayslips', permission: 'erp_hr.team_view' },
         { href: 'erp/payments', labelKey: 'erp.nav.payments', permission: 'erp.treasury_view' },
         { href: 'erp/cash', labelKey: 'erp.nav.cash', permission: 'erp.treasury_view' },
-        { href: 'erp/setup', labelKey: 'erp.nav.setup' },
+        { href: 'erp/books', labelKey: 'erp.nav.books' },
     ],
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).

@@ -18,7 +18,7 @@ export function NoBookPage({ of }: { of: 'bills' | 'protocols' }) {
                     icon={BoxArchive}
                     title={t('erp.bills.noBookTitle')}
                     description={t('erp.bills.noBookDescription')}
-                    primaryAction={{ label: t('erp.bills.toSetup'), href: href('/erp/setup') }}
+                    primaryAction={{ label: t('erp.bills.toSetup'), href: href('/erp/books') }}
                 />
             }
         />

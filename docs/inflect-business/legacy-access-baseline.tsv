@@ -211,6 +211,7 @@ page	erp/bank/transactions	-	REFUSE	REFUSE	REFUSE
 page	erp/bills	-	REFUSE	REFUSE	REFUSE
 page	erp/bills/[billId]	-	REFUSE	REFUSE	REFUSE
 page	erp/bills/protocols	-	REFUSE	REFUSE	REFUSE
+page	erp/books	-	REFUSE	REFUSE	REFUSE
 page	erp/cash	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/boxes	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/counts	-	REFUSE	REFUSE	REFUSE
@@ -257,7 +258,6 @@ page	erp/purchasing/supplier-terms	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/deliveries	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/outlets	-	REFUSE	REFUSE	REFUSE
-page	erp/setup	-	REFUSE	REFUSE	REFUSE
 page	erp/suppliers	-	REFUSE	REFUSE	REFUSE
 page	erp/tax	-	REFUSE	REFUSE	REFUSE
 page	erp/tax/packages/[packageId]	-	REFUSE	REFUSE	REFUSE

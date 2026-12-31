@@ -260,7 +260,7 @@ describe('a new invoice', () => {
         await press(el('erp-invoice-review-confirm'));
         expect(el('erp-invoice-review')).toBeNull();
         expect(el('erp-invoice-error')).toHaveTextContent('Add your company’s address and bank account first');
-        expect(el('erp-invoice-fix').querySelector('a') ?? el('erp-invoice-fix')).toHaveAttribute('href', '/t/acme/erp/setup');
+        expect(el('erp-invoice-fix').querySelector('a') ?? el('erp-invoice-fix')).toHaveAttribute('href', '/t/acme/erp/books');
         expect((el('erp-invoice-line-1-label') as HTMLInputElement).value).toBe('Consulting');
     });
 });

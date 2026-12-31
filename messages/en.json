@@ -34887,7 +34887,7 @@
         "bills": "Supplier bills",
         "customers": "Customers",
         "suppliers": "Suppliers",
-        "setup": "Books set-up"
+        "books": "Company books"
       },
       "overview": {
         "title": "ERP",
@@ -45888,7 +45888,7 @@
         }
       },
       "setup": {
-        "title": "Books set-up",
+        "title": "Company books",
         "description": "What to do before the first invoice and the first VAT return",
         "stepTitle": "{number}. {title}",
         "progress": "{done} of {total} steps are done. Next: {next}.",
@@ -46120,7 +46120,7 @@
           "title": "Who files with the NRA",
           "formDescription": "The person or the accounting firm that files on the NRA’s portal for your company.",
           "confirm": "Save",
-          "noSecrets": "Never enter a password, a PIN or the signature itself here. Inflect needs only names and document numbers.",
+          "keepSecrets": "Never enter a password, a PIN or the signature itself here. Inflect needs only names and document numbers.",
           "representativeRef": "Who files",
           "representativeRefHint": "The name of the person or the firm. No personal number.",
           "services": "What they file",
@@ -46478,7 +46478,7 @@
         "loadingAria": "Loading the invoice",
         "noBookTitle": "No company books yet",
         "noBookDesc": "Set up the company’s books first. Then you can issue invoices here.",
-        "openSetup": "Open accounting set-up",
+        "openSetup": "Open Company books",
         "resourcePlural": "documents",
         "resourceSingular": "document",
         "emptyTitle": "No invoices yet",
@@ -46596,7 +46596,7 @@
           "notice": "Issuing takes the next number. After that the invoice cannot be edited: a mistake is corrected with a credit or debit note."
         },
         "fix": {
-          "setup": "Open accounting set-up (new tab)",
+          "setup": "Open Company books (new tab)",
           "customer": "Open the customer (new tab)"
         },
         "channel": {
@@ -47060,7 +47060,7 @@
           "ERP_BILL_MATCH_OUTDATED": "The order this bill was matched to has changed. Match it again under Purchasing first.",
           "ERP_POSTING_PAUSED": "Nothing can be put in the ledger for a while. The bill stays approved: try again later.",
           "ERP_PERIOD_CLOSED": "The books for that month are closed. Choose another day, or ask your accountant to open the month.",
-          "ERP_PERIOD_NOT_OPEN": "That month is not open in your books yet. Open it under Books set-up first.",
+          "ERP_PERIOD_NOT_OPEN": "That month is not open in your books yet. Open it under Company books first.",
           "ERP_ACCOUNT_NOT_POSTABLE": "One of the accounts takes no entries itself. Choose one of the accounts under it.",
           "ERP_SOURCE_NEEDS_SECOND_PERSON": "One of these accounts needs a second person. Choose another account or ask your accountant.",
           "ERP_PROTOCOL_DAY": "Choose a protocol day from the tax day up to 15 days after it.",
@@ -47070,11 +47070,11 @@
           "ERP_PROTOCOL_NO_RATE": "This bill was approved without a euro rate, so the VAT cannot be worked out. Ask your accountant how to correct it.",
           "ERP_ISSUANCE_PAUSED": "Nothing can be issued for a while. Try again later.",
           "ERP_PROTOCOL_EXISTS": "This bill already has a protocol. Close this window to see it.",
-          "ERP_POLICY_MISSING": "Your books say nothing about VAT for that day. Complete this under Books set-up first.",
-          "ERP_PROTOCOL_NOT_REGISTERED": "Your books say the company was not registered for VAT on that day. Correct this under Books set-up, or ask your accountant.",
-          "ERP_PROTOCOL_SERIES_MISSING": "Protocols have no numbering yet. Choose one under Books set-up, then issue the protocol.",
+          "ERP_POLICY_MISSING": "Your books say nothing about VAT for that day. Complete this under Company books first.",
+          "ERP_PROTOCOL_NOT_REGISTERED": "Your books say the company was not registered for VAT on that day. Correct this under Company books, or ask your accountant.",
+          "ERP_PROTOCOL_SERIES_MISSING": "Protocols have no numbering yet. Choose one under Company books, then issue the protocol.",
           "ERP_PROTOCOL_REPORTED": "An approved VAT return already includes this. Withdraw the return on the VAT page first.",
-          "ERP_SERIES_EXHAUSTED": "This numbering has no numbers left. Choose another one under Books set-up.",
+          "ERP_SERIES_EXHAUSTED": "This numbering has no numbers left. Choose another one under Company books.",
           "ERP_PROTOCOL_STATE": "This protocol was voided already."
         }
       }

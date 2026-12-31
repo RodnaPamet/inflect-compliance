@@ -197,7 +197,7 @@ function PartiesInner({ role, books, initialBookId, initialPeriods, initial, ini
                         icon={OfficeBuilding}
                         title={t('erp.parties.noBookTitle')}
                         description={t(`erp.parties.${role}.noBookDesc`)}
-                        primaryAction={{ label: t('erp.parties.noBookAction'), href: href('/erp/setup') }}
+                        primaryAction={{ label: t('erp.parties.noBookAction'), href: href('/erp/books') }}
                     />
                 ) : (
                     <EmptyState

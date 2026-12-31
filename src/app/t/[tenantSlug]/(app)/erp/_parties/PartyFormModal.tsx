@@ -11,7 +11,7 @@ import { useCallback, useState } from 'react';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { apiGet } from '@/lib/api-client';
 import {
-    addressProblems, emptyPartyDraft, hasAddress, matchingVendors, newAddressBody, PARTY_REFUSALS, partiesPath, partyCreateBody, partyListPath,
+    addressProblems, emptyPartyDraft, formOpenedAt, hasAddress, matchingVendors, newAddressBody, PARTY_REFUSALS, partiesPath, partyCreateBody, partyListPath,
     partyProblems, partyRefusalKey, recordWrittenSince, refusedField, revisionOfRefusal, wasUnanswered,
     type PartyDraft, type PartyProblems, type PartyRole, type PartyRow, type VendorAnswer,
 } from '@/lib/erp/parties-ui';
@@ -33,14 +33,11 @@ export interface PartyFormModalProps {
     onDone: (party: { id: string; legalName: string; countryCode: string }) => void;
 }
 
-/** How far this device's clock may be ahead of the server's. */
-const CLOCK_MARGIN_MS = 5 * 60_000;
-
 export function PartyFormModal({ partyKind: role, bookId, bookFirstDay, onClose, onDone }: PartyFormModalProps) {
     const t = useErpT();
     const apiUrl = useTenantApiUrl();
     const id = `erp-new-${role.toLowerCase()}`;
-    const [openedAt] = useState(() => Date.now() - CLOCK_MARGIN_MS);
+    const [openedAt] = useState(formOpenedAt);
     const [draft, setDraft] = useState(() => emptyPartyDraft(bookFirstDay));
     const [problems, setProblems] = useState<PartyProblems>({});
     const [vendorIds, setVendorIds] = useState<string[]>([]);

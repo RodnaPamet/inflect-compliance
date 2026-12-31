@@ -150,8 +150,8 @@ export function BillReviewForm({ bill, accounts, onDone, onStale }: {
             </div>
 
             {groups.length > 0 && (
-                <fieldset className="space-y-compact" id="erp-bill-flags">
-                    <legend className="text-sm font-medium text-content-default">{t('erp.bills.review.flagsTitle')}</legend>
+                <div role="group" aria-labelledby="erp-bill-flags-title" className="space-y-compact" id="erp-bill-flags">
+                    <p className="text-sm font-medium text-content-default" id="erp-bill-flags-title">{t('erp.bills.review.flagsTitle')}</p>
                     {groups.map((group) => (
                         <label key={group.id} className="flex items-start gap-compact text-sm text-content-default">
                             <Checkbox
@@ -170,7 +170,7 @@ export function BillReviewForm({ bill, accounts, onDone, onStale }: {
                             <span>{t(`erp.bills.flag.${group.id}`)}</span>
                         </label>
                     ))}
-                </fieldset>
+                </div>
             )}
 
             {act.error && (

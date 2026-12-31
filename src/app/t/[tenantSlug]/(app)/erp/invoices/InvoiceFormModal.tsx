@@ -134,7 +134,7 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                 {profile.data && !profile.data.details?.profile && (
                     <InlineNotice variant="warning" id={`${ID}-seller-missing`}>
                         {t('erp.invoices.form.sellerMissing')}{' '}
-                        <a href={href('/erp/setup')} target="_blank" rel="noopener" className="underline">{t('erp.invoices.fix.setup')}</a>
+                        <a href={href('/erp/books')} target="_blank" rel="noopener" className="underline">{t('erp.invoices.fix.setup')}</a>
                     </InlineNotice>
                 )}
                 <WithProblem problem={problem.at('customer')}>
@@ -182,7 +182,7 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                 {days.taxPointDay && dayIsOpen(book.data?.periods, days.taxPointDay) === false && (
                     <InlineNotice variant="warning" id={`${ID}-month-closed`}>
                         {t('erp.invoices.form.monthNotOpen')}{' '}
-                        <a href={href('/erp/setup')} target="_blank" rel="noopener" className="underline">{t('erp.invoices.fix.setup')}</a>
+                        <a href={href('/erp/books')} target="_blank" rel="noopener" className="underline">{t('erp.invoices.fix.setup')}</a>
                     </InlineNotice>
                 )}
                 <LinesEditor id={ID} drafts={drafts} vat={vat} currency={currency} problem={problem} />

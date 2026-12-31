@@ -77,7 +77,7 @@ function NoBook() {
                         icon={InvoiceDollar}
                         title={t('erp.invoices.noBookTitle')}
                         description={t('erp.invoices.noBookDesc')}
-                        primaryAction={{ label: t('erp.invoices.openSetup'), href: href('/erp/setup') }}
+                        primaryAction={{ label: t('erp.invoices.openSetup'), href: href('/erp/books') }}
                     />
                 ),
             }}

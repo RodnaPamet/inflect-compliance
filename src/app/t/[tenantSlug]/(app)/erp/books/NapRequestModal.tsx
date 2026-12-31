@@ -84,7 +84,7 @@ export function NapRequestModal({ taxpayerId, today, onClose, onSaved }: {
                 </InlineNotice>
             ) : (
                 <>
-                    <InlineNotice variant="info">{t('erp.setup.authority.noSecrets')}</InlineNotice>
+                    <InlineNotice variant="info">{t('erp.setup.authority.keepSecrets')}</InlineNotice>
                     {text('representativeRef', 'erp-setup-nap-who', 120)}
                     <div role="group" aria-labelledby="erp-setup-nap-services" className="space-y-compact">
                         <p id="erp-setup-nap-services" className="text-sm font-medium text-content-emphasis">

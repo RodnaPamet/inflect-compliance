@@ -106,7 +106,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/bills': Receipt2,
     'erp/customers': Users2,
     'erp/suppliers': OfficeBuilding,
-    'erp/setup': Gear,
+    'erp/books': Gear,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
     'erp/assets': Cube,

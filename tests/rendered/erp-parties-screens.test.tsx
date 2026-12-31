@@ -160,7 +160,7 @@ describe('the list', () => {
     it('points at the set-up when there are no books', () => {
         show({ books: [], initialBookId: null, initialPeriods: [], initial: { items: [], nextCursor: null }, initialPath: partyListPath('CUSTOMER', {}) });
         expect(el('erp-customers-new')).toBeNull();
-        expect(screen.getByRole('link', { name: 'Set up your books' })).toHaveAttribute('href', '/t/acme/erp/setup');
+        expect(screen.getByRole('link', { name: 'Set up your books' })).toHaveAttribute('href', '/t/acme/erp/books');
     });
 });
 

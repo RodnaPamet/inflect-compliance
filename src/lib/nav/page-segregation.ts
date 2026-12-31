@@ -175,7 +175,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/bills',
     '/erp/customers',
     '/erp/suppliers',
-    '/erp/setup',
+    '/erp/books',
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
     '/erp/warehouse',

@@ -36,7 +36,7 @@ jest.mock('next-intl', () => {
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
-    usePathname: () => '/t/acme/erp/setup',
+    usePathname: () => '/t/acme/erp/books',
     useSearchParams: () => new URLSearchParams(''),
 }));
 
@@ -95,7 +95,7 @@ jest.mock('@/components/ui/user-combobox', () => ({
     useTenantMembers: () => ({ data: [{ id: 'u-ana', name: 'Ana Ivanova', email: 'ana@example.test' }] }),
 }));
 
-import { SetupClient } from '@/app/t/[tenantSlug]/(app)/erp/setup/SetupClient';
+import { SetupClient } from '@/app/t/[tenantSlug]/(app)/erp/books/SetupClient';
 import { bookPath, NAP_AUTHORITIES_PATH, routesPath, type SetupCan, type SetupFacts } from '@/lib/erp/setup-ui';
 
 const EIK = '123456786';

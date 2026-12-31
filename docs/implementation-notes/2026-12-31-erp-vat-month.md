@@ -50,7 +50,7 @@ supplier bill (euro rate) ───┤ suggestion → a person's classification
 | `src/app-layer/usecases/erp/self-charge-protocols.ts` | The protocol table's one writer |
 | `src/app-layer/usecases/erp/sales-documents.ts` | Writing and printing an invoice |
 | `prisma/migrations/20270405100000_erp_vat_month` | The protocol table, the bill's rate, the second layout |
-| `src/app/t/[tenantSlug]/(app)/erp/{setup,invoices,bills}`, `erp/_parties` | The screens: the books' set-up in nine steps, invoices, supplier bills and protocols, customers and suppliers |
+| `src/app/t/[tenantSlug]/(app)/erp/{books,invoices,bills}`, `erp/_parties` | The screens: the books' set-up in nine steps, invoices, supplier bills and protocols, customers and suppliers |
 | `src/lib/erp/{setup,parties,invoices,bills}-ui.ts` | What those forms send and what they lack; pure, unit tested |
 | `src/app-layer/usecases/erp/{party-facts,bill-parties}.ts` | What a list row needs beside its own record, read once per page |
 | `tests/integration/erp-vat-month.test.ts` | One January 2027 from invoices to files |
@@ -72,6 +72,10 @@ supplier bill (euro rate) ───┤ suggestion → a person's classification
   typed tax record and a manual journal, as before.
 - **The SAF-T company and party profiles are the address book.** Invoices read
   the address and IBAN from them rather than from a second copy.
+- **The books are set up at `/erp/books`, not in the admin console.** What the
+  page writes are accounting records: the company, its months, its numbering
+  policy, its opening entry. An accountant with the accounting keys and no admin
+  role has to reach it, and the console admits only owners and admins.
 - **The set-up is one page of steps, each read from its own record.** It keeps no
   progress of its own, so it cannot say a step is done that another page undid.
 - **An invoice is checked on a second step before it is issued**, because its
