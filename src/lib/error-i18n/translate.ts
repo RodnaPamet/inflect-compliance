@@ -3,7 +3,7 @@
  *
  * The server raises errors with English sentences, at about two thousand
  * places. Rather than change each one, the error dictionary
- * (`src/data/error-i18n/<locale>.json`) maps every sentence to its
+ * (`src/data/error-i18n/<locale>/`) maps every sentence to its
  * translation, and `withApiErrorHandling` translates the message as it builds
  * the response, by the reader's language cookie. A caller with no cookie (an
  * API-key integration, an agent, a job) gets English, as before: what a
@@ -15,7 +15,7 @@
  *
  * Server-only by use, though it imports nothing server-only.
  */
-import bg from '@/data/error-i18n/bg.json';
+import { BG_ERROR_SENTENCES } from '@/data/error-i18n/bg';
 import type { Locale } from '@/lib/locale-constants';
 
 import { codePrefixOf, translatablePart } from './message-parts';
@@ -25,7 +25,7 @@ type Dictionary = Readonly<Record<string, string>>;
 /** One dictionary per language that is not English; `null` where no translation is needed. */
 const DICTIONARIES: Record<Locale, Dictionary | null> = {
     en: null,
-    bg: bg as Dictionary,
+    bg: BG_ERROR_SENTENCES,
 };
 
 interface Pattern {
@@ -49,7 +49,10 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function compile(dictionary: Dictionary): Compiled {
     const exact = new Map<string, string>();
     const patterns: Pattern[] = [];
-    for (const [source, translation] of Object.entries(dictionary)) {
+    // In the order of the alphabet, whichever area's file holds a sentence: of two patterns that are equally
+    // specific, the first is the one that answers.
+    const sentences = Object.entries(dictionary).sort(([a], [b]) => (a < b ? -1 : 1));
+    for (const [source, translation] of sentences) {
         if (!/\{\d+\}/.test(source)) {
             exact.set(source, translation);
             continue;
