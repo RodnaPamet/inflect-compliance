@@ -19,6 +19,7 @@ import { periodBounds } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
 import { addPeriods, ERP_SCHEDULE_PURPOSES, forecastAfter, type SchedulePurpose } from '@/lib/erp/assets/depreciation';
 import { assetWrittenOff, componentWrittenOff, heldOn, rollForward, type AssetFacts, type ComponentFacts } from '@/lib/erp/assets/register';
+import { escapeLike } from '@/lib/search/like';
 import { assertErp, erpPageSize, isErpRecordId } from '../policy';
 import { cleanPeriodCode, oneOf, readTaxBook } from '../tax-support';
 import { assetSelect, assetView, readAssetInTx } from './assets';
@@ -44,7 +45,7 @@ export async function listErpAssets(
     const where: Prisma.FixedAssetWhereInput = {
         tenantId: ctx.tenantId, bookId, ...(query.assetStatus ? { assetStatus: oneOf(query.assetStatus, ASSET_STATUSES, 'assetStatus') } : {}),
         ...(query.classId ? { classId: query.classId } : {}), ...(query.itAssetId ? { itAssetId: query.itAssetId } : {}),
-        ...(search ? { label: { contains: search, mode: 'insensitive' } } : {}),
+        ...(search ? { label: { contains: escapeLike(search), mode: 'insensitive' } } : {}),
     };
     return runInTenantContext(ctx, async (db) => {
         await readTaxBook(db, ctx, bookId);

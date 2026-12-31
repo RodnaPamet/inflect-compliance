@@ -45,6 +45,7 @@ import { runInTenantContext, runInGlobalContext } from '@/lib/db-context';
 import { forbidden, notFound, ConflictError } from '@/lib/errors/types';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
 import { emailKey } from '@/lib/identity/email-key';
+import { escapeLike } from '@/lib/search/like';
 import { assertAgentGovernanceWrite, meetsAgentGovernanceWrite } from '../policies/agent-governance.policies';
 import { assertCanRead } from '../policies/common';
 import { logEvent } from '../events/audit';
@@ -182,7 +183,7 @@ export async function resolveOwnerSponsor(
                 provider: ENTRA_DIRECTORY_PROVIDER,
                 connectionId: { in: sameTenant },
                 status: 'ACTIVE',
-                email: { equals: key, mode: 'insensitive' },
+                email: { equals: escapeLike(key), mode: 'insensitive' },
             },
             select: { externalUserId: true, email: true },
             take: SPONSOR_CANDIDATE_CAP,

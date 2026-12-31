@@ -8,6 +8,7 @@ import type { EstimateUnit, Prisma, WorkflowStateCategory } from '@prisma/client
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
+import { escapeLike } from '@/lib/search/like';
 import type { RequestContext } from '@/app-layer/types';
 import type { LockedWorkItemIds } from './work-item-locks';
 import { itemNotices } from './work-item-notices';
@@ -53,7 +54,7 @@ export class TeamRepository {
 
     /** The teams' names that begin with `start`. */
     static async namesFrom(db: PrismaTx, ctx: RequestContext, start: string): Promise<string[]> {
-        const rows = await db.team.findMany({ where: { tenantId: ctx.tenantId, name: { startsWith: start } }, take: TEAM_NAMES_TAKE, select: { name: true } });
+        const rows = await db.team.findMany({ where: { tenantId: ctx.tenantId, name: { startsWith: escapeLike(start) } }, take: TEAM_NAMES_TAKE, select: { name: true } });
         return rows.map((r) => r.name);
     }
 
