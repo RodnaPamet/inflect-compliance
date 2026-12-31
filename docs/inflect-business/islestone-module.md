@@ -10256,3 +10256,10 @@ outside are built.
 - C. None yet. The pages go on saying nothing about support.
 - *Decided on 31 December 2026, as recommended: A.* The owner creates the mailbox; the pages, the guide and
   the emails name it once the deployment does (9.2a).
+
+**868. Interface pieces that came from other projects, before anything is sold.**
+- A. Replace them with our own: charts, filters, the date picker and small pieces, and delete the icons
+  nobody uses.
+- B. Ask for legal advice first.
+- C. Leave them.
+- *Decided on 31 December 2026, as recommended: A,* in small parts, the icons first.

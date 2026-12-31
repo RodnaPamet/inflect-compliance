@@ -1,12 +1,10 @@
 /**
  * `<SortOrder>` — the DataTable column-header sort indicator.
  *
- * Regression lock for the `<path d="undefined">` console error, from when
- * each path's `d` was morphed by framer-motion: every rendered path has a
- * valid `d`. The paths are static now (the order flips their group), and
- * the icon must stay free of the animation engine: it is exported from the
- * icons barrel, which the shell's primitives import, so an engine import
- * here is an engine in every route's first load.
+ * Which of its two triangles is full is all it says, so that is what is held
+ * here. It draws without an animation engine: it is exported from the icons
+ * barrel, which the shell's primitives import, so an engine import here is
+ * an engine in every route's first load.
  */
 import { render } from '@testing-library/react';
 import * as React from 'react';
@@ -15,29 +13,16 @@ import * as path from 'path';
 import { SortOrder } from '@inflect/ui/components/ui/icons/sort-order';
 import { codeOf } from '../helpers/source-blocks';
 
-describe('SortOrder — no d="undefined" on mount', () => {
-    it.each(['asc', 'desc', null] as const)(
-        'order=%s renders two paths with a valid (M…) d, never "undefined"',
-        (order) => {
-            const { container } = render(<SortOrder order={order} />);
-            const paths = container.querySelectorAll('path');
-            expect(paths.length).toBe(2);
-            paths.forEach((p) => {
-                const d = p.getAttribute('d');
-                expect(d).toBeTruthy();
-                expect(d).not.toBe('undefined');
-                expect(d).toMatch(/^M/);
-            });
-        },
-    );
-
-    it('ascending is the descending chevrons turned upside down; nothing else moves', () => {
-        const flipped = (order: 'asc' | 'desc' | null) =>
-            (render(<SortOrder order={order} />).container.querySelector('g') as SVGGElement)
-                .style.transform;
-        expect(flipped('asc')).toBe('scaleY(-1)');
-        expect(flipped('desc')).toBe('');
-        expect(flipped(null)).toBe('');
+describe('SortOrder', () => {
+    it.each([
+        ['asc', { asc: true, desc: false }],
+        ['desc', { asc: false, desc: true }],
+        [null, { asc: false, desc: false }],
+    ] as const)('order=%s: the triangle the column follows is full, the other faint', (order, full) => {
+        const { container } = render(<SortOrder order={order} />);
+        const paths = [...container.querySelectorAll('path')];
+        expect(paths.map((p) => p.getAttribute('data-order'))).toEqual(['asc', 'desc']);
+        for (const p of paths) expect(p.classList.contains('opacity-40')).toBe(!full[p.getAttribute('data-order') as 'asc' | 'desc']);
     });
 
     it('needs no animation engine: the icon is in every route through the icons barrel', () => {
