@@ -7,7 +7,7 @@
  * Design decisions:
  *   - Permissions are computed from the tenant membership role
  */
-import { cache } from 'react';
+import { oncePerRequest } from '@/lib/server/request-once';
 import prisma from './prisma';
 import { notFound, forbidden } from '@/lib/errors/types';
 import type { Role, Tenant, TenantMembership, TenantCustomRole } from '@prisma/client';
@@ -123,10 +123,10 @@ export async function resolveTenantContext(
 
 /**
  * The resolver by plain values, so that a page and the layouts around it, which each ask
- * for the same person in the same workspace, read it once (`cache` lives for one render;
- * in an API route or a job every call reads).
+ * for the same person in the same workspace, read it once. So do the reads that travel in
+ * one request; in any other API route, and in a job, every call reads.
  */
-const tenantContextOnce = cache(readTenantContext);
+const tenantContextOnce = oncePerRequest(readTenantContext);
 
 async function readTenantContext(
     tenantSlug: string | undefined,
