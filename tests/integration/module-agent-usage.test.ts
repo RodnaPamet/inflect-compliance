@@ -118,6 +118,8 @@ async function moduleProposal(status: SuggestionItemStatus): Promise<void> {
             sourceModule: 'CRM',
             moduleAction: 'task',
             status,
+            // Only a refusal that says that the proposal still stood counts as one.
+            ...(status === 'REJECTED' ? { overtaken: false } : {}),
             payloadJson: JSON.stringify({ title: 'proposed' }),
         },
     });
