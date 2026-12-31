@@ -47,6 +47,8 @@ ARCHITECTURE.md
 !.env.test.example
 !.env.e2e.example
 !.env.example
+# The keys and passwords of the copy that is tested for its security (docs/security-copy.md).
+.security-copy/
 
 # Docker-compose (not needed inside image)
 docker-compose*.yml
