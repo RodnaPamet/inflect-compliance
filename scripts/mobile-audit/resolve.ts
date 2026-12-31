@@ -20,6 +20,8 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { existsSync, readFileSync } from 'node:fs';
+import { BUSINESS_BOOKING_TOKEN_FILE, BUSINESS_SLUGS, businessSlugOf } from './business';
 import type { AppRoute } from './routes';
 import { CLIENT_TENANT_SLUG, fillPattern, PM_ORG_SLUG, PM_TENANT_SLUG } from './routes';
 import { optionLabels } from './leaks';
@@ -36,6 +38,8 @@ export interface ResolveContext {
     orgSlug: string;
     /** The seed's PM workspace, where the `pm` audience's records are. Null: the database holds none. */
     pmTenantId?: string | null;
+    /** The workspaces `business-seed.ts` made, id by address. */
+    businessTenantIds?: ReadonlyMap<string, string>;
     /** What the fixture setup did, when it ran. */
     setup?: SetupOutcome;
 }
@@ -123,6 +127,13 @@ const OLDEST = { createdAt: 'asc' } as const;
 const inPm = (param: string, what: string, find: (c: { db: PrismaClient; tenantId: string }) => Promise<{ id: string } | null>): Resolver =>
     async ({ db, pmTenantId }) => one(param, what, pmTenantId ? (await find({ db, tenantId: pmTenantId }))?.id : null);
 
+/** One record of the workspace a CRM, ERP or client-data page is measured in (`business.ts`). */
+const inBusiness = (route: string, param: string, what: string, find: (c: { db: PrismaClient; tenantId: string }) => Promise<{ id: string } | null>): Resolver =>
+    async ({ db, businessTenantIds }) => {
+        const tenantId = businessTenantIds?.get(businessSlugOf(`${T}/${route}`) ?? '');
+        return one(param, what, tenantId ? (await find({ db, tenantId }))?.id : null);
+    };
+
 /** The seed's PM project, which every record of that workspace hangs on. */
 const pmProjectRow = async ({ db, pmTenantId }: ResolveContext) =>
     pmTenantId ? db.project.findFirst({ where: { tenantId: pmTenantId, deletedAt: null, archivedAt: null }, orderBy: OLDEST, select: { id: true, keyPrefix: true } }) : null;
@@ -155,53 +166,6 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // `Client request` fixture opens there, asked of that Client.
     [`${T}/client/requests/[requestId]`]: async ({ db }) =>
         one('requestId', 'evidence request asked of the seed Client', await clientRequestId(db), 'Client request'),
-    // CRM's record pages (Inflect Business P03.2b) open only in a workspace
-    // that holds CRM, and the seed workspace holds no module: each one is
-    // reported, not dropped, until the audit runs with CRM granted to it.
-    [`${T}/crm/accounts/[accountId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM account' }),
-    [`${T}/crm/leads/[leadId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM lead' }),
-    [`${T}/crm/people/[personId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM person' }),
-    [`${T}/crm/imports/[importId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM import' }),
-    [`${T}/crm/quotes/[quoteId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM quote' }),
-    [`${T}/erp/bank/accounts/[bankAccountId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP bank account' }),
-    [`${T}/erp/payments/[batchId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP payment batch' }),
-    [`${T}/erp/journals/[journalId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP journal' }),
-    [`${T}/erp/ledger/accounts/[accountId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP account ledger' }),
-    [`${T}/erp/tax/packages/[packageId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP tax package' }),
-    [`${T}/erp/assets/[assetId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP fixed asset' }),
-    [`${T}/erp/close/[runId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP close run' }),
-    [`${T}/erp/filings/packets/[packetId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP filing packet' }),
-    [`${T}/erp/financial-statements/[setId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP statement set' }),
-    [`${T}/crm/marketing/lists/[listId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM marketing list' }),
-    [`${T}/crm/marketing/campaigns/[campaignId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM marketing campaign' }),
-    [`${T}/erp/hr/[employmentId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP employment' }),
-    [`${T}/erp/hr/payroll/[runId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP pay run' }),
-    [`${T}/erp/hr/declarations/[declarationId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP payroll declaration' }),
-    [`${T}/erp/hr/benefits/[documentId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP sickness document' }),
-    // A customer's booking link (P08.3d): its token is stored hashed, and a
-    // link opens only in a workspace that holds CRM.
-    ['/crm-booking/[token]']: async () =>
-        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM booking link' }),
     // The PM module's record pages (Islestone module A3) open only in a
     // workspace that holds PM: the seed's own (`pm` audience).
     [`${T}/pm/cycles/[cycleId]`]: inPm('cycleId', 'PM cycle', ({ db, tenantId }) => db.cycle.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
@@ -287,21 +251,32 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/audits/cycles/[cycleId]/readiness`]: async ({ db, tenantId }) =>
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
-    // Infleqt Audit 6b: only an audit firm's client workspace holds one, which the
-    // seed's Compliance workspace is not; the browser suite measures this page.
-    [`${T}/audits/datasets/[datasetId]`]: async ({ db, tenantId }) =>
-        one('datasetId', 'imported client data', (await db.auditDataset.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
-    // Infleqt Audit 7b: the same, and `mobile-stock-count.spec.ts` measures both pages.
-    [`${T}/audits/inventory/counts/[countId]`]: async ({ db, tenantId }) =>
-        one('countId', 'test count', (await db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
-    [`${T}/audits/inventory/counts/[countId]/enter`]: async ({ db, tenantId }) =>
-        one('countId', 'test count', (await db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
-    // Infleqt Audit 7c: the same, measured by `mobile-valuation.spec.ts`.
-    [`${T}/audits/inventory/valuation/[runId]`]: async ({ db, tenantId }) =>
-        one('runId', 'valuation', (await db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'VALUATION' }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
-    // Infleqt Audit 7d: the newest ageing.
-    [`${T}/audits/inventory/ageing/[runId]`]: async ({ db, tenantId }) =>
-        one('runId', 'ageing', (await db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'AGEING' }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    // Infleqt Audit 6b, 7b to 7d: only an audit firm's client workspace holds these.
+    [`${T}/audits/datasets/[datasetId]`]: inBusiness('audits/datasets/[datasetId]', 'datasetId', 'imported client data', ({ db, tenantId }) => db.auditDataset.findFirst({ where: { tenantId, datasetKind: 'STOCK_LIST' }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/audits/inventory/counts/[countId]`]: inBusiness('audits/inventory/counts/[countId]', 'countId', 'test count', ({ db, tenantId }) => db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/audits/inventory/counts/[countId]/enter`]: inBusiness('audits/inventory/counts/[countId]/enter', 'countId', 'test count', ({ db, tenantId }) => db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/audits/inventory/valuation/[runId]`]: inBusiness('audits/inventory/valuation/[runId]', 'runId', 'valuation', ({ db, tenantId }) => db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'VALUATION' }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/audits/inventory/ageing/[runId]`]: inBusiness('audits/inventory/ageing/[runId]', 'runId', 'ageing', ({ db, tenantId }) => db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'AGEING' }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/crm/accounts/[accountId]`]: inBusiness('crm/accounts/[accountId]', 'accountId', 'CRM account', ({ db, tenantId }) => db.crmAccount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/crm/imports/[importId]`]: inBusiness('crm/imports/[importId]', 'importId', 'CRM import', ({ db, tenantId }) => db.crmImportBatch.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/crm/leads/[leadId]`]: inBusiness('crm/leads/[leadId]', 'leadId', 'CRM lead', ({ db, tenantId }) => db.crmLead.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/crm/marketing/campaigns/[campaignId]`]: inBusiness('crm/marketing/campaigns/[campaignId]', 'campaignId', 'CRM campaign', ({ db, tenantId }) => db.crmCampaign.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/crm/marketing/lists/[listId]`]: inBusiness('crm/marketing/lists/[listId]', 'listId', 'CRM marketing list', ({ db, tenantId }) => db.crmMarketingList.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/crm/people/[personId]`]: inBusiness('crm/people/[personId]', 'personId', 'CRM person', ({ db, tenantId }) => db.crmPerson.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/crm/quotes/[quoteId]`]: inBusiness('crm/quotes/[quoteId]', 'quoteId', 'CRM quote', ({ db, tenantId }) => db.crmQuote.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/assets/[assetId]`]: inBusiness('erp/assets/[assetId]', 'assetId', 'fixed asset', ({ db, tenantId }) => db.fixedAsset.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/bank/accounts/[bankAccountId]`]: inBusiness('erp/bank/accounts/[bankAccountId]', 'bankAccountId', 'bank account', ({ db, tenantId }) => db.erpBankAccount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/close/[runId]`]: inBusiness('erp/close/[runId]', 'runId', 'month close', ({ db, tenantId }) => db.erpCloseRun.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/filings/packets/[packetId]`]: inBusiness('erp/filings/packets/[packetId]', 'packetId', 'filing packet', ({ db, tenantId }) => db.erpFilingPacket.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/financial-statements/[setId]`]: inBusiness('erp/financial-statements/[setId]', 'setId', 'statement set', ({ db, tenantId }) => db.erpStatementSet.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/hr/[employmentId]`]: inBusiness('erp/hr/[employmentId]', 'employmentId', 'employment', ({ db, tenantId }) => db.erpEmployment.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/hr/benefits/[documentId]`]: inBusiness('erp/hr/benefits/[documentId]', 'documentId', 'sickness document', ({ db, tenantId }) => db.erpSickDocument.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/hr/declarations/[declarationId]`]: inBusiness('erp/hr/declarations/[declarationId]', 'declarationId', 'payroll declaration', ({ db, tenantId }) => db.erpDeclaration.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/hr/payroll/[runId]`]: inBusiness('erp/hr/payroll/[runId]', 'runId', 'pay run', ({ db, tenantId }) => db.erpPayRun.findFirst({ where: { tenantId }, orderBy: { runNumber: 'asc' }, select: { id: true } })),
+    [`${T}/erp/journals/[journalId]`]: inBusiness('erp/journals/[journalId]', 'journalId', 'journal', ({ db, tenantId }) => db.erpJournal.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/ledger/accounts/[accountId]`]: inBusiness('erp/ledger/accounts/[accountId]', 'accountId', 'ledger account', ({ db, tenantId }) => db.erpAccount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/payments/[batchId]`]: inBusiness('erp/payments/[batchId]', 'batchId', 'payment batch', ({ db, tenantId }) => db.erpPaymentBatch.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/erp/tax/packages/[packageId]`]: inBusiness('erp/tax/packages/[packageId]', 'packageId', 'tax package', ({ db, tenantId }) => db.erpTaxPackage.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/audits/nis2-gap/external/[assessmentId]`]: async ({ db, tenantId }) =>
         one('assessmentId', 'external NIS2 assessment', (await db.nis2ExternalAssessment.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/respond/[assignmentId]`]: async ({ db, tenantId }) =>
@@ -357,6 +332,11 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         if (link) return { values: { assessmentId: link.assessmentId }, search: `?t=${encodeURIComponent(link.token)}` };
         return minted(c, 'assessmentId', 'vendor assessment', undefined);
     },
+    // Shown once, when the booking is held: the seed that held it leaves it in a file.
+    ['/crm-booking/[token]']: async (): Promise<ResolverResult> =>
+        existsSync(BUSINESS_BOOKING_TOKEN_FILE)
+            ? { token: readFileSync(BUSINESS_BOOKING_TOKEN_FILE, 'utf8').trim() }
+            : { uncaptured: 'no customer booking link: run scripts/mobile-audit/business-seed.ts first' },
     ['/audit/shared/[token]']: async (c) => minted(c, 'token', 'audit share link', c.setup?.tokens.auditShare),
     ['/invite/[token]']: async (c) => minted(c, 'token', 'tenant invite', c.setup?.tokens.tenantInvite),
     ['/invite/org/[token]']: async (c) => minted(c, 'token', 'org invite', c.setup?.tokens.orgInvite),
@@ -375,7 +355,9 @@ export async function resolveContext(
     if (!tenant) throw new Error(`no tenant with slug ${tenantSlug} — is the database seeded?`);
     const org = await db.organization.findUnique({ where: { slug: orgSlug }, select: { id: true } });
     const pm = await db.tenant.findUnique({ where: { slug: PM_TENANT_SLUG }, select: { id: true } });
-    return { db, tenantId: tenant.id, tenantSlug, orgId: org?.id ?? null, orgSlug, pmTenantId: pm?.id ?? null };
+    const business = await db.tenant.findMany({ where: { slug: { in: Object.values(BUSINESS_SLUGS) } }, select: { id: true, slug: true }, take: 10 });
+    const businessTenantIds = new Map(business.map((t) => [t.slug, t.id]));
+    return { db, tenantId: tenant.id, tenantSlug, orgId: org?.id ?? null, orgSlug, pmTenantId: pm?.id ?? null, businessTenantIds };
 }
 
 /**
@@ -447,6 +429,17 @@ export async function pmDataNames(db: PrismaClient, pmTenantId: ResolveContext['
         db.dashboardWidget.findMany({ where: { ...where, title: { not: null } }, select: { title: true }, take: 1000 }),
     ]);
     return [...[...states, ...types].map((r) => r.name), ...[...sections, ...checks, ...widgets].map((r) => r.title ?? '')].map((n) => n.trim()).filter(Boolean);
+}
+
+/** What the CRM workspace named in its own words: its pipelines, their stages ("Quote") and its deals. As above, data on the business pages only. */
+export async function businessDataNames(db: PrismaClient, businessTenantIds: ResolveContext['businessTenantIds']): Promise<string[]> {
+    const where = { tenantId: { in: [...(businessTenantIds?.values() ?? [])] } };
+    const [pipelines, stages, deals] = await Promise.all([
+        db.crmPipeline.findMany({ where, select: { name: true }, take: 100 }),
+        db.crmStage.findMany({ where, select: { name: true }, take: 1000 }),
+        db.crmDeal.findMany({ where, select: { title: true }, take: 1000 }),
+    ]);
+    return [...[...pipelines, ...stages].map((r) => r.name), ...deals.map((r) => r.title)].map((n) => n.trim()).filter(Boolean);
 }
 
 /**
@@ -546,8 +539,11 @@ export async function resolveRoute(route: AppRoute, c: ResolveContext): Promise<
     // The PM module opens only in the seed's PM workspace.
     const pm = route.audience === 'pm';
     if (pm && !c.pmTenantId) return { route, uncaptured: `the database holds no ${PM_TENANT_SLUG} workspace, the one the seed gives the PM module` };
-    const tenantSlug = pm ? PM_TENANT_SLUG : route.audience === 'client' ? CLIENT_TENANT_SLUG : c.tenantSlug;
-    const base: Record<string, string> = { tenantSlug, orgSlug: pm ? PM_ORG_SLUG : c.orgSlug };
+    // CRM, ERP and a client's data open only in the workspaces made for them.
+    const business = businessSlugOf(route.pattern);
+    if (business && !c.businessTenantIds?.has(business)) return { route, uncaptured: `the database holds no ${business} workspace: run scripts/mobile-audit/business-seed.ts first` };
+    const tenantSlug = business ?? (pm ? PM_TENANT_SLUG : route.audience === 'client' ? CLIENT_TENANT_SLUG : c.tenantSlug);
+    const base: Record<string, string> = { tenantSlug, orgSlug: business ?? (pm ? PM_ORG_SLUG : c.orgSlug) };
     const rest = route.params.filter((p) => !(p in base));
     let values: Record<string, string> = base;
     let search = '';

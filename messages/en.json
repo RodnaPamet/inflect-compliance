@@ -12234,6 +12234,9 @@
         "UNREACHABLE": "the site could not be reached",
         "BLOCKED": "the vendor's domain cannot be checked; correct it on the vendor record"
       },
+      "tlsRefusalReason": {
+        "ROBOTS": "the site's robots.txt does not allow this check, so its page was not requested"
+      },
       "coverage": {
         "title": "SOC 1 report coverage",
         "notMeasured": "Set the financial year end on the Admin page to measure the gap to it.",

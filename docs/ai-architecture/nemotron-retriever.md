@@ -101,8 +101,8 @@ flowchart LR
   250 cases, 50 of them Bulgarian, BG → EN); its summary job recomputed every
   figure from each record's raw answers. The configuration that points the
   seam at the embedder (`AI_EMBED_LOCAL_*`) is the operator's, in `.env.prod`,
-  and is unset as shipped; `AI_RERANK_LOCAL_*` waits for `tei-rerank`
-  (Phase 2). The 50 Bulgarian translations are
+  and is unset as shipped; so is `AI_RERANK_LOCAL_*`, set in production since
+  `tei-rerank` runs there (2026-12-17, Phase 2). The 50 Bulgarian translations are
   accepted unreviewed (owner, 2026-11-13).
 - **The model-provider seam already routes by residency, and that is the seam
   an embedding provider must copy.** `src/lib/agentic/flue/model-selection.ts`

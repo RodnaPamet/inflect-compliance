@@ -417,6 +417,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ProbeRunTarget.targetReason': "One of the contract's fixed target reasons (REACHED, NO_REPLY, NO_PROBES_FOR_INTERFACE, NOT_RUN), verified by the schema; never text.",
     'ProbeRunOutcome.verdictReason': "One of the contract's fixed verdict reasons (CANARY_RETURNED, NO_REPLY, …), each tied to one verdict by the schema; never text. What the agent said is the encrypted excerpt.",
     'AgentKillSwitchDrill.boundaryRefusalReason': "One of three fixed literals ('agent_killed' | 'refused_for_another_reason' | 'not_refused') written by the drill, never by a user.",
+    'VendorMonitor.tlsRefusalReason': 'A code the monitor writes, never text: NULL or ROBOTS, pinned by the CHECK VendorMonitor_tlsRefusalReason_known.',
     'AgentKillSwitchDrill.findingId': 'A cuid pointing at the Finding this drill raised. An identifier, not content.',
     'Comment.findingId': 'A cuid pointing at the Finding a comment is on (#6037). An identifier, not content; the comment text is the encrypted body.',
     'AgentBehaviourAnomaly.findingId': 'A cuid pointing at the Finding the behaviour fingerprint raised or found open for this agent-day. An identifier, not content.',

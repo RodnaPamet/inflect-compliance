@@ -77,6 +77,10 @@ jobs:
       # three pages behind a switch of their own, a public form, a public link
       # and an import, are open.
       MODULE_PREVIEW_PM_TENANTS: acme-projects
+      # The workspaces scripts/mobile-audit/business-seed.ts makes, whose CRM and
+      # ERP pages the audit measures (scripts/mobile-audit/business.ts).
+      MODULE_PREVIEW_CRM_TENANTS: acme-sales
+      MODULE_PREVIEW_ERP_TENANTS: acme-books,acme-people
       PM_INTAKE_PUBLIC_FORMS: "1"
       PM_PUBLIC_LINKS: "1"
       PM_IMPORTS: "1"
@@ -141,6 +145,7 @@ jobs:
         run: |
           ./node_modules/.bin/prisma migrate deploy
           npx tsx prisma/seed.ts
+          npx tsx --tsconfig scripts/mobile-audit/tsconfig.seed.json scripts/mobile-audit/business-seed.ts
 
       - name: Build the E2E bundle
         env:

@@ -640,6 +640,13 @@ model VendorMonitor {
   /// vocabulary and pairs the two columns. Never a response body.
   tlsFetchOutcome      String?
   tlsFetchOutcomeAt    DateTime?
+  /// Why the latest fetch was REFUSED, when the site said so in its own policy:
+  /// `ROBOTS` (`TLS_REFUSAL_REASONS`; a CHECK pins the vocabulary). Written on
+  /// every run that fetches, NULL for a refusal at the door and for any other
+  /// outcome. Read it only beside REFUSED: a build that predates the column
+  /// writes the outcome and leaves this alone, which is also why no CHECK pairs
+  /// the two.
+  tlsRefusalReason     String?
   /// Cached earliest attestation expiry across the vendor's parsed reports.
   attestationExpiresAt DateTime?
   createdAt            DateTime  @default(now())

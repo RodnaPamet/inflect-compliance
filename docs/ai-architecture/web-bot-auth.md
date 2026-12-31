@@ -127,7 +127,8 @@ network allowlist, so **Phase 0.1 re-reads both before any code is written**.
   redirect target the SSRF guard refused. The sweep still leaves `tlsGrade`
   and `tlsCheckedAt` on a fetch that did not grade, and now writes
   `VendorMonitor.tlsFetchOutcome` and `tlsFetchOutcomeAt` on every fetch
-  (a CHECK pins the four values and pairs the two columns), emits
+  (a CHECK pins the four values and pairs the two columns), with
+  `tlsRefusalReason` when the site's `robots.txt` was the reason, emits
   `vendor_monitor.tls_fetch{provider,outcome}`, and the vendor page marks
   the grade **Stale** with the reason whenever the last outcome is not
   `GRADED` (`isTlsGradeStale`, decided on the server). No response body is
@@ -471,8 +472,10 @@ it left open is named on each line.
       request to the origin waits its turn, a retry, a same-origin redirect
       and the next organisation's check in the same process included; one
       grade waits at most 30 seconds in all, and a site that asks for more is
-      `REFUSED` with reason `ROBOTS`. **Open:** a column for the reason, so
-      the vendor page can say the site opted out.
+      `REFUSED` with reason `ROBOTS`. The vendor page says the site opted
+      out since 2026-12-29: the reason is stored beside the outcome
+      (`VendorMonitor.tlsRefusalReason`) and cleared by the next fetch that
+      states none.
 - [ ] 2.4 Operator act: register the directory with Cloudflare Verified Bots
       and with any other verifier that asks. **The code no longer blocks it**
       (2026-12-21): the directory's proof covers `content-digest`, and
