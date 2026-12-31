@@ -470,10 +470,10 @@ describe.each<Locale>(['en', 'bg'])('shared primitives render their own copy —
         const user = userEvent.setup();
         render(<Combobox options={[]} selected={null} setSelected={() => {}} />);
         await user.click(screen.getByRole('combobox'));
-        const empty = await screen.findByText((_, el) => el?.hasAttribute('cmdk-empty') ?? false);
+        const empty = await screen.findByText((_, el) => el?.hasAttribute('data-combobox-empty') ?? false);
         expectLocalised(empty.textContent, 'No matches');
         expectLocalised(
-            document.querySelector('[cmdk-input]')?.getAttribute('placeholder'),
+            document.querySelector('input[role="combobox"]')?.getAttribute('placeholder'),
             'Search…',
         );
     });
