@@ -20,7 +20,7 @@ import useSWRInfinite from 'swr/infinite';
 
 import { useChangeNotices, useLiveResync } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { useApiGet } from '@/lib/hooks/api-reads';
+import { useApiGet } from '@/lib/api-reads';
 import type { InboxPageData, InboxRowData, InboxView } from '@/lib/modules/pm/inbox';
 import type { PreferenceType } from '@/lib/modules/pm/notification-preferences';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';

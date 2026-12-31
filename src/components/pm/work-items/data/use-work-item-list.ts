@@ -23,7 +23,7 @@ import useSWRInfinite, { unstable_serialize } from 'swr/infinite';
 
 import { useLiveResync } from '@/components/pm/live/live-updates';
 import type { ApiClientError } from '@/lib/api-client';
-import { useApiGet } from '@/lib/hooks/api-reads';
+import { useApiGet } from '@/lib/api-reads';
 import { useWithoutHeldFromPages } from '@/lib/hooks/pending-removals';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';

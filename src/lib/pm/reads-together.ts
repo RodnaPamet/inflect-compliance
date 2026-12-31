@@ -8,7 +8,7 @@
  * next task: that is where the gathering ends, so it adds no wait anybody could see.
  */
 import type { ApiAnswer } from '@/lib/api-client';
-import type { AskForAnswer } from '@/lib/hooks/api-reads';
+import type { AskForAnswer } from '@/lib/api-reads';
 import {
     READS_TOGETHER_ADDRESS_MAX,
     READS_TOGETHER_MAX,

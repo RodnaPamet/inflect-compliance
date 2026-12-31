@@ -13,7 +13,7 @@
  *
  *   2. **Repo-consistent fetch + error mapping.** The fetcher
  *      is `apiGet` from `@/lib/api-client` (or what an
- *      `ApiReadsProvider` above puts in its place, `api-reads.tsx`),
+ *      `ApiReadsProvider` above puts in its place, `src/lib/api-reads.tsx`),
  *      which already returns
  *      typed JSON and throws `ApiClientError` for non-2xx responses
  *      (parsing the standard `{ error: { code, message, requestId } }`
@@ -71,7 +71,7 @@ import type { ZodSchema } from 'zod';
 
 import { ApiClientError } from '@/lib/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { useApiGet } from './api-reads';
+import { useApiGet } from '@/lib/api-reads';
 import { useWithoutHeldRemovals } from './pending-removals';
 
 /**

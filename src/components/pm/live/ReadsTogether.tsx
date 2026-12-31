@@ -7,7 +7,7 @@
  */
 import { useMemo, type ReactNode } from 'react';
 
-import { ApiReadsProvider, apiGetThrough } from '@/lib/hooks/api-reads';
+import { ApiReadsProvider, apiGetThrough } from '@/lib/api-reads';
 import { gatherReads } from '@/lib/pm/reads-together';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
