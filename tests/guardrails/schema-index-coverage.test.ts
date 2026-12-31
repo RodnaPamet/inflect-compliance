@@ -1498,7 +1498,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     DelegateEntry:
         "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), and the proposals those entries name (6.3e), served by the unique [tenantId, sessionId, seq] (6.3a).",
     PmProposalResult:
-        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
+        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e), and the one that made an item (equality on tenantId and workItemId, one row), served by [workItemId, tenantId] (H7).",
     PmPlanResult:
         'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
     ProjectKeyPrefix:
@@ -2167,6 +2167,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // A module's request for an agent's run (Islestone module 6.3c): swept across tenants by what is due.
     ModuleAgentRun:
         'deliverModuleAgentRunResults reads the due rows ACROSS tenants (the system sweep) by closedAt IS NULL and nextAttemptAt <= now ordered by nextAttemptAt — the partial index ModuleAgentRun_due (SQL, migration 20270220100000); the prune by closedAt — the partial ModuleAgentRun_closed; a module reads its own requests by (tenantId, id) — @@unique([tenantId, id]); bounded take 50 and 1000.',
+    // A skill of a module paused in a workspace (Islestone module, H7).
+    ModuleSkillPause:
+        'every door reads what is paused here by tenantId and liftedAt IS NULL — @@index([tenantId, liftedAt]), bounded take 100; one skill by (tenantId, module, skill) among the open — the partial unique index ModuleSkillPause_open (SQL, migration 20270330100000); the count looks for a lift of the tenant\'s, a handful of rows.',
     // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
     Agent365TelemetryExport:
         'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',

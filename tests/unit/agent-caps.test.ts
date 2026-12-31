@@ -321,6 +321,8 @@ let idSeq = 0;
 
 function makeDb() {
     return {
+        // The start lock.
+        $executeRawUnsafe: async () => 0,
         workflowRun: {
             create: async ({ data, select }: any) => {
                 const id = `run-${++idSeq}`;
@@ -359,6 +361,8 @@ function makeDb() {
                 if (!row || row.tenantId !== where.tenantId) return null;
                 return { ...row };
             },
+            // How many run beside this one, for the workspace's number of runs at once.
+            count: async () => 0,
         },
         // `resumeWorkflowRun` stamps the Art 14 human outcome on the run's
         // decision rows in the same transaction as the checkpoint close, so

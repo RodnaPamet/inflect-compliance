@@ -26,7 +26,7 @@ import type { DelegateEntryKind, DelegateInvocation, DelegateSessionStatus, Pris
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import type { ModuleRunRefusal } from '@/lib/modules/agent-run-types';
-import { LIVE_DELEGATE_STATUSES, type DelegateEndReason, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
+import { DELEGATE_LIMITS, LIVE_DELEGATE_STATUSES, type DelegateEndReason, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { recordNotice } from '@/lib/pm/live/collector';
 
 import { itemPartNotices } from './work-item-notices';
@@ -36,6 +36,7 @@ const sessionSelect = {
     workItemId: true,
     agentId: true,
     status: true,
+    invocation: true,
     startedByUserId: true,
     startedByRuleId: true,
     createdAt: true,
@@ -89,6 +90,12 @@ export class DelegateRepository {
     /** The item's live session, or null. */
     static async liveOfItem(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<DelegateSessionRow | null> {
         return db.delegateSession.findFirst({ where: { tenantId: ctx.tenantId, workItemId, status: LIVE }, select: sessionSelect });
+    }
+
+    /** Whether anybody but this person has written to the agent in the session (6.3e2). */
+    static async othersWrote(db: PrismaTx, ctx: RequestContext, sessionId: string, userId: string): Promise<boolean> {
+        const others = [{ authorUserId: null }, { authorUserId: { not: userId } }];
+        return (await db.delegateEntry.findFirst({ where: { tenantId: ctx.tenantId, sessionId, kind: 'PROMPT', OR: others }, select: { id: true } })) !== null;
     }
 
     /** Where the live session of each of these items stands (a page of a list, 6.3b); an item without one is absent. */
@@ -221,6 +228,65 @@ export class DelegateRepository {
             data: actions.map(({ text, proposalId }, i) => ({ tenantId: ctx.tenantId, sessionId: session.id, seq: before + i + 1, kind: 'ACTION' as const, entryText: text, proposalId })),
         });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [session.workItemId]));
+    }
+
+    /**
+     * Name a proposal in its live session as it is queued (H7): an ACTION. Nothing
+     * is written when the session has ended, waits on another run by now or holds as
+     * many entries as it may. For an agent that works from elsewhere it is a sign of
+     * life, but not the picking up of what was handed to it, which asks again whether
+     * its starter may still hand it over. A run's own signs are the job's.
+     *
+     * It changes the session once, so its transaction does not hold the item first
+     * (the lock order above): of the two updates only one finds the row, since a
+     * session that is picked up never waits for that again.
+     */
+    static async nameProposal(db: PrismaTx, ctx: RequestContext, session: SessionRef & Pick<DelegateSessionRow, 'runsHere' | 'runRequestId'>, named: { proposalId: string; text: string }, now: Date): Promise<void> {
+        const take = (status: Prisma.DelegateSessionWhereInput['status'], signs: { lastSignAt?: Date }) =>
+            db.delegateSession.updateManyAndReturn({
+                where: { id: session.id, tenantId: ctx.tenantId, status, runRequestId: session.runRequestId, lastSeq: { lt: DELEGATE_LIMITS.entries } },
+                data: { lastSeq: { increment: 1 }, ...signs },
+                select: { lastSeq: true },
+            });
+        const [handed] = await take('PENDING', {});
+        const taken = handed ?? (await take({ in: ['ACTIVE', 'AWAITING_INPUT'] }, session.runsHere ? {} : { lastSignAt: now }))[0];
+        if (!taken) return;
+        await db.delegateEntry.create({
+            data: { tenantId: ctx.tenantId, sessionId: session.id, seq: taken.lastSeq, kind: 'ACTION', entryText: named.text, proposalId: named.proposalId },
+            select: { id: true },
+        });
+        recordNotice(db, ctx.tenantId, ...itemPartNotices('delegate', [session.workItemId]));
+    }
+
+    /** Of these proposals, those an entry of the session names, each with the number of the first. Two that write take turns where each holds the session's row before it asks. */
+    static async namedIn(db: PrismaTx, ctx: RequestContext, sessionId: string, proposalIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
+        if (proposalIds.length === 0) return new Map();
+        const rows = await db.delegateEntry.findMany({
+            where: { tenantId: ctx.tenantId, sessionId, proposalId: { in: [...proposalIds] } },
+            orderBy: { seq: 'desc' },
+            // One session's entries, and no more of them than it may hold beside its answer.
+            take: DELEGATE_LIMITS.entries,
+            select: { proposalId: true, seq: true },
+        });
+        return new Map(rows.flatMap(({ proposalId, seq }) => (proposalId ? [[proposalId, seq] as const] : [])));
+    }
+
+    /** An action of the session that says just this, from its entry `fromSeq` on and among its last ones; null where none does. */
+    static async actionSaying(db: PrismaTx, ctx: RequestContext, sessionId: string, text: string, fromSeq: number): Promise<{ seq: number } | null> {
+        const rows = await db.delegateEntry.findMany({
+            where: { tenantId: ctx.tenantId, sessionId, seq: { gte: fromSeq }, kind: 'ACTION' },
+            orderBy: { seq: 'desc' },
+            take: DELEGATE_LIMITS.entriesShown,
+            // Encrypted, so it is compared here.
+            select: { seq: true, entryText: true },
+        });
+        return rows.find((e) => e.entryText === text) ?? null;
+    }
+
+    /** The session a proposal was named in first, on the partial index `DelegateEntry_proposal`; null where none names it. */
+    static async sessionNaming(db: PrismaTx, ctx: RequestContext, proposalId: string): Promise<string | null> {
+        const row = await db.delegateEntry.findFirst({ where: { tenantId: ctx.tenantId, proposalId }, orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }], select: { sessionId: true } });
+        return row?.sessionId ?? null;
     }
 
     /** A person's word to the agent. It answers a question the session waits on, so the session works again. */

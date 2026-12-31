@@ -561,6 +561,14 @@ describe('the PM work-item detail', () => {
         expect((document.getElementById('pm-cf-f-customer-w-1') as HTMLInputElement).disabled).toBe(true);
     });
 
+    it('says of an item that an agent made by itself whom it made it for, and nothing of any other', () => {
+        const byItself = renderSheet(ALL, CONFIG, { byAgent: { id: 'ag-1', name: 'Helper' } });
+        expect(screen.getByText(/^Made by: Helper for .+ \(without an approval\)$/)).toBeInTheDocument();
+        byItself.unmount();
+        renderSheet(ALL, CONFIG, { byAgent: null });
+        expect(screen.queryByText(/^Made by:/)).not.toBeInTheDocument();
+    });
+
     it('names the rule behind an Activity entry in place of its actor, linked where the server says so (A35e)', () => {
         const at = '2026-12-18T12:00:00.000Z';
         const change = { kind: 'change', createdAt: at, actorUserId: 'sys_t1', action: 'WORK_ITEM_ASSIGNED', detailsJson: {} };

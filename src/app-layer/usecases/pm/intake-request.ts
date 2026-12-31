@@ -532,7 +532,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     customFields: plan.customFields,
                 },
                 // An answer mapped to a field the type hides is skipped and named, never a refusal (A10b).
-                { projected: 'customFields', metadata: { intakeRequestId: r.id, intakeChannel: r.channel } },
+                { projected: 'customFields', fromOutside: true, metadata: { intakeRequestId: r.id, intakeChannel: r.channel } },
             );
 
             await claim(db, ctx, r, 'accept', { decidedAt: new Date(), decidedByUserId: ctx.userId, workItemId: created.id, snoozedUntil: null, snoozedByUserId: null });
@@ -548,7 +548,9 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                 // guardrail-allow: n+1 — one watcher row per requester, bounded by the merged requests of one request.
                 await WorkItemWatcherRepository.add(db, ctx, created.id, userId);
             }
-            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length }, { workItemId: created.id });
+            // The suggestion the dialog was filled from, by the answer's id as the dialog names it: the decision log says what stood of it.
+            const suggested = input.suggestion ? { suggestionAnswerId: input.suggestion.answerId } : {};
+            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length, ...suggested }, { workItemId: created.id });
             const after = (await IntakeRepository.getRequest(db, ctx, v, id))!;
             return { detail: await detailOf(db, ctx, v, after), projectId: targetProjectId };
         }),

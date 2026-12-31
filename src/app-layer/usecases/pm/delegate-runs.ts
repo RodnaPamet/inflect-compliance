@@ -26,7 +26,6 @@
  */
 import { randomUUID } from 'crypto';
 
-import { scanEgress } from '@/app-layer/ai/guard/egress-scanner';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { DelegateRepository, type DelegateEnding, type DelegateSessionRow } from '@/app-layer/repositories/pm/DelegateRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -38,11 +37,12 @@ import type { ModuleRunGroup, ModuleRunOutcome, ModuleRunResult } from '@/lib/mo
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { composeRunText, cutText, readRunAnswer } from '@/lib/pm/delegate/run-text';
-import { DELEGATE_LIMITS, DELEGATE_SILENCE } from '@/lib/pm/delegate/types';
+import { DELEGATE_LIMITS, DELEGATE_SILENCE, PROPOSAL_SAID } from '@/lib/pm/delegate/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { tellOfAiUse } from './ai-use';
 import { ringDelegateHeld, ringDelegateQuestion } from './bells';
+import { carriesSecret, reasonShown } from './delegate-entry';
 import { followAgentEnd, starterContext } from './delegate-shared';
 import { keyOf } from './work-item-shared';
 
@@ -217,17 +217,6 @@ export async function tendDelegateRuns(ctx: RequestContext, sessions: readonly D
     return ended;
 }
 
-/** Said of a proposal whose agent gave no reason, or one that may not be shown. */
-const PROPOSED = 'Proposed a change that waits for a person’s approval.';
-
-const carriesSecret = (text: string) => scanEgress(text).verdict !== 'clean';
-
-/** What an action's entry says: the agent's own reason, unless it gave none or one that carries a secret. */
-function reasonOf(rationale: string | null): string {
-    const clean = sanitizePlainText(rationale).trim();
-    return clean === '' || carriesSecret(clean) ? PROPOSED : cutText(clean, DELEGATE_LIMITS.entryText);
-}
-
 /** What a run's end comes to: words to keep, or the session's end. */
 function answerOf(result: ModuleRunResult): { kind: 'QUESTION' | 'RESPONSE'; text: string } | DelegateEnding {
     if (result.outcome !== 'ANSWERED') return RUN_ENDS[result.outcome];
@@ -244,7 +233,13 @@ async function followRun(db: PrismaTx, ctx: RequestContext, session: DelegateSes
     const now = new Date();
     // A run may end before the process that started it has said that it began. One that never did picks nothing up.
     if (result.outcome !== 'FAILED') await DelegateRepository.sign(db, ctx, session, now);
-    const actions = result.proposals.slice(0, Math.max(0, DELEGATE_LIMITS.entries - session.lastSeq)).map(({ id, rationale }) => ({ text: reasonOf(rationale), proposalId: id }));
+    // Each has its entry since it was queued (`./delegate-entry.ts`), unless a release before that one queued it.
+    // The session's row is held, so what is named by now stays as it is read.
+    const named = await DelegateRepository.namedIn(db, ctx, session.id, result.proposals.map((p) => p.id));
+    const actions = result.proposals
+        .filter((p) => !named.has(p.id))
+        .slice(0, Math.max(0, DELEGATE_LIMITS.entries - session.lastSeq))
+        .map((p) => ({ text: reasonShown(p.rationale, p.automatic ? PROPOSAL_SAID.made : PROPOSAL_SAID.waits), proposalId: p.id }));
     await DelegateRepository.addActions(db, ctx, session, actions);
 
     const endWith = async (ending: DelegateEnding) => {

@@ -214,13 +214,14 @@ export async function addComment(
     ctx: RequestContext,
     workItemId: string,
     input: { body: ItemTextInput; uploadIds?: readonly string[] },
-    { inTx }: { inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
+    { first, inTx }: { first?: (db: PrismaTx) => Promise<void>; inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
 ) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     // An agent is picked, never spelled: its token in a plain string stays text.
     const text = cleanBody(ctx, input.body, () => typeof input.body !== 'string' && writesByHand(ctx));
     const agentId = await agentAskedBy(ctx, workItemId, text);
     const { created, mentions, attachments, ask } = await runInPmContext(ctx, async (db) => {
+        await first?.(db);
         const v = await visibleProjects(ctx, db);
         if (agentId) {
             // The item's row, as handing it over takes it: of two comments that ask, one follows the other.
@@ -614,6 +615,8 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
         const firmWaits = await firmWaitsOf(db, ctx, page.items);
         // An agent has no name but the server's; read only where a comment on the page names one.
         const asked = await askedAgentsOf(db, ctx, page.items.flatMap((e) => (e.kind === 'comment' && agentIdsOf(e.comment.body).length > 0 ? [e.id] : [])));
+        // An answer an agent drafted says so here too, as it does among the comments (7.8a).
+        const drafted = await draftedAnswersOf(db, ctx, page.items.flatMap((e) => (e.kind === 'comment' ? [e.id] : [])));
         return {
             ...page,
             items: page.items.map((e) => {
@@ -621,7 +624,7 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
                 const byAgent = agents.get(e.id);
                 const firmWait = firmWaits.get(e.id);
                 const named = { ...(automation ? { automation } : {}), ...(byAgent ? { byAgent } : {}), ...(firmWait ? { firmWait } : {}) };
-                if (e.kind === 'comment') return { ...e, comment: { ...e.comment, askedAgent: asked.get(e.id) ?? null }, ...named };
+                if (e.kind === 'comment') return { ...e, comment: { ...e.comment, askedAgent: asked.get(e.id) ?? null, drafted: drafted.get(e.id) ?? null }, ...named };
                 const { metadataJson: _stamp, ...shown } = e; // The stamp stays here: the answer carries the rule it names.
                 void _stamp;
                 return { ...shown, ...(ctx.projectGuest ? { detailsJson: detailsForGuest(e.detailsJson) } : {}), ...named };

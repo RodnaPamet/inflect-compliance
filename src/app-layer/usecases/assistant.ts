@@ -13,7 +13,7 @@
  *
  * Governed-AI ordering mirrors risk-suggestions / questionnaire:
  *   enforceFeatureGate → requireAssistantAccess → checkRateLimit
- *   → guardUntrustedInput → answer/propose → recordGeneration → guardEgress.
+ *   → guardUntrustedInput → takeGeneration → answer/propose → guardEgress.
  *
  * WHAT IT IS ABOUT IS PER PERSON (Islestone module 6.4d). `AssistantAccess`
  * says whether that is the compliance product, held modules or both, and one
@@ -31,7 +31,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { proposalKindNoun } from '@/lib/agentic/proposal-labels';
 import { moduleProposalActionOfTool } from '@/lib/modules/agent-proposals';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
-import { checkRateLimit, recordGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
+import { checkRateLimit, takeGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { recordAiGeneration } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 import { defangTurnMarkers } from '@/app-layer/ai/assistant/message-authority';
@@ -370,7 +370,7 @@ export async function askAssistant(
  *
  * ```
  * enforceFeatureGate -> requireAssistantAccess -> checkRateLimit
- *   -> guardUntrustedInput -> <produce> -> recordGeneration -> guardEgress
+ *   -> guardUntrustedInput -> takeGeneration -> <produce> -> guardEgress
  * ```
  *
  * Extracted when the streaming entry point arrived, because the alternative was
@@ -412,7 +412,7 @@ interface ProducedBy {
      * refusing agent runs because a human used the assistant, and every other
      * AI feature's spend would start counting too.
      *
-     * What bounds it instead: `checkRateLimit` already applies
+     * What bounds it instead: `takeGeneration` already applies
      * `AI_RISK_DAILY_QUOTA` (50 turns per tenant per day by default) and
      * `AI_RISK_USER_RPM` (5 per user per minute). With `MAX_TOKENS` at 8192 per
      * round-trip and the loop capped at 6 iterations, a turn's ceiling is
@@ -539,15 +539,19 @@ async function runGoverned(
         }
     }
 
+    // Counted before the model is called, in the step that compares, so of many
+    // questions at once only as many are asked as there are places. Every turn that
+    // ends stays counted: one whose provider failed is answered with that, and an
+    // answer that is withheld below cost the same (issue 6849). A turn that fails
+    // altogether was never counted, so it gives its place back.
+    const giveBack = await takeGeneration(ctx.tenantId, ctx.userId);
     const startedAt = Date.now();
     // `let`, not `const`: the guidance check below replaces the answer when it
     // names a route the nav cannot vouch for.
-    let { answer, by } = await produce(question, contextBlock, history, access, standing);
-
-    // Counted once the model has answered, whatever becomes of the answer: one
-    // that is withheld below cost the same (issue 6849). A call the provider
-    // failed throws above and is not counted.
-    await recordGeneration(ctx.tenantId, ctx.userId);
+    let { answer, by } = await produce(question, contextBlock, history, access, standing).catch(async (err: unknown) => {
+        await giveBack();
+        throw err;
+    });
     recordAiGeneration({ feature: 'assistant' }); // H6 — AI cost visibility
 
     // ── ART 12 RECORD: ONE ROW PER TURN (#3828) ──

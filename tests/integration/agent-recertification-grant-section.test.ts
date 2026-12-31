@@ -186,6 +186,19 @@ describe('the grant section of a reviewer pack (#5317)', () => {
         expect(short).not.toHaveProperty('toolNameTruncated');
     });
 
+    it('a tool that an Owner lets the agent use without an approval says who allowed it and since when; every other says nothing', async () => {
+        const since = new Date(Date.now() - 3 * DAY);
+        const where = { tenantId: T, agentId: agents.quiet, toolName: 'quiet_tool_0000' };
+        await prisma.registeredAgentTool.updateMany({ where, data: { automaticByUserId: ownerId, automaticAt: since } });
+        try {
+            const quiet = (await subjects()).get(agents.quiet)!;
+            expect(quiet.grants.find((g) => g.toolName === where.toolName)!.withoutApproval).toEqual({ allowedByUserId: ownerId, since: since.toISOString() });
+            expect(quiet.grants.find((g) => g.toolName.startsWith('mcp__'))!).not.toHaveProperty('withoutApproval');
+        } finally {
+            await prisma.registeredAgentTool.updateMany({ where, data: { automaticByUserId: null, automaticAt: null } });
+        }
+    });
+
     it('the filed packs: no narrowing from a truncated list, every one from a whole list, and the narrowing names the tool WHOLE', async () => {
         const result = await prepareAgentReviewPacks(ownerCtx, campaignId);
         expect(result.packs).toBe(4);

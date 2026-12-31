@@ -79,6 +79,7 @@ Every action goes through the use case a person's page calls, so field sets, the
 | The same rule on the same entity in one cascade | once | Skipped, `REVISIT` |
 | A Next or Otherwise rule that leads back | none | The save is refused, `RULE_WOULD_CYCLE` |
 | Executions an hour | 5,000 a workspace, 500 a rule; an Admin may lower both | Skipped, `LIMIT_REACHED`, and one bell an hour to those who manage rules |
+| Work items handed to an agent an hour | 60 a workspace, 20 a rule, within the limits above; fixed, since each starts a run that is paid for | Skipped, `AGENT_LIMIT_REACHED`, and one bell an hour to those who manage rules |
 | One execution's time | 15 minutes, or the rule's own | Ended as timed out by `pm-automation-sweep` |
 | An execution never begun | 30 minutes | Failed, `NEVER_STARTED` |
 | Failures in a row | 10 | The rule is put on hold |

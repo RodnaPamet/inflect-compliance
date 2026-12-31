@@ -693,6 +693,24 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             "grant carry the authority to raise an agent's autonomy ceiling.",
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['POST'],
+        permission: 'admin.owner_management',
+        note:
+            'Let an agent use a proposing tool it was granted without an ' +
+            'approval (Islestone module 6.3e). The OWNER only: it is the one ' +
+            'act that lets an agent write with nobody deciding, so whoever ' +
+            'may grant a tool may not also say this of it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['DELETE'],
+        permission: 'admin.agent_tool_exposure',
+        note:
+            'Have a person decide again: the key that grants and revokes the ' +
+            'tool. Narrowing what an agent may do never waits for the Owner.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools$`),
         permission: 'admin.agent_tool_exposure',
         note:
@@ -1327,6 +1345,16 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'agents are granted one, and the tool calls and proposals of the ' +
             'last 30 days (Inflect Business P12.3c; U25). Counts only, no agent ' +
             'or person: every administrator sees it beside the engine gate.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/module-agent-usage$`),
+        methods: ['POST'],
+        permission: 'admin.manage',
+        note:
+            'Let a skill of a module propose again that the daily pass paused in ' +
+            'this workspace because people refused most of what it proposed ' +
+            '(Islestone module, H7). The usecase also refuses an API key, an ' +
+            'agent and a job.',
     },
 
     // ── The Managed Agents switch, the workspace's half (#5964) ────

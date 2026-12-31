@@ -68,6 +68,8 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
 
+/** Runs at once: enough that only the cases about that number meet it. */
+const MANY = 50;
 const SUITE = randomUUID().slice(0, 8);
 const A = `mar-a-${SUITE}`;
 const B = `mar-b-${SUITE}`;
@@ -177,7 +179,7 @@ beforeAll(async () => {
     await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
     for (const t of TENANTS) {
         await createTenantWithDek({ id: t, name: t, slug: t, organization: { connect: { id: orgId } } });
-        await prisma.tenantSecuritySettings.create({ data: { tenantId: t, agentDriver: 'TOOL_RUNNER' } });
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: t, agentDriver: 'TOOL_RUNNER', agentMaxConcurrentRuns: MANY } });
     }
     const people: Array<[string, string, Role]> = [
         ['olive', A, 'OWNER'], ['adam', A, 'ADMIN'], ['max', A, 'EDITOR'], ['vera', A, 'READER'], ['bea', B, 'OWNER'], ['ben', B, 'ADMIN'],
@@ -396,9 +398,9 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
                 await prisma.workflowRun.create({ data: { tenantId: A, workflowKey: 'at-work', status: 'RUNNING' } });
                 await settings({ agentMaxConcurrentRuns: 1 });
             },
-            () => settings({ agentMaxConcurrentRuns: null }),
+            () => settings({ agentMaxConcurrentRuns: MANY }),
         ],
-        ['OTHER', 'a workspace that allows no runs at all', {}, () => settings({ agentMaxConcurrentRuns: 0 }), () => settings({ agentMaxConcurrentRuns: null })],
+        ['OTHER', 'a workspace that allows no runs at all', {}, () => settings({ agentMaxConcurrentRuns: 0 }), () => settings({ agentMaxConcurrentRuns: MANY })],
     ])('%s: %s', async (refusal, _what, over, before, after) => {
         const req = request({
             ...over,
@@ -559,13 +561,21 @@ describe('how it ended', () => {
         for (const rationale of ['Because of the first.', null]) {
             proposals.push((await prisma.agentProposal.create({ data: { tenantId: A, agentId: agents.helper, runId, kind: 'RISK', payloadJson: '{"title":"x"}', rationale } })).id);
         }
+        // One that nobody decided is told as that (Islestone module 6.3e).
+        proposals.push((await prisma.agentProposal.create({
+            data: { tenantId: A, agentId: agents.helper, runId, kind: 'MODULE', sourceModule: 'PM', moduleAction: 'comment', payloadJson: '{}', status: 'AUTOMATIC', automaticForUserId: users.max, guardVerdict: 'CLEAN', requiredApprovals: 1 },
+        })).id);
         await settle(runId, 'COMPLETED');
         const l = listener();
         expect(await sweep(l)).toMatchObject({ due: 1, delivered: 1, retrying: 0, closedUnheard: 0 });
         expect(l.heard).toEqual([
             {
                 id: req.id, subjectId: req.subjectId, agentId: agents.helper, asUserId: users.max, runId, outcome: 'ANSWERED', text: 'Two risks block it.',
-                proposals: [{ id: proposals[0], rationale: 'Because of the first.' }, { id: proposals[1], rationale: null }],
+                proposals: [
+                    { id: proposals[0], rationale: 'Because of the first.', automatic: false },
+                    { id: proposals[1], rationale: null, automatic: false },
+                    { id: proposals[2], rationale: null, automatic: true },
+                ],
             },
         ]);
         expect(l.contexts[0]).toMatchObject({ tenantId: A, tenantSlug: A, actorType: 'JOB', heldModules: ['PM'] });

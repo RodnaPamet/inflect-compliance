@@ -142,8 +142,9 @@ decisions tied to the master Agreement.
 - **Resilience:** one automated database backup per day, and a continuous
   copy of the database's changes and of uploaded files, both retained 30
   days and stored in the EU multi-region. The recovery point relied on is
-  up to 24 hours for the database; a restore from the continuous copy has
-  not been drilled. There is no cross-region failover.
+  up to 24 hours for the database; a restore of the database from the
+  continuous copy passed its first drill on 28 December 2026. There is no
+  cross-region failover.
   ([`docs/disaster-recovery.md`](./disaster-recovery.md)).
 - **Account security:** breach-password screening (k-anonymity), brute-force
   lockout, session hardening + revocation, optional MFA.
@@ -161,5 +162,6 @@ live list governs, and changes follow §7 + the change policy.
 | Stripe | Billing (SaaS mode) | Yes |
 | SMTP relay (operator-chosen) | Email delivery | No |
 | OpenRouter | AI risk suggestions | Yes (off by default) |
+| Anthropic (Claude API) | AI summaries and suggestions, agent runs and the in-product assistant | Yes |
 | HaveIBeenPwned | Password breach check | No |
 | GitHub / Microsoft SharePoint | Tenant-enabled integrations | Yes (per-tenant) |

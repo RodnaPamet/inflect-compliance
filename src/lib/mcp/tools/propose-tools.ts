@@ -6,6 +6,12 @@
  * create-schema and sanitises it (inside `createAgentProposal`), then queues an
  * `AgentProposal`. A human approves it before the real create-usecase runs.
  *
+ * One exception, of Islestone's tools alone (module 6.3e): where the workspace's
+ * Owner let this agent use this tool without an approval, the proposal just
+ * queued may be made at once, for the person the agent works for.
+ * `makeProposalAutomatically` asks every rule of that, of the row; this file
+ * only reports what came of it.
+ *
  * Gating, and there are now three independent terms:
  *
  *   • the `mcp:propose` capability scope (strictly more privileged than
@@ -61,9 +67,19 @@ export const PROPOSE_RESULT_FIELDS = [
     'message',
 ] as const;
 
-type ProposeResultBody = { [K in (typeof PROPOSE_RESULT_FIELDS)[number]]: number | string | string[] };
+/**
+ * Two more, present only where the agent made something at once (Islestone
+ * module 6.3e): how many, and their proposals' ids. Counts and ids too, so the
+ * exemption above covers them.
+ */
+export const PROPOSE_MADE_FIELDS = ['made', 'madeProposalIds'] as const;
+
+type ProposeResultBody = { [K in (typeof PROPOSE_RESULT_FIELDS)[number]]: number | string | string[] } & {
+    [K in (typeof PROPOSE_MADE_FIELDS)[number]]?: number | string[];
+};
 import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
 import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
+import { isModuleSkillPaused } from '@/lib/agentic/module-skill-brake';
 import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { isOfferedProposal, MODULE_PROPOSAL_ACTIONS } from '@/lib/modules/agent-proposals';
 import type { ModuleProposalAction } from '@/lib/modules/agent-proposal-types';
@@ -76,8 +92,11 @@ import {
     type PreparedAgentProposal,
 } from '@/app-layer/usecases/agent-proposals';
 
+import { makeProposalAutomatically } from '@/app-layer/usecases/agent-proposal-automatic';
+
 import {
     authorizeToolCall,
+    denyToolCall,
     isToolLoadable,
     resolveOfferedTool,
     type McpInvocation,
@@ -92,7 +111,7 @@ import {
 import { resolveFindingControlRefs } from './control-ref';
 import type { McpToolAuthorization } from './types';
 import { PROPOSE_TOOL_ANNOTATIONS } from '../tool-annotations';
-import { PROPOSE_OUTPUT_SCHEMA } from '../tool-output-schemas';
+import { PROPOSE_OR_MAKE_OUTPUT_SCHEMA, PROPOSE_OUTPUT_SCHEMA } from '../tool-output-schemas';
 
 export interface McpProposeTool {
     name: string;
@@ -111,9 +130,11 @@ export interface McpProposeTool {
     /**
      * A module's propose tool (Inflect Business P11.3c3; U25): the module and
      * action each of its proposals names (kind `MODULE`), and the record as
-     * its result names it. Absent on the legacy product's tools.
+     * its result names it. Absent on the legacy product's tools. `automatic`:
+     * the module lets an agent make this one by itself where an Owner turned it
+     * on (6.3e; `makeProposalAutomatically`).
      */
-    moduleAction?: { readonly module: GrantedModuleId; readonly action: string; readonly itemNoun: string; readonly whileItWaits?: string };
+    moduleAction?: { readonly module: GrantedModuleId; readonly action: string; readonly itemNoun: string; readonly automatic: boolean; readonly whileItWaits?: string };
 }
 
 /** Args every propose tool accepts: 1–20 candidate items + an optional rationale. */
@@ -289,7 +310,7 @@ function moduleProposeTool(moduleId: GrantedModuleId, a: ModuleProposalAction): 
         kind: 'MODULE',
         resourceScope: { resource: a.resourceScope.resource, action: a.resourceScope.action },
         authorize: { keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors },
-        moduleAction: { module: moduleId, action: a.action, itemNoun: a.itemNoun, ...(a.whileItWaits !== undefined && { whileItWaits: a.whileItWaits }) },
+        moduleAction: { module: moduleId, action: a.action, itemNoun: a.itemNoun, automatic: a.automatic !== undefined, ...(a.whileItWaits !== undefined && { whileItWaits: a.whileItWaits }) },
     };
 }
 
@@ -379,10 +400,28 @@ export function listProposeToolDescriptors(inv: McpInvocation): McpToolDescripto
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema,
-        // A propose call queues a proposal a person decides (#6115).
+        // A propose call queues a proposal a person decides (#6115); one an agent may make by itself (6.3e) is as
+        // little destructive, since it changes, assigns or adds and deletes nothing.
         annotations: { ...PROPOSE_TOOL_ANNOTATIONS },
-        outputSchema: { ...PROPOSE_OUTPUT_SCHEMA },
+        outputSchema: { ...(t.moduleAction?.automatic ? PROPOSE_OR_MAKE_OUTPUT_SCHEMA : PROPOSE_OUTPUT_SCHEMA) },
     }));
+}
+
+/**
+ * Refuse a call of a module's tool that this workspace paused, because people here
+ * refused most of what it proposed. Read at each call, since a run may be older than the
+ * pause; whoever began after it was never offered the tool.
+ */
+async function assertNotPaused(inv: McpInvocation, name: string): Promise<void> {
+    const of = moduleProposeToolsFor(inv.ctx.heldModules).find((t) => t.name === name)?.moduleAction;
+    if (!of || !(await isModuleSkillPaused(inv.ctx.tenantId, of.module, of.action))) return;
+    await denyToolCall(inv.ctx, 'skill_paused', {
+        tool: name,
+        agentId: inv.governedAgentId,
+        message:
+            `"${name}" is paused in this workspace, because people here refused most of what it proposed. ` +
+            'Nothing was queued. It works again once an owner or administrator allows it, so do not call it again now.',
+    });
 }
 
 export class McpProposeToolNotFoundError extends Error {
@@ -422,6 +461,15 @@ export async function runProposeTool(
     return result;
 }
 
+/** What the agent reads when some of a call was made at once: what is done, what waits, and what was held back. */
+function messageOfMade(noun: string, n: { made: number; queued: number; quarantined: number }): string {
+    return [
+        `Made ${n.made} ${noun}(s) at once, in the name of the person this work is for: this workspace lets this agent do so without an approval. Do not make them again.`,
+        ...(n.queued > 0 ? [`${n.queued} more wait for a person in the tenant's agent-proposals review queue and are not made.`] : []),
+        ...(n.quarantined > 0 ? [`${n.quarantined} were QUARANTINED by the content guard and are not made.`] : []),
+    ].join(' ');
+}
+
 /**
  * `runProposeTool` for a caller that can put a question to the user: the
  * `/api/mcp` route, for a stateless request that declared form elicitation
@@ -448,6 +496,7 @@ export async function runProposeToolAskingUser(
     // 0. LOAD the tool through this invocation's pinned manifest rather than
     //    straight out of `PROPOSE_TOOLS` — the same door `runReadTool` uses, for
     //    the same reason. See `resolveOfferedTool` and `loadable-tools.ts`.
+    await assertNotPaused(inv, name);
     const tool = await resolveOfferedTool(inv, proposeToolsFor(inv.ctx.heldModules), name);
     if (!tool) throw new McpProposeToolNotFoundError(name);
     // A withdrawn kind is not a tool of this release (the MODULE brake).
@@ -559,9 +608,14 @@ export async function runProposeToolAskingUser(
 
     const queued: string[] = [];
     const quarantined: string[] = [];
+    const made: string[] = [];
     for (const item of prepared) {
         const proposal = await createAgentProposal(ctx, item);
-        (proposal.status === 'QUARANTINED' ? quarantined : queued).push(proposal.id);
+        if (proposal.status === 'QUARANTINED') quarantined.push(proposal.id);
+        // An action an agent may make by itself (6.3e) is asked about as soon as
+        // it is a proposal like any other; every other one waits, unasked.
+        else if (tool.moduleAction?.automatic && (await makeProposalAutomatically(ctx, proposal.id)).made) made.push(proposal.id);
+        else queued.push(proposal.id);
     }
 
     // The result reports the two counts SEPARATELY. It used to hard-code
@@ -576,9 +630,11 @@ export async function runProposeToolAskingUser(
     // The noun is ours either way: the kind's, or the module action's own.
     const noun = tool.moduleAction?.itemNoun ?? proposalKindNoun(tool.kind);
     const said =
-        quarantined.length === 0
-            ? `Proposed ${queued.length} ${noun}(s), pending human approval in the tenant's agent-proposals review queue. Nothing was created.`
-            : `Proposed ${queued.length} ${noun}(s) for human approval; ${quarantined.length} were QUARANTINED by the content guard and did NOT enter the review queue. Nothing was created.`;
+        made.length > 0
+            ? messageOfMade(noun, { made: made.length, queued: queued.length, quarantined: quarantined.length })
+            : quarantined.length === 0
+              ? `Proposed ${queued.length} ${noun}(s), pending human approval in the tenant's agent-proposals review queue. Nothing was created.`
+              : `Proposed ${queued.length} ${noun}(s) for human approval; ${quarantined.length} were QUARANTINED by the content guard and did NOT enter the review queue. Nothing was created.`;
     // The action's own fixed sentence about one that waits, where one does.
     const waits = queued.length > 0 ? tool.moduleAction?.whileItWaits : undefined;
     const message = waits === undefined ? said : `${said} ${waits}`;
@@ -596,6 +652,7 @@ export async function runProposeToolAskingUser(
                         kind: tool.kind,
                         proposalIds: queued,
                         quarantinedProposalIds: quarantined,
+                        ...(made.length > 0 ? { made: made.length, madeProposalIds: made } : {}),
                         // NO scalar `status` (#3900). It was `'PENDING'`
                         // unconditionally, so a batch in which EVERY item was
                         // quarantined reported itself as pending human review

@@ -253,6 +253,22 @@ describeFn('the PM project templates', () => {
             expect(starter!.metadataJson).toMatchObject({ projectTemplateId: t.id });
         });
 
+        it('what came from outside stays so in a project made of it (6.3e2)', async () => {
+            const owner = as('owner', 'OWNER');
+            const src = await createProject(owner, { teamId, name: 'Asked', keyPrefix: 'ASK' });
+            for (const [title, asked] of [['A request', true], ['Our own', false]] as const) {
+                const { id: parentId } = await createWorkItem(owner, { projectId: src.id, typeId, title });
+                await createWorkItem(owner, { projectId: src.id, typeId, title: `${title}: first`, parentId });
+                await prisma.workItem.update({ where: { id: parentId }, data: { fromOutside: asked } });
+            }
+            await prisma.workItem.updateMany({ where: { projectId: src.id, title: 'Our own: first' }, data: { fromOutside: true } });
+            const t = await saveProjectAsTemplate(owner, { fromProjectId: src.id, name: `Asked ${SUITE}`, includeItems: true });
+            const made = await createProject(owner, { teamId, name: 'Asked again', keyPrefix: 'ASA', templateId: t.id });
+            const marks = await prisma.workItem.findMany({ where: { projectId: made.id }, select: { title: true, fromOutside: true } });
+            expect(Object.fromEntries(marks.map((m) => [m.title, m.fromOutside]))).toEqual({ 'A request': true, 'A request: first': false, 'Our own': false, 'Our own: first': true });
+            await deleteProjectTemplate(owner, t.id);
+        });
+
         it("matches types and labels by name, a team's own label first, and names what matches nothing", async () => {
             const owner = as('owner', 'OWNER');
             const kind = `Kind ${SUITE}`;

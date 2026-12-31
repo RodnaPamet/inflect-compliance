@@ -24,7 +24,8 @@ export const MODULE_AGENT_RUN_RETENTION_DAYS = 90;
  *
  *   - NOT_ALLOWED: the person whose authority it would run under left, or may not start agent runs.
  *   - NOT_RUNNABLE: the agent is stopped or not active, or no approved version of it may be started this way,
- *     or the workspace keeps its AI inside the deployment (no engine that runs an agent does).
+ *     or the workspace keeps its AI inside the deployment (no engine that runs an agent does), or paused the
+ *     skill the agent works by (`src/lib/agentic/module-skill-brake.ts`).
  *   - TEXT_REFUSED: the workspace's guard held the text back.
  *   - BUDGET: the workspace's agent budget for the month is used up.
  *   - AGENT_BUDGET: the agent's own monthly budget has no room for another run.
@@ -115,8 +116,11 @@ export interface ModuleRunResult {
     outcome: ModuleRunOutcome;
     /** The run's answer, for ANSWERED alone. An agent's words: untrusted. */
     text: string | null;
-    /** What the run queued for a person to approve, in order, with the agent's own reason for each. */
-    proposals: readonly { id: string; rationale: string | null }[];
+    /**
+     * What the run asked for, in order, with the agent's own reason for each: a
+     * person decides it, or, where `automatic`, it was made with nobody deciding.
+     */
+    proposals: readonly { id: string; rationale: string | null; automatic: boolean }[];
 }
 
 /**

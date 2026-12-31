@@ -17,6 +17,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { addCalendarDays } from '@/lib/working-days';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { dateAsDay, dayAsDate, ERP_DEFAULT_TIME_ZONE } from '@/lib/erp/books';
 import type { EmploymentCreateInput, EmploymentDetail, EmploymentRow, EmploymentStatus, HrPage, TerminationInput } from '@/lib/erp/hr/wire';
 import { assertErpCommandId, erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
@@ -118,7 +119,7 @@ async function lockAccountsInTx(db: PrismaTx, tenantId: string): Promise<void> {
 
 /** The account is an active member's, and no other live employment is linked to it. */
 async function assertAccountFreeInTx(db: PrismaTx, tenantId: string, accountUserId: string, employmentId: string | null): Promise<void> {
-    const member = await db.tenantMembership.findFirst({ where: { tenantId, userId: accountUserId, status: 'ACTIVE' }, select: { id: true } });
+    const member = await db.tenantMembership.findFirst({ where: { tenantId, userId: accountUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { id: true } });
     if (!member) throw badRequest('Choose an active member of this workspace.', { reason: 'ERP_HR_ACCOUNT_NOT_A_MEMBER', field: 'accountUserId' });
     const linked = await db.erpEmployment.findFirst({
         where: { tenantId, accountUserId, status: { notIn: FINISHED }, ...(employmentId ? { id: { not: employmentId } } : {}) },
