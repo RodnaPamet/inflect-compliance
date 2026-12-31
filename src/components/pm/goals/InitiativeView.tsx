@@ -22,6 +22,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
+import { TableTitleCell, TextLink } from '@/components/pm/links';
 import { ProjectName, useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
@@ -33,8 +34,6 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, createColumns } from '@/components/ui/table';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
-import { TextLink } from '@/components/ui/text-link';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { RoadmapFilters } from '@/lib/pm/goals/roadmap';
 import type { InitiativeDetail, InitiativeProjectRow, LinkableProject, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';

@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonCard } from '@/components/ui/skeleton';
+import { SkeletonCard } from '@/components/pm/skeletons';
 
 /**
  * A PM intake form's loading skeleton (Islestone module A8c). Without it the
