@@ -334,6 +334,7 @@ describe('every Postgres the repository runs is the postgres-pgvector line tag',
     it('finds the Postgres services it governs (the scan is not vacuous)', () => {
         expect(composeRefs.map((r) => r.where).sort()).toEqual([
             'deploy/docker-compose.prod.yml: postgres',
+            'deploy/security-copy/docker-compose.yml: postgres',
             'docker-compose.prod.yml: db',
             'docker-compose.staging.yml: postgres',
             'docker-compose.test.yml: postgres-test',
