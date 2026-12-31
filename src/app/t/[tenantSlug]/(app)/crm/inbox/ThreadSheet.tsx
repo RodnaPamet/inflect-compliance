@@ -158,6 +158,7 @@ export function ThreadSheet({
                                     {thread.can.assignOthers ? (
                                         <UserCombobox
                                             tenantSlug={tenantSlug}
+                                            seatsOf="CRM"
                                             id="crm-inbox-sheet-assignee"
                                             selectedId={thread.assigneeUserId}
                                             disabled={busy}

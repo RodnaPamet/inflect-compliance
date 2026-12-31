@@ -105,7 +105,7 @@ export async function prepareDeclarationAttempts(ctx: RequestContext, input: Pre
         if (await isDisputedInTx(db, ctx.tenantId, monthOf(d))) throw disputed();
         await assertFileableInTx(db, ctx, d, now);
         await assertAuthority(db, ctx, input.authorityId, d.bookId, now);
-        await assertOwnerInTx(db, ctx, input.ownerUserId);
+        await assertOwnerInTx(db, ctx, input.ownerUserId, 'chosen');
         const latest = await db.erpDeclarationAttempt.findMany({
             where: { tenantId: ctx.tenantId, declarationId: d.id }, orderBy: { attemptNo: 'desc' }, distinct: ['attemptService'], select: { attemptService: true, attemptStatus: true }, take: 2,
         });
@@ -203,7 +203,7 @@ export async function handOffAttempts(ctx: RequestContext, input: HandOffInput, 
                 await assertNoiMandateLiveInTx(db, ctx, a.authorityId, { bookId: a.bookId, signerUserId: actorId(ctx) }, now);
             } else {
                 await assertAuthority(db, ctx, a.authorityId, a.bookId, now);
-                await assertOwnerInTx(db, ctx, a.ownerUserId);
+                await assertOwnerInTx(db, ctx, a.ownerUserId, 'already');
             }
             filed.push(attemptView(await writeStepInTx(db, ctx, a, command(a), {
                 kind: 'HANDED_OFF', occurredAt: now, acquisition: 'INFLECT', signedSha256: asked[i].signedSha256, data: { dispatchedAt: now, dispatchedByUserId: actorId(ctx) },
@@ -222,7 +222,7 @@ export async function changeAttemptOwner(ctx: RequestContext, attemptId: string,
         if (await attemptReplayedInTx(db, ctx, a.id, command)) return { ...attemptView(a, now), replayed: true };
         if (!isOpen(a.attemptStatus) || !a.declarationId) throw new ConflictError('The attempt is not at this step.', { reason: 'ERP_DECLARATION_ATTEMPT_STATE', attemptStatus: a.attemptStatus });
         assertVersion(a, input.expectedVersion, now);
-        await assertOwnerInTx(db, ctx, input.ownerUserId);
+        await assertOwnerInTx(db, ctx, input.ownerUserId, 'chosen');
         return { ...attemptView(await writeStepInTx(db, ctx, a, command, { kind: 'OWNER_CHANGED', occurredAt: now, acquisition: 'INFLECT', ownerUserId: input.ownerUserId }), now), replayed: false };
     }));
 }
