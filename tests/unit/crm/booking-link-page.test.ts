@@ -19,6 +19,7 @@ import { BOOKING_LINK_MESSAGE_PATHS } from '@/app/crm-booking/[token]/booking-li
 import {
     BOOKING_LINK_REFUSALS,
     bookingLinkApiPath,
+    cannotMove,
     linkCanAct,
     refusalKeyOf,
     refusalMovesTheBooking,
@@ -129,5 +130,15 @@ describe('the link and the page it opens at', () => {
         const view = (can: BookingLinkView['can']) => ({ can }) as BookingLinkView;
         expect(linkCanAct(view({ confirm: false, reschedule: false, cancel: false }))).toBe(false);
         expect(linkCanAct(view({ confirm: false, reschedule: true, cancel: false }))).toBe(true);
+    });
+
+    it('says a meeting cannot be moved only of an unused link to move one that still stands', () => {
+        const view = (over: Partial<BookingLinkView>) =>
+            ({ purpose: 'RESCHEDULE', linkUsed: false, upcoming: true, can: { confirm: false, reschedule: false, cancel: false }, ...over }) as BookingLinkView;
+        expect(cannotMove(view({}))).toBe(true);
+        expect(cannotMove(view({ can: { confirm: false, reschedule: true, cancel: false } }))).toBe(false);
+        expect(cannotMove(view({ purpose: 'CANCEL' }))).toBe(false);
+        expect(cannotMove(view({ linkUsed: true }))).toBe(false);
+        expect(cannotMove(view({ upcoming: false }))).toBe(false);
     });
 });
