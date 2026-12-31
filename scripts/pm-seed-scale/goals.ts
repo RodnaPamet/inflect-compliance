@@ -9,6 +9,7 @@
 import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
 
+import { isAbout } from './draws';
 import { stream, type Rng } from './random';
 
 const DAY = 86_400_000;
@@ -72,6 +73,6 @@ export async function verifyGoals(tenantId: string, slug: string, items: number,
     const inInitiative = await prisma.project.count({ where: { tenantId, initiativeId: { not: null } } });
     if (inInitiative !== Math.min(projects, INITIATIVES - 2)) problems.push(`${slug} has ${inInitiative} projects in an initiative, the seed ${Math.min(projects, INITIATIVES - 2)}`);
     const own = await prisma.workItem.count({ where: { tenantId, goalId: { not: null } } });
-    if (own < items * WITH_GOAL * 0.6 || own > items * WITH_GOAL * 1.4) problems.push(`${slug} has ${own} items with a goal of their own, about ${Math.round(items * WITH_GOAL)} expected`);
+    if (!isAbout(own, items * WITH_GOAL, 0.4)) problems.push(`${slug} has ${own} items with a goal of their own, about ${Math.round(items * WITH_GOAL)} expected`);
     return problems;
 }
