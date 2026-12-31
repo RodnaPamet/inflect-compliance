@@ -1,15 +1,14 @@
 /**
- * The offline snapshot check and the count difference (reasoning roadmap F3.1,
- * F3.2 and F3.H), on a fictional client's fictional stock. Nothing here is tax,
- * audit or accounting advice, and nothing in the product reaches the code
+ * The offline snapshot check (reasoning roadmap F3.1 and F3.H), on a fictional
+ * client's fictional stock. Nothing here is tax, audit or accounting advice, and
+ * nothing in the product reaches the code
  * (`tests/guards/audit-snapshot-offline-is-unreachable.test.ts`).
  *
- * The worked example is the roadmap's own: six units in the book at EUR 60,
- * five counted, so one unit and EUR 60, with the snapshot as it was. The
- * hardening cases are its four: a file replaced after approval, engagement ids
- * swapped, evidence withdrawn after review and two snapshot revisions.
+ * The hardening cases are the roadmap's four: a file replaced after approval,
+ * engagement ids swapped, evidence withdrawn after review and two snapshot
+ * revisions. Its worked count, six units in the book at EUR 60 against five
+ * counted, is held where the product works it out: `tests/unit/audit-inventory/results.test.ts`.
  */
-import { compareOfflineCounts, type OfflineSample } from '@/lib/audit-snapshot-offline/difference';
 import {
     OFFLINE_FILE_HEADER,
     OFFLINE_REFUSAL_CODES,
@@ -163,65 +162,5 @@ describe('the evidence set', () => {
         expect(wholeNumber('900719925474099301')).toBe(BigInt('900719925474099301'));
         expect(wholeNumber('-5')).toBe(BigInt(-5));
         for (const text of ['', '6.0', '1e3', ' 6', '+6', '1234567890123456789']) expect(wholeNumber(text)).toBeNull();
-    });
-});
-
-describe('the difference', () => {
-    const sample = (lines: OfflineSample['lines']): OfflineSample => ({ reviewerRevision: 7, lines });
-    const counted = (lineId: string, units: string, evidenceIds = ['count-sheet']) => ({ lineId, count: { units, revision: 1 }, evidenceIds });
-
-    it('shows one unit and EUR 60 for six in the book against five counted, and leaves the snapshot as it was', () => {
-        const set = deepFreeze(evidenceSet());
-        const before = JSON.stringify(set);
-        const result = compareOfflineCounts(snapshotOf(set), deepFreeze(sample([counted('L1', '5')])));
-        expect(result).toEqual({
-            ok: true,
-            lines: [{
-                lineId: 'L1', itemCode: 'CHAIR', status: 'COUNTED',
-                bookUnits: BigInt(6), bookValueCents: BigInt(36000), countedUnits: BigInt(5),
-                quantityDifference: BigInt(1), quantityValueCents: BigInt(6000), pricingValueCents: BigInt(0),
-                snapshotRevision: 3, countRevision: 1, reviewerRevision: 7, evidence: [{ id: 'count-sheet', revision: 2 }],
-            }],
-            unknown: 0,
-            totals: { quantityValueCents: BigInt(6000), pricingValueCents: BigInt(0) },
-        });
-        expect(JSON.stringify(set)).toBe(before);
-        expect(refusalsOf(set)).toEqual([]);
-    });
-
-    it('keeps the value a count explains apart from the value a price does', () => {
-        const result = compareOfflineCounts(snapshotOf(), sample([counted('L2', '2', ['count-sheet', 'price-list'])]));
-        // Both desks are there: no units differ, and EUR 5 of the line is not units times cost.
-        expect(result).toMatchObject({ lines: [{ quantityDifference: BigInt(0), quantityValueCents: BigInt(0), pricingValueCents: BigInt(500) }] });
-    });
-
-    it('shows more counted than booked as below zero', () => {
-        expect(compareOfflineCounts(snapshotOf(), sample([counted('L1', '8')]))).toMatchObject({
-            lines: [{ quantityDifference: BigInt(-2), quantityValueCents: BigInt(-12000) }],
-        });
-    });
-
-    it('leaves a line nobody counted unknown, never zero, and out of the totals', () => {
-        const uncounted = { lineId: 'L3', count: null, evidenceIds: [] };
-        const mixed = compareOfflineCounts(snapshotOf(), sample([counted('L1', '5'), uncounted]));
-        expect(mixed).toMatchObject({ ok: true, unknown: 1, totals: { quantityValueCents: BigInt(6000) } });
-        const line = mixed.ok ? mixed.lines[1] : null;
-        expect(line).toMatchObject({ lineId: 'L3', status: 'UNKNOWN', bookUnits: BigInt(10) });
-        expect(line).not.toHaveProperty('quantityDifference');
-        // A count of none is a count: ten missing, not unknown.
-        expect(compareOfflineCounts(snapshotOf(), sample([counted('L3', '0')]))).toMatchObject({ unknown: 0, lines: [{ quantityDifference: BigInt(10) }] });
-        // Nothing counted at all: no figure.
-        expect(compareOfflineCounts(snapshotOf(), sample([uncounted]))).toMatchObject({ ok: true, unknown: 1, totals: null });
-    });
-
-    it('refuses a sample that cannot be compared, naming every line', () => {
-        const refusals = (lines: OfflineSample['lines']) => {
-            const result = compareOfflineCounts(snapshotOf(), sample(lines));
-            return result.ok ? [] : result.refusals.map((r) => `${r.code} ${r.subject}`);
-        };
-        expect(refusals([])).toEqual(['SAMPLE_EMPTY snap-stock']);
-        expect(refusals([counted('L1', '5'), counted('L1', '6'), counted('L9', '1'), counted('L2', '1.5'), counted('L3', '-1', ['nobody-sent-it'])])).toEqual([
-            'LINE_SAMPLED_TWICE L1', 'LINE_NOT_IN_SNAPSHOT L9', 'COUNT_UNREADABLE L2', 'COUNT_UNREADABLE L3', 'EVIDENCE_NOT_IN_SET nobody-sent-it',
-        ]);
     });
 });

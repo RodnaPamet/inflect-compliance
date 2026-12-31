@@ -104,6 +104,14 @@ describe('one line', () => {
         expect(judgeLine(book('DRAWN', '10', '50'), [part('10', { countedOn: '2027-01-01' })], start, [], null).why).toBeNull();
         expect(judgeLine(book('DRAWN', '10', '50'), [part('10', { countedOn: '2027-01-01' })], { ...start, listDay: null }, [], null).why).toBe('COUNT_NEEDS_COMPARISON');
     });
+    it('six in the book at 60 and five there is one missing, worth 60; one of a line whose value no price explains takes its share of that', () => {
+        // The reasoning roadmap's own example (F3).
+        expect(judge(book('PICKED', '6', '360'), [part('5')]).result).toMatchObject({ difference: '-1', differenceValue: '-60' });
+        // Two desks at 150 carried at 305, one there: 152.50, not 150. So this and the 5 a valuation
+        // finds in the list's own arithmetic share 2.50, and are not to be added up.
+        expect(judge(book('PICKED', '2', '305'), [part('1')]).result).toMatchObject({ difference: '-1', differenceValue: '-152.5' });
+        expect(judge(book('PICKED', '2', '305'), [part('2')]).result).toMatchObject({ difference: '0', differenceValue: '0' });
+    });
     it('says why there is no difference', () => {
         expect(judge(book('FLOOR', null, null, 'NO'), [part('3')]).result).toMatchObject({ counted: '3', why: 'NOT_IN_LIST', difference: null });
         expect(judge(book('FLOOR', null, null, 'OTHER_PLACE'), [part('3')]).result.why).toBe('NOT_IN_LIST');

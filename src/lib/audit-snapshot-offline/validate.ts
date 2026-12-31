@@ -4,12 +4,14 @@
  *
  * This is not a feature. It computes on made-up fixtures inside the test suite,
  * no page, route, job, tool or permission reaches it, and nothing it says is
- * tax, audit or accounting advice. It exists so the rules of Audit Phase 7 (a
- * stock count against the client's book) are written down and proved before the
- * snapshot receiver of Audit Phase 6 exists. The guard
+ * tax, audit or accounting advice. The product has since got its own import of
+ * client data (`src/lib/audit-datasets/`) and its own test count
+ * (`src/lib/audit-inventory/`), so the half of this folder that compared a count
+ * with the book is gone. What stays is what neither of them asks: whether the
+ * client RELEASED the data, as one revision, with totals of its own. The guard
  * `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` fails the day a
- * product file imports it: at that point it needs a receiver, an owner and a
- * review, not an import.
+ * product file imports it: at that point it needs an owner and a review, not an
+ * import.
  *
  * It asks one question: may a review stand on this evidence set? Every reason
  * it may not is named, all of them at once, and with any reason there is no
