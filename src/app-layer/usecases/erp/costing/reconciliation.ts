@@ -21,6 +21,7 @@ import { readCloseScopeInTx } from '../close/scope';
 import { assertErp, erpPageSize, isErpRecordId } from '../policy';
 import { cleanPeriodCode } from '../tax-support';
 import { STOCK_POSITIONS, STOCK_REFS_MAX, STOCK_UNEXPLAINED, stockAccountsInTx, stockIsLiveOn, stockWaitsInTx, type StockWait } from './month-stock';
+import { BOOK_ROWS_MAX, readWhole } from './stored-reads';
 import { cleanCostingDay, COSTING_CURRENCY, dayInZone, readCostingBook, runCostingTx } from './support';
 
 const ZERO = BigInt(0);
@@ -130,10 +131,10 @@ export async function getErpStockReconciliation(ctx: RequestContext, bookId: str
         const period = await db.erpFiscalPeriod.findFirst({ where: { id: scope.periodId, tenantId }, select: { status: true } });
         const startDay = dateAsDay(scope.startsOn);
         const { endDay } = scope;
-        // guardrail-allow: unbounded — the warehouses of one book.
-        const warehouses = await db.erpWarehouseBook.findMany({
+        const warehouses = readWhole(await db.erpWarehouseBook.findMany({
             where: { tenantId, bookId, ...(input.warehouseId ? { warehouseId: input.warehouseId } : {}) }, orderBy: { warehouseCode: 'asc' }, select: { warehouseId: true, warehouseCode: true, openingDay: true },
-        });
+            take: BOOK_ROWS_MAX + 1,
+        }), BOOK_ROWS_MAX);
         if (input.warehouseId && warehouses.length === 0) throw notFound('Warehouse not found.');
         const ids = warehouses.map((w) => w.warehouseId);
         const ledger = new Map(scope.ledger.filter((l) => l.currency === COSTING_CURRENCY).map((l) => [l.accountCode, l]));

@@ -19,6 +19,7 @@ import {
 } from '@/lib/erp/costing/run';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import type { StockMovementKind, StockSourceKind } from '@/lib/erp/stock';
+import { BOOK_ROWS_MAX, FACT_ROWS_MAX, readWhole } from './stored-reads';
 
 const ZERO = BigInt(0);
 /** Rows written by one statement. */
@@ -46,20 +47,16 @@ export async function loadCostingFacts(db: PrismaTx, tenantId: string, book: Cos
     const days = [...ask.lines.map((l) => l.occurredDay), ...(ask.fromDay ? [ask.fromDay] : [])].sort();
 
     const state = await db.erpCostingState.findFirstOrThrow({ where: { tenantId, bookId }, select: { lastEntryNo: true } });
-    // guardrail-allow: unbounded — a book's approved policies and months, tens of rows.
-    const policies = await db.erpCostPolicy.findMany({
-        where: { tenantId, bookId, policyStatus: 'APPROVED' },
+    const policies = readWhole(await db.erpCostPolicy.findMany({
+        where: { tenantId, bookId, policyStatus: 'APPROVED' }, take: BOOK_ROWS_MAX + 1,
         select: {
             id: true, revision: true, costClassId: true, effectiveFrom: true, costMethod: true, inventoryAccount: true, costOfSalesAccount: true, receivedAccount: true,
             gainAccount: true, lossAccount: true, writeDownAccount: true,
         },
-    });
-    // guardrail-allow: unbounded — a book's months.
-    const periods = await db.erpFiscalPeriod.findMany({ where: { tenantId, bookId, currency: 'EUR' }, select: { startsOn: true, endsOn: true, status: true } });
-    // guardrail-allow: unbounded — one row for each item named.
-    const classes = await db.erpItemCostClass.findMany({ where: { tenantId, itemId: { in: itemIds } }, select: { itemId: true, costClassId: true } });
-    // guardrail-allow: unbounded — one row for each item named and warehouse of the book.
-    const poolRows = await db.erpValuePool.findMany({ where: { tenantId, bookId, itemId: { in: itemIds } } });
+    }), BOOK_ROWS_MAX);
+    const periods = readWhole(await db.erpFiscalPeriod.findMany({ where: { tenantId, bookId, currency: 'EUR' }, select: { startsOn: true, endsOn: true, status: true }, take: BOOK_ROWS_MAX + 1 }), BOOK_ROWS_MAX);
+    const classes = await db.erpItemCostClass.findMany({ where: { tenantId, itemId: { in: itemIds } }, select: { itemId: true, costClassId: true }, take: itemIds.length });
+    const poolRows = readWhole(await db.erpValuePool.findMany({ where: { tenantId, bookId, itemId: { in: itemIds } }, take: FACT_ROWS_MAX + 1 }), FACT_ROWS_MAX);
     const poolIds = poolRows.map((p) => p.id);
 
     const originals = undone.length === 0 ? [] : await db.erpValueEntry.findMany({
@@ -70,18 +67,17 @@ export async function loadCostingFacts(db: PrismaTx, tenantId: string, book: Cos
         },
         take: undone.length,
     });
-    // guardrail-allow: unbounded — the entries of the transfer lines named.
-    const transferred = sources.length === 0 ? [] : await db.erpValueEntry.findMany({
+    const transferred = sources.length === 0 ? [] : readWhole(await db.erpValueEntry.findMany({
         where: { tenantId, transferLineId: { in: sources }, effect: { in: ['TRANSFER_OUT', 'TRANSFER_IN'] } },
         select: { transferLineId: true, effect: true, quantityDelta: true, valueDeltaMinor: true, occurredDay: true, moves: { select: moveSelect, orderBy: { layer: { layerNo: 'asc' } } } },
-        orderBy: { entryNo: 'asc' },
-    });
+        orderBy: { entryNo: 'asc' }, take: FACT_ROWS_MAX + 1,
+    }), FACT_ROWS_MAX);
     const named = [...new Set([...originals.flatMap((o) => o.moves.map((m) => m.layerId)), ...transferred.flatMap((t) => t.moves.map((m) => m.layerId))])];
-    // guardrail-allow: unbounded — what the pools hold now, and the layers named above.
-    const layerRows = await db.erpCostLayer.findMany({
+    const layerRows = readWhole(await db.erpCostLayer.findMany({
         where: { tenantId, OR: [{ poolId: { in: poolIds }, quantity: { gt: 0 } }, { id: { in: named } }] },
         select: { id: true, poolId: true, layerNo: true, purchaseOrderLineId: true, acquiredDay: true, quantity: true, valueMinor: true }, orderBy: [{ poolId: 'asc' }, { layerNo: 'asc' }],
-    });
+        take: FACT_ROWS_MAX + 1,
+    }), FACT_ROWS_MAX);
     const layersOf = new Map<string, CostLayer[]>();
     for (const l of layerRows) push(layersOf, l.poolId, { id: l.id, layerNo: l.layerNo, purchaseOrderLineId: l.purchaseOrderLineId, acquiredDay: dateAsDay(l.acquiredDay), quantity: quantityOf(l.quantity), valueMinor: l.valueMinor });
     const layerById = new Map([...layersOf.values()].flat().map((l) => [l.id, l]));

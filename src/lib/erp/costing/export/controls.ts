@@ -155,7 +155,8 @@ export class ExportTally {
 export type ExportTallies = Readonly<Record<StockExportKind, ExportTally>>;
 
 export function exportTallies(stored?: Readonly<Record<string, StoredTally>>): ExportTallies {
-    return Object.fromEntries(STOCK_EXPORT_KINDS.map((kind) => [kind, new ExportTally(kind, stored?.[kind])])) as unknown as ExportTallies;
+    const of = (kind: StockExportKind) => new ExportTally(kind, stored?.[kind]);
+    return { stock: of('stock'), movements: of('movements'), sales: of('sales'), 'purchase-costs': of('purchase-costs'), prices: of('prices') };
 }
 
 export function exportTies(t: ExportTallies): StockTies {

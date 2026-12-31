@@ -18,6 +18,7 @@ import { STOCK_WAIT_OF, type StockPosition, type StockWaitCode } from '@/lib/erp
 import { purchaseOrderLabel } from '@/lib/erp/purchasing';
 import { quantityOf } from '@/lib/erp/quantity';
 import { readUnsettledBills } from './bills';
+import { BOOK_ROWS_MAX, readWhole } from './stored-reads';
 
 /** Records one cause names; its count is always whole. */
 export const STOCK_REFS_MAX = 20;
@@ -162,8 +163,9 @@ export async function stockAccountsInTx(db: PrismaTx, tenantId: string, bookId: 
           WHERE e."tenantId" = $1 AND e."bookId" = $2 AND e."entryDay" <= $3::date GROUP BY 1`,
         tenantId, bookId, endDay,
     );
-    // guardrail-allow: unbounded — a book's approved policies, tens of rows.
-    const policies = await db.erpCostPolicy.findMany({ where: { tenantId, bookId, policyStatus: 'APPROVED' }, select: { inventoryAccount: true, receivedAccount: true } });
+    const policies = readWhole(await db.erpCostPolicy.findMany({
+        where: { tenantId, bookId, policyStatus: 'APPROVED' }, select: { inventoryAccount: true, receivedAccount: true }, take: BOOK_ROWS_MAX + 1,
+    }), BOOK_ROWS_MAX);
     const received = new Set([...policies.map((p) => p.receivedAccount), ...rows.filter((r) => r.received).map((r) => r.accountCode)]);
     const inventory = new Set([...policies.map((p) => p.inventoryAccount), ...rows.filter((r) => r.stock).map((r) => r.accountCode)]);
     const byCode = new Map(rows.map((r) => [r.accountCode, r]));

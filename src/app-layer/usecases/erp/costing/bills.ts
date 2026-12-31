@@ -234,8 +234,8 @@ const UNSETTLED_PAGE = 500;
 export async function readUnsettledBills(db: PrismaTx, tenantId: string, bookId: string, untilDay: string, named: number): Promise<{ lines: UnsettledBillLine[]; count: number }> {
     const due: string[] = [];
     for (let after = ''; ;) {
-        const ids = await readOrderLinesToSettle(db, tenantId, bookId, after, UNSETTLED_PAGE); // guardrail-allow: n+1 — whole pages of the order lines a run would look at.
-        if (ids.length > 0) due.push(...await dueOf(db, tenantId, bookId, ids, untilDay)); // guardrail-allow: n+1 — the same page, read as one set.
+        const ids = await readOrderLinesToSettle(db, tenantId, bookId, after, UNSETTLED_PAGE); // A whole page of the order lines a run would look at.
+        if (ids.length > 0) due.push(...await dueOf(db, tenantId, bookId, ids, untilDay)); // The same page, read as one set.
         if (ids.length < UNSETTLED_PAGE) break;
         after = ids[ids.length - 1];
     }

@@ -22,7 +22,9 @@ import { purchaseOrderLabel } from '@/lib/erp/purchasing';
 import { salesOrderLabel } from '@/lib/erp/sales-orders';
 import { assertErp, erpPageSize, holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
 import { adjustmentSelect, adjustmentView } from './adjustments';
+import { accountTotalsOf } from './batches';
 import { stockWaitsInTx } from './month-stock';
+import { BOOK_ROWS_MAX, readWhole } from './stored-reads';
 import { COSTING_CURRENCY, readCostingBook } from './support';
 
 const ZERO = BigInt(0);
@@ -249,7 +251,7 @@ export async function listErpValueBatches(ctx: RequestContext, bookId: string, q
         return {
             currency: COSTING_CURRENCY,
             items: page.map(({ journalId: _journal, totalsJson, ...r }) => ({
-                ...r, entryDay: dateAsDay(r.entryDay), totals: totalsJson as unknown as { accountCode: string; amountMinor: number }[], journal: journals.get(r.id) ?? null,
+                ...r, entryDay: dateAsDay(r.entryDay), totals: accountTotalsOf(totalsJson), journal: journals.get(r.id) ?? null,
             })),
             nextBefore: rows.length > take ? page[page.length - 1].batchNo : null,
         };
@@ -390,8 +392,7 @@ async function itemLabels(db: PrismaTx, tenantId: string, ids: readonly string[]
 }
 
 async function warehouseCodes(db: PrismaTx, tenantId: string, bookId: string): Promise<Map<string, string>> {
-    // guardrail-allow: unbounded — the warehouses of one book.
-    const rows = await db.erpWarehouseBook.findMany({ where: { tenantId, bookId }, select: { warehouseId: true, warehouseCode: true } });
+    const rows = readWhole(await db.erpWarehouseBook.findMany({ where: { tenantId, bookId }, select: { warehouseId: true, warehouseCode: true }, take: BOOK_ROWS_MAX + 1 }), BOOK_ROWS_MAX);
     return new Map(rows.map((r) => [r.warehouseId, r.warehouseCode]));
 }
 

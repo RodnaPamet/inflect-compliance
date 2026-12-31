@@ -8,6 +8,7 @@
  *
  * @module usecases/erp/costing/batches
  */
+import { z } from 'zod';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
@@ -17,15 +18,17 @@ import { ERP_STOCK_COST_SOURCE, stockCostEventId } from '@/lib/erp/costing/contr
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import { postErpSourceEvent } from '../journals';
 import { asJson } from '../tax-support';
+import { storedAs } from './stored-reads';
 import { audit, COSTING_CURRENCY, lockCostingBook, runCostingTx } from './support';
 
 export const BATCH_ENTRIES_MAX = 2000;
 
-export interface AccountTotal {
-    accountCode: string;
-    /** A debit is above zero. */
-    amountMinor: number;
-}
+/** What a batch books on one account. A debit is above zero. */
+const accountTotalSchema = z.strictObject({ accountCode: z.string(), amountMinor: z.number().int() });
+export type AccountTotal = z.infer<typeof accountTotalSchema>;
+
+/** A stored batch's sums. */
+export const accountTotalsOf = (totalsJson: unknown): AccountTotal[] => storedAs(z.array(accountTotalSchema), totalsJson);
 
 /** Whether a journal of these sums stays within what the ledger takes. */
 function fits(totals: ReadonlyMap<string, number>): boolean {
@@ -88,7 +91,7 @@ export async function finishOpenBatch(ctx: RequestContext, bookId: string): Prom
             where: { tenantId: ctx.tenantId, bookId, batchStatus: 'PREPARED' }, orderBy: { batchNo: 'asc' }, select: { id: true, batchNo: true, entryDay: true, totalsJson: true, attempt: true },
         });
         if (!batch) return null;
-        const totals = batch.totalsJson as unknown as AccountTotal[];
+        const totals = accountTotalsOf(batch.totalsJson);
         if (totals.length === 0) {
             await stamp(db, ctx, bookId, { ...batch, journalId: null });
             return { batch, totals, done: 'POSTED' as const, journalId: null };

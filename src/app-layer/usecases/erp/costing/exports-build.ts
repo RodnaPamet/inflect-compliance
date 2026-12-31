@@ -82,14 +82,15 @@ async function buildPart(db: PrismaTx, ctx: RequestContext, exportId: string, pa
 
 interface WrittenFile { kind: StockExportKind; key: string; sha256: string; byteLength: number }
 
+const readPart = (ctx: RequestContext, exportId: string, fileKind: StockExportKind, partNo: number) =>
+    runCostingTx(ctx, (db) => db.erpStockExportPart.findFirst({ where: { tenantId: ctx.tenantId, exportId, fileKind, partNo }, select: { partCsv: true, partSha256: true } }));
+
 /** A file's bytes, a part at a time, each held against the hash it was stored with. */
 async function* partsOf(ctx: RequestContext, exportId: string, kind: StockExportKind, parts: number): AsyncGenerator<string> {
     yield exportHeaderLine(kind);
     // One part at a time is what keeps a file of any length out of memory.
-    for (let partNo = 1; partNo <= parts; partNo += 1) { // guardrail-allow: n+1
-        const part = await runCostingTx(ctx, (db) => db.erpStockExportPart.findFirst({
-            where: { tenantId: ctx.tenantId, exportId, fileKind: kind, partNo }, select: { partCsv: true, partSha256: true },
-        }));
+    for (let partNo = 1; partNo <= parts; partNo += 1) {
+        const part = await readPart(ctx, exportId, kind, partNo);
         // Gone when another builder finished first: this one's copy is then thrown away.
         if (!part || sha256Hex(part.partCsv) !== part.partSha256) throw exportAltered('PART', kind);
         yield part.partCsv;

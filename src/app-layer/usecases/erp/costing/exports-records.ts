@@ -5,6 +5,7 @@
  * @module usecases/erp/costing/exports-records
  */
 import type { Prisma } from '@prisma/client';
+import { z } from 'zod';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
@@ -12,9 +13,10 @@ import { findObjectByKey } from '@/lib/storage';
 import { dateAsDay } from '@/lib/erp/books';
 import { STOCK_EXPORT_KINDS, type StockExportKind } from '@/lib/erp/costing/export/contract';
 import type { StoredTally } from '@/lib/erp/costing/export/controls';
-import type { StockManifest } from '@/lib/erp/costing/export/manifest';
+import { stockExportChangesSchema, stockManifestSchema, type StockManifest } from '@/lib/erp/costing/export/manifest';
 import { holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
 import type { ExportCursor, ExportScope } from './exports-rows';
+import { storedAs } from './stored-reads';
 
 /** What was read once, when the export was opened, and is never read again for it. */
 export interface ExportPins {
@@ -43,7 +45,21 @@ export const exportSelect = {
 } as const satisfies Prisma.ErpStockExportSelect;
 export type ExportRow = Prisma.ErpStockExportGetPayload<{ select: typeof exportSelect }>;
 
-export const progressOf = (row: Pick<ExportRow, 'progressJson'>): ExportProgress => row.progressJson as unknown as ExportProgress;
+const whole = z.number().int().nonnegative();
+const progressSchema = z.strictObject({
+    pins: z.strictObject({
+        exportCode: z.string(), company: z.string(), timeZone: z.string(), warehouses: z.array(z.strictObject({ id: z.string(), code: z.string(), label: z.string() })),
+        costPolicy: stockManifestSchema.shape.cost_policy, costPolicies: z.array(stockManifestSchema.shape.cost_policies.element), outside: stockManifestSchema.shape.outside_the_files,
+    }),
+    file: whole,
+    cursor: z.strictObject({ entryNo: whole, warehouse: whole, sku: z.string() }),
+    parts: z.record(z.enum(STOCK_EXPORT_KINDS), whole),
+    tallies: z.record(z.string(), z.strictObject({
+        rows: whole, decimals: whole, sums: z.record(z.string(), z.string()), byKind: z.record(z.string(), z.tuple([z.number(), z.string(), z.string()])),
+    })),
+});
+
+export const progressOf = (row: Pick<ExportRow, 'progressJson'>): ExportProgress => storedAs(progressSchema, row.progressJson);
 export const buildDone = (progress: ExportProgress): boolean => progress.file >= STOCK_EXPORT_KINDS.length;
 
 export function scopeOf(ctx: RequestContext, row: Pick<ExportRow, 'bookId' | 'startsOn' | 'endsOn' | 'throughEntryNo'>, pins: ExportPins): ExportScope {
@@ -92,7 +108,7 @@ export function exportView(row: ExportRow, ctx: RequestContext) {
             filesRead: Math.min(file, STOCK_EXPORT_KINDS.length), parts: STOCK_EXPORT_KINDS.reduce((sum, kind) => sum + parts[kind], 0),
             rows: STOCK_EXPORT_KINDS.reduce((sum, kind) => sum + (tallies[kind]?.rows ?? 0), 0),
         },
-        changes: changesJson as unknown as StockManifest['changes'],
+        changes: storedAs(stockExportChangesSchema.nullable(), changesJson),
         files: STOCK_EXPORT_KINDS.flatMap((kind) => {
             const f = byKind.get(kind);
             return f ? [{ kind, name: f.exportFileName, rows: f.rowCount, controls: f.controlsJson as Record<string, number | string>, sha256: f.contentSha256, byteLength: f.byteLength }] : [];

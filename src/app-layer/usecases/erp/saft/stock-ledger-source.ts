@@ -27,6 +27,7 @@ import { salesOrderLabel } from '@/lib/erp/sales-orders';
 import { stockTransferLabel } from '@/lib/erp/stock-transfers';
 import type { StockMovementKind, StockSourceKind } from '@/lib/erp/stock';
 import { stockAccountsInTx, stockIsNotCosted, stockPositionsInTx } from '../costing/month-stock';
+import { BOOK_ROWS_MAX, readWhole } from '../costing/stored-reads';
 import { nraAccountOf, type SaftCompany } from './company';
 import { accountSumsInTx, closingOf } from './sections/ledger-sums';
 import { loadSaftParties } from './sections/parties';
@@ -169,8 +170,10 @@ export const erpStockLedgerSource: SaftStockSource = {
         if (joined === 0) return false;
         // Stock that came into the books in the middle of the period would have no place in it.
         if (await db.erpWarehouseBook.count({ where: { tenantId: s.tenantId, bookId: s.bookId, openingDay: { gt: start, lte: end } } }) > 0) return false;
-        // guardrail-allow: unbounded — the months of one period asked for.
-        const months = await db.erpFiscalPeriod.findMany({ where: { tenantId: s.tenantId, bookId: s.bookId, startsOn: { lte: end }, endsOn: { gte: start } }, orderBy: { startsOn: 'asc' }, select: { startsOn: true, endsOn: true, status: true } });
+        const months = readWhole(await db.erpFiscalPeriod.findMany({
+            where: { tenantId: s.tenantId, bookId: s.bookId, startsOn: { lte: end }, endsOn: { gte: start } }, orderBy: { startsOn: 'asc' }, select: { startsOn: true, endsOn: true, status: true },
+            take: BOOK_ROWS_MAX + 1,
+        }), BOOK_ROWS_MAX);
         const last = months[months.length - 1];
         if (!last || months.some((m) => m.status !== 'CLOSED') || dateAsDay(months[0].startsOn) > s.startsOn || dateAsDay(last.endsOn) < s.endsOn) return false;
         if (await stockIsNotCosted(db, s.tenantId, s.bookId, s.endsOn)) return false;
