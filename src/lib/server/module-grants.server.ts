@@ -97,7 +97,19 @@
  * `explicitPolicyRefusesPage`. The mode is read only when the path is one
  * explicit mode would refuse, so a Platform path costs nothing, and a
  * workspace with no organization is LEGACY with no read.
+ *
+ * ═══ ASKED ONCE FOR EACH REQUEST ═══
+ *
+ * One request asks what its workspace holds at several doors: when its context is
+ * built, at the API gate, and at the data gate of each use case it calls. They get ONE
+ * answer, read when the request came in. An API request hands it on by name: the context
+ * builder passes it to `assertModuleAdmitsRequest` and keeps it with its own context
+ * (`request-module-access.ts`), where `assertTenantHoldsModule` finds it. A page's layouts and
+ * the page share it through React's `cache`, which lives for one render and does nothing
+ * outside one. Nothing is kept from one request to the next, so a withdrawn grant or a
+ * released seat counts from the next request, as before.
  */
+import { cache } from 'react';
 import type { NextRequest } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
@@ -123,6 +135,7 @@ import {
     type ModuleJobRefusal,
 } from '@/lib/modules/gate';
 import { moduleFlagAdmits, moduleNamesAnyWorkspace } from '@/lib/modules/tenant-modules';
+import { requestReadThatItHolds } from '@/lib/server/request-module-access';
 import {
     coerceModulePolicy,
     explicitPolicyAdmitsPath,
@@ -608,15 +621,21 @@ export async function heldByWorkspace(
 export async function readModuleAccess(tenant: ModuleGrantTenant, person?: SeatPerson): Promise<WorkspaceModuleAccess> {
     if (!tenant.organizationId) return noAccess();
     if (!GRANTED_MODULES.some((m) => moduleFlagAdmits(m, tenant.slug))) return noAccess();
-    const { byWorkspace, seatCapacity } = await organizationAccessOf(tenant.organizationId, [
-        { id: tenant.id, slug: tenant.slug },
-    ]);
-    const access = byWorkspace.get(tenant.id) ?? noAccess();
-    if (!person) return access;
-    const without = await unseatedModulesOf(tenant.id, person, access.full, seatCapacity);
-    const unseated = without.includes('PM') && (await isGuestOfProjects(tenant.id, person)) ? without.filter((m) => m !== 'PM') : without;
-    return { full: access.full.filter((m) => !unseated.includes(m)), readOnly: access.readOnly, unseated };
+    return accessOnce(tenant.id, tenant.slug, tenant.organizationId, person?.userId ?? null);
 }
+
+/** `readModuleAccess`'s reads, by plain values so that one render asks them once. */
+const accessOnce = cache(
+    async (tenantId: string, slug: string, organizationId: string, userId: string | null): Promise<WorkspaceModuleAccess> => {
+        const { byWorkspace, seatCapacity } = await organizationAccessOf(organizationId, [{ id: tenantId, slug }]);
+        const access = byWorkspace.get(tenantId) ?? noAccess();
+        if (userId === null) return access;
+        const person: SeatPerson = { userId };
+        const without = await unseatedModulesOf(tenantId, person, access.full, seatCapacity);
+        const unseated = without.includes('PM') && (await isGuestOfProjects(tenantId, person)) ? without.filter((m) => m !== 'PM') : without;
+        return { full: access.full.filter((m) => !unseated.includes(m)), readOnly: access.readOnly, unseated };
+    },
+);
 
 /**
  * The granted modules the workspace holds IN FULL, in registry order: what
@@ -808,14 +827,7 @@ export async function readTenantModulePolicy(
         | { readonly tenantSlug: string }
         | { readonly tenantId: string },
 ): Promise<ModulePolicyMode> {
-    if ('organizationId' in tenant) {
-        if (!tenant.organizationId) return 'LEGACY';
-        const org = await prisma.organization.findUnique({
-            where: { id: tenant.organizationId },
-            select: { modulePolicy: true },
-        });
-        return org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT';
-    }
+    if ('organizationId' in tenant) return tenant.organizationId ? organizationPolicyOnce(tenant.organizationId) : 'LEGACY';
     const row = await prisma.tenant.findUnique({
         where: 'tenantSlug' in tenant ? { slug: tenant.tenantSlug } : { id: tenant.tenantId },
         select: { organizationId: true, organization: { select: { modulePolicy: true } } },
@@ -823,6 +835,12 @@ export async function readTenantModulePolicy(
     if (!row?.organizationId) return 'LEGACY';
     return row.organization ? coerceModulePolicy(row.organization.modulePolicy) : 'EXPLICIT';
 }
+
+/** One organization's mode, asked once for each render. */
+const organizationPolicyOnce = cache(async (organizationId: string): Promise<ModulePolicyMode> => {
+    const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { modulePolicy: true } });
+    return org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT';
+});
 
 /**
  * The page gate for the `(app)` layout: whether the workspace's organization
@@ -862,11 +880,15 @@ export async function explicitPolicyRefusesPage(
  * A module the workspace holds but the `person` holds no seat for (P12.1c)
  * is refused as a 403 `MODULE_SEAT_REQUIRED`, every method: the workspace
  * knows the module, and the person is told what they lack.
+ *
+ * `known` is what this very request has just read of `tenant` for `person`, building its
+ * context; without it the gate reads.
  */
 export async function assertModuleAdmitsRequest(
     tenant: ModuleGrantTenant,
     req: NextRequest | undefined,
     person?: SeatPerson,
+    known?: WorkspaceModuleAccess,
 ): Promise<void> {
     if (!req) return;
     const pathname = new URL(req.url).pathname;
@@ -884,7 +906,7 @@ export async function assertModuleAdmitsRequest(
     const refuse = () => notFound('Not Found', { reason: MODULE_NOT_GRANTED });
     if (path.kind !== 'module' || path.tenantSlug.toLowerCase() !== tenant.slug.toLowerCase()) throw refuse();
     if (!moduleFlagAdmits(path.module, tenant.slug)) throw refuse();
-    const access = await readModuleAccess(tenant, person);
+    const access = known ?? (await readModuleAccess(tenant, person));
     if (access.full.includes(path.module)) return;
     if (access.unseated?.includes(path.module)) {
         throw forbidden('You do not hold a seat for this module. Ask an organization owner or admin for one.', {
@@ -908,6 +930,9 @@ export async function assertModuleAdmitsRequest(
  * context's id, and its own slug and organization decide. A context with no
  * workspace holds nothing. Refuses as the API gate does: a 404,
  * `MODULE_NOT_GRANTED`.
+ *
+ * A context that has just read the answer itself is not read about again
+ * (`keepModuleAccess`), and only when that answer is yes.
  */
 export async function assertTenantHoldsModule(
     ctx: { readonly tenantId?: string | null; readonly tenantSlug?: string | null },
@@ -915,6 +940,7 @@ export async function assertTenantHoldsModule(
 ): Promise<void> {
     const refuse = () => notFound('Not Found', { reason: MODULE_NOT_GRANTED });
     if (!ctx.tenantId || !moduleFlagAdmits(module, ctx.tenantSlug)) throw refuse();
+    if (requestReadThatItHolds(ctx, module)) return;
     const row = await prisma.tenant.findUnique({
         where: { id: ctx.tenantId },
         select: { id: true, slug: true, organizationId: true, deletedAt: true },
