@@ -10259,6 +10259,13 @@ outside are built.
 - *Decided on 31 December 2026, as recommended: A.* The owner creates the mailbox; the pages, the guide and
   the emails name it once the deployment does (9.2a).
 
+**868. Interface pieces that came from other projects, before anything is sold.**
+- A. Replace them with our own: charts, filters, the date picker and small pieces, and delete the icons
+  nobody uses.
+- B. Ask for legal advice first.
+- C. Leave them.
+- *Decided on 31 December 2026, as recommended: A,* in small parts, the icons first.
+
 **869. The price of a seat of CRM, of ERP, and of both together (853).** A month, before VAT.
 - A. CRM EUR 12, ERP EUR 15, both EUR 22.
 - B. CRM EUR 9, ERP EUR 12, both EUR 18.
