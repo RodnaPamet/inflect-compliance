@@ -298,6 +298,8 @@ function sameStoredValue(prior: unknown, next: unknown): boolean {
     }
     if (prior instanceof Date && next instanceof Date) return prior.getTime() === next.getTime();
     if (prior instanceof Date || next instanceof Date) return false;
+    // A BigInt column is read as a BigInt and may be written as a number.
+    if (typeof prior === 'bigint' && typeof next === 'number') return Number.isInteger(next) && prior === BigInt(next);
     // STRICT, and the loose version was a bug worth recording. An earlier
     // draft had `if (prior == null && next == null) return true;`, which is
     // redundant for null-against-null — `===` already says so — and WRONG when
