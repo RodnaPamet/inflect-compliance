@@ -350,7 +350,10 @@ gzip -c "$R/raw" >"$victim"
 refuses "nothing was restored" restore "$T4"
 mv "$R/victim" "$victim"
 copy="$(find "$R/bucket" -name '2*.tar.gz' | sort | tail -n 1)"
-cp "$copy" "$R/copy"; printf 'X' | dd of="$copy" bs=1 seek=2000 conv=notrunc 2>/dev/null
+# One byte turned over. A fixed letter was already there about once in 256 runs,
+# and then nothing was damaged and the restore was rightly not refused.
+cp "$copy" "$R/copy"; turned="$(($(od -An -tu1 -j 2000 -N 1 "$copy") ^ 255))"
+printf "\\x$(printf '%02x' "$turned")" | dd of="$copy" bs=1 seek=2000 conv=notrunc 2>/dev/null
 refuses "the copy of the database is damaged" restore "$T4"
 mv "$R/copy" "$copy"
 
