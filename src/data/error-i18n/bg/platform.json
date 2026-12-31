@@ -903,6 +903,8 @@
   "Some membership ids are not eligible (deactivated, removed, or not in this tenant): {0}": "Някои идентификатори на членства не отговарят на условията (деактивирани, премахнати или не са в това работно пространство): {0}",
   "Some parts of the file have not arrived. Send them and finish again.": "Някои части на файла не са получени. Изпратете ги и завършете отново.",
   "Somebody changed this period while you were here. Read it again before you change it.": "Някой промени този срок, докато бяхте тук. Прочетете го отново, преди да го промените.",
+  "Somebody chosen here has no seat in CRM. Only people with a seat can be chosen.": "Някой от избраните няма място в CRM. Може да се избират само хора с място.",
+  "Somebody chosen here has no seat in ERP. Only people with a seat can be chosen.": "Някой от избраните няма място в ERP. Може да се избират само хора с място.",
   "Source template not found": "Изходният шаблон не е намерен",
   "Strategy is already {0}; nothing to change.": "Стратегията вече е {0}; няма какво да се променя.",
   "Stripe does not know this organization's billing account, so nothing can be bought or changed here. Ask support to look at it.": "Stripe не познава платежния акаунт на тази организация, затова тук нищо не може да се купи или промени. Помолете поддръжката да провери.",

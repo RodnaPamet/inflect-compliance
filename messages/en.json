@@ -264,7 +264,8 @@
     "members": {
       "searchMembers": "Search members…",
       "noMembersMatch": "No members match",
-      "unassigned": "Unassigned"
+      "unassigned": "Unassigned",
+      "withoutSeat": "Has no seat in {module}. Only people with a seat can be chosen."
     },
     "chart": {
       "couldntLoadChart": "Couldn’t load chart",
@@ -40194,6 +40195,7 @@
           "ERP_NAP_AUTHORITY_TAXPAYER": "This authorisation is for another company.",
           "ERP_NAP_AUTHORITY_UNKNOWN": "This authorisation cannot be used now. Choose another.",
           "ERP_PERSON_REQUIRED": "Only a signed-in person can do this.",
+          "ERP_PERSON_WITHOUT_SEAT": "This person has no seat in ERP. Choose somebody who has one.",
           "ERP_SAFT_CODE_UNKNOWN": "This code is not in the NRA’s list.",
           "ERP_SAFT_CURRENCY": "A SAF-T file is prepared only for books kept in euro.",
           "ERP_SAFT_PERIOD_NOT_LOCKED": "Close the period first, under Month close.",
@@ -43591,6 +43593,7 @@
           "ERP_FIELD_INVALID": "One of the fields cannot be saved as written.",
           "ERP_AMOUNT_INVALID": "Write each amount as a number with up to two decimals.",
           "ERP_PERSON_REQUIRED": "Only a signed-in person can do this.",
+          "ERP_PERSON_WITHOUT_SEAT": "This person has no seat in ERP. Choose somebody who has one.",
           "ERP_SECRET_REFUSED": "The text looks like a password or a key. Remove it.",
           "ERP_BOOK_ARCHIVED": "This book is archived, so nothing in it can change.",
           "ERP_POSTING_PAUSED": "Posting is paused while the books are being recovered. Try again later.",
