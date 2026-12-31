@@ -50,7 +50,8 @@ any definition raises it, and the report answers the version it used.
   `SETTLED_ONLY` means only its settled part is.
 - **Amounts**: who is given them. `EVERY_READER` is everybody who reads the
   figure; `FINANCE_ONLY` is a person holding `crm.finance_review`, never an API
-  key or an agent, and the answer then says `amounts: 'FINANCE_ONLY'`.
+  key, an agent's key included; anybody else's answer says `amounts: 'FINANCE_ONLY'`.
+  An agent run on a finance reviewer's own authority reads what they read.
 - **Reopening** and **Late events**: what a record moving back, or an event
   recorded after the fact, does to the figure.
 - **Filters**: which report filters the figure honours. A figure that does not

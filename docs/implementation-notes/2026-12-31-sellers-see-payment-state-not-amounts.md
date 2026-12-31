@@ -7,7 +7,8 @@
 Owner decision, 31 December 2026. A seller who sees a deal reads whether its issued invoice is
 paid, partly paid or unpaid, when that was read, and whether the reading is stale. What is
 unpaid and what is settled is for finance: a person holding `crm.finance_review`
-(`isCrmFinanceReviewer`). An API key and an agent are never finance.
+(`isCrmFinanceReviewer`). An API key is never finance, an agent's key included. An agent run on a
+finance reviewer's own authority reads what they read.
 
 Two places turn balance readings into something a person sees, and both take the amounts away
 with the same function, `withoutAmounts`, before anything is built on the result:

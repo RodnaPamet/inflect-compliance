@@ -505,8 +505,10 @@ async function outstandingOf(db: PrismaTx, ctx: RequestContext, s: MetricScope):
     });
     const amounts = amountsOf(s);
     const totalsOf = (money: MoneyByCurrency) => (s.finance ? money.totals() : null);
+    const currencies = [...new Set(rows.map((r) => r.currency))].sort(compareCurrencies);
     const empty = {
         amounts,
+        currencies,
         outstanding: totalsOf(new MoneyByCurrency()),
         settled: totalsOf(new MoneyByCurrency()),
         unpaid: 0,
@@ -562,6 +564,7 @@ async function outstandingOf(db: PrismaTx, ctx: RequestContext, s: MetricScope):
         ...outstandingStateOf(notObserved, stale),
         issued: judged.length,
         amounts,
+        currencies,
         outstanding: totalsOf(outstanding),
         settled: totalsOf(settled),
         unpaid,

@@ -25,8 +25,8 @@
   broken at least three times on main: a comparison from ISO 27001 said nothing was reached (F1-1); the panel could say
   "No evidence gap" when a review date was about to take the last evidence away (F2-1); and the evidence chain could
   say "No gaps" over an invoice that was refused and never tried again (F3-2). All three are repaired.
-- **What nobody knows.** How often a real workspace has an evidence gap, an invoice gap or a cut read. Every figure on
-  this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
+- **What nobody knows.** How often a real workspace has an evidence gap or an invoice gap. The production counts of
+  31 December found two workspaces with evidence and none with CRM. Every other figure on this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
 - **What merged last.** Two completion packages: FC1 (#6794) and FC2 (#6801).
   [Review.csv](Review.csv) names the merge commit of each row.
 - The last table on this page says what is done, what can be done now and what waits for whom.
@@ -216,7 +216,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   TypeScript, by the same functions coverage uses. The panel is one admin-only read. If the evidence-gap metrics show
   it slow, or INCOMPLETE on a real tenant, the semi-join is the first thing to try.
 - *Prevalence on production is not known.* The `VM check` workflow has a counts-only check for it,
-  `evidence-gap-prevalence`; it had not been run when this was written.
+  `evidence-gap-prevalence`. It ran on 31 December ("What the counts found", below): two workspaces, too few to say.
 
 **Rollback** · delete the service and the F2 panel, its one reader (the switch off first).
 
@@ -297,12 +297,26 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 |---|---|---|
 | May sellers see what a customer paid (F5.H)? | They see whether an invoice is paid, partly paid or unpaid. They never see an amount. Finance sees the amounts too | Yes, in the change that added this table |
 | ERP also issues an invoice for an entry: may it still be issued through the accounting connection? | No. Issuing there is blocked until finance settles it or ERP voids its invoice, and the screen names the ERP invoice | Not in this change |
-| May the two counts of real gaps run in production? | Yes, both. The owner approves each run | The checks are built. No run is recorded here |
+| May the two counts of real gaps run in production? | Yes, both. The owner approves each run | Both ran on 31 December ("What the counts found", below) |
 | Should approving evidence again move its review date (F2-10)? | No. The date stays set by hand | Nothing to build: it works that way |
 | Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. First the owner sees the figures before and after. Nothing changes for a customer until the owner says yes | Not in this change |
 | Is history worth a schema change? | Yes. It is kept for the life of the workspace | Not in this change |
-| Which workspaces get the pilot? | Decided after the counts | Waits for the counts |
+| Which workspaces get the pilot? | None yet. After the counts the owner chose to wait for customers | Nothing to build |
+| An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
+| Six repairs were found by F4's first slice. Are they built? | Yes, all six | Approved, not built |
 | Are counted tests and seeded random tests accepted where they replaced human or live ones? | Yes, as final. Reviews by people stay open | Nothing to build |
+
+### What the counts found (31 December 2026)
+
+Both are `VM check` runs on production. They read counts only and change nothing.
+
+| Check | Run | What it found |
+|---|---|---|
+| `evidence-gap-prevalence` | 53005860443 | 2 workspaces have evidence, on 7 controls. No control would lose its evidence within 30 days, and none is due for review. No workspace has the panel on |
+| `evidence-chain-prevalence` | 53007844288 | NOT ASSESSED for every gap: no workspace holds CRM. For the panel's own reads, 6 workspaces were looked at and none was cut |
+
+Two workspaces are too few to say how common a gap is. Run both again once a real workspace uses CRM or holds more
+evidence.
 
 ### What was replaced, and who agreed
 
@@ -578,8 +592,8 @@ No real accounting provider can be written to yet, so the unknown and refused ou
   With both limits lowered to one, each run read PARTIAL, still listed every other gap, and had no mismatch.
 - **Missing.** Real customers' data has not been measured, and no workspace is recorded as a pilot for
   either slice. F3's live half and F4 have nothing to release.
-- **Next.** Which workspaces get the CRM pilot is the owner's decision, to be made after the two counts have run
-  (31 December 2026).
+- **Next.** Which workspaces get the CRM pilot is the owner's decision. On 31 December 2026, after the two counts, the
+  owner chose to wait for customers.
 
 #### Person tests — prepared, BLOCKED
 
@@ -623,16 +637,16 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 |---|---|---|
 | The framework comparison, repaired (F1, #6769) | F4, slice 1: run its scenarios through the checks the product has | **The owner:** accept or refuse the replacements still marked "Not asked" above |
 | The evidence-gap panel, repaired (F2, #6776), off by default | Block issuing through the connection while ERP has issued an invoice for the same entry, and name that invoice (decided on 31 December); today only the audit trail says so | — |
-| The invoice evidence chain, repaired (F3, #6781) | F3, the live half: compare `difference.ts` with the audit product's own count and valuation, then write a new plan | **The owner:** which workspaces get the CRM pilot, after the counts, and where the panel is switched on |
-| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Work out coverage with both copies of NIS2 counted, beside today's figures, and show the owner | **The owner:** approve each of the two production runs that count gaps, agreed on 31 December, `evidence-gap-prevalence` and `evidence-chain-prevalence` |
+| The invoice evidence chain, repaired (F3, #6781) | F3, the live half: compare `difference.ts` with the audit product's own count and valuation, then write a new plan | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
+| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Work out coverage with both copies of NIS2 counted, beside today's figures, and show the owner | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
 | Accepted quotes that never reached finance (FC2) | Keep history for evidence links and mapping strength (decided on 31 December) | **The owner:** say yes to the NIS2 figures before any customer sees them |
-| Sellers see an invoice's payment state and no amount (F5.H) | — | — |
+| Sellers see an invoice's payment state and no amount (F5.H) | Tell the assistant's rules and the sales brief template what `FINANCE_ONLY` means. The answer carries the code today, and the rules do not explain it. Their text is tied to a paid evaluation, so it goes with the next one | — |
 | The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on a released manifest and an audit firm that uses the product; real refusals in F5 on a real accounting provider |
 | The plan for F4, written; nothing of it is built | — | — |
 | A help guide for the evidence chain | — | — |
 | The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
-| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`, and has not been run | — | — |
+| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`. It ran on 31 December and found no workspace with CRM | — | — |
 | The F2 study kit, prepared; no person has done the study | — | — |
 
 The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in

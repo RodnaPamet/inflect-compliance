@@ -454,6 +454,8 @@ export interface CrmOutstandingInvoicesMetric {
     issued: number;
     /** `FINANCE_ONLY`: the reader is not finance, so every total below is null, never an empty list. */
     amounts: CrmInvoiceAmounts;
+    /** The currencies of the invoices read, EUR first: codes for the currency filter, given to every reader. */
+    currencies: string[];
     /** Unpaid, from current readings of invoices still unpaid or part paid. */
     outstanding: CrmMetricMoneyTotal[] | null;
     /** Settled, from current readings: the only money received in the report. */

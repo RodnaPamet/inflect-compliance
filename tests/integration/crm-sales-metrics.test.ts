@@ -341,7 +341,7 @@ describe('the gate', () => {
         const seller = await ctxOf(T1, user.seller);
         const sellers = (await getCrmSalesMetrics(seller)).metrics;
         expect(sellers.outstanding_invoices).toMatchObject({
-            state: 'AVAILABLE', issued: 1, amounts: 'FINANCE_ONLY', outstanding: null, settled: null,
+            state: 'AVAILABLE', issued: 1, amounts: 'FINANCE_ONLY', currencies: ['EUR'], outstanding: null, settled: null,
             unpaid: 0, partlyPaid: 1, paid: 0, voided: 0, notObserved: { count: 0, gross: null }, stale: { count: 0 },
         });
         const theirs = await listCrmSalesMetricRecords(seller, 'outstanding_invoices', {});

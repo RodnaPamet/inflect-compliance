@@ -7052,7 +7052,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   intent's detail carries the dimensions for every reader of the intent, and
   the AMOUNTS and the history for finance only (owner decision, 2026-12-31):
   `withoutAmounts` takes what is unpaid and settled away in `invoiceStatusInTx`
-  for anybody `isCrmFinanceReviewer` refuses, an API key included, who reads
+  for anybody `isCrmFinanceReviewer` refuses, an API key included (an agent run
+  on a finance reviewer's own authority reads what they read), who reads
   paid, partly paid or unpaid with its time and source
   (`status.amounts: 'FINANCE_ONLY'`). The quote's finance card
   (`finance.invoice`) carries that state alone, for every reader. A new read of
@@ -7776,7 +7777,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   deals they see, and there counts by payment state and no amount: the
   outstanding and settled totals and each record's are null
   (`amounts: 'FINANCE_ONLY'`, in the dictionary and on the answer), and the CSV
-  has no such column. Nothing is stored: every figure is rebuilt from source rows
+  has no such column; `currencies` still names the currencies of those invoices. Nothing is stored: every figure is rebuilt from source rows
   on each read. An export (at most 10,000 rows, `toCsv`) is audited
   `CRM_METRIC_RECORDS_EXPORTED` with the metric and the row count.
   The screen (P11.2) is `crm/reports`, a CRM rail destination (MAIN, no

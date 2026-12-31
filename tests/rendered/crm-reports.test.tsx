@@ -164,6 +164,7 @@ function report(over: Partial<CrmSalesReportRow['metrics']> = {}, filters: Parti
                 reason: 'BALANCE_NOT_OBSERVED',
                 issued: 1,
                 amounts: 'SHOWN',
+                currencies: ['EUR'],
                 outstanding: [],
                 settled: [],
                 unpaid: 0,
@@ -310,7 +311,7 @@ describe('what a customer paid', () => {
     const byPayment = (over: Partial<CrmSalesReportRow['metrics']['outstanding_invoices']> = {}) =>
         report({
             outstanding_invoices: {
-                state: 'AVAILABLE', issued: 6, amounts: 'FINANCE_ONLY', outstanding: null, settled: null, unpaid: 1, partlyPaid: 2, paid: 3, voided: 0,
+                state: 'AVAILABLE', issued: 6, amounts: 'FINANCE_ONLY', currencies: ['EUR'], outstanding: null, settled: null, unpaid: 1, partlyPaid: 2, paid: 3, voided: 0,
                 notObserved: { count: 0, gross: null }, stale: { count: 0, oldestAsOf: null }, freshness: fresh, ...over,
             },
         });
@@ -322,7 +323,7 @@ describe('what a customer paid', () => {
         for (const [label, count] of [['Paid', '3'], ['Partly paid', '2'], ['Unpaid', '1'], ['Not read yet', '0'], ['Reading out of date', '0'], ['Voided', '0']]) {
             expect(within(states).getByText(label).parentElement!.textContent).toBe(`${label}${count}`);
         }
-        expect(document.getElementById('crm-report-outstanding-withheld')!.textContent).toBe('Finance sees the amounts.');
+        expect(document.getElementById('crm-report-outstanding-withheld')!.textContent).toBe('Only finance sees the amounts.');
         expect(card().textContent).not.toMatch(/€|Still owed|Received|Nothing/);
     });
 
@@ -355,7 +356,7 @@ describe('what a customer paid', () => {
         expect(said('void')).not.toContain('Paid');
         expect(said('unread')).toContain('Not read yet');
         for (const header of ['Unpaid', 'Received']) expect(within(table).queryByRole('columnheader', { name: header })).toBeNull();
-        expect(document.getElementById('crm-report-records-withheld')!.textContent).toBe('Finance sees the amounts.');
+        expect(document.getElementById('crm-report-records-withheld')!.textContent).toBe('Only finance sees the amounts.');
     });
 
     it('keeps finance’s amounts and columns', () => {

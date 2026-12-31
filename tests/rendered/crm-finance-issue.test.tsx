@@ -611,7 +611,7 @@ describe('the invoice’s standing', () => {
         const text = document.getElementById('crm-finance-standing-payment')!.textContent!;
         expect(text).toContain('Partly paid');
         expect(text).toContain('Out of date');
-        expect(text).toContain('Finance sees the amounts.');
+        expect(text).toContain('Only finance sees the amounts.');
         expect(text).not.toMatch(/€|—|unpaid of|record a fresh check/);
     });
 

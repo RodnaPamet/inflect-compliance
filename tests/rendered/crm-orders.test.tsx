@@ -487,7 +487,7 @@ describe('the quote’s issued invoice', () => {
     ])('says it is %s, as of when, and that finance sees the amounts', (payment, words) => {
         show({ payment, asOf: AT, stale: false, voided: false });
         expect(line()!.textContent).toMatch(new RegExp(`^Invoice${words}As of `));
-        expect(line()!.textContent).toContain('Finance sees the amounts.');
+        expect(line()!.textContent).toContain('Only finance sees the amounts.');
         // The quote's own total is on the card; nothing beside the invoice's state is money.
         expect(line()!.textContent).not.toMatch(/€/);
         expect(line()!.textContent).not.toContain('Out of date');

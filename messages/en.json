@@ -30515,7 +30515,7 @@
           "IMPORT": "Import",
           "PROVIDER_RECORD": "Mail provider's record"
         },
-        "financeSeesAmounts": "Finance sees the amounts."
+        "financeSeesAmounts": "Only finance sees the amounts."
       },
       "overview": {
         "title": "CRM",
@@ -34721,7 +34721,7 @@
           "noneReceived": "Nothing received",
           "counts": "{issued, plural, one {# invoice} other {# invoices}} · {paid} paid · {voided} voided",
           "byPayment": "Issued invoices by payment",
-          "helpByPayment": "How many of the issued invoices are paid, partly paid or unpaid, by the latest balance reading of each. Finance sees the amounts."
+          "helpByPayment": "How many of the issued invoices are paid, partly paid or unpaid, by the latest balance reading of each. Only finance sees the amounts."
         },
         "unavailable": {
           "BALANCE_NOT_OBSERVED": "{count, plural, one {# invoice has} other {# invoices have}} no balance reading yet, so the total owed is not known.",
