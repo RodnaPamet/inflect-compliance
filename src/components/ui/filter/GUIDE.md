@@ -59,6 +59,7 @@ src/components/ui/filter/
 ├── filter-context.tsx     ← React context + useFilterContext + useFilters
 ├── filter-select.tsx      ← Filter.Select — command-palette picker (cmdk)
 ├── filter-list.tsx        ← Filter.List — active filter pills
+├── filter-option-menu.tsx ← Option list of one filter, in the picker and in a pill (internal)
 ├── filter-range-panel.tsx ← Range filter panel (internal)
 └── filter-scroll.tsx      ← Scroll container (internal)
 ```
@@ -72,6 +73,7 @@ src/components/ui/filter/
 | `filter-context.tsx` | React context, URL sync hook | ❌ React |
 | `filter-select.tsx` | Dropdown command palette | ❌ React |
 | `filter-list.tsx` | Active filter pill strip | ❌ React |
+| `filter-option-menu.tsx` | Options of one filter, with their search box | ❌ React |
 
 ---
 
@@ -219,7 +221,7 @@ const flat = toCompactFilterState(state);
 
 ### ❌ DON'T
 
-- Import from internal modules (`filter-range-panel`, `filter-scroll`)
+- Import from internal modules (`filter-option-menu`, `filter-range-panel`, `filter-scroll`)
 - Create ad-hoc filter state management (`useState` + manual URL sync)
 - Hardcode entity-specific logic in the shared filter module
 - Use raw `URLSearchParams` manipulation for filter state
