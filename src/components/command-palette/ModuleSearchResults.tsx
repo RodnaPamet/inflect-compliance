@@ -5,7 +5,8 @@
  * (Islestone module A11c; Islestone's palette, sub-phases 2.7b and 2.7f, same
  * licensor): one group per module and kind, each row with where it matched and
  * a line of the matched text, a note when only the most recent texts were
- * searched, and a last row to the module's own search page when it holds more. Each module answers its own route, which gates and filters; this
+ * searched, and, when a module holds more, a last row to its own search page or a
+ * line asking for more letters. Each module answers its own route, which gates and filters; this
  * asks and draws.
  *
  * Loaded with `next/dynamic` on the first search in a workspace that holds a
@@ -56,7 +57,7 @@ async function ask(tenantSlug: string, provider: string, query: string, signal: 
 function together(answers: readonly ModuleSearchAnswer[]): ModuleSearchAnswer {
     const found = new Map<string, ModuleSearchHit>();
     for (const hit of answers.flatMap((a) => a.hits)) if (!found.has(`${hit.type}:${hit.id}`)) found.set(`${hit.type}:${hit.id}`, hit);
-    return { hits: [...found.values()], meta: { contentMatchesBounded: answers.some((a) => a.meta.contentMatchesBounded && a.hits.length > 0), moreHref: answers.find((a) => a.meta.moreHref)?.meta.moreHref } };
+    return { hits: [...found.values()], meta: { contentMatchesBounded: answers.some((a) => a.meta.contentMatchesBounded && a.hits.length > 0), moreHref: answers.find((a) => a.meta.moreHref)?.meta.moreHref, cut: answers.some((a) => a.meta.cut) } };
 }
 
 /** The hits of one answer by kind, in the order each kind first appears (the API ranks). */
@@ -136,6 +137,11 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
                         >
                             {t(`moreIn.${module}`)}
                         </Command.Item>
+                    )}
+                    {answer.meta.cut && (
+                        <p role="note" className="px-2 py-1.5 text-xs text-content-muted">
+                            {t('firstMatches')}
+                        </p>
                     )}
                     {answer.meta.contentMatchesBounded && (
                         <p role="note" className="px-2 py-1.5 text-xs text-content-muted">

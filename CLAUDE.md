@@ -6423,7 +6423,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `src/lib/search/module-search.ts`, #6957), and only for a person holding
   `crm.view` (`MODULE_SEARCH_PERMISSION`): a refused request writes an
   `AUTHZ_DENIED` row for every search they type. A module that joins the
-  palette names its key there.
+  palette names its keys there (any one is enough).
 - **CRM's screens** (P03.2b, `src/app/t/[tenantSlug]/(app)/crm/`). The
   P01.3 synthetic accounts are gone: the home, the lead inbox, the customer
   list, the lead page, the account profile (People, Timeline, Deals,
@@ -7918,6 +7918,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `seesPurchasePrices` / `seesSalesPrices` (`usecases/erp/policy.ts`): somebody
   who only handles goods gets `null` and `pricesShown: false`, never zero, in
   every read and command answer. A new answer that carries a price asks them.
+- **ERP's records in the command palette** (#6957, `usecases/erp/search.ts`,
+  `erp/search/quick`). Items and orders for `erp_inventory.view`, ledger accounts
+  and assets for `erp_accounting.view`; a holder of one gets its groups alone.
+  Employees, pay, the bank and payments are never searched, no figure is ever in
+  the answer, and a customer's or supplier's name finds their orders, because
+  neither has a page. Prisma sends a text to LIKE as it is: escape it (`literal`).
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,

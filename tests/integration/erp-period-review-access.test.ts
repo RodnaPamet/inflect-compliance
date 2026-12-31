@@ -392,7 +392,8 @@ describe('a permission that is gone', () => {
     });
 
     test('nothing of a close is found by search, run as a job or offered to an agent', async () => {
-        expect(ERP_MANIFEST.search).toEqual([]);
+        // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
+        expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
         // Another phase may bring ERP a job of its own; the assets, the close and the statements bring none.
         expect(ERP_MANIFEST.jobs.filter((job) => /asset|deprec|close|reopen|statement|period/.test(job))).toEqual([]);
         // The bank offers agents tools of its own, none of them about these.
