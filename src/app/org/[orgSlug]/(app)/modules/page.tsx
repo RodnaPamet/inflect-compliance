@@ -20,7 +20,8 @@ import { WorkspaceModuleSwitches } from './WorkspaceModuleSwitches';
  *               subscription to it and, for an owner, the sandbox trial
  *               (`POST /api/org/:slug/module-plans/trials`). Paid checkout
  *               stays off (U07): the page says plans are bought through the
- *               provider.
+ *               provider. With it on, an owner buys seats on Stripe's page and
+ *               changes them there (`…/checkout`, `…/portal`).
  *   Now         each granted module's commercial term: full use, read only or
  *               closed, and why (the term is eligibility only; a workspace's
  *               switch still decides).
@@ -40,9 +41,10 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
     params: Promise<{ orgSlug: string }>;
+    searchParams?: Promise<{ payment?: string | string[] }>;
 }
 
-export default async function OrgModulesPage({ params }: PageProps) {
+export default async function OrgModulesPage({ params, searchParams }: PageProps) {
     const { orgSlug } = await params;
 
     let ctx;
@@ -69,7 +71,11 @@ export default async function OrgModulesPage({ params }: PageProps) {
                 <Heading level={1}>{t('heading')}</Heading>
                 <p className="mt-1 text-sm text-content-muted">{t('intro')}</p>
             </div>
-            <ModulePlansSection plans={JSON.parse(JSON.stringify(plans))} />
+            <ModulePlansSection
+                plans={JSON.parse(JSON.stringify(plans))}
+                seats={seats.modules.map(({ module, claimed, reserved }) => ({ module, claimed, reserved }))}
+                paymentDone={(await searchParams)?.payment === 'done'}
+            />
             <ModuleSeatsSection seats={JSON.parse(JSON.stringify(seats))} />
             <WorkspaceModuleSwitches initial={JSON.parse(JSON.stringify(settings))} />
         </div>
