@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/ui/skeleton';
+import { SkeletonDataTable } from '@/components/pm/skeletons';
 
 /** One PM status report's loading skeleton (Islestone module 7.4b). Without it the route falls back to the list's. */
 export default async function PmStatusReportLoading() {

@@ -17,9 +17,10 @@ import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { TextLink } from '@/components/pm/links';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
-import { TextButton, TextLink } from '@/components/ui/text-link';
+import { TextButton } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import type { SimilarToRequest } from '@/lib/pm/intake/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
