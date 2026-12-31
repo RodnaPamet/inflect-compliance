@@ -202,6 +202,12 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      */
     check(ctx: RequestContext, stored: Stored): Promise<void>;
     /**
+     * The record that approving would change, by id, where its audit entries bear that
+     * id; absent on an action that makes a new one. Whoever changed it themselves since,
+     * and then refuses the proposal as out of date, has answered it. Pure.
+     */
+    changes?(stored: Stored): string;
+    /**
      * Set where two reviewers may not be shown the same: what each of these
      * payloads is to the caller, by the module's own rules as they are now, in
      * the caller's transaction and in the order given. Every review asks it, and

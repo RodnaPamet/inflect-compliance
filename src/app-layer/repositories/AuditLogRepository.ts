@@ -70,6 +70,15 @@ export class AuditLogRepository {
         return new Map(rows.map((r) => [r.id, { agentId: r.via === 'agent-automatic' ? r.agentId : null }]));
     }
 
+    /** Whether the caller changed this record themselves after that moment. */
+    static async changedByCaller(db: PrismaTx, ctx: RequestContext, entityId: string, after: Date): Promise<boolean> {
+        const entry = await db.auditLog.findFirst({
+            where: { tenantId: ctx.tenantId, entityId, createdAt: { gt: after }, userId: ctx.userId, actorType: 'USER' },
+            select: { id: true },
+        });
+        return entry !== null;
+    }
+
     /**
      * A label for each person a page's rows name by id (#5950): a user's
      * name, else their address; an employee's name; an invite's or a vendor

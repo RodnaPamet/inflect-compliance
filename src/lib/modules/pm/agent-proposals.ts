@@ -344,6 +344,7 @@ const workItemChangeAction: ModuleProposalAction<WorkItemChangeProposalItem, Wor
     storedSchema: WorkItemChangeStored,
     prepare: async (ctx, item) => (await usecases()).readWorkItemChangeProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertWorkItemChangeStillStands(ctx, stored),
+    changes: (p) => p.workItem.id,
     shownTo: async (db, ctx, stored) => (await usecases()).changesShown(db, ctx, stored),
     reviewFields: (p) => [
         about(p.workItem),
@@ -392,6 +393,7 @@ const assignmentAction: ModuleProposalAction<AssignmentProposalItem, AssignmentP
     storedSchema: AssignmentStored,
     prepare: async (ctx, item) => (await usecases()).readAssignmentProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertAssignmentStillStands(ctx, stored),
+    changes: (p) => p.workItem.id,
     reviewFields: (p) => [about(p.workItem), { field: 'assignee', before: shown(p.assignee.from), value: shown(p.assignee.to) }],
     apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).applyProposedAssignment(ctx, stored, at) }),
     automatic: automaticWrites((p) => [p.workItem.id, leftBehind(p.assignee.to)]),

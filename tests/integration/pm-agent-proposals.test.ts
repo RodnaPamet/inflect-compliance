@@ -31,9 +31,11 @@ import { POST } from '@/app/api/mcp/route';
 import { PmProposalResultRepository } from '@/app-layer/repositories/pm/PmProposalResultRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
 import {
     approveAgentProposal,
+    bulkRejectAgentProposals,
     countAgentProposalsAwaitingReview,
     getAgentProposal,
     listAgentProposals,
@@ -41,6 +43,7 @@ import {
     rejectAgentProposal,
 } from '@/app-layer/usecases/agent-proposals';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
+import { overtakenProposals } from '@/app-layer/usecases/module-proposal-overtaken';
 import { PM_PROPOSAL_STALE, readWorkItemChangeProposal, readWorkItemProposal } from '@/app-layer/usecases/pm/agent-proposals';
 import { AGENT_SETUP_GOALS, getAgentWorkItem, getAgentWorkSetup } from '@/app-layer/usecases/pm/agent-reads';
 import { createCustomField, listCustomFields, setWorkItemCustomFieldValue, updateCustomField, updateCustomFieldOption } from '@/app-layer/usecases/pm/custom-field';
@@ -327,6 +330,70 @@ describeFn('what an agent proposes in the PM module', () => {
         await deleteWorkItem(olive(), item.id);
         await expect(approveAgentProposal(adam(), gone!)).rejects.toMatchObject({ status: 404 });
         await expectWaiting(gone!);
+    });
+
+    it('a refusal of what nobody could approve any more is told apart from one of its quality (H7)', async () => {
+        const [stands, moves, goes] = [await newItem('Order the chairs'), await newItem('Order the tables'), await newItem('Order the lamps')];
+        const ask = async (workItem: string) => (await propose(token, 'pm_propose_work_item_change', { workItem, title: 'Order nothing' }))[0]!;
+        const first = [await ask(stands.key), await ask(moves.key), await ask(goes.key)];
+        const second = [await ask(stands.key), await ask(moves.key), await ask(goes.key)];
+        const third = await ask(moves.key);
+        await updateWorkItem(olive(), moves.id, { title: 'Order the desks' }, await versionOf(moves.id));
+        await deleteWorkItem(olive(), goes.id);
+
+        for (const id of first) await rejectAgentProposal(adam(), id);
+        expect((await bulkRejectAgentProposals(adam(), second)).rejected).toHaveLength(3);
+        // Whoever may not approve it cannot say how the record stands: an ordinary refusal.
+        await rejectAgentProposal(as('nora', A, 'VIEWER', 'ADMIN'), third);
+        const rows = await prisma.agentProposal.findMany({ where: { id: { in: [...first, ...second, third] } }, select: { id: true, status: true, overtaken: true } });
+        const of = (ids: string[]) => ids.map((id) => rows.find((r) => r.id === id)).map((r) => [r!.status, r!.overtaken]);
+        const told = [['REJECTED', false], ['REJECTED', true], ['REJECTED', true]];
+        expect(of(first)).toEqual(told);
+        expect(of(second)).toEqual(told);
+        expect(of([third])).toEqual([['REJECTED', false]]);
+
+        // It could not be asked: the refusal goes through, and counts as an ordinary one.
+        const last = await ask(stands.key);
+        const lost = jest.spyOn(WorkItemRepository, 'getById').mockRejectedValue(new Error('the connection was lost'));
+        try {
+            expect(await overtakenProposals(adam(), [await getAgentProposal(adam(), last)])).toEqual(new Set());
+            expect(lost).toHaveBeenCalled();
+            await rejectAgentProposal(adam(), last);
+        } finally {
+            lost.mockRestore();
+        }
+        expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: last }, select: { status: true, overtaken: true } })).toEqual({ status: 'REJECTED', overtaken: false });
+    });
+
+    it('a refusal by whoever changed the item themselves since is a word on the proposal; one of an item that they deleted is none (H7)', async () => {
+        const [renamed, given, gone] = [await newItem('Order the shelves'), await newItem('Order the rugs'), await newItem('Order the vases')];
+        const rename = async (workItem: string) => (await propose(token, 'pm_propose_work_item_change', { workItem, title: 'Order nothing' }))[0]!;
+        const [assignment] = await propose(token, 'pm_propose_assignment', { workItem: given.key, assigneeId: users.nora });
+        const asked = [await rename(renamed.key), assignment!, await rename(gone.key)];
+        const [again] = await propose(token, 'pm_propose_assignment', { workItem: given.key, assigneeId: users.nora });
+        await updateWorkItem(adam(), renamed.id, { title: 'Order the cupboards' }, await versionOf(renamed.id));
+        await assignWorkItem(adam(), given.id, { assigneeId: users.olive! }, await versionOf(given.id));
+        await deleteWorkItem(adam(), gone.id);
+        expect((await bulkRejectAgentProposals(adam(), asked)).rejected).toHaveLength(3);
+        // For somebody else it had only gone out of date.
+        await rejectAgentProposal(olive(), again!);
+        const rows = await prisma.agentProposal.findMany({ where: { id: { in: [...asked, again!] } }, select: { id: true, overtaken: true } });
+        expect([...asked, again!].map((id) => rows.find((r) => r.id === id)!.overtaken)).toEqual([false, false, true, true]);
+    });
+
+    it('what waits while its skill is paused is approved and refused as ever (H7)', async () => {
+        const item = await newItem('Order the clocks');
+        const ask = async (title: string) => (await propose(token, 'pm_propose_work_item_change', { workItem: item.key, title }))[0]!;
+        const [taken, refused] = [await ask('Order two clocks'), await ask('Order ten clocks')];
+        await prisma.moduleSkillPause.create({ data: { tenantId: A, module: 'PM', skill: 'work_item_change', decided: 20, refused: 11 } });
+        try {
+            await rejectAgentProposal(adam(), refused);
+            await approveAgentProposal(adam(), taken);
+        } finally {
+            await prisma.moduleSkillPause.deleteMany({ where: { tenantId: A } });
+        }
+        expect((await getWorkItem(olive(), item.id)).title).toBe('Order two clocks');
+        expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: refused }, select: { status: true, overtaken: true } })).toEqual({ status: 'REJECTED', overtaken: false });
     });
 
     it('an assignment names both people, and may leave the item with nobody', async () => {

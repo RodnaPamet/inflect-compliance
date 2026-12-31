@@ -216,6 +216,8 @@ describe('in a workspace holding CRM', () => {
                 agentsGranted: 2,
                 toolCalls: 3,
                 proposals: { pending: 2, accepted: 2, rejected: 1, expired: 1, quarantined: 1, automatic: 1 },
+                // By skill, without what the guard held back and what was made at once (H7).
+                skills: [{ skill: 'task', kind: 'ACTION', proposed: 6, approved: 1, edited: 1, refused: 1, waiting: 2, paused: null }],
             },
         ]);
         // No agent, person or tool name leaves the read.

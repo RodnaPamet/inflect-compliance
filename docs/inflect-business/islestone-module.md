@@ -9613,6 +9613,31 @@ As built (H7, M: what an agent wrote is named as such), 2026-12-29:
   eight texts: a field more there is measured with the next paid run. A copy made by a repeat or a template does not
   say that an agent wrote its source: nothing on an item holds that, and the source says it.
 
+As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
+
+- **A skill is one thing a module's AI proposes and a person decides:** a proposing action or a question. Admin, AI features
+  shows for each, over 30 days, how many were proposed, approved, used with edits (only a question's draft can be), refused and
+  still wait. What ran out of time is no refusal, nor is what nobody could have approved any more when it was refused: the
+  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`), true or false. It is one again where
+  the refuser changed that work item themselves since (`changes`, PM's change and assignment): they did something else than
+  was proposed. An ERP match made by hand is a record of its own, so a proposed match refused after one counts as overtaken.
+  What an earlier release refused has no mark and is left out. An answer that nobody was shown counted as refused and no
+  longer does: the page says whether its dialog had shown a suggestion, and once the request is decided nobody's leaving is
+  a word on it.
+- **Once a day (`agent-proposal-expiry`) a skill of which people refused more than half of at least 20 is paused in that
+  workspace alone.** The numbers stand in `MODULE_SKILL_BRAKE` with their reasons, proposed to the owner. Owners and Admins get
+  one notice. Whoever has `admin.manage` can let it propose again on that page, and its count begins at that moment. Both acts
+  are in the audit log; the table is the Platform's (`ModuleSkillPause`).
+- **What a pause closes:** the tool is in no list a model gets (runs, `/api/mcp`, the assistant, all by `buildMcpInvocation`) and
+  a call of it is refused, read afresh each time, so a run at work goes on without it. An agent that is taught the skill behind
+  the tool starts no run, by whichever way (`pinSkillsOrRefuse`: schedule, rule, mention, hand-over, by hand); a test run may.
+  A question says so in words. An automation rule that hands work to such an agent fails with that reason and, as with a
+  stopped agent, is on hold after ten failures in a row: whoever lifts the pause switches the rule on again.
+- **What it leaves:** grants, the builder, approved versions and what waits for a decision. A pause passes, and must not take
+  an agent's set-up apart.
+- **A failed read of the pause fails the request,** as the reads of grants and the policy card beside it do: it neither opens
+  a stopped skill nor says that colleagues stopped one. A tool list pays one indexed read, and none without a module.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
