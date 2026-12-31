@@ -2,7 +2,8 @@
  * The PM scale seed's blocks relations (Islestone module A15; Islestone's
  * `scripts/seed-scale/plan.ts`, same licensor, its `RATIOS.blocksPerItem` and
  * `BLOCKS_WINDOW`): three live items in ten block a later item of their
- * project, at most two hundred places on, so the timeline's reads and the walk of
+ * project, at most two hundred places on (a quarter of the project, where that is
+ * less: from further on a small one has no later item to block), so the timeline's reads and the walk of
  * what an item pushes meet real volume. Every edge goes from a lower number
  * to a higher one, so the graph has no cycle; an item with sub-items is a
  * summary (Islestone's decision 186) and carries none.
@@ -24,11 +25,13 @@ export async function seedRelations(tenantId: string, slug: string, createdByUse
         orderBy: [{ project: { keyPrefix: 'asc' } }, { number: 'asc' }],
         select: { id: true, projectId: true },
     });
+    const sizes = new Map<string, number>();
+    for (const { projectId } of items) sizes.set(projectId, (sizes.get(projectId) ?? 0) + 1);
     const rng = stream(slug, 'relations');
     const rows: Array<{ tenantId: string; type: 'BLOCKS'; fromId: string; toId: string; createdByUserId: string }> = [];
     for (const [i, from] of items.entries()) {
         if (!rng.chance(BLOCKS_PER_ITEM)) continue;
-        const to = items[i + rng.int(1, BLOCKS_WINDOW)];
+        const to = items[i + rng.int(1, Math.min(BLOCKS_WINDOW, Math.ceil(sizes.get(from.projectId)! / 4)))];
         if (to && to.projectId === from.projectId) rows.push({ tenantId, type: 'BLOCKS', fromId: from.id, toId: to.id, createdByUserId });
     }
     await runWithAuditContext({ tenantId, source: 'seed' }, async () => {
