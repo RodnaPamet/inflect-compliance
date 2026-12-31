@@ -1076,6 +1076,7 @@
   "There is not enough free space on the server to unpack this archive, so the import stopped. Files imported before that were kept. Ask your administrator.": "На сървъра няма достатъчно свободно място за разархивиране на този архив, затова импортирането спря. Файловете, импортирани преди това, са запазени. Обърнете се към администратора си.",
   "There is nothing yet for a draft to rest on.": "Още няма нищо, на което чернова да се опре.",
   "These parameters and bounds are already in force; there is nothing to approve.": "Тези параметри и граници вече са в сила; няма какво да се одобрява.",
+  "These records need access that no role carries, not even an owner’s. An owner can give it to a member.": "Тези записи изискват достъп, който никоя роля не дава, дори тази на собственика. Собственик може да го даде на член на работното пространство.",
   "These requests hold more documents than one export holds.": "Тези заявки имат повече документи, отколкото побира един експорт.",
   "This AI system has not been classified against the EU AI Act yet. Classify it before generating conformity artifacts.": "Тази система с ИИ все още не е класифицирана по Акта за ИИ на ЕС. Класифицирайте я, преди да създавате артефакти за съответствие.",
   "This API key cannot call this endpoint: it is available only to keys with full access (*).": "Този API ключ не може да извика тази крайна точка: тя е достъпна само за ключове с пълен достъп (*).",
