@@ -73,6 +73,9 @@ const EXCLUDED_MODELS = new Set([
     // by the hundred thousand. Every act on the import and every row it writes has its own entry.
     'ImportStagedEntity',
     'ImportedEntity',
+    // A project's counter of item numbers: raised by one with every work item, in the item's own transaction. The item's
+    // entries say who made it, when and as which number; one beside each for the counter said nothing more.
+    'ProjectKeySequence',
     // A file being sent in pieces: working state, touched by every request for part addresses. The record the file becomes
     // has the entries every upload has.
     'StoredUpload',
