@@ -1,0 +1,84 @@
+# ─── A copy of the product to test against ──────────────────
+#
+# ROLE: security tests (decision 874). Not production, not staging: a throwaway copy
+# with invented people, on one machine, that Scanent or a tester may attack.
+# docs/security-copy.md has the steps.
+#
+#   docker compose -f deploy/security-copy/docker-compose.yml --env-file .security-copy/env up -d --build
+#
+# No port is open to the network: the database answers on this machine for the seed,
+# the product inside the copy's own network as https://inflect.test.
+# ────────────────────────────────────────────────────────────
+name: inflect-security-copy
+
+x-app: &app
+  # Built from this checkout. To test what production runs, give its image this name first.
+  image: inflect-security-copy:local
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  env_file: ../../.security-copy/env
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  volumes:
+    - uploads:/data/uploads
+    - ../../prisma.config.ts:/app/prisma.config.ts:ro
+
+services:
+  postgres:
+    image: ghcr.io/rodnapamet/postgres-pgvector:16-alpine
+    environment:
+      POSTGRES_USER: inflect
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run npm run security-copy -- env first}
+      POSTGRES_DB: inflect
+    ports:
+      - "127.0.0.1:5438:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../../prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inflect -d inflect"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass "${REDIS_PASSWORD:?Run npm run security-copy -- env first}" --maxmemory-policy noeviction
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    <<: *app
+
+  worker:
+    <<: *app
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["node dist/scheduler.mjs && node dist/worker.mjs"]
+
+  https:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    networks:
+      default:
+        aliases:
+          - inflect.test
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  pgdata:
+  uploads:
+  caddy:

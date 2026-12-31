@@ -241,7 +241,10 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         //
         // Updated 2026-12-29: one entry added for `evaluation-switches.yml:read`,
         // the dispatch-only read of the three evaluation switches. 61 keys, +5/-0.
-        keyOrderSha: 'df75fe78f63f6f1df40cdde28be10722634408c108ce45e6851ef283d77a476f',
+        // Updated 2026-12-31 for the PM module's weekly launch load:
+        // `pm-launch-load.yml:launch` before `pm-perf.yml:latency` ('l' < 'p').
+        // 62 keys, one mid-file insert, +5/-0.
+        keyOrderSha: '831023d5df5e95aae4912edbdc0e293cf008237fef46e0064622ca1b03679d1c',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -510,7 +513,9 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // kit), 'RO' < 'f2' < 'req', +12/-0; recomputed
         // with the guard's own `keyOrderSha`.
         // +docs/runbooks/app-domain-move.md: one entry, inserted in its place.
-        keyOrderSha: 'c09c43121abb42124ef2316796162d00d1e898e9076151d2b8115941a06ddde9',
+        // Moved 2026-12-31 by one sorted addition, docs/security-copy.md, between
+        // docs/sap/… and docs/security-hardening.md: +3/-0.
+        keyOrderSha: '90fe4bdc522677903c47ccfe5d0288df7ef0a8a9d60ec57c8d0e4199990a1655',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

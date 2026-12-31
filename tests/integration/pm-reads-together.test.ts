@@ -53,6 +53,7 @@ describeFn('the reads of a screen in one request', () => {
     const pathOf = (route: string, where: keyof typeof of) => {
         const filled = route.replaceAll(/\[(\w+)\]/g, (_m, name: string) => of[where][name]!);
         if (route === 'work-items/refs') return `${filled}?ids=${of[where].workItemId}`;
+        if (route === 'pages') return `${filled}?projectId=${of[where].projectId}`;
         return route === 'inbox' ? `${filled}?view=all` : filled;
     };
     async function alone(who: string, route: string, where: keyof typeof of) {
@@ -153,5 +154,36 @@ describeFn('the reads of a screen in one request', () => {
         };
         const one = await asked(['labels']);
         expect(await asked(['labels', 'teams', 'cycles', 'views', 'work-item-types'])).toBe(one);
+    });
+
+    it('goes through one transaction, and a read that is refused costs the next one a new one', async () => {
+        const opened = async (reads: string[]) => {
+            const spy = jest.spyOn(jest.requireActual<{ prismaRead: PrismaClient }>('@/lib/prisma').prismaRead, '$transaction');
+            const { body } = await together('viewer', reads);
+            const calls = spy.mock.calls.length;
+            spy.mockRestore();
+            return { calls, statuses: body.answers.map((a) => a?.status) };
+        };
+        const item = `work-items/${of.bridge.workItemId}`;
+        expect(await opened([item, `${item}/comments`, `${item}/time`, `${item}/watchers`, 'labels', 'members'])).toEqual({ calls: 1, statuses: Array<number>(6).fill(200) });
+        expect(await opened(['labels', `work-items/${of.tower.workItemId}`, 'teams'])).toEqual({ calls: 2, statuses: [200, 404, 200] });
+    });
+
+    it('holds one connection at a time: a refusal is recorded once the shared transaction has ended', async () => {
+        const { default: client } = jest.requireActual<{ default: PrismaClient }>('@/lib/prisma');
+        const transaction = client.$transaction.bind(client) as (...a: unknown[]) => Promise<unknown>;
+        let open = 0;
+        let most = 0;
+        const spy = jest.spyOn(client, '$transaction').mockImplementation((async (...a: unknown[]) => {
+            most = Math.max(most, (open += 1));
+            return transaction(...a).finally(() => (open -= 1));
+        }) as never);
+        const denied = { tenantId: w.tenantId, action: 'AUTHZ_DENIED' };
+        const before = await prisma.auditLog.count({ where: denied });
+        const { body } = await together('viewer', ['labels', 'delegates', 'teams']);
+        spy.mockRestore();
+        expect(body.answers.map((a) => a?.status)).toEqual([200, 403, 200]);
+        expect(await prisma.auditLog.count({ where: denied })).toBe(before + 1);
+        expect(most).toBe(1);
     });
 });

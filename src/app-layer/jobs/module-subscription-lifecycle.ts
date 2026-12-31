@@ -133,7 +133,7 @@ async function compareAllCardPayments(): Promise<ModuleSubscriptionLifecycleResu
         for (const account of accounts) {
             if (r.gaveUp) return;
             try {
-                // guardrail-allow: n+1 — one read of Stripe per paying organization, one after the other
+                // One read of Stripe for each paying organization, one after the other.
                 const { recorded, paidForNothing } = await compareCardPayments(account, 'daily');
                 r.compared++;
                 r.recorded += recorded;

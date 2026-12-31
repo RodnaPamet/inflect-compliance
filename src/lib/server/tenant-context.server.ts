@@ -235,7 +235,7 @@ export async function getTenantServerContext(params: {
     if (isRefusedByEntraGate(params.entraGateDeniedTenantIds, ctx.tenant.id)) {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
-    await assertSsoEnforcementAdmits(params, ctx.tenant.id, ctx.membership.role);
+    await assertSsoEnforcementAdmits(params, ctx.tenant.id, ctx.membership.role, ctx.gate);
     await assertMfaSatisfied(params, ctx.tenant.id);
 
     // One extra indexed read on a table already keyed by tenantId. It happens
