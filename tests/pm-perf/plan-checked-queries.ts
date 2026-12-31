@@ -404,13 +404,19 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     },
     // ── Files (A31b): Islestone's entries of the same names (4.4a, 4.4b), its budgets unchanged ──
     {
-        // The list's paperclip (its owner decision 517): the first page of a project's list, then one grouped count of
-        // its items' own live files, read after the page on the item's attachment index; never a `_count` in the list's own read.
-        name: "list: the page's paperclip counts",
-        methods: ['FileRepository.countListedByItems'],
-        indexes: ['Attachment_tenantId_workItemId_createdAt_idx'],
-        maxBuffers: 600,
-        maxBuffers100k: 900,
+        // What a list shows beside a page's rows, in one statement after the page (load, H8): labels, values, repeat, review,
+        // the agent's live session and the files (the paperclip, its owner decision 517), each item by item in its own index.
+        name: "list: what stands beside a page's rows",
+        methods: ['WorkItemBesideRepository.of'],
+        indexes: [
+            'WorkItemLabel_tenantId_workItemId_idx|WorkItemLabel_pkey',
+            'CustomFieldValue_tenantId_workItemId_idx',
+            'WorkItemRecurrence_sourceWorkItemId_tenantId_key',
+            'WorkItemReviewRound_workItemId_idx',
+            'Attachment_tenantId_workItemId_createdAt_idx',
+        ],
+        maxBuffers: 3000,
+        maxBuffers100k: 3000,
     },
     {
         // A Jira import again (A39d): what each item an earlier import wrote holds already, a hundred items a read.
