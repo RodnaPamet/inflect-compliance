@@ -1,192 +1,100 @@
 /**
- * Epic 58 — date-picker type system.
+ * The types that the date pickers share.
  *
- * Foundation layer every surface in the picker platform builds
- * against: single-date pickers, range pickers, the preset catalogue,
- * and the later URL / filter / form integrations. This file is
- * organised in three tiers:
- *
- *   1. **Domain primitives** — `DateValue`, `DateRangeValue`,
- *      `DateConstraints`. The typed currency the platform trades in.
- *
- *   2. **Preset shapes** — both the legacy concrete-value form
- *      (`DatePreset.date`, `DateRangePreset.dateRange`) that the
- *      vendored picker UI renders today, and the resolvable form
- *      (`ResolvableDatePreset.resolve(now)`, likewise for ranges)
- *      that reporting catalogues use. A `materializePreset()` helper
- *      in `./date-utils.ts` converts between them.
- *
- *   3. **UI prop shapes** — `CalendarProps`, `PickerProps`. Strictly
- *      for the calendar + popover surface.
- *
- * Nullable-by-design:
- *   - `DateValue = Date | null` and `DateRangeValue.{from,to} = Date | null`.
- *   - `null` means "no selection"; `undefined` is kept only where
- *     react-day-picker insists on it (the `DateRange` alias below).
+ * A date of the application is `DateValue`: the UTC midnight of a day, or null
+ * for "none". react-day-picker says undefined where the application says null,
+ * so a range has two shapes, and `date-utils.ts` turns one into the other.
  */
 
-import type { Locale } from 'date-fns';
 import type { ReactNode } from 'react';
-import type { Matcher } from 'react-day-picker';
-import type { PopoverProps } from '../popover';
+import type { DayPickerProps, Matcher } from 'react-day-picker';
 
-// ─── 1. Domain primitives ─────────────────────────────────────────────
+// ─── Values ───────────────────────────────────────────────────────────
 
-/** A single date, or no selection. */
 export type DateValue = Date | null;
 
-/**
- * A date range. Either side may be `null` to represent an
- * open-ended range ("from 2026-01-01 onwards" or "up to today").
- */
+/** From a day to a day. Null leaves that end open. */
 export interface DateRangeValue {
     from: DateValue;
     to: DateValue;
 }
 
-/**
- * Constraints shared by every picker surface. All bounds are
- * inclusive; `disabledDays` delegates to react-day-picker's matcher
- * grammar so arbitrary predicates (weekends, specific days) compose.
- */
-export interface DateConstraints {
-    /** Earliest selectable day, inclusive. */
-    min?: Date;
-    /** Latest selectable day, inclusive. */
-    max?: Date;
-    /** Arbitrary disabled-day predicate(s). */
-    disabledDays?: Matcher | Matcher[];
+/** A range as react-day-picker takes and gives it. */
+export interface DateRange {
+    from: Date | undefined;
+    to?: Date | undefined;
 }
 
-// ─── Controlled / uncontrolled patterns ───────────────────────────────
+// ─── Presets ──────────────────────────────────────────────────────────
 
-/**
- * Controlled + uncontrolled props for a single-date picker. Follows
- * the same `value` / `defaultValue` / `onChange` pattern React's
- * native input primitives use so form authors don't have to learn a
- * new convention.
- */
-export interface ControlledDateValueProps {
-    value?: DateValue;
-    defaultValue?: DateValue;
-    /** Fires on every selection. Called with `null` on clear. */
-    onChange?: (next: DateValue) => void;
-}
-
-/** Controlled + uncontrolled props for a range picker. */
-export interface ControlledDateRangeProps {
-    value?: DateRangeValue;
-    defaultValue?: DateRangeValue;
-    onChange?: (next: DateRangeValue) => void;
-}
-
-// ─── 2. Preset shapes ─────────────────────────────────────────────────
-
-/**
- * Shared metadata for every preset shape — the fields the panel UI
- * renders regardless of whether the preset carries a concrete value
- * or a `resolve` function.
- */
-export interface PresetMeta {
+/** A row of the preset list: what it says, whatever it stands for. */
+export interface Preset {
     id: string;
     label: string;
-    /** Optional keyboard-shortcut hint — single key, e.g. "l", "m", "7". */
+    /** The key that picks the row while the picker is open. */
     shortcut?: string;
-    /** Optional description rendered as a tooltip next to the label. */
     tooltipContent?: ReactNode;
 }
 
-/**
- * Date range used by the vendored calendar renderer (react-day-picker
- * native shape with `from` + optional `to`, both possibly undefined).
- * Kept distinct from `DateRangeValue` because react-day-picker insists
- * on `undefined` rather than `null`. Convert at boundaries with
- * `toDateRangeValue` / `fromDateRangeValue` in `./date-utils.ts`.
- */
-export type DateRange = {
-    from: Date | undefined;
-    to?: Date | undefined;
-};
-
-/**
- * Legacy base — present for back-compat with the upstream presets
- * renderer this picker was adapted from. `requiresUpgrade` is a
- * plan-gating flag from that upstream; ignore it in product code.
- */
-export interface Preset extends PresetMeta {
-    requiresUpgrade?: boolean;
-}
-
-/**
- * Preset carrying a concrete date (e.g. a fixed anniversary).
- * The existing `<Presets>` renderer uses `"date" in preset` to
- * distinguish variants; keep the `.date` key.
- */
 export interface DatePreset extends Preset {
     date: Date;
 }
 
-/** Preset carrying a concrete date range. */
 export interface DateRangePreset extends Preset {
     dateRange: DateRange;
 }
 
-/**
- * Preset that resolves a concrete `DateValue` from a reference "now".
- * Used by reporting catalogues ("Today") so the preset stays
- * accurate regardless of when the user opens the picker, and so
- * tests can pass a frozen `now` without patching the clock.
- */
-export interface ResolvableDatePreset extends PresetMeta {
+/** A preset such as "yesterday", which is a day only once it is known what "now" is. */
+export interface ResolvableDatePreset extends Preset {
     resolve: (now: Date) => DateValue;
 }
 
-/** Preset that resolves a concrete `DateRangeValue` from "now". */
-export interface ResolvableDateRangePreset extends PresetMeta {
+export interface ResolvableDateRangePreset extends Preset {
     resolve: (now: Date) => DateRangeValue;
 }
 
-// ─── 3. Calendar + picker UI props ────────────────────────────────────
+// ─── Props ────────────────────────────────────────────────────────────
 
-/**
- * Calendar surface props — the thin wrapper around react-day-picker
- * that every picker variant mounts.
- */
-export interface CalendarProps {
-    fromYear?: number;
-    toYear?: number;
-    fromMonth?: Date;
-    toMonth?: Date;
-    fromDay?: Date;
-    toDay?: Date;
-    fromDate?: Date;
-    toDate?: Date;
-    locale?: Locale;
+/** With `value` the caller holds the date; without it the picker does, from `defaultValue` on. */
+export interface ControlledDateValueProps {
+    value?: DateValue;
+    defaultValue?: DateValue;
+    onChange?: (value: DateValue) => void;
 }
 
-/**
- * Base props every picker variant (single + range) accepts on top of
- * its value/onChange pair. Accessibility and identification live here.
- */
-export interface PickerProps extends CalendarProps {
-    className?: string;
-    disabled?: boolean;
-    disabledDays?: Matcher | Matcher[] | undefined;
-    required?: boolean;
-    showTimePicker?: boolean;
-    placeholder?: string;
-    showYearNavigation?: boolean;
-    disableNavigation?: boolean;
-    hasError?: boolean;
+/** The same for a range. */
+export interface ControlledDateRangeProps {
+    value?: DateRangeValue;
+    defaultValue?: DateRangeValue;
+    onChange?: (range: DateRangeValue) => void;
+}
+
+/** What the picker of a day and the picker of a range have in common. */
+export interface PickerProps {
+    /** Goes on the trigger, so that a `<label htmlFor>` reaches it. */
     id?: string;
-    align?: PopoverProps['align'];
-    'aria-invalid'?: boolean;
+    className?: string;
+    /** Shown while nothing is chosen. */
+    placeholder?: string;
+    /** Turns the whole picker off. */
+    disabled?: boolean;
+    /** The days that cannot be chosen. */
+    disabledDays?: Matcher | Matcher[];
+    /** The first and the last day that can be chosen, as local midnights. */
+    fromDate?: Date;
+    toDate?: Date;
+    required?: boolean;
+    /** Paints the trigger as a field with an error. */
+    hasError?: boolean;
+    /** Adds the buttons that jump by a year. */
+    showYearNavigation?: boolean;
+    /** The language of the calendar. The reader's own by default. */
+    locale?: DayPickerProps['locale'];
+    /** The side of the trigger that the popover lines up with. */
+    align?: 'start' | 'center' | 'end';
     'aria-label'?: string;
     'aria-labelledby'?: string;
-    'aria-required'?: boolean;
-    /**
-     * `FormField` injects this (with `id`) for its description and error
-     * text; it belongs on the trigger, the element the label names.
-     */
     'aria-describedby'?: string;
+    'aria-required'?: boolean;
+    'aria-invalid'?: boolean;
 }
