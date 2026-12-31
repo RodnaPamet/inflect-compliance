@@ -2,9 +2,9 @@
  * Rendered tests for the shared <Combobox>.
  *
  * Verifies the runtime behaviour that source-contract tests can't:
- *   - Radix Popover opens on trigger click, surfaces cmdk listbox.
+ *   - Radix Popover opens on trigger click, surfaces the listbox.
  *   - Keyboard-only flow: arrow-down selects, Enter commits, Escape closes.
- *   - Typing into the cmdk search filters the visible options.
+ *   - Typing into the search box filters the visible options.
  *   - Single-select closes on commit; multi-select stays open and toggles.
  *   - `invalid` prop paints the error-border class on the trigger.
  *   - `aria-haspopup`, `aria-expanded`, `aria-invalid`, and
@@ -99,7 +99,7 @@ describe('<Combobox /> — trigger + keyboard', () => {
 
         const listbox = await screen.findByRole('listbox');
         const options = within(listbox).getAllByRole('option');
-        // cmdk renders one option per entry; there are 4 fruits.
+        // One row for each option; there are 4 fruits.
         expect(options).toHaveLength(4);
         expect(options[0]).toHaveTextContent('Apple');
     });
@@ -152,7 +152,7 @@ describe('<Combobox multiple /> — multi-select', () => {
         render(<MultiHarness />);
 
         // Multi-select exposes two `role="combobox"` nodes once open:
-        // our outer trigger button + cmdk's inner search input. Scope
+        // our outer trigger button + the search box in the panel. Scope
         // to the trigger by id.
         const trigger = () => screen.getByRole('combobox', { name: /Pick fruits|Apple|Banana/ }) ?? document.getElementById('fruit-multi')!;
         await user.click(trigger());
