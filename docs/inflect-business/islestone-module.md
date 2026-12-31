@@ -7362,7 +7362,7 @@ As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
 - **Releases side by side.** An older worker does not know the job and fails it; the queue tries three
   times, and at worst one week has no mark.
 - **Tests.** `tests/integration/pm-weekly-numbers.test.ts`, `tests/unit/pm/weekly-numbers.test.ts`,
-  `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
+  `tests/unit/security/plain-web-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
   `tests/rendered/pm-send-feedback.test.tsx`.
 
 As built (9.2a, where a customer reaches support), 2026-12-31:
@@ -7380,6 +7380,20 @@ As built (9.2a, where a customer reaches support), 2026-12-31:
   layout and names no address. The verify and the reset emails are in English only, as they were.
 - **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/support-line.test.ts`,
   `tests/unit/invite-email.test.ts`, `tests/unit/project-guest-email.test.ts`, `tests/unit/env.test.ts`.
+
+As built (9.2b, the way to the status page), 2026-12-31:
+
+- **A second setting beside the support address** (`STATUS_PAGE_URL`, decision 870). "Service status" stands
+  in the account menu and in the same line under the sign-in form, on the "no access" and on both error pages.
+  Either is shown without the other; unset, it is nowhere. The page is made by the owner, the steps are in
+  `docs/deployment.md`.
+- **A plain https address,** held by the check "Send feedback" already had, now under a name of its own
+  (`src/lib/security/plain-web-address.ts`).
+- **Limits.** The emails do not name it. Neither does the page shown when the whole app fails to load
+  (`global-error.tsx`). When the server itself is down nothing of ours can lead there, so the address belongs
+  in what customers are given at the start.
+- **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/security/plain-web-address.test.ts`,
+  `tests/unit/env.test.ts`.
 
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
@@ -10191,8 +10205,7 @@ and by decision 831 the module calls no provider.
   its server, so that it stays up when inflect is down.
 - B. One address, and a status page of our own.
 - C. An address of the module's own, and a status page hosted outside.
-- *Decided, as recommended: A.* The address is decision 867. Open: the provider. Nothing
-  is bought.
+- *Decided, as recommended: A.* The address is decision 867, the provider decision 870.
 
 **856. Where compliance deadlines go once a person has one calendar connection
 (825.A).** Asked on 27 December 2026. Until then a deadline went into the person's
@@ -10305,3 +10318,12 @@ outside are built.
 - D. Later: only Islestone is paid by card, and the others are sold in person.
 - *Decided on 31 December 2026, as recommended: A.* A CRM seat costs what one of Islestone does (859). The
   prices are set in Stripe, not in the code (`docs/billing.md`, "Turning on payment by card").
+
+**870. Who hosts the status page (855).**
+- A. Better Stack, its free plan.
+- B. Hyperping, about USD 24 a month.
+- C. Atlassian Statuspage, USD 29 a month.
+- D. No page before the launch.
+- *Decided on 31 December 2026, as recommended: A.* Found after the choice: its price page heads the free
+  plan "for personal projects" while its terms say nothing of companies, and telling subscribers needs a paid
+  plan. The owner asks them first (`docs/deployment.md`, "The status page"); a "no" brings the question back.
