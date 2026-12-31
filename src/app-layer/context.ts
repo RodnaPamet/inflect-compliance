@@ -234,7 +234,7 @@ export async function getTenantCtx(
     }
     // "Enforce SSO": a workspace that requires its own SSO refuses any other
     // way in but a break-glass password sign-in.
-    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role, ctx.gate);
     // A workspace that still wants this session's MFA code, or any workspace
     // while the primary does. The edge holds the ones in the session's capped
     // membership claim; one past the cap is asked here. The MFA challenge and
@@ -253,7 +253,7 @@ export async function getTenantCtx(
     await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId }, ctx.moduleAccess);
     // The workspace's product edition (Infleqt Audit 0b): an API request for a
     // path outside it is refused here, the authority behind the edge's claim.
-    await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
+    await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId, known: ctx.gate }, req);
 
     // Enrich the observability context with tenant and user info
     // so that logs/traces emitted downstream automatically include them.
@@ -327,7 +327,7 @@ export async function getExternalAuditCtx(
     if (isRefusedByEntraGate(session.entraGateDeniedTenantIds, ctx.tenant.id)) {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
-    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role, ctx.gate);
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     refuseUnlessExternalAuditor(ctx.membership.role);
 
@@ -415,7 +415,7 @@ export async function getClientCtx(params: { tenantSlug: string }, req?: NextReq
     if (isRefusedByEntraGate(session.entraGateDeniedTenantIds, ctx.tenant.id)) {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
-    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role, ctx.gate);
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     refuseUnlessClient(ctx.membership.role);
     refuseOutsideAuditEdition(await readTenantEdition({ organizationId: ctx.tenant.organizationId }));
@@ -461,7 +461,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     if (isRefusedByEntraGate(session.entraGateDeniedTenantIds, ctx.tenant.id)) {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
-    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role, ctx.gate);
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     // Flat legacy routes are never an External auditor's (#6041), MFA included:
     // those APIs are tenant-scoped.
@@ -469,7 +469,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     refuseClientOutright(ctx.membership.role);
     refuseProjectGuestOutright(ctx.membership.role);
     await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId }, ctx.moduleAccess);
-    await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
+    await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId, known: ctx.gate }, req);
 
     // Enrich the observability context with tenant and user info
     mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
