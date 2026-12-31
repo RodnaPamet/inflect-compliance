@@ -72,10 +72,11 @@ const ESCAPES: readonly Escape[] = [
  *
  * History:
  *   • 2026-12-31: first ceilings, at the counts on `main` that day (at 9abaeedd).
+ *   • 2027-01-01: `eslint-disable` 242 → 231, with the filter picker and its pills written anew.
  */
 const CEILINGS: Readonly<Record<string, number>> = {
     'as unknown as': 505,
-    'eslint-disable': 242,
+    'eslint-disable': 231,
     'guardrail-allow': 412,
 };
 
