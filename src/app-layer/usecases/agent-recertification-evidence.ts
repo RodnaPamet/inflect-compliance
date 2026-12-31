@@ -213,13 +213,13 @@ export async function readAgentRecertificationEvidence(
         // narrowing on the page, and a single agent could carry the whole
         // page's rows into the pack.
         const grantsByAgent = new Map<string, {
-            rows: Array<{ id: string; agentId: string; toolName: string; grantedByUserId: string; createdAt: Date }>;
+            rows: Array<{ id: string; agentId: string; toolName: string; grantedByUserId: string; automaticByUserId: string | null; automaticAt: Date | null; createdAt: Date }>;
             truncated: boolean;
         }>();
         for (const agentId of agentIds) { // guardrail-allow: n+1 — one capped read per agent, bounded by PACK_PAGE_SIZE; a shared read let one agent truncate the rest (#5317)
             const read = await db.registeredAgentTool.findMany({
                 where: { tenantId: ctx.tenantId, agentId },
-                select: { id: true, agentId: true, toolName: true, grantedByUserId: true, createdAt: true },
+                select: { id: true, agentId: true, toolName: true, grantedByUserId: true, automaticByUserId: true, automaticAt: true, createdAt: true },
                 orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
                 take: GRANTS_PER_AGENT + 1,
             });
@@ -552,6 +552,9 @@ export async function readAgentRecertificationEvidence(
                         lastCalledAt: iso(lastCalledAt),
                         heldForWholeWindow: g.createdAt.getTime() <= window.start.getTime(),
                         proposals: kind ? countsFor(kind) : null,
+                        ...(g.automaticByUserId && g.automaticAt
+                            ? { withoutApproval: { allowedByUserId: g.automaticByUserId, since: g.automaticAt.toISOString() } }
+                            : {}),
                     };
                 }),
                 // This agent's own read found more than the cap: the list above

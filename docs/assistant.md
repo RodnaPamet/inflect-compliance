@@ -31,7 +31,10 @@ declares itself (`crm.view`, `erp.bank_view`, `pm.view`), and a turn then passes
 2. **Who has it, and what for** (`requireAssistantAccess`, below).
 3. **The rate limit** (`checkRateLimit`): a per-user burst limit
    (`AI_RISK_USER_RPM`, 5 a minute by default) and a daily quota per tenant
-   (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. `spend-ceiling.ts` derives the worst-case token cost this admits
+   (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. The turn is
+   counted right before the model is asked, in the step that compares, so of many
+   questions at once only as many are asked as there are places. With Redis down each
+   process counts for itself. `spend-ceiling.ts` derives the worst-case token cost this admits
    from the live constants; it is a statement of the bound, not a limiter.
 4. **The input guard** over the question, the person's standing instructions and
    every earlier turn (below).
@@ -212,6 +215,29 @@ filter does otherwise than was asked. The module's card (`MODULE_LISTS`) reads
 the address as the person and says what it is filtered by. What was left out is
 the model's wording, so it passes the outbound guard with the answer. A later
 request that was not clear takes an earlier list of the turn away.
+
+### What an answer says and did not read
+
+An answer is free text, so nothing makes its author name the record behind each
+sentence. The code looks afterwards (`src/lib/modules/not-read.ts`): every record
+key, date and figure in the answer is looked for in what this turn's tools
+returned and were asked for, in the question, the conversation and the page. What
+stands nowhere there goes to the sheet as a `notRead` event (the JSON answer has
+`notRead`) and is named below the answer in the answer's own words, at most eight.
+
+It is a note and never a refusal, because a right answer works things out: a new
+date it suggests, a sum. For the same reason what can be counted or worked out from
+what was read is not named: a whole number no larger than the records read, the days
+between today and a date that was read, a share as a percentage, a rounded figure. What
+a text may well mean counts as said (`src/lib/modules/grounds-loosely.ts`): "17.05." is
+17 May, and "24h" is 24 hours. It cannot see a true figure said of the wrong thing, nor
+a claim with no figure in it. The log line `assistant.not_read` has the count and no
+word of the answer.
+
+A module asks for it (`namesNotRead`), and it is made only where that module's records
+were read in the turn. Today PM asks. CRM and ERP write amounts in forms of their own
+that nobody has tried here, and an answer about a law or a standard is made of figures
+that no tool returned.
 
 ## A proposal, where it was asked for
 

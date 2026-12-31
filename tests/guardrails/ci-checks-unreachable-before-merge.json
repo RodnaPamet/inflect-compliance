@@ -69,6 +69,11 @@
         "reason": "Weekly full/active ZAP scan; same constraint as the baseline scan and considerably more expensive.",
         "coveredBy": "Same as dast.yml:zap-baseline \u2014 static analysis at PR time, dynamic scanning accepted as post-merge."
     },
+    "dast.yml:build": {
+        "kind": "never",
+        "reason": "Builds, once for all roles, the application that the nightly ZAP baseline scan attacks; it runs with that scan and for nothing else.",
+        "coveredBy": "ci.yml's Build job makes the same production build on every pull request."
+    },
     "dast.yml:zap-baseline": {
         "kind": "never",
         "reason": "Nightly ZAP baseline scan against a booted stack; it has no pull_request trigger because it needs the full app running and takes far longer than a PR check should.",

@@ -20,10 +20,12 @@ jest.mock('next/navigation', () => {
     return { useParams: () => ({ tenantSlug: 'acme' }), useRouter: () => router, usePathname: () => '/t/acme/pm/work-items/WEB-1', useSearchParams: () => new URLSearchParams() };
 });
 
+import { GuestView } from '@/components/guest/guest-view';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { PinnedAnswer } from '@/components/pm/work-items/detail/AnswerControls';
 import { ActivityPanel, CommentsPanel } from '@/components/pm/work-items/detail/collab-panels';
 import { DelegatePanel } from '@/components/pm/work-items/detail/DelegatePanel';
+import { AskedLine } from '@/components/pm/work-items/detail/comment-asks-agent';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { ModuleProposalReview } from '@/lib/modules/agent-proposal-view';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
@@ -101,7 +103,9 @@ function routes(more: Record<string, Answer>) {
     const all: Record<string, Answer> = { 'GET /pm/members': { body: PEOPLE }, 'GET /pm/delegates': { body: { items: [] } }, ...more };
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const method = init?.method ?? 'GET';
-        const path = new URL(String(input).replace(/^.*\/api\/t\/acme/, 'http://x')).pathname;
+        const { pathname, search } = new URL(String(input).replace(/^.*\/api\/t\/acme/, 'http://x'));
+        // A later page of a list has an answer of its own.
+        const path = pathname + search;
         if (method !== 'GET') writes.push(`${method} ${path}`);
         const { status = 200, body } = all[`${method} ${path}`] ?? { status: 404, body: { error: { code: 'NOT_FOUND', message: 'Not found' } } };
         const text = JSON.stringify(body);
@@ -332,5 +336,52 @@ describe('what an agent wrote or changed by itself', () => {
         // The answer, the comment and the change.
         expect(screen.getAllByText(both, { exact: false }).length).toBeGreaterThanOrEqual(3);
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    const change = (id: string, over: object = {}) => ({ kind: 'change', id, createdAt: at, actorUserId: 'u-bob', action: 'WORK_ITEM_UPDATED', detailsJson: {}, ...over });
+    const activityOf = (container: HTMLElement) => within(container).getAllByRole('listitem');
+
+    it.each([
+        ['en', 'Show older entries', 'Drafted by Helper, approved by the author'],
+        ['bg', 'Показване на по-стари записи', 'Чернова от Helper, одобрена от автора'],
+    ] as const)('shows the older entries of the Activity a page at a time, and a drafted answer as one, in %s', async (locale, older, draftedBy) => {
+        mockLocale = locale;
+        const drafted = { agent: 'Helper', records: [], unseen: 1 };
+        const said = { kind: 'comment', id: 'c-9', createdAt: at, actorUserId: 'u-bob', comment: { id: 'c-9', body: text('Six boards.'), editedAt: null, askedAgent: null, drafted } };
+        routes({
+            [`GET ${BASE}/activity`]: { body: { items: [change('a-3'), said], pageInfo: { hasNextPage: true, nextCursor: 'two' } } },
+            [`GET ${BASE}/activity?cursor=two`]: { body: { items: [change('a-2', { byAgent })], pageInfo: { hasNextPage: true, nextCursor: 'one' } } },
+            [`GET ${BASE}/activity?cursor=one`]: { body: { items: [change('a-1')], pageInfo: { hasNextPage: false } } },
+        });
+        const { container } = render(<ActivityPanel workItemId={ITEM} />);
+        const more = await screen.findByRole('button', { name: older });
+        expect(screen.getByTestId('pm-drafted-answer')).toHaveTextContent(draftedBy);
+        // Nothing older is read before somebody asks.
+        expect((global.fetch as jest.Mock).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('cursor'))).toEqual([]);
+        const entries = () => within(screen.getAllByRole('list')[0]!).getAllByText(/Bob Builder/).length;
+        fireEvent.click(more);
+        await waitFor(() => expect(entries()).toBe(3));
+        expect(activityOf(container).at(-1)).toHaveTextContent('Helper');
+        fireEvent.click(screen.getByRole('button', { name: older }));
+        await waitFor(() => expect(entries()).toBe(4));
+        expect(screen.queryByRole('button', { name: older })).not.toBeInTheDocument();
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it.each([
+        ['en', 'An agent for Bob Builder (without an approval)', 'Asked an agent'],
+        ['bg', 'Агент от името на Bob Builder (без одобрение)', 'Възложено на агент'],
+    ] as const)('is an agent’s to a guest, and not one that was removed, in %s', async (locale, wrote, asked) => {
+        mockLocale = locale;
+        const nameless = { id: 'ag-1', name: null };
+        routes({ [`GET ${BASE}/activity`]: { body: { items: [change('a-1', { byAgent: nameless })], pageInfo: { hasNextPage: false } } } });
+        render(
+            <GuestView>
+                <ActivityPanel workItemId={ITEM} />
+                <AskedLine asked={{ ...nameless, sessionId: 'se-1' }} />
+            </GuestView>,
+        );
+        await waitFor(() => expect(screen.getByRole('listitem')).toHaveTextContent(wrote));
+        expect(screen.getByText(asked)).toBeInTheDocument();
     });
 });

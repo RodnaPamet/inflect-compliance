@@ -35,7 +35,7 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { TextButton } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { agentStart, delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
-import type { DelegateEntryDto, DelegateProposalDto, DelegateSessionDto, LiveDelegateStatus } from '@/lib/pm/delegate/types';
+import { PROPOSAL_SAID, type DelegateEntryDto, type DelegateProposalDto, type DelegateSessionDto, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -96,10 +96,15 @@ function ProposalLine({ proposalId, proposal }: { proposalId: string; proposal: 
 
 type Proposals = readonly DelegateProposalDto[];
 
+/** Which of the server's own sentences about a proposal this is (`PROPOSAL_SAID`); undefined for words an agent or a person wrote. */
+const saidByServer = ({ proposalId, text }: DelegateEntryDto) =>
+    proposalId === null ? undefined : (Object.keys(PROPOSAL_SAID) as Array<keyof typeof PROPOSAL_SAID>).find((key) => PROPOSAL_SAID[key] === text);
+
 /** One entry: who wrote it, what it is, when, and its text. */
 function Entry({ entry, session, proposals, onOpenComment }: { entry: DelegateEntryDto; session: DelegateSessionDto; proposals: Proposals; onOpenComment?: (commentId: string) => void }) {
     const tEntry = useTranslations('modules.pm.workItems.delegate');
     const names = useNames();
+    const said = saidByServer(entry);
     return (
         <ShadedRow as="li" padding="sm" className="space-y-1">
             <p className="flex flex-wrap gap-tight text-xs text-content-muted">
@@ -108,7 +113,10 @@ function Entry({ entry, session, proposals, onOpenComment }: { entry: DelegateEn
                 <span>{formatDateTime(entry.createdAt)}</span>
                 <FromComment entry={entry} onOpen={onOpenComment} />
             </p>
-            <p className="wrap-anywhere whitespace-pre-wrap text-sm">{entry.text}</p>
+            <p className="wrap-anywhere whitespace-pre-wrap text-sm">{said ? tEntry(`said.${said}`) : entry.text}</p>
+            {entry.unknownKeys && entry.unknownKeys.length > 0 && (
+                <p className="wrap-anywhere text-xs text-content-muted">{tEntry('unknownKeys', { keys: entry.unknownKeys.join(', ') })}</p>
+            )}
             {entry.proposalId && <ProposalLine proposalId={entry.proposalId} proposal={proposals.find((p) => p.id === entry.proposalId)} />}
         </ShadedRow>
     );

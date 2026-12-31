@@ -75,7 +75,7 @@ import { settleDelegateRun } from '@/app-layer/usecases/pm/delegate-runs';
 import { getDelegatedWork, listDelegatedWork, reportDelegatedWork, sweepDelegateSessions } from '@/app-layer/usecases/pm/delegated-work';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { MODULE_RUN_REFUSALS, MODULE_RUN_TEXT_MAX } from '@/lib/modules/agent-run-types';
@@ -436,7 +436,7 @@ describeFn('an agent session whose agent runs here', () => {
         ['with a secret in it', { text: `QUESTION: Is ${SECRET} the key?` }, 'ANSWER_WITHHELD', 'could not finish its work on'],
     ] as Array<[string, Partial<ModuleRunResult>, string, string]>)('a run that ended %s ends the session', async (_how, over, endReason, said) => {
         const { item, label, request } = await handed('Ended otherwise');
-        await settle(request, { ...over, proposals: [{ id: 'prop-1', rationale: 'The stock list says so.' }] });
+        await settle(request, { ...over, proposals: [{ id: 'prop-1', rationale: 'The stock list says so.', automatic: false }] });
         expect(await lastOf(item.id)).toMatchObject({ status: 'ERROR', endReason, runRequestId: null });
         // What it had proposed waits for approval all the same, so it is shown.
         expect((await entriesOf(item.id)).map((e) => [e.kind, e.text, e.proposalId])).toEqual([['PROMPT', 'Order the boards', null], ['ACTION', 'The stock list says so.', 'prop-1']]);
@@ -449,16 +449,18 @@ describeFn('an agent session whose agent runs here', () => {
     it('lists what a run proposed before what it said, and cuts a long answer', async () => {
         const { item, request } = await handed('Proposals');
         const proposals = [
-            { id: 'p1', rationale: '<b>Two</b> are in stock.' },
-            { id: 'p2', rationale: null },
-            { id: 'p3', rationale: `With ${SECRET}` },
-            { id: 'p4', rationale: 'r'.repeat(DELEGATE_LIMITS.entryText + 1) },
+            { id: 'p1', rationale: '<b>Two</b> are in stock.', automatic: false },
+            { id: 'p2', rationale: null, automatic: false },
+            { id: 'p3', rationale: `With ${SECRET}`, automatic: false },
+            { id: 'p4', rationale: 'r'.repeat(DELEGATE_LIMITS.entryText + 1), automatic: false },
+            { id: 'p5', rationale: `With ${SECRET}`, automatic: true },
         ];
         await settle(request, { text: 'w'.repeat(DELEGATE_LIMITS.entryText + 500), proposals });
         const entries = await entriesOf(item.id);
-        expect(entries.map((e) => [e.seq, e.kind, e.proposalId])).toEqual([[1, 'PROMPT', null], [2, 'ACTION', 'p1'], [3, 'ACTION', 'p2'], [4, 'ACTION', 'p3'], [5, 'ACTION', 'p4'], [6, 'RESPONSE', null]]);
+        expect(entries.map((e) => [e.seq, e.kind, e.proposalId])).toEqual([[1, 'PROMPT', null], [2, 'ACTION', 'p1'], [3, 'ACTION', 'p2'], [4, 'ACTION', 'p3'], [5, 'ACTION', 'p4'], [6, 'ACTION', 'p5'], [7, 'RESPONSE', null]]);
         expect(entries.slice(1, 4).map((e) => e.text)).toEqual(['Two are in stock.', 'Proposed a change that waits for a person’s approval.', 'Proposed a change that waits for a person’s approval.']);
-        for (const e of entries.slice(4)) {
+        expect(entries[5]!.text).toBe('Made a change by itself, without an approval.');
+        for (const e of [entries[4]!, entries[6]!]) {
             expect(e.text).toHaveLength(DELEGATE_LIMITS.entryText);
             expect(e.text.endsWith(CUT_MARK)).toBe(true);
         }
@@ -466,10 +468,30 @@ describeFn('an agent session whose agent runs here', () => {
         for (const { entryText } of raw) expect(entryText).toMatch(/^v[12]:/);
     });
 
+    it('names the keys in an agent’s words that no work item has, of the projects the reader sees, and none of a person’s (gate H7)', async () => {
+        const { item, request } = await handed('Checked keys', 'Look at DLR-88888 as well');
+        const prefix = item.key.split('-')[0]!;
+        const gone = await newItem('Deleted since');
+        const { teamId } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { teamId: true } });
+        const other = await createProject(olive(), { teamId: teamId!, name: 'Hidden', keyPrefix: 'HIDE' });
+        const hidden = await createWorkItem(olive(), { projectId: other.id, typeId, title: 'Theirs' });
+        await deleteWorkItem(olive(), gone.id);
+        // The key a moved item had still finds it.
+        await prisma.workItemKeyAlias.createMany({ data: [[77_777, item.id], [77_778, hidden.id], [77_779, gone.id]].map(([number, workItemId]) => ({ tenantId: A, projectId, number: Number(number), workItemId: String(workItemId) })) });
+        const text = `${item.key} and ${hidden.key} wait for ${prefix}-99999, once ${prefix}-77777, ${prefix}-77778 and ${prefix}-77779. ${gone.key} and HIDE-55555 are done, by ISO-27001 and COVID-19. ${prefix}-99999 again.`;
+        await settle(request, { text, proposals: [{ id: 'pk1', rationale: `As ${prefix}-66666 says`, automatic: false }] });
+
+        const unknown = async (ctx: RequestContext) => (await getWorkItemDelegate(ctx, item.id)).sessions[0]!.entries.map((e) => [e.kind, e.unknownKeys]);
+        expect(await unknown(olive())).toEqual([['PROMPT', undefined], ['ACTION', [`${prefix}-66666`]], ['RESPONSE', [`${prefix}-99999`, `${prefix}-77779`, gone.key, 'HIDE-55555']]]);
+        // Whoever does not see that project is not told what it holds, nor that an item was moved there.
+        const one = { ...ana(), apiKeyModuleLimits: { PM: { projectIds: [projectId] } } } as RequestContext;
+        expect(await unknown(one)).toEqual([['PROMPT', undefined], ['ACTION', [`${prefix}-66666`]], ['RESPONSE', [`${prefix}-99999`, `${prefix}-77778`, `${prefix}-77779`, gone.key]]]);
+    });
+
     it('a session that holds all the entries it may finishes with what its run said last', async () => {
         const { item, request, sessionId } = await handed('Full');
         await prisma.delegateSession.update({ where: { id: sessionId }, data: { lastSeq: DELEGATE_LIMITS.entries - 1 } });
-        await settle(request, { text: 'QUESTION: One more?', proposals: [{ id: 'p1', rationale: 'One' }, { id: 'p2', rationale: 'Two' }] });
+        await settle(request, { text: 'QUESTION: One more?', proposals: [{ id: 'p1', rationale: 'One', automatic: false }, { id: 'p2', rationale: 'Two', automatic: false }] });
         expect(await lastOf(item.id)).toMatchObject({ status: 'COMPLETE', endReason: 'FINISHED', lastSeq: DELEGATE_LIMITS.entries + 1 });
         expect((await entriesOf(item.id)).slice(-2).map((e) => [e.kind, e.text])).toEqual([['ACTION', 'One'], ['RESPONSE', 'One more?']]);
     });

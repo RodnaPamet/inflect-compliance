@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { Heading } from '@/components/ui/typography';
 
 interface UserRef {
@@ -212,9 +213,10 @@ const PRODUCT_EDITION_LABEL_KEY: Record<string, string> = {
     AUDIT: 'audit.productEditionAudit',
 };
 /** The granted modules a module row names (Inflect Business P02.1). */
-const GRANTED_MODULE_LABEL_KEY: Record<string, string> = {
+const GRANTED_MODULE_LABEL_KEY: Record<GrantedModuleId, string> = {
     CRM: 'audit.moduleCrm',
     ERP: 'audit.moduleErp',
+    PM: 'audit.modulePm',
 };
 
 /**

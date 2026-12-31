@@ -176,7 +176,7 @@ describe.each(['en', 'bg'] as const)('the comment that asked an agent, in %s', (
         const claimed = comment({ id: 'co-2', askedAgent: null, body: doc(agentChip('ag-9'), words(' too')) });
         routes({
             [`GET ${COMMENTS}`]: { body: { items: [vouched, claimed], pageInfo: { hasNextPage: false } } },
-            [`GET /pm/work-items/${ITEM}/activity`]: { body: { items: [{ kind: 'comment', id: 'co-1', actorUserId: 'u-ada', createdAt: vouched.createdAt, comment: { id: 'co-1', body: vouched.body, askedAgent: vouched.askedAgent } }] } },
+            [`GET /pm/work-items/${ITEM}/activity`]: { body: { items: [{ kind: 'comment', id: 'co-1', actorUserId: 'u-ada', createdAt: vouched.createdAt, comment: { id: 'co-1', body: vouched.body, askedAgent: vouched.askedAgent } }], pageInfo: { hasNextPage: false } } },
         });
         const { container } = render(
             <>

@@ -273,10 +273,14 @@ describeFn('a module asks a model one question', () => {
         const settings = (data: Record<string, unknown>) => prisma.tenantSecuritySettings.upsert({ where: { tenantId: w.tenantId }, create: { tenantId: w.tenantId, ...data }, update: data });
         const stop = () => prisma.agentKillSwitch.create({ data: { tenantId: w.tenantId, agentId: null, reason: 'a drill', engagedByUserId: owner.userId } });
 
+        const pause = { module: 'PM' as const, skill: QUESTION.name, decided: 20, refused: 11 };
+
         /** From the last step to the first: each case leaves in force every obstacle before it in this list, so what it is told is the FIRST that stands in the way. */
         const STEPS: Array<[reason: string, status: number, put: () => unknown, undo: () => unknown]> = [
             ['AI_DAILY_LIMIT_REACHED', 429, () => Promise.all(Array.from({ length: 100 }, () => countOne('somebody'))), forgetEarlierQuestions],
             ['AI_MONTH_USED_UP', 409, () => { mockMonth = { used: 10, allowance: 10, standing: 'USED_UP', renewsAt: new Date() }; }, () => { mockMonth = null; }],
+            // People here refused most of them (H7).
+            ['AI_QUESTION_PAUSED', 409, () => prisma.moduleSkillPause.create({ data: { ...pause, tenantId: w.tenantId } }), () => prisma.moduleSkillPause.deleteMany({ where: { tenantId: w.tenantId } })],
             ['MODEL_NOT_CONFIGURED', 409, () => delete process.env.ANTHROPIC_API_KEY, () => undefined],
             ['LOCAL_ONLY_RESIDENCY', 403, () => settings({ aiResidency: 'LOCAL_ONLY' }), () => settings({ aiResidency: 'EXTERNAL' })],
             ['AI_STOPPED', 409, stop, () => prisma.agentKillSwitch.deleteMany({ where: { tenantId: w.tenantId } })],
@@ -311,6 +315,16 @@ describeFn('a module asks a model one question', () => {
             expect(facts).not.toHaveBeenCalled();
             expect(model.sent).toHaveLength(0);
             expect(await rows()).toHaveLength(before);
+        });
+
+        it('paused in one workspace, asked in the other', async () => {
+            await prisma.moduleSkillPause.create({ data: { ...pause, tenantId: other.tenantId } });
+            try {
+                expect(await refusal(ask(other.as('owner'), other.projectId))).toMatchObject({ status: 409, reason: 'AI_QUESTION_PAUSED' });
+                expect(await moduleQuestionRefusal(owner, QUESTION)).toBeNull();
+            } finally {
+                await prisma.moduleSkillPause.deleteMany({ where: { tenantId: other.tenantId } });
+            }
         });
 
         it.each<[string, () => RequestContext, string]>([
@@ -460,6 +474,27 @@ describeFn('a module asks a model one question', () => {
             await expect(ask(member)).resolves.toBeDefined();
             expect(await getUsageInfo(w.tenantId)).toMatchObject({ used: 0 });
             await expect(checkRateLimit(w.tenantId, owner.userId)).resolves.toBeUndefined();
+        });
+
+        it.each([
+            ['the workspace’s day', MODULE_ANSWERS_BUDGET.daily, (i: number) => `somebody-${i}`, 'AI_DAILY_LIMIT_REACHED'],
+            ['a person’s minute', MODULE_ANSWERS_BUDGET.perMinute, () => owner.userId, 'AI_TOO_MANY_REQUESTS'],
+        ])('twenty at once with one place left in %s make one call (launch gate H7)', async (_what, places, who, reason) => {
+            const { recordGeneration } = await import('@/app-layer/ai/risk-assessment/rate-limiter');
+            await Promise.all(Array.from({ length: places - 1 }, (_, i) => recordGeneration(w.tenantId, who(i), MODULE_ANSWERS_BUDGET)));
+            const settled = await Promise.allSettled(Array.from({ length: 20 }, () => ask()));
+            const refused = settled.flatMap((s) => (s.status === 'rejected' ? [(s.reason as { details?: { reason?: string } }).details?.reason] : []));
+            expect(refused).toEqual(Array.from({ length: 19 }, () => reason));
+            expect(model.sent).toHaveLength(1);
+        });
+
+        it('a call that failed keeps its place', async () => {
+            const { recordGeneration } = await import('@/app-layer/ai/risk-assessment/rate-limiter');
+            await Promise.all(Array.from({ length: MODULE_ANSWERS_BUDGET.perMinute - 1 }, () => recordGeneration(w.tenantId, owner.userId, MODULE_ANSWERS_BUDGET)));
+            say = () => 'not an answer';
+            expect(await refusal(ask())).toMatchObject({ reason: 'AI_NO_ANSWER' });
+            expect(await refusal(ask())).toMatchObject({ reason: 'AI_TOO_MANY_REQUESTS' });
+            expect(model.sent).toHaveLength(1);
         });
     });
 
