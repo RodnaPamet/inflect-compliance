@@ -11,7 +11,8 @@
  * with the key the write asks of anybody (`pm_work_items.create`, `.edit`,
  * `.assign`, `.comment`). A change
  * shows the reviewer what the item holds beside what is proposed, and is
- * refused where that has changed since.
+ * refused where that has changed since. The one exception is the Owner's to
+ * make, for one agent and one tool (6.3e, `automaticWrites` below).
  *
  * A type's field set is asked when the proposal is made (Islestone's owner
  * decision 77): one that leaves a required field empty is refused to the agent,
@@ -37,7 +38,7 @@ import { SCHEDULE_CHANGE_LIMITS, ScheduleChangeStored, type ScheduleChange, type
 import { CUSTOM_FIELD_LIMITS } from '@/lib/pm/work-items/custom-fields';
 import { ESTIMATE_UNITS, estimateText } from '@/lib/pm/work-items/estimate';
 
-import type { ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
+import type { ModuleAutomaticWrites, ModuleProposalAction, ModuleProposalReviewField } from '../agent-proposal-types';
 
 const PRIORITIES = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 const TITLE_MAX = 500;
@@ -112,6 +113,27 @@ const about = (w: NamedWorkItem): ModuleProposalReviewField => ({ field: 'workIt
 
 const usecases = () => import('@/app-layer/usecases/pm/agent-proposals');
 
+/**
+ * What an agent may make by itself (6.3e): each of these, on the item it was
+ * handed or beneath it, for the item's assignee who handed it over. Who that is
+ * stands in the item's session (`usecases/pm/delegate-automatic.ts`).
+ */
+const automaticWrites = <Stored extends Record<string, unknown>>(leaves: (stored: Stored) => readonly unknown[]): ModuleAutomaticWrites<Stored> => ({
+    standing: async (ctx, stored, by) => (await import('@/app-layer/usecases/pm/delegate-automatic')).automaticStanding(ctx, proposalSubject(stored), by),
+    // By what each would leave behind, told by ids: the names a proposal carries for its reviewer may have changed
+    // since. A change counts too. The item may read as before because a person undid it, and the agent does not
+    // undo that by itself.
+    repeats: (stored, earlier) => JSON.stringify(leaves(stored)) === JSON.stringify(leaves(earlier)),
+});
+
+/** A value of an item as a change leaves it, told by ids and never by a name; several of them in one order. */
+const leftBehind = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(leftBehind).sort();
+    return typeof value === 'object' && value !== null && 'id' in value ? value.id : (value ?? null);
+};
+const fieldsLeftBehind = (fields: ReadonlyArray<{ field: Named; to: NamedFieldValue | null }> = []) =>
+    fields.map(({ field, to }) => [field.id, to?.value ?? null] as const).sort(([a], [b]) => (a < b ? -1 : 1));
+
 // ─── A new work item ──────────────────────────────────────────────────────
 
 const WorkItemItem = z
@@ -164,6 +186,17 @@ const WorkItemStored = z
     .strict();
 export type WorkItemProposal = z.infer<typeof WorkItemStored>;
 
+/** What a proposed work item would be, without the names its reviewer is shown. */
+const idsOf = ({ project, type, status, assignee, parent, labels, cycle, milestone, goal, waitingOn, customFields: fields, ...own }: WorkItemProposal) => [
+    own.title,
+    own.description,
+    own.priority,
+    own.startDate,
+    own.dueDate,
+    ...[project, type, status, assignee, parent, cycle, milestone, goal, waitingOn, own.estimate, labels].map(leftBehind),
+    fieldsLeftBehind(fields),
+];
+
 const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposal> = {
     action: 'work_item',
     toolName: 'pm_propose_work_item',
@@ -209,7 +242,8 @@ const workItemAction: ModuleProposalAction<WorkItemProposalItem, WorkItemProposa
         { field: 'customFields', value: lines((p.customFields ?? []).map(({ field, to }) => fieldLine(field, to))) },
         { field: 'description', value: p.description },
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).makeProposedWorkItem(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).makeProposedWorkItem(ctx, stored, at) }),
+    automatic: automaticWrites(idsOf),
 };
 
 // ─── A change of a work item ──────────────────────────────────────────────
@@ -326,7 +360,12 @@ const workItemChangeAction: ModuleProposalAction<WorkItemChangeProposalItem, Wor
             return line<string | Named | null>(p[field], (value, { from, to }) => (isNamed(value) ? told(value, [from, to].filter(isNamed)) : value));
         }),
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).applyProposedWorkItemChange(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).applyProposedWorkItemChange(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [
+        p.workItem.id,
+        ...CHANGE_FIELDS.flatMap((field) => (field !== 'customFields' && p[field] ? [[field, leftBehind(p[field].to)]] : [])),
+        fieldsLeftBehind(p.customFields),
+    ]),
 };
 
 // ─── An assignment ────────────────────────────────────────────────────────
@@ -354,7 +393,8 @@ const assignmentAction: ModuleProposalAction<AssignmentProposalItem, AssignmentP
     prepare: async (ctx, item) => (await usecases()).readAssignmentProposal(ctx, item),
     check: async (ctx, stored) => (await usecases()).assertAssignmentStillStands(ctx, stored),
     reviewFields: (p) => [about(p.workItem), { field: 'assignee', before: shown(p.assignee.from), value: shown(p.assignee.to) }],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).applyProposedAssignment(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).applyProposedAssignment(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [p.workItem.id, leftBehind(p.assignee.to)]),
 };
 
 // ─── A comment ────────────────────────────────────────────────────────────
@@ -386,7 +426,8 @@ const commentAction: ModuleProposalAction<CommentProposalItem, CommentProposal> 
         { field: 'workItem', value: itemName(p.workItem) },
         { field: 'comment', value: p.comment },
     ],
-    apply: async (ctx, stored, { proposalId }) => ({ entityId: await (await usecases()).makeProposedComment(ctx, stored, proposalId) }),
+    apply: async (ctx, stored, at) => ({ entityId: await (await usecases()).makeProposedComment(ctx, stored, at) }),
+    automatic: automaticWrites((p) => [p.workItem.id, p.comment]),
 };
 
 // ─── A plan of a project ──────────────────────────────────────────────────

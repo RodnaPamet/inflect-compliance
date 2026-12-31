@@ -29,6 +29,7 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { duringUncommitted } from '../helpers/during-uncommitted';
 import { makeRequestContext } from '../helpers/make-context';
+import { markFromOutside } from '../helpers/pm-from-outside-backfill';
 import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
@@ -427,6 +428,15 @@ describeFn('the PM intake', () => {
             expect(text).toContain('It broke');
             expect(text).toContain('Urgency: High');
             expect((await listWatchers(owner(), item.id)).map((w: { userId: string }) => w.userId)).toContain(users.member);
+            // For good, though the request is deleted after 90 days (6.3e2).
+            const mark = () => prisma.workItem.findMany({ where: { id: { in: [item.id, ours.id] } }, orderBy: { number: 'asc' }, select: { title: true, fromOutside: true } });
+            const ours = await createWorkItem(owner(), { projectId: item.projectId, typeId, title: 'Our own' });
+            const marks = [{ title: 'Accept me', fromOutside: true }, { title: 'Our own', fromOutside: false }];
+            expect(await mark()).toEqual(marks);
+            // One that was there before the mark is given it by the migration.
+            await prisma.workItem.update({ where: { id: item.id }, data: { fromOutside: false } });
+            await markFromOutside(prisma);
+            expect(await mark()).toEqual(marks);
             expect(await reason(acceptIntakeRequest(owner(), r.id, { typeId }, accepted.version))).toBe('ALREADY_DECIDED');
             expect(await reason(reopenIntakeRequest(owner(), r.id, accepted.version))).toBe('NOT_REOPENABLE');
         });
