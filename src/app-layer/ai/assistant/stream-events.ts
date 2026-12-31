@@ -12,6 +12,7 @@
  *   · `tool_result` — the lookup returned, and whether it was TRUNCATED;
  *   · `answer` — the text, in one or more chunks;
  *   · `records` — what the sheet may link in that text, and draw below it;
+ *   · `notRead` — what that text says and nothing the turn read holds;
  *   · `attachments` — the charts and files the answer came with;
  *   · `remembered` — something the person said was kept, for them to see and undo;
  *   · `saved` — which saved chat the turn is in, or that saving it failed;
@@ -88,6 +89,8 @@ export type AssistantStreamEvent =
      * (Islestone module 6.4b): keys, ids and a filtered page, never a title.
      */
     | { readonly type: 'records'; readonly records: readonly AnswerRecords[] }
+    /** After the `answer` it is about, and only when there are any: the keys, dates and figures in it that stand in nothing the turn read (gate H7). */
+    | { readonly type: 'notRead'; readonly said: readonly string[] }
     /** After the `answer` it came with, and only when the turn made a chart or a file. */
     | {
           readonly type: 'attachments';

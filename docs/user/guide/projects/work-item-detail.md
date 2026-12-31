@@ -105,6 +105,7 @@ The assignee, the people you mention and the watchers are told in their [{{ui:mo
 | {{ui:modules.pm.workItems.repeat.ownerWithoutSeat}} | Whoever set the repeat has no seat in {{ui:modules.names.PM}} now | Nothing, if they get one again: the copies go on by themselves. Or set the repeat yourself |
 | {{ui:modules.pm.workItems.answer.locked}} | The comment is the item's answer | Click **{{ui:modules.pm.workItems.answer.clear}}** first |
 | {{ui:modules.pm.workItems.delegate.run.HELD_BY_GUARD}} | The workspace's check on AI found something in what the agent read or wrote, such as a text that reads like an order to an AI, or a password | Look through the item and what it links to, stop the agent, then hand the item over again. An administrator can open the run. Whoever handed the item over and its assignee get a notification, within a quarter of an hour |
+| A line under an agent's words that begins "Not the key of any work item here" | The agent named an item that was deleted, was moved to a project you cannot see, or never was | Read what it wrote with care, because it may have made the item up. Ask the agent which item it means |
 | {{ui:modules.pm.workItems.delegate.notThisMonth}} | The AI that your plan includes is used up for this month | Hand the item over next month, or do it yourself |
 | {{ui:modules.pm.workItems.attachments.heldQuarantined}} | The malware check stopped the file | Ask an Owner of the module. They can allow it with a reason |
 

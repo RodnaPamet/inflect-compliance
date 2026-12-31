@@ -99,6 +99,7 @@ import {
     setWorkItemState,
     startingState,
 } from './work-item';
+import { unknownKeysIn } from './unknown-keys';
 import { assertReviewAllowsDone } from './work-item-review-defaults';
 import { addComment } from './work-item-collab';
 import { assertEstimateFits, estimateWriteFor, setEstimateInTx, typedEstimate } from './work-item-estimate';
@@ -117,6 +118,8 @@ export const PM_DESCRIPTION_TOO_LONG = 'PM_DESCRIPTION_TOO_LONG' as const;
 
 /** 400: a custom field's value holds characters the queue would store otherwise, so a reviewer would not read what is written. */
 export const PM_VALUE_NOT_KEPT = 'PM_VALUE_NOT_KEPT' as const;
+/** 400: the comment names a key that no work item the caller sees has; `details.keys` lists them. It would be posted as the approver's own words. */
+export const PM_COMMENT_UNKNOWN_KEY = 'PM_COMMENT_UNKNOWN_KEY' as const;
 
 /**
  * The approver's context, or that of the person the agent works for where nobody
@@ -724,7 +727,14 @@ export async function readCommentProposal(ctx: RequestContext, item: CommentProp
     const comment = asStored(item.comment);
     if (!comment?.trim()) throw badRequest('A comment needs some text.', { reason: 'COMMENT_EMPTY' });
     const id = await resolveApiWorkItemId(ctx, item.workItem);
-    return runInPmReadContext(ctx, async (db) => ({ workItem: await itemNamed(db, ctx, id), comment }));
+    return runInPmReadContext(ctx, async (db) => {
+        const workItem = await itemNamed(db, ctx, id);
+        const [unknown] = await unknownKeysIn(db, ctx, await visibleProjects(ctx, db), [comment]);
+        if (unknown!.length > 0) {
+            throw badRequest(`The comment names ${unknown!.join(', ')}, and no work item has that key. Name only a work item that a tool returned to you.`, { reason: PM_COMMENT_UNKNOWN_KEY, keys: unknown });
+        }
+        return { workItem, comment };
+    });
 }
 
 export async function assertCommentStillStands(ctx: RequestContext, p: CommentProposal): Promise<void> {

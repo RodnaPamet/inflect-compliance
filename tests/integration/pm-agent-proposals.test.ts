@@ -458,6 +458,20 @@ describeFn('what an agent proposes in the PM module', () => {
         await expectWaiting(waiting!);
     });
 
+    it('a comment names no key that no work item has: it would be the approver’s word (gate H7)', async () => {
+        const [one, two] = [await newItem('Paint'), await createWorkItem(olive(), { projectId: project.two!, typeId, title: 'Elsewhere' })];
+        const [here, there] = [one.key.split('-')[0]!, two.key.split('-')[0]!];
+        const before = await prisma.agentProposal.count({ where: { tenantId: A } });
+        expect(await refusal(token, 'pm_propose_comment', { workItem: one.key, comment: `Waits for ${here}-99999 and ${there}-88888, as ISO-27001 asks.` })).toContain(
+            `The comment names ${here}-99999, ${there}-88888, and no work item has that key.`,
+        );
+        // A key of a project the caller does not see is said to be neither.
+        const limited = await mint(PROPOSES, [project.one!]);
+        expect(await refusal(limited, 'pm_propose_comment', { workItem: one.key, comment: `Waits for ${here}-99999 and ${there}-88888.` })).toContain(`The comment names ${here}-99999, and no`);
+        expect(await prisma.agentProposal.count({ where: { tenantId: A } })).toBe(before);
+        await expect(propose(token, 'pm_propose_comment', { workItem: one.key, comment: `Waits for ${two.key}, by ISO-27001 and COVID-19.` })).resolves.toHaveLength(1);
+    });
+
     it('a key proposes where it reads: its projects, its scopes, its workspace', async () => {
         const offered = async (t: string) => (await rpc(t, 'tools/list')).result!.tools!.map((x) => x.name).filter((n) => TOOLS.includes(n as never)).sort();
         expect(await offered(token)).toEqual([...TOOLS].sort());
