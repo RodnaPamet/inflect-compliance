@@ -13,13 +13,13 @@ import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useIsGuest } from '@/components/guest/guest-view';
+import { TextLink } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { TextLink } from '@/components/ui/text-link';
 import type { ReportClock } from '@/lib/pm/status/report-clock';
 import { statusReportPath, type StatusReportDefinitionData, type StatusReportListRow, type StatusReportState } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';

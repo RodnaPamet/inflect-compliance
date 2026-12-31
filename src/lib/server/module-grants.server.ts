@@ -109,7 +109,7 @@
  * outside one. Nothing is kept from one request to the next, so a withdrawn grant or a
  * released seat counts from the next request, as before.
  */
-import { cache } from 'react';
+import { oncePerRequest } from '@/lib/server/request-once';
 import type { NextRequest } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
@@ -624,8 +624,8 @@ export async function readModuleAccess(tenant: ModuleGrantTenant, person?: SeatP
     return accessOnce(tenant.id, tenant.slug, tenant.organizationId, person?.userId ?? null);
 }
 
-/** `readModuleAccess`'s reads, by plain values so that one render asks them once. */
-const accessOnce = cache(
+/** `readModuleAccess`'s reads, by plain values so that one render, or one request of several reads, asks them once. */
+const accessOnce = oncePerRequest(
     async (tenantId: string, slug: string, organizationId: string, userId: string | null): Promise<WorkspaceModuleAccess> => {
         const { byWorkspace, seatCapacity } = await organizationAccessOf(organizationId, [{ id: tenantId, slug }]);
         const access = byWorkspace.get(tenantId) ?? noAccess();
@@ -837,7 +837,7 @@ export async function readTenantModulePolicy(
 }
 
 /** One organization's mode, asked once for each render. */
-const organizationPolicyOnce = cache(async (organizationId: string): Promise<ModulePolicyMode> => {
+const organizationPolicyOnce = oncePerRequest(async (organizationId: string): Promise<ModulePolicyMode> => {
     const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { modulePolicy: true } });
     return org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT';
 });

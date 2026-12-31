@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/ui/skeleton';
+import { SkeletonDataTable } from '@/components/pm/skeletons';
 
 /** The notification preferences' loading skeleton (Islestone module A12e). */
 export default async function PmNotificationPreferencesLoading() {

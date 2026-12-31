@@ -33,7 +33,6 @@
  */
 import { Plus, Settings } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
@@ -44,6 +43,7 @@ import { OPEN_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { DUE_SOON_DAYS } from '@/app-layer/domain/pm/work-item-due';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
+import Link from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { FilterProvider } from '@/components/ui/filter';
