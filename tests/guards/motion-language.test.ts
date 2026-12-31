@@ -52,13 +52,7 @@ const EXEMPT_FILE_PATTERNS: RegExp[] = [
     /\.stories\.tsx?$/,
 ];
 
-const ALLOWLIST: Array<{ file: string; reason: string }> = [
-    {
-        file: 'packages/ui/src/components/ui/icons/expanding-arrow.tsx',
-        reason:
-            'Decorative chevron primitive composes group-hover translate + opacity into one transition-all; the motion is intentional.',
-    },
-];
+const ALLOWLIST: Array<{ file: string; reason: string }> = [];
 
 const SHOWY_ANIMATION_RE = /\banimate-(bounce|ping)\b/;
 // The second alternation's `(?:^|\s)` previously contained an

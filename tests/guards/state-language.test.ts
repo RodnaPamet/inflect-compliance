@@ -55,13 +55,7 @@ const EXEMPT_FILE_PATTERNS: RegExp[] = [
     /\.stories\.tsx?$/,
 ];
 
-const ALLOWLIST: Array<{ file: string; reason: string }> = [
-    {
-        file: 'packages/ui/src/components/ui/icons/expanding-arrow.tsx',
-        reason:
-            'Decorative arrow primitive with a hover-translate animation; deliberate motion contained in a single component used as a CTA-arrow accent.',
-    },
-];
+const ALLOWLIST: Array<{ file: string; reason: string }> = [];
 
 const HOVER_BAN_RE =
     /(?:^|\s)(group-)?hover:(scale-[a-z0-9_/.\-]+|translate-[a-z0-9_/.\-]+|-translate-[a-z0-9_/.\-]+|shadow-(sm|md|lg|xl|2xl|inner)\b)/;
