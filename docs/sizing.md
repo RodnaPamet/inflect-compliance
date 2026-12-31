@@ -11,10 +11,12 @@ This doc lists what shares the machine, which settings bound its capacity, the
 signal that says each one is short, and what to change first.
 
 > **What is measured.** No load test has been run against the production VM,
-> so this doc gives no capacity figure for it. The only load data in the repo
-> is the nightly k6 smoke ([below](#the-k6-baseline)). It runs on a CI runner,
-> without most of the production stack, and as of 2026-10-25 it crosses its own
-> thresholds. Where the repo has no figure, this doc says what to measure.
+> so this doc gives no capacity figure for it. The load data in the repo
+> is the nightly k6 smoke ([below](#the-k6-baseline)) and the weekly launch day
+> of the project module (`PM launch load`; what it found stands in the
+> [module map](inflect-business/islestone-module.md), "As built (9.2c, …)").
+> Both run on a CI runner, without most of the production stack, and as of
+> 2026-10-25 the k6 smoke crosses its own thresholds. Where the repo has no figure, this doc says what to measure.
 
 ## What runs on the VM
 
