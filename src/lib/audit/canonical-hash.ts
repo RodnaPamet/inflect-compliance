@@ -182,7 +182,19 @@ export function toCanonicalTimestamp(date: Date | string): string {
  * hashed value exactly what is stored.
  */
 export function toStoredAuditJson(value: unknown): unknown {
-    return value === undefined ? null : JSON.parse(JSON.stringify(value));
+    return value === undefined ? null : JSON.parse(auditJsonText(value));
+}
+
+/**
+ * The JSON text of a value in an audit row. A `BigInt` (a file's size, a budget
+ * in minor units) has no JSON form and made `JSON.stringify` throw, so the row
+ * of every write that carried one was lost. It is a number while a JavaScript
+ * number holds it exactly, and its digits beyond that.
+ */
+export function auditJsonText(value: unknown): string {
+    return JSON.stringify(value, (_key, held: unknown) =>
+        typeof held !== 'bigint' ? held : held >= Number.MIN_SAFE_INTEGER && held <= Number.MAX_SAFE_INTEGER ? Number(held) : held.toString(),
+    );
 }
 
 /**
