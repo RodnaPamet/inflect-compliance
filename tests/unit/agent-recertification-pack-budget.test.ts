@@ -66,6 +66,7 @@ import {
     TIME_BOUNDED_PER_AGENT,
 } from '@/app-layer/usecases/agent-recertification-evidence';
 import { SPENDING_RAILS } from '@/lib/agentic/spending-authority';
+import { moduleProposalActions } from '@/lib/modules/agent-proposals';
 
 const ID = 25;
 const USER_ID = 32;
@@ -93,6 +94,8 @@ const id = (len = ID) => {
 
 const fullCounts = () => Object.fromEntries(Object.values(SuggestionItemStatus).map((s) => [s, 999_999]));
 const PROPOSE_TOOLS = Object.keys(PROPOSAL_KIND_BY_PROPOSE_TOOL).length;
+/** The tools an Owner may let an agent use without an approval; no other grant says so. */
+const WITHOUT_APPROVAL_TOOLS = moduleProposalActions().filter((a) => a.automatic).length;
 
 /**
  * One subject at every cap. Its grants are `GRANTS_PER_AGENT` of them, the
@@ -116,6 +119,7 @@ function worstSubject(label: string = CYRILLIC_LABEL): SubjectEvidence {
                 lastCalledAt: null,
                 heldForWholeWindow: true,
                 proposals: i < PROPOSE_TOOLS ? fullCounts() : null,
+                ...(i < WITHOUT_APPROVAL_TOOLS ? { withoutApproval: { allowedByUserId: id(USER_ID), since: TS } } : {}),
             };
         }),
         grantsTruncated: false,
