@@ -14,6 +14,7 @@
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 
+import { useIsGuest } from '@/components/guest/guest-view';
 import { TextButton } from '@/components/ui/text-link';
 import { agentStart, type AgentStart } from '@/lib/pm/delegate/doing';
 import type { AskedAgent, DelegateOption, WorkItemDelegateDto } from '@/lib/pm/delegate/types';
@@ -98,9 +99,11 @@ export function NewCommentText({ item, draft, onChange, onSubmit }: { item: Aski
 /** Whom a posted comment asked, and the way to where the agent answers. */
 export function AskedLine({ asked, onOpenSession }: { asked: AskedAgent; onOpenSession?: (sessionId: string) => void }) {
     const tAsked = useTranslations('modules.pm.workItems.delegate');
+    // A guest is told that an agent was asked, and not which (8.4f).
+    const guest = useIsGuest();
     return (
         <p className="flex flex-wrap items-center gap-tight text-xs text-content-muted">
-            <span>{asked.name ? tAsked('asked', { agent: asked.name }) : tAsked('askedRemoved')}</span>
+            <span>{asked.name ? tAsked('asked', { agent: asked.name }) : tAsked(guest ? 'askedAnAgent' : 'askedRemoved')}</span>
             {onOpenSession && <TextButton onClick={() => onOpenSession(asked.sessionId)}>{tAsked('openSession')}</TextButton>}
         </p>
     );
