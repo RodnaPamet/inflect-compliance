@@ -55,7 +55,8 @@ describe('what a screen asks for', () => {
 
     it('is what the module lets travel together, and no more of it than one request holds', () => {
         const lists = requests.filter((request) => Array.isArray(request));
-        expect(lists.length).toBeGreaterThan(5);
+        // Every screen reads several things at once; none of them is left to ask one by one.
+        expect(Object.entries(screens).filter(([, { moments }]) => !moments.flat().some((request) => Array.isArray(request))).map(([id]) => id)).toEqual([]);
         expect(lists.flat().filter((read) => readTogetherOf(pathOf(read)) === null)).toEqual([]);
         for (const list of lists) {
             expect(list.length).toBeLessThanOrEqual(READS_TOGETHER_MAX);
