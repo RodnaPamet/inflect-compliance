@@ -35,26 +35,32 @@ const read = (p: string) => codeOf(fs.readFileSync(path.join(ROOT, p), "utf8"));
 const TRUNCATING_CLASS = /\b(truncate|text-ellipsis|line-clamp-\d+)\b/;
 
 describe("Dropdowns never truncate an option name", () => {
-    describe("shared Combobox (cmdk path)", () => {
-        const src = read("src/components/ui/combobox/index.tsx");
+    // A short list and a long one (virtualized) draw the same row.
+    describe("shared Combobox (option row)", () => {
+        const src = read("src/components/ui/combobox/option-row.tsx");
         it("the option label span wraps (break-words), not truncate", () => {
             // The `{option.label}` renderer span.
             expect(src).toMatch(/"grow break-words"/);
+            expect(src).not.toMatch(TRUNCATING_CLASS);
         });
+        it("option rows wrap (no whitespace-nowrap)", () => {
+            expect(src).not.toMatch(/whitespace-nowrap/);
+        });
+    });
+
+    describe("shared Combobox (panel)", () => {
+        const src = read("src/components/ui/combobox/combobox-panel.tsx");
         it('the "Create …" option row wraps, not truncate', () => {
             expect(src).toMatch(/<div className="grow break-words">/);
-            expect(src).not.toMatch(/<div className="grow truncate">/);
+            expect(src).not.toMatch(TRUNCATING_CLASS);
         });
     });
 
     describe("shared Combobox (virtualized path)", () => {
         const src = read("src/components/ui/combobox/virtualized-options.tsx");
-        it("the option label span wraps (break-words), not truncate", () => {
-            expect(src).toMatch(/"grow break-words"/);
-            // The old truncating label form must be gone.
-            expect(src).not.toMatch(/text-content-default truncate/);
-        });
-        it("option rows use whitespace-normal (wrap), not whitespace-nowrap", () => {
+        it("draws the shared row, with no truncating class of its own", () => {
+            expect(src).toMatch(/<OptionRow\b/);
+            expect(src).not.toMatch(TRUNCATING_CLASS);
             expect(src).not.toMatch(/whitespace-nowrap/);
         });
         it("row height is variable (getItemSize) so wrapped rows fit", () => {

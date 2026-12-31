@@ -121,6 +121,14 @@ export interface VirtualizedListProps {
      * for a plain scrolling list.
      */
     role?: React.AriaRole;
+    /**
+     * More attributes for the inner scroll viewport, for a consumer whose
+     * widget IS that element: the combobox makes it its `role="listbox"`.
+     */
+    scrollerProps?: Omit<
+        React.HTMLAttributes<HTMLDivElement>,
+        "children" | "className" | "onResize" | "style"
+    > & { [attribute: `data-${string}`]: string | undefined };
     /** Optional `data-testid` for the outer wrapper. */
     "data-testid"?: string;
 }
@@ -203,6 +211,7 @@ export const VirtualizedList = React.forwardRef<
         "aria-label": ariaLabel,
         "data-testid": testId,
         role,
+        scrollerProps,
     },
     ref,
 ) {
@@ -284,6 +293,7 @@ export const VirtualizedList = React.forwardRef<
                 // the default — the list would silently lose its role for
                 // every consumer that never asked to change it.
                 {...(role ? { role } : {})}
+                {...scrollerProps}
                 // A numeric height here is read verbatim and suppresses the
                 // ResizeObserver path — the difference between a
                 // deterministic list and one that renders nothing under
