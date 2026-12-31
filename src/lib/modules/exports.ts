@@ -4,9 +4,8 @@
  * One exporter per module that has records to export, each the module's own
  * declaration (`src/lib/modules/<m>/exports.ts`, imported here through a seam
  * in `eslint-rules/module-boundaries.js`). Its one reader is the Platform owner
- * export (`src/app-layer/usecases/module-owner-export.ts`). A module that
- * declared none would answer that there is nothing to take; today every one
- * declares its own.
+ * export (`src/app-layer/usecases/module-owner-export.ts`). A module without
+ * records declares none (`null`), and its export answers that there is nothing to take.
  */
 import { CRM_EXPORTER } from './crm/exports';
 import { ERP_EXPORTER } from './erp/exports';

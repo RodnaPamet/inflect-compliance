@@ -23,6 +23,7 @@ const NEEDS_NO_SEAT: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/erp/hr/employments.ts': 'links an employment to the account of the employee, whatever modules they use',
     'src/app-layer/usecases/erp/hr/own.ts': 'finds the address of the person who asks',
     'src/app-layer/usecases/erp/hr/records.ts': 'reads names',
+    'src/app-layer/usecases/erp/owner-export.ts': 'names the people of the records an Owner takes away',
 };
 
 const readers = repoFiles({ under: 'src/app-layer', extensions: ['.ts'] })
