@@ -1,9 +1,10 @@
 /**
- * Where a person reaches support (owner decision 867): the account menu, and the pages on
- * which somebody is stuck. With no address named by the deployment nothing is offered.
+ * Where a person reaches support (owner decision 867) and sees whether the product is up
+ * (870): the account menu, and the pages on which somebody is stuck. What the deployment
+ * does not name is not offered.
  */
 import * as React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
@@ -20,18 +21,19 @@ jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
 import RootError from '@/app/error';
 import AppSectionError from '@/app/t/[tenantSlug]/(app)/error';
 import { AppShell } from '@/components/layout/AppShell';
-import { SupportEmailProvider } from '@/components/layout/support-email';
+import { SupportProvider } from '@/components/layout/support-email';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const ADDRESS = 'help@example.com';
+const STATUS = 'https://status.example.com';
 const user = { name: 'Ada Lovelace', email: 'ada@example.com', image: null, memberships: [{ slug: 'acme', role: 'EDITOR', tenantId: 'tenant-1' }], orgMemberships: [] };
 
-/** The shell of the app, which takes the address from the root layout and hands the bar its link. */
-function openMenu(address: string | undefined) {
+/** The shell of the app, which takes both from the root layout and hands the bar its links. */
+function openMenu(email: string | undefined, statusPage?: string) {
     render(
-        <SupportEmailProvider address={address}>
+        <SupportProvider email={email} statusPage={statusPage}>
             <TooltipProvider>
                 <TenantProvider
                     value={{
@@ -43,7 +45,7 @@ function openMenu(address: string | undefined) {
                     <AppShell user={user} appName="Inflect">page</AppShell>
                 </TenantProvider>
             </TooltipProvider>
-        </SupportEmailProvider>,
+        </SupportProvider>,
     );
     fireEvent.click(screen.getByTestId('top-chrome-user-menu'));
 }
@@ -58,6 +60,16 @@ describe('the account menu', () => {
         openMenu(undefined);
         expect(screen.getByRole('menuitem', { name: 'Your profile' })).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', { name: 'Contact support' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Service status' })).toBeNull();
+    });
+
+    it('opens the status page in a tab of its own, with or without an address', () => {
+        openMenu(undefined, STATUS);
+        const link = screen.getByRole('menuitem', { name: 'Service status' });
+        expect(link).toHaveAttribute('href', STATUS);
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.queryByRole('menuitem', { name: 'Contact support' })).toBeNull();
     });
 });
 
@@ -67,11 +79,11 @@ describe.each([
 ])('%s', (_name, Page) => {
     beforeEach(() => void jest.spyOn(console, 'error').mockImplementation(() => {}));
     afterEach(() => jest.restoreAllMocks());
-    const show = (address: string | undefined, digest?: string) =>
+    const show = (email: string | undefined, digest?: string, statusPage?: string) =>
         render(
-            <SupportEmailProvider address={address}>
+            <SupportProvider email={email} statusPage={statusPage}>
                 <Page error={Object.assign(new Error('boom'), { digest })} reset={jest.fn()} />
-            </SupportEmailProvider>,
+            </SupportProvider>,
         );
 
     it('leads to support, with the number of the error in the subject and nothing of the error itself', () => {
@@ -85,7 +97,16 @@ describe.each([
         expect(screen.getByRole('link', { name: ADDRESS })).toHaveAttribute('href', `mailto:${ADDRESS}`);
     });
 
-    it('says nothing of support where no address is named', () => {
+    it('names the status page beside the address, and alone where there is no address', () => {
+        show(ADDRESS, undefined, STATUS);
+        expect(screen.getByRole('link', { name: 'Service status' })).toHaveAttribute('href', STATUS);
+        expect(screen.getByTestId('support-line')).toHaveTextContent(`Need help? Write to ${ADDRESS} · Service status`);
+        cleanup();
+        show(undefined, '12', STATUS);
+        expect(screen.getByTestId('support-line').textContent).toBe('Service status');
+    });
+
+    it('says nothing of either where neither is named', () => {
         show(undefined, '12');
         expect(screen.queryByTestId('support-line')).toBeNull();
     });
