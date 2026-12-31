@@ -11,9 +11,9 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { TableTitleCell } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { createColumns } from '@/components/ui/table';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { useSavedViews } from '@/components/pm/work-items/data/use-saved-views';
 import type { SavedViewData } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';

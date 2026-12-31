@@ -62,6 +62,8 @@ export interface RateLimitScope {
      * omitted, extracted from the request.
      */
     ip?: string;
+    /** Attempts this request costs, all or nothing (default 1): a request that carries several. */
+    units?: number;
 }
 
 export interface RateLimitEnforcement {
@@ -180,7 +182,7 @@ export function enforceRateLimit(
 ): RateLimitEnforcement {
     const ip = scope.ip ?? getClientIp(req);
     const key = buildRateLimitKey(scope.scope, ip, scope.userId ?? null);
-    const result = checkRateLimit(key, scope.config);
+    const result = checkRateLimit(key, scope.config, scope.units ?? 1);
 
     // The client IP is PII and stays out of both lines, as the read and auth
     // tiers keep it out of theirs (#5306); the request id ties a line back to
