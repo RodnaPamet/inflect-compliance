@@ -610,6 +610,8 @@ as of 2026-12-31.
    failed or is about to expire, and **the reminder before a free trial ends**,
    which the card networks ask for because a plan bought during a trial is charged
    when its free days are over. Inflect sends none about a card.
+   Under Stripe's public business details, name the address of `SUPPORT_EMAIL`:
+   it stands on every receipt.
 7. **Walk it in the sandbox**, on a deployment with the sandbox's keys and
    checkout on: buy three seats with a VAT number and without one and read the
    VAT on the invoice (`not_collecting` as its reason means that a registration is
