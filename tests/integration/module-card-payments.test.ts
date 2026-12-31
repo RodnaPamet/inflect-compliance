@@ -11,7 +11,7 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { MODULE_PLAN_DEFAULTS, type ModuleOfferId } from '@/lib/billing/module-plans';
-import { applyModuleCardEvent } from '@/app-layer/usecases/module-card-payments';
+import { applyModuleCardEvent, compareCardPayments } from '@/app-layer/usecases/module-card-payments';
 import { applyCardPayments, recordModuleBillingEvent } from '@/app-layer/usecases/module-subscriptions';
 import type { CardSubscription } from '@/lib/billing/module-card-payments';
 
@@ -305,6 +305,73 @@ describe('whose event it is', () => {
         expect(await deliver('invoice.payment_succeeded')).toBe(200);
         expect(await logged()).toEqual([]);
         expect(mockWarn).toHaveBeenCalledWith('An organization pays Stripe for something that names no module', expect.objectContaining({ stripeSubscriptionIds: ['sub_other'] }));
+    });
+});
+
+describe('the daily comparison with Stripe', () => {
+    beforeEach(async () => {
+        await prisma.organizationModuleGrant.createMany({ data: (['CRM', 'ERP'] as const).map((module) => ({ organizationId, module })) });
+    });
+    const compare = () => compareCardPayments({ organizationId, stripeCustomerId: customer }, 'daily');
+
+    it('writes nothing where nothing is different, whatever state the plan is in', async () => {
+        has({ id: 'sub_a', status: 'active', items: [[PRICES.CRM, 5]] });
+        await deliver('customer.subscription.created');
+        expect(await compare()).toEqual({ recorded: 0, paidForNothing: 0 });
+        has({ id: 'sub_a', status: 'past_due', items: [[PRICES.CRM, 5]] });
+        await deliver('invoice.payment_failed');
+        const owed = await row('CRM');
+        const before = await logged();
+        expect(await compare()).toEqual({ recorded: 0, paidForNothing: 0 });
+        expect(await logged()).toEqual(before);
+        // Not even the time: a day more must not lengthen the grace.
+        expect(await row('CRM')).toEqual(owed);
+    });
+
+    it('records what no webhook brought: seats, an end, and what was bought', async () => {
+        has({ id: 'sub_a', status: 'active', items: [[PRICES.CRM, 5]] });
+        await deliver('customer.subscription.created');
+        has({ id: 'sub_a', status: 'active', items: [[PRICES.CRM, 9]] });
+        expect(await compare()).toEqual({ recorded: 1, paidForNothing: 0 });
+        expect(await row('CRM')).toMatchObject({ status: 'ACTIVE', seats: 9, provider: 'STRIPE' });
+
+        has({ id: 'sub_b', status: 'active', items: [[PRICES.ERP, 2]] });
+        expect(await compare()).toEqual({ recorded: 2, paidForNothing: 0 });
+        expect(await row('CRM')).toMatchObject({ status: 'ENDED', stripeSubscriptionId: null });
+        expect(await row('ERP')).toMatchObject({ status: 'ACTIVE', seats: 2, stripeSubscriptionId: 'sub_b' });
+        expect(await compare()).toEqual({ recorded: 0, paidForNothing: 0 });
+    });
+
+    it('sees the same seats behind another subscription', async () => {
+        has({ id: 'sub_a', status: 'active', items: [[PRICES.CRM, 5]] });
+        await deliver('customer.subscription.created');
+        has({ id: 'sub_new', status: 'active', items: [[PRICES.CRM, 5]] });
+        expect(await compare()).toEqual({ recorded: 1, paidForNothing: 0 });
+        expect(await row('CRM')).toMatchObject({ status: 'ACTIVE', stripeSubscriptionId: 'sub_new' });
+    });
+
+    it('leaves what the operator gave or suspended, and names what is paid for nothing', async () => {
+        await operator('ERP', 'ACTIVATED');
+        has({ id: 'sub_other', status: 'active', items: [[`price_other_${SUITE}`, 1]] });
+        expect(await compare()).toEqual({ recorded: 0, paidForNothing: 1 });
+        expect(await row('ERP')).toMatchObject({ status: 'ACTIVE', provider: 'OPERATOR' });
+        expect(mockWarn).toHaveBeenCalledWith('An organization pays Stripe for something that names no module', expect.objectContaining({ stripeSubscriptionIds: ['sub_other'] }));
+    });
+
+    it('names a plan that is paid for and whose module was never granted, every time', async () => {
+        await prisma.organizationModuleGrant.updateMany({ where: { organizationId, module: 'ERP' }, data: { revokedAt: new Date() } });
+        has(pays('BUSINESS', 3));
+        expect(await compare()).toEqual({ recorded: 1, paidForNothing: 1 });
+        expect(await compare()).toEqual({ recorded: 0, paidForNothing: 1 });
+        expect(mockWarn).toHaveBeenLastCalledWith('An organization pays for a module that it was not granted', expect.objectContaining({ organizationId, offers: ['BUSINESS'] }));
+    });
+
+    it('writes nothing where Stripe cannot be read', async () => {
+        has({ id: 'sub_a', status: 'active', items: [[PRICES.CRM, 5]] });
+        await deliver('customer.subscription.created');
+        mockListFails = new Error('connection reset');
+        await expect(compare()).rejects.toThrow();
+        expect(await row('CRM')).toMatchObject({ status: 'ACTIVE', seats: 5 });
     });
 });
 

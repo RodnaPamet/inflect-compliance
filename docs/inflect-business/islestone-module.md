@@ -7665,8 +7665,20 @@ As built (8.7b, an owner opens the payment page), 2026-12-31:
   is recorded there and then, and the purchase refused. Two owners who open the page at the same moment can still both
   pay. Both payments count, with the seats of both, and one is cancelled in the portal.
 - **Stripe is told** the organization's name and its id here. Nobody's email: Stripe asks whoever pays for one.
-- **Before the switch.** The daily comparison with Stripe, a walk with Stripe's test keys, VAT set up in the Stripe account,
-  the terms of sale.
+- **VAT.** Stripe adds it only for the countries registered in the account. With none registered it charges no VAT and
+  says nothing, so that is a step of the runbook.
+- **Before the switch.** The steps in [docs/billing.md](../billing.md), "Turning on payment by card": the terms of sale,
+  VAT, the products, the portal's settings, and a walk in a Stripe sandbox.
+
+As built (8.7c, once a day the payments are compared with Stripe), 2026-12-31:
+
+- **What it is.** The first step of the daily pass over subscriptions. Every organization with a Stripe customer is read
+  from Stripe, and what no webhook brought is recorded. Only a difference is written: the writer's own rule is asked
+  first (`wouldChange`), or each day would add a line to the event log. A webhook's reading is recorded either way.
+- **It says when it had to.** A difference is a warning, because the webhook should have brought it. Three failures in a
+  row end the step for the day and never the rest of the pass.
+- **Paid for nothing.** The portal offers every customer the same plans, so an owner can change to one with a module
+  their organization was never granted. A payment grants none, so an operator is told, with each event and each day.
 
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
@@ -7710,7 +7722,8 @@ As built (8.7b, an owner opens the payment page), 2026-12-31:
    - the webhook reads what the customer pays for and hands it to `recordModuleBillingEvent` as provider `STRIPE`:
      **built (8.7a)**. With Stripe's event id, but not its time, as was planned here first: see there why;
    - an Owner opens checkout and the customer portal, and the page: **built (8.7b)**;
-   - a daily comparison with Stripe;
+   - a daily comparison with Stripe: **built (8.7c)**;
+   - what the owner sets up in Stripe: `docs/billing.md`, "Turning on payment by card";
    - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
 9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
 

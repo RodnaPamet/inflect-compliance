@@ -100,7 +100,7 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getBillingMode, type BillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
-import { cardPaymentEvents, type CardSubscription } from '@/lib/billing/module-card-payments';
+import { cardPaymentEvents, type CardPaymentEvent, type CardSubscription } from '@/lib/billing/module-card-payments';
 import { moduleCheckoutRefusal, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
 import { isSoldByCard, offerOfPrice } from '@/lib/billing/module-prices';
 import { moduleTrialRefusal, type ModuleTrialRefusal } from '@/lib/billing/module-trial';
@@ -841,6 +841,15 @@ export async function startModuleTrialAsOwner(
 
 // ─── Paid by card ───────────────────────────────────────────────────
 
+export interface AppliedCardPayments {
+    /** Events recorded now. */
+    readonly recorded: number;
+    /** Stripe subscriptions with an item that names no offer. */
+    readonly unnamed: readonly string[];
+    /** Offers paid for with a module the organization was never granted, which a payment does not open. */
+    readonly ungranted: readonly ModuleOfferId[];
+}
+
 /**
  * Bring an organization's subscriptions to what its card pays for, as `STRIPE`
  * events through the one writer. The caller has read the customer's
@@ -860,17 +869,25 @@ export async function startModuleTrialAsOwner(
  * comes again repeats an event already recorded, at another time: the writer
  * refuses the id, and that is the answer. A delivery that failed half way goes
  * on with what it had not recorded.
+ *
+ * ═══ WITH NO EVENT OF STRIPE'S BEHIND IT ═══
+ *
+ * A reading of our own (`differencesOnly`: the daily comparison, an owner at the
+ * payment page) records only what would change something, or each day would write
+ * the same line again. An event's reading is recorded either way: that is how an
+ * older one, still on its way, comes to be STALE.
  */
 export async function applyCardPayments(input: {
     readonly organizationId: string;
     readonly stripeEventId: string;
     readonly readAt: Date;
     readonly subscriptions: readonly CardSubscription[];
-}): Promise<{ readonly unnamed: readonly string[] }> {
+    readonly differencesOnly?: boolean;
+}): Promise<AppliedCardPayments> {
     const org = await prisma.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { slug: true } });
     const rows = await prisma.organizationModuleSubscription.findMany({
         where: { organizationId: input.organizationId },
-        select: { offer: true, stripeSubscriptionId: true },
+        select: SUBSCRIPTION_SELECT,
         take: MODULE_OFFERS.length,
     });
     const { events, unnamed } = cardPaymentEvents(
@@ -878,7 +895,11 @@ export async function applyCardPayments(input: {
         rows.map((r) => ({ offer: r.offer as ModuleOfferId, stripeSubscriptionId: r.stripeSubscriptionId })),
         offerOfPrice,
     );
+    let recorded = 0;
     for (const [i, e] of events.entries()) {
+        // One after the other: an offer that begins is judged against one that has just ended.
+        const occurredAt = new Date(input.readAt.getTime() + i);
+        if (input.differencesOnly === true && !wouldChange(rows, e, occurredAt)) continue;
         try {
             await recordModuleBillingEvent({
                 organizationSlug: org.slug,
@@ -886,18 +907,33 @@ export async function applyCardPayments(input: {
                 providerEventId: `${input.stripeEventId}:${e.offer}:${e.kind}`,
                 offer: e.offer,
                 kind: e.kind,
-                // One after the other: an offer that begins is judged against one that has just ended.
-                occurredAt: new Date(input.readAt.getTime() + i),
+                occurredAt,
                 ...(e.seats !== undefined && { seats: e.seats }),
                 stripeSubscriptionId: e.stripeSubscriptionId,
                 requestId: `stripe:${input.stripeEventId}`,
             });
+            recorded++;
         } catch (err) {
             const reason = err instanceof ConflictError ? (err.details as { reason?: string } | undefined)?.reason : undefined;
             if (reason !== MODULE_BILLING_EVENT_ID_REUSED) throw err;
         }
     }
-    return { unnamed };
+    const paid = events.filter((e) => e.kind === 'ACTIVATED').map((e) => e.offer);
+    const granted = paid.length === 0 ? [] : await readOrganizationGrantedModules(input.organizationId);
+    return { recorded, unnamed, ungranted: paid.filter((offer) => !OFFER_MODULES[offer].every((m) => granted.includes(m))) };
+}
+
+/** Whether the writer, given the event now, would move the subscription or what stands behind it. */
+function wouldChange(rows: readonly SubscriptionRow[], e: CardPaymentEvent, occurredAt: Date): boolean {
+    const row = rows.find((r) => r.offer === e.offer) ?? null;
+    const others = rows.filter((r) => r.offer !== e.offer);
+    const plan = planModuleBillingEvent(
+        row,
+        { kind: e.kind, provider: 'STRIPE', occurredAt, ...(e.seats !== undefined && { seats: e.seats }) },
+        new Date(),
+        billingContextOf(e.offer, others),
+    );
+    return plan.outcome === 'APPLIED' || (plan.outcome === 'IGNORED' && row?.stripeSubscriptionId !== e.stripeSubscriptionId);
 }
 
 // ─── The lifecycle schedule (P12.2c) ────────────────────────────────

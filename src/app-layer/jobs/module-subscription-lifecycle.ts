@@ -6,8 +6,17 @@
  * The term of a subscription moves by the calendar alone (`module-plans.ts`),
  * so nothing has to run for a trial to end or a grace to lapse: the gate
  * reads the term on every request. What the calendar cannot do is TELL
- * anybody, or END a subscription nobody will ever pay. This pass does both:
+ * anybody, or END a subscription nobody will ever pay. This pass does both,
+ * and before them it asks Stripe:
  *
+ *   0. CARD PAYMENTS (8.7c). For every organization with a Stripe customer,
+ *      what it pays for there is compared with its subscriptions here, and a
+ *      difference is recorded as `STRIPE` events (`compareCardPayments`). It
+ *      finds what no webhook brought, and is logged as a warning when it finds
+ *      something, because the webhook should have. After three failures in a row
+ *      it stops until the next day: Stripe is down, or the key is wrong. A
+ *      self-hosted deployment has no Stripe, and the plan-change brake pauses
+ *      this step as it does the next.
  *   1. OFFBOARDING. Every subscription lapsed read-only for
  *      `MODULE_LIFECYCLE.readOnlyDaysBeforeEnd` days, whose payment is not
  *      held, is ended through the one writer as a `LIFECYCLE` `ENDED` event
@@ -23,18 +32,20 @@
  *      Notices run while the brake is on: telling people is not a plan
  *      change.
  *
- * Offboarding runs first, so an organization ended today is told it ended
- * today. Each subscription and each organization is handled on its own: a
- * failure is counted and logged, and the rest go on. Both steps page by
- * subscription id; a pass reads at most `MAX_PAGES` pages and says so when
+ * Offboarding runs before the notices, so an organization ended today is told it
+ * ended today, and after the comparison, so a payment found this morning keeps its plan. Each subscription and each organization is handled on its own: a
+ * failure is counted and logged, and the rest go on. Every step pages by
+ * id; a pass reads at most `MAX_PAGES` pages and says so when
  * it stops short (`truncated`), and the next day's pass continues.
  */
 import { logger } from '@/lib/observability/logger';
 import { runJob } from '@/lib/observability/job-runner';
+import { getBillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import { COMMERCIALLY_GOVERNED_MODULES } from '@/lib/billing/module-plans';
 import { moduleNoticesOf } from '@/lib/billing/module-lifecycle';
 import { readModuleTermAudience } from '@/lib/server/module-grants.server';
+import { compareCardPayments, readCardPayingOrganizations, type CardPayingOrganization } from '../usecases/module-card-payments';
 import {
     offboardLapsedModuleSubscription,
     readModuleSubscriptionsForLifecycle,
@@ -44,10 +55,12 @@ import { notifyModuleTermNotices } from '../notifications/module-lifecycle';
 
 export const JOB_NAME = 'module-subscription-lifecycle';
 
-/** Subscriptions read per page. */
+/** Rows read per page. */
 const PAGE_SIZE = 500;
 /** Pages read per step per pass. */
 const MAX_PAGES = 20;
+/** Customers that Stripe could not be asked about, one after the other, before the step gives up for the day. */
+const MAX_FAILURES_IN_A_ROW = 3;
 
 export interface ModuleSubscriptionLifecycleResult {
     /** Subscriptions read by the notice step. */
@@ -56,6 +69,18 @@ export interface ModuleSubscriptionLifecycleResult {
     readonly organizations: number;
     /** A step stopped at `MAX_PAGES` with more to read. */
     readonly truncated: boolean;
+    readonly cardPayments: {
+        /** Self-hosted, or the brake was on: nobody was compared. */
+        readonly skipped: boolean;
+        readonly compared: number;
+        /** Changes that no webhook had brought. */
+        readonly recorded: number;
+        /** Payments that open nothing: they name no module, or one that was not granted. */
+        readonly paidForNothing: number;
+        readonly failed: number;
+        /** Stopped after `MAX_FAILURES_IN_A_ROW`. */
+        readonly gaveUp: boolean;
+    };
     readonly offboarding: {
         /** The brake was on: nothing was ended. */
         readonly paused: boolean;
@@ -73,12 +98,14 @@ export interface ModuleSubscriptionLifecycleResult {
     readonly failedOrganizations: number;
 }
 
-/** Every subscription, page by page, in id order. */
-async function* subscriptionPages(): AsyncGenerator<LifecycleSubscriptionRow[], boolean> {
+/** Every row of a paged read, page by page, in id order; returns whether it stopped at `MAX_PAGES`. */
+async function* pagesOf<T extends { readonly id: string }>(
+    read: (afterId: string | null, take: number) => Promise<T[]>,
+): AsyncGenerator<T[], boolean> {
     let afterId: string | null = null;
     for (let page = 0; page < MAX_PAGES; page++) {
         // guardrail-allow: n+1 — keyset paging, one bounded read per page, MAX_PAGES pages at most
-        const rows: LifecycleSubscriptionRow[] = await readModuleSubscriptionsForLifecycle(afterId, PAGE_SIZE);
+        const rows: T[] = await read(afterId, PAGE_SIZE);
         if (rows.length === 0) return false;
         yield rows;
         if (rows.length < PAGE_SIZE) return false;
@@ -87,15 +114,48 @@ async function* subscriptionPages(): AsyncGenerator<LifecycleSubscriptionRow[], 
     return true;
 }
 
-async function drain(
-    pages: AsyncGenerator<LifecycleSubscriptionRow[], boolean>,
-    onPage: (rows: LifecycleSubscriptionRow[]) => Promise<void>,
-): Promise<boolean> {
+async function drain<T>(pages: AsyncGenerator<T[], boolean>, onPage: (rows: T[]) => Promise<void>): Promise<boolean> {
     for (;;) {
         const next = await pages.next();
         if (next.done) return next.value;
         await onPage(next.value);
     }
+}
+
+/** Step 0: what every organization's card pays for, against what stands here. */
+async function compareAllCardPayments(): Promise<ModuleSubscriptionLifecycleResult['cardPayments'] & { truncated: boolean }> {
+    const r = { skipped: false, compared: 0, recorded: 0, paidForNothing: 0, failed: 0, gaveUp: false };
+    let failuresInARow = 0;
+    const truncated = await drain<CardPayingOrganization>(pagesOf(readCardPayingOrganizations), async (accounts) => {
+        for (const account of accounts) {
+            if (r.gaveUp) return;
+            try {
+                // guardrail-allow: n+1 — one read of Stripe per paying organization, one after the other
+                const { recorded, paidForNothing } = await compareCardPayments(account, 'daily');
+                r.compared++;
+                r.recorded += recorded;
+                r.paidForNothing += paidForNothing;
+                failuresInARow = 0;
+                if (recorded > 0) {
+                    logger.warn('a card payment that no Stripe webhook had brought was recorded; check the webhook endpoint in Stripe', {
+                        component: JOB_NAME,
+                        organizationId: account.organizationId,
+                        recorded,
+                    });
+                }
+            } catch (err) {
+                r.failed++;
+                r.gaveUp = ++failuresInARow >= MAX_FAILURES_IN_A_ROW;
+                logger.warn('the card payments of an organization were not compared with Stripe', {
+                    component: JOB_NAME,
+                    organizationId: account.organizationId,
+                    gaveUp: r.gaveUp,
+                    error: err instanceof Error ? err.message : String(err),
+                });
+            }
+        }
+    });
+    return { ...r, truncated };
 }
 
 export async function runModuleSubscriptionLifecycle(
@@ -106,10 +166,20 @@ export async function runModuleSubscriptionLifecycle(
         const offboarding = { paused: !MODULE_PLAN_CHANGES_ACTIVE, ended: 0, notEnded: 0, failed: 0 };
         let truncated = false;
 
+        // 0. Card payments.
+        let cardPayments: ModuleSubscriptionLifecycleResult['cardPayments'] = {
+            skipped: true, compared: 0, recorded: 0, paidForNothing: 0, failed: 0, gaveUp: false,
+        };
+        if (MODULE_PLAN_CHANGES_ACTIVE && getBillingMode() !== 'SELFHOSTED') {
+            const { truncated: stopped, ...compared } = await compareAllCardPayments();
+            cardPayments = compared;
+            truncated = stopped;
+        }
+
         // 1. Offboarding.
         if (MODULE_PLAN_CHANGES_ACTIVE) {
             truncated =
-                (await drain(subscriptionPages(), async (rows) => {
+                (await drain(pagesOf(readModuleSubscriptionsForLifecycle), async (rows) => {
                     for (const row of rows) {
                         try {
                             // guardrail-allow: n+1 — one writer call per due subscription, each its own transaction under the organization's lock
@@ -135,7 +205,7 @@ export async function runModuleSubscriptionLifecycle(
         const byOrganization = new Map<string, LifecycleSubscriptionRow[]>();
         let subscriptions = 0;
         truncated =
-            (await drain(subscriptionPages(), async (rows) => {
+            (await drain(pagesOf(readModuleSubscriptionsForLifecycle), async (rows) => {
                 subscriptions += rows.length;
                 for (const row of rows) {
                     const list = byOrganization.get(row.organizationId) ?? [];
@@ -179,6 +249,7 @@ export async function runModuleSubscriptionLifecycle(
             subscriptions,
             organizations: byOrganization.size,
             truncated,
+            cardPayments,
             offboarding,
             notices,
             bells,

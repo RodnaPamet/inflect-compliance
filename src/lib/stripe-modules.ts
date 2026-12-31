@@ -81,8 +81,9 @@ export interface SeatPurchase {
  * Stripe's payment page for a month's seats, paid again every month.
  *
  * Prices are before VAT (owner decision 859). Stripe works the VAT out from the
- * address and the VAT number that it asks for here, and it refuses the page
- * where tax was not set up in the account: nothing is sold without its VAT.
+ * address and the VAT number that it asks for here. It adds VAT only for the
+ * countries that the account's tax registrations name: with none, the page opens
+ * and charges no VAT (`docs/billing.md`, "Turning on payment by card").
  */
 export async function openSeatCheckout(p: SeatPurchase): Promise<string> {
     const session = await getStripe().checkout.sessions.create({

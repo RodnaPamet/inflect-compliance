@@ -33,6 +33,10 @@
  * event again for up to three days: also while module plan changes are paused.
  * Checkout's own brake (`MODULE_PAID_CHECKOUT_ACTIVE`) is not asked: it stops
  * new purchases, and who has bought must go on being served.
+ *
+ * What an event did not bring after all (Stripe gave up, the endpoint was
+ * misconfigured, a database was restored) the lifecycle job finds the next
+ * morning (`compareCardPayments`): it reads every such customer once a day.
  */
 import type Stripe from 'stripe';
 
@@ -54,7 +58,9 @@ import {
     openSeatCheckout,
 } from '@/lib/stripe-modules';
 import type { OrgContext } from '../types';
-import { applyCardPayments, assertMayManagePlans, assertOfferSold, readModuleCheckoutRefusal } from './module-subscriptions';
+import { applyCardPayments, assertMayManagePlans, assertOfferSold, readModuleCheckoutRefusal, type AppliedCardPayments } from './module-subscriptions';
+
+const COMPONENT = 'module-card-payments';
 
 /** The events after which what a customer pays for may be different. */
 const PAYMENT_EVENTS: ReadonlySet<string> = new Set([
@@ -89,21 +95,50 @@ export async function applyModuleCardEvent(event: Stripe.Event): Promise<boolean
 
     const readAt = new Date();
     const subscriptions = await cardSubscriptionsOf(stripeCustomerId);
-    const { unnamed } = await applyCardPayments({
+    const applied = await applyCardPayments({
         organizationId: account.organizationId,
         stripeEventId: event.id,
         readAt,
         subscriptions,
     });
+    warnOfPaidForNothing(account.organizationId, applied);
+    return true;
+}
+
+/**
+ * An operator has to look: somebody pays, and nothing comes of it. The customer
+ * portal offers everybody the same plans, so an owner can change to one with a
+ * module that the organization was never granted.
+ */
+function warnOfPaidForNothing(organizationId: string, { unnamed, ungranted }: AppliedCardPayments): void {
     if (unnamed.length > 0) {
-        // An operator has to look: somebody pays, and nothing came of it.
         logger.warn('An organization pays Stripe for something that names no module', {
-            component: 'module-card-payments',
-            organizationId: account.organizationId,
+            component: COMPONENT,
+            organizationId,
             stripeSubscriptionIds: unnamed,
         });
     }
-    return true;
+    if (ungranted.length > 0) {
+        logger.warn('An organization pays for a module that it was not granted', { component: COMPONENT, organizationId, offers: ungranted });
+    }
+}
+
+// ─── The daily comparison (8.7c) ────────────────────────────────────
+
+export interface CardPayingOrganization {
+    readonly id: string;
+    readonly organizationId: string;
+    readonly stripeCustomerId: string;
+}
+
+/** One page of the organizations with a Stripe customer, by id, for the lifecycle job. */
+export async function readCardPayingOrganizations(afterId: string | null, take: number): Promise<CardPayingOrganization[]> {
+    return prisma.organizationBillingAccount.findMany({
+        where: afterId === null ? {} : { id: { gt: afterId } },
+        select: { id: true, organizationId: true, stripeCustomerId: true },
+        orderBy: { id: 'asc' },
+        take,
+    });
 }
 
 // ─── An owner opens Stripe's pages ──────────────────────────────────
@@ -116,8 +151,6 @@ export const MODULE_PAID_CHECKOUT_OFF = 'MODULE_PAID_CHECKOUT_OFF' as const;
 
 /** The refusal code where no card of the organization's ever paid for a module. */
 export const MODULE_NOTHING_PAID_BY_CARD = 'MODULE_NOTHING_PAID_BY_CARD' as const;
-
-const COMPONENT = 'module-card-payments';
 
 /** Each refusal of a purchase, with its sentence. A switch, so that the error dictionary's collector finds every one. */
 function checkoutRefusalError(refusal: ModuleCheckoutRefusal): ConflictError {
@@ -171,16 +204,39 @@ async function assertMayPay(ctx: OrgContext, act: 'checkout' | 'portal'): Promis
 }
 
 /**
- * Reads what the organization's customer pays for now and records it, outside
- * any event of Stripe's. `false` where it has no customer.
+ * Reads what the organization's customer pays for now and records what is
+ * different, outside any event of Stripe's. `false` where it has no customer.
  */
 async function recordWhatIsPaid(organizationId: string, why: string): Promise<boolean> {
     const account = await prisma.organizationBillingAccount.findUnique({ where: { organizationId }, select: { stripeCustomerId: true } });
     if (account === null) return false;
+    await compareCardPayments({ organizationId, stripeCustomerId: account.stripeCustomerId }, why);
+    return true;
+}
+
+export interface CardPaymentComparison {
+    /** What the organization's subscriptions did not say yet, now recorded. */
+    readonly recorded: number;
+    /** Payments that name no module, or one the organization was not granted. */
+    readonly paidForNothing: number;
+}
+
+/** What the customer pays for against what stands here; only a difference is written. */
+export async function compareCardPayments(
+    account: { readonly organizationId: string; readonly stripeCustomerId: string },
+    why: string,
+): Promise<CardPaymentComparison> {
     const readAt = new Date();
     const subscriptions = await cardSubscriptionsOf(account.stripeCustomerId);
-    await applyCardPayments({ organizationId, stripeEventId: `${why}:${account.stripeCustomerId}:${readAt.getTime()}`, readAt, subscriptions });
-    return true;
+    const applied = await applyCardPayments({
+        organizationId: account.organizationId,
+        stripeEventId: `${why}:${account.stripeCustomerId}:${readAt.getTime()}`,
+        readAt,
+        subscriptions,
+        differencesOnly: true,
+    });
+    warnOfPaidForNothing(account.organizationId, applied);
+    return { recorded: applied.recorded, paidForNothing: applied.unnamed.length + applied.ungranted.length };
 }
 
 /**

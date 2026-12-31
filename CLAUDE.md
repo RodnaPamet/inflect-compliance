@@ -7928,8 +7928,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ONE writer, `recordModuleBillingEvent`, reached only by the platform
   operator's route (`admin/organizations/[slug]/module-subscriptions`,
   platform key, `SANDBOX` / `OPERATOR` events) and, for what a card pays
-  for, by the Stripe webhook through `applyCardPayments` (`STRIPE`, 8.7a:
-  the customer's subscriptions as Stripe holds them now, never the event's;
+  for, by the Stripe webhook and once a day by the lifecycle job through
+  `applyCardPayments` (`STRIPE`, 8.7a: the customer's subscriptions as Stripe
+  holds them now, never the event's; a daily reading writes a difference only;
   `docs/billing.md`, "How a card pays for modules"; paid checkout itself is
   off while U07 is open). Under the organization's advisory lock it logs every event with
   its outcome beside the subscription it moved: the same provider and id

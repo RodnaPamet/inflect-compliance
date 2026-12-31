@@ -501,7 +501,9 @@ customer exists.
   portal offers their prices. Without them no offer is sold by card.
 * **VAT.** A price is before VAT (owner decision 859). The payment page asks for
   the address and the VAT number and has Stripe work the VAT out
-  (`automatic_tax`). Stripe refuses the page until tax is set up in the account.
+  (`automatic_tax`). It adds VAT only for the countries in the account's tax
+  registrations. **With none registered the page still opens and charges no
+  VAT**, so see the runbook below before the switch.
 
 * **A price for a seat.** Each offer has one monthly price in Stripe, whose
   quantity is the number of seats. Its id is set as
@@ -539,6 +541,72 @@ customer exists.
   a pause of plan changes (`MODULE_PLAN_CHANGES_ACTIVE`) included. Nothing is
   written then, or only its first half, and Stripe sends the event again for up
   to three days.
+
+* **Once a day** the lifecycle job (`module-subscription-lifecycle`, 07:35 UTC)
+  reads every such customer from Stripe and records what is different, which is
+  what no webhook brought. It warns when it finds something ("a card payment
+  that no Stripe webhook had brought"): the endpoint in Stripe needs a look.
+  After three failures in a row it stops until the next day. Where nothing is
+  different nothing is written.
+* **Paid for nothing.** A payment grants no module. The portal offers the same
+  plans to every customer, so an owner can change to one with a module that
+  their organization was never granted. That is logged with each event and each
+  day ("pays for a module that it was not granted"): grant it, or refund it.
+
+### Turning on payment by card
+
+Everything here is done by whoever runs the deployment, first in a Stripe
+sandbox and then in the live account. What was read in Stripe's documentation is
+as of 2026-12-31.
+
+1. **Terms.** The terms of sale are approved, and say what a month is, when a
+   change of seats is charged, and what happens to the data after the end.
+2. **VAT.** In Stripe under Tax: the head office's address, "exclusive" as the
+   default tax behaviour, the tax code for software as a service, and **a
+   registration for every country where VAT is due**. Without the registration
+   Stripe charges none and says nothing. Whoever keeps the books confirms the
+   list, and the rule for companies elsewhere in the EU that give a VAT number.
+3. **Products.** One product for each offer, each with one monthly price for a
+   unit, by the quantity ("licensed", not metered). Two offers in one product
+   cannot both be offered in the portal. Set the price ids as
+   `STRIPE_PRICE_ID_MODULE_CRM`, `_ERP`, `_BUSINESS` and `_PM`; an offer that is
+   not to be bought by card gets none.
+4. **The portal.** A configuration of its own, through the API or a second one in
+   the Dashboard, its id as `STRIPE_PORTAL_CONFIGURATION_ID_MODULES`:
+   - change of quantity on, from 1 to 100,000; change of plan on between the
+     products of step 3 and no others;
+   - changes charged at once in proportion (`always_invoice`), so that seats are
+     paid for on the day they are used;
+   - cancelling on, **at the end of the period**;
+   - pausing off: a paused subscription is owed here, so its people would lose
+     the module after 7 days;
+   - billing address, VAT number, payment method and invoices on.
+5. **The webhook** (`/api/stripe/webhook`) has to send
+   `checkout.session.completed`, `customer.subscription.created`, `.updated`,
+   `.deleted`, `.paused` and `.resumed`, `invoice.payment_succeeded` and
+   `invoice.payment_failed`. The daily comparison finds what is missing, a day
+   late.
+6. **Emails.** In Stripe's settings: receipts, and the mails about a card that
+   failed or is about to expire. Inflect sends none about a card.
+7. **Walk it in the sandbox**, on a deployment with the sandbox's keys and
+   checkout on: buy three seats with a VAT number and without one and read the
+   VAT on the invoice (`not_collecting` as its reason means that a registration is
+   missing); add a seat; change the plan; in the portal change the card to
+   a test card that Stripe accepts and then declines (`4000 0000 0000 0341`) and
+   let a month pass; cancel, and let the period end, both with a test clock.
+   After each step the modules page and
+   `GET /api/admin/organizations/:slug/module-subscriptions` say the same as
+   Stripe. No test in this repository has talked to Stripe itself.
+8. **The release with all of this runs in every container**, `worker` included.
+   An older one does not know a customer of an organization's: it acknowledges
+   the event and does nothing.
+9. **The switch**: `MODULE_PAID_CHECKOUT_ACTIVE` in a pull request of its own.
+
+**Going back.** Switching it off stops new purchases. Who has bought goes on
+being served, and can still change and cancel. **After a restored backup** a
+customer made since the backup is unknown here, and pays for nothing: search the
+log for "Stripe event for a customer that no workspace has", and in Stripe for
+customers whose `metadata.organizationId` has no `OrganizationBillingAccount`.
 
 ### "We just added a new gated resource and limits aren't applying"
 

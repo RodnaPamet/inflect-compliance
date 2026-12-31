@@ -135,11 +135,14 @@ describe('the module subscription tables', () => {
         expect(command).toContain("kind: 'TRIAL_STARTED'");
     });
 
-    it('what a card pays for goes through the writer, from the payment webhook alone, its signature checked first', () => {
+    it('what a card pays for goes through the writer, from the payment webhook, its signature checked first, and the daily comparison', () => {
         const callersOf = (command: string, own: string) =>
             sources.filter((s) => s.rel !== own && new RegExp(`\\b${command}\\b`).test(s.code)).map((s) => s.rel);
         expect(callersOf('applyCardPayments', WRITER)).toEqual([CARD_USECASE]);
         expect(callersOf('applyModuleCardEvent', CARD_USECASE)).toEqual([PAYMENT_WEBHOOK]);
+        // The daily comparison reads Stripe itself, so it needs no signature.
+        expect(callersOf('compareCardPayments', CARD_USECASE)).toEqual([LIFECYCLE_JOB]);
+        expect(callersOf('readCardPayingOrganizations', CARD_USECASE)).toEqual([LIFECYCLE_JOB]);
         const route = sources.find((s) => s.rel === PAYMENT_WEBHOOK)?.code ?? '';
         const post = route.slice(route.indexOf('export async function POST'));
         const signatureAt = post.indexOf('constructWebhookEvent(');
