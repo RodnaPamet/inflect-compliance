@@ -2220,6 +2220,18 @@ the path or across passages, refuses the note. A guard that does not answer fail
 the batch (503): a note refused for it would be deleted at the finish.
 No folder, path or text goes in an audit row, a log line or an error. An erasure
 does not search notes; each workspace does, by hand (runbook step 9).
+**What coverage rested on is recorded by the database, from its start date on**
+(owner decision, 2026-12-31; migration `20270410100000_coverage_history`). Triggers
+on `EvidenceControlLink`, `ControlRequirementLink`, `Control`, `Evidence` and
+`RequirementMapping` write `CoverageHistoryEvent` (per workspace) and
+`RequirementMappingRevision` (global): ids, states and dates, never a title or a
+person. Never write either from code: a usecase would miss a cascade, a job and the
+importer. A new column that decides coverage joins its table's trigger, picture and
+baseline in one migration. Order is `id`, not `at` (a baseline row's is negative, so
+a change made while the baseline ran comes after it). Both are append-only for every
+role; a workspace's rows go only once it is deleted (its row's cascade, or the purge,
+which names it in `app.purging_tenant` so that its own deletes are not recorded). Nothing may be said of a date before
+`CoverageHistoryCapture.startedAt`.
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 

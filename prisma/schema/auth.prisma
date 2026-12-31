@@ -179,6 +179,7 @@ model Tenant {
   controlContributors                  ControlContributor[]
   controlEvidenceLinks                 ControlEvidenceLink[]
   evidenceControlLinks                 EvidenceControlLink[]
+  coverageHistoryEvents                CoverageHistoryEvent[]
   evidenceRiskLinks                    EvidenceRiskLink[]
   evidenceAssetLinks                   EvidenceAssetLink[]
   evidenceTags                         EvidenceTag[]

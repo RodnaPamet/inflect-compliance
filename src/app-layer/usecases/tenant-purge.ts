@@ -639,6 +639,10 @@ export async function purgeSoftDeletedTenants(
             ).$transaction(async (txRaw) => {
                 const tx = txRaw as typeof raw;
                 await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${txTimeoutMs}`);
+                // Names the workspace being emptied, for this transaction alone: the
+                // coverage history's triggers record none of these deletes
+                // (migration 20270410100000_coverage_history).
+                await tx.$queryRawUnsafe(`SELECT set_config('app.purging_tenant', $1, true)`, tenant.id);
                 // STILL DELETED? The list was read before the tenants ahead of
                 // this one were purged and Anthropic was asked, minutes ago. A
                 // workspace restored since keeps its rows and its files, and
