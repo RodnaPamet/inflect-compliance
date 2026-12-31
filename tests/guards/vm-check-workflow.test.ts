@@ -42,6 +42,7 @@ type Step = { name?: string; uses?: string; with?: Record<string, unknown>; env?
 type Input = { type?: string; options?: string[] };
 const wf = yaml.load(read('.github/workflows/vm-check.yml')) as {
     on: { workflow_dispatch: { inputs: Record<string, Input> } };
+    concurrency?: { group?: string; queue?: string; 'cancel-in-progress'?: boolean };
     permissions: Record<string, string>;
     jobs: Record<string, { environment?: string; 'timeout-minutes'?: number; steps: Step[] }>;
 };
@@ -68,6 +69,12 @@ const PROBE_RUN =
 describe('the VM check workflow', () => {
     it('runs only when a person dispatches it', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
+    });
+
+    it('runs one at a time and cancels nothing: not a run in flight, not one waiting in line', () => {
+        // A run waiting for approval holds the group. Without `queue: max`
+        // GitHub keeps one run behind it and cancels that one at the next dispatch.
+        expect(wf.concurrency).toEqual({ group: 'vm-check', queue: 'max', 'cancel-in-progress': false });
     });
 
     it('runs in the production environment, whose reviewer approves each run, with a time limit', () => {
