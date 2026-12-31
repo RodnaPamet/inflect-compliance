@@ -70,6 +70,7 @@ export function StartCloseModal({
             <FormField label={t('erp.close.start.assignee')} description={t('erp.close.start.assigneeHint')}>
                 <UserCombobox
                     tenantSlug={tenantSlug}
+                    seatsOf="ERP"
                     id="erp-close-start-assignee"
                     selectedId={assignee}
                     onChange={(id: string | null) => setAssignee(id)}
