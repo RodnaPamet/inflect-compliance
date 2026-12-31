@@ -15,6 +15,12 @@ import { setOrganizationEditionAsPlatform } from '@/app-layer/usecases/org-produ
 import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { assertEditionAdmitsRequest, readTenantEdition, tenantEditionAdmitsPage } from '@/lib/edition/tenant-edition';
 
+const mockCardSubscriptions = jest.fn();
+jest.mock('@/lib/stripe-modules', () => ({
+    ...jest.requireActual<typeof import('@/lib/stripe-modules')>('@/lib/stripe-modules'),
+    cardSubscriptionsOf: (customer: string) => mockCardSubscriptions(customer),
+}));
+
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(120_000);
 
@@ -227,6 +233,18 @@ describe('the switch to the audit edition waits for what it would leave running'
         expect(error.message).toContain(granted);
         expect(error.details).toMatchObject({ reason: 'EDITION_SWITCH_NOT_CLEAR', modules: [granted] });
         await setOrganizationModuleGrantAsPlatform({ organizationSlug: SETUP, module: granted, granted: false });
+    });
+
+    it('a card that still pays for a module refuses it, also once its grant is withdrawn', async () => {
+        const account = await prisma.organizationBillingAccount.create({ data: { organizationId: orgIds[SETUP]!, stripeCustomerId: `cus_${SUITE}` } });
+        // Stripe is asked, not our rows: a card that pays for a plan the operator gave stands in none.
+        const subscription = { id: `sub_${SUITE}`, status: 'active', namedOffer: 'CRM', items: [{ priceId: 'price_of_before', quantity: 2 }] };
+        mockCardSubscriptions.mockResolvedValue([subscription, { ...subscription, id: `sub_${SUITE}_2`, status: 'past_due', namedOffer: null }]);
+        const error = await refusedSwitch();
+        expect(mockCardSubscriptions).toHaveBeenCalledWith(`cus_${SUITE}`);
+        expect(error.message).toContain(`A card still pays for these module plans: CRM, sub_${SUITE}_2.`);
+        expect(error.details).toMatchObject({ reason: 'EDITION_SWITCH_NOT_CLEAR', modules: [], paidByCard: ['CRM', `sub_${SUITE}_2`] });
+        await prisma.organizationBillingAccount.delete({ where: { id: account.id } });
     });
 
     it('an enabled integration connection in a live workspace refuses it, naming the workspace', async () => {

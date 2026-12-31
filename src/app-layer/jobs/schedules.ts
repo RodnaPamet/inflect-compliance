@@ -16,7 +16,7 @@
  *   - task-reminder-dispatch:  every minute (send due module task reminders)
  *   - task-reminder-rebuild:   daily 03:40 UTC (re-derive waiting task reminders)
  *   - module-automation-sweep-dispatch: every 4 hours at :25 UTC (each module's rule sweep per workspace)
- *   - module-subscription-lifecycle: daily 07:35 UTC (module term notices + ending subscriptions left read-only)
+ *   - module-subscription-lifecycle: daily 07:35 UTC (card payments compared with Stripe + module term notices + ending subscriptions left read-only)
  *   - data-lifecycle:          daily at 03:00 UTC (purge + retention)
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
@@ -231,7 +231,7 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // by the day, so once a day is enough.
         pattern: '35 7 * * *',
         tz: 'UTC',
-        description: 'End every module subscription left read-only 30 days after its grace whose payment is not held, as a LIFECYCLE ENDED event through the one writer (paused by the plan-change brake; nothing is deleted), then tell the owners and admins of each workspace given a module what its term is doing: a trial ending, a grace running, read-only, suspended, ended, the export closing.',
+        description: 'Record what an organization pays for by card and no Stripe webhook brought (hosted deployments; paused by the plan-change brake), then end every module subscription left read-only 30 days after its grace whose payment is not held, as a LIFECYCLE ENDED event through the one writer (paused by the plan-change brake; nothing is deleted), then tell the owners and admins of each workspace given a module what its term is doing: a trial ending, a grace running, read-only, suspended, ended, the export closing.',
         defaultPayload: {},
     },
     {
