@@ -208,12 +208,16 @@ page	erp/bank	-	REFUSE	REFUSE	REFUSE
 page	erp/bank/accounts/[bankAccountId]	-	REFUSE	REFUSE	REFUSE
 page	erp/bank/matches	-	REFUSE	REFUSE	REFUSE
 page	erp/bank/transactions	-	REFUSE	REFUSE	REFUSE
+page	erp/bills	-	REFUSE	REFUSE	REFUSE
+page	erp/bills/[billId]	-	REFUSE	REFUSE	REFUSE
+page	erp/bills/protocols	-	REFUSE	REFUSE	REFUSE
 page	erp/cash	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/boxes	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/counts	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/vouchers	-	REFUSE	REFUSE	REFUSE
 page	erp/close	-	REFUSE	REFUSE	REFUSE
 page	erp/close/[runId]	-	REFUSE	REFUSE	REFUSE
+page	erp/customers	-	REFUSE	REFUSE	REFUSE
 page	erp/filings	-	REFUSE	REFUSE	REFUSE
 page	erp/filings/corporate-tax	-	REFUSE	REFUSE	REFUSE
 page	erp/filings/packets/[packetId]	-	REFUSE	REFUSE	REFUSE
@@ -234,6 +238,8 @@ page	erp/hr/payroll/[runId]	-	REFUSE	REFUSE	REFUSE
 page	erp/hr/payroll/own	-	REFUSE	REFUSE	REFUSE
 page	erp/hr/team	-	REFUSE	REFUSE	REFUSE
 page	erp/inventory	-	REFUSE	REFUSE	REFUSE
+page	erp/invoices	-	REFUSE	REFUSE	REFUSE
+page	erp/invoices/[documentId]	-	REFUSE	REFUSE	REFUSE
 page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE
@@ -251,6 +257,8 @@ page	erp/purchasing/supplier-terms	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/deliveries	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/outlets	-	REFUSE	REFUSE	REFUSE
+page	erp/setup	-	REFUSE	REFUSE	REFUSE
+page	erp/suppliers	-	REFUSE	REFUSE	REFUSE
 page	erp/tax	-	REFUSE	REFUSE	REFUSE
 page	erp/tax/packages/[packageId]	-	REFUSE	REFUSE	REFUSE
 page	erp/warehouse	-	REFUSE	REFUSE	REFUSE

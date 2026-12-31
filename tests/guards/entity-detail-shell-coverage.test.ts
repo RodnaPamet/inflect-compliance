@@ -108,6 +108,9 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/erp/journals/[journalId]/JournalClient.tsx", entity: "ERP journal" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerClient.tsx", entity: "ERP account ledger" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/tax/packages/[packageId]/PackageClient.tsx", entity: "ERP tax package" },
+  // One invoice or note, and one supplier bill. Each server page delegates to its client.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/invoices/[documentId]/InvoiceClient.tsx", entity: "ERP invoice" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/bills/[billId]/BillClient.tsx", entity: "ERP supplier bill" },
   // Inflect Business P22.1 — one employment. Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/EmploymentClient.tsx", entity: "ERP employment" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetClient.tsx", entity: "ERP fixed asset" },
