@@ -22,6 +22,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { permissionsForMembership } from '@/lib/permissions';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import {
     assertCrm,
     assertCrmMailReviewer,
@@ -408,7 +409,7 @@ async function command(
     });
 }
 
-/** Whether a member may be given this conversation: named by its mailbox, active, and able to read it. */
+/** Whether a member may be given this conversation: named by its mailbox, active, able to read it, and with a seat where seats are counted. */
 async function assertAssignable(db: PrismaTx, ctx: RequestContext, row: ThreadRow, userId: string): Promise<void> {
     const refuse = () =>
         badRequest('That member cannot work this conversation.', { reason: 'CRM_MAIL_ASSIGNEE_NOT_ELIGIBLE', field: 'assigneeUserId' });
@@ -424,6 +425,7 @@ async function assertAssignable(db: PrismaTx, ctx: RequestContext, row: ThreadRo
     if (!member) throw refuse();
     const crm = permissionsForMembership(member).crm;
     if (!crm.view || (row.visibility === 'PRIVATE' && !crm.mail_review)) throw refuse();
+    await assertSeatsInTx(db, ctx, 'CRM', [userId], refuse());
 }
 
 /**

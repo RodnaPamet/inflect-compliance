@@ -356,6 +356,7 @@ export function ChannelSheet({
                                 <UserCombobox
                                     multiple
                                     tenantSlug={tenantSlug}
+                                    seatsOf="CRM"
                                     id="crm-channels-people"
                                     selectedIds={pickedIds}
                                     maxSelected={CHANNEL_ASSIGNEES_MAX}

@@ -46,6 +46,8 @@ export interface Member {
     // fall back to a stable "User <shortId>" label when both are missing.
     email: string | null;
     image: string | null;
+    /** Has no seat in the module the picker chooses for (`seatsOf`), so its server would refuse them. */
+    withoutSeat?: boolean;
 }
 
 // ─── Shared props ───────────────────────────────────────────────────
@@ -99,6 +101,12 @@ interface BaseUserComboboxProps {
      * Clients alone). The server decides, from roles the client never sees.
      */
     audience?: "task-reviewer" | "evidence-requestee";
+    /**
+     * The module the choice is for, where people need a seat in it (#6939).
+     * Somebody without one is listed, marked, and cannot be chosen anew; a
+     * record that names them already goes on showing their name.
+     */
+    seatsOf?: "CRM" | "ERP";
     className?: string;
 }
 
@@ -122,18 +130,21 @@ export type UserComboboxProps = SingleProps | MultipleProps;
 
 export function useTenantMembers(
     tenantSlug: string,
-    options?: { enabled?: boolean; audience?: "task-reviewer" | "evidence-requestee" },
+    options?: { enabled?: boolean; audience?: "task-reviewer" | "evidence-requestee"; seatsOf?: "CRM" | "ERP" },
 ) {
     const enabled = options?.enabled ?? true;
     const rosterUrl = `/api/t/${tenantSlug}/users/assignable`;
-    const audienceQuery = options?.audience ? `?audience=${options.audience}` : "";
+    const asked = new URLSearchParams();
+    if (options?.audience) asked.set("audience", options.audience);
+    if (options?.seatsOf) asked.set("seatsOf", options.seatsOf);
+    const query = asked.size > 0 ? `?${asked}` : "";
     // Raw `useSWR` (not `useTenantSWR`) because this hook needs a custom
     // fetcher: it fails SILENTLY to an empty roster on a non-OK response
     // (the picker must never crash on an auth miss) and projects the raw
     // payload into `Member[]` — neither fits useTenantSWR's fixed apiGet
     // fetcher. The tenant slug is in the URL, so the cache is per-tenant.
     const roster = useSWR<Member[]>(
-        enabled ? `${rosterUrl}${audienceQuery}` : null,
+        enabled ? `${rosterUrl}${query}` : null,
         async (url: string): Promise<Member[]> => {
             // B1 — the picker reads from the non-admin `/users/assignable`
             // endpoint (gated by `assertCanRead`, which every signed-in
@@ -159,12 +170,14 @@ export function useTenantMembers(
                 name: string | null;
                 email: string;
                 image: string | null;
+                withoutSeat?: boolean;
             }> = await res.json();
             return data.map((m) => ({
                 id: m.id,
                 name: m.name,
                 email: m.email,
                 image: m.image,
+                ...(m.withoutSeat ? { withoutSeat: true } : {}),
             }));
         },
         { dedupingInterval: 60_000 },
@@ -205,10 +218,11 @@ function memberLabel(member: Member): string {
     return `User ${member.id.slice(0, 8)}`;
 }
 
-function toOption(member: Member): ComboboxOption<Member> {
+function toOption(member: Member, whyNot?: string): ComboboxOption<Member> {
     return {
         value: member.id,
         label: memberLabel(member),
+        disabledTooltip: whyNot,
         // Avatar roadmap P1 — the people-picker renders identity
         // through the shared `<InitialsAvatar>` primitive (one
         // renderer, app-wide). Initials derive from the name, falling
@@ -250,6 +264,7 @@ export function UserCombobox(props: UserComboboxProps) {
         preloadedMembers,
         filter,
         audience,
+        seatsOf,
         className,
     } = props;
 
@@ -262,15 +277,20 @@ export function UserCombobox(props: UserComboboxProps) {
     const query = useTenantMembers(tenantSlug, {
         enabled: !preloadedMembers,
         audience,
+        seatsOf,
     });
 
     const members = preloadedMembers ?? query.data ?? [];
     const filtered = filter ? members.filter(filter) : members;
 
-    const options = React.useMemo(
-        () => filtered.map(toOption),
-        [filtered],
-    );
+    const selection = props.multiple ? props.selectedIds : props.selectedId;
+    const options = React.useMemo(() => {
+        // Whoever is chosen already can be taken out again, with or without a seat.
+        const chosen = (id: string) => (Array.isArray(selection) ? selection.includes(id) : selection === id);
+        return filtered.map((m) =>
+            toOption(m, m.withoutSeat && !chosen(m.id) ? t("withoutSeat", { module: seatsOf ?? "" }) : undefined),
+        );
+    }, [filtered, selection, seatsOf, t]);
 
     if (props.multiple) {
         const selectedOptions = options.filter((o) =>
