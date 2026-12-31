@@ -38,7 +38,7 @@ The inventory below is the count; this table is the posture of each category.
 | Security ephemeral | Tokens / sessions / credentials. `expiresAt`-driven; security lifetime, **not** a data-retention conversation. |
 | Regulatory artefact | Among them `AuditLog`, `OrgAuditLog`, `ReadinessSnapshot` — immutable + hash-chained; the NIS2 Article 23 incident triad (`Incident`, `IncidentNotification`, `IncidentTimelineEntry`) — incident + regulatory-notification records; `AgentActionReceipt` — externally-verifiable, mediator-signed AI-agent action evidence; and the access-review campaign tables. The inventory lists every one. Retention is a **legal** decision; we do not delete by default. |
 | PII subject | `User` — the GDPR right-to-erasure surface. **Undefined** beyond soft-delete. |
-| Financial | `BillingAccount`, `BillingEvent`, `OrganizationModuleSubscription`, `ModuleBillingEvent` — typically a 7-year regulatory floor; **needs finance input**. |
+| Financial | `BillingAccount`, `BillingEvent`, `OrganizationBillingAccount`, `OrganizationModuleSubscription`, `ModuleBillingEvent` — typically a 7-year regulatory floor; **needs finance input**. |
 
 ## Entity inventory
 
@@ -562,6 +562,7 @@ a `userId` but stores no contact PII).
 | `OrganizationModuleSeat` | Configuration | No | None — released by stamping `releasedAt` with a reason, never deleted (a trigger refuses any change to a released seat; no app DELETE); cascade on organization or holder delete | Org-plane (no tenantId) — which person holds a named seat of a module (CRM, ERP) of the organization, or which invitation reserves one (Inflect Business P12.1c). Names a person by user id only. Indefinite while the organization exists |
 | `OrganizationModuleSubscription` | Financial | No | None — moved forward only by the next billing event (a trigger refuses an older one), never deleted (no app DELETE); cascade on organization delete only (no delete path exists) | Org-plane (no tenantId) — an organization's commercial right to a module offer (CRM, ERP, both as Inflect Business; Inflect Business P12.1a). Carries no personal data. Regulatory min (typ. 7y) — **needs finance input** |
 | `ModuleBillingEvent` | Financial | No | None — written once (a trigger refuses any change; no app UPDATE or DELETE); cascade on organization delete only (no delete path exists) | Org-plane (no tenantId) — every module billing event handed to the subscription writer, with its outcome, applied or not (Inflect Business P12.1a). Carries no personal data. Regulatory min (typ. 7y) — **needs finance input** |
+| `OrganizationBillingAccount` | Financial | No | None — written by the first checkout, given a new customer id when the old customer was deleted in Stripe, never deleted; `RESTRICT` on organization delete (no delete path exists) | Org-plane (no tenantId) — the Stripe customer an organization pays its modules as: two ids, no name, address or card. Regulatory min (typ. 7y) — **needs finance input** |
 | `PackTemplateLink` | Configuration | No | None — global reference data, upserted by the deploy-time catalogue seed | Global catalogue, NOT tenant data. Unaffected by tenant deletion; no delete path exists. |
 | `PasswordResetToken` | Security ephemeral | No | `expiresAt` expiry (security) | DEFINED — expiry-driven |
 | `PreHire` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion. The JML joiner's pre-hire surface (#2715): a person the HRIS has hired who has no mailbox yet. Holds a name, department and start date — personal data, but the same fields the `Employee` row will carry once reconciled, and for a strictly shorter window. |
@@ -944,9 +945,9 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
   DPIA. Non-trivial — a dedicated follow-up effort (see Open questions).
 - **Owner:** Legal (obligation + lawful-basis carve-outs) + Engineering (flow).
 
-### Financial (4)
+### Financial (5)
 
-> `BillingAccount` · `BillingEvent` · `OrganizationModuleSubscription` · `ModuleBillingEvent`
+> `BillingAccount` · `BillingEvent` · `OrganizationBillingAccount` · `OrganizationModuleSubscription` · `ModuleBillingEvent`
 
 - **Default:** retain for the regulatory financial-records period — **typically 7
   years** in most jurisdictions. **Verify with finance.**

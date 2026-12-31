@@ -2951,6 +2951,8 @@ org-api	members	PUT	N/A	ADMIT	ADMIT
 org-api	members	DELETE	N/A	ADMIT	ADMIT
 org-api	members/leaver-access	GET	N/A	ADMIT	ADMIT
 org-api	module-plans	GET	N/A	ADMIT	REFUSE
+org-api	module-plans/checkout	POST	N/A	ADMIT	REFUSE
+org-api	module-plans/portal	POST	N/A	ADMIT	REFUSE
 org-api	module-plans/trials	POST	N/A	ADMIT	REFUSE
 org-api	module-seats	GET	N/A	ADMIT	REFUSE
 org-api	module-seats	POST	N/A	ADMIT	REFUSE
