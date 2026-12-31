@@ -9650,7 +9650,8 @@ before ERP is sold by card (decision 865).
   in it is named with its reason in `src/lib/erp/export/left-out.ts`, and a new table or column fails a guard until it is decided.
 - **Payroll, medical, bank and treasury records only for an Owner who holds that access** (U20), eight areas of the nineteen. The
   page names them with what each needs, and an Owner gives themselves the access there, also after the plan has ended.
-- **Not yet:** more than 100,000 records of one area (#7019).
+- **A million records of an area** make one file (#7019). The browser puts it together in pieces and waits out the read limit, so a
+  full one takes some three quarters of an hour.
 
 Left, and not of the combination: nothing. ERP's items, orders, accounts and assets are in the search since #6957.
 
