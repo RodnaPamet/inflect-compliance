@@ -184,7 +184,7 @@ describe('a month\'s batch', () => {
             data: {
                 tenantId: w.T1, bookId: book.bookId, periodCode: '2026-07', runNo: 1, currency: 'EUR', contentHash: 'c'.repeat(64), bookTotalMinor: 0, taxTotalMinor: cost + 1,
                 preparedByUserId: w.user.clerk, commandId: a.cmd(), commandHash: 'd'.repeat(64),
-                lines: { create: [{ tenantId: w.T1, assetId: line.assetId, componentId: line.componentId, schedulePurpose: 'TAX', periodCode: '2026-07', amountMinor: cost + 1, cumulativeMinor: cost + 1 }] },
+                lines: { create: [{ assetId: line.assetId, componentId: line.componentId, schedulePurpose: 'TAX', periodCode: '2026-07', amountMinor: cost + 1, cumulativeMinor: cost + 1 }] },
             },
         });
         await expect(prisma.erpDepreciationRun.update({ where: { id: excess.id }, data: { ...byHand, version: 2 } })).rejects.toThrow('ERP_DEPRECIATION_ABOVE_COST');

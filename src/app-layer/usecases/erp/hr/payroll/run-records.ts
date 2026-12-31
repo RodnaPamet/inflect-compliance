@@ -104,10 +104,10 @@ export function storedSlip(row: PayslipRow): StoredSlip {
     };
 }
 
-/** The stored form of one worked-out slip. The tenant is named on each row, as every nested row must. */
-export function slipData(tenantId: string, s: RunSlip): Prisma.ErpPayslipCreateManyRunInput {
+/** The stored form of one worked-out slip. Its workspace is the run's, which the relation itself names. */
+export function slipData(s: RunSlip): Prisma.ErpPayslipCreateManyRunInput {
     return {
-        tenantId, employmentId: s.employmentId, slipStatus: s.figures === null ? 'ISOLATED' : 'CALCULATED', isolationCode: s.isolation,
+        employmentId: s.employmentId, slipStatus: s.figures === null ? 'ISOLATED' : 'CALCULATED', isolationCode: s.isolation,
         frozenInput: canonicalJson(s.input), inputHash: s.inputHash,
         payslipFigures: s.figures === null ? null : canonicalJson(s.figures),
         payslipDelta: s.delta === null ? null : canonicalJson(s.delta), figuresHash: s.figuresHash,
