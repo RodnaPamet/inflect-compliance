@@ -9652,7 +9652,8 @@ before ERP is sold by card (decision 865).
   page names them with what each needs, and an Owner gives themselves the access there, also after the plan has ended.
   A payslip says when somebody fell ill, and a filing to НОИ also where the benefit is paid, so each is an area of its own.
 - **A page ends where the rows under its records are 5,000**, one record at least: a month of depreciation has a line for every asset.
-- **Not yet:** more than 100,000 records of one area (#7019).
+- **A million records of an area** make one file (#7019). The browser puts it together in pieces and waits out the read limit, so a
+  full one takes some three quarters of an hour.
 
 Left, and not of the combination: nothing. ERP's items, orders, accounts and assets are in the search since #6957.
 
