@@ -113,4 +113,25 @@ describe('FilterToolbar — search inside the filter dropdown', () => {
             jest.useRealTimers();
         }
     });
+
+    it.each([
+        ['closing the picker', () => fireEvent.click(document.querySelector('[data-filter-trigger]') as HTMLElement)],
+        ['Enter', () => fireEvent.keyDown(document.querySelector('#probe-search input') as HTMLElement, { key: 'Enter' })],
+    ])('%s within the wait does not lose the text', async (_, finish) => {
+        render(<Shell />);
+        fireEvent.click(document.querySelector('[data-filter-trigger]') as HTMLElement);
+        const input = await waitFor(() => {
+            const box = document.querySelector<HTMLInputElement>('#probe-search input');
+            if (!box) throw new Error('the picker is not open yet');
+            return box;
+        });
+        jest.useFakeTimers();
+        try {
+            fireEvent.change(input, { target: { value: 'iso' } });
+            finish();
+            expect(screen.getByTestId('committed-search').textContent).toBe('iso');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });
