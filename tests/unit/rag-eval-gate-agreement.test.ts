@@ -36,6 +36,7 @@ import * as path from 'node:path';
 
 import * as gateModule from '@/app-layer/services/knowledge-search-mount';
 import { resolveKnowledgeSearchMount, type KnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
+import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
 import { retrieverRevisionKey } from '@/lib/ai/embeddings';
 import {
     RECALL_AT,
@@ -404,7 +405,7 @@ describe('3. a reranker is part of the revision both sides key by (Retriever 2.2
     it('the probe asks the store at the rerank pool’s depth, as the product does, and reads its plans there', () => {
         const reader = makeRequestContext('READER');
         const probe = productQuery(reader, STUB_EMBEDDING_MODEL, [1, 0], RERANK);
-        expect(probe.k).toBe(50);
+        expect(probe.k).toBe(KNOWLEDGE_RERANK_POOL);
         const revision = retrieverRevision(E5, RERANK);
         if (revision.indexParams.method !== 'hnsw') throw new Error('the deployment revision is an HNSW search');
         expect(searchSettings(probe.k).efSearch).toBe(revision.indexParams.efSearch);

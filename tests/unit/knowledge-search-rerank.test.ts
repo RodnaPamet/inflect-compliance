@@ -2,7 +2,7 @@
  * `searchKnowledge` with a reranker (Retriever Phase 2.2-2.3,
  * `docs/ai-architecture/nemotron-retriever.md`):
  *
- *   • the store is asked for the rerank pool (50), not the revision's k;
+ *   • the store is asked for the rerank pool (30), not the revision's k;
  *   • the WHOLE pool is hydrated first, and the cross-encoder is sent only the
  *     passages that survived hydration, in dense order;
  *   • the cross-encoder's order decides the hits, a prefix of the revision's k;
@@ -50,6 +50,7 @@ import {
 } from '@/app-layer/services/knowledge-search-revision';
 import { searchKnowledge } from '@/app-layer/usecases/knowledge-search';
 import {
+    MAX_RERANK_PASSAGES,
     retrieverRevisionKey,
     StubEmbeddingProvider,
     StubRerankProvider,
@@ -117,7 +118,10 @@ describe('the revision says whether a search reranks', () => {
         expect(reranked.k).toBe(plain.k);
         expect(knowledgeRetrievalDepth(null)).toBe(KNOWLEDGE_RETRIEVAL_K);
         expect(knowledgeRetrievalDepth(STUB_RERANK_MODEL)).toBe(KNOWLEDGE_RERANK_POOL);
-        expect(KNOWLEDGE_RERANK_POOL).toBe(50);
+        // Wide enough for the record's k, and never more than a reranker is sent.
+        expect(KNOWLEDGE_RERANK_POOL).toBeGreaterThanOrEqual(KNOWLEDGE_RETRIEVAL_K);
+        expect(KNOWLEDGE_RERANK_POOL).toBeLessThanOrEqual(MAX_RERANK_PASSAGES);
+        expect(KNOWLEDGE_RERANK_POOL).toBe(30);
     });
 });
 

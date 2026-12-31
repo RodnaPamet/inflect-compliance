@@ -841,8 +841,8 @@ exec)
     fi
     [[ " $* " == *" -o /dev/null "* ]] || printf '[{"index":0,"score":0.9,"text":"${SENTINEL}"}]'
     n="$(grep -o 'synthetic passage' <<< "$body" | wc -l)"
-    if [ "$n" != 50 ]; then printf '200 0.500000\\n'; exit 0; fi
-    kind=text; [ "\${#body}" -lt 100000 ] || kind=table
+    if [ "$n" != ${KNOWLEDGE_RERANK_POOL} ]; then printf '200 0.500000\\n'; exit 0; fi
+    kind=text; [ "\${#body}" -lt ${KNOWLEDGE_RERANK_POOL * 2_000} ] || kind=table
     q="$(( $(cat "$FAKE_ROOT/$kind" 2>/dev/null || echo 0) + 1 ))"; echo "$q" > "$FAKE_ROOT/$kind"
     if [ "$kind" = table ]; then
         if [ -n "\${FAKE_TABLE_CUT:-}" ]; then printf '000 60.001\\n'; exit 28; fi
@@ -933,7 +933,7 @@ esac
         // Two token counts, the warm-up of 10, then 10 pools of text and 3 of tables.
         expect(bodies.filter((b) => b.texts === undefined)).toHaveLength(2);
         const pools = bodies.filter((b) => b.texts !== undefined);
-        expect(pools.map((b) => b.texts?.length)).toEqual([10, ...Array(13).fill(50)]);
+        expect(pools.map((b) => b.texts?.length)).toEqual([10, ...Array(13).fill(KNOWLEDGE_RERANK_POOL)]);
         expect(Object.keys(pools[0]).sort()).toEqual(['query', 'raw_scores', 'return_text', 'texts', 'truncate']);
         const longest = pools.map((b) => Math.max(...(b.texts ?? []).map((t) => t.length)));
         expect(longest.slice(0, 11)).toEqual(Array(11).fill(1200));
