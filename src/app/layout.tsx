@@ -4,8 +4,8 @@ import { getLocale, getMessages, getNow, getTimeZone } from 'next-intl/server';
 import { MessagesProvider } from '@/components/i18n/MessagesProvider';
 import { TextsScript } from '@/components/i18n/TextsScript';
 import { resolveLocale } from '@/lib/locale-constants';
-import { SupportEmailProvider } from '@/components/layout/support-email';
-import { supportEmail } from '@/lib/support/support-email';
+import { SupportProvider } from '@/components/layout/support-email';
+import { statusPageUrl, supportEmail } from '@/lib/support/support-email';
 import { Providers } from './providers';
 import { CatalogueScope } from '@/components/i18n/full-catalogue';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
@@ -164,7 +164,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <CatalogueScope partial={partial}>
                     <MessagesProvider locale={locale} timeZone={timeZone} now={now} texts={texts}>
                         <Providers>
-                            <SupportEmailProvider address={supportEmail()}>{children}</SupportEmailProvider>
+                            <SupportProvider email={supportEmail()} statusPage={statusPageUrl()}>{children}</SupportProvider>
                         </Providers>
                     </MessagesProvider>
                 </CatalogueScope>
