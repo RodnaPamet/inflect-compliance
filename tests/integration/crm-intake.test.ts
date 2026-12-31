@@ -19,6 +19,7 @@ import { NextRequest } from 'next/server';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -26,6 +27,7 @@ import {
     createCrmIntakeForm,
     getCrmIntakeForm,
     listCrmIntakeForms,
+    membersWhoWorkLeads,
     publishCrmIntakeForm,
     setCrmIntakeFormStatus,
 } from '@/app-layer/usecases/crm/intake-forms';
@@ -292,7 +294,24 @@ describe('assignment', () => {
                 definition: definition({ assigneeUserIds: [user.reader] }) as never,
             }),
         ).rejects.toMatchObject({ details: { reason: 'CRM_INTAKE_ASSIGNEE_CANNOT_WORK_LEADS' } });
+        // Nor somebody without a seat, where CRM is bought by the seat (#6939).
+        await withSeatsFor(prisma, T1, 'CRM', [user.owner], () =>
+            expect(publishCrmIntakeForm(owner, form.id, { expectedVersion: form.version, definition: definition({ assigneeUserIds: [user.seller1] }) as never }))
+                .rejects.toMatchObject({ details: { reason: 'CRM_PERSON_WITHOUT_SEAT' } }));
+        // And is passed over when a lead arrives at a form that names them already.
+        const able = () => runInTenantContext(owner, (db) => membersWhoWorkLeads(db, T1, [user.seller1, user.owner]));
+        expect(await withSeatsFor(prisma, T1, 'CRM', [user.owner], able)).toEqual([user.owner]);
+        expect(await able()).toEqual([user.seller1, user.owner]);
         expect((await getCrmIntakeForm(owner, form.id)).form).toMatchObject({ status: 'DRAFT', publishedVersion: null });
+
+        // Once the live version names them, they stay on the next one too, and a newcomer still needs a seat.
+        const live = await publishCrmIntakeForm(owner, form.id, { expectedVersion: form.version, definition: definition({ assigneeUserIds: [user.seller1] }) as never });
+        await withSeatsFor(prisma, T1, 'CRM', [user.owner], async () => {
+            const publish = (assigneeUserIds: string[]) =>
+                publishCrmIntakeForm(owner, form.id, { expectedVersion: live.form.version, definition: definition({ assigneeUserIds }) as never });
+            await expect(publish([user.seller1, user.seller2])).rejects.toMatchObject({ details: { reason: 'CRM_PERSON_WITHOUT_SEAT' } });
+            expect((await publish([user.seller1, user.owner])).version.assigneeUserIds).toEqual([user.seller1, user.owner]);
+        });
     });
 });
 
