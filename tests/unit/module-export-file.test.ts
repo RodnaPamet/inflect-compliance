@@ -6,6 +6,7 @@ import {
     MODULE_EXPORT_MAX_PAGES,
     collectModuleExport,
     moduleExportFileName,
+    type ModuleExportCollection,
 } from '@/app/t/[tenantSlug]/(app)/admin/modules/module-export-file';
 
 function page(rows: number[], nextCursor: string | null, over: Record<string, unknown> = {}) {
@@ -24,6 +25,18 @@ function page(rows: number[], nextCursor: string | null, over: Record<string, un
 const answer = (body: unknown, status = 200) =>
     ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
 
+/** Waits nothing and says how long it was asked to. */
+function noWait() {
+    const waited: number[] = [];
+    return { waited, wait: async (seconds: number) => void waited.push(seconds) };
+}
+
+/** The rows of the file as somebody who opens it reads them. */
+async function rowsOf(result: ModuleExportCollection): Promise<{ id: string }[]> {
+    if (!result.ok) throw new Error(result.kind);
+    return JSON.parse(`[${await new Blob([...result.file.rows]).text()}]`) as { id: string }[];
+}
+
 describe('collectModuleExport', () => {
     it('reads every page in order and makes one file', async () => {
         const asked: (string | null)[] = [];
@@ -40,22 +53,28 @@ describe('collectModuleExport', () => {
         );
         expect(asked).toEqual([null, 'c1', 'c2']);
         expect(progress).toEqual([2, 3, 4]);
-        expect(result).toEqual({
+        expect(result).toMatchObject({
             ok: true,
-            file: {
-                contract: 'inflect-crm-export/1',
-                module: 'CRM',
-                kind: 'accounts',
-                exportedAt: '2026-12-19T10:00:00.000Z',
-                rowCount: 4,
-                rows: [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }, { id: 'r4' }],
-            },
+            file: { contract: 'inflect-crm-export/1', module: 'CRM', kind: 'accounts', exportedAt: '2026-12-19T10:00:00.000Z', rowCount: 4 },
         });
+        expect(await rowsOf(result)).toEqual([{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }, { id: 'r4' }]);
     });
 
     it('an empty kind is a file of no rows, not a refusal', async () => {
         const result = await collectModuleExport('CRM', 'accounts', async () => answer(page([], null)));
         expect(result).toMatchObject({ ok: true, file: { rowCount: 0, rows: [] } });
+        expect(await rowsOf(result)).toEqual([]);
+    });
+
+    it('keeps the text of a long kind as pieces, and loses nothing between two', async () => {
+        const long = 'x'.repeat(1024 * 1024);
+        let n = 0;
+        const result = await collectModuleExport('CRM', 'accounts', async () => {
+            n += 1;
+            return answer(page([], n < 10 ? `c${n}` : null, { rows: [{ id: `r${n}`, long }] }));
+        });
+        expect(result.ok && result.file.rows.length).toBeGreaterThan(1);
+        expect((await rowsOf(result)).map((r) => r.id)).toEqual(Array.from({ length: 10 }, (_, i) => `r${i + 1}`));
     });
 
     it('a refusal part way makes no file and hands back the server body', async () => {
@@ -68,7 +87,7 @@ describe('collectModuleExport', () => {
     });
 
     it('a server error keeps no body', async () => {
-        const result = await collectModuleExport('CRM', 'accounts', async () => answer({ secret: 'x' }, 500));
+        const result = await collectModuleExport('CRM', 'accounts', async () => answer({ secret: 'x' }, 500), undefined, noWait());
         expect(result).toEqual({ ok: false, kind: 'REFUSED', body: null });
     });
 
@@ -76,7 +95,7 @@ describe('collectModuleExport', () => {
         await expect(
             collectModuleExport('CRM', 'accounts', async () => {
                 throw new Error('offline');
-            }),
+            }, undefined, noWait()),
         ).resolves.toEqual({ ok: false, kind: 'FAILED' });
         await expect(collectModuleExport('CRM', 'accounts', async () => answer({ rows: 'no' }))).resolves.toEqual({
             ok: false,
@@ -107,9 +126,51 @@ describe('collectModuleExport', () => {
 
     it('more pages than the cap is TOO_LARGE, with no file', async () => {
         let n = 0;
-        const result = await collectModuleExport('CRM', 'accounts', async () => answer(page([n], `c${++n}`)));
+        const result = await collectModuleExport('CRM', 'accounts', async () => answer(page([n], `c${++n}`)), undefined, noWait());
         expect(result).toEqual({ ok: false, kind: 'TOO_LARGE' });
         expect(n).toBe(MODULE_EXPORT_MAX_PAGES);
+    });
+
+    it('goes on where it was after a lost connection, a release and an answer that broke off', async () => {
+        const how = noWait();
+        const heard: boolean[] = [];
+        const asked: (string | null)[] = [];
+        const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+        const brokenOff = async () => ({ ok: true, status: 200, json: () => Promise.reject(new TypeError('network error')) }) as unknown as Response;
+        const answers = [async () => answer(page([1], 'c1')), lost, async () => answer('Bad gateway', 502), brokenOff, async () => answer(page([2], 'c2')), lost, async () => answer(page([3], null))];
+        const result = await collectModuleExport('CRM', 'accounts', (cursor) => {
+            asked.push(cursor);
+            return answers.shift()!();
+        }, undefined, { ...how, onUnanswered: (is) => heard.push(is) });
+        expect((await rowsOf(result)).map((r) => r.id)).toEqual(['r1', 'r2', 'r3']);
+        expect(asked).toEqual([null, 'c1', 'c1', 'c1', 'c1', 'c2', 'c2']);
+        // Each page has all its waits, and the owner hears when it began and when it was over.
+        expect(how.waited).toEqual([5, 15, 30, 5]);
+        expect(heard).toEqual([true, true, true, false, true, false]);
+    });
+
+    it('gives up on a page that nothing answers for five minutes, and on the application’s own error after two more tries', async () => {
+        const away = noWait();
+        expect(await collectModuleExport('CRM', 'accounts', async () => answer(null, 503), undefined, away)).toEqual({ ok: false, kind: 'REFUSED', body: null });
+        expect(away.waited.reduce((sum, s) => sum + s, 0)).toBeGreaterThanOrEqual(280);
+        const broken = noWait();
+        expect(await collectModuleExport('CRM', 'accounts', async () => answer(null, 500), undefined, broken)).toMatchObject({ kind: 'REFUSED' });
+        expect(broken.waited).toEqual([5, 15]);
+    });
+
+    it('asks for the pages of a long export at a pace that leaves the owner’s other pages room', async () => {
+        const how = noWait();
+        let n = 0;
+        await collectModuleExport('CRM', 'accounts', async () => answer(page([n], ++n < 60 ? `c${n}` : null)), undefined, how);
+        // The clock does not move here, so each page past the first twenty waits almost its whole turn: under 90 a minute.
+        expect(how.waited).toHaveLength(40);
+        expect(Math.min(...how.waited)).toBeGreaterThan(0.6);
+    });
+
+    it('says when the last page was read beside the first', async () => {
+        const pages = [page([1], 'c1'), page([2], null, { exportedAt: '2026-12-19T10:41:00.000Z' })];
+        const result = await collectModuleExport('CRM', 'accounts', async () => answer(pages.shift()));
+        expect(result).toMatchObject({ file: { exportedAt: '2026-12-19T10:00:00.000Z', readUntil: '2026-12-19T10:41:00.000Z' } });
     });
 });
 
