@@ -48,11 +48,11 @@ interface ScanJob {
     strategy: { matrix: { user: ScanUser[] } };
 }
 
-/** The one job of a scan workflow. */
+/** The one job of a scan workflow that signs people in; the nightly has a second, which builds the application for it. */
 function scanJob(file: string): ScanJob {
-    const workflow = yaml.load(fs.readFileSync(path.join(ROOT, '.github/workflows', file), 'utf8')) as { jobs: Record<string, ScanJob> };
-    const [job, ...rest] = Object.values(workflow.jobs);
-    if (!job || rest.length > 0) throw new Error(`${file} should hold one job`);
+    const workflow = yaml.load(fs.readFileSync(path.join(ROOT, '.github/workflows', file), 'utf8')) as { jobs: Record<string, Partial<ScanJob>> };
+    const [job, ...rest] = Object.values(workflow.jobs).filter((j): j is ScanJob => j.strategy?.matrix.user !== undefined);
+    if (!job || rest.length > 0) throw new Error(`${file} should hold one job that signs people in`);
     return job;
 }
 
