@@ -22,7 +22,7 @@ import {
 } from "react";
 import { AnimatedSizeContainer } from "../animated-size-container";
 import { useKeyboardShortcut, useMediaQuery } from "../hooks";
-import { Check, LoadingSpinner, Magic } from "../icons";
+import { Check, LoadingSpinner } from "../icons";
 import { Popover } from "../popover";
 import { FilterRangePanel } from "./filter-range-panel";
 import { FilterScroll } from "./filter-scroll";
@@ -54,7 +54,6 @@ type FilterSelectProps = {
   onSearchChange?: (search: string) => void;
   onSelectedFilterChange?: (key: string | null) => void;
   activeFilters?: ActiveFilterInput[];
-  askAI?: boolean;
   isAdvancedFilter?: boolean;
   /**
    * When set, the top-level search input becomes a LIVE content search
@@ -96,7 +95,6 @@ export function FilterSelect({
   onSearchChange,
   onSelectedFilterChange,
   activeFilters,
-  askAI,
   isAdvancedFilter = false,
   searchPlaceholder,
   searchValue,
@@ -354,16 +352,7 @@ export function FilterSelect({
                   onEmptySubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (askAI) {
-                      onSelect(
-                        "ai",
-                        // Prepend search with selected filter label for more context
-                        selectedFilter
-                          ? `${selectedFilter.label} ${search}`
-                          : search,
-                      );
-                      setIsOpen(false);
-                    } else if (
+                    if (
                       // Enter applies the typed text only where it is the
                       // offered value: a free-text filter (no option list),
                       // which `CommandEmpty` renders as a pickable row. For a
@@ -460,7 +449,6 @@ export function FilterSelect({
                       search={search}
                       selectedFilter={selectedFilter}
                       onSelect={() => selectOption(search)}
-                      askAI={askAI}
                     >
                       {resolveEmptyStateFor(emptyState, selectedFilterKey)}
                     </CommandEmpty>
@@ -660,13 +648,11 @@ const CommandEmpty = ({
   search,
   selectedFilter,
   onSelect,
-  askAI,
   children,
 }: PropsWithChildren<{
   search: string;
   selectedFilter?: Filter | null;
   onSelect: () => void;
-  askAI?: boolean;
 }>) => {
   const tFilter = useTranslations("ui.filterList");
   // If the selected filter has no options (and shouldFilter is true,
@@ -694,18 +680,6 @@ const CommandEmpty = ({
         }}
         onSelect={onSelect}
       />
-    );
-  }
-
-  // Ask AI option should only be shown if no filter is selected and the user has typed something in the search input
-  if (!selectedFilter && askAI && search) {
-    return (
-      <Command.Empty className="flex min-w-[180px] items-center space-x-2 rounded-md bg-bg-muted px-3 py-2">
-        <Magic className="h-4 w-4" />
-        <p className="text-center text-sm text-content-default">
-          Ask AI <span className="text-content-emphasis">&quot;{search}&quot;</span>
-        </p>
-      </Command.Empty>
     );
   }
 
