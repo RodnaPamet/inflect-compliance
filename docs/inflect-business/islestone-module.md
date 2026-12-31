@@ -7624,6 +7624,75 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
   offer in both languages) and the units in `tests/unit/billing/`. `withModuleOnSale` (`tests/helpers/module-on-sale.ts`)
   runs the real readers as on the day of the switch.
 
+As built (8.7a, what a card pays for reaches the subscriptions), 2026-12-31:
+
+- **What it is.** The half of paying by card that listens. Nothing here can start a payment: no route makes a customer,
+  no price is set, and checkout is off. It goes out first, because from the first customer on every container has to
+  understand what Stripe says of them.
+- **Two kinds of customer.** An organization pays its modules as a Stripe customer of its own
+  (`OrganizationBillingAccount`, two ids and nothing else; no workspace reads it). A workspace pays its plan as another.
+  The customer an event names says whose it is, so nothing has to be guessed from prices or from what stands on a
+  subscription.
+- **All of the customer, not one event.** Whatever an event says, every subscription of the customer is read
+  from Stripe, and what they pay for together is recorded (`src/lib/billing/module-card-payments.ts`). Two checkouts
+  that were both paid give the seats of both. CRM changed to Inflect Business in the portal ends one and begins the
+  other. A price that was raised leaves whoever bought at the old one with what they have.
+- **The time is the reading's.** The writer refuses an event no later than the last one it saw. Stripe stamps its events
+  by the second and sends several within one, so with Stripe's time a payment could be refused as older than the
+  creation it belongs to. Recorded is therefore when the reading began. A reading that arrives late is stale, and
+  nothing is lost by it: whatever changed after a reading has an event of its own, whose reading begins later.
+- **Who has the last word.** The operator. A card's end ends only what a card pays for
+  (`OrganizationModuleSubscription.stripeSubscriptionId`), and a payment does not take over a plan given by hand, nor
+  bring back one ended by hand. A suspension is neither lifted nor ended by a card, and a plan that a card begins beside
+  a suspended one of the same module is suspended too: an owner could else lift it by changing CRM to Inflect Business.
+- **A payment that gives nothing is said**, with its reason and each time (`PaidForNothing`): to the operator, in the
+  log. Sending the event again would mend none of these, so it is acknowledged.
+- **While a payment is owed** the seats stay as they were, so nobody gets fifty seats for seven days by a card that
+  fails. One exception: where nothing stands here for the plan yet, because the card declined a change of plan, it
+  begins as owed with the seats asked for. Its people would else lose the module at once.
+- **"Pays for nothing" is believed only of a customer that Stripe knows.** With the keys of another account or of the
+  test mode Stripe knows none of them, and every paid plan would have ended the next morning.
+- **Migration** `20270406100000_organization_billing_account`: a table that starts empty and a nullable column.
+- **Tests.** `tests/integration/module-card-payments.test.ts` sends events signed by Stripe's own library to the real
+  route over the real database, with a stand-in for what Stripe answers. No test here has talked to Stripe itself; that
+  is a step of the owner's with test keys, before checkout is turned on.
+
+As built (8.7b, an owner opens the payment page), 2026-12-31:
+
+- **What it is.** The half that buys: two routes, "Buy by card" and "Manage payment" on the organization's page, and what
+  they say in both languages. `MODULE_PAID_CHECKOUT_ACTIVE` stays off, so nobody can buy: the button is not there and the
+  route refuses.
+- **One rule for the page and the route** (`src/lib/billing/module-checkout.ts`). It refuses where a payment would give
+  nothing or would be a second one for the same thing. A trial and a plan that has ended keep nobody from buying.
+- **Nothing is sold that cannot be cancelled.** An offer needs its price and the portal's settings
+  (`STRIPE_PORTAL_CONFIGURATION_ID_MODULES`) before a card can pay for it. The portal opens with checkout off too.
+- **The seats are the buyer's to choose.** The dialog starts at the seats given now, and says who loses the module when
+  fewer are bought. Nobody gets a seat by the payment.
+- **Free days are kept** (decision 866). Whoever buys while a trial runs is charged when it would have ended
+  (`freeUntil`): the purchase carries the days left, whole ones, so a started day is given in full. Of several trials
+  that share a module the latest counts. The plan begins at once, with the seats bought. A plan that is cancelled in
+  those days costs nothing, and buying again is charged at once.
+- **Not paid twice.** A payment page lives for an hour, and opening one ends the customer's other open ones. Then Stripe
+  is asked. A payment made a minute ago, whose event is still on its way, is recorded there and then, and the purchase
+  refused. Two owners who ask for a page in the same second can still both pay. Both payments count, with the seats of
+  both, and one is cancelled in the portal.
+- **Stripe is told** the organization's name and its id here. Nobody's email: Stripe asks whoever pays for one.
+- **VAT.** Stripe adds it only for the countries registered in the account. With none registered it charges no VAT and
+  says nothing, so that is a step of the runbook.
+- **Before the switch.** The steps in [docs/billing.md](../billing.md), "Turning on payment by card": the terms of sale,
+  VAT, the products, the portal's settings, and a walk in a Stripe sandbox.
+
+As built (8.7c, once a day the payments are compared with Stripe), 2026-12-31:
+
+- **What it is.** The first step of the daily pass over subscriptions. Every organization with a Stripe customer is read
+  from Stripe, and what no webhook brought is recorded. Only a difference is written: the writer's own rule is asked
+  first (`wouldChange`), or each day would add a line to the event log. A webhook's reading is recorded either way.
+- **It says when it had to.** A difference is a warning, because the webhook should have brought it. When Stripe does not
+  answer three times in a row the step ends for the day, and never the rest of the pass. One organization that fails by
+  itself keeps nobody behind it from being read.
+- **Read by two reviewers before it went up**, who found sixteen faults, five of them of money or access. What they
+  changed is written where it belongs above.
+
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
 1. **The owner decides** how much AI a seat's month includes. By the seat, with the use of AI up to a monthly limit, is
@@ -7657,12 +7726,17 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
    subscription in its own transaction, `PM` leaves `MODULES_HELD_BEFORE_SALE`. Not needed for selling.
 8. **Payment in the product** is a project of its own for CRM, ERP and this module together. There is no Stripe product,
    price or mapping for any of them. It needs, in this order:
-   - a Stripe customer for the organization: today's belong to a workspace (`BillingAccount.tenantId`);
+   - a Stripe customer for the organization, since a workspace's belongs to its plan: **its table is built (8.7a)**;
    - the webhook tells a workspace's plan from anything else (issue 6852): **built in 8.1b.** What names no plan of a
-     workspace is acknowledged and writes nothing. A module's own events still need their reader, two points on;
+     workspace is acknowledged and writes nothing;
    - one product for each offer with a monthly price for a seat, whose id is set in the environment like
-     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity;
-   - the webhook hands each event to `recordModuleBillingEvent` as provider `STRIPE`, with Stripe's own event id and time;
+     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity: **the settings are built
+     (8.7a)**, the products are made by hand in Stripe;
+   - the webhook reads what the customer pays for and hands it to `recordModuleBillingEvent` as provider `STRIPE`:
+     **built (8.7a)**. With Stripe's event id, but not its time, as was planned here first: see there why;
+   - an Owner opens checkout and the customer portal, and the page: **built (8.7b)**;
+   - a daily comparison with Stripe: **built (8.7c)**;
+   - what the owner sets up in Stripe: `docs/billing.md`, "Turning on payment by card";
    - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
 9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
 
@@ -10145,3 +10219,25 @@ people decided 20 of its proposals within 30 days and refused more than half.
 - C. The same limits, and no pause for a poor skill.
 - *Decided on 31 December 2026, as recommended: A.* The first is for every agent of inflect, not only this
   module's (`AGENT_DEFAULT_CONCURRENT_RUNS`).
+
+**865. What is built next, once the parts that wait have merged.** The roadmap's phases that need nobody from
+outside are built.
+- A. Paying by card: a company pays for its seats in Islestone, CRM and ERP by itself. It stays switched off
+  until the terms of sale are approved.
+- B. Meetings (7.6).
+- C. Nothing new for now.
+- *Decided on 31 December 2026, as recommended: A.* Built as 8.7a to 8.7c.
+
+**866. When a company that buys during its 30 free days is charged first.**
+- A. Once the free days end. It gives its card now and keeps every day it was promised.
+- B. From the day it buys. The rest of the free days ends with the purchase.
+- *Decided on 31 December 2026, as recommended: A.* The plan and its seats begin with the purchase, only the
+  charge waits (8.7b).
+
+**869. The price of a seat of CRM, of ERP, and of both together (853).** A month, before VAT.
+- A. CRM EUR 12, ERP EUR 15, both EUR 22.
+- B. CRM EUR 9, ERP EUR 12, both EUR 18.
+- C. CRM EUR 15, ERP EUR 19, both EUR 29.
+- D. Later: only Islestone is paid by card, and the others are sold in person.
+- *Decided on 31 December 2026, as recommended: A.* A CRM seat costs what one of Islestone does (859). The
+  prices are set in Stripe, not in the code (`docs/billing.md`, "Turning on payment by card").
