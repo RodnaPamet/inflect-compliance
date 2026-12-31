@@ -234,7 +234,7 @@ describeFn('the text of a status report, drafted by a model', () => {
             say = () => [];
             await expect(ask(quiet)).rejects.toMatchObject(refused(409, 'AI_NOTHING_TO_SAY'));
             const last = await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' } });
-            expect(last.humanOutcome).toBe('AUTONOMOUS');
+            expect(last.humanOutcome).toBe('REJECTED');
         });
 
         it('is refused on old figures, another version, a filed report and what the person does not see', async () => {

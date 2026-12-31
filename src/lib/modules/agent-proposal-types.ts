@@ -91,14 +91,6 @@ export interface ProposalQueued {
     readonly rationale: string | null;
 }
 
-/**
- * What became of a record that a proposal would change: it reads as proposed already
- * (`CARRIED_OUT`); it holds something else than the proposal was made against (`moved`, with
- * the names its audit entries give the change: a field in `changedFields`, or an action); or
- * nothing of the kind, and `check` says whether the proposal still stands.
- */
-export type ProposalOvertaken = 'CARRIED_OUT' | { moved: string; named: readonly string[] } | null;
-
 export interface ModuleProposalAction<Item = unknown, Stored extends Record<string, unknown> = Record<string, unknown>, Shown extends Record<string, unknown> = Stored> {
     /**
      * Unique within its module, lower case (`task`); stored as
@@ -209,11 +201,6 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * leaves the proposal waiting; one from `apply` comes after it is spent.
      */
     check(ctx: RequestContext, stored: Stored): Promise<void>;
-    /**
-     * Whether the record overtook this, asked as whoever refuses it, where `check` alone
-     * cannot say whether refusing it is a word on what was proposed.
-     */
-    overtaken?(ctx: RequestContext, stored: Stored): Promise<ProposalOvertaken>;
     /**
      * Set where two reviewers may not be shown the same: what each of these
      * payloads is to the caller, by the module's own rules as they are now, in

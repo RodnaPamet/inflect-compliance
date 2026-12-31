@@ -112,7 +112,6 @@ import { SkillLoadError } from '@/lib/agentic/flue/skills';
 import { resolveRunSkillMount } from '@/lib/agentic/flue/skills/tenant-mount';
 import { pinForRow, type MountedSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
 import { resolveDriverForRun } from '@/lib/agentic/agent-driver-policy';
-import { pausedSkillAmong } from '@/lib/agentic/module-skill-brake';
 import { assertWithinMonthlyBudget } from '@/lib/agentic/monthly-budget-policy';
 import { assertWithinAgentBudget, assertWithinWorkspaceBudget, readAgentMonthlyBudget } from '@/lib/agentic/run-budgets-policy';
 import {
@@ -1847,25 +1846,14 @@ async function recordRunSettlementMetrics(
  * without a passing evaluation record, or, for a tenant skill, not approved or
  * no longer matching its approved hash). The skill loader's own error names the
  * skill and the reason, never the skill's text.
- *
- * A run taught a module's skill whose proposing tool this workspace paused is refused
- * too: it would spend its tokens on work that it cannot hand in. Asked at the start
- * alone, so a run that waits on a proposal goes on once a person decides it, and not of a
- * run that proposes nothing.
  */
 async function pinSkillsOrRefuse(ctx: RequestContext, def: WorkflowDefinition): Promise<MountedSkillPin[]> {
-    let pins: MountedSkillPin[];
     try {
-        pins = (await resolveRunSkillMount(ctx, def, 'admission')).pins;
+        return (await resolveRunSkillMount(ctx, def, 'admission')).pins;
     } catch (err) {
         if (err instanceof SkillLoadError) throw badRequest(`skill_not_mountable: ${err.message}`, { reason: 'SKILL_NOT_MOUNTABLE' });
         throw err;
     }
-    const paused = def.readOnly ? null : await pausedSkillAmong(ctx, pins.map((p) => p.name));
-    if (paused !== null) {
-        throw badRequest(`People in this workspace refused most of what was proposed by the skill ${paused}, so it is paused here. An owner or administrator can let it propose again under Admin, AI features.`, { reason: 'SKILL_PAUSED' });
-    }
-    return pins;
 }
 
 /** The tenant's residency, read once, answered as both roles' models. */

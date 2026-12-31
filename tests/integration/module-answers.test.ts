@@ -273,14 +273,10 @@ describeFn('a module asks a model one question', () => {
         const settings = (data: Record<string, unknown>) => prisma.tenantSecuritySettings.upsert({ where: { tenantId: w.tenantId }, create: { tenantId: w.tenantId, ...data }, update: data });
         const stop = () => prisma.agentKillSwitch.create({ data: { tenantId: w.tenantId, agentId: null, reason: 'a drill', engagedByUserId: owner.userId } });
 
-        const pause = { module: 'PM' as const, skill: QUESTION.name, decided: 20, refused: 11 };
-
         /** From the last step to the first: each case leaves in force every obstacle before it in this list, so what it is told is the FIRST that stands in the way. */
         const STEPS: Array<[reason: string, status: number, put: () => unknown, undo: () => unknown]> = [
             ['AI_DAILY_LIMIT_REACHED', 429, () => Promise.all(Array.from({ length: 100 }, () => countOne('somebody'))), forgetEarlierQuestions],
             ['AI_MONTH_USED_UP', 409, () => { mockMonth = { used: 10, allowance: 10, standing: 'USED_UP', renewsAt: new Date() }; }, () => { mockMonth = null; }],
-            // People here refused most of them (H7).
-            ['AI_QUESTION_PAUSED', 409, () => prisma.moduleSkillPause.create({ data: { ...pause, tenantId: w.tenantId } }), () => prisma.moduleSkillPause.deleteMany({ where: { tenantId: w.tenantId } })],
             ['MODEL_NOT_CONFIGURED', 409, () => delete process.env.ANTHROPIC_API_KEY, () => undefined],
             ['LOCAL_ONLY_RESIDENCY', 403, () => settings({ aiResidency: 'LOCAL_ONLY' }), () => settings({ aiResidency: 'EXTERNAL' })],
             ['AI_STOPPED', 409, stop, () => prisma.agentKillSwitch.deleteMany({ where: { tenantId: w.tenantId } })],
@@ -315,16 +311,6 @@ describeFn('a module asks a model one question', () => {
             expect(facts).not.toHaveBeenCalled();
             expect(model.sent).toHaveLength(0);
             expect(await rows()).toHaveLength(before);
-        });
-
-        it('paused in one workspace, asked in the other', async () => {
-            await prisma.moduleSkillPause.create({ data: { ...pause, tenantId: other.tenantId } });
-            try {
-                expect(await refusal(ask(other.as('owner'), other.projectId))).toMatchObject({ status: 409, reason: 'AI_QUESTION_PAUSED' });
-                expect(await moduleQuestionRefusal(owner, QUESTION)).toBeNull();
-            } finally {
-                await prisma.moduleSkillPause.deleteMany({ where: { tenantId: other.tenantId } });
-            }
         });
 
         it.each<[string, () => RequestContext, string]>([

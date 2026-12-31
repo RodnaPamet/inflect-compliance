@@ -27,9 +27,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { agentFlueModel } from '@/lib/agentic/flue/model-selection';
-import { isRevisionOf } from '@/lib/agentic/flue/skills/evaluation-record';
-import { checkSkillMountable, EVALUATION_RECORD_FILE, type MountVerdict } from '@/lib/agentic/flue/skills/mount-gate';
+import { checkSkillMountable, type MountVerdict } from '@/lib/agentic/flue/skills/mount-gate';
 import { toolRunnerModelFor } from '@/lib/agentic/tool-runner/client';
 
 import { moduleOfSkill } from './agent-skills';
@@ -89,30 +87,6 @@ export function modelTextVerdict(text: ModelText, forModel?: string): MountVerdi
     // A module may have written sets for some of its texts and not for this one.
     if (dir === null || !fs.existsSync(path.join(dir, MODEL_TEXT_SET_FILE))) return { ok: false, reason: 'NOT_EVALUATED', detail: 'its module has written no evaluation set' };
     return checkSkillMountable(modelTextSubject(text), dir, forModel);
-}
-
-/** The two kinds of text that are never closed while people work (above), by the end of their names, and the model each is read by here. */
-const NEVER_CLOSED: ReadonlyArray<readonly [suffix: string, model: () => string]> = [
-    ['-assistant-rules', agentFlueModel],
-    ['-handed-over-run', () => toolRunnerModelFor(BUILDER_VERSION_DEFAULTS.modelTier)],
-];
-
-/**
- * The never closed texts whose record is of another model than the one this
- * deployment reads them with. A pull request that leaves one without a record
- * fails; a changed setting (`AGENT_FLUE_MODEL`, `AGENT_TOOL_RUNNER_MODEL_BALANCED`)
- * goes past every pull request, so the start says it (`records-of-another-model.ts`).
- */
-export function openTextsOfAnotherModel(): Array<{ readonly name: string; readonly model: string }> {
-    return [...new Set(Object.values(MODEL_TEXT_DIRECTORIES))].flatMap((dir) =>
-        fs.readdirSync(dir).flatMap((name) => {
-            const model = NEVER_CLOSED.find(([suffix]) => name.endsWith(suffix))?.[1]();
-            const file = path.join(dir, name, EVALUATION_RECORD_FILE);
-            if (model === undefined || !fs.existsSync(file)) return [];
-            const { revision } = (JSON.parse(fs.readFileSync(file, 'utf8')) as { model: { revision: string } }).model;
-            return isRevisionOf(revision, model) ? [] : [{ name, model }];
-        }),
-    );
 }
 
 /** May the builder offer this template's text: the model an agent made from it starts on has passed it, or it waits on the list above? */

@@ -108,11 +108,6 @@ const SEAMS = [
         reason: 'P01.1: the registry imports one manifest per module; navigation, the gate and the switcher read modules only through it.',
     },
     {
-        importer: 'src/data/error-i18n/bg/index',
-        target: 'src/data/error-i18n/bg/{m}',
-        reason: "#6712: the one error translator reads the Bulgarian of each module's refusals from the module's own file, so that two modules' pull requests do not write in one. The files are data: an English sentence and its translation.",
-    },
-    {
         importer: 'src/lib/mcp/tools/registry',
         target: 'src/lib/modules/{m}/agent-tools',
         reason: "U25: the one tool registry imports each module's declared agent tools and offers them only while the module's grant holds. The dependency points from the engine to the module, never back.",

@@ -154,8 +154,6 @@ export interface DelegateEntryDto {
     /** The comment a PROMPT was written in (6.3d), and whether that has been deleted since: the words stay, and lead nowhere. */
     commentId: string | null;
     commentDeleted: boolean;
-    /** The keys the agent's words name that are no work item the reader's projects hold now (gate H7). Absent where there are none. */
-    unknownKeys?: string[];
     createdAt: Date;
 }
 

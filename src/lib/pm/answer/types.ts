@@ -65,8 +65,6 @@ export const AnswerShown = z
     .object({
         workItem: question,
         draft,
-        /** The keys, dates and figures of the draft that stand in no text the reader can open, as it writes them. */
-        nowhere: z.array(z.string()),
         question: z.enum(QUESTION_STANDINGS),
         sources: z.array(
             z

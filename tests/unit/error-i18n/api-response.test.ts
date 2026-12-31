@@ -3,10 +3,8 @@
  * (#5996, owner decision 2026-11-29: people only). The language is the cookie
  * the pages read; a caller without it (an API key, an agent) gets English.
  */
-jest.mock('@/data/error-i18n/bg', () => ({
-    BG_ERROR_SENTENCES: {
-        'Control not found': 'Контролата не е намерена',
-    },
+jest.mock('@/data/error-i18n/bg.json', () => ({
+    'Control not found': 'Контролата не е намерена',
 }));
 
 import { NextRequest } from 'next/server';

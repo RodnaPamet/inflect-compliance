@@ -15,10 +15,6 @@
  *   3. A run is refused, not run without the skill, when A gave the module up
  *      after approving, before or after the run was queued, and when the worker
  *      that picks it up does not have the skill yet.
- *   4. While A has the tool PAUSED, because people there refused most of what it
- *      proposed (H7): `/api/mcp` neither shows nor serves it, no run that is taught
- *      the skill starts, and a run at work goes on without it. Grants, the builder and
- *      what waits stay as they are, and a lift opens all of it again.
  */
 const envOverride: Record<string, string> = {
     AGENT_PROFILES: '1',
@@ -203,7 +199,6 @@ describeFn('a module’s skill and the tool behind it', () => {
             await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
             for (const table of ['AgentProfileVersion', 'AgentProfile']) await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = ANY($1::text[])`, TENANTS);
         });
-        await prisma.moduleSkillPause.deleteMany(mine);
         await prisma.registeredAgentTool.deleteMany(mine);
         await prisma.tenantApiKey.deleteMany(mine);
         await prisma.registeredAgent.deleteMany(mine);
@@ -286,70 +281,6 @@ describeFn('a module’s skill and the tool behind it', () => {
         expect(JSON.stringify(asked[0]!.system)).toContain(`${SKILL}: `);
         expect(asked[0]!.tools!.map((t) => t.name).sort()).toEqual(['activate_skill', 'list_risks', TOOL]);
         expect(JSON.stringify(asked[1]!.messages)).toContain(MODULE_SKILL_TEXT);
-    });
-
-    it('while the workspace has it paused, the tool is in no list, is refused when called, and no run that is taught the skill starts', async () => {
-        const token = (await createApiKey(olive(), { name: 'paused', scopes: ['mcp:read', 'mcp:propose', 'pm:read', 'pm_work_items:read'], agentId: agent[A]! } as never)).plaintext;
-        const listed = async () => (await rpc(token, 'tools/list')).result!.tools!.map((t) => t.name).includes(TOOL);
-        const item = { workItem: workItemKey, comment: 'The bank file is missing.' };
-        const call = () => rpc(token, 'tools/call', { name: TOOL, arguments: { items: [item] } });
-        const proposals = () => prisma.agentProposal.findMany({ where: { tenantId: A }, orderBy: { id: 'asc' }, select: { id: true, status: true } });
-        const start = () => startModuleAgentRun(olive(), { id: randomUUID(), module: 'PM', subjectId: randomUUID(), agentId: agent[A]!, asUserId: users.olive!, text: 'Say what it needs.' });
-        const pause = () => prisma.moduleSkillPause.create({ data: { tenantId: A, module: 'PM', skill: 'comment', decided: 20, refused: 11 } });
-        const lift = () => prisma.moduleSkillPause.updateMany({ where: { tenantId: A, liftedAt: null }, data: { liftedAt: new Date(), liftedByUserId: users.olive! } });
-        expect(await listed()).toBe(true);
-        const waiting = await proposals();
-        const runs = () => prisma.workflowRun.count({ where: { tenantId: A } });
-
-        // Two runs from before the pause. One is at work when it comes: its next call of the tool is refused, and it goes on.
-        const atWork = (await start()) as { started: true; runId: string };
-        const queued = (await start()) as { started: true; runId: string };
-        const calls = [{ type: 'tool_use', id: 'toolu_0', name: TOOL, input: { items: [item] } }];
-        installFakeModel([calls]);
-        const answers = global.fetch;
-        global.fetch = (async (...sent: Parameters<typeof fetch>) => {
-            if (asked.length === 0) await pause();
-            return answers(...sent);
-        }) as typeof fetch;
-        expect(await executeQueuedWorkflowRun(A, atWork.runId)).toMatchObject({ status: 'COMPLETED' });
-        expect(asked[0]!.tools!.map((t) => t.name)).toContain(TOOL);
-        expect(JSON.stringify(asked[1]!.messages)).toContain('is paused in this workspace');
-        // The other had not begun: it works without the tool.
-        installFakeModel([]);
-        expect(await executeQueuedWorkflowRun(A, queued.runId)).toMatchObject({ status: 'COMPLETED' });
-        expect(asked[0]!.tools!.map((t) => t.name).sort()).toEqual(['activate_skill', 'list_risks']);
-
-        expect(await listed()).toBe(false);
-        const refused = await call();
-        expect(JSON.stringify(refused)).toContain('is paused in this workspace');
-        const denials = async () => (await prisma.auditLog.findMany({ where: { tenantId: A, action: 'AUTHZ_DENIED', entityId: TOOL }, orderBy: { createdAt: 'asc' }, select: { detailsJson: true } })).map((r) => (r.detailsJson as { reason: string }).reason);
-        expect((await denials()).slice(-1)).toEqual(['skill_paused']);
-        // Whoever may not propose at all is told that, and nothing of the pause.
-        const reads = (await createApiKey(olive(), { name: 'reads', scopes: ['mcp:read', 'pm:read', 'pm_work_items:read'], agentId: agent[A]! } as never)).plaintext;
-        const kept = await rpc(reads, 'tools/call', { name: TOOL, arguments: { items: [item] } });
-        expect(JSON.stringify(kept)).not.toContain('paused');
-        expect((await denials()).slice(-1)).toEqual(['capability_denied']);
-
-        const before = await runs();
-        expect(await start()).toEqual({ started: false, refusal: 'NOT_RUNNABLE' });
-        expect(await runs()).toBe(before);
-        // A test run hands in nothing, so there it may still be tried.
-        installFakeModel([]);
-        const tried = await startAgentProfileTestRun(adam(), agent[A]!, 1);
-        expect(await executeQueuedWorkflowRun(A, tried.runId)).toMatchObject({ status: 'COMPLETED' });
-
-        // Nothing was taken apart.
-        expect(await proposals()).toEqual(waiting);
-        expect(await prisma.registeredAgentTool.count({ where: { agentId: agent[A], toolName: TOOL } })).toBe(1);
-        expect((await getAgentBuilder(olive())).tools.map((t) => t.name)).toContain(TOOL);
-
-        await lift();
-        expect(await listed()).toBe(true);
-        expect((await call()).result?.isError).not.toBe(true);
-        const again = (await start()) as { started: true; runId: string };
-        expect(again).toMatchObject({ started: true });
-        expect(await executeQueuedWorkflowRun(A, again.runId)).toMatchObject({ status: 'COMPLETED' });
-        expect(asked.at(-1)!.tools!.map((t) => t.name)).toContain(TOOL);
     });
 
     it('a run is refused when the module or the skill is not there, and never runs without it', async () => {

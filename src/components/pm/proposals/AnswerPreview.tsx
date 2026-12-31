@@ -25,7 +25,7 @@ const TEXT = 'whitespace-pre-wrap wrap-anywhere text-sm text-content-default';
 export function AnswerPreview({ answer }: { answer: AnswerShownTo }) {
     const tAnswer = useTranslations('modules.pm.answerProposal');
     const restsOnId = useId();
-    const { workItem, draft, nowhere, question, sources } = answer;
+    const { workItem, draft, question, sources } = answer;
     const unseen = sources.filter((s) => s.seen === null).length;
     return (
         <section aria-label={tAnswer('label')} data-testid="pm-answer" className="space-y-default rounded border border-border-subtle p-3">
@@ -44,11 +44,6 @@ export function AnswerPreview({ answer }: { answer: AnswerShownTo }) {
                 <p className={SMALL_HEADING}>{tAnswer('text')}</p>
                 <p className={TEXT}>{draft}</p>
             </div>
-            {nowhere.length > 0 && (
-                <InlineNotice variant="warning" data-testid="pm-answer-nowhere">
-                    {tAnswer('nowhere', { said: nowhere.join(', ') })}
-                </InlineNotice>
-            )}
             <div className="space-y-tight">
                 <p id={restsOnId} className={SMALL_HEADING}>
                     {tAnswer('restsOn')}

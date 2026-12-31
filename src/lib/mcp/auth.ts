@@ -97,7 +97,6 @@ import {
     type PrincipalDenialReason,
 } from '@/lib/agentic/agent-authority';
 import { listGrantedToolNames } from '@/lib/agentic/agent-tool-exposure';
-import { pausedProposeTools } from '@/lib/agentic/module-skill-brake';
 import { loadPolicyCardInForce } from '@/lib/agentic/policy-card-store';
 import { appendAuditEntry } from '@/lib/audit';
 import { logger } from '@/lib/observability/logger';
@@ -602,11 +601,6 @@ export async function buildMcpInvocation(
             ? []
             : await resolveExternalReadTools(ctx, grantedTools, pinFromCard(inForce), { runId: options.runId });
 
-    // The proposing tools this workspace paused because people here refused most of
-    // what they proposed (`module-skill-brake.ts`). Left out of the catalogue below,
-    // so every list drops them; the call asks again, for a run begun before the pause.
-    const pausedTools = await pausedProposeTools(ctx);
-
     return {
         ctx,
         principal,
@@ -632,11 +626,10 @@ export async function buildMcpInvocation(
         // And, for a person who asks the assistant alone, the modules' tools
         // for a person (6.4e, `person-tools.ts`).
         offeredTools: [
-            ...MCP_TOOL_NAMES.filter((name) => !pausedTools.includes(name)),
+            ...MCP_TOOL_NAMES,
             ...(mayUsePersonTools({ ctx, askedInAssistant: options.askedInAssistant }) ? Object.values(MCP_MODULE_PERSON_TOOL_NAMES).flat() : []),
             ...externalTools.map((t) => t.name),
         ],
-        ...(pausedTools.length > 0 ? { pausedTools } : {}),
         externalTools,
         personalReads: { runId: options.runId ?? null, seen: false },
         // Only a registered agent has a record of its own.

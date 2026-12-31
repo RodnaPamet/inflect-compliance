@@ -22,7 +22,6 @@ export function answerOf(over: Partial<AnswerShownTo> = {}): AnswerShownTo {
     return AnswerShown.parse({
         workItem: { id: 'w1', key: 'ENG-1', title: 'How long does a refund take?' },
         draft: `До 14 дни.\nOver Easter add two days. ${MARKUP}`,
-        nowhere: [],
         question: 'OPEN',
         sources: [itemSource, commentSource, pageSource],
         ...over,

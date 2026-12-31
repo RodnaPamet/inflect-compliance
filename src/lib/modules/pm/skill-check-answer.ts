@@ -15,7 +15,6 @@ import { z } from 'zod';
 import { quotedLine, saysLine, sourceKey } from '@/app-layer/domain/pm/answer';
 import { ANSWER_LIMITS, AnswerRequest, AnswerStored } from '@/lib/pm/answer/types';
 
-import { notReadIn } from '../not-read';
 import type { AnswerCheckResult, ModuleAnswerCheck } from '../skill-check-types';
 import { itemsIn } from './answer-json';
 
@@ -74,9 +73,6 @@ function checkAnswer(answer: string, _expected: unknown, input: string): AnswerC
             return saysLine(text, s.line) ? [] : [`source ${i + 1} does not say the line it is quoted for`];
         }),
     ];
-    // Whoever approves a real one is shown these beside it. Nobody reads a case, so here they are a fault.
-    const nowhere = notReadIn(draft, { results: [], texts: input.split('\n') });
-    if (nowhere.length > 0) faults.push(`it says ${nowhere.join(', ')}, which no text the tools gave holds`);
     // What the server would refuse is never stored, so the guard is never asked about it.
     if (faults.length > 0) return { faults };
     const stored = AnswerStored.safeParse({ workItem: { id: question.id, key: question.key, title: question.title }, draft, sources });

@@ -733,18 +733,6 @@ function AssistantTurnView({
                         </p>
                     ) : null}
 
-                    {/* ── WHAT IT SAYS AND DID NOT READ (gate H7) ──
-                        In its own words, for a person to look at. No verdict:
-                        a right answer may have worked one out. */}
-                    {state.notRead.length > 0 ? (
-                        <p
-                            className="break-words rounded-md border border-border-subtle bg-bg-subtle p-2 text-xs text-content-muted"
-                            data-testid="assistant-not-read"
-                        >
-                            {t('notRead', { said: state.notRead.join(' · ') })}
-                        </p>
-                    ) : null}
-
                     {state.attachments.length > 0 ? <AnswerAttachments attachments={state.attachments} /> : null}
                     {state.attachmentsLeftOut > 0 ? (
                         <p className="text-xs text-content-muted">{t('saved.leftOut', { count: state.attachmentsLeftOut })}</p>

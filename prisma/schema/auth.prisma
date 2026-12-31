@@ -281,7 +281,6 @@ model Tenant {
   agent365Messages                     Agent365Message[]
   agent365MessageReplies               Agent365MessageReply[]
   moduleAgentRuns                      ModuleAgentRun[]
-  moduleSkillPauses                    ModuleSkillPause[]
   discoveredAgentAttributions          DiscoveredAgentAttribution[]
   workflowRunDeferrals                 WorkflowRunDeferral[]
   workflowRunCheckpoints               WorkflowRunCheckpoint[]

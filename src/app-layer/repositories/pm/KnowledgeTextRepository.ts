@@ -117,20 +117,6 @@ export class KnowledgeTextRepository {
         return rows.flatMap((r) => (r.page ? [{ id: r.id, projectId: r.page.projectId, body: r.body }] : []));
     }
 
-    /** Every day these live records say of themselves, by record: when they were written and changed, and an item's own dates. */
-    static async daysOf(db: PrismaTx, ctx: Ctx, ids: { readonly items: readonly string[]; readonly pages: readonly string[]; readonly comments: readonly string[] }): Promise<ReadonlyMap<string, Date[]>> {
-        const among = (of: readonly string[]) => ({ where: { tenantId: ctx.tenantId, id: { in: [...of] }, deletedAt: null }, take: of.length });
-        const written = { id: true, createdAt: true, updatedAt: true } as const;
-        const rows = await Promise.all([
-            ids.items.length === 0
-                ? []
-                : db.workItem.findMany({ ...among(ids.items), select: { ...written, startDate: true, dueDate: true, startedAt: true, completedAt: true, cancelledAt: true } }),
-            ids.pages.length === 0 ? [] : db.page.findMany({ ...among(ids.pages), select: written }),
-            ids.comments.length === 0 ? [] : db.pmComment.findMany({ ...among(ids.comments), select: written }),
-        ]);
-        return new Map(rows.flat().map((row) => [row.id, Object.values(row).filter((day): day is Date => day instanceof Date)]));
-    }
-
     /** Which record each of these live comments is on: an item or a page. Its text is not read. */
     static async commentRecords(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<Array<{ id: string; workItemId: string | null; pageId: string | null }>> {
         if (ids.length === 0) return [];

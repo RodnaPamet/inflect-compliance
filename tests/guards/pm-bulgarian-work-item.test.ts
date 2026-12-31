@@ -11,8 +11,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BG_ERROR_SENTENCES } from '@/data/error-i18n/bg';
-
 const json = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
 
 function* sentences(node: unknown, path = ''): Generator<[string, string]> {
@@ -32,7 +30,7 @@ const ITS_TASK = new Set(['modules.pm.automations.sheet.asksAgent']);
 const EN = new Map(sentences(json('messages/en.json')));
 const BG = new Map(sentences(json('messages/bg.json')));
 /** Each refusal by its English sentence. */
-const REFUSALS = Object.entries(BG_ERROR_SENTENCES);
+const REFUSALS = Object.entries(json('src/data/error-i18n/bg.json') as Record<string, string>);
 
 describe('the Bulgarian word for a work item of the PM module', () => {
     it('is never „задача“ where the English says work item, anywhere in the product', () => {

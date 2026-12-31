@@ -13,8 +13,6 @@
  * admitted and enqueued, never executed — admission is the subject.
  */
 const envOverride: Record<string, string | undefined> = {
-    // This file starts more runs than it ends; the number at once is `run-concurrency-cap-is-exact.test.ts`'s matter.
-    AGENT_DEFAULT_CONCURRENT_RUNS: '50',
     AGENT_PROFILES: '1',
     AGENT_DRIVER_TOOL_RUNNER: '1',
     AGENT_INTERACTIVE_RUNS: '1',

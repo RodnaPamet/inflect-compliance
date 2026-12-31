@@ -131,7 +131,6 @@ function toolSetReturning(result: string) {
         proposals: () => outcomes,
         quotedPaths: () => new Set<string>(),
         moduleReads: () => [],
-        results: () => [],
     };
 }
 
@@ -339,7 +338,6 @@ async function systemPromptFor(toolNames: string[], question = 'what can you do?
         proposals: () => [],
         quotedPaths: () => new Set<string>(),
         moduleReads: () => [],
-        results: () => [],
     });
     (assistantProviderFor as jest.Mock).mockReturnValue({
         complete: async (req: { system: string }) => {

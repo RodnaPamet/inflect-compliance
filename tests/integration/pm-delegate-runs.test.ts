@@ -75,7 +75,7 @@ import { settleDelegateRun } from '@/app-layer/usecases/pm/delegate-runs';
 import { getDelegatedWork, listDelegatedWork, reportDelegatedWork, sweepDelegateSessions } from '@/app-layer/usecases/pm/delegated-work';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createWorkItem, deleteWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { MODULE_RUN_REFUSALS, MODULE_RUN_TEXT_MAX } from '@/lib/modules/agent-run-types';
@@ -472,26 +472,6 @@ describeFn('an agent session whose agent runs here', () => {
         }
         const raw = await prisma.$queryRaw<Array<{ entryText: string }>>`SELECT "entryText" FROM "pm"."DelegateEntry" WHERE "sessionId" = ${request.subjectId}`;
         for (const { entryText } of raw) expect(entryText).toMatch(/^v[12]:/);
-    });
-
-    it('names the keys in an agent’s words that no work item has, of the projects the reader sees, and none of a person’s (gate H7)', async () => {
-        const { item, request } = await handed('Checked keys', 'Look at DLR-88888 as well');
-        const prefix = item.key.split('-')[0]!;
-        const gone = await newItem('Deleted since');
-        const { teamId } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { teamId: true } });
-        const other = await createProject(olive(), { teamId: teamId!, name: 'Hidden', keyPrefix: 'HIDE' });
-        const hidden = await createWorkItem(olive(), { projectId: other.id, typeId, title: 'Theirs' });
-        await deleteWorkItem(olive(), gone.id);
-        // The key a moved item had still finds it.
-        await prisma.workItemKeyAlias.createMany({ data: [[77_777, item.id], [77_778, hidden.id], [77_779, gone.id]].map(([number, workItemId]) => ({ tenantId: A, projectId, number: Number(number), workItemId: String(workItemId) })) });
-        const text = `${item.key} and ${hidden.key} wait for ${prefix}-99999, once ${prefix}-77777, ${prefix}-77778 and ${prefix}-77779. ${gone.key} and HIDE-55555 are done, by ISO-27001 and COVID-19. ${prefix}-99999 again.`;
-        await settle(request, { text, proposals: [{ id: 'pk1', rationale: `As ${prefix}-66666 says`, automatic: false }] });
-
-        const unknown = async (ctx: RequestContext) => (await getWorkItemDelegate(ctx, item.id)).sessions[0]!.entries.map((e) => [e.kind, e.unknownKeys]);
-        expect(await unknown(olive())).toEqual([['PROMPT', undefined], ['ACTION', [`${prefix}-66666`]], ['RESPONSE', [`${prefix}-99999`, `${prefix}-77779`, gone.key, 'HIDE-55555']]]);
-        // Whoever does not see that project is not told what it holds, nor that an item was moved there.
-        const one = { ...ana(), apiKeyModuleLimits: { PM: { projectIds: [projectId] } } } as RequestContext;
-        expect(await unknown(one)).toEqual([['PROMPT', undefined], ['ACTION', [`${prefix}-66666`]], ['RESPONSE', [`${prefix}-99999`, `${prefix}-77778`, `${prefix}-77779`, gone.key]]]);
     });
 
     it('a session that holds all the entries it may finishes with what its run said last', async () => {

@@ -20,7 +20,6 @@
  *   • a profile's narrowing, named as `PROFILE_TOOL_NOT_GRANTED`;
  *   • a closed mount gate, named as `RETRIEVER_NOT_EVALUATED`, or as
  *     `SKILL_NOT_EVALUATED` for a module's proposing tool;
- *   • a module's proposing tool this workspace paused, named as `SKILL_PAUSED`;
  *   • `run_code` withheld while code execution is off, named as
  *     `CODE_EXECUTION_OFF` (agent code execution, Step 4);
  *   • `recall_memory` withheld while the workspace's memory switch is off,
@@ -82,7 +81,6 @@ const ORDER: readonly EmptyCatalogueReason[] = [
     'READ_ONLY_WORKFLOW',
     'RETRIEVER_NOT_EVALUATED',
     'SKILL_NOT_EVALUATED',
-    'SKILL_PAUSED',
     'CODE_EXECUTION_OFF',
     'MEMORY_OFF',
     'UNCONVERTIBLE_SCHEMA',
@@ -182,8 +180,6 @@ function clause(
             return `${KNOWLEDGE_SEARCH_NOT_EVALUATED} (${list})`;
         case 'SKILL_NOT_EVALUATED':
             return `offered only once a model has passed the evaluation of the skill behind them, and none has yet (${list})`;
-        case 'SKILL_PAUSED':
-            return `paused in this workspace, because people here refused most of what they proposed (${list}); an owner or administrator lets them propose again under Admin, AI features`;
         case 'CODE_EXECUTION_OFF':
             return `agent code execution is turned off for this workspace or deployment (${list}); an owner turns it on under Admin, AI features`;
         case 'MEMORY_OFF':

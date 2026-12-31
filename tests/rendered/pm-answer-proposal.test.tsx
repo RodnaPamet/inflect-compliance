@@ -120,18 +120,6 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
             expect(await axe(container)).toHaveNoViolations();
         });
 
-        it('names what the draft says and no source they can open holds, above the sources, and nothing where all of it stands (gate H7)', async () => {
-            const { container, unmount } = show(answerDiff(answerOf({ nowhere: ['30', '15 March 2027'] })));
-            const note = await screen.findByTestId('pm-answer-nowhere');
-            expect(note).toHaveTextContent(says().nowhere.replace('{said}', '30, 15 March 2027'));
-            expect(note.compareDocumentPosition(screen.getByRole('list', { name: says().restsOn })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-            expect(await axe(container)).toHaveNoViolations();
-            unmount();
-            show(answerDiff(answerOf()));
-            await screen.findByTestId('pm-answer');
-            expect(screen.queryByTestId('pm-answer-nowhere')).toBeNull();
-        });
-
         it.each(['CLOSED', 'ANSWERED', 'UNSEEN'] as const)('says that the question is no longer open: %s', async (question) => {
             const { container } = show(answerDiff(answerOf({ question })));
             const drawn = await screen.findByTestId('pm-answer');

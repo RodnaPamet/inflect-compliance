@@ -236,12 +236,6 @@ export interface McpInvocation {
      */
     offeredTools: readonly string[];
     /**
-     * The proposing tools left out of `offeredTools` because this workspace paused them
-     * (`agentic/module-skill-brake.ts`), so that a run can say why it lacks one. Absent
-     * where none is.
-     */
-    pausedTools?: readonly string[];
-    /**
      * EXTERNAL read tools this invocation may load, resolved at assembly from
      * the agent's grants — already checked against their pins, already dropped
      * if the far end's definition has moved since a human accepted it.
@@ -377,8 +371,6 @@ export type McpDenialReason =
     | 'credential_revoked'
     | 'credential_expired'
     | 'tool_not_offered'
-    /** People in this workspace refused most of what the tool proposed, so it is paused here. */
-    | 'skill_paused'
     | 'tool_not_granted'
     /**
      * The agent is SUSPENDED in the register. Its own reason rather than

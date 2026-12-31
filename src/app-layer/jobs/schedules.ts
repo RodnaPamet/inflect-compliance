@@ -832,7 +832,7 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // neither reads what the other writes and they can run in either order.
         pattern: '40 0 * * *',
         description:
-            'OWASP ASI09 — close the review window on stale agent proposals. Moves PENDING proposals past their expiresAt to the terminal EXPIRED status and stamps a deadline onto rows written before the column existed. Deletes nothing: an expired proposal is the record of something an agent asked for and no human agreed to. Bookkeeping only — approveAgentProposal refuses a closed window by reading the clock, so a missed run cannot let a stale proposal be approved. The same pass pauses, in one workspace, a skill of a module of which people there refused more than half (module-skill-brake); a missed run pauses it a day later.',
+            'OWASP ASI09 — close the review window on stale agent proposals. Moves PENDING proposals past their expiresAt to the terminal EXPIRED status and stamps a deadline onto rows written before the column existed. Deletes nothing: an expired proposal is the record of something an agent asked for and no human agreed to. Bookkeeping only — approveAgentProposal refuses a closed window by reading the clock, so a missed run cannot let a stale proposal be approved.',
         defaultPayload: {},
     },
     {

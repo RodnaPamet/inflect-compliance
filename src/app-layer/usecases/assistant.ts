@@ -30,8 +30,6 @@ import type { RequestContext } from '../types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { proposalKindNoun } from '@/lib/agentic/proposal-labels';
 import { moduleProposalActionOfTool } from '@/lib/modules/agent-proposals';
-import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
-import { notReadIn, type WhatWasRead } from '@/lib/modules/not-read';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
 import { checkRateLimit, takeGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { recordAiGeneration } from '@/lib/observability/integration-metrics';
@@ -323,12 +321,6 @@ export interface AssistantAnswer {
      * reads returned, and no word of the records themselves. See `records.ts`.
      */
     records?: AnswerRecords[];
-    /**
-     * The keys, dates and figures in `message` that stand in nothing this turn
-     * read (gate H7), where a module whose records were read asks for it. Never
-     * a refusal: a right answer may work something out. See `not-read.ts`.
-     */
-    notRead?: string[];
     /** The charts and files this turn made from what its tools returned. See `answer-attachments.ts`. */
     attachments?: AnswerAttachment[];
 }
@@ -460,8 +452,6 @@ interface ProducedBy {
      * the turn was stopped.
      */
     readonly moduleReads: readonly ModuleReads[];
-    /** What each read of this turn asked for and returned, with what it recalled of earlier chats: what the answer may say. */
-    readonly read: readonly unknown[];
 }
 
 /** What the decision log says of an answer the outbound guard kept from the person. */
@@ -680,19 +670,7 @@ async function runGoverned(
     } else if (!composedProposalOutcome) {
         const pages = pathTokensIn(answer.message).filter((p) => scope.routes.includes(p));
         const records = recordsNamedIn(answer.message, by.moduleReads);
-        // Not `scope`'s modules: one that is held and was not read says nothing of this answer.
-        const notRead = by.moduleReads.some((r) => MODULE_ASSISTANTS[r.module]?.namesNotRead)
-            ? await notReadBy(ctx, answer.message, {
-                  results: by.read,
-                  texts: [question, contextBlock ?? '', standing.instructions ?? '', ...(standing.memory ?? []), ...history.flatMap((t) => [t.question, t.answer])],
-              })
-            : [];
-        answer = {
-            ...answer,
-            ...(pages.length > 0 ? { pages } : {}),
-            ...(records.length > 0 ? { records } : {}),
-            ...(notRead.length > 0 ? { notRead } : {}),
-        };
+        answer = { ...answer, ...(pages.length > 0 ? { pages } : {}), ...(records.length > 0 ? { records } : {}) };
     }
 
     await record(answer.message);
@@ -802,7 +780,6 @@ const DETERMINISTIC: ProducedBy = {
     readPersonalData: false,
     quotedPaths: new Set(),
     moduleReads: [],
-    read: [],
 };
 
 /**
@@ -866,26 +843,11 @@ async function answerFromKeywords(ctx: RequestContext, q: string): Promise<Assis
     );
 }
 
-/** The person's day in their own zone. */
-async function todayOf(ctx: RequestContext): Promise<string> {
-    return localDateOf(new Date(), await runInTenantContext(ctx, (db) => ownReminderTimeZone(db, ctx)));
-}
-
-/** That day, for a module whose questions turn on it (#6958). */
+/** The person's day in their own zone, for a module whose questions turn on it (#6958). */
 async function withToday(ctx: RequestContext, scope: AssistantModuleScope): Promise<AssistantModuleScope> {
-    return scope.modules.some((m) => m.assistant.needsToday) ? { ...scope, today: await todayOf(ctx) } : scope;
-}
-
-/** What an answer says and the turn did not read (gate H7). It is a note beside the answer, so the answer is not lost where it cannot be made. */
-async function notReadBy(ctx: RequestContext, answer: string, read: Omit<WhatWasRead, 'today'>): Promise<string[]> {
-    try {
-        const said = notReadIn(answer, { ...read, today: await todayOf(ctx) });
-        if (said.length > 0) logger.info('assistant.not_read', { component: 'assistant', tenantId: ctx.tenantId, count: said.length });
-        return said;
-    } catch (err) {
-        logger.error('assistant.not_read_failed', { component: 'assistant', tenantId: ctx.tenantId, error: err instanceof Error ? err.name : 'unknown' });
-        return [];
-    }
+    if (!scope.modules.some((m) => m.assistant.needsToday)) return scope;
+    const zone = await runInTenantContext(ctx, (db) => ownReminderTimeZone(db, ctx));
+    return { ...scope, today: localDateOf(new Date(), zone) };
 }
 
 /**
@@ -1244,7 +1206,6 @@ async function answerFromToolLoop(
                 readPersonalData,
                 quotedPaths,
                 moduleReads: [],
-                read: [],
             },
         };
     }
@@ -1261,7 +1222,6 @@ async function answerFromToolLoop(
         readPersonalData,
         quotedPaths,
         moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
-        read: [...set.results().map(({ args, data }) => ({ args, data })), ...recalled],
     };
     if (result.text.trim() === '') return { answer: null, by: { ...by, moduleReads: [] } };
     // Stopped before the first call: the record of the turn names no model, since none was asked.
@@ -1381,7 +1341,6 @@ export async function streamAssistant(
             ...(answer.proposals === undefined ? {} : { proposals: answer.proposals }),
         });
         if (answer.records !== undefined) emit({ type: 'records', records: answer.records });
-        if (answer.notRead !== undefined) emit({ type: 'notRead', said: answer.notRead });
         if (answer.attachments !== undefined) emit({ type: 'attachments', attachments: answer.attachments });
         const { access, standing } = asked;
         if (input.chat !== undefined && access !== undefined && standing?.savesChats && !opts.signal?.aborted) {

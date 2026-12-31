@@ -261,33 +261,6 @@ describeFn('a person asks the assistant about their projects', () => {
         });
     });
 
-    describe('what an answer says that nothing it read holds (gate H7)', () => {
-        it('is a key, a date or a figure, named as the answer writes it, and never a reason to keep the answer back', async () => {
-            const item = await createWorkItem(as('olive'), { projectId, typeId, title: 'Paint 1250 tiles', dueDate: '2031-03-07' });
-            const answer = `${item.key} is due on 7 March 2031, not on 9 March 2031. It waits for ASK-98765 and needs 1,520 tiles, not 1,250.`;
-            const said = await ask(as('mia'), calls('pm_get_work_item', { workItem: item.key }), says(answer));
-            expect(said).toMatchObject({ kind: 'answer', message: answer, notRead: ['9 March 2031', 'ASK-98765', '1,520'] });
-        });
-
-        it('is nothing where all of it was read, counted, or said by the person before', async () => {
-            const item = await createWorkItem(as('olive'), { projectId, typeId, title: 'Paint the wall', dueDate: '2031-03-07' });
-            const read = calls('pm_get_work_item', { workItem: item.key });
-            expect((await ask(as('mia'), read, says(`${item.key} is due on 2031-03-07. That is the 1 item you asked about, and nothing blocks it.`))).notRead).toBeUndefined();
-            forgetEarlierQuestions();
-            const script = [read, says(`${item.key} is one of the 4312 tiles of ASK-98765.`)];
-            const asked = await askAssistant(
-                as('mia'),
-                { question: 'Does it belong to the 4312 tiles of ASK-98765?', pageContext: { route: `/t/${T}/pm/work-items` } },
-                { turnProvider: () => ({ complete: async () => script.shift()! }) },
-            );
-            expect(asked.notRead).toBeUndefined();
-        });
-
-        it('is not asked of an answer that read none of the module’s records', async () => {
-            expect((await ask(as('mia'), says('ASK-98765 is due on 9 March 2031.'))).notRead).toBeUndefined();
-        });
-    });
-
     it('"Open this list" shows what was read, on the page the address names', async () => {
         const label = await createLabel(as('olive'), { name: 'Paint' });
         const second = await createProject(as('olive'), { teamId, name: 'Garage', keyPrefix: 'GAR' });

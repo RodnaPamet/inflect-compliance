@@ -320,7 +320,6 @@ describe('3. no thinking text reaches a log line, the decision log or the answer
             proposals: () => [],
             quotedPaths: () => new Set<string>(),
             moduleReads: () => [],
-            results: () => [],
         });
         const t = scriptedAnthropic(REPLIES);
         global.fetch = t.impl;
@@ -354,7 +353,6 @@ describe('3. no thinking text reaches a log line, the decision log or the answer
             proposals: () => [],
             quotedPaths: () => new Set<string>(),
             moduleReads: () => [],
-            results: () => [],
         });
         global.fetch = scriptedAnthropic(REPLIES).impl;
 

@@ -131,8 +131,8 @@ export const AcceptIntakeRequestSchema = z
     })
     .strict();
 
-/** A suggestion the person did not accept from (7.2b), and whether the dialog had shown it to them. */
-export const DismissSuggestionSchema = z.object({ answerId: AnswerId, shown: z.boolean() }).strict();
+/** A suggestion the person did not accept from (7.2b). */
+export const DismissSuggestionSchema = z.object({ answerId: AnswerId }).strict();
 
 export const DeclineIntakeRequestSchema = z
     .object({

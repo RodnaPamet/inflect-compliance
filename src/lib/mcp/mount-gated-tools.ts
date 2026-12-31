@@ -29,11 +29,6 @@
  * switched off there (`withHeldModules`), so its tool is not one the invocation
  * would load, and nothing is recorded about it either.
  *
- * A module's proposing tool can be closed in ONE workspace besides, because people
- * there refused most of what it proposed (`agentic/module-skill-brake.ts`). That is
- * read with the invocation (`McpInvocation.pausedTools`), since the gates above are the
- * deployment's and know no workspace; a run records `SKILL_PAUSED` for it.
- *
  * It holds each tool's NAME and KEYS (`knowledge-search-descriptor.ts`, the
  * modules' `knowledge-tool.ts`, `agentic/module-proposal-catalogue.ts`), never
  * the tool: importing the tool would pull its usecase and the database layer
@@ -51,9 +46,8 @@ import { MODULE_PROPOSAL_ACTION_ENTRIES, type ModuleProposalActionEntry } from '
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { MODULE_KNOWLEDGE_TOOLS } from '@/lib/modules/knowledge-tools';
 
-import { isToolLoadable, loadableSetOf, type McpInvocation } from './authorize';
+import { isToolLoadable, type McpInvocation } from './authorize';
 import { SEARCH_KNOWLEDGE_KEYS, SEARCH_KNOWLEDGE_TOOL } from './knowledge-search-descriptor';
-import { toolIsLoadable } from './loadable-tools';
 import { canSee } from './tool-visibility';
 
 export type MountGateState = 'MOUNTED' | 'UNMOUNTED' | 'ABSENT';
@@ -95,25 +89,19 @@ export function toolMounted(name: string): boolean {
 /**
  * The gated tools this invocation WOULD load but for an UNMOUNTED gate:
  * exposed, granted, permitted by the card and visible to the acting context,
- * and withheld only because nothing has shown they work, or because this workspace
- * paused them. The engines record
+ * and withheld only because nothing has shown they work. The engines record
  * each as an omission under its reason, so a run that was granted the tool says
  * why it was not offered rather than looking as if the grant were missing. A
  * tool whose feature is ABSENT is not listed: the deployment does not have it.
  */
-export function unmountedTools(inv: McpInvocation): ReadonlyArray<{ readonly name: string; readonly reason: MountGatedTool['unmountedAs'] | 'SKILL_PAUSED' }> {
-    const paused = inv.pausedTools ?? [];
-    const loadableButForThePause = { ...loadableSetOf(inv), offered: paused };
-    return [
-        ...MOUNT_GATED_TOOLS.filter((g) => g.state() === 'UNMOUNTED')
-            .filter((g) => g.module === undefined || inv.ctx.heldModules?.includes(g.module) === true)
-            .filter((g) => isToolLoadable(inv, g.name) && canSee(inv, g.keys))
-            .map((g) => ({ name: g.name, reason: g.unmountedAs })),
-        ...paused.filter((name) => toolIsLoadable(loadableButForThePause, name)).map((name) => ({ name, reason: 'SKILL_PAUSED' as const })),
-    ];
+export function unmountedTools(inv: McpInvocation): ReadonlyArray<{ readonly name: string; readonly reason: MountGatedTool['unmountedAs'] }> {
+    return MOUNT_GATED_TOOLS.filter((g) => g.state() === 'UNMOUNTED')
+        .filter((g) => g.module === undefined || inv.ctx.heldModules?.includes(g.module) === true)
+        .filter((g) => isToolLoadable(inv, g.name) && canSee(inv, g.keys))
+        .map((g) => ({ name: g.name, reason: g.unmountedAs }));
 }
 
-/** Every gated tool that this invocation is not offered now, whatever the reason. */
-export function withheldToolNames(inv: McpInvocation): string[] {
-    return [...MOUNT_GATED_TOOLS.filter((g) => g.state() !== 'MOUNTED').map((g) => g.name), ...(inv.pausedTools ?? [])];
+/** Every gated tool that is not offered now, whatever the reason. */
+export function withheldToolNames(): string[] {
+    return MOUNT_GATED_TOOLS.filter((g) => g.state() !== 'MOUNTED').map((g) => g.name);
 }

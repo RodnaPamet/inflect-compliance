@@ -30,14 +30,11 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { INTAKE_PATHS, intakeRefusal } from './data/intake-data';
 
-/**
- * Tell the server that nobody accepted from a suggestion, and whether the person had it
- * before them. It is a note in a log, so a lost one is no error to show.
- */
-function useDismissSuggestion(requestId: string): (answerId: string, shown: boolean) => void {
+/** Tell the server that nobody accepted from a suggestion. It is a note in a log, so a lost one is no error to show. */
+function useDismissSuggestion(requestId: string): (answerId: string) => void {
     const apiUrl = useTenantApiUrl();
-    return (answerId, shown) => {
-        void pmSend('POST', apiUrl(INTAKE_PATHS.dismissSuggestion(requestId)), { answerId, shown }).catch(() => undefined);
+    return (answerId) => {
+        void pmSend('POST', apiUrl(INTAKE_PATHS.dismissSuggestion(requestId)), { answerId }).catch(() => undefined);
     };
 }
 
@@ -54,7 +51,7 @@ export function useFilledSuggestion(requestId: string) {
     return {
         filled,
         fill: (suggestion: IntakeSuggestion) => {
-            undecided.current = () => dismiss(suggestion.answerId, true);
+            undecided.current = () => dismiss(suggestion.answerId);
             setFilled(suggestion);
         },
         leave: (accepted: boolean) => {
@@ -109,7 +106,7 @@ export function SuggestAccept({
     useEffect(
         () => () => {
             now.current.here = false;
-            if (now.current.ready) now.current.dismiss(now.current.ready.answerId, false);
+            if (now.current.ready) now.current.dismiss(now.current.ready.answerId);
         },
         [],
     );
@@ -122,13 +119,13 @@ export function SuggestAccept({
     };
     const ask = async () => {
         if (asking) return;
-        if (ready) dismiss(ready.answerId, false);
+        if (ready) dismiss(ready.answerId);
         setReady(null);
         setSaid(null);
         setAsking(true);
         try {
             const suggestion = await pmSend<IntakeSuggestion>('POST', apiUrl(INTAKE_PATHS.suggestion(requestId)));
-            if (!now.current.here) return dismiss(suggestion.answerId, false);
+            if (!now.current.here) return dismiss(suggestion.answerId);
             // The server has already noted an answer that holds nothing.
             if (!suggestsSomething(suggestion)) setSaid({ text: t('nothing'), failed: false });
             else if (now.current.dialogOpen) setReady(suggestion);

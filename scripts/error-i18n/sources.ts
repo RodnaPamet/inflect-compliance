@@ -22,13 +22,10 @@
  * A message held in a variable is not collected: there is no sentence here to
  * translate, and the runtime leaves it as it is.
  *
- * The error dictionary (`src/data/error-i18n/bg/`, one file per area) must hold
- * a translation for every source this returns;
- * `tests/unit/error-i18n/coverage.test.ts` fails otherwise.
- * `npx tsx scripts/error-i18n/sources.ts` prints the sources the dictionary
- * lacks as JSON, for translating, under the file each belongs in. With `--place`
- * it first moves every translation into its file and sorts the files, so a new
- * one can be written into any of them.
+ * The error dictionary (`src/data/error-i18n/bg.json`) must hold a translation
+ * for every source this returns; `tests/unit/error-i18n/coverage.test.ts`
+ * fails otherwise. `npx tsx scripts/error-i18n/sources.ts` prints the sources
+ * the dictionary lacks, as JSON, for translating.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -37,7 +34,6 @@ import { execFileSync } from 'node:child_process';
 import * as ts from 'typescript';
 
 import { translatablePart } from '../../src/lib/error-i18n/message-parts';
-import { allSentences, areaFile, areasOf, placed, readAreas, writeAreas } from './areas';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -318,13 +314,10 @@ export function collectErrorSources(files: readonly string[] = sourceFiles()): E
 }
 
 if (require.main === module) {
-    const sources = collectErrorSources();
-    if (process.argv.includes('--place')) writeAreas(placed(readAreas(), sources));
-    const translated = allSentences(readAreas());
-    const missing: Record<string, string[]> = {};
-    for (const source of sources) {
-        if (!translated.has(source.source)) (missing[areaFile(areasOf(source)[0])] ??= []).push(source.source);
-    }
-    process.stdout.write(`${JSON.stringify(missing, null, 2)}\n`);
-    process.stderr.write(`${Object.values(missing).flat().length} sources have no translation\n`);
+    const dictionary = JSON.parse(
+        fs.readFileSync(path.join(REPO_ROOT, 'src/data/error-i18n/bg.json'), 'utf8'),
+    ) as Record<string, string>;
+    const missing = collectErrorSources().filter((s) => !(s.source in dictionary));
+    process.stdout.write(`${JSON.stringify(missing.map((s) => s.source), null, 2)}\n`);
+    process.stderr.write(`${missing.length} sources have no translation\n`);
 }
