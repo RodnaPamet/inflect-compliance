@@ -50,7 +50,10 @@ jobs:
   zap-baseline:
     name: "ZAP Baseline (${{ matrix.user.role }})"
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The build alone takes 14 to 15 of these minutes since late December 2026
+    # and grows with the product; the scan and its proofs take 5 to 8 more. At
+    # 20, jobs were cancelled on 29 and 30 December before their scan ended.
+    timeout-minutes: 40
 
     # One scan per seeded role. fail-fast: false so one role's scan
     # failing never cancels the others. The seven jobs run in parallel
