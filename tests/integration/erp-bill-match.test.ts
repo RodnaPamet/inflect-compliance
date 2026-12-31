@@ -16,6 +16,7 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { stockCommand, stockTables, stockWorld, type StockItemRecord, type StockWarehouse, type StockWorld } from '../helpers/erp-stock-fixture';
+import { withSeatsFor } from '../helpers/module-seats';
 import type { RequestContext } from '@/app-layer/types';
 import { createErpBook, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
@@ -332,6 +333,9 @@ describe('proposing', () => {
         for (const reviewerUserId of [world.user.clerk, world.user.reader, 'nobody-here']) {
             expect(await reasonOf(match(asks(order, b, '9', '1.00', { reviewerUserId })))).toBe('ERP_BILL_MATCH_REVIEWER_INELIGIBLE');
         }
+        // Nor somebody without a seat, where ERP is bought by the seat (#6939).
+        expect(await withSeatsFor(prisma, T1, 'ERP', [world.user.clerk], () =>
+            reasonOf(match(asks(order, b, '9', '1.00', { reviewerUserId: world.user.owner }))))).toBe('ERP_PERSON_WITHOUT_SEAT');
         expect(await prisma.erpBillMatch.count({ where: { tenantId: T1, billId: b.id } })).toBe(0);
     });
 });

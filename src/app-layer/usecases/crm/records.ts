@@ -11,6 +11,7 @@ import { CONFINED_ROLES } from '@/lib/roles';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { hashForLookup } from '@/lib/security/encryption';
 import { emailForLookup, phoneForLookup } from '@/lib/crm/normalize';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 
 /** Page size bounds for every CRM list. */
 export const CRM_PAGE_DEFAULT = 50;
@@ -63,15 +64,18 @@ export async function appendTimeline(
     });
 }
 
-/** Refuse a person who is not an ACTIVE member of this workspace, or whose role opens no module (a guest of a project). */
+/**
+ * Refuse a person who is not an ACTIVE member of this workspace, whose role opens no
+ * module (a guest of a project), or who has no seat in CRM where seats are counted.
+ */
 export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     const member = await db.tenantMembership.findFirst({
         where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
         select: { id: true },
     });
-    if (!member) {
-        throw badRequest('That person is not an active member of this workspace.', { reason: 'CRM_OWNER_NOT_MEMBER' });
-    }
+    const notAMember = badRequest('That person is not an active member of this workspace.', { reason: 'CRM_OWNER_NOT_MEMBER' });
+    if (!member) throw notAMember;
+    await assertSeatsInTx(db, ctx, 'CRM', [userId], notAMember);
 }
 
 /** The record moved since the caller read it. */

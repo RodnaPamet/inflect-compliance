@@ -12,6 +12,7 @@ import { prismaTestClient } from '../helpers/db';
 import { erpCutoverTables, openErpAreas } from '../helpers/erp-cutover-fixture';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
 import { rawRows } from '../helpers/erp-raw-rows';
+import { withSeatsFor } from '../helpers/module-seats';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import type { ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
@@ -94,6 +95,15 @@ describe('the watch on unconfirmed effects', () => {
         expect(task.links.map((l) => [l.entityType, l.entityId])).toEqual([['CUTOVER_ITEM', `a-1-${w.T1}`]]);
         // Nothing was settled, repeated or sent.
         expect(await prisma.erpFilingAttempt.findMany({ where: { tenantId: w.T1 }, select: { attemptStatus: true } })).toEqual([{ attemptStatus: 'UNKNOWN' }]);
+    });
+
+    it('gives the task to nobody who has no seat in ERP', async () => {
+        await rawRows(prisma, filing('1', moved));
+        await withSeatsFor(prisma, w.T1, 'ERP', [w.user.controller], async () => {
+            expect(await watchUnconfirmedErpEffects(w.T1, NOW)).toMatchObject({ unconfirmed: 1, opened: 1 });
+        });
+        // The clerk who handed it off cannot open it, so whoever approves finds out.
+        expect(await tasks()).toMatchObject([{ assigneeUserId: w.user.controller }]);
     });
 
     it('tells the controller once the day has passed, whoever held the first task, and once', async () => {

@@ -73,10 +73,10 @@ export function AnswerModal({ cutover, item, onClose, onStale, onDone }: { cutov
             {asksPeople && (
                 <>
                     <FormField label={t('erp.cutover.answer.owner')} required>
-                        <UserCombobox tenantSlug={tenantSlug} id="erp-cutover-answer-owner" selectedId={owner} onChange={setOwner} forceDropdown matchTriggerWidth />
+                        <UserCombobox tenantSlug={tenantSlug} seatsOf="ERP" id="erp-cutover-answer-owner" selectedId={owner} onChange={setOwner} forceDropdown matchTriggerWidth />
                     </FormField>
                     <FormField label={t('erp.cutover.answer.backup')} error={samePerson ? t('erp.cutover.refusal.ERP_CUTOVER_BACKUP_REQUIRED') : undefined} required>
-                        <UserCombobox tenantSlug={tenantSlug} id="erp-cutover-answer-backup" selectedId={backup} onChange={setBackup} forceDropdown matchTriggerWidth />
+                        <UserCombobox tenantSlug={tenantSlug} seatsOf="ERP" id="erp-cutover-answer-backup" selectedId={backup} onChange={setBackup} forceDropdown matchTriggerWidth />
                     </FormField>
                 </>
             )}

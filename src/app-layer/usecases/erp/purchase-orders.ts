@@ -50,6 +50,7 @@ import {
     type PurchaseUnit,
 } from '@/lib/erp/purchasing';
 import { wrotePurchaseOrder } from '@/lib/erp/purchase-author';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import {
     assertErpInventory,
     assertErpInventoryPerson,
@@ -419,7 +420,7 @@ export async function updateErpPurchaseOrder(ctx: RequestContext, orderId: strin
 
 // ─── Submission and the second person ─────────────────────────────────────
 
-/** Whether a member may act under a purchasing key now: active, and holding it. */
+/** Whether a member may act under a purchasing key now: active, and holding it. Whoever is chosen by it is asked for a seat too (`assertSeatsInTx`). */
 export async function memberHoldsErpInventoryKeyInTx(
     db: PrismaTx, ctx: RequestContext, userId: string, key: ErpInventoryKey,
 ): Promise<boolean> {
@@ -440,12 +441,12 @@ export async function submitErpPurchaseOrder(ctx: RequestContext, orderId: strin
     const approverUserId = input.approverUserId;
     const view = await runInTenantContext(ctx, async (db) => {
         const { order, lines } = await readForStep(db, ctx, orderId, input.expectedVersion, 'SUBMIT');
+        const ineligible = badRequest('Choose an approver who may approve purchase orders and neither wrote, last edited nor submits this one.', {
+            reason: 'ERP_PURCHASE_APPROVER_INELIGIBLE', field: 'approverUserId',
+        });
         if (!isErpRecordId(approverUserId) || approverUserId === ctx.userId || wrotePurchaseOrder(approverUserId, order)
-            || !(await memberHoldsErpInventoryKeyInTx(db, ctx, approverUserId, 'approve'))) {
-            throw badRequest('Choose an approver who may approve purchase orders and neither wrote, last edited nor submits this one.', {
-                reason: 'ERP_PURCHASE_APPROVER_INELIGIBLE', field: 'approverUserId',
-            });
-        }
+            || !(await memberHoldsErpInventoryKeyInTx(db, ctx, approverUserId, 'approve'))) throw ineligible;
+        await assertSeatsInTx(db, ctx, 'ERP', [approverUserId], ineligible);
         const label = purchaseOrderLabel(order.orderNumber);
         const t = await workspaceTranslator(await readWorkspaceLocale(db, ctx.tenantId), 'workspaceText.erpPurchaseApproval');
         const { task } = await createModuleTaskInTx(db, ctx, 'ERP', {

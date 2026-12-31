@@ -47,7 +47,7 @@ export function ReportMissingModal({ transferId, line, onClose, onDone, onStale 
                 </FormField>
             )}
             <FormField label={t('erp.inventory.missingAssignee')} description={t('erp.inventory.missingAssigneeHint')}>
-                <UserCombobox id="erp-inventory-missing-assignee" tenantSlug={tenantSlug} selectedId={assignee} onChange={setAssignee} />
+                <UserCombobox id="erp-inventory-missing-assignee" tenantSlug={tenantSlug} seatsOf="ERP" selectedId={assignee} onChange={setAssignee} />
             </FormField>
         </ActModal>
     );
