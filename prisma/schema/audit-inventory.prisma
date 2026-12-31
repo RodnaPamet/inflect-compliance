@@ -655,6 +655,8 @@ model AuditInventoryCutoffCheck {
   test   AuditInventoryCutoffTest @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, commandKey])
+  // NULLS NOT DISTINCT in the migration: Prisma declares the index and cannot say so.
+  @@unique([tenantId, testId, docNo, flow, bookedOn, ordinal], map: "AuditInventoryCutoffCheck_document_ordinal_key")
   @@index([tenantId, testId, docNo])
   @@schema("public")
 }

@@ -105,8 +105,8 @@ ALTER TABLE "AuditInventoryCutoffCheck" ADD CONSTRAINT "AuditInventoryCutoffChec
 ALTER TABLE "AuditInventoryCutoffCheck" ADD CONSTRAINT "AuditInventoryCutoffCheck_tenantId_testId_fkey" FOREIGN KEY ("tenantId", "testId") REFERENCES "AuditInventoryCutoffTest"("tenantId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 
--- One check of each document and ordinal, a document nobody booked included: Prisma
--- declares no such index, because it cannot say NULLS NOT DISTINCT.
+-- One check of each document and ordinal, a document nobody booked included, so NULLs
+-- must collide (Prisma declares the index; it cannot say NULLS NOT DISTINCT).
 CREATE UNIQUE INDEX "AuditInventoryCutoffCheck_document_ordinal_key" ON "AuditInventoryCutoffCheck"("tenantId", "testId", "docNo", "flow", "bookedOn", "ordinal") NULLS NOT DISTINCT;
 
 -- ─── What a row may hold ───────────────────────────────────────────────────
