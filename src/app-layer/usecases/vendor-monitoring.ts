@@ -535,8 +535,12 @@ export async function runVendorMonitor(
     };
 }
 
-/** The monitor row + recent posture timeline for a vendor (read surface). */
-export async function getVendorPosture(ctx: RequestContext, vendorId: string) {
+/**
+ * The monitor row + recent posture timeline for a vendor (read surface).
+ * `now` decides which financial year is the last completed one, as it does in
+ * `runVendorMonitor`; the page never passes it.
+ */
+export async function getVendorPosture(ctx: RequestContext, vendorId: string, now: Date = new Date()) {
     assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         const vendor = await db.vendor.findFirst({
@@ -567,7 +571,7 @@ export async function getVendorPosture(ctx: RequestContext, vendorId: string) {
         // The same rule the monitor run judges with, so the page and the
         // timeline cannot disagree (#6017).
         const coverageInputs = await readReportCoverageInputs(db, ctx, vendorId);
-        const reportCoverage = coverageView(evaluateReportCoverage(coverageInputs.reports, coverageInputs.fye, new Date()));
+        const reportCoverage = coverageView(evaluateReportCoverage(coverageInputs.reports, coverageInputs.fye, now));
         return { vendor, monitor, events, providers, tlsGradeStale, reportCoverage };
     });
 }

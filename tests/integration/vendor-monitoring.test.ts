@@ -262,7 +262,9 @@ describeFn('vendor report coverage (integration)', () => {
         expect(await prisma.vendorPostureEvent.count({ where: { tenantId, eventType: 'REPORT_COVERAGE_GAP' } })).toBe(1);
         expect(await prisma.finding.count({ where: { tenantId, sourceKind: VENDOR_REPORT_COVERAGE_GAP_KIND } })).toBe(1);
 
-        const view = (await getVendorPosture(ctx, vendorId)).reportCoverage;
+        // Read at the run's own date: on the real clock another financial year
+        // is complete from 31 December 2026, and this report is not about it.
+        const view = (await getVendorPosture(ctx, vendorId, RUN_AT)).reportCoverage;
         expect(view).toMatchObject({ grade: 'GAP', coveredUntil: '2025-09-30', yearEnd: '2025-12-31' });
     });
 
