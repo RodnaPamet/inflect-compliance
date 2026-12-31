@@ -25,11 +25,11 @@ belongs here.
 | Category | Purpose | Current inhabitants |
 |---|---|---|
 | Persistence | Browser-local state survival across reloads | `useLocalStorage` |
-| Viewport / observer | Reading / reacting to element geometry and media queries | `useInViewport`, `useIntersectionObserver`, `useResizeObserver`, `useMediaQuery`, `useIsBelowMd`, `useResponsivePresentation` |
+| Viewport / observer | Reading / reacting to element geometry and media queries | `useInViewport`, `useResizeObserver`, `useMediaQuery`, `useIsBelowMd`, `useResponsivePresentation` |
 | Scroll | Reading / reacting to scroll position and progress | `useScroll`, `useScrollProgress` |
 | Optimistic UI and saving | Framework-agnostic local overlay on a committed value, with rollback on failure; debounced field autosave | `useOptimisticUpdate`, `useAutosaveFields` |
 | Submit / input / keyboard | Form-friendly keyboard behaviour: Enter-to-submit with multiline/IME safety, and an editable-focus signal for gating page-level shortcuts | `useEnterSubmit`, `useInputFocused` |
-| Lists and dense tables | Table-state and list-loading utilities broad enough to escape the table module | `useColumnVisibility`, `useCursorPagination`, `useThresholdLoadMore`, `useSsrFallback`, `useCreateQueryParam` |
+| Lists and dense tables | Table-state and list-loading utilities broad enough to escape the table module | `useCursorPagination`, `useThresholdLoadMore`, `useSsrFallback`, `useCreateQueryParam` |
 | Clipboard / copy | Clipboard writing with success/failure state | `useCopyToClipboard` |
 | Feedback | Toasts and celebration effects | `useToast`, `useCelebration` |
 

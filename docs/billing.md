@@ -586,7 +586,9 @@ as of 2026-12-31.
    cannot both be offered in the portal. Set the price ids as
    `STRIPE_PRICE_ID_MODULE_CRM`, `_ERP`, `_BUSINESS` and `_PM`; an offer that is
    not to be bought by card gets none. Islestone's (`_PM`) is set, and its product
-   put into the portal, only once it is on sale (`SOLD_OFFERS`).
+   put into the portal, only once it is on sale (`SOLD_OFFERS`). A seat a month,
+   before VAT (owner decisions 859 and 869): CRM EUR 12, ERP EUR 15, both together
+   (`BUSINESS`) EUR 22, Islestone EUR 12.
 4. **The portal.** A configuration of its own, through the API or a second one in
    the Dashboard, its id as `STRIPE_PORTAL_CONFIGURATION_ID_MODULES`:
    - change of quantity on, from 1 to 100,000; change of plan on between the
@@ -608,6 +610,8 @@ as of 2026-12-31.
    failed or is about to expire, and **the reminder before a free trial ends**,
    which the card networks ask for because a plan bought during a trial is charged
    when its free days are over. Inflect sends none about a card.
+   Under Stripe's public business details, name the address of `SUPPORT_EMAIL`:
+   it stands on every receipt.
 7. **Walk it in the sandbox**, on a deployment with the sandbox's keys and
    checkout on: buy three seats with a VAT number and without one and read the
    VAT on the invoice (`not_collecting` as its reason means that a registration is

@@ -52,9 +52,6 @@ const EXEMPT_FILE_PATTERNS: RegExp[] = [
 ];
 
 const EXEMPT_FILES = new Set<string>([
-    // The slide-on-hover arrow is the icon's render contract — the
-    // motion IS the navigation hint.
-    "packages/ui/src/components/ui/icons/expanding-arrow.tsx",
     // v2-PR-12 — DataTable rows use `hover:shadow-[inset_2px_0_0_0_...]`
     // as a left-border affordance on clickable rows. `<tr>` elements
     // don't render direct CSS borders (table-border-collapse model
@@ -190,7 +187,6 @@ describe("v2-PR-4 motion language ratchet", () => {
         it("exempt list is deliberately tiny", () => {
             // Documented exemptions where the transform / inset
             // shadow IS the render contract:
-            //   - icons/expanding-arrow.tsx (sliding arrow)
             //   - table/table.tsx (clickable-row left-border via
             //     inset box-shadow — <tr> can't render direct borders)
             //   - table/virtual-table-body.tsx (R13-PR2 — same

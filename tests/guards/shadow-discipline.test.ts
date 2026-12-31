@@ -97,10 +97,6 @@ const ALLOWLIST: AllowlistEntry[] = [
         reason: 'Chart tooltip floats above the chart canvas; shadow communicates lift.',
     },
     {
-        file: 'src/components/ui/charts/funnel-chart.tsx',
-        reason: 'Funnel chart tooltip floats above the canvas; shadow communicates lift.',
-    },
-    {
         file: 'src/components/ui/GraphExplorer.tsx',
         reason: 'Graph node tooltips and the centred overlay banner float above the graph canvas.',
     },

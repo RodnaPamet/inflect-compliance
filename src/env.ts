@@ -432,6 +432,11 @@ export const env = createEnv({
         // when the workspace has saved none. Unset falls back to SMTP_FROM.
         // It must be an address the mail provider has verified.
         AUDIT_EDITION_SMTP_FROM: z.string().optional(),
+        // The one address people write to for support (owner decision 867). Named, the
+        // account menu, the sign-in and error pages and the product's own account emails
+        // offer it; unset, none does. A link in the person's own mail program: nothing is
+        // sent from here. Read through `src/lib/support/support-email.ts`.
+        SUPPORT_EMAIL: emptyToUndefined(z.string().trim().email('SUPPORT_EMAIL must be one email address').optional()),
 
         // Stripe Billing
         STRIPE_SECRET_KEY: z.string().optional(),
@@ -1302,6 +1307,7 @@ export const env = createEnv({
         AUDIT_EDITION_HOSTS: process.env.AUDIT_EDITION_HOSTS,
         APP_HOSTS: process.env.APP_HOSTS,
         AUDIT_EDITION_SMTP_FROM: process.env.AUDIT_EDITION_SMTP_FROM,
+        SUPPORT_EMAIL: process.env.SUPPORT_EMAIL,
 
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
         STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,

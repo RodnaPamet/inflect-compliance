@@ -19,7 +19,6 @@ import { act, render, renderHook } from '@testing-library/react';
 
 import {
     useInViewport,
-    useIntersectionObserver,
     useResizeObserver,
     useScroll,
     useScrollProgress,
@@ -89,58 +88,6 @@ beforeEach(() => {
         .IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver;
     (globalThis as unknown as { ResizeObserver: typeof ResizeObserver })
         .ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
-});
-
-// ── useIntersectionObserver ────────────────────────────────────────────
-
-describe('useIntersectionObserver', () => {
-    it('returns undefined until an observer entry fires, then the entry', () => {
-        const ref = { current: document.createElement('div') };
-        const { result } = renderHook(() => useIntersectionObserver(ref));
-        expect(result.current).toBeUndefined();
-
-        act(() => {
-            MockIntersectionObserver.last().trigger({ isIntersecting: true });
-        });
-        expect(result.current?.isIntersecting).toBe(true);
-    });
-
-    it('disconnects the observer on unmount', () => {
-        const ref = { current: document.createElement('div') };
-        const { unmount } = renderHook(() => useIntersectionObserver(ref));
-        const observer = MockIntersectionObserver.last();
-        expect(observer.disconnected).toBe(false);
-        unmount();
-        expect(observer.disconnected).toBe(true);
-    });
-
-    it('freezeOnceVisible: disconnects after first intersecting entry, keeps last entry', () => {
-        const ref = { current: document.createElement('div') };
-        const { result } = renderHook(() =>
-            useIntersectionObserver(ref, { freezeOnceVisible: true }),
-        );
-        act(() => {
-            MockIntersectionObserver.last().trigger({ isIntersecting: true });
-        });
-        // Observer from the first-visible state is replaced / torn down
-        const activeOnRerender = MockIntersectionObserver.instances.filter(
-            (o) => !o.disconnected,
-        );
-        expect(activeOnRerender.length).toBe(0);
-        expect(result.current?.isIntersecting).toBe(true);
-    });
-
-    it('no-op when IntersectionObserver is unavailable', () => {
-        const original = globalThis.IntersectionObserver;
-        (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = undefined;
-
-        const ref = { current: document.createElement('div') };
-        const { result } = renderHook(() => useIntersectionObserver(ref));
-        expect(result.current).toBeUndefined();
-        expect(MockIntersectionObserver.instances.length).toBe(0);
-
-        (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
-    });
 });
 
 // ── useInViewport ──────────────────────────────────────────────────────
@@ -502,7 +449,6 @@ describe('viewport/scroll hook cluster — smoke render', () => {
         function Harness() {
             const ref1 = React.useRef<HTMLDivElement>(null);
             const ref2 = React.useRef<HTMLDivElement>(null);
-            useIntersectionObserver(ref1);
             useInViewport(ref1);
             useResizeObserver(ref2);
             useScroll(20);
