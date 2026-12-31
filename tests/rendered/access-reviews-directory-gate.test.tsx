@@ -118,11 +118,11 @@ function options(): HTMLElement[] {
 }
 
 /**
- * The option for one directory. cmdk stamps `data-value` as label+value, so
- * the provider id is a stable suffix that survives label copy changes.
+ * The option for one directory. A row of the picker carries its option's value,
+ * the provider id, which survives a change of the label.
  */
 function option(value: string): HTMLElement {
-    const hits = options().filter((o) => (o.getAttribute('data-value') ?? '').endsWith(value));
+    const hits = options().filter((o) => o.getAttribute('data-value') === value);
     if (hits.length !== 1) {
         throw new Error(
             `expected exactly one option for "${value}", got ${hits.length} of ` +
