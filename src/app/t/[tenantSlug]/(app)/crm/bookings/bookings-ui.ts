@@ -36,7 +36,8 @@ export const BOOKING_STATUS_VARIANT: Record<BookingStatusValue, StatusBadgeVaria
 
 /**
  * The list's views: what is coming (from yesterday on), the coming bookings
- * the calendar now disagrees with, and the thirty days before today.
+ * that need somebody (the calendar now disagrees, or the host can no longer
+ * open CRM), and the thirty days before today.
  */
 export const BOOKING_VIEWS = ['upcoming', 'conflicts', 'past'] as const;
 export type BookingView = (typeof BOOKING_VIEWS)[number];
