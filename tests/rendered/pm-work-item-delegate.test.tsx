@@ -584,6 +584,20 @@ describe('the agent session', () => {
         expect(screen.getByText(/^Helper: Приключи на .*: агентът не можа да започне\. Бюджетът за агенти .* е изчерпан\.$/)).toBeInTheDocument();
     });
 
+    it.each<['en' | 'bg', string, string]>([
+        ['en', 'Not the key of any work item here: ENG-99', 'Not the key of any work item here: ENG-98, ENG-99'],
+        ['bg', 'Тук няма работен елемент с такъв ключ: ENG-99', 'Тук няма работен елемент с такъв ключ: ENG-98, ENG-99'],
+    ])('says beside an agent’s words which keys in them are no work item, in %s, and nothing where all are (gate H7)', async (locale, one, two) => {
+        mockLocale = locale;
+        routes(answerOf([session({ entries: [entry(1, 'THOUGHT', 'ENG-99 blocks it.', { unknownKeys: ['ENG-99'] }), entry(2, 'RESPONSE', 'ENG-98 and ENG-99.', { unknownKeys: ['ENG-98', 'ENG-99'] }), entry(3, 'ACTION', 'ENG-1 it is.')] })]));
+        render(<DelegatePanel item={item()} />);
+        const said = (text: string) => within(screen.getByText(text).closest('li')!);
+        await screen.findByText('ENG-99 blocks it.');
+        expect(said('ENG-99 blocks it.').getByText(one)).toBeInTheDocument();
+        expect(said('ENG-98 and ENG-99.').getByText(two)).toBeInTheDocument();
+        expect(said('ENG-1 it is.').queryByText(/Not the key|няма работен/)).toBeNull();
+    });
+
     it('says in Bulgarian what the server wrote of a proposal, and leaves an agent’s own words as they are', async () => {
         mockLocale = 'bg';
         const texts = Object.values(PROPOSAL_SAID);

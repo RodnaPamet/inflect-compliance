@@ -261,11 +261,15 @@ export async function runAgentInvokeDispatch(
             const waitingSince = payload.waitingSince ?? now;
             const waited = now - waitingSince;
             if (waited >= LONGEST_WAIT_MS) return refuse('agent_runs_full');
-            const putBackMs = Math.min(Math.max(waited, FIRST_WAIT_MS), ASK_AT_LEAST_EVERY_MS);
+            const result = {
+                ...done('Waits: agent_runs_full'),
+                putBackMs: Math.min(Math.max(waited, FIRST_WAIT_MS), ASK_AT_LEAST_EVERY_MS),
+                putBackWith: { waitingSince },
+            };
             logger.info('agent-invoke: the workspace has as many runs as it may, the rule waits', {
-                component: 'automation', tenantId, agentId, waitMs: putBackMs,
+                component: 'automation', tenantId: payload.tenantId, agentId: payload.agentId, waitMs: result.putBackMs,
             });
-            return { result: { ...done('Waits: agent_runs_full'), putBackMs, putBackWith: { waitingSince } }, runId: null };
+            return { result, runId: null };
         }
         logger.info('agent-invoke: dispatched', {
             component: 'automation', tenantId, agentId, workflowKey, depth, runId: started.runId,

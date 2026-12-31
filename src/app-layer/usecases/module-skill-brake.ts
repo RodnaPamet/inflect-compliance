@@ -120,12 +120,12 @@ export interface ModuleSkillPassResult {
  */
 export async function pausePoorModuleSkills({ tenantId, now = new Date() }: { readonly tenantId?: string; readonly now?: Date } = {}): Promise<ModuleSkillPassResult> {
     const holding = new Map<string, GrantedModuleId[]>();
-    for (const module of GRANTED_MODULES) {
-        if (skillsOf(module).length === 0) continue;
+    for (const moduleId of GRANTED_MODULES) {
+        if (skillsOf(moduleId).length === 0) continue;
         // guardrail-allow: n+1 — one bounded read for each of the three modules.
-        const { tenantIds, truncated } = await listWorkspacesHoldingModule(module);
-        if (truncated) logger.warn('module-skill-brake.truncated', { component: 'jobs', moduleId: module });
-        for (const id of tenantIds) if (tenantId === undefined || id === tenantId) holding.set(id, [...(holding.get(id) ?? []), module]);
+        const { tenantIds, truncated } = await listWorkspacesHoldingModule(moduleId);
+        if (truncated) logger.warn('module-skill-brake.truncated', { component: 'jobs', moduleId });
+        for (const id of tenantIds) if (tenantId === undefined || id === tenantId) holding.set(id, [...(holding.get(id) ?? []), moduleId]);
     }
     let paused = 0;
     let failed = 0;

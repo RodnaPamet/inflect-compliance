@@ -326,15 +326,14 @@ export function AssistantSheet({ agents, open, onClose, onCloseAutoFocus, titleI
                 {turns.length === 0 && opened?.state === 'loading' ? null : turns.length === 0 ? (
                     <EmptyState
                         title={t('emptyTitle')}
-                        description={t(
+                        description={
                             assistant?.compliance
-                                ? 'emptyDescription'
-                                : assistant?.proposes
-                                  ? 'emptyDescriptionModule'
-                                  : 'emptyDescriptionAnswersOnly',
-                            // By name: the page behind it may be of a module it does not read.
-                            { modules: (assistant?.modules ?? []).map((m) => MODULE_NAMES[m]).join(', ') },
-                        )}
+                                ? t('emptyDescription')
+                                : // By name: the page behind it may be of a module it does not read.
+                                  t(assistant?.proposes ? 'emptyDescriptionModule' : 'emptyDescriptionAnswersOnly', {
+                                      modules: (assistant?.modules ?? []).map((m) => MODULE_NAMES[m]).join(', '),
+                                  })
+                        }
                         data-testid="assistant-empty"
                     >
                         <AssistantStarters
@@ -731,6 +730,18 @@ function AssistantTurnView({
                             data-testid="assistant-truncated"
                         >
                             {t('truncatedNotice')}
+                        </p>
+                    ) : null}
+
+                    {/* ── WHAT IT SAYS AND DID NOT READ (gate H7) ──
+                        In its own words, for a person to look at. No verdict:
+                        a right answer may have worked one out. */}
+                    {state.notRead.length > 0 ? (
+                        <p
+                            className="break-words rounded-md border border-border-subtle bg-bg-subtle p-2 text-xs text-content-muted"
+                            data-testid="assistant-not-read"
+                        >
+                            {t('notRead', { said: state.notRead.join(' · ') })}
                         </p>
                     ) : null}
 
