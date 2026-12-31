@@ -39,8 +39,10 @@ test('create a project and an item, move it on the board, comment, and find it i
             await page.locator('#pm-new-work-item-btn').first().click();
             await page.locator('#pm-work-item-title-input').fill(title);
             await page.locator('#pm-work-item-create-submit').click();
-            // The new item opens in the sheet over the list.
-            const sheet = page.getByRole('dialog', { name: 'Work item' });
+            // The new item opens in the sheet over the list. The exact name:
+            // a loose one also finds the "New work item" dialog while it is
+            // still closing.
+            const sheet = page.getByRole('dialog', { name: 'Work item', exact: true });
             await expect(sheet.getByText(title).first()).toBeVisible();
             await page.keyboard.press('Escape');
             await expect(sheet).toBeHidden();

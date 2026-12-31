@@ -389,6 +389,7 @@ describe('runVendorMonitor: TLS grade', () => {
         const update = mockDb.vendorMonitor.update.mock.calls[0][0].data;
         expect(update.tlsCheckedAt).toBeUndefined();
         expect(update.tlsFetchOutcome).toBe('REFUSED');
+        expect(update.tlsRefusalReason).toBe('ROBOTS');
         expect(mockLogEvent.mock.calls[0][2].metadata).toEqual(expect.objectContaining({
             tlsFetchOutcome: 'REFUSED', tlsRefusalReason: 'ROBOTS',
         }));
