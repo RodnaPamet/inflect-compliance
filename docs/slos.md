@@ -448,6 +448,7 @@ holds them with those of the module's other pages. Change them there first.
 |---|---|---|
 | `PM perf`, every night, job `PM latency` | The built app on the 10,000-item seed, one person at a time, 100 or 200 samples of each | Fails, past a quarter over the target and one re-run |
 | The same job, after that | Ten people at once: `tests/load/pm-list.js`, `pm-board.js`, `pm-search.js`, `pm-writes.js` | A warning on a time; fails when under 95% of the answers hold what was asked for |
+| `PM launch load`, every Sunday | A launch day in small: two hundred people at once in fifty workspaces of 1,000 items (`scripts/pm-perf/launch.mjs`). 95 of 100 pages within 2 seconds, lists and changes within 1 second, sign-ins within 3 | Fails, and when more than one answer in two hundred is not what was asked for |
 | `PM perf`, every night, job `PM plan checks` | How many pages of the database each query reads, which does not depend on the machine | Fails |
 | Production | `api_request_duration` with `http_route=~"/api/t/:tenantSlug/pm/.*"` | Nothing: the metrics stack is not recorded as running |
 
