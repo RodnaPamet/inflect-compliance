@@ -23,8 +23,8 @@ What still stands between today and the launch:
    an outside penetration test, and one real run of each connection (part 5).
 4. Two trials: bringing files back from their second copy, and opening a database with the
    second copy of its key. Both copies exist since the end of December 2026.
-5. A support address, a status page and a price page. How the first two are set up is
-   decided; there is none of the three yet.
+5. A support address, a status page and a price page. Where the first two are kept is
+   decided, and the app leads to each once it is named; there is none of the three yet.
 
 ## Roadmap: what has to happen, in this order
 
@@ -42,8 +42,8 @@ What still stands between today and the launch:
 
 ### 2. What the owner decides
 
-Fifteen answers, of 26, 29 and 31 December 2026, stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, 858 to 867 and 869,
+Sixteen answers, of 26, 29 and 31 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, 858 to 867, 869 and 870,
 each as recommended but for 862. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
@@ -57,7 +57,7 @@ each as recommended but for 862. What each of them leaves open:
 | An agent may write without somebody's approval, off until an Owner allows it for one agent and one tool, and never on an item from outside (858, 29 December 2026) | Nothing | Nothing |
 | A roadmap or a page may be shown to anyone with a link, off until a workspace's Owner allows it, always with an end date (863, 29 December 2026) | When it is opened on the server | The switch of that part (part 6) |
 | One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
-| One support address for the whole product, a status page hosted outside our own server (855); the address is `support@infleqt.io` (867, 31 December 2026) | The mailbox itself, the provider of the status page | Part 7 |
+| One support address for the whole product, a status page hosted outside our own server (855); the address is `support@infleqt.io` (867), the page is Better Stack's, on its free plan (870, both 31 December 2026) | The mailbox and the page themselves; whether a company may stay on that free plan | Part 7 |
 | The limits on agents' runs, on what rules hand to them, and the pause of a poor skill stay as they were built (864, 31 December 2026) | Nothing | Nothing |
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
 | A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
@@ -150,7 +150,7 @@ runs the one before it.
 |---|---|---|---|
 | 1. A way back is rehearsed: one release back and forward again, all four containers | Operator | [deployment.md](../deployment.md), "Rolling back"; the time it took, written here | Not done |
 | 2. The register of processors and the privacy text name what the opened switches send | Owner | [sub-processors.md](../sub-processors.md) | Written for each switch. To be read again |
-| 3. The price page, the support address and the status page are up, and the app leads to them | Owner | Open each, signed out | The app leads to the support address once `SUPPORT_EMAIL` is set ([deployment.md](../deployment.md)), which waits for the mailbox. The other two do not exist |
+| 3. The price page, the support address and the status page are up, and the app leads to them | Owner | Open each, signed out | The app leads to the support address once `SUPPORT_EMAIL` is set, and to the status page once `STATUS_PAGE_URL` is ([deployment.md](../deployment.md), the steps for both). Neither the mailbox nor the page exists yet, and there is no price page |
 | 4. The guides are published, and the module is on the help site's first page | A pull request | [docs-site.md](../docs-site.md), "Held pages" | Written, and held back |
 | 5. The release flag stops naming workspaces and lets in every one that was granted the module | A pull request, `src/lib/modules/tenant-modules.ts` | A workspace that was never named opens the module; one without the grant does not | The flag names workspaces, `MODULE_PREVIEW_PM_TENANTS` |
 
