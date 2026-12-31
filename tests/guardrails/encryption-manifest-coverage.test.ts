@@ -147,6 +147,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The hex SHA-256 of a sales document\'s canonical frozen content (Inflect Business P16.1), never the ' +
         'content: frozen by the document trigger and recomputed on every rendering to prove the stored ' +
         'document is the one issued, so it must be plaintext.',
+    'ErpSelfChargeProtocol.contentHash':
+        'The hex SHA-256 of a self-charge protocol\'s frozen content, never the content: frozen by the protocol ' +
+        'trigger and recomputed on every printing to prove the paper is the one issued, so it must be plaintext.',
     'ErpSalesDocument.noteReason':
         'A closed code (PRICE_CHANGE, RETURN, DISCOUNT, CANCELLATION, ERROR_CORRECTION) naming why a debit or ' +
         'credit note was issued (Inflect Business P16.1); never free text, and a statutory field of the note.',

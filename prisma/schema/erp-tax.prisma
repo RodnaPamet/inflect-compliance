@@ -303,3 +303,58 @@ model ErpTaxBridgeSignoff {
   @@index([tenantId, packageId])
   @@schema("public")
 }
+
+/// A self-charge protocol (ЗДДС чл. 117): the document by which the book
+/// charges itself the VAT of a service or goods bought from abroad. It has a
+/// gapless number of its own, apart from the invoices'. What it says is frozen
+/// (trigger); a wrong one is voided, keeping its number, and another is
+/// issued. At most one live protocol per bill (partial unique).
+model ErpSelfChargeProtocol {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// Plain id of the book.
+  bookId          String
+  /// Plain id of the supplier bill it is about.
+  billId          String
+  seriesPrefix    String
+  number          Int
+  documentNumber  String
+  /// The day the tax became due from the book, and the day it was issued:
+  /// at most fifteen days later.
+  taxPointDay     DateTime  @db.Date
+  protocolDay     DateTime  @db.Date
+  /// Why the book owes the tax: `SERVICE_FROM_EU`, `SERVICE_FROM_OUTSIDE_EU` or `GOODS_FROM_EU`.
+  groundCode      String
+  /// The rate charged, in basis points.
+  chargedRateBp   Int
+  /// The supplier and the book as they were named then.
+  supplierJson    Json
+  bookJson        Json
+  /// The bill's number, day and currency, and the rate its base was turned into euro by.
+  billJson        Json
+  /// What was bought, in the buyer's words.
+  supplyLabel     String
+  /// The base and the tax in the period's currency, in minor units.
+  baseMinor       Int
+  vatMinor        Int
+  currency        String
+  contentHash     String
+  /// `ISSUED` or `VOIDED`.
+  protocolStatus  String    @default("ISSUED")
+  /// `ISSUED_IN_ERROR` or `SUPPLY_CANCELLED`.
+  voidCode        String?
+  voidedByUserId  String?
+  voidedAt        DateTime?
+  commandId       String
+  commandHash     String
+  createdByUserId String
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, protocolDay])
+  @@index([tenantId, billId])
+  @@schema("public")
+}

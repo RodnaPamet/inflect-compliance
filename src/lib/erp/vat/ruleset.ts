@@ -120,6 +120,26 @@ export interface ErpTaxRuleset {
 
 const ALL_DEDUCTIONS: readonly ErpTaxDeduction[] = ['FULL', 'PARTIAL', 'NONE'];
 
+/** The codes of 2026 and 2027: no act in force on 1 January 2027 changes one (see the later ruleset's sources). */
+const CODES: readonly ErpTaxCodeRule[] = [
+    salesCode('OUT_DOM_20', 'DOMESTIC', 2000, '02-11', '02-21', 'ЗДДС чл. 66 ал. 1'),
+    salesCode('OUT_DOM_9', 'DOMESTIC', 900, '02-13', '02-24', 'ЗДДС чл. 66 ал. 2, чл. 66а'),
+    salesCode('OUT_EXEMPT', 'EXEMPT', null, '02-19', null, 'ЗДДС глава четвърта'),
+    salesCode('OUT_ZERO_EXPORT', 'ZERO_RATED', null, '02-14', null, 'ЗДДС чл. 28 до 37', { evidence: ['EXPORT_DECLARATION', 'TRANSPORT', 'CONTRACT'] }),
+    salesCode('OUT_ZERO_SPECIAL', 'ZERO_RATED', null, '02-16', null, 'ЗДДС чл. 140, 146, 173', { evidence: ['CONTRACT'] }),
+    salesCode('OUT_EU_GOODS', 'INTRA_EU', null, '02-15', null, 'ЗДДС чл. 7, чл. 53', { vies: 'GOODS', needsEuVat: true, evidence: ['TRANSPORT'] }),
+    salesCode('OUT_EU_SERVICE', 'INTRA_EU', null, '02-17', null, 'ЗДДС чл. 21 ал. 2, чл. 125 ал. 2', { vies: 'SERVICES', needsEuVat: true, evidence: ['CONTRACT'] }),
+    salesCode('OUT_OUTSIDE_BG', 'ZERO_RATED', null, '02-18', null, 'ЗДДС чл. 69 ал. 2', { evidence: ['CONTRACT'] }),
+    salesCode('OUT_VOIDED', 'ADJUSTMENT', null, '02-10', null, 'ППЗДДС чл. 113'),
+    purchaseCode('IN_DOM_20', 'DOMESTIC', 2000, null, ALL_DEDUCTIONS, 'ЗДДС чл. 68 до 73'),
+    purchaseCode('IN_DOM_9', 'DOMESTIC', 900, null, ALL_DEDUCTIONS, 'ЗДДС чл. 68 до 73'),
+    purchaseCode('IN_NO_VAT', 'EXEMPT', null, null, ['NONE'], 'ППЗДДС чл. 113 ал. 1'),
+    purchaseCode('IN_EU_GOODS_RC', 'REVERSE_CHARGE', 2000, { base: '02-12', vat: '02-22' }, ALL_DEDUCTIONS, 'ЗДДС чл. 84, чл. 117', { documentCodes: ['09'], needsEuVat: true, evidence: ['PROTOCOL'] }),
+    purchaseCode('IN_SERVICE_RC', 'REVERSE_CHARGE', 2000, { base: '02-26', vat: '02-22' }, ALL_DEDUCTIONS, 'ЗДДС чл. 82 ал. 2, чл. 117', { documentCodes: ['09'], evidence: ['PROTOCOL'] }),
+    purchaseCode('IN_IMPORT_20', 'IMPORT', 2000, null, ALL_DEDUCTIONS, 'ЗДДС чл. 90, чл. 71 т. 3', { documentCodes: ['07'], evidence: ['CUSTOMS_DECLARATION'] }),
+    purchaseCode('ADJ_ANNUAL_CREDIT', 'ADJUSTMENT', null, null, [], 'ЗДДС чл. 73 ал. 8', { documentCodes: ['09'], evidence: ['ANNUAL_CALCULATION'] }),
+];
+
 export const BG_VAT_RULESET: ErpTaxRuleset = {
     version: 'BG-VAT/2026.1',
     periodsFrom: '2025-12',
@@ -127,24 +147,7 @@ export const BG_VAT_RULESET: ErpTaxRuleset = {
     retrievedOn: '2026-12-22',
     deadlineDay: 14,
     rounding: 'HALF_AWAY_FROM_ZERO_PER_AMOUNT/1',
-    codes: [
-        salesCode('OUT_DOM_20', 'DOMESTIC', 2000, '02-11', '02-21', 'ЗДДС чл. 66 ал. 1'),
-        salesCode('OUT_DOM_9', 'DOMESTIC', 900, '02-13', '02-24', 'ЗДДС чл. 66 ал. 2, чл. 66а'),
-        salesCode('OUT_EXEMPT', 'EXEMPT', null, '02-19', null, 'ЗДДС глава четвърта'),
-        salesCode('OUT_ZERO_EXPORT', 'ZERO_RATED', null, '02-14', null, 'ЗДДС чл. 28 до 37', { evidence: ['EXPORT_DECLARATION', 'TRANSPORT', 'CONTRACT'] }),
-        salesCode('OUT_ZERO_SPECIAL', 'ZERO_RATED', null, '02-16', null, 'ЗДДС чл. 140, 146, 173', { evidence: ['CONTRACT'] }),
-        salesCode('OUT_EU_GOODS', 'INTRA_EU', null, '02-15', null, 'ЗДДС чл. 7, чл. 53', { vies: 'GOODS', needsEuVat: true, evidence: ['TRANSPORT'] }),
-        salesCode('OUT_EU_SERVICE', 'INTRA_EU', null, '02-17', null, 'ЗДДС чл. 21 ал. 2, чл. 125 ал. 2', { vies: 'SERVICES', needsEuVat: true, evidence: ['CONTRACT'] }),
-        salesCode('OUT_OUTSIDE_BG', 'ZERO_RATED', null, '02-18', null, 'ЗДДС чл. 69 ал. 2', { evidence: ['CONTRACT'] }),
-        salesCode('OUT_VOIDED', 'ADJUSTMENT', null, '02-10', null, 'ППЗДДС чл. 113'),
-        purchaseCode('IN_DOM_20', 'DOMESTIC', 2000, null, ALL_DEDUCTIONS, 'ЗДДС чл. 68 до 73'),
-        purchaseCode('IN_DOM_9', 'DOMESTIC', 900, null, ALL_DEDUCTIONS, 'ЗДДС чл. 68 до 73'),
-        purchaseCode('IN_NO_VAT', 'EXEMPT', null, null, ['NONE'], 'ППЗДДС чл. 113 ал. 1'),
-        purchaseCode('IN_EU_GOODS_RC', 'REVERSE_CHARGE', 2000, { base: '02-12', vat: '02-22' }, ALL_DEDUCTIONS, 'ЗДДС чл. 84, чл. 117', { documentCodes: ['09'], needsEuVat: true, evidence: ['PROTOCOL'] }),
-        purchaseCode('IN_SERVICE_RC', 'REVERSE_CHARGE', 2000, { base: '02-26', vat: '02-22' }, ALL_DEDUCTIONS, 'ЗДДС чл. 82 ал. 2, чл. 117', { documentCodes: ['09'], evidence: ['PROTOCOL'] }),
-        purchaseCode('IN_IMPORT_20', 'IMPORT', 2000, null, ALL_DEDUCTIONS, 'ЗДДС чл. 90, чл. 71 т. 3', { documentCodes: ['07'], evidence: ['CUSTOMS_DECLARATION'] }),
-        purchaseCode('ADJ_ANNUAL_CREDIT', 'ADJUSTMENT', null, null, [], 'ЗДДС чл. 73 ал. 8', { documentCodes: ['09'], evidence: ['ANNUAL_CALCULATION'] }),
-    ],
+    codes: CODES,
     sources: [
         { title: 'ППЗДДС, ДВ 101/2006, 6/2010, 110/2013, 25/2020 и 11/2021 (приложения 10 до 15)', confidence: 'PRIMARY', sha256: null },
         { title: 'ППЗДДС приложение 12, дължини на полетата (преглед на lex.bg от 2026-11-24)', confidence: 'SECONDARY', sha256: null },
@@ -159,8 +162,38 @@ export const BG_VAT_RULESET: ErpTaxRuleset = {
     ],
 };
 
+/**
+ * 2027. The VAT Act's amendment of December 2026 leaves the codes, the
+ * columns, the four files and the 14th as they were: the ledgers go and the
+ * return is drafted by НАП only from July 2028. The rules' own amendment
+ * reworded two fields (01-18 and 02-18), whose place and width are unchanged:
+ * both now name every supply made with the right to deduct under чл. 69 ал. 2.
+ */
+export const BG_VAT_RULESET_2027: ErpTaxRuleset = {
+    version: 'BG-VAT/2027.1',
+    periodsFrom: '2027-01',
+    periodsTo: '2027-12',
+    retrievedOn: '2026-12-31',
+    deadlineDay: 14,
+    rounding: BG_VAT_RULESET.rounding,
+    codes: CODES,
+    sources: [
+        ...BG_VAT_RULESET.sources,
+        { title: 'ЗИД на ЗДДС, ДВ 110/2026, § 106: в сила от 1.1.2027, а § 32, § 42 и § 43 от 1.7.2028', confidence: 'PRIMARY', sha256: null },
+        { title: 'ЗИД на ППЗДДС, ДВ 116/2026, § 28 до 30: нова формулировка на полета 01-18 и 02-18', confidence: 'PRIMARY', sha256: null },
+    ],
+    openQuestions: [
+        'PURCHASE_COLUMN_15_IN_BOX_30',
+        'ROUNDING_OF_PARTIAL_CREDIT',
+        'VIES_CENTS',
+        'OFFICIAL_SAMPLE_FILES_NOT_AVAILABLE',
+        'RULES_AMENDMENT_START_DATE',
+        'GROUND_WORDING_ABROAD',
+    ],
+};
+
 /** The rulesets this build knows, newest last. */
-export const ERP_TAX_RULESETS: readonly ErpTaxRuleset[] = [BG_VAT_RULESET];
+export const ERP_TAX_RULESETS: readonly ErpTaxRuleset[] = [BG_VAT_RULESET, BG_VAT_RULESET_2027];
 
 /** The ruleset that covers a period, or null. */
 export function rulesetForPeriod(periodCode: string, rulesets: readonly ErpTaxRuleset[] = ERP_TAX_RULESETS): ErpTaxRuleset | null {

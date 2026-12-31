@@ -47,6 +47,9 @@ const TAXPAYER = /^[0-9]{9}([0-9]{4})?$/;
 const VAT_NUMBER = /^BG[0-9]{9,10}$/;
 const SERIES_KIND = /^[A-Z_]{2,32}$/;
 const SERIES_PREFIX = /^[A-Z0-9]{0,10}$/;
+/** The documents the VAT Act numbers: ten digits and nothing else (ЗДДС чл. 114 ал. 1 т. 2). A prefix is a range of them. */
+export const ERP_DIGITS_ONLY_SERIES = ['INVOICE', 'PROTOCOL'] as const;
+const DIGIT_PREFIX = /^[0-9]{0,9}$/;
 
 /** Closed codes a rejection may carry. */
 export const ERP_POLICY_REJECTION_CODES = ['WRONG_VAT_STATUS', 'WRONG_SERIES', 'WRONG_DATE', 'OTHER'] as const;
@@ -276,6 +279,9 @@ function cleanSeries(series: unknown): DocumentSeries[] {
         const s = raw as Partial<DocumentSeries>;
         if (typeof s.documentKind !== 'string' || !SERIES_KIND.test(s.documentKind)) throw badRequest('A document kind is 2 to 32 capitals.', { reason: 'ERP_FIELD_INVALID', field: 'documentSeries' });
         if (typeof s.prefix !== 'string' || !SERIES_PREFIX.test(s.prefix)) throw badRequest('A prefix is up to 10 capitals or digits.', { reason: 'ERP_FIELD_INVALID', field: 'documentSeries' });
+        if ((ERP_DIGITS_ONLY_SERIES as readonly string[]).includes(s.documentKind) && !DIGIT_PREFIX.test(s.prefix)) {
+            throw badRequest('Invoices, notes and protocols are numbered with digits only.', { reason: 'ERP_SERIES_DIGITS_ONLY', field: 'documentSeries' });
+        }
         if (!Number.isSafeInteger(s.nextNumber) || (s.nextNumber as number) < 1 || (s.nextNumber as number) > 9_999_999_999) {
             throw badRequest('A next number is 1 to 9999999999.', { reason: 'ERP_FIELD_INVALID', field: 'documentSeries' });
         }

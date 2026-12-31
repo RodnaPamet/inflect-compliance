@@ -348,8 +348,8 @@ describe('issuing an invoice', () => {
     });
 
     test('a series with no ten-digit number left stops rather than printing a longer one', async () => {
-        const id = await newBook({ series: [{ documentKind: 'INVOICE', prefix: 'ABCDEFGHI', nextNumber: 9 }] });
-        expect((await issued(id, customerId)).documentNumber).toBe('ABCDEFGHI9');
+        const id = await newBook({ series: [{ documentKind: 'INVOICE', prefix: '900000000', nextNumber: 9 }] });
+        expect((await issued(id, customerId)).documentNumber).toBe('9000000009');
         expect(await refusalOf(issued(id, customerId))).toBe('ERP_SERIES_EXHAUSTED');
         expect(await prisma.erpSalesDocument.count({ where: { tenantId: w.T1, bookId: id } })).toBe(1);
     });
@@ -723,14 +723,12 @@ describe('posting a document', () => {
         expect(await prisma.erpSourceEvent.count({ where: { tenantId: w.T1, sourceId: bill.id } })).toBe(0);
     });
 
-    test('a bill in another currency is posted at the rate named, in the period\'s currency', async () => {
+    test('a bill in another currency is posted at the rate named rather than the one it was approved with, in the period\'s currency', async () => {
         const own = await newSupplier();
         const number = `FX-${++seq}`;
         const bill = await captured(bookId, number, { supplierId: own });
-        await approveErpSupplierBill(controller, bill.id, approvalOf(number, { currency: 'USD' }));
+        await approveErpSupplierBill(controller, bill.id, approvalOf(number, { currency: 'USD', eurRate: '1.25', eurRateDay: '2026-02-10' }));
         expect((await getErpSupplierBill(clerk, bill.id)).correctedFields).toContain('currency');
-        // No rate is assumed.
-        expect(await refusalOf(postErpSupplierBill(clerk, bill.id, { ...BILLS, expectedVersion: 2 }))).toContain('ERP_FIELD_INVALID');
         const posted = await postErpSupplierBill(clerk, bill.id, { ...BILLS, expectedVersion: 2, rate: '0.9' });
         expect(posted).toMatchObject({ replayed: false, bill: { version: 3, journalId: posted.journals[0].journalId } });
         const items = await listErpOpenItems(clerk, bookId, { counterparty: 'SUPPLIER', counterpartyId: own, asOfDay: '2026-02-28' });

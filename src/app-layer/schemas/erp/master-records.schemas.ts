@@ -37,7 +37,13 @@ export const ErpTaxRegistrationBody = z
 export const ErpTaxRegistrationEndBody = z.object({ validTo: date }).strict();
 
 export const ErpCustomerCreateBody = z
-    .object({ legalName: name, partyKind: partyKind.optional(), countryCode, currency: currency.optional() })
+    .object({
+        legalName: name,
+        partyKind: partyKind.optional(),
+        countryCode,
+        currency: currency.optional(),
+        registrations: z.array(ErpTaxRegistrationBody).max(5).optional(),
+    })
     .strict();
 
 export const ErpCustomerUpdateBody = z
@@ -59,6 +65,7 @@ export const ErpSupplierCreateBody = z
         paymentTermsDays: z.number().int().min(0).max(365).optional(),
         vendorId: id.nullable().optional(),
         notTheVendor: z.boolean().optional(),
+        registrations: z.array(ErpTaxRegistrationBody).max(5).optional(),
     })
     .strict();
 

@@ -277,6 +277,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpTaxPackageFile',
     'ErpTaxPackageEvent',
     'ErpTaxBridgeSignoff',
+    'ErpSelfChargeProtocol',
     // P18: the fixed-asset register and its depreciation, the month closes and
     // reopenings, and the annual statements with what was signed and prepared
     // for publication. Each references only this tombstone and one another.

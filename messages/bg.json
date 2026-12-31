@@ -23857,6 +23857,9 @@
       "IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL": "Премахнати източници за импорт на отстранен член",
       "ERP_SOURCE_FIRST_APPROVED": "Корекцията получи първо одобрение",
       "ERP_CORRECTION_APPROVAL_TURNED_ON": "Вторият одобряващ за корекции е включен",
+      "ERP_PROTOCOL_ISSUED": "Издаден протокол по чл. 117 ЗДДС",
+      "ERP_PROTOCOL_VOIDED": "Анулиран протокол по чл. 117 ЗДДС",
+      "ERP_CHART_STARTED": "Добавен начален сметкоплан",
       "ERP_SALES_DOCUMENT_ISSUED": "Издаден документ за продажба",
       "ERP_SALES_DOCUMENT_HELD": "Задържан документ за продажба",
       "ERP_SALES_DOCUMENT_VOIDED": "Анулиран документ за продажба",
@@ -24718,6 +24721,7 @@
       "erp_filing_packet_part": "Файл от данъчна декларация",
       "erp_filing_attempt": "Подаване на данъчна декларация",
       "erp_filing_attempt_event": "Стъпка от подаване на данъчна декларация",
+      "erp_self_charge_protocol": "Протокол по чл. 117 ЗДДС",
       "erp_sales_document": "Документ за продажба",
       "erp_supplier_bill": "Входяща фактура",
       "erp_allocation": "Съпоставяне на открити позиции",
@@ -41077,7 +41081,9 @@
           "ROUNDING_OF_PARTIAL_CREDIT": "Как се закръглява частичният кредит.",
           "VIES_CENTS": "Дали VIES декларацията се попълва с центове или в цели евро.",
           "CURRENCY_OF_A_2026_CORRECTION_TO_2025": "В каква валута се декларира корекция от 2026 г. за 2025 г.",
-          "OFFICIAL_SAMPLE_FILES_NOT_AVAILABLE": "Файловете не са сравнени с официални образци, защото такива не бяха налични."
+          "OFFICIAL_SAMPLE_FILES_NOT_AVAILABLE": "Файловете не са сравнени с официални образци, защото такива не бяха налични.",
+          "RULES_AMENDMENT_START_DATE": "От кой ден важи промяната в правилника от декември 2026 г.: текстът ѝ не посочва дата.",
+          "GROUND_WORDING_ABROAD": "Кои точни думи да се отпечатват като основание за неначисляване на ДДС към фирма в чужбина."
         },
         "reviewOutcome": {
           "APPROVED": "Одобрени",

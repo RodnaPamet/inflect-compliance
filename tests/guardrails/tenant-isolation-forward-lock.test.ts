@@ -113,6 +113,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpTaxPackageFile: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxPackageEvent: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxBridgeSignoff: 'tests/integration/erp-tax-packages.test.ts',
+    // The self-charge protocol and the invoice the VAT Act asks for.
+    ErpSelfChargeProtocol: 'tests/integration/erp-vat-month.test.ts',
     // Inflect Business P22 — employment records and attendance.
     ErpEmployment: 'tests/integration/erp-hr-records.test.ts',
     ErpEmployeeStatutoryRecord: 'tests/integration/erp-hr-records.test.ts',

@@ -8296,6 +8296,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   approver may be on the payroll, and it is shown. Kept 50 years (U21). The
   brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
   payslips never stops.
+- **ERP's invoices, bills and protocols of a VAT month**
+  (`docs/implementation-notes/2026-12-31-erp-vat-month.md`). A sales document's
+  lines are priced by the server from quantity, unit price and discount
+  (`src/lib/erp/pricing.ts`, client-safe), never from a stated amount, and it is
+  printed in the layout it was issued in (`artifactRevision`). Seller and buyer
+  addresses come from the SAF-T profiles, and a missing one refuses the invoice
+  BEFORE a number is used. The protocol under чл. 117 is `ErpSelfChargeProtocol`,
+  one writer (`self-charge-protocols.ts`), one live per bill, voided and never
+  deleted; both registers take its number from it. A bill in another currency
+  is approved only with its euro rate. A ruleset is a new version per year:
+  changing `BG_VAT_RULESET_2026` or `_2027` changes its hash, and so asks for a
+  new accountant's review.
 - **ERP's fixed assets, month close and annual statements (P18)**
   (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
   `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the

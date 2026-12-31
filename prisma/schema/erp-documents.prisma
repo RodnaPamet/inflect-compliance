@@ -45,7 +45,8 @@ model ErpSalesDocument {
   sellerJson          Json
   /// The buyer as the customer record read when it was written.
   buyerJson           Json
-  /// `[{ label, netMinor, vatRateBp }]`, frozen.
+  /// `[{ label, netMinor, vatRateBp, … }]`, frozen: a line of layout 2 also
+  /// states its quantity, unit, unit price, discount and VAT ground.
   linesJson           Json
   /// Totals as magnitudes in minor units; the kind gives the sign.
   netMinor            Int
@@ -62,7 +63,8 @@ model ErpSalesDocument {
   holdCode            String?
   /// SHA-256 of the canonical frozen content.
   contentHash         String
-  /// The rendered document: revision 1, never re-rendered differently.
+  /// How it renders, never changed: 1 is the first layout, 2 carries the
+  /// addresses, quantities, unit prices and grounds the VAT Act lists.
   artifactRevision    Int                    @default(1)
   artifactSha256      String?
   /// The command that wrote it, unique per workspace, and what it asked for.
@@ -136,6 +138,10 @@ model ErpSupplierBill {
   netMinor           Int?
   vatMinor           Int?
   grossMinor         Int?
+  /// How many units of a foreign bill's currency one euro was, as confirmed at
+  /// approval, and the day of that rate. Null on a bill in lev or euro.
+  eurRate            String?
+  eurRateDay         DateTime?             @db.Date
   /// The supplier's bank account as a keyed hash and its last four characters.
   payeeIbanHash      String?
   payeeIbanTail      String?

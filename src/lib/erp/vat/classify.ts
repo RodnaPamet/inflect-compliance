@@ -7,7 +7,7 @@
  * period's return until it is decided another way.
  */
 import { bgnMinorToEurMinor } from '../books';
-import { vatOf } from '../routing';
+import { vatOf, type ErpVatGround } from '../pricing';
 import { taxLineProblems, type TaxCounterparty, type TaxLine, type TaxLineProblem } from './registers';
 import {
     ERP_TAX_UNSUPPORTED, isBulgarianVat, taxCodeOn,
@@ -27,6 +27,8 @@ export type ErpTaxSourceKind = (typeof ERP_TAX_SOURCE_KINDS)[number];
 export interface DocumentLine {
     readonly netMinor: number;
     readonly vatRateBp: number;
+    /** Why the document charges no VAT on it, when it says. */
+    readonly ground?: ErpVatGround;
 }
 
 export interface LineChoice {
@@ -75,8 +77,11 @@ export function inPeriodCurrency(minor: number, from: string, to: string): numbe
     return null;
 }
 
-/** The code a document line suggests on its own; a zero rate suggests none. */
-export function suggestedCode(register: 'SALES' | 'PURCHASES', vatRateBp: number): string | null {
+/** The code a document line suggests on its own; a zero rate suggests one only when the line says why. */
+export function suggestedCode(register: 'SALES' | 'PURCHASES', vatRateBp: number, ground?: ErpVatGround): string | null {
+    if (register === 'SALES' && ground === 'SERVICE_TO_EU') return 'OUT_EU_SERVICE';
+    if (register === 'SALES' && ground === 'SERVICE_OUTSIDE_EU') return 'OUT_OUTSIDE_BG';
+    if (register === 'SALES' && ground?.startsWith('EXEMPT_')) return 'OUT_EXEMPT';
     if (vatRateBp === 2000) return register === 'SALES' ? 'OUT_DOM_20' : 'IN_DOM_20';
     if (vatRateBp === 900) return register === 'SALES' ? 'OUT_DOM_9' : 'IN_DOM_9';
     return null;

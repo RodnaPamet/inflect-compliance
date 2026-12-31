@@ -210,11 +210,17 @@ export async function insertErpCustomerInTx(
     });
 }
 
-export async function createErpCustomer(ctx: RequestContext, input: ErpPartyInput): Promise<ErpCustomerView> {
+/** The numbers a new party is registered under, written with it or not at all. */
+async function insertRegistrations(db: PrismaTx, ctx: RequestContext, party: ErpPartyRef, inputs: readonly ErpTaxRegistrationInput[] | undefined) {
+    for (const f of (inputs ?? []).slice(0, 5).map(erpRegistrationFields)) await insertErpRegistrationInTx(db, ctx, party, f); // guardrail-allow: n+1 — at most five
+}
+
+export async function createErpCustomer(ctx: RequestContext, input: ErpPartyInput & { registrations?: ErpTaxRegistrationInput[] }): Promise<ErpCustomerView> {
     await assertErp(ctx, 'records_manage', 'ErpCustomer');
     const fields = erpPartyFields(input);
     return runInTenantContext(ctx, async (db) => {
         const customer = await insertErpCustomerInTx(db, ctx, fields, 'DIRECT');
+        await insertRegistrations(db, ctx, { customerId: customer.id }, input.registrations);
         await logEvent(db, ctx, {
             action: 'ERP_CUSTOMER_CREATED', entityType: 'ErpCustomer', entityId: customer.id,
             detailsJson: { category: 'custom', event: 'erp_customer_created', customerNumber: customer.customerNumber },
@@ -386,10 +392,11 @@ export async function insertErpSupplierInTx(
     });
 }
 
-export async function createErpSupplier(ctx: RequestContext, input: ErpSupplierInput): Promise<ErpSupplierView> {
+export async function createErpSupplier(ctx: RequestContext, input: ErpSupplierInput & { registrations?: ErpTaxRegistrationInput[] }): Promise<ErpSupplierView> {
     await assertErp(ctx, 'records_manage', 'ErpSupplier');
     return runInTenantContext(ctx, async (db) => {
         const supplier = await insertErpSupplierInTx(db, ctx, input, 'DIRECT');
+        await insertRegistrations(db, ctx, { supplierId: supplier.id }, input.registrations);
         await logEvent(db, ctx, {
             action: 'ERP_SUPPLIER_CREATED', entityType: 'ErpSupplier', entityId: supplier.id,
             detailsJson: { category: 'custom', event: 'erp_supplier_created', supplierNumber: supplier.supplierNumber, vendorId: supplier.vendorId },

@@ -23857,6 +23857,9 @@
       "IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL": "Import sources of a removed member removed",
       "ERP_SOURCE_FIRST_APPROVED": "Correction given its first approval",
       "ERP_CORRECTION_APPROVAL_TURNED_ON": "Second approver for corrections turned on",
+      "ERP_PROTOCOL_ISSUED": "Self-charge protocol issued",
+      "ERP_PROTOCOL_VOIDED": "Self-charge protocol voided",
+      "ERP_CHART_STARTED": "Starter chart of accounts added",
       "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
       "ERP_SALES_DOCUMENT_HELD": "Sales document held",
       "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
@@ -24718,6 +24721,7 @@
       "erp_filing_packet_part": "File of a tax filing",
       "erp_filing_attempt": "Submission of a tax filing",
       "erp_filing_attempt_event": "Step of a tax filing submission",
+      "erp_self_charge_protocol": "Self-charge protocol",
       "erp_sales_document": "Sales document",
       "erp_supplier_bill": "Supplier bill",
       "erp_allocation": "Open item match",
@@ -41077,7 +41081,9 @@
           "ROUNDING_OF_PARTIAL_CREDIT": "How the partial credit is rounded.",
           "VIES_CENTS": "Whether the VIES statement takes cents or whole euro.",
           "CURRENCY_OF_A_2026_CORRECTION_TO_2025": "In which currency a 2026 correction to 2025 is reported.",
-          "OFFICIAL_SAMPLE_FILES_NOT_AVAILABLE": "The files were not compared with official samples, because none were available."
+          "OFFICIAL_SAMPLE_FILES_NOT_AVAILABLE": "The files were not compared with official samples, because none were available.",
+          "RULES_AMENDMENT_START_DATE": "From which day the December 2026 change of the VAT rules applies: its text gives no date.",
+          "GROUND_WORDING_ABROAD": "Which exact words to print as the ground for charging no VAT to a business abroad."
         },
         "reviewOutcome": {
           "APPROVED": "Approved",
