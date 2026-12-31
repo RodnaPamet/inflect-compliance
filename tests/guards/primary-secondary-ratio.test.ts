@@ -897,7 +897,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Make the test" on the form, "Save" on the document that is open, "Save the
 // conclusion" or "Review", and the last button of the set-aside window. "Add a
 // document" and "Look for it" are secondary.
-const MAX_PRIMARY_COUNT = 372;
+// 2026-12-31 — ERP's Bulgarian VAT month: 372 -> 378. The create button of the
+// invoices, of the supplier bills, and of the customers and suppliers (one file for
+// both), the open invoice's one next step, "Approve bill" under the review form, and
+// the button of the books' set-up step a person is at. Every other step, dialog
+// opener and PDF is secondary.
+const MAX_PRIMARY_COUNT = 378;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
