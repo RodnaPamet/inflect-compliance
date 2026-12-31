@@ -233,19 +233,26 @@ export async function hostMayHostInTx(
     hostUserId: string,
     connectionId: string,
 ): Promise<boolean> {
-    const [membership, connection] = await Promise.all([
-        db.tenantMembership.findFirst({
-            where: { tenantId: ctx.tenantId, userId: hostUserId, status: 'ACTIVE' },
-            select: { role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
-        }),
-        db.crmChannelConnection.findFirst({
-            where: { id: connectionId, tenantId: ctx.tenantId, kind: 'CALENDAR', revokedAt: null },
-            select: { assigneeUserIds: true },
-        }),
-    ]);
-    if (!membership || !connection) return false;
-    if (!permissionsForMembership(membership).crm.view || !connection.assigneeUserIds.includes(hostUserId)) return false;
-    return (await seatedOf(db, ctx.tenantId, 'CRM', [hostUserId])).length === 1;
+    const connection = await db.crmChannelConnection.findFirst({
+        where: { id: connectionId, tenantId: ctx.tenantId, kind: 'CALENDAR', revokedAt: null },
+        select: { assigneeUserIds: true },
+    });
+    if (!connection?.assigneeUserIds.includes(hostUserId)) return false;
+    return !(await hostsAwayInTx(db, ctx.tenantId, [hostUserId])).has(hostUserId);
+}
+
+/** Of these hosts, those who can no longer open CRM: no ACTIVE member, without the right to read it, or without a seat in it. */
+export async function hostsAwayInTx(db: PrismaTx, tenantId: string, hostUserIds: readonly string[]): Promise<Set<string>> {
+    const ids = [...new Set(hostUserIds)];
+    if (ids.length === 0) return new Set();
+    const members = await db.tenantMembership.findMany({
+        where: { tenantId, userId: { in: ids }, status: 'ACTIVE' },
+        select: { userId: true, role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
+        take: ids.length,
+    });
+    const readers = members.filter((m) => permissionsForMembership(m).crm.view).map((m) => m.userId);
+    const here = new Set(await seatedOf(db, tenantId, 'CRM', readers));
+    return new Set(ids.filter((id) => !here.has(id)));
 }
 
 // ─── Reads ───────────────────────────────────────────────────────────────
