@@ -174,7 +174,7 @@ describe('the bounds: a budget that can never admit a run is refused, and nothin
 describe('the readers see what the setter wrote', () => {
     it('a budget of 0 refuses a run at the gate; one run\'s ceiling admits it', async () => {
         await setAs('owner', 0);
-        await expect(assertWithinMonthlyBudget(ctxAs('owner'))).rejects.toThrow(/monthly_token_budget_exceeded/);
+        await expect(assertWithinMonthlyBudget(ctxAs('owner'))).rejects.toMatchObject({ details: { reason: 'MONTHLY_TOKEN_BUDGET_EXCEEDED' } });
 
         await setAs('owner', BUDGET_RUN_TOKEN_CEILING);
         await expect(assertWithinMonthlyBudget(ctxAs('owner'))).resolves.toMatchObject({ allowed: true });
@@ -210,6 +210,6 @@ describe('two tenants', () => {
         expect(await stored(B)).toBe(0);
         expect(await stored(A)).toBe(4_000_000);
         await expect(assertWithinMonthlyBudget(ctxAs('owner'))).resolves.toMatchObject({ allowed: true });
-        await expect(assertWithinMonthlyBudget(bCtx)).rejects.toThrow(/monthly_token_budget_exceeded/);
+        await expect(assertWithinMonthlyBudget(bCtx)).rejects.toMatchObject({ details: { reason: 'MONTHLY_TOKEN_BUDGET_EXCEEDED' } });
     });
 });

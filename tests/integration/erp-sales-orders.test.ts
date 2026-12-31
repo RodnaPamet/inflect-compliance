@@ -16,6 +16,7 @@ import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { stockCommand, stockTables, stockWorld, type StockItemRecord, type StockWarehouse, type StockWorld } from '../helpers/erp-stock-fixture';
+import { fieldNamesOf } from '../helpers/field-names';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { dayAsDate, periodBounds } from '@/lib/erp/books';
@@ -679,7 +680,7 @@ describe('who may do what', () => {
         await reserveErpSalesOrder(store, order.id, command);
         const seen = await getErpSalesOrder(store, order.id);
         expect(seen.invoiceRequests).toBeNull();
-        expect(JSON.stringify(seen)).not.toMatch(/cost/i);
+        expect(fieldNamesOf(seen).filter((name) => /cost/i.test(name))).toEqual([]);
         for (const person of [reader, auditor]) {
             expect(await reasonOf(reserveErpSalesOrder(person, order.id, command))).toBe('ERP_INVENTORY_WAREHOUSE_REQUIRED');
             expect(await reasonOf(createErpSalesOrder(person, input(w, [{ itemId: item.id, quantity: '1' }])))).toBe('ERP_INVENTORY_SALES_REQUIRED');

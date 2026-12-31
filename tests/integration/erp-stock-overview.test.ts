@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { stockCommand, stockTables, stockWorld, type StockItemRecord, type StockWarehouse, type StockWorld } from '../helpers/erp-stock-fixture';
+import { fieldNamesOf } from '../helpers/field-names';
 import { erpStockAccess } from '@/app-layer/usecases/erp/inventory-screens';
 import { listErpStockItems } from '@/app-layer/usecases/erp/stock-items';
 import { reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
@@ -84,7 +85,8 @@ describe('the stock list', () => {
                 expect(row.inTransit).toBe(w.inTransit);
             }
         }
-        expect(JSON.stringify(overview)).not.toMatch(/price|cost/i);
+        expect(fieldNamesOf(overview)).toContain('onHand');
+        expect(fieldNamesOf(overview).filter((name) => /price|cost/i.test(name))).toEqual([]);
     });
 
     it('names a warehouse another system keeps once, and gives it no figure', async () => {

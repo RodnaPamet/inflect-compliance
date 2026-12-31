@@ -226,7 +226,7 @@ clean_time() { date -u -d "@$1" '+%Y-%m-%d %H:%M:%S'; }
 restore() { bash "$HERE/restore-to-time.sh" --container box --at "$(clean_time "$1")" "${@:2}"; }
 refuses() { # what it must say, then the command
     local want="$1" out; shift
-    if out="$("$@" 2>&1)"; then printf '%s\n' "$out"; bad "it was not refused"; fi
+    if out="$("$@" 2>&1)"; then printf '%s\n' "$out"; bad "it was not refused; expected: $want"; fi
     grep -qF -- "$want" <<<"$out" || { printf '%s\n' "$out"; bad "refused for another reason; expected: $want"; }
     [ ! -e "$R/box" ] || bad "a refused restore left its database behind"
     ok "refused: $want"
@@ -350,7 +350,12 @@ gzip -c "$R/raw" >"$victim"
 refuses "nothing was restored" restore "$T4"
 mv "$R/victim" "$victim"
 copy="$(find "$R/bucket" -name '2*.tar.gz' | sort | tail -n 1)"
-cp "$copy" "$R/copy"; printf 'X' | dd of="$copy" bs=1 seek=2000 conv=notrunc 2>/dev/null
+# One byte, turned into another one. A fixed letter is now and then what stands
+# there already: then nothing was damaged, and the restore rightly ran.
+cp "$copy" "$R/copy"; byte="$(od -An -tu1 -j2000 -N1 "$copy")"
+# shellcheck disable=SC2059  # the format IS the byte, as an octal escape
+printf "\\$(printf %03o $((255 - byte)))" | dd of="$copy" bs=1 seek=2000 conv=notrunc 2>/dev/null
+! cmp -s "$copy" "$R/copy" || bad "the copy was not damaged"
 refuses "the copy of the database is damaged" restore "$T4"
 mv "$R/copy" "$copy"
 
