@@ -139,6 +139,16 @@ export class AuditInventoryJudgementRepository {
         return db.auditInventorySignOff.findMany({ where: { tenantId: ctx.tenantId, source: 'RUN', runId: { in: [...runIds] } }, orderBy: [{ runId: 'asc' }, { ordinal: 'asc' }], take: RUNS_PER_AUDIT_READ * SIGN_OFFS_PER_COUNT, omit: WITHOUT_WORDS });
     }
 
+    /** Of a cut-off test (7e part 2), oldest first. */
+    static async signOffsOfCutoff(db: PrismaTx, ctx: Ctx, cutoffTestId: string): Promise<StoredSignOff[]> {
+        return db.auditInventorySignOff.findMany({ where: { tenantId: ctx.tenantId, source: 'CUTOFF', cutoffTestId }, orderBy: { ordinal: 'asc' }, take: SIGN_OFFS_PER_COUNT });
+    }
+
+    static async signOffMarksOfCutoffs(db: PrismaTx, ctx: Ctx, cutoffTestIds: readonly string[]): Promise<SignOffMark[]> {
+        if (cutoffTestIds.length === 0) return [];
+        return db.auditInventorySignOff.findMany({ where: { tenantId: ctx.tenantId, source: 'CUTOFF', cutoffTestId: { in: [...cutoffTestIds] } }, orderBy: [{ cutoffTestId: 'asc' }, { ordinal: 'asc' }], take: cutoffTestIds.length * SIGN_OFFS_PER_COUNT, omit: WITHOUT_WORDS });
+    }
+
     static async signOffByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredSignOff | null> {
         return db.auditInventorySignOff.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } } });
     }

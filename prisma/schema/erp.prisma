@@ -75,7 +75,7 @@ model ErpSupplier {
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
-  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant           Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   taxRegistrations ErpTaxRegistration[]
   itemTerms        ErpSupplierItemTerm[]
   reorderRules     ErpReorderRule[]
@@ -93,19 +93,19 @@ model ErpSupplier {
 /// registration of a kind and number per workspace: two parties claiming one
 /// VAT number is a duplicate to resolve, never two records.
 model ErpTaxRegistration {
-  id               String                 @id @default(cuid())
-  tenantId         String
-  customerId       String?
-  supplierId       String?
-  registrationKind ErpTaxRegistrationKind
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  customerId         String?
+  supplierId         String?
+  registrationKind   ErpTaxRegistrationKind
   /// ISO 3166-1 alpha-2 of the registering state.
-  countryCode      String
+  countryCode        String
   /// Normalised: upper case, no spaces or separators, no country prefix.
   registrationNumber String
-  validFrom        DateTime               @db.Date
-  validTo          DateTime?              @db.Date
-  createdByUserId  String?
-  createdAt        DateTime               @default(now())
+  validFrom          DateTime               @db.Date
+  validTo            DateTime?              @db.Date
+  createdByUserId    String?
+  createdAt          DateTime               @default(now())
 
   tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer ErpCustomer? @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: NoAction)
@@ -120,18 +120,18 @@ model ErpTaxRegistration {
 /// A unit a quantity counts (`pc`, `h`, `kg`), with how many decimals a
 /// quantity in it may carry.
 model ErpUnit {
-  id              String   @id @default(cuid())
-  tenantId        String
+  id               String   @id @default(cuid())
+  tenantId         String
   /// Short code, unique in the workspace (`pc`, `h`, `бр.`).
-  unitCode        String
-  unitLabel       String
+  unitCode         String
+  unitLabel        String
   /// 0..6 decimals a quantity may carry.
-  quantityDecimals Int     @default(0)
-  active          Boolean  @default(true)
-  version         Int      @default(1)
-  createdByUserId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  quantityDecimals Int      @default(0)
+  active           Boolean  @default(true)
+  version          Int      @default(1)
+  createdByUserId  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   tenant        Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   items         ErpItem[]
@@ -168,17 +168,17 @@ model ErpItem {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  unit        ErpUnit         @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
-  crmMappings ErpCrmMapping[]
-  stockRule   ErpItemStockRule?
-  stockLots     ErpStockLot[]
-  stockSerials  ErpStockSerial[]
-  stockBalances ErpStockBalance[]
-  conversions ErpItemUnitConversion[]
-  barcodes    ErpItemBarcode[]
-  supplierTerms ErpSupplierItemTerm[]
-  reorderRules  ErpReorderRule[]
+  tenant           Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit             ErpUnit                 @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
+  crmMappings      ErpCrmMapping[]
+  stockRule        ErpItemStockRule?
+  stockLots        ErpStockLot[]
+  stockSerials     ErpStockSerial[]
+  stockBalances    ErpStockBalance[]
+  conversions      ErpItemUnitConversion[]
+  barcodes         ErpItemBarcode[]
+  supplierTerms    ErpSupplierItemTerm[]
+  reorderRules     ErpReorderRule[]
   reorderProposals ErpReorderProposal[]
 
   @@unique([tenantId, id])
@@ -195,20 +195,20 @@ model ErpItem {
 /// record (partial uniques); a mapping is REPLACED or UNLINKED, never rewritten
 /// or deleted.
 model ErpCrmMapping {
-  id                 String             @id @default(cuid())
+  id                 String              @id @default(cuid())
   tenantId           String
   crmEntity          ErpCrmMappingEntity
   /// The CRM record's id, as CRM's versioned handoff names it.
   crmRecordId        String
   customerId         String?
   itemId             String?
-  state              ErpCrmMappingState @default(EFFECTIVE)
+  state              ErpCrmMappingState  @default(EFFECTIVE)
   /// The mapping this one replaced, when it did.
   replacesMappingId  String?
   commandId          String
   commandFingerprint String
   createdByUserId    String?
-  createdAt          DateTime           @default(now())
+  createdAt          DateTime            @default(now())
   endedAt            DateTime?
   endedByUserId      String?
 
@@ -230,7 +230,7 @@ model ErpCrmMapping {
 /// existing record (by number, VAT number or SKU) is UNCHANGED when it agrees
 /// and a CONFLICT when it does not.
 model ErpImportBatch {
-  id              String          @id @default(cuid())
+  id              String        @id @default(cuid())
   tenantId        String
   importKind      ErpImportKind
   importKey       String
@@ -244,7 +244,7 @@ model ErpImportBatch {
   /// One entry per line: `{ line, outcome, recordId?, code? }`. Ids and codes only.
   outcomesJson    Json
   createdByUserId String?
-  createdAt       DateTime        @default(now())
+  createdAt       DateTime      @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -290,20 +290,20 @@ model ErpBook {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  periods  ErpFiscalPeriod[]
-  policies ErpAccountingPolicy[]
-  filings  ErpFilingObligation[]
-  issuerRoutes   ErpIssuerRoute[]
-  routedSources  ErpRoutedSource[]
-  accounts        ErpAccount[]
-  dimensionValues ErpDimensionValue[]
-  journals        ErpJournal[]
-  employments     ErpEmployment[]
-  timeMonths      ErpTimeMonthApproval[]
-  payrollRuleReviews ErpPayrollRuleReview[]
-  payrollProfiles    ErpPayrollEmployerProfile[]
-  payrollPostingMaps ErpPayrollPostingMap[]
-  payRuns            ErpPayRun[]
+  periods             ErpFiscalPeriod[]
+  policies            ErpAccountingPolicy[]
+  filings             ErpFilingObligation[]
+  issuerRoutes        ErpIssuerRoute[]
+  routedSources       ErpRoutedSource[]
+  accounts            ErpAccount[]
+  dimensionValues     ErpDimensionValue[]
+  journals            ErpJournal[]
+  employments         ErpEmployment[]
+  timeMonths          ErpTimeMonthApproval[]
+  payrollRuleReviews  ErpPayrollRuleReview[]
+  payrollProfiles     ErpPayrollEmployerProfile[]
+  payrollPostingMaps  ErpPayrollPostingMap[]
+  payRuns             ErpPayRun[]
   declarations        ErpDeclaration[]
   declarationAttempts ErpDeclarationAttempt[]
   declarationDisputes ErpDeclarationDispute[]
@@ -311,7 +311,7 @@ model ErpBook {
   sickDocuments       ErpSickDocument[]
   noiMandates         ErpNoiMandate[]
   noiCertificates     ErpNoiCertificate[]
-  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant              Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
   @@index([tenantId, status])
@@ -337,8 +337,8 @@ model ErpFiscalPeriod {
   closedByUserId  String?
   createdAt       DateTime        @default(now())
 
-  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  book     ErpBook      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   journals ErpJournal[]
 
   @@unique([bookId, periodCode])
@@ -430,42 +430,42 @@ model ErpFilingObligation {
 
 /// A representative's authority to file НАП services for a taxpayer.
 model ErpNapAuthority {
-  id                     String                @id @default(cuid())
-  tenantId               String
+  id                      String                @id @default(cuid())
+  tenantId                String
   /// ЕИК / БУЛСТАТ of the taxpayer filed for, digits only.
-  taxpayerId             String
+  taxpayerId              String
   /// Who files: a role or firm reference, never a person's name.
-  representativeRef      String
+  representativeRef       String
   /// The services covered, sorted.
-  services               ErpFilingService[]
-  channel                ErpFilingChannel      @default(PORTAL_HANDOFF)
+  services                ErpFilingService[]
+  channel                 ErpFilingChannel      @default(PORTAL_HANDOFF)
   /// `vault://<store>/<path>`: where the signing secret lives. Never the secret.
-  secretRef              String
+  secretRef               String
   /// The delegation evidence: the authorization's incoming number or document id.
-  delegationEvidenceRef  String
-  validFrom              DateTime              @db.Date
-  validTo                DateTime              @db.Date
-  status                 ErpNapAuthorityStatus @default(REQUESTED)
+  delegationEvidenceRef   String
+  validFrom               DateTime              @db.Date
+  validTo                 DateTime              @db.Date
+  status                  ErpNapAuthorityStatus @default(REQUESTED)
   /// SHA-256 of the one-time activation code; NULL once spent.
-  activationCodeHash     String?
+  activationCodeHash      String?
   activationCodeExpiresAt DateTime?
-  requestedByUserId      String
-  activatedByUserId      String?
-  activatedAt            DateTime?
-  lastCheckedAt          DateTime?
+  requestedByUserId       String
+  activatedByUserId       String?
+  activatedAt             DateTime?
+  lastCheckedAt           DateTime?
   /// `OK`, `MISMATCH` or `UNREACHABLE`, recorded by a person.
-  lastCheckOutcome       String?
-  revokedAt              DateTime?
-  revokedByUserId        String?
+  lastCheckOutcome        String?
+  revokedAt               DateTime?
+  revokedByUserId         String?
   /// A closed code when REVOKED.
-  revocationCode         String?
-  version                Int                   @default(1)
-  createdAt              DateTime              @default(now())
-  updatedAt              DateTime              @updatedAt
+  revocationCode          String?
+  version                 Int                   @default(1)
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
 
   filings               ErpFilingObligation[]
   employmentSubmissions ErpEmploymentSubmission[]
-  tenant                Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant                Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, taxpayerId, status])
   @@schema("public")
@@ -477,16 +477,16 @@ model ErpNapAuthority {
 /// time, one per day, never inside a closed period, so two issuers are never
 /// in force on one day.
 model ErpIssuerRoute {
-  id              String    @id @default(cuid())
+  id              String            @id @default(cuid())
   tenantId        String
-  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookId          String
-  book            ErpBook   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book            ErpBook           @relation(fields: [bookId], references: [id], onDelete: Cascade)
   revision        Int
   issuer          ErpIssuer
-  effectiveFrom   DateTime  @db.Date
+  effectiveFrom   DateTime          @db.Date
   createdByUserId String
-  createdAt       DateTime  @default(now())
+  createdAt       DateTime          @default(now())
   sources         ErpRoutedSource[]
 
   @@unique([bookId, revision])
@@ -503,40 +503,40 @@ model ErpIssuerRoute {
 /// A late prior-period correction and an unresolved external result wait
 /// for review.
 model ErpRoutedSource {
-  id                  String           @id @default(cuid())
-  tenantId            String
-  tenant              Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  bookId              String
-  book                ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  routeId             String
-  route               ErpIssuerRoute   @relation(fields: [routeId], references: [id], onDelete: Restrict)
-  issuer              ErpIssuer
-  sourceKind          ErpSourceKind
-  sourceRef           String
-  sourceRevision      Int
-  sourceHash          String
-  contractVersion     String
-  eventId             String
-  documentDay         DateTime         @db.Date
-  currency            String
-  grossMinor          Int
-  status              ErpRoutingStatus @default(ROUTED)
-  holdCode            String?
+  id                    String           @id @default(cuid())
+  tenantId              String
+  tenant                Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookId                String
+  book                  ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  routeId               String
+  route                 ErpIssuerRoute   @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  issuer                ErpIssuer
+  sourceKind            ErpSourceKind
+  sourceRef             String
+  sourceRevision        Int
+  sourceHash            String
+  contractVersion       String
+  eventId               String
+  documentDay           DateTime         @db.Date
+  currency              String
+  grossMinor            Int
+  status                ErpRoutingStatus @default(ROUTED)
+  holdCode              String?
   /// Named with an EXTERNAL_CONFIRMED result, or once after a reviewer
   /// CONFIRMED a held external source. A voided one never has it.
-  externalDocumentRef String?
+  externalDocumentRef   String?
   /// The first of two approvals, where the correction needs a second approver.
   firstApprovedByUserId String?
-  firstApprovedAt     DateTime?
-  reviewCode          String?
-  reviewedByUserId    String?
-  reviewedAt          DateTime?
-  boundByUserId       String
-  version             Int              @default(1)
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  firstApprovedAt       DateTime?
+  reviewCode            String?
+  reviewedByUserId      String?
+  reviewedAt            DateTime?
+  boundByUserId         String
+  version               Int              @default(1)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
-  salesDocuments      ErpSalesDocument[]
+  salesDocuments ErpSalesDocument[]
 
   @@unique([tenantId, sourceKind, sourceRef, sourceRevision])
   @@unique([tenantId, eventId])

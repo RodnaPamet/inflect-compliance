@@ -29,7 +29,7 @@ enum TimeEntrySource {
 /// decision 267). Deleted for good by its person (its decision 277); never by
 /// anyone else.
 model TimeEntry {
-  id              String          @id @default(cuid())
+  id              String             @id @default(cuid())
   tenantId        String
   /// The person whose time it is. FK → `User`, RESTRICT, like the module's
   /// other authorship links. No FK to the membership: removing a member
@@ -44,14 +44,14 @@ model TimeEntry {
   projectId       String
   /// The day the time counts on, date-only; never passed through a zone
   /// after it is set (decision 263).
-  workDate        DateTime        @db.Date
+  workDate        DateTime           @db.Date
   /// 1 to 1,440 (CHECK), never rounded (decision 264). NULL only while a
   /// timer is on.
   minutes         Int?
   /// When the timer started; set for TIMER entries only (CHECK).
   timerStartedAt  DateTime?
   source          TimeEntrySource
-  billable        Boolean         @default(false)
+  billable        Boolean            @default(false)
   /// A20b: the hourly rate, in minor units, a billable entry of an approved
   /// week was approved at, and the level it came from (decision 273): both or
   /// neither, on a billable entry only (CHECKs). Written by the approval,
@@ -62,12 +62,12 @@ model TimeEntry {
   /// the plaintext in the usecase). Never audited or logged.
   description     String?
   /// Optimistic concurrency for edits (`If-Match`).
-  version         Int             @default(1)
+  version         Int                @default(1)
   /// Who wrote it: always the person whose time it is (a CHECK holds it
   /// equal to `userId`).
   createdByUserId String
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user     User      @relation("PmTimeEntryPerson", fields: [userId], references: [id], onDelete: Restrict)

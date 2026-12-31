@@ -81,10 +81,10 @@ model ErpSalesDocument {
   version             Int                    @default(1)
   createdAt           DateTime               @default(now())
 
-  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  routedSource  ErpRoutedSource?   @relation(fields: [routedSourceId], references: [id], onDelete: NoAction)
-  relatesTo     ErpSalesDocument?  @relation("ErpSalesNote", fields: [relatesToDocumentId], references: [id], onDelete: NoAction)
-  notes         ErpSalesDocument[] @relation("ErpSalesNote")
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  routedSource ErpRoutedSource?   @relation(fields: [routedSourceId], references: [id], onDelete: NoAction)
+  relatesTo    ErpSalesDocument?  @relation("ErpSalesNote", fields: [relatesToDocumentId], references: [id], onDelete: NoAction)
+  notes        ErpSalesDocument[] @relation("ErpSalesNote")
 
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, status, issueDay])

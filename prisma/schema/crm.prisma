@@ -80,14 +80,14 @@ model CrmPerson {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
-  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  accounts       CrmAccountPerson[]
-  convertedLeads CrmLead[]          @relation("CrmLeadConvertedPerson")
-  timeline       CrmTimelineEvent[]
-  importAliases  CrmImportAlias[]
-  mailThreads    CrmMailThread[]
-  bookings       CrmBooking[]
-  listSubscriptions CrmListSubscription[]
+  tenant             Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  accounts           CrmAccountPerson[]
+  convertedLeads     CrmLead[]              @relation("CrmLeadConvertedPerson")
+  timeline           CrmTimelineEvent[]
+  importAliases      CrmImportAlias[]
+  mailThreads        CrmMailThread[]
+  bookings           CrmBooking[]
+  listSubscriptions  CrmListSubscription[]
   campaignRecipients CrmCampaignRecipient[]
 
   @@unique([tenantId, id])
@@ -259,9 +259,9 @@ model CrmIntakeForm {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
-  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  versions    CrmIntakeFormVersion[]
-  submissions CrmIntakeSubmission[]
+  tenant            Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  versions          CrmIntakeFormVersion[]
+  submissions       CrmIntakeSubmission[]
   campaignRevisions CrmCampaignRevision[]
 
   @@unique([tenantId, id])
@@ -352,9 +352,9 @@ model CrmConsentEvent {
   occurredAt       DateTime          @default(now())
   createdAt        DateTime          @default(now())
 
-  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  submission  CrmIntakeSubmission?  @relation(fields: [tenantId, submissionId], references: [tenantId, id], onDelete: NoAction)
-  formVersion CrmIntakeFormVersion? @relation(fields: [tenantId, formVersionId], references: [tenantId, id], onDelete: NoAction)
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  submission        CrmIntakeSubmission?  @relation(fields: [tenantId, submissionId], references: [tenantId, id], onDelete: NoAction)
+  formVersion       CrmIntakeFormVersion? @relation(fields: [tenantId, formVersionId], references: [tenantId, id], onDelete: NoAction)
   listSubscriptions CrmListSubscription[]
 
   @@unique([tenantId, id])
@@ -544,9 +544,9 @@ model CrmPipeline {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  stages CrmStage[]
-  deals  CrmDeal[]
+  tenant              Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stages              CrmStage[]
+  deals               CrmDeal[]
   automationRevisions CrmAutomationRuleRevision[]
 
   @@unique([tenantId, id])
@@ -614,13 +614,13 @@ model CrmDeal {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
-  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  pipeline     CrmPipeline      @relation(fields: [tenantId, pipelineId], references: [tenantId, id], onDelete: NoAction)
-  stage        CrmStage         @relation(fields: [tenantId, pipelineId, stageId], references: [tenantId, pipelineId, id], onDelete: NoAction)
-  account      CrmAccount       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
-  changes      CrmStageChange[]
-  privateNotes CrmPrivateNote[]
-  quotes       CrmQuote[]
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pipeline          CrmPipeline           @relation(fields: [tenantId, pipelineId], references: [tenantId, id], onDelete: NoAction)
+  stage             CrmStage              @relation(fields: [tenantId, pipelineId, stageId], references: [tenantId, pipelineId, id], onDelete: NoAction)
+  account           CrmAccount            @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
+  changes           CrmStageChange[]
+  privateNotes      CrmPrivateNote[]
+  quotes            CrmQuote[]
   automationFirings CrmAutomationFiring[]
 
   @@unique([tenantId, id])
