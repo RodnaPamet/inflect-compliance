@@ -903,7 +903,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-31 — CRM, an invoice ERP also issued: 373 -> 374. The last button of the
 // window where finance says which invoice stands, which `modal-action-order` asks
 // for. The button that opens it is secondary.
-const MAX_PRIMARY_COUNT = 374;
+// 2026-12-31 — paying for modules by card (8.7b): 374 -> 375. One is earned: "Go to
+// payment", the one commit of the dialog that chooses the seats. "Buy by card" and
+// "Manage payment" on the page are secondary.
+const MAX_PRIMARY_COUNT = 375;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

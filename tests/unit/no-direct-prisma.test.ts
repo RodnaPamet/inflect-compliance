@@ -217,6 +217,10 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // (platform key, no org or tenant context), audited via
         // ORG_MODULE_SUBSCRIPTION_CHANGED.
         'module-subscriptions.ts',
+        // Paying for a module by card: which organization a Stripe customer is
+        // (the org-scoped OrganizationBillingAccount, no tenantId and no RLS),
+        // asked by the payment webhook after it checked Stripe's signature.
+        'module-card-payments.ts',
         // Inflect Business P12.1c — an organization's named module seats (the
         // org-scoped OrganizationModuleSeat, no tenantId and no RLS). The
         // organization console's reads and writes run on the org admin's
