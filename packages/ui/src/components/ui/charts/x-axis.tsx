@@ -1,105 +1,89 @@
-import { AxisBottom } from "@visx/axis";
-import { Group } from "@visx/group";
-import { Line } from "@visx/shape";
-import { useMemo } from "react";
+'use client';
 
-import { useChartContext, useChartTooltipContext } from "./chart-context";
+import { AxisBottom } from '@visx/axis';
+import { Group } from '@visx/group';
+import { useMemo } from 'react';
+
+import { useChartContext, useChartTooltipContext } from './chart-context';
 import {
     AXIS_LABEL_FONT_SIZE,
+    dateToX,
     formatShortDate,
     pickXAxisTickCount,
     pickXAxisTickValues,
-} from "./layout";
+} from './layout';
 
-export type XAxisProps = {
-    /** Maximum number of ticks to generate. Falls back to a width-aware default. */
+export interface XAxisProps {
+    /** Most labels to draw. By default the width of the plot decides. */
     maxTicks?: number;
-
-    /** Whether to render dashed grid lines across the chart area. */
     showGridLines?: boolean;
-
-    /** Whether to render a line for the axis. */
     showAxisLine?: boolean;
-
-    /** Whether to highlight the latest tick label when no other area is hovered. */
+    /** Emphasise the last label while nothing is hovered. */
     highlightLast?: boolean;
-
-    /** Custom formatting function for tick labels. */
     tickFormat?: (date: Date) => string;
-};
+}
 
-/**
- * Token-backed x-axis. Colours resolve against the design-system
- * tokens (`--border-default`, `--content-muted`, `--content-emphasis`)
- * so the axis reads correctly under both dark and light themes. Tick
- * density is picked by the shared layout helpers so every chart
- * shares the same responsive curve.
- */
 export function XAxis({
-    maxTicks: maxTicksProp,
+    maxTicks,
     showGridLines = false,
-    highlightLast = true,
     showAxisLine = true,
+    highlightLast = true,
     tickFormat = formatShortDate,
 }: XAxisProps) {
-    const { data, margin, width, height, xScale, startDate, endDate } =
-        useChartContext();
-
+    const { data, type, width, height, margin, xScale } = useChartContext();
     const { tooltipData } = useChartTooltipContext();
 
-    const tickValues = useMemo(() => {
-        const maxTicks = maxTicksProp ?? pickXAxisTickCount(width);
-        return pickXAxisTickValues(data, maxTicks);
-    }, [width, maxTicksProp, data]);
+    const tickLimit = maxTicks ?? pickXAxisTickCount(width);
+    const ticks = useMemo(() => pickXAxisTickValues(data, tickLimit), [data, tickLimit]);
+    const lastIndex = ticks.length - 1;
+    const hoveredTime = tooltipData?.date.getTime();
+
+    const isEmphasised = (index: number) =>
+        hoveredTime === undefined
+            ? highlightLast && index === lastIndex
+            : ticks[index]?.getTime() === hoveredTime;
+
+    // The outer labels grow inwards, so they stay inside the chart.
+    const anchorOf = (index: number) => {
+        if (lastIndex === 0) return 'middle';
+        if (index === 0) return 'start';
+        return index === lastIndex ? 'end' : 'middle';
+    };
 
     return (
-        <>
+        <Group left={margin.left} top={margin.top}>
+            {showGridLines &&
+                ticks.map((date, index) => {
+                    // An area chart draws its hover line here instead.
+                    if (type === 'area' && date.getTime() === hoveredTime) return null;
+                    const x = dateToX(xScale, date);
+                    const isOuter = index === 0 || index === lastIndex;
+                    return (
+                        <line
+                            key={date.getTime()}
+                            x1={x}
+                            x2={x}
+                            y1={0}
+                            y2={height}
+                            stroke="var(--border-subtle)"
+                            strokeDasharray={isOuter ? undefined : '4 4'}
+                        />
+                    );
+                })}
             <AxisBottom
-                left={margin.left}
-                top={margin.top + height}
+                top={height}
                 scale={xScale}
-                tickValues={tickValues}
+                tickValues={ticks}
+                tickFormat={(date) => tickFormat(date as Date)}
+                tickLabelProps={(_, index) => ({
+                    fill: isEmphasised(index) ? 'var(--content-emphasis)' : 'var(--content-muted)',
+                    fontSize: AXIS_LABEL_FONT_SIZE,
+                    textAnchor: anchorOf(index),
+                })}
                 hideTicks
                 hideAxisLine={!showAxisLine}
                 stroke="var(--border-default)"
-                tickFormat={(date) => tickFormat(date as Date)}
-                tickLabelProps={(date, idx, { length }) => ({
-                    className: "transition-colors",
-                    textAnchor:
-                        idx === 0 ? "start" : idx === length - 1 ? "end" : "middle",
-                    fontSize: AXIS_LABEL_FONT_SIZE,
-                    fill: (
-                        tooltipData
-                            ? tooltipData.date === date
-                            : highlightLast && idx === length - 1
-                    )
-                        ? "var(--content-emphasis)"
-                        : "var(--content-muted)",
-                })}
             />
-            {showGridLines && (
-                <Group left={margin.left} top={margin.top}>
-                    {tickValues.length > 0 &&
-                        tickValues.map((date) => (
-                            <Line
-                                key={date.toString()}
-                                x1={xScale(date)}
-                                x2={xScale(date)}
-                                y1={height}
-                                y2={0}
-                                stroke={
-                                    date === tooltipData?.date
-                                        ? "transparent"
-                                        : "var(--border-subtle)"
-                                }
-                                strokeWidth={1}
-                                strokeDasharray={
-                                    [startDate, endDate].includes(date) ? 0 : 5
-                                }
-                            />
-                        ))}
-                </Group>
-            )}
-        </>
+        </Group>
     );
 }
