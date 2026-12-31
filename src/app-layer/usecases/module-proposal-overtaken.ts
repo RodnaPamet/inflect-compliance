@@ -59,7 +59,7 @@ export async function overtakenProposals(ctx: RequestContext, rows: readonly Ref
     const overtaken = new Set<string>();
     for (let i = 0; i < rows.length; i += AT_ONCE) {
         const some = rows.slice(i, i + AT_ONCE);
-        // guardrail-allow: n+1 — each proposal names its own records, a few at a time; the caller's list is bounded.
+        // Each proposal names its own records, a few at a time; the caller's list is bounded.
         const answers = await Promise.all(some.map((row) => isOvertaken(ctx, row)));
         some.forEach((row, n) => answers[n] && overtaken.add(row.id));
     }
