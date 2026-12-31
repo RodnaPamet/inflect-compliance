@@ -42,6 +42,7 @@ import {
 } from '@/lib/erp/reorder';
 import { addDays } from '@/lib/erp/sales';
 import { stockDayOf } from '@/lib/erp/stock';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertErpInventory, assertErpInventoryPerson, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 import { draftErpPurchaseOrderInTx, memberHoldsErpInventoryKeyInTx, settleErpTaskInTx, purchaseOrderViewInTx, type ErpPurchaseOrderView } from './purchase-orders';
 import { readOpenStockWindowInTx } from './stock-activations';
@@ -281,9 +282,10 @@ export async function requestErpReorderProposals(ctx: RequestContext, input: { w
         // A freeze or a hand-back waits for this, or this for it.
         await lockStockInTx(db, ctx, { warehouseIds: [warehouseId], itemIds: [] });
         await assertWarehouseFigures(db, ctx, warehouseId);
-        if (buyerUserId !== ctx.userId
-            && (!isErpRecordId(buyerUserId) || !(await memberHoldsErpInventoryKeyInTx(db, ctx, buyerUserId, 'purchasing')))) {
-            throw badRequest('Choose a buyer who may purchase.', { reason: 'ERP_REORDER_BUYER_INELIGIBLE', field: 'buyerUserId' });
+        if (buyerUserId !== ctx.userId) {
+            const ineligible = badRequest('Choose a buyer who may purchase.', { reason: 'ERP_REORDER_BUYER_INELIGIBLE', field: 'buyerUserId' });
+            if (!isErpRecordId(buyerUserId) || !(await memberHoldsErpInventoryKeyInTx(db, ctx, buyerUserId, 'purchasing'))) throw ineligible;
+            await assertSeatsInTx(db, ctx, 'ERP', [buyerUserId], ineligible);
         }
         // One request at a time writes proposals, so the open ones and the next number are settled.
         await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-reorder-number:${ctx.tenantId}`);

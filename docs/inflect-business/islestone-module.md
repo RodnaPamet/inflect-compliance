@@ -9628,6 +9628,20 @@ is withdrawn takes nothing from the others. Seats, plans and the count of AI are
 `module-ai-use`), and a person who uses two holds a seat in each. Where a plan counts seats, somebody has a module only
 with a seat that an administrator of the organization gave them, so who of a workspace sees which is decided there.
 
+As built (seats in CRM and ERP, #6939), 2026-12-31: a place of CRM or ERP that chooses a person asks for a seat as well,
+where the module is bought by the seat. It asked for a membership and a key only, so somebody the module refuses
+every page could own a deal or be the approver of a payment.
+
+- **Whom it covers.** CRM: who owns a deal, a lead or a contact, who answers a mail thread, a channel or a booking. ERP:
+  approvers of payments, corrections and orders, who closes a month, checks stock, answers for a filing or signs for
+  the employer. One seam, `src/lib/server/module-seat-people.ts`. `module-people-need-a-seat.test.ts` fails a new place that
+  reads memberships and does not ask, or gives no reason.
+- **What is theirs stays theirs.** Nothing is moved when a seat is taken back, and a payment they approved is still approved.
+  An arriving lead passes over them, and a rule's follow-up is made without an assignee.
+- **The pickers show them**, greyed, with the reason (`GET /users/assignable?seatsOf=`). Whoever is chosen already can be taken
+  out. An agent and an API key hear the refusal they heard before, not who has a seat.
+- **No seat needed:** who keeps a cash box, and the account an employee's record points to. Neither does anything in ERP.
+
 Left, and not of the combination: ERP has no owner export (#6956) and no search (#6957).
 
 **The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,

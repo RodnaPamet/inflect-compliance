@@ -17,6 +17,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { permissionsForMembership } from '@/lib/permissions';
+import { seatedOf } from '@/lib/server/module-seat-people';
 import { assertErpPerson } from './policy';
 
 /** A preparer who can also approve, and the two approvers beside them. */
@@ -34,15 +35,16 @@ async function settingInTx(db: PrismaTx, ctx: RequestContext) {
     const rule = await db.erpCorrectionApprovalRule.findUnique({ where: { tenantId: ctx.tenantId }, select: { turnedOnByUserId: true, turnedOnAt: true } });
     const members = await db.tenantMembership.findMany({
         where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
-        select: { role: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
+        select: { userId: true, role: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
         take: MEMBER_CAP,
     });
-    const approvers = members.filter((m) => permissionsForMembership(m).erp_accounting.accounting_approve).length;
+    const able = members.filter((m) => permissionsForMembership(m).erp_accounting.accounting_approve).map((m) => m.userId);
+    const approvers = (await seatedOf(db, ctx.tenantId, 'ERP', able)).length;
     return {
         required: rule !== null,
         turnedOnByUserId: rule?.turnedOnByUserId ?? null,
         turnedOnAt: rule?.turnedOnAt ?? null,
-        /** Active members whose role can approve, and how many the setting works well with. */
+        /** Active members with a seat whose role can approve, and how many the setting works well with. */
         approvers,
         approversWanted: ERP_CORRECTION_APPROVERS_WANTED,
     };

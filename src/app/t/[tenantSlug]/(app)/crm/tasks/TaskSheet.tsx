@@ -147,6 +147,7 @@ export function TaskSheet({
                                     {task.canWork && mayAssign && !task.private ? (
                                         <UserCombobox
                                             tenantSlug={tenantSlug}
+                                            seatsOf="CRM"
                                             id="crm-task-sheet-assignee"
                                             selectedId={task.assigneeUserId}
                                             disabled={busy}
