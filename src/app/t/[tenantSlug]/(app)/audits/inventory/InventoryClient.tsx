@@ -11,7 +11,7 @@
  *
  * Nothing of one list is ever shown under another: each read starts from nothing.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -42,6 +42,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { AuditPicker, useAuditChoice } from '../datasets/_components/AuditPicker';
 import { chooseHref, datasetHref, datasetsHref, refusedBecause, wholeChoice } from '../datasets/_components/dataset-ui';
 import { AgreementPanel } from './_components/AgreementPanel';
+import { ItemRaisedMark, SourceFollowUpDialog, useFollowUpDialog, useFollowUps, useItemFollowUpActions, type ItemRaise } from './_components/follow-ups';
 import { BalanceModal } from './_components/BalanceModal';
 import { ItemSheet, quantityText } from './_components/ItemSheet';
 import { ReadinessPanel } from './_components/ReadinessPanel';
@@ -98,10 +99,11 @@ export function InventoryClient(props: Props) {
 const NARROW = 'wrap-anywhere text-content-muted md:block md:max-w-trunc-default md:truncate';
 
 /** The name opens the item, by keyboard too. A long one is cut, or it pushes the figures off a laptop's screen. */
-function NameCell({ name, onOpen }: { name: string; onOpen: () => void }) {
+function NameCell({ name, onOpen, mark }: { name: string; onOpen: () => void; mark?: ReactNode }) {
     const button = (
         <span className="block md:max-w-trunc-default">
             <TableTitleButton onClick={onOpen}>{name}</TableTitleButton>
+            {mark}
         </span>
     );
     return name.length > 28 ? <Tooltip content={name}>{button}</Tooltip> : button;
@@ -142,6 +144,14 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
     );
     const items = useItems(query);
     const ledger = useTenantSWR<{ balances: LedgerBalanceView[] }>(auditId ? ledgerPath(auditId) : null, { keepPreviousData: false });
+    // What was raised in the audit, from any of its work: the same item can come back from a count.
+    const followUps = useFollowUps(view?.audit.id ?? null);
+    const dialog = useFollowUpDialog();
+    const mayRaise = view !== undefined && view.can.record;
+    const raise = useMemo<ItemRaise | undefined>(() => (mayRaise && readable ? { datasetId: readable.id, followUps, onAsk: dialog.ask } : undefined), [mayRaise, readable, followUps, dialog.ask]);
+    const ledgerRaise = useMemo(() => (mayRaise ? { followUps, onAsk: dialog.ask } : undefined), [mayRaise, followUps, dialog.ask]);
+    const lineOf = useCallback((i: RegisterItem) => `${i.name ? `${i.name} (${i.code})` : i.code}: ${i.looks.map((one) => t(`look.${one}`)).join(', ')}`, [t]);
+    const batchActions = useItemFollowUpActions<RegisterItem>(raise, lineOf);
 
     // Asked again whenever the address changes: a navigation under way when it was written puts its own back.
     const [shownAudit, shownList] = [view?.audit.id, list?.id];
@@ -172,7 +182,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
     const columns = useMemo(
         () =>
             createColumns<RegisterItem>([
-                { id: 'name', header: words.field('itemName'), accessorFn: (i) => i.name ?? i.code, cell: ({ row: { original: i } }) => <NameCell name={i.name ?? i.code} onOpen={() => open(i.code)} /> },
+                { id: 'name', header: words.field('itemName'), accessorFn: (i) => i.name ?? i.code, cell: ({ row: { original: i } }) => <NameCell name={i.name ?? i.code} onOpen={() => open(i.code)} mark={<ItemRaisedMark followUps={followUps} code={i.code} />} /> },
                 { id: 'code', header: words.field('itemCode'), accessorFn: (i) => i.code, cell: ({ getValue }) => <span className={NARROW}>{getValue() as string}</span> },
                 { id: 'group', header: words.field('productGroup'), meta: { cardHidden: true }, accessorFn: (i) => i.group ?? '', cell: ({ getValue }) => <span className={NARROW}>{(getValue() as string) || '—'}</span> },
                 { id: 'quantity', header: words.field('quantity'), accessorFn: (i) => i.quantity.value ?? '', cell: ({ row: { original: i } }) => <span className="tabular-nums text-content-default">{quantityText(words, i)}</span> },
@@ -206,7 +216,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                       ]
                     : []),
             ]),
-        [t, words, money, currency, tested, open],
+        [t, words, money, currency, tested, open, followUps],
     );
     const getRowId = useCallback((i: RegisterItem) => i.code, []);
 
@@ -310,7 +320,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                                     {uncounted && ` ${t('notCounted')}`}
                                 </p>
                                 <RowsRemovedNotice tenantSlug={tenantSlug} auditId={view.audit.id} list={list} can={view.can} onChoose={chooseList} />
-                                <AgreementPanel list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} onShowMissing={readable && (() => set('look', 'COST_MISSING'))} />
+                                <AgreementPanel list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} onShowMissing={readable && (() => set('look', 'COST_MISSING'))} raise={ledgerRaise} />
                             </>
                         )}
                         {list?.valuation && <ListValuation tenantSlug={tenantSlug} valuation={list.valuation} currency={list.currency} />}
@@ -366,7 +376,8 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                 columns,
                 getRowId,
                 onRowClick: (row) => open(row.original.code),
-                selectionEnabled: false,
+                selectionEnabled: raise !== undefined,
+                batchActions,
                 loading: !noAudits && !error && (!view || items.loading),
                 error: error ? extractMutationError(error, tData('loadFailed')) : itemsFailed,
                 resourceName: (plural) => (plural ? t('resourcePlural') : t('resourceSingular')),
@@ -395,6 +406,7 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
             }
         >
             {readable && openCode !== null && <ItemSheet key={openCode} tenantSlug={tenantSlug} datasetId={readable.id} code={openCode} onClose={() => open(null)} />}
+            <SourceFollowUpDialog dialog={dialog} followUps={followUps} />
             {recording && view && list && (
                 <BalanceModal
                     auditId={view.audit.id}

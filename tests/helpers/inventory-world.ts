@@ -31,6 +31,7 @@ export function inventoryWorld(prisma: PrismaClient) {
     const ctxOf = (tenantId = A, role: Role = Role.ADMIN, overrides: Partial<RequestContext> = {}) => makeRequestContext(role, { tenantId, tenantSlug: tenantId, userId: people.ann, ...overrides });
 
     async function clearWork() {
+        await prisma.auditInventoryLedgerBalance.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.auditInventoryCutoffTest.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.auditInventoryRun.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.auditInventoryCount.deleteMany({ where: { tenantId: { in: tenants } } });

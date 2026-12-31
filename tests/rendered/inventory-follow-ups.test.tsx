@@ -72,7 +72,7 @@ let sent: { url: string; method: string; body: Record<string, unknown> }[];
 let reply: (body: Record<string, unknown>) => { status: number; json: unknown };
 const refuse = (reason: string) => ({ status: 409, json: { error: { message: 'an English sentence', details: { reason } } } });
 const raisedBefore = (over: Partial<FollowUpView> = {}): FollowUpView => ({
-    id: 'f-1', source: 'RESULT', countId: null, lineId: null, runId: 'r-1', outcome: 'ABOVE_SELLING_PRICE', rank: 1, itemCode: 'K-100', kind: 'FINDING',
+    id: 'f-1', source: 'RESULT', countId: null, lineId: null, runId: 'r-1', outcome: 'ABOVE_SELLING_PRICE', rank: 1, datasetId: null, itemCode: 'K-100', balanceId: null, testId: null, docNo: null, flow: null, bookedOn: null, kind: 'FINDING',
     findingId: 'fi-1', requestId: null, requestNumber: null, live: true, createdAt: '2026-12-31T09:00:00.000Z', ...over,
 });
 
@@ -192,7 +192,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
     it('leads back from a finding to the calculation it was raised from', () => {
         mockAnswers['/audits/inventory/follow-ups?findingId=fi-1'] = {
             followUps: [raisedBefore(), raisedBefore({ id: 'f-2', rank: 2 })],
-            sources: [{ kind: 'RUN', id: 'r-1', number: 3, procedure: 'VALUATION', label: null }],
+            sources: [{ kind: 'RUN', id: 'r-1', auditId: 'a-1', number: 3, procedure: 'VALUATION', label: null, deleted: false }],
             truncated: false,
         } satisfies FollowUpsView;
         function Back() {

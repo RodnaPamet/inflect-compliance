@@ -10,7 +10,7 @@
  *   - one button is the primary one.
  */
 import * as React from 'react';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 
 let mockLocale: 'en' | 'bg' = 'en';
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock(() => mockLocale));
@@ -152,7 +152,7 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
     it('records the day the goods of a document moved, and nothing the file says of it', async () => {
         reply = (_body, url) => (url.endsWith('/checks') ? { status: 201, json: { check: cutoffCheck(), test: cutoffView() } } : { status: 200, json: {} });
         render(<CutoffClient tenantSlug="acme" testId="t-1" />);
-        fireEvent.click([...byId('cutoff-documents-table')!.querySelectorAll('span')].find(({ textContent }) => textContent === '1001')!);
+        fireEvent.click(within(byId('cutoff-documents-table')!).getAllByRole('button', { name: '1001' })[0]!);
         await waitFor(() => expect(byId('cutoff-check-form')).not.toBeNull());
         noKeys();
         press('cutoff-check-save');

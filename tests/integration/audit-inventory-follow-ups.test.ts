@@ -27,8 +27,11 @@ import { AuditInventoryExceptionLinkRepository } from '@/app-layer/repositories/
 import { startInventoryCount, type CountView } from '@/app-layer/usecases/audit-inventory-counts';
 import { recordInventoryEntry } from '@/app-layer/usecases/audit-inventory-counting';
 import { makeInventoryRun } from '@/app-layer/usecases/audit-inventory-runs';
+import { recordLedgerBalance } from '@/app-layer/usecases/audit-inventory-ledger';
+import { makeCutoffTest, recordCutoffCheck, setCutoffTestAside } from '@/app-layer/usecases/audit-inventory-cutoff';
+import { deleteAuditDataset } from '@/app-layer/usecases/audit-datasets';
 import { listInventoryFollowUps, raiseInventoryFollowUp } from '@/app-layer/usecases/audit-inventory-follow-ups';
-import { MakeInventoryRunSchema, RaiseInventoryFollowUpSchema, RecordInventoryEntrySchema, StartInventoryCountSchema } from '@/app-layer/schemas/audit-inventory.schemas';
+import { MakeCutoffTestSchema, MakeInventoryRunSchema, RaiseInventoryFollowUpSchema, RecordCutoffCheckSchema, RecordInventoryEntrySchema, RecordLedgerBalanceSchema, StartInventoryCountSchema } from '@/app-layer/schemas/audit-inventory.schemas';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -98,7 +101,7 @@ describe('from a test count', () => {
 
         const listed = await listInventoryFollowUps(ann(), { findingId: raised.findingId! });
         expect(listed.followUps.map(({ itemCode, live, kind }) => [itemCode, live, kind]).sort()).toEqual([['A02', true, 'FINDING'], ['A03', true, 'FINDING']]);
-        expect(listed.sources).toEqual([{ kind: 'COUNT', id: countId, number: 1, procedure: null, label: 'Year end' }]);
+        expect(listed.sources).toEqual([{ kind: 'COUNT', id: countId, number: 1, procedure: null, label: 'Year end', deleted: false, auditId: at[A]!.audit }]);
 
         const rows = await prisma.auditLog.findMany({ where: { tenantId: A, action: 'INVENTORY_FOLLOW_UP_RAISED' } });
         expect(rows).toHaveLength(1);
@@ -196,3 +199,85 @@ describe('from a calculation', () => {
         expect(await refusal(raise(ann(), { source: 'RESULT', runId, rows: [{ outcome: 'ABOVE_SELLING_PRICE', rank: 9 }] }))).toEqual([404, null]);
     });
 });
+
+describe('from the register', () => {
+    // K-1 has no value, K-2 none in stock, K-3 shows nothing the register looks for.
+    const LIST: StockLine[] = [
+        { itemCode: 'K-1', quantity: '4', unitCost: null, itemName: 'Kettle', unit: 'pcs' },
+        { itemCode: 'K-2', quantity: '0', unitCost: '5', itemName: 'Pan', unit: 'pcs' },
+        { itemCode: 'K-3', quantity: '3', unitCost: '10', itemName: 'Pot', unit: 'pcs' },
+    ];
+    const ofItems = (datasetId: string, codes: string[], more: object = {}) => ({ source: 'ITEM', datasetId, codes, title: 'Items of the stock list without a value (2 items)', ...more });
+
+    it('raises the items that show a look once, names none of them in the trail, and keeps the link when the list is deleted', async () => {
+        const list = await stockList(LIST);
+        const raised = await raise(ann(), ofItems(list, ['K-1', 'K-2']));
+        expect(await prisma.finding.findUniqueOrThrow({ where: { id: raised.findingId! } })).toMatchObject({ sourceRef: `list:${list}` });
+        expect(await refusal(raise(ann(), ofItems(list, ['K-3'])))).toEqual([409, 'NOT_AN_EXCEPTION']);
+        expect(await refusal(raise(ann(), ofItems(list, ['K-2'])))).toEqual([409, 'ALREADY_RAISED']);
+        expect(await refusal(raise(ann(), ofItems(list, ['K-9'])))).toEqual([404, null]);
+        const trail = await prisma.auditLog.findMany({ where: { tenantId: A, action: 'INVENTORY_FOLLOW_UP_RAISED' } });
+        expect(JSON.stringify(trail)).not.toMatch(/K-[123]/);
+
+        await deleteAuditDataset(ann(), list);
+        const back = await listInventoryFollowUps(ann(), { findingId: raised.findingId! });
+        expect(back.followUps.map(({ itemCode, datasetId }) => [itemCode, datasetId]).sort()).toEqual([['K-1', list], ['K-2', list]]);
+        expect(back.sources).toEqual([{ kind: 'LIST', id: list, number: null, procedure: null, label: 'Stock', deleted: true, auditId: at[A]!.audit }]);
+    });
+});
+
+describe('from the accounts', () => {
+    const LIST: StockLine[] = [{ itemCode: 'K-1', quantity: '10', unitCost: '10', itemName: 'Kettle', unit: 'pcs' }];
+    const record = (datasetId: string, balance: string) =>
+        recordLedgerBalance(ann(), RecordLedgerBalanceSchema.parse({ auditId: at[A]!.audit, datasetIds: [datasetId], balance, accounts: '302', readFrom: 'Trial balance', commandKey: randomUUID() }));
+    const ofBalance = (balanceId: string, more: object = {}) => ({ source: 'LEDGER', balanceId, title: 'The stock list does not agree with the accounts', ...more });
+
+    it('raises a balance that does not agree, refuses one that does, and takes a later record as a new matter', async () => {
+        const list = await stockList(LIST);
+        expect(await refusal(raise(ann(), ofBalance((await record(list, '100')).id)))).toEqual([409, 'NOT_AN_EXCEPTION']);
+        const off = await record(list, '120');
+        const raised = await raise(ann(), ofBalance(off.id));
+        expect(raised).toMatchObject({ kind: 'FINDING', raised: 1 });
+        expect(await refusal(raise(ann(), ofBalance(off.id)))).toEqual([409, 'ALREADY_RAISED']);
+        expect((await raise(ann(), ofBalance((await record(list, '130')).id))).raised).toBe(1);
+        expect((await listInventoryFollowUps(ann(), { findingId: raised.findingId! })).sources).toMatchObject([{ kind: 'BALANCE', id: off.id, number: 2 }]);
+    });
+});
+
+describe('from a cut-off test', () => {
+    const MOVES = [
+        { itemCode: 'A', onDate: '2026-01-02', flow: 'IN', quantity: '5', amount: '500', docNo: 'R-101' },
+        { itemCode: 'C', onDate: '2025-12-30', flow: 'OUT', quantity: '-1', amount: '-100', docNo: 'S-203' },
+    ];
+    const make = async () =>
+        makeCutoffTest(ann(), MakeCutoffTestSchema.parse({ auditId: at[A]!.audit, datasetId: await dataset('STOCK_MOVEMENTS', MOVES, { label: 'Moves', from: '2025-11-01', day: '2026-01-31' }), periodEndOn: DAY, commandKey: randomUUID() }));
+    const check = (testId: string, docNo: string, flow: 'IN' | 'OUT', bookedOn: string, movedOn: string, after = 0) =>
+        recordCutoffCheck(ann(), testId, RecordCutoffCheckSchema.parse({ docNo, flow, bookedOn, movedOn, notProduced: false, after, commandKey: randomUUID() }));
+    const ofDocuments = (testId: string, documents: object[], more: object = {}) => ({ source: 'CUTOFF', testId, documents, title: 'Stock movements booked on the wrong side of the period end (1 document)', ...more });
+    const R101 = { docNo: 'R-101', flow: 'IN', bookedOn: '2026-01-02' };
+
+    it('raises a document whose last check is an error, holds it through a later check, and refuses one on the right side', async () => {
+        const test = await make();
+        await check(test.id, 'R-101', 'IN', '2026-01-02', '2025-12-30');
+        await check(test.id, 'S-203', 'OUT', '2025-12-30', '2025-12-30');
+        expect(await refusal(raise(ann(), ofDocuments(test.id, [{ docNo: 'S-203', flow: 'OUT', bookedOn: '2025-12-30' }])))).toEqual([409, 'NOT_AN_EXCEPTION']);
+        expect(await refusal(raise(ann(), ofDocuments(test.id, [{ docNo: 'R-999', flow: 'IN', bookedOn: '2026-01-02' }])))).toEqual([404, null]);
+        const raised = await raise(ann(), ofDocuments(test.id, [R101]));
+        expect(raised.raised).toBe(1);
+        // Read again later, still on the wrong side: the same document, held by the first.
+        await check(test.id, 'R-101', 'IN', '2026-01-02', '2025-12-29', 1);
+        expect(await refusal(raise(ann(), ofDocuments(test.id, [R101])))).toEqual([409, 'ALREADY_RAISED']);
+        const listed = await listInventoryFollowUps(ann(), { auditId: at[A]!.audit });
+        expect(listed.followUps).toMatchObject([{ source: 'CUTOFF', testId: test.id, docNo: 'R-101', flow: 'IN', bookedOn: '2026-01-02', live: true }]);
+        expect(listed.sources).toMatchObject([{ kind: 'CUTOFF', id: test.id, number: 1 }]);
+        expect(JSON.stringify(await prisma.auditLog.findMany({ where: { tenantId: A, action: 'INVENTORY_FOLLOW_UP_RAISED' } }))).not.toMatch(/R-101/);
+    });
+
+    it('refuses a test set aside', async () => {
+        const test = await make();
+        await check(test.id, 'R-101', 'IN', '2026-01-02', '2025-12-30');
+        await setCutoffTestAside(ann(), test.id, { setAside: { code: 'WRONG_DATA', note: null } });
+        expect(await refusal(raise(ann(), ofDocuments(test.id, [R101])))).toEqual([409, 'CUTOFF_SET_ASIDE']);
+    });
+});
+

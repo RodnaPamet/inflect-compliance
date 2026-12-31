@@ -2,7 +2,8 @@
  * What an exception of the inventory work is, to be raised as a finding or a request
  * (Infleqt Audit 7f): pure rules the usecase and the pages share.
  */
-import { FOLLOW_UPS_PER_ACT, RAISABLE_OUTCOMES, isRaisableLine, keyOf } from '@/lib/audit-inventory/follow-ups';
+import { FOLLOW_UPS_PER_ACT, RAISABLE_OUTCOMES, isRaisableBalance, isRaisableCheck, isRaisableItem, isRaisableLine, keyOf } from '@/lib/audit-inventory/follow-ups';
+import { looksOf } from '@/lib/audit-inventory/register';
 import { AGEING_OUTCOMES } from '@/lib/audit-inventory/ageing';
 import { COMPARISON_OUTCOMES } from '@/lib/audit-inventory/count-comparison';
 import { VALUATION_OUTCOMES } from '@/lib/audit-inventory/valuation';
@@ -42,3 +43,40 @@ it('gives one exception one key, and two different ones two', () => {
     expect(keyOf({ source: 'RESULT', runId: 'r-1', outcome: 'SLOW', rank: 2 })).not.toBe(keyOf({ source: 'RESULT', runId: 'r-1', outcome: 'SLOW', rank: 3 }));
     expect(FOLLOW_UPS_PER_ACT).toBe(50);
 });
+
+describe('an item of the register', () => {
+    const item = (over: Partial<Parameters<typeof looksOf>[0]> = {}) => ({ valueRows: 3, rowCount: 3, quantity: '5', value: '50', unitVariants: 1, ...over });
+
+    it('shows the looks the register filters by, in their order, as the filter reads them', () => {
+        expect(looksOf(item())).toEqual([]);
+        expect(looksOf(item({ valueRows: 2 }))).toEqual(['COST_MISSING']);
+        // No row with a value is not every row: `IS DISTINCT FROM`.
+        expect(looksOf(item({ valueRows: null, value: null }))).toEqual(['COST_MISSING']);
+        expect(looksOf(item({ quantity: '0.000' }))).toEqual(['ZERO_QUANTITY']);
+        expect(looksOf(item({ quantity: null }))).toEqual([]);
+        expect(looksOf(item({ value: '-0.01' }))).toEqual(['BELOW_ZERO']);
+        expect(looksOf(item({ quantity: '-1', unitVariants: 2, valueRows: 1 }))).toEqual(['COST_MISSING', 'BELOW_ZERO', 'SEVERAL_UNITS']);
+        expect(isRaisableItem(looksOf(item()))).toBe(false);
+        expect(isRaisableItem(looksOf(item({ unitVariants: 2 })))).toBe(true);
+    });
+});
+
+describe('a balance in the accounts', () => {
+    it('is raised when the lists do not agree to the cent, or rows have no value', () => {
+        expect(isRaisableBalance({ listTotal: '2500000', balance: '2512000', linesWithoutValue: 0 })).toBe(true);
+        expect(isRaisableBalance({ listTotal: '100.004', balance: '100', linesWithoutValue: 0 })).toBe(false);
+        expect(isRaisableBalance({ listTotal: '100', balance: '100', linesWithoutValue: 0 })).toBe(false);
+        expect(isRaisableBalance({ listTotal: '100', balance: '100', linesWithoutValue: 2 })).toBe(true);
+    });
+});
+
+describe('a document of a cut-off test', () => {
+    it('is raised when its last check is an error, and keyed by document whatever the check', () => {
+        expect(isRaisableCheck({ isError: true })).toBe(true);
+        expect(isRaisableCheck({ isError: false })).toBe(false);
+        expect(keyOf({ source: 'CUTOFF', testId: 't', docNo: 'R:1', flow: 'IN', bookedOn: null })).not.toBe(keyOf({ source: 'CUTOFF', testId: 't', docNo: 'R:1', flow: 'IN', bookedOn: '2026-01-02' }));
+        expect(keyOf({ source: 'LEDGER', balanceId: 'b' })).toBe('ledger:b');
+        expect(keyOf({ source: 'ITEM', datasetId: 'd', code: 'K-1' })).toBe('item:d:K-1');
+    });
+});
+
