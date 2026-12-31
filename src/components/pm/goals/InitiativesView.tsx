@@ -13,11 +13,11 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { TableTitleCell } from '@/components/pm/links';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
 import { FilterProvider, type FilterType } from '@/components/ui/filter';
 import { createColumns } from '@/components/ui/table';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { InitiativeSummary, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';
