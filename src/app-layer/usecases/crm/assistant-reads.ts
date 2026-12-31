@@ -18,6 +18,7 @@ import { formatMinorAsDecimal } from '@/lib/crm/money';
 import { nameKey } from '@/lib/crm/normalize';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
+import { escapeLike } from '@/lib/search/like';
 
 import { salesOrderReference } from './order-policy';
 import { visibleOrderWhere } from './orders';
@@ -85,7 +86,7 @@ export async function findCrmCustomers(
         ...visibleRecordWhere(ctx),
         ...(input.status ? { status: input.status } : {}),
         ...(input.ownerUserId ? { ownerUserId: input.ownerUserId === 'none' ? null : input.ownerUserId } : {}),
-        ...(key ? { nameKey: { contains: key } } : {}),
+        ...(key ? { nameKey: { contains: escapeLike(key) } } : {}),
     };
     return runInTenantContext(ctx, async (db) => {
         const total = await db.crmAccount.count({ where });
@@ -140,7 +141,7 @@ export async function findCrmContacts(ctx: RequestContext, input: { q?: string; 
     const where: Prisma.CrmPersonWhereInput = {
         tenantId: ctx.tenantId,
         ...visiblePersonWhere(ctx),
-        ...(key ? { nameKey: { contains: key } } : {}),
+        ...(key ? { nameKey: { contains: escapeLike(key) } } : {}),
         // A customer the caller may not see has no contacts for them either.
         ...(input.accountId ? { accounts: { some: { accountId: input.accountId, account: visibleRecordWhere(ctx) } } } : {}),
     };

@@ -30,6 +30,7 @@ import { nameKey } from '@/lib/crm/normalize';
 import { CRM_STOCK_PROVIDERS, type CrmStockProviderName } from '@/lib/crm/stock/contract';
 import { offeredStockProviders } from '@/lib/crm/stock/resolve';
 import type { SyntheticStockBalance, SyntheticStockSource } from '@/lib/crm/stock/synthetic';
+import { escapeLike } from '@/lib/search/like';
 import { assertCrmStockManager, isRecordId } from './policy';
 import { staleVersion } from './records';
 
@@ -185,8 +186,8 @@ export function syntheticStockSourceFor(ctx: RequestContext, connectionId: strin
                 else if (afterItemId) where.externalItemId = { gt: afterItemId };
                 if (!itemIds && search) {
                     where.OR = [
-                        { externalItemId: { contains: search, mode: 'insensitive' } },
-                        { itemLabel: { contains: search, mode: 'insensitive' } },
+                        { externalItemId: { contains: escapeLike(search), mode: 'insensitive' } },
+                        { itemLabel: { contains: escapeLike(search), mode: 'insensitive' } },
                     ];
                 }
                 const rows = await db.crmStockFixtureBalance.findMany({

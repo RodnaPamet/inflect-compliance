@@ -66,6 +66,7 @@ import {
     type SearchHitType,
     type SearchResponse,
 } from '@/lib/search/types';
+import { escapeLike } from '@/lib/search/like';
 
 export interface GetUnifiedSearchOptions {
     /** Override the per-type cap (test hook + future power-user surfaces). */
@@ -126,8 +127,8 @@ export async function getUnifiedSearch(
     // Postgres ILIKE is case-insensitive and can use a btree
     // index for prefix matches; Prisma's `mode: 'insensitive'`
     // generates the same SQL. Each `contains` produces a
-    // `WHERE field ILIKE %q%`.
-    const contains = trimmed;
+    // `WHERE field ILIKE %q%`, with the text as typed.
+    const contains = escapeLike(trimmed);
     // A query typed in the reader's language also matches the catalogue rows
     // still holding the English a workspace installed (#5996); the map gives
     // each matched source's translation, to rank the hit by what was typed.
