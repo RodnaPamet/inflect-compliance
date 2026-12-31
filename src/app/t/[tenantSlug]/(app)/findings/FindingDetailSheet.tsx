@@ -47,6 +47,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { FindingReviewPanel, type FindingReviewFacts, type FindingReviewViewer } from './FindingReviewPanel';
 import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
+import { useFromInventory } from '@/components/audits/FromInventory';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['NONCONFORMITY', 'OBSERVATION', 'OPPORTUNITY'] as const;
@@ -165,6 +166,7 @@ export function FindingDetailSheet({ findingId, onClose, canWrite, tenantSlug, o
     const t = useTranslations('findings');
     const tc = useContentText();
     const tenantHref = useTenantHref();
+    const fromInventory = useFromInventory(findingId ? { findingId } : null);
     const [editing, setEditing] = useState(false);
 
     // A different finding (or a closed panel) always starts in the read view.
@@ -276,6 +278,11 @@ export function FindingDetailSheet({ findingId, onClose, canWrite, tenantSlug, o
                                         >
                                             {t('review.carriedForwardOriginal')}
                                         </Link>
+                                    </DetailRow>
+                                )}
+                                {fromInventory && (
+                                    <DetailRow label={fromInventory.label} id="finding-sheet-from-inventory">
+                                        {fromInventory.content}
                                     </DetailRow>
                                 )}
                             </dl>

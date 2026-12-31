@@ -115,6 +115,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'AuditDataset.contentHash':
         "A SHA-256 over the lines of a client's imported file (Infleqt Audit 6a), compared by the database to complete a " +
         'dataset once and recomputed to prove its lines are unchanged. A digest over the whole file discloses none of it.',
+    'AuditInventoryExceptionLink.findingId': 'The id of the finding an inventory exception was raised as (Infleqt Audit 7f): a key, the finding keeps its own text.',
     'AuditInventoryRunSource.contentHash': 'The same digest, of the file a calculation read (Infleqt Audit 7c): a copy, kept beside the calculation.',
     'AuditDataset.summaryStatus': 'One of four codes held by a CHECK (Infleqt Audit 6a): whether the figures of a dataset are added up.',
     'AuditDataset.summaryFailure': 'A closed code of why the figures of a dataset could not be added up (Infleqt Audit 6a), never text of the file.',

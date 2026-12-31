@@ -93,6 +93,12 @@ export class AuditInventoryRunRepository {
         return db.auditInventoryRun.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } }, include: WITH_SOURCES });
     }
 
+    /** The number and procedure of each, for the way back from a finding or a request (7f). */
+    static async namesOf(db: PrismaTx, ctx: Ctx, runIds: readonly string[]): Promise<Array<{ id: string; number: number; procedure: string }>> {
+        if (runIds.length === 0) return [];
+        return db.auditInventoryRun.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...runIds] } }, select: { id: true, number: true, procedure: true }, take: runIds.length });
+    }
+
     /** Of one procedure, the newest first. */
     static async listForAudit(db: PrismaTx, ctx: Ctx, auditId: string, procedure: RunProcedure): Promise<StoredRun[]> {
         return db.auditInventoryRun.findMany({ where: { tenantId: ctx.tenantId, auditId, procedure }, orderBy: { number: 'desc' }, take: RUNS_PER_AUDIT_READ, include: WITH_SOURCES });
@@ -149,6 +155,12 @@ export class AuditInventoryRunRepository {
 
     static async result(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, rank: number): Promise<StoredResult | null> {
         return db.auditInventoryResult.findUnique({ where: { tenantId_runId_outcome_rank: { tenantId: ctx.tenantId, runId, outcome, rank } } });
+    }
+
+    /** These rows of one run, those that are not there left out. */
+    static async resultsOf(db: PrismaTx, ctx: Ctx, runId: string, keys: ReadonlyArray<{ outcome: string; rank: number }>): Promise<StoredResult[]> {
+        if (keys.length === 0) return [];
+        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, OR: keys.map(({ outcome, rank }) => ({ outcome, rank })) }, orderBy: [{ outcome: 'asc' }, { rank: 'asc' }], take: keys.length });
     }
 
     /** Everything these runs list of one item, each with the last decision about it. */

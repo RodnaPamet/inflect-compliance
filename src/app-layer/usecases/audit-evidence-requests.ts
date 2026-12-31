@@ -1031,7 +1031,7 @@ async function takeNumbers(db: PrismaTx, ctx: RequestContext, auditId: string, c
 }
 
 /** Inside a transaction: create one request, its people and pointers checked here, and return its id. */
-async function createEvidenceRequestInTx(db: PrismaTx, ctx: RequestContext, input: CreateEvidenceRequestInput): Promise<string> {
+export async function createEvidenceRequestInTx(db: PrismaTx, ctx: RequestContext, input: CreateEvidenceRequestInput): Promise<string> {
     const { requesterIds, requesteeIds } = peopleOf(ctx, input);
     await assertPeople(db, ctx, requesterIds, requesteeIds, input.open ? 'OPEN' : 'DRAFT');
     const primaries = { requester: input.primaryRequesterId, requestee: input.primaryRequesteeId };

@@ -43,6 +43,12 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCount.findMany({ where: { tenantId: ctx.tenantId, auditId }, orderBy: { number: 'desc' }, take: COUNTS_PER_AUDIT });
     }
 
+    /** The number and label of each, for the way back from a finding or a request (7f). */
+    static async namesOf(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<Array<{ id: string; number: number; label: string }>> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCount.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...countIds] } }, select: { id: true, number: true, label: true }, take: countIds.length });
+    }
+
     static async get(db: PrismaTx, ctx: Ctx, countId: string): Promise<StoredCount | null> {
         return db.auditInventoryCount.findFirst({ where: { id: countId, tenantId: ctx.tenantId, audit: { deletedAt: null } } });
     }
@@ -246,7 +252,7 @@ export class AuditInventoryCountRepository {
     // ─── Turns ───
 
     /** Those who write to one line, one row of a run, one place, the lines or the evidence of one count and those who send one command twice wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
-    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `result:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}` | `command:${string}` | `cutoff:${string}`): Promise<void> {
+    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `result:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}` | `command:${string}` | `cutoff:${string}` | `follow-up:${string}`): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-inventory-count'), hashtext(${`${ctx.tenantId}:${on}`}))`;
     }
 }

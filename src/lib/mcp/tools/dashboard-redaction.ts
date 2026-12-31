@@ -169,6 +169,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditInventoryRun', 'AuditInventoryRunSource', 'AuditInventoryResult',
         // And the cut-off tests (7e): ids, the way and the outcome, never a document's number.
         'AuditInventoryCutoffTest', 'AuditInventoryCutoffCheck',
+        // And what an exception was raised as (7f): ids only.
+        'AuditInventoryExceptionLink',
         // The firm's own request fields and their values (4Ug). They are the
         // organization's rows and are audited in the org trail, so a tenant
         // row naming one is not expected; were one written, it is the audit
@@ -303,6 +305,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     // built-in role holding a skill key (OWNER, ADMIN, AI_ADMIN) holds it, and
     // AUDITOR, which holds neither skill key, does not.
     'admin.agent_registry': ['AgentProposalSampleAudit', 'TenantSkill', 'TenantSkillVersion'],
+    // A module's paused skill (Islestone module, H7): read on Admin, AI features, on that page's own key.
+    'admin.view': ['ModuleSkillPause'],
 } satisfies Partial<Record<PermissionKey | ActivityKeySetName, readonly string[]>>;
 
 /**

@@ -897,13 +897,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Make the test" on the form, "Save" on the document that is open, "Save the
 // conclusion" or "Review", and the last button of the set-aside window. "Add a
 // document" and "Look for it" are secondary.
-// 2026-12-31 — Inflect Business P26, stock value and stock check: 372 -> 378.
+// 2026-12-31 — Infleqt Audit 7f follow-ups: 372 -> 373. The one window that raises a
+// finding or asks the client from inventory exceptions has its own Save, the one primary act
+// in it; the tables that open it add none.
+// 2026-12-31 — Inflect Business P26, stock value and stock check: 373 -> 379.
 // Six primaries are earned, one per surface. Stock value: the changes list's
 // one create, the one commit of the page's shared form dialog, and the
 // approval in the sheet of a change and in the sheet of a policy. Stock check:
 // "Export", the one create of the exports view, and the commit of the one
 // dialog shell its acts use. "Value stock" and the setup's adds are secondary.
-const MAX_PRIMARY_COUNT = 378;
+const MAX_PRIMARY_COUNT = 379;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -5,7 +5,8 @@
  * their differences, the auditor's conclusion with its review, and the evidence. For
  * the desk: whoever counts reads the other page, which knows none of it.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,6 +27,7 @@ import { OtherDraws } from './OtherDraws';
 import { ResultLines } from './ResultLines';
 import { newComparisonHref } from '../../../comparison/_components/comparison-ui';
 import { SampleSays } from './SampleSays';
+import { FollowUpDialog, useFollowUpDialog, useFollowUps } from '../../../_components/follow-ups';
 
 export function ResultsPanel({ tenantSlug, count, onChanged, onPlaces }: { tenantSlug: string; count: CountView; onChanged: () => void; onPlaces: () => void }) {
     const words = useCountWords();
@@ -53,6 +55,11 @@ export function ResultsPanel({ tenantSlug, count, onChanged, onPlaces }: { tenan
         setGroup(next);
         setShown(1);
     };
+    const tFollowUp = useTranslations('auditInventoryExceptionLinks');
+    const followUps = useFollowUps(count.audit.id);
+    const dialog = useFollowUpDialog();
+    const mayRaise = results?.can.record === true;
+    const raise = useMemo(() => (mayRaise ? { countId: count.id, followUps, said: tFollowUp, onAsk: dialog.ask } : undefined), [mayRaise, count.id, followUps, tFollowUp, dialog.ask]);
     if (error && !results) {
         return (
             <InlineNotice variant="error" id="count-results-failed">
@@ -88,7 +95,26 @@ export function ResultsPanel({ tenantSlug, count, onChanged, onPlaces }: { tenan
                 }}
             />
             <OtherDraws tenantSlug={tenantSlug} draws={results.otherDraws} />
-            <ResultLines lines={results.lines} currency={currency} hasBook={count.list !== null} group={group} shown={shown} onGroup={show} onMore={() => setShown((now) => now + 1)} onOpen={setOpenLine} />
+            <ResultLines
+                lines={results.lines}
+                currency={currency}
+                hasBook={count.list !== null}
+                group={group}
+                shown={shown}
+                onGroup={show}
+                onMore={() => setShown((now) => now + 1)}
+                onOpen={setOpenLine}
+                raise={raise}
+            />
+            {dialog.open && (
+                <FollowUpDialog
+                    kind={dialog.open.kind}
+                    ask={dialog.open.ask}
+                    proposedTitle={tFollowUp('proposed.COUNT_LINE', { count: dialog.open.ask.rows.length })}
+                    onClose={dialog.close}
+                    onRaised={followUps.readAgain}
+                />
+            )}
             <ConclusionSection at={at} counted={results.open.toCount === 0 && results.lines.length > 0} currency={currency} onOpen={setOpenLine} />
             <section className="space-y-default" aria-labelledby="count-evidence-heading" id="count-evidence">
                 <Heading level={2} id="count-evidence-heading">
