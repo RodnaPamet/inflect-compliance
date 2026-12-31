@@ -54,6 +54,7 @@ import {
 import { assertAgentGovernanceWrite } from '../policies/agent-governance.policies';
 import { assertCanRead } from '../policies/common';
 import { logEvent } from '../events/audit';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** Why a confirmation stopped counting. Fixed codes; a CHECK holds the set. */
 export type ConfirmationInvalidation = 'PRINCIPAL_RELINKED' | 'AGENT_RELINKED';
@@ -113,7 +114,7 @@ export async function servicePrincipalLinkConfirmed(
                 where: {
                     tenantId: ctx.tenantId,
                     discoveredId: {
-                        equals: `${ENTRA_SP_DISCOVERED_PREFIX}${wanted}`,
+                        equals: escapeLike(`${ENTRA_SP_DISCOVERED_PREFIX}${wanted}`),
                         mode: 'insensitive',
                     },
                 },

@@ -496,6 +496,17 @@ const config = [
         rules: { 'local/no-literal-aria-label': 'error' },
     },
     {
+        // ── A text Prisma sends to LIKE is found as it is written ──
+        //
+        // `contains`, `startsWith`, `endsWith` and a case-insensitive `equals`
+        // are LIKE patterns, and Prisma escapes nothing: `100%` found "1000
+        // done", and `john_doe@…` was also `johnXdoe@…` (#6918).
+        // See eslint-rules/rules/like-text-is-escaped.js.
+        files: ['src/**/*.ts', 'src/**/*.tsx'],
+        ignores: ['**/__tests__/**', '**/*.test.ts', '**/*.test.tsx'],
+        rules: { 'local/like-text-is-escaped': 'error' },
+    },
+    {
         // ── An icon is spaced by its container, not a negative margin ──
         //
         // Thirty-one create buttons carried `<Plus className="-ml-0.5

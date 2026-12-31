@@ -49,6 +49,7 @@ import {
 import { CRM_COMMAND_KEY } from './deals';
 import { isRecordId } from './policy';
 import { isUniqueViolation } from './records';
+import { escapeLike } from '@/lib/db/like-text';
 
 export type CrmRuleTemplateStatus = 'ACTIVE' | 'RETIRED';
 
@@ -421,7 +422,7 @@ export async function createCrmRuleTemplate(
                 });
             }
             const taken = await tx.crmRuleTemplate.findFirst({
-                where: { organizationId: ctx.organizationId, status: 'ACTIVE', label: { equals: label, mode: 'insensitive' } },
+                where: { organizationId: ctx.organizationId, status: 'ACTIVE', label: { equals: escapeLike(label), mode: 'insensitive' } },
                 select: { id: true },
             });
             if (taken) throw nameTaken();
@@ -585,7 +586,7 @@ export async function setCrmRuleTemplateStatus(
                     });
                 }
                 const taken = await tx.crmRuleTemplate.findFirst({
-                    where: { organizationId: ctx.organizationId, status: 'ACTIVE', label: { equals: row.label, mode: 'insensitive' }, NOT: { id: templateId } },
+                    where: { organizationId: ctx.organizationId, status: 'ACTIVE', label: { equals: escapeLike(row.label), mode: 'insensitive' }, NOT: { id: templateId } },
                     select: { id: true },
                 });
                 if (taken) throw nameTaken();

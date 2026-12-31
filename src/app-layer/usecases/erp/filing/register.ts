@@ -21,6 +21,7 @@ import { assertErp, holdsErpKey, isErpPerson } from '../policy';
 import { readTaxBook, sofiaDay } from '../tax-support';
 import type { attemptView } from './attempt-support';
 import { standingsInTx, type PacketStanding } from './standing';
+import { escapeLike } from '@/lib/db/like-text';
 
 export interface FilingCalendarRow {
     readonly service: ErpPacketService | 'VAT_RETURN' | 'VIES_RETURN';
@@ -62,14 +63,14 @@ export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId:
         const mayFile = isErpPerson(ctx) && holdsErpKey(ctx, 'filings_manage');
         const first = await db.erpFiscalPeriod.findFirst({ where, orderBy: { startsOn: 'asc' }, select: { startsOn: true } });
         const filings = await db.erpFilingObligation.findMany({
-            where: { ...where, periodLabel: { startsWith: String(year) } }, orderBy: [{ deadline: 'asc' }, { id: 'asc' }], take: 500,
+            where: { ...where, periodLabel: { startsWith: escapeLike(String(year)) } }, orderBy: [{ deadline: 'asc' }, { id: 'asc' }], take: 500,
             select: { id: true, service: true, periodLabel: true, deadline: true, status: true, filingReference: true, version: true },
         });
         const filingOf = new Map<string, FilingRef>(filings.map((f) => [
             `${f.service}|${f.periodLabel}`, { id: f.id, status: f.status, deadline: dateAsDay(f.deadline), filingReference: f.filingReference, version: f.version },
         ]));
         const asked = await db.erpFilingPacket.findMany({
-            where: { ...where, filingService: 'SAF_T', datasetKind: 'ON_DEMAND', periodLabel: { startsWith: String(year) } }, distinct: ['periodLabel'], orderBy: { periodLabel: 'asc' }, take: 200,
+            where: { ...where, filingService: 'SAF_T', datasetKind: 'ON_DEMAND', periodLabel: { startsWith: escapeLike(String(year)) } }, distinct: ['periodLabel'], orderBy: { periodLabel: 'asc' }, take: 200,
             select: { periodLabel: true },
         });
         const onDemand = [...asked.map((p) => p.periodLabel), ...filings.filter((f) => f.service === 'SAF_T' && f.periodLabel.includes('..')).map((f) => f.periodLabel)];
@@ -92,7 +93,7 @@ export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId:
             where: { ...where, status: 'APPROVED', effectiveFrom: { lte: dayAsDate(`${year}-12-31`) } }, orderBy: { effectiveFrom: 'desc' }, take: 100, select: { effectiveFrom: true, vatStatus: true },
         });
         const packages = await db.erpTaxPackage.findMany({
-            where: { ...where, periodCode: { startsWith: String(year) }, packageStatus: { notIn: ['INVALIDATED', 'WITHDRAWN'] } }, orderBy: { revision: 'desc' },
+            where: { ...where, periodCode: { startsWith: escapeLike(String(year)) }, packageStatus: { notIn: ['INVALIDATED', 'WITHDRAWN'] } }, orderBy: { revision: 'desc' },
             distinct: ['taxService', 'periodCode'], take: 100, select: { id: true, taxService: true, periodCode: true, revision: true, packageStatus: true },
         });
         for (const month of monthsOf(year)) {

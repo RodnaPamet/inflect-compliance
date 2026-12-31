@@ -37,6 +37,7 @@ import {
     visibleRecordWhere,
 } from './policy';
 import { appendTimeline, crmEmail, crmName, crmPhone, crmText, pageSize, staleVersion } from './records';
+import { escapeLike } from '@/lib/db/like-text';
 
 export const CRM_DISQUALIFY_REASONS = ['NOT_A_FIT', 'NO_BUDGET', 'NO_RESPONSE', 'DUPLICATE', 'SPAM', 'OTHER'] as const;
 export type CrmDisqualifyReason = (typeof CRM_DISQUALIFY_REASONS)[number];
@@ -752,7 +753,7 @@ export async function suggestCrmLeadMatches(
             const candidates = await db.crmAccount.findMany({
                 where: {
                     tenantId: ctx.tenantId,
-                    AND: [visibleRecordWhere(ctx), { OR: companyTokens.map((t) => ({ nameKey: { contains: t } })) }],
+                    AND: [visibleRecordWhere(ctx), { OR: companyTokens.map((t) => ({ nameKey: { contains: escapeLike(t) } })) }],
                 },
                 select: { id: true, name: true },
                 orderBy: { id: 'asc' },
@@ -789,7 +790,7 @@ export async function suggestCrmLeadMatches(
             const candidates = await db.crmPerson.findMany({
                 where: {
                     tenantId: ctx.tenantId,
-                    AND: [visiblePersonWhere(ctx), { OR: personTokens.map((t) => ({ nameKey: { contains: t } })) }],
+                    AND: [visiblePersonWhere(ctx), { OR: personTokens.map((t) => ({ nameKey: { contains: escapeLike(t) } })) }],
                 },
                 select: { id: true, fullName: true },
                 orderBy: { id: 'asc' },
