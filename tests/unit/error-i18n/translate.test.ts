@@ -3,12 +3,14 @@
  * against the dictionary. The dictionary itself is mocked here, so these hold
  * whatever it comes to contain.
  */
-jest.mock('@/data/error-i18n/bg.json', () => ({
-    'Control not found': 'Контролата не е намерена',
-    'Control {0} not found': 'Контролата {0} не е намерена',
-    'Cannot move {0} under {1}': 'Не може {1} да съдържа {0}',
-    'Not Found': 'Не е намерено',
-    '{0} not found': '{0} не е намерен',
+jest.mock('@/data/error-i18n/bg', () => ({
+    BG_ERROR_SENTENCES: {
+        'Control not found': 'Контролата не е намерена',
+        'Control {0} not found': 'Контролата {0} не е намерена',
+        'Cannot move {0} under {1}': 'Не може {1} да съдържа {0}',
+        'Not Found': 'Не е намерено',
+        '{0} not found': '{0} не е намерен',
+    },
 }));
 
 import { translateErrorMessage } from '@/lib/error-i18n/translate';
