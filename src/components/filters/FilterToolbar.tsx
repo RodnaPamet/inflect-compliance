@@ -165,12 +165,22 @@ export function FilterToolbar({
     // (no Enter, no separate search bar). Only wired when the page opts in
     // via `searchPlaceholder`.
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pendingSearch = useRef<string | null>(null);
+    // Also called when the picker closes, or Enter is pressed in it: the wait
+    // is for a pause in the typing, and the typing is over.
+    const commitSearch = useCallback(() => {
+        if (debounceRef.current) clearTimeout(debounceRef.current);
+        if (pendingSearch.current === null) return;
+        setSearch(pendingSearch.current);
+        pendingSearch.current = null;
+    }, [setSearch]);
     const handleSearchChange = useCallback(
         (value: string) => {
             if (debounceRef.current) clearTimeout(debounceRef.current);
-            debounceRef.current = setTimeout(() => setSearch(value), 250);
+            pendingSearch.current = value;
+            debounceRef.current = setTimeout(commitSearch, 250);
         },
-        [setSearch],
+        [commitSearch],
     );
     useEffect(
         () => () => {
@@ -216,6 +226,7 @@ export function FilterToolbar({
                     searchPlaceholder={searchEnabled ? searchPlaceholder : undefined}
                     searchValue={searchEnabled ? search : undefined}
                     onSearchChange={searchEnabled ? handleSearchChange : undefined}
+                    onSearchCommit={searchEnabled ? commitSearch : undefined}
                     // `controlSize.md`, not a hand-set height. This trigger
                     // sits in the same row as `primary` (a <Button>, 28px on
                     // the single-rung ladder), and the hard-coded `h-9` it

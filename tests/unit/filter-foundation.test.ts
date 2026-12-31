@@ -306,6 +306,7 @@ describe('Filter module — canonical file layout', () => {
         'filter-select.tsx',
         'filter-select-utils.ts',
         'filter-list.tsx',
+        'filter-option-menu.tsx',
         'filter-range-panel.tsx',
         'filter-range-utils.ts',
         'filter-scroll.tsx',

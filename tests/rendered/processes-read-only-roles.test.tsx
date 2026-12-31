@@ -94,6 +94,8 @@ describe('Processes map bar — writes follow the server (#4640)', () => {
         for (const name of WRITE_LABELS) {
             expect(getByRole('button', { name })).toBeTruthy();
         }
+        // Found by the name the Reader's test looks for and does not find.
+        expect(getByRole('combobox', { name: 'Process status' })).toBeTruthy();
         expect(queryByRole('button', { name: 'Delete' })).toBeNull();
         expect((getByLabelText('Process name') as HTMLInputElement).readOnly).toBe(false);
     });

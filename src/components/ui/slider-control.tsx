@@ -59,7 +59,7 @@ export function SliderControl({
             className={cn(
                 // As high as the thumb: a tap beside the thin track counts too.
                 "relative flex h-full w-full touch-none select-none items-center",
-                disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
             )}
         >
             <RadixSlider.Track className="relative h-2 w-full overflow-hidden rounded-full bg-bg-subtle">

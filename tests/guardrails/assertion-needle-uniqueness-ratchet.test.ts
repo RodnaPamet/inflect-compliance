@@ -713,7 +713,11 @@ const HIGH_MULTIPLICITY = 5;
 // `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
 // 1075 -> 1074 on 2026-12-31. The small shared UI files were written anew, and one
 // of them now names what its test looks for in one place only. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1074;
+// 1074 -> 1056 on 2026-12-31. The filter picker and its pills were written anew.
+// What they do is asserted by rendering them, and the source reads went. Measured.
+// 1056 -> 1046 the same day: the source scan of the combobox went with the code it
+// read; what it held is asserted by opening the picker. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1046;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -861,7 +865,8 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1074;
 // positions. Measured.
 // 142 -> 141 on 2026-12-26. One of the ZIP import's source scans, as above. Measured.
 // 141 -> 140 on 2026-12-31. The same one, which had five or more. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 140;
+// 140 -> 138 on 2026-12-31. Two of the filter picker's, as above. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 138;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise
@@ -1380,7 +1385,9 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 140;
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
 // 1355 -> 1354 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
 // unlinking of evidence in its own handler's block. Measured.
-const UNANALYSABLE_READ_BASELINE = 1354;
+// 1354 -> 1352 on 2026-12-31. Two of the filter picker's reads, as above. Measured.
+// 1352 -> 1347 the same day: the same scan of the combobox. Measured.
+const UNANALYSABLE_READ_BASELINE = 1347;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

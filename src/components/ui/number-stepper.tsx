@@ -131,7 +131,7 @@ export function NumberStepper({
         "text-content-muted transition-colors hover:bg-bg-muted hover:text-content-emphasis",
         // A stepper that is disabled as a whole is dimmed once, by its frame.
         "disabled:pointer-events-none",
-        !disabled && "disabled:opacity-60",
+        !disabled && "disabled:opacity-50",
         FOCUS_RING,
         BUTTON_WIDTH[size],
     );
@@ -148,7 +148,7 @@ export function NumberStepper({
                 // touch screen the frame grows and what is in it fills it.
                 "pointer-coarse:h-12 pointer-coarse:p-0",
                 invalid && "border-border-error",
-                disabled && "cursor-not-allowed opacity-60",
+                disabled && "cursor-not-allowed opacity-50",
                 className,
             )}
         >

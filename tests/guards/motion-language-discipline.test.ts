@@ -38,7 +38,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 const ROOT = path.resolve(__dirname, "../..");
-const SCAN_DIRS = ["src/app", "src/components"];
+const SCAN_DIRS = ["src/app", "src/components", "packages/ui/src"];
 
 const EXEMPT_DIR_NAMES = new Set<string>([
     "node_modules",

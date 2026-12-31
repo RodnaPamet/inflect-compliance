@@ -11786,7 +11786,8 @@
       "emptyState": "No matches",
       "createLabel": "Create \"{search}\"",
       "createLabelEmpty": "Create new option…",
-      "triggerLabel": "Select"
+      "triggerLabel": "Select",
+      "listLabel": "Options"
     },
     "form": {
       "required": "Required",
