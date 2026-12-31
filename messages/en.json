@@ -34513,6 +34513,8 @@
         "colHost": "Host",
         "timesInZone": "{times} ({zone})",
         "conflictBadge": "Calendar clash",
+        "hostAwayBadge": "Host gone",
+        "hostAwayHint": "{count, plural, one {# coming booking has a host} other {# coming bookings have hosts}} who can no longer open CRM. Open each one and cancel it, or agree with the customer who meets them.",
         "newBooking": "Booking",
         "noScheduleHint": "No schedule is open for booking yet. A sales manager adds one under CRM booking schedules in Admin.",
         "truncated": "Showing the first {count} bookings. Narrow the filters to see the rest.",
@@ -34521,7 +34523,7 @@
         "view": {
           "label": "Show",
           "upcoming": "Coming up",
-          "conflicts": "Calendar clashes",
+          "conflicts": "Need attention",
           "past": "Past 30 days"
         },
         "empty": {
@@ -34530,8 +34532,8 @@
             "desc": "Hold a time for a customer, and it appears here until the meeting is over."
           },
           "conflicts": {
-            "title": "No calendar clashes",
-            "desc": "A coming booking shows here when the host’s calendar takes the same time."
+            "title": "No bookings need attention",
+            "desc": "A coming booking shows here when the host’s calendar takes the same time, or when the host can no longer open CRM."
           },
           "past": {
             "title": "No bookings in the past 30 days",
@@ -34593,7 +34595,7 @@
             "OPEN": "Times are open.",
             "SCHEDULE_PAUSED": "This schedule is paused and offers no times.",
             "SCHEDULE_RETIRED": "This schedule is archived and offers no times.",
-            "HOST_UNAVAILABLE": "The host can no longer use this calendar, so no times are offered.",
+            "HOST_UNAVAILABLE": "The host can no longer open CRM or use this calendar, so no times are offered.",
             "CALENDAR_NOT_FRESH": "The host’s calendar hasn’t been read recently, so no times are offered.",
             "TOO_MANY_BOOKINGS": "The host has too many bookings this week to work out the open times."
           },
@@ -34640,6 +34642,8 @@
           },
           "linksReplayed": "Those links were already made; they were shown at the time.",
           "conflict": "The host’s calendar now has something else at this time. Check with the host, and cancel or move the booking if needed.",
+          "hostAway": "The host can no longer open CRM. Cancel this booking, or agree with the customer who meets them. The customer can still cancel it with their link, but not move it.",
+          "hostAwayHeld": "The host can no longer open CRM, so the customer can no longer confirm this time. Cancel it and offer another.",
           "newLinks": "New customer links",
           "outcomeButton": {
             "ATTENDED": "Attended",
@@ -34717,6 +34721,7 @@
         "closed": {
           "HELD": "This link can no longer confirm the meeting.",
           "CONFIRMED": "This meeting is confirmed. This link can no longer change it.",
+          "CANNOT_MOVE": "This meeting still stands, but it can no longer be moved online. If you cannot come, cancel it with the link for cancelling that you got with this one, or ask the person who sent it.",
           "EXPIRED": "The hold on this time lapsed before it was confirmed. Ask the person who sent the link for a new time.",
           "CANCELLED": "This meeting is cancelled.",
           "RESCHEDULED": "This meeting was moved.",
