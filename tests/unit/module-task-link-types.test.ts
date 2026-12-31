@@ -3,10 +3,10 @@
  *
  * `TaskLinkEntityType` holds CRM's `ACCOUNT` and `DEAL`, and ERP's
  * `EMPLOYMENT`, `PURCHASE_ORDER`, `STOCK_EXCEPTION`, `REORDER_PROPOSAL`,
- * `CLOSE_ITEM` and `PAYMENT_BATCH` (P05.1, P22, P25, P18, P21). The generic link
- * request must name none of them: it would attach a task to a module's record
- * without asking whether the workspace holds the module, or whether the person
- * may see that record.
+ * `CLOSE_ITEM`, `PAYMENT_BATCH` and `CUTOVER_ITEM` (P05.1, P22, P25, P18, P21,
+ * P27). The generic link request must name none of them: it would attach a task
+ * to a module's record without asking whether the workspace holds the module, or
+ * whether the person may see that record.
  *
  * Every value the database knows is either accepted by the generic schema or
  * listed here, so a new value is classified before it ships.
@@ -17,6 +17,7 @@ import { AddTaskLinkSchema } from '@/lib/schemas';
 const MODULE_OWNED = [
     'ACCOUNT',
     'CLOSE_ITEM',
+    'CUTOVER_ITEM',
     'DEAL',
     'EMPLOYMENT',
     'PAYMENT_BATCH',
