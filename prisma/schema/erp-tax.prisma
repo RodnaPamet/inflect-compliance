@@ -221,6 +221,7 @@ model ErpTaxPackage {
   events   ErpTaxPackageEvent[]
   signoffs ErpTaxBridgeSignoff[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, taxService, periodCode, revision])
   @@index([tenantId, bookId, packageStatus])
@@ -242,7 +243,7 @@ model ErpTaxPackageFile {
   taxFileBase64 String
   createdAt     DateTime @default(now())
 
-  package ErpTaxPackage @relation(fields: [packageId], references: [id], onDelete: NoAction)
+  package ErpTaxPackage @relation(fields: [tenantId, packageId], references: [tenantId, id], onDelete: NoAction)
   tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([packageId, fileKind])
@@ -273,7 +274,7 @@ model ErpTaxPackageEvent {
   commandHash      String
   createdAt        DateTime  @default(now())
 
-  package ErpTaxPackage @relation(fields: [packageId], references: [id], onDelete: NoAction)
+  package ErpTaxPackage @relation(fields: [tenantId, packageId], references: [tenantId, id], onDelete: NoAction)
   tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
@@ -296,7 +297,7 @@ model ErpTaxBridgeSignoff {
   signedByUserId  String
   createdAt       DateTime @default(now())
 
-  package ErpTaxPackage @relation(fields: [packageId], references: [id], onDelete: NoAction)
+  package ErpTaxPackage @relation(fields: [tenantId, packageId], references: [tenantId, id], onDelete: NoAction)
   tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([packageId, groupCode])

@@ -25,7 +25,7 @@ model ErpInsuredPersonDetail {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  employment ErpEmployment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([employmentId, detailKind])
@@ -45,9 +45,10 @@ model ErpDeclarationEmployerDetail {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, bookId])
   @@unique([bookId])
   @@index([tenantId])
   @@schema("public")
@@ -103,13 +104,14 @@ model ErpDeclaration {
   version             Int       @default(1)
   createdAt           DateTime  @default(now())
 
-  book        ErpBook                   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book        ErpBook                   @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant      Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   records     ErpDeclarationRecord[]
   columns     ErpDeclarationColumn[]
   liabilities ErpDeclarationLiability[]
   attempts    ErpDeclarationAttempt[]
 
+  @@unique([tenantId, id])
   // One unsettled declaration per book, kind and month: a partial unique in the migration.
   @@unique([tenantId, commandId])
   @@unique([bookId, declarationKind, periodLabel, sequence])
@@ -139,8 +141,8 @@ model ErpDeclarationRecord {
   resultAt          DateTime?
   createdAt         DateTime  @default(now())
 
-  declaration ErpDeclaration @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  employment  ErpEmployment  @relation(fields: [employmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  declaration ErpDeclaration @relation(fields: [tenantId, declarationId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  employment  ErpEmployment  @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([declarationId, recordPosition])
@@ -171,7 +173,7 @@ model ErpDeclarationColumn {
   resultAt          DateTime?
   createdAt         DateTime  @default(now())
 
-  declaration ErpDeclaration @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  declaration ErpDeclaration @relation(fields: [tenantId, declarationId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([declarationId, columnPosition])
@@ -190,7 +192,7 @@ model ErpDeclarationLiability {
   dueOn         DateTime            @db.Date
   createdAt     DateTime            @default(now())
 
-  declaration ErpDeclaration @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  declaration ErpDeclaration @relation(fields: [tenantId, declarationId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([declarationId, liability])
@@ -218,7 +220,7 @@ model ErpDeclarationDispute {
   closedAt        DateTime?
   version         Int       @default(1)
 
-  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   // One open per book, kind and month: a partial unique in the migration.
@@ -262,13 +264,14 @@ model ErpDeclarationAttempt {
   createdByUserId    String
   createdAt          DateTime  @default(now())
 
-  book        ErpBook                      @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  declaration ErpDeclaration?              @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  certificate ErpNoiCertificate?           @relation(fields: [certificateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  book        ErpBook                      @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  declaration ErpDeclaration?              @relation(fields: [tenantId, declarationId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  certificate ErpNoiCertificate?           @relation(fields: [tenantId, certificateId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   tenant      Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   events      ErpDeclarationAttemptEvent[]
   protocols   ErpDeclarationProtocol[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([declarationId, attemptService, attemptNo])
   @@unique([certificateId, attemptService, attemptNo])
@@ -301,7 +304,7 @@ model ErpDeclarationAttemptEvent {
   commandHash      String
   createdAt        DateTime @default(now())
 
-  attempt ErpDeclarationAttempt @relation(fields: [attemptId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  attempt ErpDeclarationAttempt @relation(fields: [tenantId, attemptId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
@@ -324,7 +327,7 @@ model ErpDeclarationProtocol {
   recordedByUserId  String
   createdAt         DateTime @default(now())
 
-  attempt ErpDeclarationAttempt @relation(fields: [attemptId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  attempt ErpDeclarationAttempt @relation(fields: [tenantId, attemptId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([attemptId, protocolSha256])
@@ -380,12 +383,13 @@ model ErpSickDocument {
   version                 Int       @default(1)
   createdAt               DateTime  @default(now())
 
-  absence      ErpAbsence?         @relation(fields: [absenceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  book         ErpBook             @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  employment   ErpEmployment       @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  absence      ErpAbsence?         @relation(fields: [tenantId, absenceId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  book         ErpBook             @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  employment   ErpEmployment       @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   certificates ErpNoiCertificate[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, documentStatus, dueOn])
   @@index([tenantId, employmentId])
@@ -419,7 +423,7 @@ model ErpNoiMandate {
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 
-  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
@@ -477,14 +481,15 @@ model ErpNoiCertificate {
   version            Int       @default(1)
   createdAt          DateTime  @default(now())
 
-  about      ErpNoiCertificate?      @relation("ErpNoiCertificateAbout", fields: [aboutCertificateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  about      ErpNoiCertificate?      @relation("ErpNoiCertificateAbout", fields: [tenantId, aboutCertificateId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   changes    ErpNoiCertificate[]     @relation("ErpNoiCertificateAbout")
-  book       ErpBook                 @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  document   ErpSickDocument         @relation(fields: [documentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  employment ErpEmployment           @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  book       ErpBook                 @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  document   ErpSickDocument         @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  employment ErpEmployment           @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   attempts   ErpDeclarationAttempt[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([documentId, sequence])
   @@index([tenantId, bookId, certificateStatus])
