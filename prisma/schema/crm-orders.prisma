@@ -87,11 +87,11 @@ model CrmSalesOrder {
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
 
-  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  revision CrmQuoteRevision     @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
-  lines    CrmSalesOrderLine[]
-  events   CrmSalesOrderEvent[]
-  movements CrmStockMovement[]
+  tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision      CrmQuoteRevision     @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+  lines         CrmSalesOrderLine[]
+  events        CrmSalesOrderEvent[]
+  movements     CrmStockMovement[]
   deliveryNotes CrmDeliveryNote[]
 
   @@unique([tenantId, id])
@@ -134,28 +134,28 @@ model CrmSalesOrderLine {
 /// One step of a sales order's history (P10.1), written once: it names the
 /// status and version the order holds after the step.
 model CrmSalesOrderEvent {
-  id                  String                 @id @default(cuid())
-  tenantId            String
-  orderId             String
-  kind                CrmSalesOrderEventKind
-  fromStatus          CrmSalesOrderStatus?
-  toStatus            CrmSalesOrderStatus
-  toVersion           Int
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  orderId            String
+  kind               CrmSalesOrderEventKind
+  fromStatus         CrmSalesOrderStatus?
+  toStatus           CrmSalesOrderStatus
+  toVersion          Int
   /// A confirmation's channel and the time it states.
-  channel             String?
-  occurredAt          DateTime?
+  channel            String?
+  occurredAt         DateTime?
   /// A cancellation's reason (a closed list).
-  reasonCode          String?
+  reasonCode         String?
   /// A FULFILMENT step's stock movement (P10.2), the delivery or return that
   /// moved the order; null on every other step.
-  movementId          String?
+  movementId         String?
   /// The person's note (encrypted; in no audit row).
-  orderNote           String?
-  actorUserId         String
+  orderNote          String?
+  actorUserId        String
   /// The caller's command id, unique per workspace.
-  commandId           String
-  commandFingerprint  String
-  createdAt           DateTime               @default(now())
+  commandId          String
+  commandFingerprint String
+  createdAt          DateTime               @default(now())
 
   tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   order  CrmSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
@@ -273,10 +273,10 @@ model CrmStockMovement {
   occurredAt        DateTime
   readAt            DateTime              @default(now())
 
-  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  connection CrmStockConnection     @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
-  order      CrmSalesOrder?         @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: NoAction)
-  lines      CrmStockMovementLine[]
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection   CrmStockConnection     @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  order        CrmSalesOrder?         @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: NoAction)
+  lines        CrmStockMovementLine[]
   deliveryNote CrmDeliveryNote?
 
   @@unique([tenantId, id])

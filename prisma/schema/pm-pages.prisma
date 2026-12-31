@@ -45,7 +45,7 @@ enum CanvasKind {
 /// Article). Nested at most ten levels, held by the usecases under the
 /// page-tree lock. Readable exactly when its tree is (its decision 342).
 model Page {
-  id               String    @id @default(cuid())
+  id               String      @id @default(cuid())
   tenantId         String
   /// The project whose tree holds it; NULL: a workspace page. Cascades with
   /// the project's purge.
@@ -59,13 +59,13 @@ model Page {
   /// 1 to 200 characters (CHECK, Islestone's decision 343).
   title            String
   /// Chosen at create, never changed after (the trigger `page_kind_immutable`).
-  kind             PageKind  @default(TEXT)
+  kind             PageKind    @default(TEXT)
   /// NULL exactly on a text page (CHECK `Page_canvas_kind_on_canvas`); a canvas
   /// made without one is a whiteboard (the trigger `page_canvas_kind_default`).
   /// Chosen at create, never changed after (`page_canvas_kind_immutable`).
   canvasKind       CanvasKind?
   /// The row's title and placement, not the body: a rename names it (`If-Match`).
-  version          Int       @default(1)
+  version          Int         @default(1)
   /// An actor stamp, like an audit row's user id: a plain column, no FK, so a
   /// page outlives its creator's membership.
   createdByUserId  String
@@ -77,30 +77,30 @@ model Page {
   deletedByUserId  String?
   /// Rows deleted together share it; both or neither with `deletedAt` (CHECK).
   deletionId       String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
-  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project  Project?     @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  parent   Page?        @relation("PageTree", fields: [parentId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  children Page[]       @relation("PageTree")
-  content  PageContent?
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project          Project?           @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  parent           Page?              @relation("PageTree", fields: [parentId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  children         Page[]             @relation("PageTree")
+  content          PageContent?
   /// A26a: whom its body mentions, who follows it, and the work items it names.
-  mentions     Mention[]
-  watchers     PageWatcher[]
-  itemMentions PageItemMention[]
+  mentions         Mention[]
+  watchers         PageWatcher[]
+  itemMentions     PageItemMention[]
   /// A26b.
-  comments     PmComment[]
+  comments         PmComment[]
   /// A27a.
-  versions     PageVersion[]
+  versions         PageVersion[]
   /// A11d.
-  searchVectors PageSearchVector[]
+  searchVectors    PageSearchVector[]
   /// 6.5b1: what search by meaning has of its text and its comments'.
   knowledgeSources KnowledgeSource[]
   /// A32a: its own files and its comments'.
-  attachments  Attachment[]
+  attachments      Attachment[]
   /// 8.4e: the address that shows it to anyone; at most one.
-  publicLinks  PublicLink[]
+  publicLinks      PublicLink[]
 
   @@unique([id, tenantId])
   /// Target for the comments and mentions that must match a page's tree (A26).
@@ -123,9 +123,9 @@ model Page {
 /// `src/lib/security/encrypted-fields.ts`, Islestone's decision 346).
 model PageContent {
   /// Its own key: the key-rotation sweeps page every manifest table by `id`.
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   /// One content row per page.
-  pageId         String   @unique
+  pageId         String    @unique
   tenantId       String
   /// The encoded Yjs state, base64, then encrypted. NULL: never stored.
   /// Islestone's `state`: that name is a lookup column of other models here,
@@ -139,15 +139,15 @@ model PageContent {
   plainText      String?
   /// The page schema's revision (a canvas's: the canvas schema's) the
   /// projections were built with; 0: none built yet.
-  schemaRevision Int      @default(0)
+  schemaRevision Int       @default(0)
   /// The decoded state's size in bytes, for the cap; 0 while empty.
-  stateBytes     Int      @default(0)
+  stateBytes     Int       @default(0)
   /// The store path's own notes for the page's versions (A27a): when the
   /// editing session began, and who has edited since the newest version (at
   /// most 100 user ids).
   editingSince   DateTime?
-  contributorIds String[] @default([])
-  updatedAt      DateTime @updatedAt
+  contributorIds String[]  @default([])
+  updatedAt      DateTime  @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   page   Page   @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
