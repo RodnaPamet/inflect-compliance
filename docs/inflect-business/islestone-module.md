@@ -7515,7 +7515,8 @@ As built (9.2h, a request asks the database less), 2026-12-31:
 - **People arrive over five minutes in the load test,** not one: a sign-in checks the password twice on purpose,
   close to half a second of a processor (`scripts/pm-perf/launch.mjs`).
 - **The launch load holds** with it, also with the app held to production's 1.5 processors and 2 GB: 95 of 100
-  pages within 0.6 seconds, lists and changes within 0.3. A turn of a person is about 56 questions to the
+  pages within 0.6 seconds, lists and changes within 0.3. On GitHub's slower machine it holds too, with little to
+  spare for a change (0.97 of one second). A turn of a person is about 56 questions to the
   database. The figures, and what happens when 200 people sign in within one minute, are in
   `docs/sizing.md`.
 - **Tests.** `tests/integration/pm-work-item-rows.test.ts` compares the second statement with the relations; `tests/integration/gate-facts.test.ts` holds the one statement to what the tables say,
