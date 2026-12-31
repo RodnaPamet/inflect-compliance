@@ -20749,6 +20749,13 @@
         "lead": "Leads",
         "deal": "Deals"
       },
+      "ERP": {
+        "item": "Items",
+        "salesOrder": "Sales orders",
+        "purchaseOrder": "Purchase orders",
+        "account": "Ledger accounts",
+        "asset": "Fixed assets"
+      },
       "PM": {
         "workItem": "Work items",
         "project": "Projects",
@@ -20765,6 +20772,7 @@
       "CRM": "More results in CRM"
     },
     "noName": "No name",
+    "firstMatches": "Only the first matches of each kind are shown. Type more to narrow them down.",
     "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full.",
     "askAssistantAbout": "Ask the assistant: {question}"
   },

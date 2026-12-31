@@ -457,6 +457,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/sales-orders/[orderId]/reservations',
         'erp/sales-orders/[orderId]/returns',
         'erp/sales-orders/[orderId]/undelivered-returns',
+        'erp/search/quick',
         'erp/supplier-bills',
         'erp/supplier-bills/[billId]',
         'erp/supplier-bills/[billId]/approve',
@@ -552,6 +553,6 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_hr.payroll_approve',
     ],
     jobs: ['erp-crm-request-answer'],
-    search: [],
+    search: ['erp.search.quick'],
     taskPage: null,
 };

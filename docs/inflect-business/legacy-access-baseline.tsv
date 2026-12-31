@@ -1759,6 +1759,7 @@ api	erp/sales-orders/[orderId]/releases	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]/reservations	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]/returns	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]/undelivered-returns	POST	REFUSE	REFUSE	REFUSE
+api	erp/search/quick	GET	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills	GET	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]	GET	REFUSE	REFUSE	REFUSE
