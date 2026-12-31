@@ -76,6 +76,7 @@ const SHOW_NOTHING: Readonly<Record<string, string>> = {
     'app-layer/usecases/module-agent-usage.ts': FIGURES,
     'app-layer/usecases/module-agents.ts': MODULE,
     'app-layer/usecases/module-answers.ts': ANSWERED,
+    'app-layer/usecases/module-skill-brake.ts': FIGURES,
     'app-layer/usecases/workflow-run-deferral-views.ts': GATED,
     'app-layer/usecases/workflow-run-deferrals.ts': ENGINE,
     'lib/agentic/agent-driver-stored-mode.ts': GATED,
