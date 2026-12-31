@@ -313,6 +313,21 @@ describe('3. a proposing tool behind a skill', () => {
         }
     });
 
+    it('paused in a workspace, it is in no list that a model there is given, a run says why, and nothing else is taken apart (H7)', () => {
+        pm.write(SKILL);
+        // As `buildMcpInvocation` makes it: granted as before, and not in what the workspace offers.
+        const inv = { ...agentIn(['PM']), offeredTools: [UNRELEASED], pausedTools: [TOOL] } as McpInvocation;
+        expect(names(listProposeToolDescriptors(inv))).not.toContain(TOOL);
+        expect(names(assistantTools(inv).tools)).not.toContain(TOOL);
+        const { tools, omitted: left } = offerToolSet(inv, (o) => o.tool.name, { sourcePrefix: 'test', profileTools: [TOOL] });
+        expect(tools).not.toContain(TOOL);
+        expect(left).toEqual([{ name: TOOL, reason: 'SKILL_PAUSED' }]);
+        expect(emptyCatalogueMessage('tool_runner', { omitted: left, profileTools: [TOOL] })).toMatch(/paused .*pm_propose_/);
+        expect(names(builderToolsFor(['PM']))).toContain(TOOL);
+        // Not granted here, so its runs have nothing to say of it.
+        expect(unmountedTools({ ...inv, grantedTools: new Set([UNRELEASED]) } as McpInvocation)).toEqual([]);
+    });
+
     it('an action whose release has not come stays closed with a passing record, and no run speaks of it', () => {
         pm.write(SKILL);
         expect(places(UNRELEASED)).toEqual(everywhere(false));
