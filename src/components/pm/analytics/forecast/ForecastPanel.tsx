@@ -194,11 +194,13 @@ export interface ForecastPanelProps {
     detailed?: boolean;
     /** One line (a project's page, where the board needs the height): the dates or the refusal, the rest in the sheet. */
     compact?: boolean;
+    /** Read with how earlier forecasts held, which only the sheet's view tells. */
+    record?: boolean;
 }
 
-export function ForecastPanel({ filters, choices, onChoices, detailed = false, compact = false }: ForecastPanelProps) {
+export function ForecastPanel({ filters, choices, onChoices, detailed = false, compact = false, record = detailed }: ForecastPanelProps) {
     const t = useTranslations('modules.pm.analytics.forecast');
-    const read = useForecast(filters, choices, { record: detailed });
+    const read = useForecast(filters, choices, { record });
     const f = read.data;
     if (read.tooLarge) {
         return (

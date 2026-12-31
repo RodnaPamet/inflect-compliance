@@ -151,8 +151,8 @@ describe('the Forecast section', () => {
         await pick('50%');
         await pick('26 weeks');
         await pick('Core (team)');
-        await waitFor(() => expect(reads(calls)).toHaveLength(4));
-        expect(reads(calls)).toEqual(['projectId=p1', 'projectId=p1&share=50', 'projectId=p1&historyWeeks=26&share=50', 'projectId=p1&historyWeeks=26&share=50&basedOn=team']);
+        await waitFor(() => expect(reads(calls)).toHaveLength(5));
+        expect(reads(calls)).toEqual(['projectId=p1', 'projectId=p1&record=1', 'projectId=p1&share=50&record=1', 'projectId=p1&historyWeeks=26&share=50&record=1', 'projectId=p1&historyWeeks=26&share=50&basedOn=team&record=1']);
     });
 
     it("gives a refusal as its sentence with the counts, and no date", async () => {

@@ -220,7 +220,7 @@ describeFn('the PM forecast read', () => {
     });
 
     it('refuses with its counts, never a date: nothing open, too few completions, too few working days', async () => {
-        expect(await getForecast(owner, { projectId: web }, NOW)).toMatchObject({ remaining: 0, refused: { reason: 'NOTHING_REMAINING' }, likely: null, histogram: null, curve: null, record: { status: 'NONE' } });
+        expect(await getForecast(owner, { projectId: web, record: true }, NOW)).toMatchObject({ remaining: 0, refused: { reason: 'NOTHING_REMAINING' }, likely: null, histogram: null, curve: null, record: { status: 'NONE' } });
         await open(web, 4);
         // The items made now carry rows of the real day, years before NOW: keep only the planted history.
         await prisma.workItemTransition.deleteMany({ where: { projectId: web, at: { lt: dayAt(TODAY - 20) } } });

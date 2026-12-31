@@ -54,10 +54,11 @@ export function forgetForRequest(asker: object, asked: string): void {
 
 type Plain = string | null | undefined;
 
-const wordOf = (value: Plain): string => (value === undefined ? 'u' : value === null ? 'n' : `s${value}`);
+/** The arguments as one text that no other arguments make. */
+const wordOf = (asked: readonly Plain[]): string => JSON.stringify(asked.map((value) => (value === undefined ? 0 : value)));
 
 /** `read`, asked once a render and once a request of several reads for equal arguments; everywhere else at every call. */
 export function oncePerRequest<A extends readonly Plain[], R>(read: (...asked: A) => Promise<R>): (...asked: A) => Promise<R> {
     const inOneRender = cache(read);
-    return (...asked) => keptForRequest(read, asked.map(wordOf).join('\n'), () => read(...asked)) ?? inOneRender(...asked);
+    return (...asked) => keptForRequest(read, wordOf(asked), () => read(...asked)) ?? inOneRender(...asked);
 }
