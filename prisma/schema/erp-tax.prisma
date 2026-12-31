@@ -353,6 +353,8 @@ model ErpSelfChargeProtocol {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  /// A number once given stays with its protocol, voided or not.
+  @@unique([bookId, number])
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, protocolDay])
   @@index([tenantId, billId])
