@@ -53,11 +53,12 @@
  * The platform operator, on the platform key, with a `SANDBOX` or `OPERATOR`
  * event (the route). An organization OWNER, for one kind only: a trial of an
  * offer, as a `SANDBOX` event (`startModuleTrialAsOwner`, P12.2d, the sandbox
- * checkout), named on its audit row. Paid checkout is not built and stays off
+ * checkout), named on its audit row. Stripe, for what an organization's card
+ * pays for (`applyCardPayments`, below), once the payment webhook has checked
+ * its signature. Nobody can start paying by card yet: checkout stays off
  * (`MODULE_PAID_CHECKOUT_ACTIVE`; U07 open, its safe default: sandbox plans,
- * checkout off), so no `STRIPE` event has a caller yet. An
- * audit-edition organization is refused (409 `MODULE_NOT_OFFERED_TO_EDITION`),
- * as a module grant is.
+ * checkout off). An audit-edition organization is refused (409
+ * `MODULE_NOT_OFFERED_TO_EDITION`), as a module grant is.
  *
  * Whoever sends it, an event for an offer that is not sold is refused (409
  * `MODULE_OFFER_NOT_SOLD_YET`) before anything is read or logged: a row of the
@@ -99,6 +100,9 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getBillingMode, type BillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
+import { cardPaymentEvents, type CardPaymentEvent, type CardSubscription, type PaidForNothing } from '@/lib/billing/module-card-payments';
+import { freeUntil, moduleCheckoutRefusal, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
+import { isSoldByCard, offerOfPrice } from '@/lib/billing/module-prices';
 import { moduleTrialRefusal, type ModuleTrialRefusal } from '@/lib/billing/module-trial';
 import {
     MODULE_OFFERS,
@@ -138,8 +142,11 @@ export const MODULE_OFFER_NOT_SOLD_YET = 'MODULE_OFFER_NOT_SOLD_YET' as const;
 /** The refusal code while the plan-change brake is on. */
 export const MODULE_PLAN_CHANGES_PAUSED = 'MODULE_PLAN_CHANGES_PAUSED' as const;
 
-/** The providers the operator's route may name. `STRIPE` waits for checkout (U07). */
+/** The providers the operator's route may name. `STRIPE` is the payment webhook's. */
 export const OPERATOR_BILLING_PROVIDERS = ['SANDBOX', 'OPERATOR'] as const;
+
+/** What an event nobody sent by hand is called on the audit row. */
+const UNATTENDED_PROVIDERS: Partial<Record<ModuleBillingProvider, string>> = { LIFECYCLE: 'lifecycle', STRIPE: 'card-payment' };
 
 /** The most events the operator's read returns, newest first. */
 const EVENT_READ_CAP = 100;
@@ -162,6 +169,12 @@ export interface ModuleBillingEventInput {
      * the schedule. Names the actor on the audit row, never the fingerprint.
      */
     readonly actorUserId?: string | null;
+    /**
+     * The Stripe subscription that stands behind the offer after the event,
+     * `null` for none (`applyCardPayments` alone). Absent keeps what is stored:
+     * an operator who lifts a suspension does not stop the card's payments.
+     */
+    readonly stripeSubscriptionId?: string | null;
 }
 
 export interface ModuleSubscriptionView {
@@ -220,6 +233,7 @@ const SUBSCRIPTION_SELECT = {
     endedAt: true,
     exportUntil: true,
     paymentHeldSince: true,
+    stripeSubscriptionId: true,
     lastEventAt: true,
     version: true,
 } as const;
@@ -288,7 +302,7 @@ async function answerRecorded(
     };
 }
 
-function assertOfferSold(offer: ModuleOfferId): void {
+export function assertOfferSold(offer: ModuleOfferId): void {
     if (!isSoldOffer(offer)) {
         throw new ConflictError('This plan is not offered yet.', { reason: MODULE_OFFER_NOT_SOLD_YET });
     }
@@ -316,7 +330,8 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
     const repeated = await answerRecorded(org, input, fingerprint);
     if (repeated) return repeated;
 
-    if ((await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
+    // An end is recorded there too: a card that paid before the edition changed has to be able to stop.
+    if (input.kind !== 'ENDED' && (await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
         throw new ConflictError('An audit-edition organization is not offered a module.', {
             reason: MODULE_NOT_OFFERED_TO_EDITION,
         });
@@ -343,7 +358,7 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
             // The organization's other subscriptions on a shared module, one per offer at most.
             const others = await tx.organizationModuleSubscription.findMany({
                 where: { organizationId: org.id, offer: { in: sharing as ModuleOffer[] } },
-                select: { offer: true, paymentHeldSince: true, lastEventAt: true },
+                select: { offer: true, status: true, paymentHeldSince: true, lastEventAt: true },
                 take: MODULE_OFFERS.length,
             });
             const now = new Date();
@@ -360,6 +375,7 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
                     exportUntil: plan.next.exportUntil,
                     paymentHeldSince: plan.next.paymentHeldSince,
                     lastEventAt: input.occurredAt,
+                    ...(input.stripeSubscriptionId !== undefined && { stripeSubscriptionId: input.stripeSubscriptionId }),
                 };
                 if (before === null) {
                     after = await tx.organizationModuleSubscription.create({
@@ -432,7 +448,7 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
                 targetUserId: null,
                 action: 'ORG_MODULE_SUBSCRIPTION_CHANGED',
                 detailsJson: {
-                    by: owner !== null ? 'organization-owner' : input.provider === 'LIFECYCLE' ? 'lifecycle' : 'platform-operator',
+                    by: owner !== null ? 'organization-owner' : (UNATTENDED_PROVIDERS[input.provider] ?? 'platform-operator'),
                     provider: input.provider,
                     providerEventId: input.providerEventId,
                     offer: input.offer,
@@ -597,7 +613,7 @@ function trialRefusalError(refusal: ModuleTrialRefusal): ConflictError {
  * The routes ask it through `requireOrgPermission`, which audits a refusal;
  * asked again here so no other caller reads or starts a plan without it.
  */
-function assertMayManagePlans(ctx: OrgContext): void {
+export function assertMayManagePlans(ctx: OrgContext): void {
     if (!ctx.permissions.canManageModules) {
         throw forbidden('Only an organization owner or admin can manage module plans.');
     }
@@ -615,15 +631,23 @@ export interface ModuleOfferPlanView {
     readonly subscription: ModuleSubscriptionView | null;
     /** Why a trial of the offer would be refused now; `null` when one may start. */
     readonly trialRefusal: ModuleTrialRefusal | null;
+    /** Why it could not be bought by card now; `null` when it could. Asked with checkout off too: `paidCheckout` says that. */
+    readonly checkoutRefusal: ModuleCheckoutRefusal | null;
+    /** Until when it would be free if it were bought now, during a trial; `null` when it is charged at once. */
+    readonly freeUntil: string | null;
+    /** Whether a card pays for it: its seats, its card and its end are changed at Stripe. */
+    readonly paidByCard: boolean;
 }
 
 export interface OrganizationModulePlansView {
     readonly organizationSlug: string;
     readonly billingMode: BillingMode;
-    /** Paid checkout is off until its terms are approved (U07): plans are bought through the platform operator. */
+    /** Off until its terms are approved (U07), and while plan changes are paused: plans are bought through the platform operator. */
     readonly paidCheckout: 'OFF' | 'AVAILABLE';
     /** Whether the reader may start a trial: an organization owner. An admin reads the plans. */
     readonly canStartTrials: boolean;
+    /** Whether the reader may pay, or change what is paid for: an organization owner too. */
+    readonly canPay: boolean;
     /** The days a trial runs, then its grace, before the module turns read-only. */
     readonly trial: { readonly trialDays: number; readonly graceDays: number };
     /** The commercially governed modules granted to the organization now. */
@@ -652,6 +676,21 @@ async function readTrialFacts(organizationId: string) {
     };
 }
 
+type PlanFacts = Awaited<ReturnType<typeof readTrialFacts>>;
+
+function checkoutRefusalOf(offer: ModuleOfferId, facts: PlanFacts): ModuleCheckoutRefusal | null {
+    return moduleCheckoutRefusal({ offer, ...facts, byCard: isSoldByCard(offer), subscriptions: facts.rows });
+}
+
+/** Why the organization could not buy the offer by card now, or `null`, and until when it would be free (`module-card-payments.ts`). */
+export async function readModuleCheckout(
+    organizationId: string,
+    offer: ModuleOfferId,
+): Promise<{ readonly refusal: ModuleCheckoutRefusal | null; readonly freeUntil: Date | null }> {
+    const facts = await readTrialFacts(organizationId);
+    return { refusal: checkoutRefusalOf(offer, facts), freeUntil: freeUntil(offer, facts.rows, new Date()) };
+}
+
 /**
  * The organization's module plans as its owners and admins read them: each
  * offer that is sold, the organization's subscription to it, whether a trial
@@ -664,8 +703,9 @@ export async function readModulePlansForOrganization(ctx: OrgContext): Promise<O
     return {
         organizationSlug: ctx.orgSlug,
         billingMode: facts.billingMode,
-        paidCheckout: MODULE_PAID_CHECKOUT_ACTIVE ? 'AVAILABLE' : 'OFF',
+        paidCheckout: MODULE_PAID_CHECKOUT_ACTIVE && MODULE_PLAN_CHANGES_ACTIVE ? 'AVAILABLE' : 'OFF',
         canStartTrials: isOrgOwner(ctx.orgRole),
+        canPay: isOrgOwner(ctx.orgRole),
         trial: { trialDays: MODULE_PLAN_DEFAULTS.trialDays, graceDays: MODULE_PLAN_DEFAULTS.graceDays },
         granted: facts.granted,
         offers: SOLD_OFFERS.map((offer) => ({
@@ -673,6 +713,9 @@ export async function readModulePlansForOrganization(ctx: OrgContext): Promise<O
             modules: [...OFFER_MODULES[offer]],
             subscription: viewOf(facts.rows.find((r) => r.offer === offer) ?? null),
             trialRefusal: moduleTrialRefusal({ offer, ...facts }),
+            checkoutRefusal: checkoutRefusalOf(offer, facts),
+            freeUntil: freeUntil(offer, facts.rows, new Date())?.toISOString() ?? null,
+            paidByCard: facts.rows.some((r) => r.offer === offer && r.stripeSubscriptionId !== null),
         })),
         terms: commercialTermsOf(facts.rows, new Date(), facts.billingMode, facts.granted),
     };
@@ -804,6 +847,116 @@ export async function startModuleTrialAsOwner(
     return { offer: input.offer, duplicate: result.duplicate, subscription: result.subscription };
 }
 
+// ─── Paid by card ───────────────────────────────────────────────────
+
+export interface AppliedCardPayments {
+    /** Events recorded now. */
+    readonly recorded: number;
+    readonly paidForNothing: readonly PaidForNothing[];
+}
+
+/**
+ * Bring an organization's subscriptions to what its card pays for, as `STRIPE`
+ * events through the one writer. The caller has read the customer's
+ * subscriptions from Stripe; `readAt` is when that reading BEGAN.
+ *
+ * ═══ THE TIME IS THE READING'S, NOT STRIPE'S ═══
+ *
+ * Stripe stamps its events by the second and sends several in one second, and
+ * each only makes us read the customer again. So what is recorded happened, for
+ * the writer, when it was read. An older reading that is written later is STALE.
+ * And none is lost by it: whatever changed after a reading has an event of its
+ * own, whose reading begins later. One case is left to the daily comparison: a
+ * first purchase cancelled within seconds, whose newer reading finds nothing and
+ * no row to say it on, before the older one is written.
+ *
+ * ═══ SENT AGAIN ═══
+ *
+ * The event id is Stripe's own with the offer and the kind, so a delivery that
+ * comes again repeats an event already recorded, at another time: the writer
+ * refuses the id, and that is the answer. A delivery that failed half way goes
+ * on with what it had not recorded.
+ *
+ * ═══ WITH NO EVENT OF STRIPE'S BEHIND IT ═══
+ *
+ * A reading of our own (`differencesOnly`: the daily comparison, an owner at the
+ * payment page) records only what would change something, or each day would write
+ * the same line again. An event's reading is recorded either way: that is how an
+ * older one, still on its way, comes to be STALE.
+ */
+export async function applyCardPayments(input: {
+    readonly organizationId: string;
+    readonly stripeEventId: string;
+    readonly readAt: Date;
+    readonly subscriptions: readonly CardSubscription[];
+    readonly differencesOnly?: boolean;
+}): Promise<AppliedCardPayments> {
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { slug: true } });
+    const rows = await prisma.organizationModuleSubscription.findMany({
+        where: { organizationId: input.organizationId },
+        select: SUBSCRIPTION_SELECT,
+        take: MODULE_OFFERS.length,
+    });
+    const { events, paidForNothing } = cardPaymentEvents(input.subscriptions, rows as (SubscriptionRow & { offer: ModuleOfferId })[], offerOfPrice, input.readAt);
+    const refused = new Map<ModuleOfferId, PaidForNothing>();
+    /** Offers moved by this reading: `rows` no longer says how they stand. */
+    const moved = new Set<ModuleOfferId>();
+    let recorded = 0;
+    for (const [i, e] of events.entries()) {
+        // One after the other: an offer that begins is judged against one that has just ended.
+        const occurredAt = new Date(input.readAt.getTime() + i);
+        let outcome = input.differencesOnly === true && !moved.has(e.offer) ? outcomeWithoutChange(rows, e, occurredAt) : null;
+        if (outcome === null) {
+            try {
+                ({ outcome } = await recordModuleBillingEvent({
+                    organizationSlug: org.slug,
+                    provider: 'STRIPE',
+                    providerEventId: `${input.stripeEventId}:${e.offer}:${e.kind}`,
+                    offer: e.offer,
+                    kind: e.kind,
+                    occurredAt,
+                    ...(e.seats !== undefined && { seats: e.seats }),
+                    ...(e.graceDays !== undefined && { graceDays: e.graceDays }),
+                    stripeSubscriptionId: e.stripeSubscriptionId,
+                    requestId: `stripe:${input.stripeEventId}`,
+                }));
+                recorded++;
+                moved.add(e.offer);
+            } catch (err) {
+                const reason = err instanceof ConflictError ? (err.details as { reason?: string } | undefined)?.reason : undefined;
+                if (reason !== MODULE_BILLING_EVENT_ID_REUSED) throw err;
+            }
+        }
+        if (outcome === 'REFUSED' && e.stripeSubscriptionId !== null) {
+            refused.set(e.offer, { stripeSubscriptionId: e.stripeSubscriptionId, offer: e.offer, why: 'REFUSED' });
+        }
+    }
+    const begun = events.filter((e) => e.kind === 'ACTIVATED' && !refused.has(e.offer));
+    const granted = begun.length === 0 ? [] : await readOrganizationGrantedModules(input.organizationId);
+    const ungranted = begun.flatMap((e): PaidForNothing[] =>
+        e.stripeSubscriptionId === null || OFFER_MODULES[e.offer].every((m) => granted.includes(m))
+            ? []
+            : [{ stripeSubscriptionId: e.stripeSubscriptionId, offer: e.offer, why: 'NOT_GRANTED' }],
+    );
+    return { recorded, paidForNothing: [...paidForNothing, ...refused.values(), ...ungranted] };
+}
+
+/**
+ * What the writer would answer to an event that moves neither the subscription
+ * nor what stands behind it; `null` for one that does, and is to be recorded.
+ */
+function outcomeWithoutChange(rows: readonly SubscriptionRow[], e: CardPaymentEvent, occurredAt: Date): ModuleBillingEventOutcome | null {
+    const row = rows.find((r) => r.offer === e.offer) ?? null;
+    const { outcome } = planModuleBillingEvent(
+        row,
+        { kind: e.kind, provider: 'STRIPE', occurredAt, ...(e.seats !== undefined && { seats: e.seats }) },
+        new Date(),
+        billingContextOf(e.offer, rows),
+    );
+    const moves = outcome === 'APPLIED' || (outcome === 'IGNORED' && row?.stripeSubscriptionId !== e.stripeSubscriptionId);
+    return moves ? null : outcome;
+}
+
 // ─── The lifecycle schedule (P12.2c) ────────────────────────────────
 
 /** A subscription as the lifecycle job reads it: its facts, its organization and its version. */
@@ -813,6 +966,21 @@ export interface LifecycleSubscriptionRow extends LifecycleSubscriptionFacts {
     readonly organizationSlug: string;
     readonly lastEventAt: Date;
     readonly version: number;
+}
+
+/**
+ * The offers of this organization that a card still pays for in Stripe, for the
+ * switch to the audit edition: an audit firm has no way to its plans, so they
+ * are cancelled before it moves.
+ */
+export async function readOffersPaidByCard(organizationId: string): Promise<string[]> {
+    const rows = await prisma.organizationModuleSubscription.findMany({
+        where: { organizationId, stripeSubscriptionId: { not: null } },
+        select: { offer: true },
+        orderBy: { offer: 'asc' },
+        take: MODULE_OFFERS.length,
+    });
+    return rows.map((r) => r.offer);
 }
 
 /**
