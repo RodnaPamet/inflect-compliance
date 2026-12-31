@@ -86,12 +86,16 @@ describe('Skeleton shimmer adoption (R11-PR2)', () => {
     });
 
     const IMPORTS_PRIMITIVES = /from\s+['"]@\/components\/ui\/skeleton['"]/;
-    /** A relative import — the only hop this check will follow. */
-    const RELATIVE_IMPORT = /from\s+['"](\.[^'"]*)['"]/g;
+    /**
+     * The hops this check follows: a relative import, and a module's own
+     * `@/components/<module>/skeletons`, which hands the primitives on from
+     * the browser's side so that no page's answer carries their markup.
+     */
+    const HOP = /from\s+['"](\.[^'"]*|@\/components\/[\w-]+\/skeletons)['"]/g;
 
     /**
      * Does this file reach the shared primitive, directly or through ONE
-     * relative hop?
+     * hop?
      *
      * The hop exists because the rule's subject is "does the loading
      * surface render shimmer bars", not "does this exact file contain
@@ -109,9 +113,9 @@ describe('Skeleton shimmer adoption (R11-PR2)', () => {
         const src = codeOf(fs.readFileSync(file, 'utf-8'));
         if (IMPORTS_PRIMITIVES.test(src)) return true;
         const dir = path.dirname(file);
-        for (const [, spec] of src.matchAll(RELATIVE_IMPORT)) {
+        for (const [, spec] of src.matchAll(HOP)) {
             for (const ext of ['.tsx', '.ts', '/index.tsx', '/index.ts']) {
-                const candidate = path.resolve(dir, spec + ext);
+                const candidate = spec.startsWith('@/') ? path.resolve(ROOT, 'src', spec.slice(2) + ext) : path.resolve(dir, spec + ext);
                 if (!fs.existsSync(candidate)) continue;
                 const hop = codeOf(fs.readFileSync(candidate, 'utf-8'));
                 if (IMPORTS_PRIMITIVES.test(hop)) return true;

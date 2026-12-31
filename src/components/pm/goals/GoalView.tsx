@@ -19,10 +19,10 @@ import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
+import { TextLink } from '@/components/pm/links';
 import { AwayBadge } from '@/components/pm/work-items/badges';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
-import { TextLink } from '@/components/ui/text-link';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { GoalDetail, GoalSummary, InitiativeSummary, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
