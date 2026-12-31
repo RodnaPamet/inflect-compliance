@@ -20,6 +20,10 @@ describe("the forecast's query string", () => {
         });
         expect(parseForecastQuery(params(''))).toEqual({ includeArchived: false, customFields: {} });
     });
+    it("takes the next release's word that a summary does not show how earlier forecasts held", () => {
+        expect(parseForecastQuery(params('projectId=p1&record=0'))).toEqual(parseForecastQuery(params('projectId=p1')));
+    });
+
     it.each(['share=33', 'historyWeeks=13', 'basedOn=people', 'historyProjectIds=p1,', 'from=2026-01-01', 'to=2026-01-01', 'seed=7'])('refuses %s', (q) => {
         expect(() => parseForecastQuery(params(q))).toThrow();
     });
