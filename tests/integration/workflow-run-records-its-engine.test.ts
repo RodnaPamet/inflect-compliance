@@ -129,6 +129,8 @@ describeFn('a run records which engine walked it (real DB, real engine)', () => 
     beforeAll(async () => {
         await prisma.$connect();
         await prisma.tenant.create({ data: { id: TENANT, name: TENANT, slug: TENANT } });
+        // Its runs stay at work, beside each other.
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: TENANT, agentMaxConcurrentRuns: 50 } });
         const email = `${TENANT}@example.test`;
         await prisma.user.create({
             data: { id: USER, email, emailHash: hashForLookup(email) },
@@ -173,6 +175,7 @@ describeFn('a run records which engine walked it (real DB, real engine)', () => 
                     TENANT,
                 );
             }).catch(() => {});
+            await prisma.tenantSecuritySettings.deleteMany({ where: { tenantId: TENANT } });
             await prisma.tenant.deleteMany({ where: { id: TENANT } });
             await prisma.user.deleteMany({ where: { id: USER } });
         }
@@ -307,7 +310,7 @@ describeFn('a run records which engine walked it (real DB, real engine)', () => 
             // The same deployment variables as the case above. Only the
             // tenant's posture differs, so a start path that resolved without
             // reading the tenant row would record the external specifiers here.
-            await prisma.tenantSecuritySettings.create({ data: { tenantId: TENANT, aiResidency: 'LOCAL_ONLY' } });
+            await prisma.tenantSecuritySettings.update({ where: { tenantId: TENANT }, data: { aiResidency: 'LOCAL_ONLY' } });
             try {
                 const runId = await startFlueRun();
 
@@ -324,7 +327,7 @@ describeFn('a run records which engine walked it (real DB, real engine)', () => 
                     modelRefusal: 'LOCAL_GATEWAY_NOT_CONFIGURED',
                 });
             } finally {
-                await prisma.tenantSecuritySettings.deleteMany({ where: { tenantId: TENANT } });
+                await prisma.tenantSecuritySettings.update({ where: { tenantId: TENANT }, data: { aiResidency: 'EXTERNAL' } });
             }
         });
     });

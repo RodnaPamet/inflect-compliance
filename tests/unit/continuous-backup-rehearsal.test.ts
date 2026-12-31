@@ -36,7 +36,7 @@ describe('the continuous backup rehearsal', () => {
         const run = spawnSync(COMMAND[0], COMMAND[1], { encoding: 'utf8', timeout: 280_000, env: { ...process.env, PGBIN } });
         const lines = run.stdout.split('\n');
         const held = lines.includes('THE REHEARSAL HELD');
-        expect({ status: run.status, held, bad: lines.filter((l) => l.startsWith('BAD')), said: held ? '' : `${run.stdout.slice(-2000)}\n${run.stderr.slice(-2000)}` })
+        expect({ status: run.status, held, bad: lines.filter((l) => l.startsWith('BAD')), said: held ? '' : [...lines.slice(-15), run.stderr.slice(-1000)].join('\n') })
             .toEqual({ status: 0, held: true, bad: [], said: '' });
     }, 300_000);
 });

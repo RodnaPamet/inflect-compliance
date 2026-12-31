@@ -23,15 +23,18 @@ const read = (rel: string) => codeOf(fs.readFileSync(path.join(ROOT, rel), 'utf8
 describe('assistant AI — governance + propose-not-commit', () => {
     const usecase = read('src/app-layer/usecases/assistant.ts');
 
-    it('follows the governed-AI ordering (gate → rate-limit → record)', () => {
+    it('follows the governed-AI ordering (gate → rate-limit → a place, taken before the answer)', () => {
         expect(usecase).toMatch(/enforceFeatureGate\(ctx, 'assistant'\)/);
         expect(usecase).toMatch(/checkRateLimit\(ctx\.tenantId, ctx\.userId\)/);
-        expect(usecase).toMatch(/recordGeneration\(ctx\.tenantId, ctx\.userId\)/);
+        expect(usecase).toMatch(/takeGeneration\(ctx\.tenantId, ctx\.userId\)/);
         expect(usecase.indexOf('enforceFeatureGate')).toBeLessThan(usecase.indexOf('checkRateLimit'));
         // Who has it here is asked after the switches and before anything is counted (Islestone 6.4d).
         expect(usecase.indexOf('enforceFeatureGate(ctx')).toBeLessThan(usecase.indexOf('requireAssistantAccess(ctx)'));
         expect(usecase.indexOf('requireAssistantAccess(ctx)')).toBeLessThan(usecase.indexOf('checkRateLimit(ctx'));
-        expect(usecase.indexOf('checkRateLimit')).toBeLessThan(usecase.indexOf('recordGeneration'));
+        // The place is taken in one step right before the call, never counted after it (launch gate H7).
+        expect(usecase.indexOf('checkRateLimit(ctx')).toBeLessThan(usecase.indexOf('takeGeneration(ctx'));
+        expect(usecase.indexOf('takeGeneration(ctx')).toBeLessThan(usecase.indexOf('await produce('));
+        expect(usecase).not.toMatch(/recordGeneration/);
     });
 
     it('guards untrusted input AND egress', () => {

@@ -373,7 +373,7 @@ jobs:
       # image, model, Hub revision and batch size the canonical Compose file
       # gives tei-rerank (tests/guardrails/rag-eval-workflow-pinning.test.ts
       # holds all four), on loopback. Its two variables reach every later
-      # step through GITHUB_ENV, so the probe asks the store for the 50-deep
+      # step through GITHUB_ENV, so the probe asks the store for the rerank
       # pool and the answers come from the reranked search, as production's
       # do. No module's search is reranked.
       - name: Start TEI (the deployment's reranker)
