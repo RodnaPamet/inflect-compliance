@@ -126,6 +126,8 @@ export function taxWorld(prisma: PrismaClient, w: LedgerWorld) {
         const approved = await approveErpSupplierBill(await as('controller'), captured.bill.id, {
             expectedVersion: captured.bill.version, billNumber: number, documentDay: day, dueDay: '2027-01-31', currency,
             lines: [{ vatRateBp, net: money(netMinor) }], total: money(netMinor + vatMinor), expenseAccountCode: '602',
+            // A bill states its currency's units per euro; `rate` is the ledger's, the other way round.
+            ...(opts.rate ? { eurRate: (1 / Number(opts.rate)).toFixed(6), eurRateDay: day } : {}),
             acknowledgedFlags: [...ERP_BILL_FLAGS],
         } as Parameters<typeof approveErpSupplierBill>[2]);
         if (opts.post !== false) await postErpSupplierBill(await as('clerk'), approved.id, { ...PURCHASES, ...(opts.rate ? { rate: opts.rate } : {}), expectedVersion: approved.version });
