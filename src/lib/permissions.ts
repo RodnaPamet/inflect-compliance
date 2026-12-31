@@ -865,11 +865,13 @@ export function withRestrictedAccess(set: PermissionSet, granted: readonly strin
  * with the module.
  */
 export function moduleOfPermissionDomain(domain: string): GrantedModuleId | null {
-    for (const [root, id] of Object.entries(GRANTED_MODULE_ROOTS)) {
-        if (domain === root || domain.startsWith(`${root}_`)) return id;
-    }
-    return null;
+    // Asked of every domain at every request, so the root is cut off and looked up; no
+    // root holds an underscore (`tests/unit/module-permission-keys.test.ts`).
+    const cut = domain.indexOf('_');
+    return moduleOfRoot.get(cut < 0 ? domain : domain.slice(0, cut)) ?? null;
 }
+
+const moduleOfRoot: ReadonlyMap<string, GrantedModuleId> = new Map(Object.entries(GRANTED_MODULE_ROOTS));
 
 /**
  * `set` with every key of a granted module the workspace does not hold
