@@ -187,7 +187,8 @@ export async function verifyPages(tenantId: string, slug: string): Promise<strin
         const nested = await prisma.page.count({ where: { tenantId, parentId: { not: null } } });
         if (nested < pages * 0.8) problems.push(`${slug} has ${nested} nested pages of ${pages}`);
         const deleted = await prisma.page.count({ where: { tenantId, deletedAt: { not: null } } });
-        if (deleted === 0) problems.push(`${slug} has no deleted page`);
+        // Of the hundred and forty pages of a small workspace, none may have been drawn.
+        if (deleted === 0 && pages >= 500) problems.push(`${slug} has no deleted page`);
     }
     return problems;
 }
