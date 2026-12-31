@@ -126,6 +126,9 @@ describe('a run that runs out of time', () => {
 });
 
 describe('a page at a time', () => {
+    // The warehouse comes into the book today, so what waits is in today's month: on a first of the month that is not `c.month`.
+    const thisMonth = sofiaToday().slice(0, 7);
+
     it('gives every value, entry, journal, hold, stated cost and receipt once', async () => {
         const values = await walk((cursor?: string) => listErpStockValues(c.owner, c.bookId, { cursor, pageSize: 1 }).then((r) => ({ items: r.items, next: r.nextCursor })));
         expect(values.map((v) => v.sku).sort()).toEqual([lamp.sku, cable.sku].sort());
@@ -144,7 +147,7 @@ describe('a page at a time', () => {
         expect(receipts.map((r) => r.sku).sort()).toEqual([lamp.sku, cable.sku].sort());
         const unbilled = await walk((cursor?: string) => listErpGoodsNotBilled(c.owner, c.bookId, { cursor, pageSize: 1 }).then((r) => ({ items: r.lines, next: r.nextCursor })));
         expect(unbilled.map((r) => r.sku).sort()).toEqual([lamp.sku, cable.sku].sort());
-        const apart = await walk((cursor?: string) => getErpStockReconciliation(c.owner, c.bookId, { periodCode: c.month, cursor, pageSize: 1 }).then((r) => ({ items: r.items, next: r.nextCursor })));
+        const apart = await walk((cursor?: string) => getErpStockReconciliation(c.owner, c.bookId, { periodCode: thisMonth, cursor, pageSize: 1 }).then((r) => ({ items: r.items, next: r.nextCursor })));
         expect(apart.map((d) => d.sku).sort()).toEqual([found.sku, spare.sku].sort());
     });
 
@@ -158,7 +161,7 @@ describe('a page at a time', () => {
         expect((await listErpCostHolds(c.owner, c.bookId, { warehouseId: w2.id, holdCode: 'OPENING_COST' })).items.map((h) => h.sku)).toEqual([spare.sku]);
         expect((await listErpCostedReceipts(c.owner, c.bookId, { warehouseId: w2.id })).items.map((r) => r.sku)).toEqual([cable.sku]);
         expect((await listErpGoodsNotBilled(c.owner, c.bookId, { asOf: sofiaToday() })).lines).toHaveLength(2);
-        expect((await getErpStockReconciliation(c.owner, c.bookId, { periodCode: c.month, warehouseId: w.id })).items.map((d) => d.sku)).toEqual([found.sku]);
+        expect((await getErpStockReconciliation(c.owner, c.bookId, { periodCode: thisMonth, warehouseId: w.id })).items.map((d) => d.sku)).toEqual([found.sku]);
     });
 
     it('refuses a page or a record that is not one', async () => {
