@@ -19,6 +19,7 @@ import { emailKey } from '@/lib/identity/email-key';
 import { isErpRecordId } from '../policy';
 import { openEmploymentWhere, refuseHr } from './policy';
 import { actorId } from './records';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** More employments, or directory rows under one address, than one person has. */
 const OWN_TAKE = 50;
@@ -40,11 +41,11 @@ export async function ownEmployeeIdsInTx(db: PrismaTx, ctx: RequestContext): Pro
     const address = emailKey(member?.user.email);
     if (address === null) return own;
     const listed = await db.employee.findMany({
-        where: { tenantId: ctx.tenantId, workEmail: { equals: address, mode: 'insensitive' } },
+        where: { tenantId: ctx.tenantId, workEmail: { equals: escapeLike(address), mode: 'insensitive' } },
         select: { id: true, workEmail: true },
         take: OWN_TAKE,
     });
-    // The database compares by pattern, where `_` stands for any letter; the key decides.
+    // The database only ignores case; the key decides.
     for (const e of listed) if (emailKey(e.workEmail) === address) own.add(e.id);
     return own;
 }

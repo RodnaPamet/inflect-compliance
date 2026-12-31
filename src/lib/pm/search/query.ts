@@ -4,24 +4,13 @@
  * licensor).
  *
  * Pure and client-safe. The query is always a bind parameter; these helpers
- * only shape it. `ILIKE`'s escape character is PostgreSQL's default, the
- * backslash, so a typed `%`, `_` or `\` matches itself rather than acting as
- * a wildcard.
+ * only shape it. A typed `%`, `_` or `\` matches itself (`@/lib/db/like-text`).
  */
+import { escapeLike } from '@/lib/db/like-text';
 import { MAX_QUERY_LENGTH } from './types';
 
 /** The most rows one repository search read returns, whatever the caller asks. */
 export const SEARCH_ROW_CAP = 100;
-
-/** Escape `\`, `%` and `_` for a `LIKE`/`ILIKE` pattern. */
-export function escapeLike(text: string): string {
-    return text.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
-/** `%text%`, escaped: a substring match. */
-export function containsPattern(text: string): string {
-    return `%${escapeLike(text)}%`;
-}
 
 /** `text%`, escaped: a prefix match. */
 export function prefixPattern(text: string): string {

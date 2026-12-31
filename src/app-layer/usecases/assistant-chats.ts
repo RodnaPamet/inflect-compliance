@@ -75,12 +75,12 @@ async function save(
     chat: ChatInWindow,
     turn: NewChatTurn,
     cover: ChatCover,
-    startsWith?: ChatCover,
+    coverAtStart?: ChatCover,
 ): Promise<{ readonly chatId: string | null }> {
     try {
         const chatId = await runInTenantContext(ctx, async (db) =>
             (await holdOwnMembership(db, ctx))
-                ? AssistantChatRepository.addTurn(db, ctx, chat.id, turn, { title: chatTitleOf(turn.question), cover, startsWith }, new Date())
+                ? AssistantChatRepository.addTurn(db, ctx, chat.id, turn, { title: chatTitleOf(turn.question), cover, coverAtStart }, new Date())
                 : null,
         );
         return { chatId };

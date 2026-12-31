@@ -31,6 +31,7 @@ import { assertErpHr, assertPayrollView, holdsPayrollView, openEmploymentWhere }
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from './records';
 import { restrictStepsInTx } from './steps';
 import { checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** The only kind of employment this build may keep: a private-sector labour contract. */
 const SUPPORTED_PROFILE: EmploymentCreateInput['profile'] = 'PRIVATE_SECTOR_LABOUR_CONTRACT';
@@ -62,12 +63,12 @@ export async function listEmployments(ctx: RequestContext, query: EmploymentList
         const q = query.q?.trim();
         if (q) {
             const people = await db.employee.findMany({
-                where: { tenantId: ctx.tenantId, fullName: { contains: q, mode: 'insensitive' } },
+                where: { tenantId: ctx.tenantId, fullName: { contains: escapeLike(q), mode: 'insensitive' } },
                 select: { id: true },
                 orderBy: { id: 'asc' },
                 take: NAME_MATCHES_MAX,
             });
-            and.push({ OR: [{ employmentNumber: { contains: q, mode: 'insensitive' } }, { employeeId: { in: people.map((p) => p.id) } }] });
+            and.push({ OR: [{ employmentNumber: { contains: escapeLike(q), mode: 'insensitive' } }, { employeeId: { in: people.map((p) => p.id) } }] });
         }
         if (query.deadline) {
             const today = todayIn(ERP_DEFAULT_TIME_ZONE, now);

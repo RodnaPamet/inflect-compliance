@@ -24,6 +24,7 @@ import { visibleOrderWhere } from './orders';
 import { assertCrm, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { quoteReference } from './quote-views';
 import { readOrderFulfilmentInTx } from './stock-fulfilment';
+import { escapeLike } from '@/lib/db/like-text';
 
 /**
  * Rows on a page. One result shows the model at most 24,000 bytes, and what is
@@ -85,7 +86,7 @@ export async function findCrmCustomers(
         ...visibleRecordWhere(ctx),
         ...(input.status ? { status: input.status } : {}),
         ...(input.ownerUserId ? { ownerUserId: input.ownerUserId === 'none' ? null : input.ownerUserId } : {}),
-        ...(key ? { nameKey: { contains: key } } : {}),
+        ...(key ? { nameKey: { contains: escapeLike(key) } } : {}),
     };
     return runInTenantContext(ctx, async (db) => {
         const total = await db.crmAccount.count({ where });
@@ -140,7 +141,7 @@ export async function findCrmContacts(ctx: RequestContext, input: { q?: string; 
     const where: Prisma.CrmPersonWhereInput = {
         tenantId: ctx.tenantId,
         ...visiblePersonWhere(ctx),
-        ...(key ? { nameKey: { contains: key } } : {}),
+        ...(key ? { nameKey: { contains: escapeLike(key) } } : {}),
         // A customer the caller may not see has no contacts for them either.
         ...(input.accountId ? { accounts: { some: { accountId: input.accountId, account: visibleRecordWhere(ctx) } } } : {}),
     };

@@ -47,6 +47,7 @@ import {
 import type { RequestContext } from '../types';
 import { buildSharedPackView } from './audit-readiness/sharing';
 import { serveEvidenceFileInTx } from './evidence';
+import { escapeLike } from '@/lib/db/like-text';
 
 export interface ExternalAuditListQuery {
     cursor?: string | null;
@@ -217,7 +218,7 @@ function pageWhere<W>(area: ExternalAuditAreaName, scope: W, query: ExternalAudi
     const cursor = buildCursorWhere(query.cursor ?? null);
     if (cursor) parts.push(cursor);
     const q = query.q?.trim();
-    if (q) parts.push({ [Q_FIELD[area]]: { contains: q, mode: 'insensitive' } });
+    if (q) parts.push({ [Q_FIELD[area]]: { contains: escapeLike(q), mode: 'insensitive' } });
     return { AND: parts } as W;
 }
 

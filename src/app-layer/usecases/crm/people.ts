@@ -15,6 +15,7 @@ import { badRequest, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
 import { assertCrm, assertMayEditRecord, assertMayPlaceRecord, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, crmEmail, crmName, crmPhone, pageSize, staleVersion } from './records';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** At most this many accounts listed on a person's profile. */
 const PROFILE_ACCOUNTS_MAX = 200;
@@ -60,7 +61,7 @@ export async function listCrmPeople(
             where: {
                 tenantId: ctx.tenantId,
                 ...visiblePersonWhere(ctx),
-                ...(key ? { nameKey: { contains: key } } : {}),
+                ...(key ? { nameKey: { contains: escapeLike(key) } } : {}),
                 // Beside the visibility above, never instead of it: an id the caller may not see is simply not in the answer.
                 ...(input.ids ? { id: { in: [...input.ids] } } : {}),
             },

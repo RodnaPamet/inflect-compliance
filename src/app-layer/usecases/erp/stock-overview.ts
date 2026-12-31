@@ -17,6 +17,7 @@ import { erpNameKey } from '@/lib/erp/normalize';
 import { stockDayOf } from '@/lib/erp/stock';
 import { assertErpInventory, erpPageSize, isErpRecordId } from './policy';
 import { quantityText, warehousesWithWriter } from './stock-reads';
+import { containsPattern } from '@/lib/db/like-text';
 
 export interface ErpStockOverviewQuery { warehouseId?: string; q?: string; cursor?: string; pageSize?: number }
 
@@ -42,9 +43,6 @@ export interface ErpStockOverviewRow {
 }
 
 interface FigureRow { itemId: string; warehouseId: string; onHand: string; reserved: string; quarantined: string; expired: string; available: string }
-
-/** `%text%` with the pattern characters of the text itself taken literally. */
-const contains = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
  * The stock list, a page of ITEMS at a time (`nextCursor` is an item), each
@@ -73,7 +71,7 @@ export async function listErpStockOverview(ctx: RequestContext, query: ErpStockO
                               WHERE l."tenantId" = $1 AND l."itemId" = i."id" AND t."status" <> 'COMPLETED'
                                 AND t."toWarehouseId" = ANY ($2::text[]) AND l."sent" > l."received"))
               ORDER BY i."sku", i."id" LIMIT ${take + 1}`,
-            ctx.tenantId, keptIds, labelKey ? contains(labelKey) : null, labelKey ? contains(query.q?.trim() ?? '') : null,
+            ctx.tenantId, keptIds, labelKey ? containsPattern(labelKey) : null, labelKey ? containsPattern(query.q?.trim() ?? '') : null,
             query.cursor && isErpRecordId(query.cursor) ? query.cursor : null,
         );
         const page = items.slice(0, take);

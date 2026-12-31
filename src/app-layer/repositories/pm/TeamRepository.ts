@@ -11,6 +11,7 @@ import { recordNotice } from '@/lib/pm/live/collector';
 import type { RequestContext } from '@/app-layer/types';
 import type { LockedWorkItemIds } from './work-item-locks';
 import { itemNotices } from './work-item-notices';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** A team's workflow is small; a page this size holds any real one. */
 export const TEAM_STATES_TAKE = 100;
@@ -53,7 +54,7 @@ export class TeamRepository {
 
     /** The teams' names that begin with `start`. */
     static async namesFrom(db: PrismaTx, ctx: RequestContext, start: string): Promise<string[]> {
-        const rows = await db.team.findMany({ where: { tenantId: ctx.tenantId, name: { startsWith: start } }, take: TEAM_NAMES_TAKE, select: { name: true } });
+        const rows = await db.team.findMany({ where: { tenantId: ctx.tenantId, name: { startsWith: escapeLike(start) } }, take: TEAM_NAMES_TAKE, select: { name: true } });
         return rows.map((r) => r.name);
     }
 
