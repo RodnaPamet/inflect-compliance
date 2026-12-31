@@ -34,7 +34,8 @@
     },
     "support": {
       "stuck": "Need help? Write to",
-      "errorSubject": "Error {id}"
+      "errorSubject": "Error {id}",
+      "status": "Service status"
     },
     "filterGroups": {
       "attributes": "Attributes",
@@ -640,6 +641,7 @@
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — go to dashboard",
     "help": "Help",
     "contactSupport": "Contact support",
+    "serviceStatus": "Service status",
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",

@@ -1,13 +1,13 @@
 /**
- * What the deployment may name as the address of "Send feedback" (Islestone module 9.1).
- * The button promises that only the person's words are sent, so an address that carries
- * something is refused at start-up and not trimmed.
+ * What the deployment may name as the address of "Send feedback" (Islestone module 9.1) and
+ * of its status page (9.2b). The button promises that only the person's words are sent, so an
+ * address that carries something is refused at start-up and not trimmed.
  */
-import { isFeedbackAddress } from '@/lib/security/feedback-form-address';
+import { isPlainWebAddress } from '@/lib/security/plain-web-address';
 
-describe('the address of "Send feedback"', () => {
+describe('the address of a page elsewhere', () => {
     it.each(['https://app.example.com/pm-forms/abc123', 'https://feedback.example.com', 'http://localhost:3000/pm-forms/abc123', 'http://127.0.0.1:3000/pm-forms/abc123'])('takes %s', (address) => {
-        expect(isFeedbackAddress(address)).toBe(true);
+        expect(isPlainWebAddress(address)).toBe(true);
     });
 
     it.each([
@@ -21,6 +21,6 @@ describe('the address of "Send feedback"', () => {
         ['a path alone', '/pm-forms/abc123'],
         ['no address', 'yes'],
     ])('refuses %s', (_what, address) => {
-        expect(isFeedbackAddress(address)).toBe(false);
+        expect(isPlainWebAddress(address)).toBe(false);
     });
 });
