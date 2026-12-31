@@ -200,7 +200,9 @@ describe('the scripts it runs', () => {
         // +pm-without-subscription: one row of counts over the module's grants.
         // +app-domain: one row of counts of what is tied to the old address.
         expect(psql).toHaveLength(16);
-        expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
+        expect(psql.filter((l) => !/PGOPTIONS='-c default_transaction_read_only=on( -c statement_timeout=60s)?'/.test(l))).toEqual([]);
+        // The one query heavy enough to need a limit of its own: cancelling the job does not stop it.
+        expect(psql.filter((l) => l.includes('statement_timeout'))).toHaveLength(1);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
         // +audit-domain (Infleqt Audit 5a): `node -e` reducing nine named
@@ -394,17 +396,29 @@ describe('the scripts it runs', () => {
             const outer = statements.map((q) => q.split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}|, (?=pairings\.|count\(w)/).map((c) => c.trim()));
             expect(outer.map((cols) => cols.map((c) => c.split(/\s+/).pop()))).toEqual([
                 ['live_workspaces', 'holding_nis2', 'catalogue_row_only', 'library_row_only', 'both_rows', 'mappings_into_nis2', 'mappings_out_of_nis2'],
-                ['views.figures_for', 'pairings.pairs_counted', 'workspaces', 'requirements', 'own_control_now', 'own_control_then', 'reached_now',
-                    'reached_then', 'partly_now', 'partly_then', 'changed_0', 'changed_1_2', 'changed_3_5', 'changed_6_up', 'largest', 'only_more_lines',
-                    'past_a_read_limit', 'past_the_list_limit'],
+                ['views.figures_for', 'pairings.articles_counted', 'workspaces_counted', 'of_them_with_any_control', 'of_them_with_any_framework',
+                    'requirements_added_up', 'own_control_now', 'own_control_then', 'reached_now', 'reached_then', 'partly_covered_now', 'partly_covered_then',
+                    'workspaces_0_changes', 'workspaces_1_2_changes', 'workspaces_3_5_changes', 'workspaces_6_or_more_changes', 'most_changes_in_one_workspace',
+                    'workspaces_with_more_lines_only', 'workspaces_past_a_read_limit', 'workspaces_past_the_list_limit'],
             ]);
             // Every other column is a count, and NOT ASSESSED where there is nobody to count.
-            const counted = /^(count\(|\(SELECT count\(\*\)|CASE WHEN count\(w\.tenant\) = 0 THEN 'NOT ASSESSED' ELSE (sum|count|max)\([^)]*\)[^\n]*::text END AS )/;
-            expect(outer.flat().filter((c) => !counted.test(c))).toEqual(['views.figures_for', 'pairings.pairs_counted']);
+            const counted = /^(count\(|\(SELECT count\(\*\)|CASE WHEN count\(w\.tenant\) = 0 THEN 'NOT ASSESSED' ELSE sum\([^)]*\)::text END AS |CASE WHEN COALESCE\(bool_and\(w\.in_force\), false\) THEN (sum|count|max)\([^)]*\)[^\n]*::text ELSE 'NOT ASSESSED' END AS )/;
+            expect(outer.flat().filter((c) => !counted.test(c))).toEqual(['views.figures_for', 'pairings.articles_counted']);
             expect(statements[1].slice(statements[1].lastIndexOf('GROUP BY'))).toBe(
-                'GROUP BY views.place, views.figures_for, pairings.s, pairings.pairs_counted ORDER BY views.place, pairings.s',
+                'GROUP BY views.place, views.figures_for, pairings.s, pairings.articles_counted ORDER BY views.place, pairings.s',
             );
             expect(paired[0]).not.toMatch(/"(name|title|slug|description|rationale)"/);
+        });
+
+        it('is stopped by the server after a minute, says so, and fails', () => {
+            const branch = read('deploy/vm-check/remote.sh').split(/^nis-pairing-effect\)$/m)[1].split(/^ {4};;$/m)[0];
+            const run = (psql: string) => spawnSync('bash', ['-c', `set -euo pipefail; need() { echo id; }; docker() { ${psql}; }\n${branch}`], { encoding: 'utf8' });
+            const stopped = run("echo 'ERROR:  canceling statement due to statement timeout'; return 3");
+            expect(stopped.status).toBe(3);
+            expect(stopped.stdout).toMatch(/^STOPPED: a query ran for 60 seconds/m);
+            expect(stopped.stdout).not.toContain('How to read it');
+            const fine = run('echo figures');
+            expect([fine.status, fine.stdout.includes('STOPPED'), fine.stdout.includes('How to read it')]).toEqual([0, false, true]);
         });
 
         it('pairs exactly the codes the product\u2019s own table pairs', () => {

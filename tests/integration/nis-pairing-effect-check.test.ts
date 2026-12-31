@@ -24,7 +24,7 @@ import { resetDatabase } from '../helpers/db';
 import { evidenceGapFixtures } from '../helpers/evidence-gap-fixtures';
 import { REPO_ROOT } from '../helpers/repo-files';
 import { canonicalRequirementCode, frameworkFamilyId, ISO27001_FAMILY_URN } from '@/app-layer/domain/framework-representation';
-import { alignedCatalogueCodes, NIS2_FAMILY_URN } from '@/app-layer/domain/mapping-report-alignment';
+import { ALIGNED_FAMILIES, alignedCatalogueCodes, NIS2_FAMILY_URN } from '@/app-layer/domain/mapping-report-alignment';
 import {
     pairedRequirementReach,
     type MappingBetween,
@@ -53,17 +53,19 @@ const readOnly = (sql: string) =>
 const figure = (v: Row[string]) => (v === 'NOT ASSESSED' ? 0 : Number(v));
 
 const VIEWS = ['NIS2, where it is held', 'NIS2, where it is not held', 'other frameworks, where NIS2 is held', 'all of these, each workspace once'] as const;
-const PAIRINGS = { whole: 'WHOLE', 'whole and part of': 'WHOLE_AND_PART' } as const satisfies Record<string, PairsFollowed>;
+const WHOLE = 'the ten that are a whole library row';
+const AND_PART = 'those, and the five that are part of one';
+const PAIRINGS = { [WHOLE]: 'WHOLE', [AND_PART]: 'WHOLE_AND_PART' } as const satisfies Record<string, PairsFollowed>;
 const rowKey = (view: string, pairs: string) => `${view} / ${pairs}`;
 
 type Figures = Record<string, Record<string, number>>;
 async function figures(sql = FIGURES): Promise<Figures> {
     const rows = await readOnly(sql);
-    expect(rows.map((r) => rowKey(String(r.figures_for), String(r.pairs_counted)))).toEqual(
+    expect(rows.map((r) => rowKey(String(r.figures_for), String(r.articles_counted)))).toEqual(
         VIEWS.flatMap((view) => Object.keys(PAIRINGS).map((pairs) => rowKey(view, pairs))),
     );
-    return Object.fromEntries(rows.map(({ figures_for, pairs_counted, ...counts }) => [
-        rowKey(String(figures_for), String(pairs_counted)),
+    return Object.fromEntries(rows.map(({ figures_for, articles_counted, ...counts }) => [
+        rowKey(String(figures_for), String(articles_counted)),
         Object.fromEntries(Object.entries(counts).map(([name, v]) => [name, figure(v)])),
     ]));
 }
@@ -92,6 +94,12 @@ const WORKSPACES: Record<string, () => Array<Parameters<typeof fx.control>[2]>> 
     // Coverage counts a control whatever its applicability, so the check does.
     notApplicable: () => [[[R('cat:Art.21(2)(a)'), 'NOT_APPLICABLE']], [[R('in:D5'), 'NOT_APPLICABLE']]],
     withoutNis2: () => [[R('in:D1')], [R('in:D2')], [R('in:D3')], [R('in:D7')]],
+    // One mapping of each other strength landing on a row an article is part of.
+    landsSuperset: () => [[R('in:D8')]],
+    landsSubset: () => [[R('in:D9')]],
+    landsRelated: () => [[R('in:D10')]],
+    // Controls, but no framework.
+    unlinked: () => [[]],
     withNothing: () => [],
 };
 const id = (name: string) => `nis2pe-${name.toLowerCase()}`;
@@ -156,6 +164,7 @@ async function answers(name: string): Promise<{ key: string; inNis2: boolean; re
 async function contribution(name: string): Promise<Figures> {
     const frameworks = await answers(name);
     const { controls } = await pairedInputs(id(name));
+    const anyControl = (await prisma.control.count({ where: { tenantId: id(name), deletedAt: null } })) > 0;
     const holds = [...controls.keys()].some((key) => key.startsWith(`${NIS2_FAMILY_URN}::`));
     const seenIn: Record<(typeof VIEWS)[number], (f: { inNis2: boolean }) => boolean> = {
         'NIS2, where it is held': (f) => holds && f.inNis2,
@@ -173,22 +182,24 @@ async function contribution(name: string): Promise<Figures> {
             const moreLines = pairsOf.some((p) => p.now.held.size < p.then.held.size);
             const here = pairsOf.length > 0;
             out[rowKey(view, label)] = {
-                workspaces: Number(here),
-                requirements: pairsOf.length,
+                workspaces_counted: Number(here),
+                of_them_with_any_control: Number(here && anyControl),
+                of_them_with_any_framework: Number(here && controls.size > 0),
+                requirements_added_up: pairsOf.length,
                 own_control_now: count((p) => p.now.status === 'DIRECT'),
                 own_control_then: count((p) => p.then.status === 'DIRECT'),
                 reached_now: count((p) => reached(p.now)),
                 reached_then: count((p) => reached(p.then)),
-                partly_now: count((p) => p.now.status === 'PARTIALLY_COVERED'),
-                partly_then: count((p) => p.then.status === 'PARTIALLY_COVERED'),
-                changed_0: Number(here && changed === 0),
-                changed_1_2: Number(changed === 1 || changed === 2),
-                changed_3_5: Number(changed >= 3 && changed <= 5),
-                changed_6_up: Number(changed > 5),
-                largest: changed,
-                only_more_lines: Number(changed === 0 && moreLines),
-                past_a_read_limit: 0,
-                past_the_list_limit: 0,
+                partly_covered_now: count((p) => p.now.status === 'PARTIALLY_COVERED'),
+                partly_covered_then: count((p) => p.then.status === 'PARTIALLY_COVERED'),
+                workspaces_0_changes: Number(here && changed === 0),
+                workspaces_1_2_changes: Number(changed === 1 || changed === 2),
+                workspaces_3_5_changes: Number(changed >= 3 && changed <= 5),
+                workspaces_6_or_more_changes: Number(changed > 5),
+                most_changes_in_one_workspace: changed,
+                workspaces_with_more_lines_only: Number(changed === 0 && moreLines),
+                workspaces_past_a_read_limit: 0,
+                workspaces_past_the_list_limit: 0,
             };
         }
     }
@@ -196,7 +207,7 @@ async function contribution(name: string): Promise<Figures> {
 }
 
 const plus = (a: Figures, b: Figures): Figures => Object.fromEntries(Object.entries(a).map(([row, counts]) => [row,
-    Object.fromEntries(Object.entries(counts).map(([name, n]) => [name, name === 'largest' ? Math.max(n, b[row][name]) : n + b[row][name]]))]));
+    Object.fromEntries(Object.entries(counts).map(([name, n]) => [name, name === 'most_changes_in_one_workspace' ? Math.max(n, b[row][name]) : n + b[row][name]]))]));
 
 describeFn('the nis-pairing-effect VM check', () => {
     let figuresBefore: Figures;
@@ -212,9 +223,9 @@ describeFn('the nis-pairing-effect VM check', () => {
         await resetDatabase(prisma as never);
         const cat = await fx.framework('nis2pe-cat', ARTICLES, NIS2_FAMILY_URN);
         const lib = await fx.framework('nis2pe-lib', ['NIS2-GOV', 'NIS2-RM', 'NIS2-IR', 'NIS2-BC', 'NIS2-RE'], NIS2_FAMILY_URN);
-        const into = await fx.framework('nis2pe-in', ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7']);
-        const iso = await fx.framework('nis2pe-iso', ['5.1', '5.2', '5.3', '5.4', '5.5', '5.6'], ISO27001_FAMILY_URN);
-        const isoLib = await fx.framework('nis2pe-isolib', ['A.5.1', 'A.5.2', 'A.5.3', 'A.5.4', 'A.5.5', 'A.5.6'], ISO27001_FAMILY_URN);
+        const into = await fx.framework('nis2pe-in', ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10']);
+        const iso = await fx.framework('nis2pe-iso', ['5.1', '5.2', '5.3', '5.4', '5.5', '5.6', '5.7'], ISO27001_FAMILY_URN);
+        const isoLib = await fx.framework('nis2pe-isolib', ['A.5.1', 'A.5.2', 'A.5.3', 'A.5.4', 'A.5.5', 'A.5.6', 'A.5.7'], ISO27001_FAMILY_URN);
         for (const fw of [cat, iso]) await prisma.frameworkPack.create({ data: { key: `${fw.key}-pack`, name: fw.key, frameworkId: fw.id } });
         await fx.mappings(into, lib, [
             ['gov', 'D1', 'NIS2-GOV', 'INTERSECT'],
@@ -222,6 +233,9 @@ describeFn('the nis-pairing-effect VM check', () => {
             ['bc', 'D3', 'NIS2-BC', 'RELATED'],
             ['re', 'D4', 'NIS2-RE', 'EQUAL'],
             ['ir', 'D5', 'NIS2-IR', 'SUBSET'],
+            ['gov-superset', 'D8', 'NIS2-GOV', 'SUPERSET'],
+            ['gov-subset', 'D9', 'NIS2-GOV', 'SUBSET'],
+            ['gov-related', 'D10', 'NIS2-GOV', 'RELATED'],
             ['over', 'D2', 'NIS2-IR', 'EQUAL', new Date(Date.now() - 86_400_000)],
         ]);
         // Written against articles, so followed today: one of them a row's part.
@@ -231,6 +245,7 @@ describeFn('the nis-pairing-effect VM check', () => {
             ['out-re', 'NIS2-RE', 'A.5.2', 'INTERSECT'],
             ['out-gov', 'NIS2-GOV', 'A.5.3', 'SUBSET'],
             ['out-gov-2', 'NIS2-GOV', 'A.5.4', 'SUPERSET'],
+            ['out-gov-equal', 'NIS2-GOV', 'A.5.6', 'EQUAL'],
             ['out-ir', 'NIS2-IR', 'A.5.5', 'RELATED'],
         ]);
         figuresBefore = await figures();
@@ -248,25 +263,29 @@ describeFn('the nis-pairing-effect VM check', () => {
         await prisma.$disconnect();
     });
 
+    it('is about the only family the product pairs', () => {
+        expect(ALIGNED_FAMILIES).toEqual([NIS2_FAMILY_URN]);
+    });
+
     it('says what the product says today and what the pairing would make it say', async () => {
         let expected = figuresBefore;
         for (const name of Object.keys(WORKSPACES)) expected = plus(expected, await contribution(name));
         expect(await figures()).toEqual(expected);
         // The two answers differ, and each kind of row moved.
-        const all = expected[rowKey(VIEWS[3], 'whole and part of')];
+        const all = expected[rowKey(VIEWS[3], AND_PART)];
         expect(all.own_control_then).toBeGreaterThan(all.own_control_now);
         expect(all.reached_then).toBeGreaterThan(all.reached_now);
-        expect(all.partly_then).toBeGreaterThan(expected[rowKey(VIEWS[3], 'whole')].partly_then);
-        expect(expected[rowKey(VIEWS[0], 'whole')].only_more_lines).toBeGreaterThan(0);
+        expect(all.partly_covered_then).toBeGreaterThan(expected[rowKey(VIEWS[3], WHOLE)].partly_covered_then);
+        expect(expected[rowKey(VIEWS[0], WHOLE)].workspaces_with_more_lines_only).toBeGreaterThan(0);
     });
 
     it('counts who holds NIS2, and through which representation', async () => {
         const after = await holders();
         expect(Object.fromEntries(Object.entries(after).map(([name, n]) => [name, n - holdersBefore[name]]))).toEqual({
-            live_workspaces: 8, holding_nis2: 6, catalogue_row_only: 4, library_row_only: 1, both_rows: 1, mappings_into_nis2: 0, mappings_out_of_nis2: 0,
+            live_workspaces: 12, holding_nis2: 6, catalogue_row_only: 4, library_row_only: 1, both_rows: 1, mappings_into_nis2: 0, mappings_out_of_nis2: 0,
         });
-        // Seven into NIS2 that are in force, five out of it.
-        expect([after.mappings_into_nis2, after.mappings_out_of_nis2].map((n, i) => n >= [7, 5][i])).toEqual([true, true]);
+        // Ten into NIS2 that are in force, six out of it.
+        expect([after.mappings_into_nis2, after.mappings_out_of_nis2].map((n, i) => n >= [10, 6][i])).toEqual([true, true]);
     });
 
     it('follows a row to each of its articles, never an article to its neighbour', async () => {
@@ -277,9 +296,12 @@ describeFn('the nis-pairing-effect VM check', () => {
         expect((await nis2('part', 'WHOLE_AND_PART')).get('Art.20(1)')!.status).toBe('DIRECT');
         expect((await nis2('part', 'WHOLE_AND_PART')).get('Art.20(2)')!.status).toBe('NOT_COVERED');
         expect([...await other('part', 'WHOLE')].filter(([, r]) => r.status !== 'NOT_COVERED')).toEqual([]);
-        // A part inside the row, which is inside 5.3, is inside 5.3. 5.4 may be any other part of the row.
+        // A part inside the row, which is inside 5.3 and is all of 5.6, is inside both. 5.4 may be any other part of the row.
         const part = await other('part', 'WHOLE_AND_PART');
-        expect(['5.3', '5.4'].map((code) => part.get(code)!.status)).toEqual(['PARTIALLY_COVERED', 'REVIEW_NEEDED']);
+        expect(['5.3', '5.4', '5.6'].map((code) => part.get(code)!.status)).toEqual(['PARTIALLY_COVERED', 'REVIEW_NEEDED', 'PARTIALLY_COVERED']);
+        // Landing on the row: only what covers all of it says as much of the part.
+        const landing = await Promise.all(['landsSuperset', 'landsSubset', 'landsRelated'].map(async (name) => (await nis2(name, 'WHOLE_AND_PART')).get('Art.20(1)')!.status));
+        expect(landing).toEqual(['PARTIALLY_COVERED', 'REVIEW_NEEDED', 'REVIEW_NEEDED']);
 
         // Two articles of one row, three links, two controls: 5.2 is reached by two lines, not three.
         const catalogue = await other('catalogue', 'WHOLE_AND_PART');
@@ -296,21 +318,34 @@ describeFn('the nis-pairing-effect VM check', () => {
             const now = await figures(sql);
             return Object.keys(PAIRINGS).map((pairs) => now[rowKey(VIEWS[3], pairs)][column]);
         };
-        const all = (await figures())[rowKey(VIEWS[3], 'whole')];
-        expect([all.past_a_read_limit, all.past_the_list_limit]).toEqual([0, 0]);
+        const all = (await figures())[rowKey(VIEWS[3], WHOLE)];
+        expect([all.workspaces_past_a_read_limit, all.workspaces_past_the_list_limit]).toEqual([0, 0]);
         // At one row a read, every workspace's NIS2 page is cut.
-        expect(await flagged(FIGURES.replaceAll('2000 <', '1 <'), 'past_a_read_limit')).toEqual([all.workspaces, all.workspaces]);
+        expect(await flagged(FIGURES.replaceAll('2000 <', '1 <'), 'workspaces_past_a_read_limit')).toEqual([all.workspaces_counted, all.workspaces_counted]);
         // At one hint a list: those who hold NIS2 and the framework mapped into it, but the one with nothing left to reach.
-        const before = figuresBefore[rowKey(VIEWS[3], 'whole')].past_the_list_limit;
-        expect(await flagged(FIGURES.replace('12 <', '1 <'), 'past_the_list_limit')).toEqual([before + 3, before + 3]);
+        const before = figuresBefore[rowKey(VIEWS[3], WHOLE)].workspaces_past_the_list_limit;
+        expect(await flagged(FIGURES.replace('12 <', '1 <'), 'workspaces_past_the_list_limit')).toEqual([before + 3, before + 3]);
     });
 
     it('reads NOT ASSESSED when there is no NIS2 to ask about, never nothing changed', async () => {
         const rows = await readOnly(FIGURES.replaceAll(NIS2_FAMILY_URN, 'urn:nis2pe:absent'));
         expect(rows).toHaveLength(8);
-        for (const { figures_for: _view, pairs_counted: _pairs, workspaces, ...counts } of rows) {
-            expect(Number(workspaces)).toBe(0);
+        for (const { figures_for: _view, articles_counted: _pairs, workspaces_counted, of_them_with_any_control: _c, of_them_with_any_framework: _f, ...counts } of rows) {
+            expect(Number(workspaces_counted)).toBe(0);
             expect(new Set(Object.values(counts))).toEqual(new Set(['NOT ASSESSED']));
         }
+    });
+
+    it('assesses nothing in a direction no mapping is in force in, and still counts own controls', async () => {
+        const inForce = `WHERE m."validTo" IS NULL OR now() AT TIME ZONE 'UTC' < m."validTo"`;
+        expect(FIGURES.split(inForce)).toHaveLength(2);
+        const assessed = async (instead: string) => Object.fromEntries((await readOnly(FIGURES.replace(inForce, instead)))
+            .filter((r) => r.articles_counted === AND_PART)
+            .map((r) => {
+                if (r.figures_for !== VIEWS[2]) expect(r.own_control_then).not.toBe('NOT ASSESSED');
+                return [r.figures_for, [r.reached_then, r.workspaces_0_changes, r.most_changes_in_one_workspace].every((v) => v !== 'NOT ASSESSED')];
+            }));
+        expect(await assessed('WHERE false')).toEqual({ [VIEWS[0]]: false, [VIEWS[1]]: false, [VIEWS[2]]: false, [VIEWS[3]]: false });
+        expect(await assessed(`WHERE dst.family != '${NIS2_FAMILY_URN}'`)).toEqual({ [VIEWS[0]]: false, [VIEWS[1]]: false, [VIEWS[2]]: true, [VIEWS[3]]: false });
     });
 });
