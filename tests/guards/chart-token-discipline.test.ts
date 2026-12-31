@@ -123,14 +123,6 @@ const ALLOWLIST: Array<{ file: string; substring: string; reason: string }> = [
             'computed style to read (SSR / detached node). It is the fallback ' +
             'FOR the token path, not a bypass of it.',
     },
-    {
-        file: 'src/components/ui/charts/funnel-chart.tsx',
-        substring: 'shadow-[inset_0_0_0_1px_#0003]',
-        reason:
-            'A 1px inset hairline at 20% black inside a Tailwind arbitrary ' +
-            'value — a shape separator on top of whatever the segment colour ' +
-            'is, so it must not follow the theme.',
-    },
 ];
 
 const HEX_RE = /#[0-9a-fA-F]{3,8}\b/;
