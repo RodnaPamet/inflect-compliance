@@ -162,6 +162,7 @@ enabling any of them adds a sub-processor and requires an entry above.
 - **Transfer:** depends on the operator-chosen provider (SES / SendGrid / Postmark / …). The operator MUST register their chosen provider here (see [`docs/deployment.md`](./deployment.md)).
 - **Vendor pages:** provider-specific (the operator records the chosen provider's DPA link).
 - **Codebase:** `src/lib/mailer.ts:56` (`nodemailer.createTransport`); env `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (declared in `src/env.ts`; the sender is resolved by `src/lib/email/sender-identity.ts`).
+- **The support mailbox** (`SUPPORT_EMAIL`): the application only shows its address, and sends nothing to it. Whoever hosts that mailbox receives what customers write there, with their name and address, so the operator registers that host here too, once the address is shown.
 
 ### Resend — inbound email of the PM module (optional, off)
 - **PII shared:** every email sent to a project's intake address: the sender's name and address, the subject, the text and any attachments. The application stores the text, name and address encrypted and keeps no attachment; it sends Resend nothing but the id of an email to fetch. With comments by email open (A38a), also every member's reply to an email about a comment: the same fields, the quoted comment included where their mail program quotes it. Of a reply the application stores the text above the quote, encrypted, as that member's comment, and no address, subject or attachment.

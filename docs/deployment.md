@@ -739,6 +739,25 @@ back and let the nightly job run once.
 SELECT "tenantId", "status" FROM pm."WorkspaceExport" WHERE "removedAt" IS NULL;
 ```
 
+### The support address (`SUPPORT_EMAIL`)
+
+One address for every product and workspace of the deployment (module map, decisions 855
+and 867: `support@infleqt.io`). Named, it is offered as "Contact support" in the account
+menu, under the sign-in form, on the "no access" and the error pages, and at the end of the
+emails the product itself sends about an account or an invitation. Each is a link that
+opens the person's own mail program; an error page puts the error's number into the
+subject. Unset, none of these is there. Emails a workspace sends, a digest or a
+questionnaire for example, never carry it.
+
+1. Create the mailbox, write to it from an address outside the company, and answer from it.
+   A page that names an address nobody reads is worse than one that names none.
+2. Register whoever hosts the mailbox in [sub-processors.md](sub-processors.md), under the
+   email provider.
+3. Set `SUPPORT_EMAIL` to the address alone and recreate `app` and `worker`. The app does
+   not start with anything that is not one address.
+4. Sign out and look under the sign-in form, sign in and look in the account menu, and
+   invite yourself to see the line in the email.
+
 ### Send feedback (`PM_FEEDBACK_FORM_URL`)
 
 Named, "Send feedback" stands on the module's home for every workspace that has the
