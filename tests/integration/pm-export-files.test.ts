@@ -173,7 +173,9 @@ describeFn('the files of a workspace whose plan has ended', () => {
             for (const not of [{ apiKeyId: 'key' }, { agentId: 'agent' }, { actorType: 'JOB' }] as Array<Partial<RequestContext>>) {
                 await expect(exportModuleFile({ ...owner, ...not }, 'pm', w.planted.attachmentId)).rejects.toMatchObject({ status: 403, details: { reason: 'MODULE_EXPORT_NEEDS_A_PERSON' } });
             }
-            for (const none of ['crm', 'erp']) await expect(exportModuleFile(owner, none, w.planted.attachmentId)).rejects.toMatchObject({ status: 404 });
+            // CRM has no download, and ERP's stays shut in a workspace that never had ERP.
+            await expect(exportModuleFile(owner, 'crm', w.planted.attachmentId)).rejects.toMatchObject({ status: 404 });
+            await expect(exportModuleFile(owner, 'erp', w.planted.attachmentId)).rejects.toMatchObject({ status: 409, details: { reason: 'MODULE_EXPORT_CLOSED' } });
         }));
 
     it('hands out only what the export names', () =>
