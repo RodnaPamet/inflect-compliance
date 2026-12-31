@@ -16,6 +16,7 @@
 import type { Readable } from 'node:stream';
 
 import type { PrismaTx } from '@/lib/db-context';
+import type { RestrictedPermissionKey } from '@/lib/permissions';
 
 /** Whose export this is: records are read as THIS person may see them. */
 export interface ModuleExportScope {
@@ -62,6 +63,12 @@ export interface ModuleExporter {
     readonly contract: string;
     /** The kinds of record it exports, in the order a full export reads them. */
     readonly kinds: readonly string[];
+    /**
+     * The kinds that hold what no role shows, an owner's included, and the restricted
+     * keys each asks of whoever exports (#6956). The Platform refuses such a kind whole;
+     * the exporter is never asked for it. Absent: none.
+     */
+    readonly needs?: Readonly<Partial<Record<string, readonly RestrictedPermissionKey[]>>>;
     /**
      * Whether this deployment lets the module's records out at all, for a module
      * whose export waits for a switch of its own. Closed, the export answers as

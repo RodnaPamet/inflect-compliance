@@ -21,7 +21,8 @@
  *     refused.
  *   • ADDING needs a member who can hold it: an ACTIVE membership that is not
  *     an External auditor or a Client (those hold nothing; a CHECK backs it),
- *     in a workspace that holds ERP, whose keys these are. TAKING AWAY is
+ *     in a workspace that holds ERP, whose keys these are, or whose owner can
+ *     still take ERP's records away after it ended (#6956). TAKING AWAY is
  *     always allowed, whatever the member's status or the workspace's modules,
  *     so a grant can be withdrawn after ERP is.
  *
@@ -50,6 +51,7 @@ import { tenantHoldsModule } from '@/lib/server/module-grants.server';
 import { logEvent } from '../events/audit';
 import { SetRestrictedAccessSchema } from '../schemas/membership-restricted-access.schemas';
 import type { RequestContext } from '../types';
+import { isModuleExportOpen } from './module-owner-export';
 
 export const RESTRICTED_ACCESS_MEMBER_NOT_ACTIVE = 'RESTRICTED_ACCESS_MEMBER_NOT_ACTIVE';
 export const RESTRICTED_ACCESS_CONFINED_ROLE = 'RESTRICTED_ACCESS_CONFINED_ROLE';
@@ -140,7 +142,7 @@ export async function setMembershipRestrictedAccess(ctx: RequestContext, members
                 where: { id: ctx.tenantId },
                 select: { id: true, slug: true, organizationId: true },
             });
-            if (!tenant || !(await tenantHoldsModule(tenant, 'ERP'))) {
+            if (!tenant || !((await tenantHoldsModule(tenant, 'ERP')) || (await isModuleExportOpen(ctx.tenantId, 'ERP')))) {
                 throw new ConflictError('Payroll, bank and treasury access is granted only in a workspace that holds ERP.', {
                     reason: RESTRICTED_ACCESS_MODULE_NOT_HELD,
                 });
