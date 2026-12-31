@@ -4,9 +4,10 @@
  * CRM's bookings (Inflect Business P08.3c): the meetings held for customers
  * on the team's booking schedules.
  *
- *   View      what is coming (from yesterday on), the coming bookings the
- *             host's calendar now disagrees with, or the thirty days before
- *             today: the page's segmented view, one of them always shown
+ *   View      what is coming (from yesterday on), the coming bookings that
+ *             need somebody (the host's calendar now disagrees, or the host
+ *             can no longer open CRM), or the thirty days before today: the
+ *             page's segmented view, one of them always shown
  *   Schedule  every schedule, or one; Status: every status, or one: the
  *             toolbar's filters (`filter-defs.ts`)
  *
@@ -128,6 +129,7 @@ function BookingsInner({ initial, initialPath, listedAt, initialLocation, schedu
     const path = bookingListPath(query, listedOn);
     const { data, error, mutate } = useTenantSWR<ListWire>(path, path === initialPath ? { fallbackData: initial } : {});
     const rows = data?.items ?? [];
+    const withoutHost = rows.filter((r) => r.hostAway === true).length;
 
     const onSettled = useCallback(() => {
         void mutate();
@@ -180,6 +182,11 @@ function BookingsInner({ initial, initialPath, listedAt, initialLocation, schedu
                             {row.original.calendarConflict === true && (
                                 <StatusBadge variant="error" size="sm">
                                     {t('crm.bookings.conflictBadge')}
+                                </StatusBadge>
+                            )}
+                            {row.original.hostAway === true && (
+                                <StatusBadge variant="error" size="sm">
+                                    {t('crm.bookings.hostAwayBadge')}
                                 </StatusBadge>
                             )}
                         </span>
@@ -251,6 +258,11 @@ function BookingsInner({ initial, initialPath, listedAt, initialLocation, schedu
                 {mayBook && schedules.length === 0 && (
                     <InlineNotice variant="info" id="crm-bookings-no-schedule">
                         {t('crm.bookings.noScheduleHint')}
+                    </InlineNotice>
+                )}
+                {location.view === 'upcoming' && withoutHost > 0 && (
+                    <InlineNotice variant="warning" id="crm-bookings-host-away">
+                        {t('crm.bookings.hostAwayHint', { count: withoutHost })}
                     </InlineNotice>
                 )}
                 {data?.truncated && (
