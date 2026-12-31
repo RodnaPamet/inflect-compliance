@@ -502,24 +502,44 @@ async function readStream(stream: NodeJS.ReadableStream, maxBytes: number): Prom
     return Buffer.concat(chunks);
 }
 
-/** The original file, exactly as uploaded (its hash is checked on every read). */
+/** The name a bill's file is handed out under: it is stored without the one it came with. */
+export function supplierBillFileName(bill: { readonly id: string; readonly mimeType: string }): string {
+    return `supplier-bill-${bill.id}.${EXTENSION[bill.mimeType] ?? 'bin'}`;
+}
+
+/**
+ * A bill's original file, exactly as uploaded: its hash and size are checked on every read.
+ * Null when there is no such bill. The bytes are read after the transaction. Whoever calls
+ * this has asked who may see the bill: its own page does, and the owner's export (#6956).
+ */
+export async function findSupplierBillFile(db: PrismaTx, tenantId: string, billId: string) {
+    const bill = await db.erpSupplierBill.findFirst({
+        where: { id: billId, tenantId }, select: { id: true, fileRecordId: true, fileSha256: true, sizeBytes: true, mimeType: true },
+    });
+    if (!bill) return null;
+    const file = await db.fileRecord.findFirst({
+        where: { id: bill.fileRecordId, tenantId }, select: { pathKey: true, sha256: true, scanStatus: true, storageProvider: true },
+    });
+    const altered = () => new ConflictError('The stored document does not check out.', { reason: 'ERP_BILL_FILE_ALTERED' });
+    if (!file || file.sha256 !== bill.fileSha256) throw altered();
+    if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason());
+    return {
+        read: async () => {
+            const store = getProviderByName(file.storageProvider as StorageProviderType);
+            const bytes = await readStream(store.readStream(file.pathKey), ERP_BILL_MAX_BYTES);
+            if (bytes.length !== bill.sizeBytes || fileSha256(bytes) !== bill.fileSha256) throw altered();
+            return { bytes, sha256: bill.fileSha256, mimeType: bill.mimeType, fileName: supplierBillFileName(bill) };
+        },
+    };
+}
+
+/** The original file of a bill, for whoever may read the books. */
 export async function readErpSupplierBillFile(ctx: RequestContext, billId: string) {
     await assertErp(ctx, 'view', 'ErpSupplierBill', billId);
-    const { bill, file } = await runInTenantContext(ctx, async (db) => {
-        const b = await readBill(db, ctx, billId);
-        const f = await db.fileRecord.findFirst({
-            where: { id: b.fileRecordId, tenantId: ctx.tenantId }, select: { pathKey: true, sha256: true, scanStatus: true, storageProvider: true },
-        });
-        return { bill: b, file: f };
+    const file = await runInTenantContext(ctx, async (db) => {
+        await readBill(db, ctx, billId);
+        return findSupplierBillFile(db, ctx.tenantId, billId);
     });
-    if (!file || file.sha256 !== bill.fileSha256) {
-        throw new ConflictError('The stored document does not check out.', { reason: 'ERP_BILL_FILE_ALTERED' });
-    }
-    if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason());
-    const store = getProviderByName(file.storageProvider as StorageProviderType);
-    const bytes = await readStream(store.readStream(file.pathKey), ERP_BILL_MAX_BYTES);
-    if (bytes.length !== bill.sizeBytes || fileSha256(bytes) !== bill.fileSha256) {
-        throw new ConflictError('The stored document does not check out.', { reason: 'ERP_BILL_FILE_ALTERED' });
-    }
-    return { bytes, sha256: bill.fileSha256, mimeType: bill.mimeType, fileName: `supplier-bill-${bill.id}.${EXTENSION[bill.mimeType] ?? 'bin'}` };
+    if (!file) throw notFound('Supplier bill not found.');
+    return file.read();
 }
