@@ -60,7 +60,7 @@ import { List, type RowComponentProps } from "react-window";
 
 import { SortOrder } from "@inflect/ui/components/ui/icons/sort-order";
 import { Tooltip } from "../tooltip";
-import { cn, isClickOnInteractiveChild } from "./table-utils";
+import { cn, isClickOnInteractiveChild, isClickOnLink } from "./table-utils";
 
 export const DEFAULT_VIRTUAL_ROW_HEIGHT = 44;
 
@@ -276,7 +276,7 @@ function VirtualRow<T extends TableRowData>({
                       // (mirrors ResizableTableRow in table.tsx).
                       onRowClick
                       ? (e) => {
-                            if (isClickOnInteractiveChild(e)) return;
+                            if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                             onRowClick(row, e);
                         }
                       : undefined
@@ -284,7 +284,7 @@ function VirtualRow<T extends TableRowData>({
             onDoubleClick={
                 selectionEnabled && onRowClick
                     ? (e) => {
-                          if (isClickOnInteractiveChild(e)) return;
+                          if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                           onRowClick(row, e);
                       }
                     : undefined
@@ -292,7 +292,7 @@ function VirtualRow<T extends TableRowData>({
             onAuxClick={
                 onRowAuxClick
                     ? (e) => {
-                          if (isClickOnInteractiveChild(e)) return;
+                          if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                           onRowAuxClick(row, e);
                       }
                     : undefined

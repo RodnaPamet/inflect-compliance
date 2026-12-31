@@ -11,10 +11,10 @@
  * and links to the item where the repeat was set. What the viewer may do is
  * the read's `viewer`, asked on the server.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 
+import Link from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';

@@ -387,7 +387,7 @@ describe('the PM work-item list', () => {
         await table().findByText('Fix the footer');
         fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
         expect(await screen.findByRole('dialog', { name: 'Forecast' })).toBeInTheDocument();
-        await waitFor(() => expect(mockTenantReads).toContain('/pm/analytics/forecast?priority=HIGH'));
+        await waitFor(() => expect(mockTenantReads).toContain('/pm/analytics/forecast?priority=HIGH&record=1'));
         unmount();
         renderList();
         await table().findByText('Fix the footer');
