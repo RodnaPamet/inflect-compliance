@@ -1,35 +1,29 @@
-import { RefObject, useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 /**
- * Subscribe to `ResizeObserver` events for a single ref'd element.
+ * The latest `ResizeObserverEntry` of the element in `ref`, or undefined until
+ * the browser reports the first one.
  *
- * Returns the latest `ResizeObserverEntry` (or `undefined` until the
- * first observation fires). Handles:
- *
- *   - SSR / pre-hydration: effect short-circuits when `ResizeObserver`
- *     is unavailable (also covers jsdom environments without a polyfill).
- *   - Cleanup: disconnects on unmount or ref change.
- *
- * MDN: https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver
+ * Where `ResizeObserver` does not exist (the server, jsdom) nothing is ever
+ * reported, so a caller must be able to live with undefined.
  */
 export function useResizeObserver(
-    elementRef: RefObject<Element | null>,
+    ref: RefObject<Element | null>,
 ): ResizeObserverEntry | undefined {
-    const [entry, setEntry] = useState<ResizeObserverEntry>();
+    const [latest, setLatest] = useState<ResizeObserverEntry>();
 
     useEffect(() => {
-        if (typeof window === "undefined" || typeof ResizeObserver === "undefined") {
-            return;
-        }
+        const element = ref.current;
+        if (!element || typeof ResizeObserver === "undefined") return;
 
-        const node = elementRef?.current;
-        if (!node) return;
-
-        const observer = new ResizeObserver(([latest]) => setEntry(latest));
-        observer.observe(node);
-
+        const observer = new ResizeObserver((entries) => {
+            // One element is watched. Should a batch hold more than one entry
+            // for it, the last is the current size.
+            setLatest(entries[entries.length - 1]);
+        });
+        observer.observe(element);
         return () => observer.disconnect();
-    }, [elementRef]);
+    }, [ref]);
 
-    return entry;
+    return latest;
 }
