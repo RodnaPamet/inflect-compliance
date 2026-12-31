@@ -52,7 +52,7 @@ import { ValuationClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/val
 import { useFromInventory } from '@/components/audits/FromInventory';
 import type { FollowUpsView, FollowUpView } from '@/app-layer/usecases/audit-inventory-follow-ups';
 import type { RunView } from '@/app-layer/usecases/audit-inventory-runs';
-import { resultRow, resultsPage, runView, runsView } from '../helpers/valuation';
+import { resultsPage, runView, runsView } from '../helpers/valuation';
 import en from '../../messages/en.json';
 import bg from '../../messages/bg.json';
 
