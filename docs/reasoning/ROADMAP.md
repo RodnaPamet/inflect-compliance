@@ -66,6 +66,8 @@
   when the workspace holds a control that one of those mappings starts from
   (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures, which is the owner's
   decision; the mapping reports, which count nothing, already join the two.
+  The `VM check` workflow has a counts-only check of what would move, `nis-pairing-effect`; it waits for the owner's
+  approval of a run and has not been run.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
