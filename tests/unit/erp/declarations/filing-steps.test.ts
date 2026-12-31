@@ -84,10 +84,10 @@ describe('a step', () => {
     });
 
     it('is answered for by an active member who prepares payroll and sees it', async () => {
-        const member = (found: unknown) => fakeDb({ tenantMembership: { findFirst: async () => found } });
-        await expect(assertOwnerInTx(member({ role: 'ADMIN', restrictedAccess: ['erp.payroll_view'], customRole: null }), ctx, 'owner')).resolves.toBeUndefined();
+        const member = (found: unknown) => fakeDb({ tenantMembership: { findFirst: async () => found }, tenant: { findUnique: async () => ({ organizationId: null }) } });
+        await expect(assertOwnerInTx(member({ role: 'ADMIN', restrictedAccess: ['erp.payroll_view'], customRole: null }), ctx, 'owner', 'chosen')).resolves.toBeUndefined();
         for (const found of [null, { role: 'ADMIN', restrictedAccess: [], customRole: null }, { role: 'READER', restrictedAccess: ['erp.payroll_view'], customRole: null }]) {
-            await expect(assertOwnerInTx(member(found), ctx, 'owner')).rejects.toMatchObject(reason('ERP_DECLARATION_OWNER_NOT_ELIGIBLE'));
+            await expect(assertOwnerInTx(member(found), ctx, 'owner', 'chosen')).rejects.toMatchObject(reason('ERP_DECLARATION_OWNER_NOT_ELIGIBLE'));
         }
     });
 });
