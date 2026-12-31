@@ -29,6 +29,9 @@ const mockSubscriptions = new Map<string, Array<{ id: string; status: string; it
 const mockSessions = jest.fn();
 const mockPortals = jest.fn();
 let mockBeforeCustomer: (() => Promise<void>) | null = null;
+/** The payment pages Stripe has opened. */
+const mockOpen: { id: string; customer: string; status: 'open' | 'expired' | 'complete' }[] = [];
+let mockBeforeExpire: (() => Promise<void>) | null = null;
 jest.mock('stripe', () => ({
     __esModule: true,
     default: class {
@@ -53,7 +56,25 @@ jest.mock('stripe', () => ({
                     }
                 })(),
         };
-        checkout = { sessions: { create: async (params: unknown) => (mockSessions(params), { url: 'https://pay.example.test/session' }) } };
+        checkout = {
+            sessions: {
+                create: async (params: { customer: string }) => {
+                    mockSessions(params);
+                    mockOpen.push({ id: `cs_${mockOpen.length + 1}`, customer: params.customer, status: 'open' });
+                    return { url: 'https://pay.example.test/session' };
+                },
+                list: ({ customer, status }: { customer: string; status: string }) =>
+                    (async function* () {
+                        yield* mockOpen.filter((s) => s.customer === customer && s.status === status);
+                    })(),
+                expire: async (id: string) => {
+                    await mockBeforeExpire?.();
+                    const session = mockOpen.find((s) => s.id === id)!;
+                    if (session.status !== 'open') throw Object.assign(new Error('Only open sessions can be expired'), { type: 'StripeInvalidRequestError' });
+                    session.status = 'expired';
+                },
+            },
+        };
         billingPortal = { sessions: { create: async (params: unknown) => (mockPortals(params), { url: 'https://pay.example.test/portal' }) } };
     },
 }));
@@ -61,6 +82,10 @@ jest.mock('stripe', () => ({
 let mockCheckoutActive = true;
 jest.mock('@/lib/billing/module-checkout-brake', () =>
     Object.defineProperty({}, 'MODULE_PAID_CHECKOUT_ACTIVE', { enumerable: true, get: () => mockCheckoutActive }),
+);
+let mockPlanChanges = true;
+jest.mock('@/lib/billing/module-plan-brake', () =>
+    Object.defineProperty({}, 'MODULE_PLAN_CHANGES_ACTIVE', { enumerable: true, get: () => mockPlanChanges }),
 );
 let mockBillingMode: 'SAAS' | 'SELFHOSTED' = 'SAAS';
 jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => mockBillingMode }));
@@ -113,6 +138,9 @@ beforeEach(async () => {
     mockCheckoutActive = true;
     mockBillingMode = 'SAAS';
     mockBeforeCustomer = null;
+    mockBeforeExpire = null;
+    mockPlanChanges = true;
+    mockOpen.length = 0;
     mockSessions.mockClear();
     mockPortals.mockClear();
     await organization();
@@ -150,6 +178,25 @@ describe('the payment page', () => {
         // A second time, the same customer.
         await buy('CRM', 7);
         expect(mockSessions.mock.calls[1][0]).toMatchObject({ customer });
+    });
+
+    it('is one at a time, for an hour: another one opened later ends it', async () => {
+        await buy('CRM');
+        await buy('BUSINESS');
+        expect(mockOpen.map((s) => s.status)).toEqual(['expired', 'open']);
+        const { expires_at } = mockSessions.mock.calls[0][0] as { expires_at: number };
+        expect(Math.abs(expires_at - Date.now() / 1000 - 3600)).toBeLessThan(60);
+    });
+
+    it('one that is paid while another is asked for is found, and not paid twice', async () => {
+        await buy('CRM');
+        mockBeforeExpire = async () => {
+            mockOpen[0].status = 'complete';
+            await pays('CRM');
+        };
+        expect(await refused(buy('BUSINESS'))).toMatchObject({ reason: 'MODULE_CHECKOUT_PAID_BY_CARD' });
+        expect(mockSessions).toHaveBeenCalledTimes(1);
+        expect((await planOf('CRM'))?.subscription?.status).toBe('ACTIVE');
     });
 
     it('two owners who buy at once end with one customer', async () => {
@@ -215,6 +262,11 @@ describe('who may, and when', () => {
         expect(await refused(buy())).toEqual({ status: 409, reason: 'MODULE_PAID_CHECKOUT_OFF' });
         expect(await account()).toBeNull();
         expect((await readModulePlansForOrganization(ctx())).paidCheckout).toBe('OFF');
+        // Nor while plan changes are paused: what is paid would not arrive.
+        mockCheckoutActive = true;
+        mockPlanChanges = false;
+        expect(await refused(buy())).toEqual({ status: 409, reason: 'MODULE_PAID_CHECKOUT_OFF' });
+        expect((await readModulePlansForOrganization(ctx())).paidCheckout).toBe('OFF');
     });
 
     it('is refused where a payment would give nothing', async () => {
@@ -267,5 +319,8 @@ describe('the customer portal', () => {
         mockCheckoutActive = false;
         expect(await openModulePaymentPortalAsOwner(ctx(), { pageUrl: PAGE })).toEqual({ url: 'https://pay.example.test/portal' });
         expect(mockPortals).toHaveBeenCalledWith({ customer: (await account())!.stripeCustomerId, return_url: PAGE, configuration: PORTAL_SETTINGS });
+        // Without them somebody who pays is not told that nobody does.
+        delete process.env.STRIPE_PORTAL_CONFIGURATION_ID_MODULES;
+        expect(await refused(openModulePaymentPortalAsOwner(ctx(), { pageUrl: PAGE }))).toEqual({ status: 409, reason: 'MODULE_PAYMENT_PORTAL_NOT_SET' });
     });
 });

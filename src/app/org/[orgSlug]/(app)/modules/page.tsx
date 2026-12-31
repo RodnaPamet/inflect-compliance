@@ -73,7 +73,7 @@ export default async function OrgModulesPage({ params, searchParams }: PageProps
             </div>
             <ModulePlansSection
                 plans={JSON.parse(JSON.stringify(plans))}
-                seatsGiven={Object.fromEntries(seats.modules.map((m) => [m.module, m.claimed + m.reserved]))}
+                seats={seats.modules.map(({ module, claimed, reserved }) => ({ module, claimed, reserved }))}
                 paymentDone={(await searchParams)?.payment === 'done'}
             />
             <ModuleSeatsSection seats={JSON.parse(JSON.stringify(seats))} />

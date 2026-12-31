@@ -5,10 +5,11 @@
  *
  * The dialog asks one thing, how many seats, and says what a plan that counts
  * them changes: whoever has no seat loses the module. It starts at the seats
- * already given. The price, the VAT and the card are on Stripe's own page, to
+ * given and held for invitations, and warns below the ones given. The price, the VAT and the card are on Stripe's own page, to
  * which the person goes from here; nothing is charged before they confirm there.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -22,19 +23,32 @@ import { goToStripe } from './modules-ui';
 export function BuySeatsModal({
     plan,
     seatsGiven,
+    seatsHeld,
     onClose,
 }: {
     plan: ModuleOfferPlanView;
-    /** The most seats given now of any module of the offer. */
+    /** The most seats that people have now of any module of the offer. */
     seatsGiven: number;
+    /** The same with the seats held for invitations. */
+    seatsHeld: number;
     onClose: () => void;
 }) {
     const t = useTranslations('org.modules');
     const tm = useTranslations('modules');
     const apiUrl = useOrgApiUrl();
-    const [seats, setSeats] = useState(Math.max(seatsGiven, MODULE_PLAN_BOUNDS.seats.min));
+    const [seats, setSeats] = useState(Math.max(seatsHeld, MODULE_PLAN_BOUNDS.seats.min));
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const router = useRouter();
+
+    // The browser's back button may bring this page back as it was left, on its way to Stripe.
+    useEffect(() => {
+        const back = (e: PageTransitionEvent) => {
+            if (e.persisted) setSending(false);
+        };
+        window.addEventListener('pageshow', back);
+        return () => window.removeEventListener('pageshow', back);
+    }, []);
 
     async function pay() {
         setSending(true);
@@ -43,11 +57,13 @@ export function BuySeatsModal({
         if (refused === null) return;
         setError(refused);
         setSending(false);
+        // A refusal means that the plans behind the dialog are no longer as they are shown.
+        router.refresh();
     }
 
     const modules = plan.modules.map((m) => tm(`names.${m}`)).join(' · ');
     return (
-        <Modal showModal setShowModal={(open) => (open ? null : onClose())}>
+        <Modal showModal setShowModal={(open) => (open ? null : onClose())} preventDefaultClose={sending}>
             <Modal.Header title={t('buy.title', { offer: t(`plans.offer.${plan.offer}`) })} />
             <Modal.Body>
                 <div className="space-y-default" data-testid="org-module-buy-dialog" data-offer={plan.offer}>
@@ -57,7 +73,7 @@ export function BuySeatsModal({
                         <NumberStepper
                             id="org-module-buy-seats"
                             value={seats}
-                            onChange={setSeats}
+                            onChange={(n) => setSeats(Math.round(n))}
                             min={MODULE_PLAN_BOUNDS.seats.min}
                             max={MODULE_PLAN_BOUNDS.seats.max}
                             disabled={sending}
@@ -66,11 +82,13 @@ export function BuySeatsModal({
                             incrementAriaLabel={t('buy.more')}
                         />
                         <p className="text-xs text-content-muted">{t('buy.given', { count: seatsGiven })}</p>
-                        {seats < seatsGiven && (
-                            <p className="text-xs text-content-warning" data-testid="org-module-buy-too-few">
-                                {t('buy.tooFew')}
-                            </p>
-                        )}
+                        <div role="status">
+                            {seats < seatsGiven && (
+                                <p className="text-xs text-content-warning" data-testid="org-module-buy-too-few">
+                                    {t('buy.tooFew')}
+                                </p>
+                            )}
+                        </div>
                     </div>
                     <p className="text-sm text-content-muted">{t('buy.paymentNote')}</p>
                     {error && (

@@ -22,9 +22,13 @@ function namedOfferOf(metadata: Record<string, string> | null | undefined): Modu
 
 /**
  * Every subscription of the customer but the cancelled ones, which is what
- * Stripe lists when no status is asked for. A customer that Stripe has no more
- * has none. Any other failure throws {@link SubscriptionRefetchError}: nothing
- * is written, and the webhook answers 503 so that the event comes again.
+ * Stripe lists when no status is asked for. A customer deleted in Stripe has
+ * none. A failure throws {@link SubscriptionRefetchError}: nothing is written,
+ * and the webhook answers 503 so that the event comes again.
+ *
+ * "None" ends a plan, so it is believed only of a customer that Stripe knows:
+ * asked with the keys of another account or of the test mode, Stripe knows none
+ * of them, and every paid plan would end in one morning.
  */
 export async function cardSubscriptionsOf(stripeCustomerId: string): Promise<CardSubscription[]> {
     const found: CardSubscription[] = [];
@@ -38,23 +42,23 @@ export async function cardSubscriptionsOf(stripeCustomerId: string): Promise<Car
             });
         }
     } catch (err) {
-        if (isResourceMissing(err)) return [];
-        throw new SubscriptionRefetchError(`of ${stripeCustomerId}`, err);
+        if (!isResourceMissing(err)) throw new SubscriptionRefetchError(`of ${stripeCustomerId}`, err);
     }
+    if (found.length === 0) await isDeletedOrganizationCustomer(stripeCustomerId);
     return found;
 }
 
 /**
  * Whether the customer was deleted in Stripe, which refuses every payment page
  * for it and has cancelled what it paid for. One that Stripe does not know at all
- * was made with other keys, and may be paying there: it is not replaced, somebody
- * has to look.
+ * was made with other keys, and may be paying there: that throws, because
+ * somebody has to look, and it is neither replaced nor read as paying nothing.
  */
 export async function isDeletedOrganizationCustomer(stripeCustomerId: string): Promise<boolean> {
     try {
         return (await getStripe().customers.retrieve(stripeCustomerId)).deleted === true;
     } catch (err) {
-        if (!isResourceMissing(err)) throw err;
+        if (!isResourceMissing(err)) throw new SubscriptionRefetchError(`of ${stripeCustomerId}`, err);
         logger.error('Stripe does not know the customer an organization stores; check that the configured key is the one it was made with', {
             component: 'module-card-payments',
             stripeCustomerId,
@@ -78,6 +82,26 @@ export interface SeatPurchase {
 }
 
 /**
+ * Ends the payment pages that are still open for the customer. Stripe keeps one
+ * payable for a day, so a page left in a tab could be paid after another was, and
+ * both would be charged every month. Called before what is paid for is read: a
+ * page that was paid meanwhile can no longer be ended, and is found by that.
+ */
+export async function closeOpenCheckouts(stripeCustomerId: string): Promise<void> {
+    const { sessions } = getStripe().checkout;
+    for await (const session of sessions.list({ customer: stripeCustomerId, status: 'open', limit: PAGE })) {
+        try {
+            await sessions.expire(session.id);
+        } catch (err) {
+            if ((err as { type?: unknown }).type !== 'StripeInvalidRequestError') throw err;
+        }
+    }
+}
+
+/** How long a payment page can be paid. Stripe takes from 30 minutes to a day. */
+const CHECKOUT_OPEN_SECONDS = 60 * 60;
+
+/**
  * Stripe's payment page for a month's seats, paid again every month.
  *
  * Prices are before VAT (owner decision 859). Stripe works the VAT out from the
@@ -99,6 +123,7 @@ export async function openSeatCheckout(p: SeatPurchase): Promise<string> {
         customer_update: { name: 'auto', address: 'auto' },
         // Read back where the price is no longer the configured one (`module-card-payments.ts`).
         subscription_data: { metadata: { offer: p.offer } },
+        expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_OPEN_SECONDS,
         success_url: p.successUrl,
         cancel_url: p.cancelUrl,
     });

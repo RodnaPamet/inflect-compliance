@@ -491,9 +491,12 @@ customer exists.
   ([`module-checkout.ts`](../src/lib/billing/module-checkout.ts)) says where
   nothing can be bought: not on sale, self-hosted, no price or no portal set
   here, a module not granted, paid by card already, a plan the operator gave.
-  The page shows "Buy by card" by the same rule. Then Stripe is asked, so a
-  payment whose event has not come yet is recorded and not made twice. Opening
-  the page writes nothing here but the customer's id.
+  The page shows "Buy by card" by the same rule. Paused plan changes
+  (`MODULE_PLAN_CHANGES_ACTIVE`) stop it too, because the payment would give
+  nothing until they go on. Then Stripe is asked, so a payment whose event has
+  not come yet is recorded and not made twice. A payment page lives for an hour,
+  and opening one ends the customer's other open ones. Opening it writes nothing
+  here but the customer's id.
 * **An owner changes or cancels.** `POST /api/org/:slug/module-plans/portal`
   answers the address of Stripe's customer portal, with checkout off too: who
   pays must be able to stop. Its settings are the modules' own
@@ -512,8 +515,7 @@ customer exists.
   who bought at the old one keeps it, and is still recognised: by the offer the
   subscription already pays for here, then by `metadata.offer`, which checkout
   writes. That works for a subscription with one item. One that names no module
-  at all changes nothing and logs one warning ("pays Stripe for something that
-  names no module") with its id.
+  at all changes nothing and is named to the operator (below).
 * **An event is a reason to look.** Whatever it says, every subscription of the
   customer is read from Stripe, and what they pay for together is written: two
   subscriptions of one offer give the seats of both, and a change of offer in the
@@ -523,16 +525,33 @@ customer exists.
   | Stripe's status | Here |
   | --- | --- |
   | `active`, `trialing` | ACTIVE, with the seats bought |
-  | `past_due`, `unpaid`, `paused`, one this build does not know | PAST_DUE: full use for 7 days from the first failure, then reading only. The seats stay as they were until it is paid |
+  | `past_due`, `unpaid`, `paused`, one this build does not know | PAST_DUE: full use for 7 days from the first failure, then reading only. The seats stay as they were until it is paid. Where nothing stood here for it (a change of plan that the card declined) it begins with the seats asked for |
   | `incomplete` | nothing yet: the first payment is open |
   | gone, `canceled`, `incomplete_expired` | ENDED, with 30 days to export |
 
-* **What the operator decided stays.** A subscription given by hand
-  (`OPERATOR`) has no Stripe subscription behind it, so no card can end it. A
-  suspension is not lifted by next month's payment: only the seats move. To stop
-  serving a customer who pays by card, cancel the subscription in Stripe as well,
-  or the card goes on being charged; to move one from card to invoice, cancel it
-  in Stripe first and give the subscription by hand after that has ended it here.
+* **What the operator decided stays.**
+  - A plan given by hand (`OPERATOR`) has no Stripe subscription behind it. No
+    card ends it, and none takes it over: an owner who changes to that plan in
+    the portal pays for nothing, and the operator is told.
+  - A suspension is neither lifted nor ended by a card. Only the seats move. A
+    plan that shares a module and that a card begins (CRM changed to Inflect
+    Business) is suspended from the start. To lift it, send `ACTIVATED` for the
+    plan that is paid for and `ENDED` for the one left behind.
+  - A plan ended by hand stays ended while the card goes on paying, and the
+    operator is told every day. Cancel the subscription in Stripe as well.
+  - The number of seats of a plan paid by card is the card's. One given by hand
+    lasts until Stripe is read again: change the quantity in Stripe.
+  - To move a customer from card to invoice, cancel in Stripe first, and give the
+    plan by hand once it has ended here.
+* **Paid for nothing.** Each payment that gives nothing is logged with every event
+  and every day, as "An organization pays Stripe for something it does not get",
+  with the reason: `NAMES_NO_OFFER` (the price is no offer's), `NOT_SOLD`,
+  `GIVEN_BY_HAND`, `ENDED_BY_HAND`, `NOT_GRANTED` (a payment grants no module, and
+  the portal offers every customer the same plans), or `REFUSED` (a payment of a
+  shared module is held). Settle it here or refund it in Stripe.
+* **The wrong key.** A customer that Stripe does not know at all is no customer
+  who stopped paying: nothing is ended, and each reading fails until the key is
+  right again.
 * **The log.** Every change is a `STRIPE` event in `ModuleBillingEvent`, with
   Stripe's event id, the offer and the kind as its id and the time at which
   Stripe was read. The operator's read shows it
@@ -546,12 +565,8 @@ customer exists.
   reads every such customer from Stripe and records what is different, which is
   what no webhook brought. It warns when it finds something ("a card payment
   that no Stripe webhook had brought"): the endpoint in Stripe needs a look.
-  After three failures in a row it stops until the next day. Where nothing is
-  different nothing is written.
-* **Paid for nothing.** A payment grants no module. The portal offers the same
-  plans to every customer, so an owner can change to one with a module that
-  their organization was never granted. That is logged with each event and each
-  day ("pays for a module that it was not granted"): grant it, or refund it.
+  When Stripe does not answer three times in a row it stops until the next day.
+  Where nothing is different nothing is written.
 
 ### Turning on payment by card
 
@@ -570,7 +585,8 @@ as of 2026-12-31.
    unit, by the quantity ("licensed", not metered). Two offers in one product
    cannot both be offered in the portal. Set the price ids as
    `STRIPE_PRICE_ID_MODULE_CRM`, `_ERP`, `_BUSINESS` and `_PM`; an offer that is
-   not to be bought by card gets none.
+   not to be bought by card gets none. Islestone's (`_PM`) is set, and its product
+   put into the portal, only once it is on sale (`SOLD_OFFERS`).
 4. **The portal.** A configuration of its own, through the API or a second one in
    the Dashboard, its id as `STRIPE_PORTAL_CONFIGURATION_ID_MODULES`:
    - change of quantity on, from 1 to 100,000; change of plan on between the

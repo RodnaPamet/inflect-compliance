@@ -23,7 +23,7 @@
  * The terms below the plans are eligibility only: a workspace still uses a
  * module only where its switch, further down, is on.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -32,9 +32,9 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
+import type { OrgModuleSeatSummary } from '@/app-layer/usecases/module-seats';
 import type { ModuleOfferPlanView, OrganizationModulePlansView } from '@/app-layer/usecases/module-subscriptions';
 import type { ModuleOfferId } from '@/lib/billing/module-plans';
-import type { GrantedModuleId } from '@/lib/modules/gate';
 import { useOrgApiUrl } from '@/lib/org-context-provider';
 import { BuySeatsModal } from './BuySeatsModal';
 import { ACCESS_BADGE, PHASE_BADGE, goToStripe } from './modules-ui';
@@ -43,12 +43,12 @@ import { StartTrialModal } from './StartTrialModal';
 
 export function ModulePlansSection({
     plans,
-    seatsGiven = {},
+    seats = [],
     paymentDone = false,
 }: {
     plans: OrganizationModulePlansView;
-    /** The seats given now, by module: where a purchase starts counting. */
-    seatsGiven?: Partial<Record<GrantedModuleId, number>>;
+    /** The seats given and held now, by module: where a purchase starts counting. */
+    seats?: readonly Pick<OrgModuleSeatSummary, 'module' | 'claimed' | 'reserved'>[];
     paymentDone?: boolean;
 }) {
     const t = useTranslations('org.modules');
@@ -59,13 +59,29 @@ export function ModulePlansSection({
     const [buying, setBuying] = useState<ModuleOfferPlanView | null>(null);
     const [paid, setPaid] = useState(paymentDone);
     const [portalError, setPortalError] = useState<string | null>(null);
+    const [openingPortal, setOpeningPortal] = useState(false);
     const apiUrl = useOrgApiUrl();
     const selfHosted = plans.billingMode === 'SELFHOSTED';
 
+    // The notice is said once: `?payment=done` left in the address would say it again at every reload.
+    useEffect(() => {
+        if (paymentDone) window.history.replaceState(null, '', window.location.pathname);
+    }, [paymentDone]);
+
     async function managePayment() {
         setPortalError(null);
-        setPortalError(await goToStripe(apiUrl('/module-plans/portal'), undefined, t('plans.managePaymentFailed')));
+        setOpeningPortal(true);
+        const refused = await goToStripe(apiUrl('/module-plans/portal'), undefined, t('plans.managePaymentFailed'));
+        // The button is free again on the way out too: the back button may bring this page back as it was left.
+        setOpeningPortal(false);
+        if (refused === null) return;
+        setPortalError(refused);
+        router.refresh();
     }
+
+    /** The most of any module of the offer: one plan's seats are for each of its modules. */
+    const most = (plan: ModuleOfferPlanView, count: (s: (typeof seats)[number]) => number) =>
+        Math.max(0, ...seats.filter((s) => plan.modules.includes(s.module)).map(count));
 
     return (
         <Card data-testid="org-module-plans">
@@ -116,6 +132,7 @@ export function ModulePlansSection({
                             onStartTrial={() => setTrialOffer(plan.offer)}
                             onBuy={() => setBuying(plan)}
                             onManagePayment={plans.canPay ? managePayment : undefined}
+                            openingPortal={openingPortal}
                         />
                     ))}
                 </ul>
@@ -173,7 +190,8 @@ export function ModulePlansSection({
             {buying && (
                 <BuySeatsModal
                     plan={buying}
-                    seatsGiven={Math.max(0, ...buying.modules.map((m) => seatsGiven[m] ?? 0))}
+                    seatsGiven={most(buying, (s) => s.claimed)}
+                    seatsHeld={most(buying, (s) => s.claimed + s.reserved)}
                     onClose={() => setBuying(null)}
                 />
             )}

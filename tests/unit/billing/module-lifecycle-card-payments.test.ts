@@ -1,9 +1,10 @@
 /**
  * The daily job's first step: every organization with a Stripe customer is
- * compared, one failure keeps nobody else from it, and a Stripe that does not
+ * compared, one that fails keeps nobody else from it, and a Stripe that does not
  * answer ends the step, never the job. What one comparison writes is in
  * `tests/integration/module-card-payments.test.ts`.
  */
+import { SubscriptionRefetchError } from '@/lib/stripe';
 import { runModuleSubscriptionLifecycle } from '@/app-layer/jobs/module-subscription-lifecycle';
 
 const mockAccounts = jest.fn();
@@ -49,11 +50,9 @@ it('compares every organization with a customer, and warns of what no webhook ha
     expect(mockWarn).toHaveBeenCalledWith(expect.stringContaining('no Stripe webhook had brought'), expect.objectContaining({ organizationId: 'org-1', recorded: 2 }));
 });
 
-it('goes on after a failure, and gives up for the day after three in a row', async () => {
-    mockCompare
-        .mockRejectedValueOnce(new Error('timeout'))
-        .mockResolvedValueOnce({ recorded: 0, paidForNothing: 0 })
-        .mockRejectedValue(new Error('Stripe is down'));
+it('gives up for the day when Stripe does not answer three times in a row, and the rest of the pass runs', async () => {
+    const silent = () => new SubscriptionRefetchError('of a customer', new Error('timeout'));
+    mockCompare.mockRejectedValueOnce(silent()).mockResolvedValueOnce({ recorded: 0, paidForNothing: 0 }).mockRejectedValue(silent());
     const { cardPayments } = await runModuleSubscriptionLifecycle();
     // The first failure is not in a row with the last three.
     expect(cardPayments).toEqual({ ...NOTHING, compared: 1, failed: 4, gaveUp: true });
@@ -62,8 +61,17 @@ it('goes on after a failure, and gives up for the day after three in a row', asy
     const next = await runModuleSubscriptionLifecycle();
     expect(next.cardPayments).toEqual({ ...NOTHING, failed: 3, gaveUp: true });
     expect(mockCompare).toHaveBeenCalledTimes(3);
-    // The rest of the pass ran all the same: once to end, once to tell.
+    // Once to end, once to tell, in each pass.
     expect(mockSubscriptions).toHaveBeenCalledTimes(4);
+});
+
+it('one organization that fails by itself keeps nobody behind it from being read', async () => {
+    mockCompare
+        .mockRejectedValueOnce(new Error('unknown customer'))
+        .mockRejectedValueOnce(new Error('unknown customer'))
+        .mockRejectedValueOnce(new Error('unknown customer'));
+    const { cardPayments } = await runModuleSubscriptionLifecycle();
+    expect(cardPayments).toEqual({ ...NOTHING, compared: 2, failed: 3 });
 });
 
 it('reads the customers page by page', async () => {

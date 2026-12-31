@@ -16,7 +16,8 @@
  *   - PAID_BY_CARD  a card pays already for an offer sharing a module with this
  *                   one, this one included: its seats and its offer are changed
  *                   in Stripe's customer portal, and a second one would be
- *                   charged as well;
+ *                   charged as well. Also where the plan has ended here and
+ *                   Stripe still has it, unpaid for weeks;
  *   - HAS_PLAN      a plan that shares a module runs, and no card pays for it:
  *                   the operator gave it, and suspended, held or unpaid it is
  *                   the operator's to settle.
@@ -71,9 +72,7 @@ export function moduleCheckoutRefusal(f: ModuleCheckoutFacts): ModuleCheckoutRef
     if (f.billingMode === 'SELFHOSTED') return 'SELF_HOSTED';
     if (!f.byCard) return 'NOT_BY_CARD';
     if (!OFFER_MODULES[f.offer].every((m) => f.granted.includes(m))) return 'NOT_GRANTED';
-    const running = f.subscriptions.filter(
-        (s) => sharesModule(f.offer, s.offer) && (s.paymentHeldSince !== null || !OVER_OR_TRIED.includes(s.status)),
-    );
-    if (running.some((s) => s.stripeSubscriptionId !== null)) return 'PAID_BY_CARD';
-    return running.length > 0 ? 'HAS_PLAN' : null;
+    const sharing = f.subscriptions.filter((s) => sharesModule(f.offer, s.offer));
+    if (sharing.some((s) => s.stripeSubscriptionId !== null)) return 'PAID_BY_CARD';
+    return sharing.some((s) => s.paymentHeldSince !== null || !OVER_OR_TRIED.includes(s.status)) ? 'HAS_PLAN' : null;
 }

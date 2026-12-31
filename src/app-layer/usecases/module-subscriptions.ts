@@ -100,7 +100,7 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getBillingMode, type BillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
-import { cardPaymentEvents, type CardPaymentEvent, type CardSubscription } from '@/lib/billing/module-card-payments';
+import { cardPaymentEvents, type CardPaymentEvent, type CardSubscription, type PaidForNothing } from '@/lib/billing/module-card-payments';
 import { moduleCheckoutRefusal, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
 import { isSoldByCard, offerOfPrice } from '@/lib/billing/module-prices';
 import { moduleTrialRefusal, type ModuleTrialRefusal } from '@/lib/billing/module-trial';
@@ -357,7 +357,7 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
             // The organization's other subscriptions on a shared module, one per offer at most.
             const others = await tx.organizationModuleSubscription.findMany({
                 where: { organizationId: org.id, offer: { in: sharing as ModuleOffer[] } },
-                select: { offer: true, paymentHeldSince: true, lastEventAt: true },
+                select: { offer: true, status: true, paymentHeldSince: true, lastEventAt: true },
                 take: MODULE_OFFERS.length,
             });
             const now = new Date();
@@ -639,7 +639,7 @@ export interface ModuleOfferPlanView {
 export interface OrganizationModulePlansView {
     readonly organizationSlug: string;
     readonly billingMode: BillingMode;
-    /** Paid checkout is off until its terms are approved (U07): plans are bought through the platform operator. */
+    /** Off until its terms are approved (U07), and while plan changes are paused: plans are bought through the platform operator. */
     readonly paidCheckout: 'OFF' | 'AVAILABLE';
     /** Whether the reader may start a trial: an organization owner. An admin reads the plans. */
     readonly canStartTrials: boolean;
@@ -696,7 +696,7 @@ export async function readModulePlansForOrganization(ctx: OrgContext): Promise<O
     return {
         organizationSlug: ctx.orgSlug,
         billingMode: facts.billingMode,
-        paidCheckout: MODULE_PAID_CHECKOUT_ACTIVE ? 'AVAILABLE' : 'OFF',
+        paidCheckout: MODULE_PAID_CHECKOUT_ACTIVE && MODULE_PLAN_CHANGES_ACTIVE ? 'AVAILABLE' : 'OFF',
         canStartTrials: isOrgOwner(ctx.orgRole),
         canPay: isOrgOwner(ctx.orgRole),
         trial: { trialDays: MODULE_PLAN_DEFAULTS.trialDays, graceDays: MODULE_PLAN_DEFAULTS.graceDays },
@@ -844,10 +844,7 @@ export async function startModuleTrialAsOwner(
 export interface AppliedCardPayments {
     /** Events recorded now. */
     readonly recorded: number;
-    /** Stripe subscriptions with an item that names no offer. */
-    readonly unnamed: readonly string[];
-    /** Offers paid for with a module the organization was never granted, which a payment does not open. */
-    readonly ungranted: readonly ModuleOfferId[];
+    readonly paidForNothing: readonly PaidForNothing[];
 }
 
 /**
@@ -861,7 +858,9 @@ export interface AppliedCardPayments {
  * each only makes us read the customer again. So what is recorded happened, for
  * the writer, when it was read. An older reading that is written later is STALE.
  * And none is lost by it: whatever changed after a reading has an event of its
- * own, whose reading begins later.
+ * own, whose reading begins later. One case is left to the daily comparison: a
+ * first purchase cancelled within seconds, whose newer reading finds nothing and
+ * no row to say it on, before the older one is written.
  *
  * ═══ SENT AGAIN ═══
  *
@@ -890,50 +889,63 @@ export async function applyCardPayments(input: {
         select: SUBSCRIPTION_SELECT,
         take: MODULE_OFFERS.length,
     });
-    const { events, unnamed } = cardPaymentEvents(
-        input.subscriptions,
-        rows.map((r) => ({ offer: r.offer as ModuleOfferId, stripeSubscriptionId: r.stripeSubscriptionId })),
-        offerOfPrice,
-    );
+    const { events, paidForNothing } = cardPaymentEvents(input.subscriptions, rows as (SubscriptionRow & { offer: ModuleOfferId })[], offerOfPrice);
+    const refused = new Map<ModuleOfferId, PaidForNothing>();
+    /** Offers moved by this reading: `rows` no longer says how they stand. */
+    const moved = new Set<ModuleOfferId>();
     let recorded = 0;
     for (const [i, e] of events.entries()) {
         // One after the other: an offer that begins is judged against one that has just ended.
         const occurredAt = new Date(input.readAt.getTime() + i);
-        if (input.differencesOnly === true && !wouldChange(rows, e, occurredAt)) continue;
-        try {
-            await recordModuleBillingEvent({
-                organizationSlug: org.slug,
-                provider: 'STRIPE',
-                providerEventId: `${input.stripeEventId}:${e.offer}:${e.kind}`,
-                offer: e.offer,
-                kind: e.kind,
-                occurredAt,
-                ...(e.seats !== undefined && { seats: e.seats }),
-                stripeSubscriptionId: e.stripeSubscriptionId,
-                requestId: `stripe:${input.stripeEventId}`,
-            });
-            recorded++;
-        } catch (err) {
-            const reason = err instanceof ConflictError ? (err.details as { reason?: string } | undefined)?.reason : undefined;
-            if (reason !== MODULE_BILLING_EVENT_ID_REUSED) throw err;
+        let outcome = input.differencesOnly === true && !moved.has(e.offer) ? outcomeWithoutChange(rows, e, occurredAt) : null;
+        if (outcome === null) {
+            try {
+                ({ outcome } = await recordModuleBillingEvent({
+                    organizationSlug: org.slug,
+                    provider: 'STRIPE',
+                    providerEventId: `${input.stripeEventId}:${e.offer}:${e.kind}`,
+                    offer: e.offer,
+                    kind: e.kind,
+                    occurredAt,
+                    ...(e.seats !== undefined && { seats: e.seats }),
+                    stripeSubscriptionId: e.stripeSubscriptionId,
+                    requestId: `stripe:${input.stripeEventId}`,
+                }));
+                recorded++;
+                moved.add(e.offer);
+            } catch (err) {
+                const reason = err instanceof ConflictError ? (err.details as { reason?: string } | undefined)?.reason : undefined;
+                if (reason !== MODULE_BILLING_EVENT_ID_REUSED) throw err;
+            }
+        }
+        if (outcome === 'REFUSED' && e.stripeSubscriptionId !== null) {
+            refused.set(e.offer, { stripeSubscriptionId: e.stripeSubscriptionId, offer: e.offer, why: 'REFUSED' });
         }
     }
-    const paid = events.filter((e) => e.kind === 'ACTIVATED').map((e) => e.offer);
-    const granted = paid.length === 0 ? [] : await readOrganizationGrantedModules(input.organizationId);
-    return { recorded, unnamed, ungranted: paid.filter((offer) => !OFFER_MODULES[offer].every((m) => granted.includes(m))) };
+    const begun = events.filter((e) => e.kind === 'ACTIVATED' && !refused.has(e.offer));
+    const granted = begun.length === 0 ? [] : await readOrganizationGrantedModules(input.organizationId);
+    const ungranted = begun.flatMap((e): PaidForNothing[] =>
+        e.stripeSubscriptionId === null || OFFER_MODULES[e.offer].every((m) => granted.includes(m))
+            ? []
+            : [{ stripeSubscriptionId: e.stripeSubscriptionId, offer: e.offer, why: 'NOT_GRANTED' }],
+    );
+    return { recorded, paidForNothing: [...paidForNothing, ...refused.values(), ...ungranted] };
 }
 
-/** Whether the writer, given the event now, would move the subscription or what stands behind it. */
-function wouldChange(rows: readonly SubscriptionRow[], e: CardPaymentEvent, occurredAt: Date): boolean {
+/**
+ * What the writer would answer to an event that moves neither the subscription
+ * nor what stands behind it; `null` for one that does, and is to be recorded.
+ */
+function outcomeWithoutChange(rows: readonly SubscriptionRow[], e: CardPaymentEvent, occurredAt: Date): ModuleBillingEventOutcome | null {
     const row = rows.find((r) => r.offer === e.offer) ?? null;
-    const others = rows.filter((r) => r.offer !== e.offer);
-    const plan = planModuleBillingEvent(
+    const { outcome } = planModuleBillingEvent(
         row,
         { kind: e.kind, provider: 'STRIPE', occurredAt, ...(e.seats !== undefined && { seats: e.seats }) },
         new Date(),
-        billingContextOf(e.offer, others),
+        billingContextOf(e.offer, rows),
     );
-    return plan.outcome === 'APPLIED' || (plan.outcome === 'IGNORED' && row?.stripeSubscriptionId !== e.stripeSubscriptionId);
+    const moves = outcome === 'APPLIED' || (outcome === 'IGNORED' && row?.stripeSubscriptionId !== e.stripeSubscriptionId);
+    return moves ? null : outcome;
 }
 
 // ─── The lifecycle schedule (P12.2c) ────────────────────────────────

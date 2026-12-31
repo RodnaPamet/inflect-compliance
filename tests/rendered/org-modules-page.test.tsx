@@ -326,23 +326,67 @@ describe('paying by card', () => {
         expect(document.getElementById('org-module-plan-CRM-buy')).toBeNull();
     });
 
-    it('starts at the seats given, warns below them, and shows the server’s refusal', async () => {
+    const seats = [
+        { module: 'CRM' as const, claimed: 2, reserved: 0 },
+        { module: 'ERP' as const, claimed: 3, reserved: 1 },
+    ];
+
+    it('starts at the seats given and held, warns below the given ones, and shows the server’s refusal', async () => {
         const user = userEvent.setup();
         stubFetch(() => ({ ok: false, body: { error: { code: 'CONFLICT', message: 'Paid already' } } }));
-        render(<ModulePlansSection plans={paying()} seatsGiven={{ CRM: 2, ERP: 3 }} />);
+        render(<ModulePlansSection plans={paying()} seats={seats} />);
         await user.click(document.getElementById('org-module-plan-BUSINESS-buy') as HTMLElement);
         const dialog = await screen.findByTestId('org-module-buy-dialog');
-        expect(within(dialog).getByRole('spinbutton')).toHaveValue('3');
+        const field = within(dialog).getByRole('spinbutton');
+        expect(field).toHaveValue('4');
         expect(dialog).toHaveTextContent('Everyone who uses CRM · ERP needs a seat.');
+        expect(dialog).toHaveTextContent('3 seats are given now.');
+        const fewer = within(dialog).getByRole('button', { name: EN.buy.fewer });
+        // One seat fewer is the one held for an invitation: nobody loses the module.
+        await user.click(fewer);
         expect(screen.queryByTestId('org-module-buy-too-few')).toBeNull();
-        await user.click(within(dialog).getByRole('button', { name: EN.buy.fewer }));
-        expect(screen.getByTestId('org-module-buy-too-few')).toHaveTextContent(EN.buy.tooFew);
+        await user.click(fewer);
+        // Said to a screen reader as it appears.
+        expect(within(dialog).getByRole('status')).toHaveTextContent(EN.buy.tooFew);
         // Nothing is sent while the person chooses.
         expect(calls).toEqual([]);
 
         await user.click(document.getElementById('org-module-buy-submit') as HTMLElement);
         expect(await screen.findByTestId('org-module-buy-error')).toHaveTextContent('Paid already');
         expect(calls).toEqual([{ url: '/api/org/acme/module-plans/checkout', method: 'POST', body: { offer: 'BUSINESS', seats: 2 } }]);
+        // The plans behind the dialog are no longer as they were shown.
+        expect(mockRefresh).toHaveBeenCalled();
+    });
+
+    it('sends whole seats, whatever is typed', async () => {
+        const user = userEvent.setup();
+        stubFetch(() => ({ ok: false, body: { error: { code: 'CONFLICT', message: 'Paid already' } } }));
+        render(<ModulePlansSection plans={paying()} />);
+        await user.click(document.getElementById('org-module-plan-CRM-buy') as HTMLElement);
+        const dialog = await screen.findByTestId('org-module-buy-dialog');
+        const field = within(dialog).getByRole('spinbutton');
+        await user.clear(field);
+        await user.type(field, '2.6');
+        await user.click(document.getElementById('org-module-buy-submit') as HTMLElement);
+        await screen.findByTestId('org-module-buy-error');
+        expect(calls[0].body).toEqual({ offer: 'CRM', seats: 3 });
+    });
+
+    it('stays open while it asks for the page, and is free again when the back button brings it back', async () => {
+        const user = userEvent.setup();
+        let answer: () => void = () => undefined;
+        global.fetch = jest.fn(() => new Promise((resolve) => (answer = () => resolve({ ok: true, status: 200, json: async () => ({ url: 'https://pay.example.test/session' }) })))) as unknown as typeof fetch;
+        render(<ModulePlansSection plans={paying()} />);
+        await user.click(document.getElementById('org-module-plan-CRM-buy') as HTMLElement);
+        const submit = document.getElementById('org-module-buy-submit') as HTMLButtonElement;
+        await user.click(submit);
+        await user.keyboard('{Escape}');
+        expect(screen.getByTestId('org-module-buy-dialog')).toBeInTheDocument();
+        answer();
+        await waitFor(() => expect(left).toHaveBeenCalled());
+        expect(submit).toBeDisabled();
+        window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+        await waitFor(() => expect(submit).toBeEnabled());
     });
 
     it('goes to the page the server answers, and shows no error on the way', async () => {
@@ -366,9 +410,11 @@ describe('paying by card', () => {
         expect(calls).toEqual([{ url: '/api/org/acme/module-plans/portal', method: 'POST', body: undefined }]);
     });
 
-    it('coming back from a payment says that it is being confirmed', () => {
+    it('coming back from a payment says so once: a reload does not say it again', () => {
+        window.history.replaceState(null, '', '/org/acme/modules?payment=done');
         render(<ModulePlansSection plans={paying()} paymentDone />);
         expect(screen.getByTestId('org-module-plans-payment-done')).toHaveTextContent(EN.plans.paymentDone);
+        expect(window.location.pathname + window.location.search).toBe('/org/acme/modules');
     });
 });
 

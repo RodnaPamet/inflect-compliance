@@ -40,6 +40,8 @@ it.each([
     ['NOT_GRANTED', { offer: 'BUSINESS', granted: ['CRM'] }],
     ['PAID_BY_CARD', { subscriptions: [plan('CRM', { stripeSubscriptionId: 'sub_1' })] }],
     ['PAID_BY_CARD', { offer: 'BUSINESS', subscriptions: [plan('ERP', { status: 'PAST_DUE', stripeSubscriptionId: 'sub_1' })] }],
+    // Ended here after weeks unpaid, and still in Stripe: buying it again would be charged beside it.
+    ['PAID_BY_CARD', { subscriptions: [plan('BUSINESS', { status: 'ENDED', stripeSubscriptionId: 'sub_1' })] }],
     ['HAS_PLAN', { subscriptions: [plan('CRM')] }],
     ['HAS_PLAN', { subscriptions: [plan('BUSINESS', { status: 'SUSPENDED' })] }],
     ['HAS_PLAN', { subscriptions: [plan('CRM', { status: 'TRIALING', paymentHeldSince: new Date(0) })] }],
@@ -57,7 +59,7 @@ it('every refusal is met above, and the first that holds is the answer', () => {
 });
 
 it('a trial, a plan that ended and a plan of another module keep nobody from buying', () => {
-    for (const s of [plan('CRM', { status: 'TRIALING' }), plan('BUSINESS', { status: 'ENDED', stripeSubscriptionId: 'sub_1' }), plan('ERP', { stripeSubscriptionId: 'sub_2' }), plan('PM')]) {
+    for (const s of [plan('CRM', { status: 'TRIALING' }), plan('BUSINESS', { status: 'ENDED' }), plan('ERP', { stripeSubscriptionId: 'sub_2' }), plan('PM')]) {
         expect(refusal({ subscriptions: [s] })).toBeNull();
     }
 });

@@ -26,6 +26,7 @@ export function ModuleOfferRow({
     onStartTrial,
     onBuy,
     onManagePayment,
+    openingPortal = false,
 }: {
     plan: ModuleOfferPlanView;
     canStartTrials: boolean;
@@ -35,6 +36,7 @@ export function ModuleOfferRow({
     onBuy: () => void;
     /** Absent for whoever may not pay. */
     onManagePayment?: () => void;
+    openingPortal?: boolean;
 }) {
     const t = useTranslations('org.modules');
     const tm = useTranslations('modules');
@@ -77,6 +79,8 @@ export function ModuleOfferRow({
                             variant="secondary"
                             size="sm"
                             onClick={onManagePayment}
+                            loading={openingPortal}
+                            disabled={openingPortal}
                             id={`org-module-plan-${plan.offer}-payment`}
                         >
                             {t('plans.managePayment')}

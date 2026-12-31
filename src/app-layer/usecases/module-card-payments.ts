@@ -29,8 +29,10 @@
  *
  * ═══ NOTHING IS DROPPED IN SILENCE ═══
  *
- * Any refusal or failure throws, the route answers 5xx, and Stripe sends the
- * event again for up to three days: also while module plan changes are paused.
+ * Any failure throws, the route answers 5xx, and Stripe sends the event again
+ * for up to three days: also while module plan changes are paused. A payment
+ * that gives nothing here is not one that Stripe could mend by sending it again:
+ * it is answered, and an operator told (`PaidForNothing`).
  * Checkout's own brake (`MODULE_PAID_CHECKOUT_ACTIVE`) is not asked: it stops
  * new purchases, and who has bought must go on being served.
  *
@@ -45,6 +47,7 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { offerPaymentsOf } from '@/lib/billing/module-card-payments';
 import { sharesModule, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
 import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
+import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import type { ModuleOfferId } from '@/lib/billing/module-plans';
 import { modulePortalConfiguration, offerOfPrice, seatPriceOf } from '@/lib/billing/module-prices';
 import { ConflictError, forbidden } from '@/lib/errors/types';
@@ -53,6 +56,7 @@ import { isOrgOwner } from '@/lib/org-roles';
 import { createPortalSession, idOf } from '@/lib/stripe';
 import {
     cardSubscriptionsOf,
+    closeOpenCheckouts,
     createOrganizationCustomer,
     isDeletedOrganizationCustomer,
     openSeatCheckout,
@@ -95,32 +99,20 @@ export async function applyModuleCardEvent(event: Stripe.Event): Promise<boolean
 
     const readAt = new Date();
     const subscriptions = await cardSubscriptionsOf(stripeCustomerId);
-    const applied = await applyCardPayments({
+    const { paidForNothing } = await applyCardPayments({
         organizationId: account.organizationId,
         stripeEventId: event.id,
         readAt,
         subscriptions,
     });
-    warnOfPaidForNothing(account.organizationId, applied);
+    warnOfPaidForNothing(account.organizationId, paidForNothing);
     return true;
 }
 
-/**
- * An operator has to look: somebody pays, and nothing comes of it. The customer
- * portal offers everybody the same plans, so an owner can change to one with a
- * module that the organization was never granted.
- */
-function warnOfPaidForNothing(organizationId: string, { unnamed, ungranted }: AppliedCardPayments): void {
-    if (unnamed.length > 0) {
-        logger.warn('An organization pays Stripe for something that names no module', {
-            component: COMPONENT,
-            organizationId,
-            stripeSubscriptionIds: unnamed,
-        });
-    }
-    if (ungranted.length > 0) {
-        logger.warn('An organization pays for a module that it was not granted', { component: COMPONENT, organizationId, offers: ungranted });
-    }
+/** An operator has to look, in Stripe or here: somebody pays, and nothing comes of it. */
+function warnOfPaidForNothing(organizationId: string, payments: AppliedCardPayments['paidForNothing']): void {
+    if (payments.length === 0) return;
+    logger.warn('An organization pays Stripe for something it does not get', { component: COMPONENT, organizationId, payments });
 }
 
 // ─── The daily comparison (8.7c) ────────────────────────────────────
@@ -148,6 +140,9 @@ export const MODULE_PAYMENT_OWNER_ONLY = 'MODULE_PAYMENT_OWNER_ONLY' as const;
 
 /** The refusal code while nobody can pay by card (`MODULE_PAID_CHECKOUT_ACTIVE`). */
 export const MODULE_PAID_CHECKOUT_OFF = 'MODULE_PAID_CHECKOUT_OFF' as const;
+
+/** The refusal code where this deployment has no portal settings for modules. */
+export const MODULE_PAYMENT_PORTAL_NOT_SET = 'MODULE_PAYMENT_PORTAL_NOT_SET' as const;
 
 /** The refusal code where no card of the organization's ever paid for a module. */
 export const MODULE_NOTHING_PAID_BY_CARD = 'MODULE_NOTHING_PAID_BY_CARD' as const;
@@ -217,7 +212,7 @@ async function recordWhatIsPaid(organizationId: string, why: string): Promise<bo
 export interface CardPaymentComparison {
     /** What the organization's subscriptions did not say yet, now recorded. */
     readonly recorded: number;
-    /** Payments that name no module, or one the organization was not granted. */
+    /** Payments that give nothing (`PaidForNothing`). */
     readonly paidForNothing: number;
 }
 
@@ -228,15 +223,15 @@ export async function compareCardPayments(
 ): Promise<CardPaymentComparison> {
     const readAt = new Date();
     const subscriptions = await cardSubscriptionsOf(account.stripeCustomerId);
-    const applied = await applyCardPayments({
+    const { recorded, paidForNothing } = await applyCardPayments({
         organizationId: account.organizationId,
         stripeEventId: `${why}:${account.stripeCustomerId}:${readAt.getTime()}`,
         readAt,
         subscriptions,
         differencesOnly: true,
     });
-    warnOfPaidForNothing(account.organizationId, applied);
-    return { recorded: applied.recorded, paidForNothing: applied.unnamed.length + applied.ungranted.length };
+    warnOfPaidForNothing(account.organizationId, paidForNothing);
+    return { recorded, paidForNothing: paidForNothing.length };
 }
 
 /**
@@ -275,7 +270,8 @@ export async function openModuleCheckoutAsOwner(
 ): Promise<{ readonly url: string }> {
     await assertMayPay(ctx, 'checkout');
     assertOfferSold(input.offer);
-    if (!MODULE_PAID_CHECKOUT_ACTIVE) {
+    if (!MODULE_PAID_CHECKOUT_ACTIVE || !MODULE_PLAN_CHANGES_ACTIVE) {
+        // Paused plan changes too: the payment would go through and give nothing until they go on.
         throw new ConflictError('Paying by card is not available yet. Plans are bought through your provider.', { reason: MODULE_PAID_CHECKOUT_OFF });
     }
     let refusal = await readModuleCheckoutRefusal(ctx.organizationId, input.offer);
@@ -288,6 +284,7 @@ export async function openModuleCheckoutAsOwner(
     if (priceId === null) throw checkoutRefusalError('NOT_BY_CARD');
 
     const stripeCustomerId = await customerOfOrganization(ctx);
+    await closeOpenCheckouts(stripeCustomerId);
     const paid = offerPaymentsOf(await cardSubscriptionsOf(stripeCustomerId), [], offerOfPrice).payments;
     if ([...paid.keys()].some((offer) => sharesModule(input.offer, offer))) {
         await recordWhatIsPaid(ctx.organizationId, 'checkout');
@@ -323,11 +320,16 @@ export async function openModulePaymentPortalAsOwner(ctx: OrgContext, input: { r
         where: { organizationId: ctx.organizationId },
         select: { stripeCustomerId: true },
     });
-    const configuration = modulePortalConfiguration();
-    if (account === null || configuration === null || (await isDeletedOrganizationCustomer(account.stripeCustomerId))) {
+    if (account === null || (await isDeletedOrganizationCustomer(account.stripeCustomerId))) {
         // Of a customer deleted in Stripe nothing is left to change, and the page says so once it is recorded.
         await recordWhatIsPaid(ctx.organizationId, 'portal');
-        throw new ConflictError('No card of this organization pays for a module.', { reason: MODULE_NOTHING_PAID_BY_CARD });
+        throw new ConflictError('This organization does not pay for a module by card.', { reason: MODULE_NOTHING_PAID_BY_CARD });
+    }
+    const configuration = modulePortalConfiguration();
+    if (configuration === null) {
+        throw new ConflictError('The page where a payment is changed or cancelled is not set up here. Ask your provider.', {
+            reason: MODULE_PAYMENT_PORTAL_NOT_SET,
+        });
     }
     return { url: await createPortalSession(account.stripeCustomerId, input.pageUrl, configuration) };
 }

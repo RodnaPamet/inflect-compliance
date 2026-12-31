@@ -7641,10 +7641,17 @@ As built (8.7a, what a card pays for reaches the subscriptions), 2026-12-31:
   by the second and sends several within one, so with Stripe's time a payment could be refused as older than the
   creation it belongs to. Recorded is therefore when the reading began. A reading that arrives late is stale, and
   nothing is lost by it: whatever changed after a reading has an event of its own, whose reading begins later.
-- **Who has the last word.** The end of a card's payments ends only what a card pays for
-  (`OrganizationModuleSubscription.stripeSubscriptionId`), never what the operator gave by hand. A suspension is the
-  operator's: next month's payment moves the seats and leaves it standing. While a payment is owed the seats stay as
-  they were, so nobody gets fifty seats for seven days by a card that fails.
+- **Who has the last word.** The operator. A card's end ends only what a card pays for
+  (`OrganizationModuleSubscription.stripeSubscriptionId`), and a payment does not take over a plan given by hand, nor
+  bring back one ended by hand. A suspension is neither lifted nor ended by a card, and a plan that a card begins beside
+  a suspended one of the same module is suspended too: an owner could else lift it by changing CRM to Inflect Business.
+- **A payment that gives nothing is said**, with its reason and each time (`PaidForNothing`): to the operator, in the
+  log. Sending the event again would mend none of these, so it is acknowledged.
+- **While a payment is owed** the seats stay as they were, so nobody gets fifty seats for seven days by a card that
+  fails. One exception: where nothing stands here for the plan yet, because the card declined a change of plan, it
+  begins as owed with the seats asked for. Its people would else lose the module at once.
+- **"Pays for nothing" is believed only of a customer that Stripe knows.** With the keys of another account or of the
+  test mode Stripe knows none of them, and every paid plan would have ended the next morning.
 - **Migration** `20270406100000_organization_billing_account`: a table that starts empty and a nullable column.
 - **Tests.** `tests/integration/module-card-payments.test.ts` sends events signed by Stripe's own library to the real
   route over the real database, with a stand-in for what Stripe answers. No test here has talked to Stripe itself; that
@@ -7661,9 +7668,10 @@ As built (8.7b, an owner opens the payment page), 2026-12-31:
   (`STRIPE_PORTAL_CONFIGURATION_ID_MODULES`) before a card can pay for it. The portal opens with checkout off too.
 - **The seats are the buyer's to choose.** The dialog starts at the seats given now, and says who loses the module when
   fewer are bought. Nobody gets a seat by the payment.
-- **Not paid twice.** After our own rows Stripe is asked. A payment made a minute ago, whose event is still on its way,
-  is recorded there and then, and the purchase refused. Two owners who open the page at the same moment can still both
-  pay. Both payments count, with the seats of both, and one is cancelled in the portal.
+- **Not paid twice.** A payment page lives for an hour, and opening one ends the customer's other open ones. Then Stripe
+  is asked. A payment made a minute ago, whose event is still on its way, is recorded there and then, and the purchase
+  refused. Two owners who ask for a page in the same second can still both pay. Both payments count, with the seats of
+  both, and one is cancelled in the portal.
 - **Stripe is told** the organization's name and its id here. Nobody's email: Stripe asks whoever pays for one.
 - **VAT.** Stripe adds it only for the countries registered in the account. With none registered it charges no VAT and
   says nothing, so that is a step of the runbook.
@@ -7675,10 +7683,11 @@ As built (8.7c, once a day the payments are compared with Stripe), 2026-12-31:
 - **What it is.** The first step of the daily pass over subscriptions. Every organization with a Stripe customer is read
   from Stripe, and what no webhook brought is recorded. Only a difference is written: the writer's own rule is asked
   first (`wouldChange`), or each day would add a line to the event log. A webhook's reading is recorded either way.
-- **It says when it had to.** A difference is a warning, because the webhook should have brought it. Three failures in a
-  row end the step for the day and never the rest of the pass.
-- **Paid for nothing.** The portal offers every customer the same plans, so an owner can change to one with a module
-  their organization was never granted. A payment grants none, so an operator is told, with each event and each day.
+- **It says when it had to.** A difference is a warning, because the webhook should have brought it. When Stripe does not
+  answer three times in a row the step ends for the day, and never the rest of the pass. One organization that fails by
+  itself keeps nobody behind it from being read.
+- **Read by two reviewers before it went up**, who found sixteen faults, five of them of money or access. What they
+  changed is written where it belongs above.
 
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 

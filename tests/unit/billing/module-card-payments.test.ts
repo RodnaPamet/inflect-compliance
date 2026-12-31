@@ -11,20 +11,26 @@ import {
 import { offerOfPrice, seatPriceOf } from '@/lib/billing/module-prices';
 import type { ModuleOfferId } from '@/lib/billing/module-plans';
 
-const PRICES: Record<string, ModuleOfferId> = { price_crm: 'CRM', price_erp: 'ERP', price_business: 'BUSINESS' };
+const PRICES: Record<string, ModuleOfferId> = { price_crm: 'CRM', price_erp: 'ERP', price_business: 'BUSINESS', price_pm: 'PM' };
 const byPrice = (id: string) => PRICES[id] ?? null;
 
 function sub(id: string, status: string, items: Array<[price: string | null, quantity: number | null]>, namedOffer: ModuleOfferId | null = null): CardSubscription {
     return { id, status, namedOffer, items: items.map(([priceId, quantity]) => ({ priceId, quantity })) };
 }
-const row = (offer: ModuleOfferId, stripeSubscriptionId: string | null): CardPaidRow => ({ offer, stripeSubscriptionId });
+const row = (offer: ModuleOfferId, stripeSubscriptionId: string | null, over: Partial<CardPaidRow> = {}): CardPaidRow => ({
+    offer,
+    status: 'ACTIVE',
+    provider: stripeSubscriptionId === null ? 'OPERATOR' : 'STRIPE',
+    stripeSubscriptionId,
+    ...over,
+});
 const read = (subs: CardSubscription[], rows: CardPaidRow[] = []) => cardPaymentEvents(subs, rows, byPrice);
 
 describe('what the customer pays for', () => {
     it.each(['active', 'trialing'])('%s: the offer, with the seats bought', (status) => {
         expect(read([sub('sub_1', status, [['price_crm', 5]])])).toEqual({
             events: [{ offer: 'CRM', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' }],
-            unnamed: [],
+            paidForNothing: [],
         });
     });
 
@@ -35,7 +41,7 @@ describe('what the customer pays for', () => {
     });
 
     it.each(['incomplete', 'incomplete_expired', 'canceled'])('%s: nothing', (status) => {
-        expect(read([sub('sub_1', status, [['price_crm', 5]])])).toEqual({ events: [], unnamed: [] });
+        expect(read([sub('sub_1', status, [['price_crm', 5]])])).toEqual({ events: [], paidForNothing: [] });
     });
 
     it('adds up the seats of two subscriptions of one offer, and names the first', () => {
@@ -60,7 +66,7 @@ describe('what the customer pays for', () => {
     });
 
     it.each([0, null])('an item with %s seats buys nothing', (quantity) => {
-        expect(read([sub('sub_1', 'active', [['price_crm', quantity]])])).toEqual({ events: [], unnamed: [] });
+        expect(read([sub('sub_1', 'active', [['price_crm', quantity]])])).toEqual({ events: [], paidForNothing: [] });
     });
 });
 
@@ -82,6 +88,56 @@ describe('what ended', () => {
     });
 });
 
+describe('a plan that begins owed', () => {
+    const owed = sub('sub_1', 'past_due', [['price_business', 5]]);
+
+    it('is begun and then unpaid where nothing stands here for it: a change of plan that the card declined', () => {
+        expect(read([owed], [row('CRM', 'sub_1')]).events).toEqual([
+            { offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null },
+            { offer: 'BUSINESS', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' },
+            { offer: 'BUSINESS', kind: 'PAYMENT_FAILED', stripeSubscriptionId: 'sub_1' },
+        ]);
+        expect(read([owed], [row('BUSINESS', null, { status: 'ENDED' })]).events.map((e) => e.kind)).toEqual(['ACTIVATED', 'PAYMENT_FAILED']);
+    });
+
+    it('is only unpaid where it stands, also after it was ended for that', () => {
+        for (const status of ['ACTIVE', 'PAST_DUE', 'ENDED']) {
+            expect(read([owed], [row('BUSINESS', 'sub_1', { status, provider: 'LIFECYCLE' })]).events.map((e) => e.kind)).toEqual(['PAYMENT_FAILED']);
+        }
+    });
+});
+
+describe('a payment for nothing', () => {
+    const pays = [sub('sub_1', 'active', [['price_erp', 3]])];
+    const nothing = (why: string, offer = 'ERP') => ({ events: [], paidForNothing: [{ stripeSubscriptionId: 'sub_1', offer, why }] });
+
+    it('does not take over a plan that the operator gave, in any state of it', () => {
+        for (const status of ['ACTIVE', 'PAST_DUE', 'SUSPENDED']) {
+            expect(read(pays, [row('ERP', null, { status })])).toEqual(nothing('GIVEN_BY_HAND'));
+        }
+        // A trial and a plan that is over are bought.
+        for (const status of ['TRIALING', 'ENDED']) {
+            expect(read(pays, [row('ERP', null, { status })]).events.map((e) => e.kind)).toEqual(['ACTIVATED']);
+        }
+    });
+
+    it('does not bring back what the operator ended, and does what the daily job ended', () => {
+        for (const provider of ['OPERATOR', 'SANDBOX']) {
+            expect(read(pays, [row('ERP', 'sub_1', { status: 'ENDED', provider })])).toEqual(nothing('ENDED_BY_HAND'));
+        }
+        for (const provider of ['LIFECYCLE', 'STRIPE']) {
+            expect(read(pays, [row('ERP', 'sub_1', { status: 'ENDED', provider })]).events.map((e) => e.kind)).toEqual(['ACTIVATED']);
+        }
+        // Bought anew after that: another subscription.
+        expect(read(pays, [row('ERP', 'sub_0', { status: 'ENDED', provider: 'OPERATOR' })]).events.map((e) => e.kind)).toEqual(['ACTIVATED']);
+    });
+
+    it('is one for an offer that is not on sale, and the rest is read all the same', () => {
+        expect(read([sub('sub_1', 'active', [['price_pm', 3]])])).toEqual(nothing('NOT_SOLD', 'PM'));
+        expect(read([sub('sub_1', 'active', [['price_pm', 3], ['price_crm', 2]])]).events.map((e) => e.offer)).toEqual(['CRM']);
+    });
+});
+
 describe('a price that is not configured', () => {
     it('is the offer the subscription already stands behind, before what its checkout wrote', () => {
         const old = sub('sub_1', 'active', [['price_last_year', 5]], 'CRM');
@@ -92,10 +148,10 @@ describe('a price that is not configured', () => {
     });
 
     it('is nobody’s where neither says it, or where the subscription holds several things', () => {
-        expect(read([sub('sub_1', 'active', [['price_other', 1]])])).toEqual({ events: [], unnamed: ['sub_1'] });
+        expect(read([sub('sub_1', 'active', [['price_other', 1]])])).toEqual({ events: [], paidForNothing: [{ stripeSubscriptionId: 'sub_1', offer: null, why: 'NAMES_NO_OFFER' }] });
         expect(read([sub('sub_2', 'active', [['price_other', 1], ['price_crm', 5]], 'ERP')])).toEqual({
             events: [{ offer: 'CRM', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_2' }],
-            unnamed: ['sub_2'],
+            paidForNothing: [{ stripeSubscriptionId: 'sub_2', offer: null, why: 'NAMES_NO_OFFER' }],
         });
     });
 

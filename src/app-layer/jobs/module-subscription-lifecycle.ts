@@ -13,8 +13,10 @@
  *      what it pays for there is compared with its subscriptions here, and a
  *      difference is recorded as `STRIPE` events (`compareCardPayments`). It
  *      finds what no webhook brought, and is logged as a warning when it finds
- *      something, because the webhook should have. After three failures in a row
- *      it stops until the next day: Stripe is down, or the key is wrong. A
+ *      something, because the webhook should have. When Stripe did not answer three
+ *      times in a row it stops until the next day. A failure of one organization
+ *      alone does not count: it would keep everybody behind it from being read,
+ *      every day. A
  *      self-hosted deployment has no Stripe, and the plan-change brake pauses
  *      this step as it does the next.
  *   1. OFFBOARDING. Every subscription lapsed read-only for
@@ -44,6 +46,7 @@ import { getBillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import { COMMERCIALLY_GOVERNED_MODULES } from '@/lib/billing/module-plans';
 import { moduleNoticesOf } from '@/lib/billing/module-lifecycle';
+import { SubscriptionRefetchError } from '@/lib/stripe';
 import { readModuleTermAudience } from '@/lib/server/module-grants.server';
 import { compareCardPayments, readCardPayingOrganizations, type CardPayingOrganization } from '../usecases/module-card-payments';
 import {
@@ -59,7 +62,7 @@ export const JOB_NAME = 'module-subscription-lifecycle';
 const PAGE_SIZE = 500;
 /** Pages read per step per pass. */
 const MAX_PAGES = 20;
-/** Customers that Stripe could not be asked about, one after the other, before the step gives up for the day. */
+/** Customers that Stripe did not answer about, one after the other, before the step gives up for the day. */
 const MAX_FAILURES_IN_A_ROW = 3;
 
 export interface ModuleSubscriptionLifecycleResult {
@@ -75,7 +78,7 @@ export interface ModuleSubscriptionLifecycleResult {
         readonly compared: number;
         /** Changes that no webhook had brought. */
         readonly recorded: number;
-        /** Payments that open nothing: they name no module, or one that was not granted. */
+        /** Payments that give nothing, each logged with its reason. */
         readonly paidForNothing: number;
         readonly failed: number;
         /** Stopped after `MAX_FAILURES_IN_A_ROW`. */
@@ -145,7 +148,7 @@ async function compareAllCardPayments(): Promise<ModuleSubscriptionLifecycleResu
                 }
             } catch (err) {
                 r.failed++;
-                r.gaveUp = ++failuresInARow >= MAX_FAILURES_IN_A_ROW;
+                if (err instanceof SubscriptionRefetchError) r.gaveUp = ++failuresInARow >= MAX_FAILURES_IN_A_ROW;
                 logger.warn('the card payments of an organization were not compared with Stripe', {
                     component: JOB_NAME,
                     organizationId: account.organizationId,

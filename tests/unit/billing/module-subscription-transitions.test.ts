@@ -413,17 +413,20 @@ describe('an offer sharing a module with another subscription (P12.H)', () => {
     });
 
     it('reads the context from the offers that share a module, and from no other', () => {
-        const row = (offer: string, lastEventAt: Date, paymentHeldSince: Date | null = null) => ({ offer, lastEventAt, paymentHeldSince });
+        const row = (offer: string, lastEventAt: Date, paymentHeldSince: Date | null = null) => ({ offer, status: offer === 'BUSINESS' ? 'SUSPENDED' : 'ACTIVE', lastEventAt, paymentHeldSince });
         expect(billingContextOf('ERP', [row('BUSINESS', at(-10)), row('CRM', at(-2), at(-3))])).toEqual({
             heldOnSharedModule: false,
+            suspendedOnSharedModule: true,
             sharedOfferLastEventAt: at(-10),
         });
         expect(billingContextOf('BUSINESS', [row('ERP', at(-10)), row('CRM', at(-2), at(-3))])).toEqual({
             heldOnSharedModule: true,
+            suspendedOnSharedModule: false,
             sharedOfferLastEventAt: at(-2),
         });
         expect(billingContextOf('CRM', [row('ERP', at(-1), at(-1)), row('CRM', at(-5))])).toEqual({
             heldOnSharedModule: false,
+            suspendedOnSharedModule: false,
             sharedOfferLastEventAt: null,
         });
     });
@@ -443,8 +446,23 @@ describe('a suspension and a card that goes on being charged', () => {
         }
     });
 
-    it('is lifted by the operator, and ended by either', () => {
+    it('is lifted and ended by the operator alone', () => {
         expect(planModuleBillingEvent(suspended, event('ACTIVATED', { provider: RECONCILING_PROVIDER }), NOW)).toMatchObject({ outcome: 'APPLIED', next: { status: 'ACTIVE' } });
-        expect(planModuleBillingEvent(suspended, event('ENDED', card), NOW)).toMatchObject({ outcome: 'APPLIED', next: { status: 'ENDED' } });
+        expect(planModuleBillingEvent(suspended, event('ENDED', { provider: RECONCILING_PROVIDER }), NOW)).toMatchObject({ outcome: 'APPLIED', next: { status: 'ENDED' } });
+        expect(planModuleBillingEvent(suspended, event('ENDED', card), NOW)).toMatchObject({ outcome: 'IGNORED', code: 'ALREADY_SUSPENDED', next: { status: 'SUSPENDED' } });
+    });
+
+    it('is not got round by a card that begins another offer of the same module', () => {
+        const beside = { suspendedOnSharedModule: true };
+        const begins = event('ACTIVATED', { ...card, seats: 9 });
+        for (const from of [null, current({ status: 'ENDED' }), current({ status: 'TRIALING' })]) {
+            expect(planModuleBillingEvent(from, begins, NOW, beside)).toMatchObject({ outcome: 'APPLIED', next: { status: 'SUSPENDED', seats: 9 } });
+        }
+        // The operator lifts it there, and what runs since goes on: more seats, a payment made good.
+        expect(planModuleBillingEvent(null, event('ACTIVATED', { provider: RECONCILING_PROVIDER }), NOW, beside)).toMatchObject({ next: { status: 'ACTIVE' } });
+        expect(planModuleBillingEvent(current({}), begins, NOW, beside)).toMatchObject({ next: { status: 'ACTIVE', seats: 9 } });
+        expect(planModuleBillingEvent(current({ status: 'PAST_DUE' }), begins, NOW, beside)).toMatchObject({ next: { status: 'ACTIVE', seats: 9 } });
+        // Beside a plan that is not suspended nothing is held back.
+        expect(planModuleBillingEvent(null, begins, NOW, { suspendedOnSharedModule: false })).toMatchObject({ next: { status: 'ACTIVE' } });
     });
 });

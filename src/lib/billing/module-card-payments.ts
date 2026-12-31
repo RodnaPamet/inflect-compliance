@@ -29,12 +29,25 @@
  *   anything else               a status this build does not know is no proof
  *                               of a payment: owed (#5082)
  *
- * ═══ ONLY WHAT WAS BOUGHT BY CARD ENDS BY CARD ═══
+ * ═══ WHAT THE OPERATOR DECIDED STAYS ═══
  *
  * A subscription the operator gave by hand has no Stripe subscription behind
- * it (`stripeSubscriptionId`), so nothing in Stripe can end it.
+ * it (`stripeSubscriptionId`), so nothing in Stripe can end it, and no payment
+ * takes it over: an owner who changes CRM to ERP in the portal, where the
+ * operator gave ERP with fifty seats, would otherwise be left with their three,
+ * and with none once the card stops. Nor does a payment bring back what the
+ * operator ended while the card went on. Both are payments for nothing, and so
+ * named to the operator (`PaidForNothing`), who settles them in Stripe.
+ *
+ * ═══ A PLAN THAT BEGINS OWED ═══
+ *
+ * A subscription that was never paid is `incomplete`, which is nothing. One that
+ * is owed was paid before: by its first months here, or as another offer, when a
+ * change of plan in the portal was charged and the card declined. Where nothing
+ * stands here for it yet it is recorded as begun and then unpaid, so its people
+ * have the same days of grace as anybody's.
  */
-import type { ModuleOfferId } from './module-plans';
+import { isSoldOffer, type ModuleOfferId } from './module-plans';
 import type { ModuleBillingEventKindId } from './module-subscription-transitions';
 
 /** One item of a Stripe subscription: seats of one price. */
@@ -55,7 +68,26 @@ export interface CardSubscription {
 /** The organization's row for an offer, as far as it matters here. */
 export interface CardPaidRow {
     readonly offer: ModuleOfferId;
+    readonly status: string;
+    /** Who sent its last event. */
+    readonly provider: string;
     readonly stripeSubscriptionId: string | null;
+}
+
+/**
+ * A payment that gives nothing here, for an operator to settle:
+ *
+ *   NAMES_NO_OFFER  the price is no offer's, and nothing on the subscription says which
+ *   NOT_SOLD        the offer has a price in Stripe and is not on sale here
+ *   GIVEN_BY_HAND   the operator gave the same plan, which stands as it is
+ *   ENDED_BY_HAND   the operator ended the plan, and the card goes on paying
+ *   NOT_GRANTED     the organization was never granted a module of it
+ *   REFUSED         the writer refused it, for a payment held on a shared module
+ */
+export interface PaidForNothing {
+    readonly stripeSubscriptionId: string;
+    readonly offer: ModuleOfferId | null;
+    readonly why: 'NAMES_NO_OFFER' | 'NOT_SOLD' | 'GIVEN_BY_HAND' | 'ENDED_BY_HAND' | 'NOT_GRANTED' | 'REFUSED';
 }
 
 export interface OfferPayment {
@@ -77,8 +109,7 @@ export interface CardPaymentEvent {
 
 export interface CardPaymentReading {
     readonly events: CardPaymentEvent[];
-    /** Subscriptions with an item that names no offer: somebody pays, and nothing came of it. */
-    readonly unnamed: string[];
+    readonly paidForNothing: PaidForNothing[];
 }
 
 const PAID: readonly string[] = ['active', 'trialing'];
@@ -132,6 +163,23 @@ export function offerPaymentsOf(
     return { payments, unnamed: [...unnamed] };
 }
 
+const GIVEN: readonly string[] = ['ACTIVE', 'PAST_DUE', 'SUSPENDED'];
+/** The providers of the operator's own events. The lifecycle job ends what is owed too long, which a payment brings back. */
+const BY_HAND: readonly string[] = ['OPERATOR', 'SANDBOX'];
+
+/** What an offer that is paid for, or owed, makes of the organization's row for it. */
+function readingOf(offer: ModuleOfferId, p: OfferPayment, row: CardPaidRow | undefined): CardPaymentEvent[] | PaidForNothing['why'] {
+    if (!isSoldOffer(offer)) return 'NOT_SOLD';
+    const { stripeSubscriptionId, seats } = p;
+    const behind = row?.stripeSubscriptionId === stripeSubscriptionId;
+    if (row !== undefined && row.stripeSubscriptionId === null && GIVEN.includes(row.status)) return 'GIVEN_BY_HAND';
+    if (row !== undefined && behind && row.status === 'ENDED' && BY_HAND.includes(row.provider)) return 'ENDED_BY_HAND';
+    const begun: CardPaymentEvent = { offer, kind: 'ACTIVATED', seats, stripeSubscriptionId };
+    if (p.paid) return [begun];
+    const owed: CardPaymentEvent = { offer, kind: 'PAYMENT_FAILED', stripeSubscriptionId };
+    return behind ? [owed] : [begun, owed];
+}
+
 /**
  * The events that bring the organization's subscriptions to what its card
  * pays for. Each states the whole of an offer, also where nothing changed: the
@@ -147,14 +195,14 @@ export function cardPaymentEvents(
     offerOfPrice: (priceId: string) => ModuleOfferId | null,
 ): CardPaymentReading {
     const { payments, unnamed } = offerPaymentsOf(subs, rows, offerOfPrice);
-    const ended = rows
+    const events = rows
         .filter((r) => r.stripeSubscriptionId !== null && !payments.has(r.offer))
         .map((r): CardPaymentEvent => ({ offer: r.offer, kind: 'ENDED', stripeSubscriptionId: null }));
-    const running = [...payments].map(
-        ([offer, p]): CardPaymentEvent =>
-            p.paid
-                ? { offer, kind: 'ACTIVATED', seats: p.seats, stripeSubscriptionId: p.stripeSubscriptionId }
-                : { offer, kind: 'PAYMENT_FAILED', stripeSubscriptionId: p.stripeSubscriptionId },
-    );
-    return { events: [...ended, ...running], unnamed };
+    const paidForNothing = unnamed.map((id): PaidForNothing => ({ stripeSubscriptionId: id, offer: null, why: 'NAMES_NO_OFFER' }));
+    for (const [offer, p] of payments) {
+        const reading = readingOf(offer, p, rows.find((r) => r.offer === offer));
+        if (typeof reading === 'string') paidForNothing.push({ stripeSubscriptionId: p.stripeSubscriptionId, offer, why: reading });
+        else events.push(...reading);
+    }
+    return { events, paidForNothing };
 }
