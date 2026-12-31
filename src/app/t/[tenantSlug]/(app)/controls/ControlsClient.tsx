@@ -1327,6 +1327,8 @@ function ControlsPageInner({
     useKeyboardShortcut(['Escape'], closeQuickView, {
         enabled: !!(selectedControl || selectedTask),
         scope: 'global',
+        // It was opened last: before the selection (2) and the filters and the search (1) of the list beside it.
+        priority: 3,
         description: t('list.closeQuickView'),
     });
     // Evidence cell renderer shared with the inline task sub-rows so their
