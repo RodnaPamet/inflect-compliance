@@ -12,6 +12,7 @@ import { permissionsForMembership } from '@/lib/permissions';
 import { dateAsDay } from '@/lib/erp/books';
 import { ATTEMPT_STEPS, OPEN_ATTEMPT_STATUSES, type ErpAttemptEventKind, type ErpAttemptStatus } from '@/lib/erp/filing/contract';
 import { attemptNextStep, attemptWaitingSince, effectiveAttemptStatus, notSentCodesFor } from '@/lib/erp/filing/attempt-rules';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertErpCommandId, erpFingerprint, erpStaleVersion, isErpRecordId } from '../policy';
 import { lockTaxBook } from '../tax-support';
 
@@ -141,14 +142,14 @@ export async function signedFileRecordedInTx(db: PrismaTx, ctx: RequestContext, 
     return handoff !== null;
 }
 
-/** Somebody always answers for an attempt: an active member who may file. */
+/** Somebody always answers for an attempt: an active member who may file and has a seat, where seats are counted. */
 export async function assertAttemptOwnerInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     const member = isErpRecordId(userId)
         ? await db.tenantMembership.findFirst({
             where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE' }, select: { role: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
         })
         : null;
-    if (!member || !permissionsForMembership(member).erp_accounting.filings_manage) {
-        throw new ConflictError('The owner of an attempt is an active member who may file.', { reason: 'ERP_FILING_OWNER_NOT_ELIGIBLE' });
-    }
+    const notEligible = new ConflictError('The owner of an attempt is an active member who may file.', { reason: 'ERP_FILING_OWNER_NOT_ELIGIBLE' });
+    if (!member || !permissionsForMembership(member).erp_accounting.filings_manage) throw notEligible;
+    await assertSeatsInTx(db, ctx, 'ERP', [userId], notEligible);
 }
