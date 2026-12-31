@@ -27,7 +27,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import * as prismaModule from '../prisma';
-import { computeEntryHash, nextChainTimestamp, toCanonicalTimestamp, toStoredAuditJson } from './canonical-hash';
+import { auditJsonText, computeEntryHash, nextChainTimestamp, toCanonicalTimestamp, toStoredAuditJson } from './canonical-hash';
 import {
     collectPseudonymizationTolerances,
     isToleratedPseudonymization,
@@ -241,8 +241,8 @@ export async function appendAuditEntry(input: AppendAuditInput, client?: PrismaC
             action: input.action,
             // `details` is intentionally NOT forwarded — it can carry
             // human-readable PII. SIEMs consume `detailsJson`.
-            detailsJson: input.detailsJson ?? null,
-            metadataJson: input.metadataJson ?? null,
+            detailsJson: toStoredAuditJson(input.detailsJson ?? null),
+            metadataJson: toStoredAuditJson(input.metadataJson ?? null),
             requestId: input.requestId ?? null,
             occurredAt: streamOccurredAt,
         });
@@ -391,9 +391,9 @@ export async function appendAuditEntryWithin(
         input.details ?? null,
         JSON.stringify(detailsForHash),
         input.requestId ?? null,
-        input.recordIds ? JSON.stringify(input.recordIds) : null,
-        input.metadataJson ? JSON.stringify(input.metadataJson) : null,
-        input.diffJson ? JSON.stringify(input.diffJson) : null,
+        input.recordIds ? auditJsonText(input.recordIds) : null,
+        input.metadataJson ? auditJsonText(input.metadataJson) : null,
+        input.diffJson ? auditJsonText(input.diffJson) : null,
         previousHash,
         entryHash,
         version,
