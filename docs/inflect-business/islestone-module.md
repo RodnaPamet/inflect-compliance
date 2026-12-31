@@ -7395,6 +7395,24 @@ As built (9.2b, the way to the status page), 2026-12-31:
 - **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/security/plain-web-address.test.ts`,
   `tests/unit/env.test.ts`.
 
+As built (9.2c, a launch day in small), 2026-12-31:
+
+- **How many at once** is decision 871: 50 workspaces with 200 people. Until then nothing had measured it:
+  the nightly run times one person, then ten in one workspace.
+- **A seed of many small workspaces** (`npm run seed:pm-scale -- --shape launch`): fifty of six members and
+  1,000 items, four members of each able to sign in.
+- **People who do what people do** (`npm run perf:pm-launch`, `scripts/pm-perf/launch.mjs`): each signs in,
+  keeps the stream open that tells a page of changes, and takes a turn every ten seconds or so, one in nine a
+  change. How often what is a guess in one table (`TURNS`), to be replaced by what the first weeks show.
+- **It fails** when fewer than 995 of 1,000 answers are what was asked for, or when 95 of 100 waits of a kind
+  took longer than two seconds for a page, one for a read or a change, three for a sign-in.
+- **`PM launch load`** runs it every Sunday at that size, and by hand at another.
+- **The first run did not hold,** on 31 December 2026 on a GitHub machine: half of the pages took between two
+  and five seconds, and 13 of 6,020 answers failed. One server process does all the work, on one processor at
+  a time, and it was at its limit while the machine was a little over half busy. The next parts (9.2d to 9.2f)
+  make each turn cost it less.
+- **Tests.** `tests/unit/pm/launch-load.test.ts`.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
@@ -10207,7 +10225,7 @@ and by decision 831 the module calls no provider.
   the launch waits for it and for fixes to what it finds.
 - B. Now, and again before the launch.
 - C. After the launch.
-- *Decided, as recommended: A.* Open: which firm, and the budget. Nothing is ordered.
+- *Decided, as recommended: A.* The budget is decision 872. Decision 874 moved the test behind the launch.
 
 **855. The support address and the status page (9.2).**
 - A. One support address for the whole of inflect, and a status page hosted outside
@@ -10336,3 +10354,34 @@ outside are built.
 - *Decided on 31 December 2026, as recommended: A.* Found after the choice: its price page heads the free
   plan "for personal projects" while its terms say nothing of companies, and telling subscribers needs a paid
   plan. The owner asks them first (`docs/deployment.md`, "The status page"); a "no" brings the question back.
+
+**871. How many customers the server must carry at once on the launch day (H8).**
+- A. 50 workspaces with 200 people at work at once.
+- B. 10 workspaces with 50 people.
+- C. 200 workspaces with 1,000 people.
+- *Decided on 31 December 2026, as recommended: A.* A load test of that size is built (9.2c); what it shows to
+  be slow is mended before the launch.
+
+**872. The budget of the outside penetration test (854).**
+- A. Set, with the repeat test after the mending in it.
+- B. A lower one, for a shorter test or one without the repeat.
+- C. Later: the launch waits for the test.
+- *Decided on 31 December 2026, as recommended: A.* The amount is with the owner, not in this public
+  repository. The request for offers is written; the owner sends it and chooses.
+
+**873. When the module's guides appear on the public help site.**
+- A. On the day of the launch.
+- B. At once.
+- C. A few days before the launch.
+- *Decided on 31 December 2026, as recommended: A.* Until then the 79 guides are checked by every build and
+  published by none (`heldSections` in `site/users/manifest.json`).
+
+**874. The penetration test and Scanent (854, 872).** Scanent is the owner's own product
+([RodnaPamet/scanent](https://github.com/RodnaPamet/scanent)): it lists the agents of an estate and what they
+may do, and its prober sends a fixed set of probes to an agent's door (MCP, A2A or an HTTP chat). Web
+applications, networks and hosts are not in it.
+- A. Scanent first, then the outside firm, both before the launch.
+- B. Scanent now, and the outside firm in the first weeks after the launch.
+- C. Only Scanent.
+- *Decided on 31 December 2026: B, against the recommendation (A).* The launch no longer waits for the outside
+  test. What stands before it instead: the scans of every night and week (`docs/dast.md`) and Scanent's run.
