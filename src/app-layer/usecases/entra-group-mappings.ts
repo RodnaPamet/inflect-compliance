@@ -38,6 +38,7 @@ import {
     EntraGroupMappingCreateSchema,
     EntraGroupMappingUpdateSchema,
 } from '../schemas/entra-group-mapping.schemas';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** Refuses a mapping change that would assign or remove an OWNER-managed role without the key. */
 function assertMayWriteMappingRole(ctx: RequestContext, ...roles: (string | undefined)[]): void {
@@ -69,7 +70,7 @@ export async function createEntraGroupMapping(ctx: RequestContext, raw: unknown)
         if (input.pmRole !== null) await assertWorkspaceHoldsModuleInTx(db, ctx.tenantId, 'PM');
         // The unique key takes one stored in another case, before the form lowered it, for another group.
         const same = await db.tenantEntraGroupMapping.findFirst({
-            where: { tenantId: ctx.tenantId, aadGroupId: { equals: input.aadGroupId, mode: 'insensitive' } },
+            where: { tenantId: ctx.tenantId, aadGroupId: { equals: escapeLike(input.aadGroupId), mode: 'insensitive' } },
             select: { id: true },
         });
         if (same) throw conflict('A mapping for this Entra group already exists');

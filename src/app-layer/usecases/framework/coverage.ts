@@ -16,6 +16,7 @@ import {
     collapseLinksToOwnRequirements,
     resolveFamilyRequirementAliases,
 } from '../../services/framework-representation-aliases';
+import { escapeLike } from '@/lib/db/like-text';
 
 // ─── Two representations of one framework ───
 //
@@ -252,8 +253,8 @@ export async function listTemplates(
     }
     if (filters.search) {
         where.OR = [
-            { code: { contains: filters.search } },
-            { title: { contains: filters.search } },
+            { code: { contains: escapeLike(filters.search) } },
+            { title: { contains: escapeLike(filters.search) } },
         ];
     }
 

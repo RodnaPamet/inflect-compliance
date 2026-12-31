@@ -9,6 +9,7 @@ import { badRequest } from '@/lib/errors/types';
 import { withDeleted } from '@/lib/soft-delete';
 import { parseEnumListFilter, parseIdListFilter } from '../domain/list-filter';
 import { TASK_DELETED_LIST_CAP as DELETED_LIST_CAP } from '@/lib/list-backfill-cap';
+import { escapeLike } from '@/lib/db/like-text';
 
 /**
  * The set of valid `TaskSource` enum members, materialised once from
@@ -518,8 +519,8 @@ export class TaskRepository {
         if (filters.q) {
             and.push({
                 OR: [
-                    { title: { contains: filters.q, mode: 'insensitive' } },
-                    { key: { contains: filters.q, mode: 'insensitive' } },
+                    { title: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                    { key: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                     // A query typed in the reader's language finds the
                     // catalogue rows still holding the English (#5996).
                     ...translatedSearchConditions(filters.q, ['title']),

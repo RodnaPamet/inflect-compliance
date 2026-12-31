@@ -92,6 +92,7 @@ import {
     getAgentRiskAssessmentState,
     saveAgentAssessmentAnswer,
 } from './agent-risk-assessment';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** At most this many agents are listed; one more is read to say there are more. */
 export const BUILDER_AGENT_LIST_CAP = 100;
@@ -474,7 +475,7 @@ export async function buildAgent(ctx: RequestContext, input: unknown) {
                 tenantId: ctx.tenantId,
                 deletedAt: null,
                 status: { not: 'RETIRED' },
-                name: { equals: registration.name, mode: 'insensitive' },
+                name: { equals: escapeLike(registration.name), mode: 'insensitive' },
             },
             select: { id: true },
         });

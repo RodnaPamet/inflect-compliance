@@ -5,7 +5,8 @@
  */
 import { PmSearchQuerySchema } from '@/app-layer/schemas/pm/search.schemas';
 import { clampPerTypeLimit } from '@/app-layer/usecases/pm/search';
-import { containsPattern, escapeLike, normaliseSearchQuery, prefixPattern } from '@/lib/pm/search/query';
+import { containsPattern, escapeLike } from '@/lib/db/like-text';
+import { normaliseSearchQuery, prefixPattern } from '@/lib/pm/search/query';
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT, MAX_QUERY_LENGTH } from '@/lib/pm/search/types';
 
 describe('LIKE patterns', () => {
