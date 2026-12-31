@@ -29,6 +29,7 @@
 import { Prisma, type GrantedModule } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db/rls-middleware';
+import { endSharedRead } from '@/lib/db/shared-read';
 import { aiStandingOf, isAiMeasured, monthlyAiAllowance, type AiStanding } from '@/lib/billing/module-ai-allowance';
 import { getBillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_AGENT_RUN_RETENTION_DAYS } from '@/lib/modules/agent-run-types';
@@ -113,6 +114,8 @@ export interface ModuleAiStanding {
 export async function moduleAiStanding(tenantId: string, module: GrantedModule, now: Date = new Date()): Promise<ModuleAiStanding | null> {
     const mode = getBillingMode();
     if (!isAiMeasured(module, mode)) return null;
+    // A screen asks this after a read of its own, in a request that carries several.
+    await endSharedRead();
     const { organizationId } = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { organizationId: true } });
     if (organizationId === null) return null;
     const allowance = monthlyAiAllowance(module, (await readModuleSeatTerms(organizationId, module)).seats, mode);

@@ -14,12 +14,18 @@ import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
 import type { RequestContext } from '@/app-layer/types';
+import { WorkItemRepository, workItemListSelectWithValues } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { createCustomField, setWorkItemCustomFieldValue } from '@/app-layer/usecases/pm/custom-field';
+import { createFirm } from '@/app-layer/usecases/pm/firms';
+import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
+import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createWorkItem, deleteWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, listWorkItems, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
+import { setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
 import { getWorkItemRows } from '@/app-layer/usecases/pm/work-item-rows';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { runInTenantReadContext } from '@/lib/db-context';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -116,6 +122,46 @@ describeFn('the rows read', () => {
         // An archived project's item is readable, as on its own page.
         expect(rows[4]).toMatchObject({ id: ids.archived, access: 'read', title: 'Archived' });
         expect(await prisma.auditLog.count({ where: { tenantId: A } })).toBe(before);
+    });
+
+    it("what one statement brings beside a page's rows is what the relations hold: labels, values of every kind, a repeat and a firm", async () => {
+        const olive = as('olive');
+        const typeId = (await listWorkItemTypes(olive))[0]!.id;
+        const full = (await createWorkItem(olive, { projectId, typeId, title: 'Full', dueDate: '2026-03-02' })).id;
+        const bare = (await createWorkItem(olive, { projectId, typeId, title: 'Bare' })).id;
+        const labelIds: string[] = [];
+        for (const name of ['Zeta', 'Alpha', 'Mid']) labelIds.push((await createLabel(olive, { name: `${name} ${SUITE}` })).id);
+        await setWorkItemLabels(olive, full, labelIds);
+        const value = async (type: 'NUMBER' | 'DATE' | 'CHECKBOX' | 'MULTI_SELECT', of: (options: string[]) => unknown) => {
+            const field = await createCustomField(olive, projectId, { name: `As ${type}`, type, ...(type === 'MULTI_SELECT' ? { options: [{ name: 'One' }, { name: 'Two' }] } : {}) });
+            await setWorkItemCustomFieldValue(olive, full, field.id, of(field.options.map((o) => o.id)) as never);
+            return field;
+        };
+        const number = await value('NUMBER', () => 123456789.123456);
+        const date = await value('DATE', () => '2026-02-28');
+        await value('CHECKBOX', () => true);
+        const several = await value('MULTI_SELECT', (options) => options);
+        await setWorkItemRecurrence(olive, full, { frequency: 'WEEKLY', interval: 1, weekdays: [1], leadDays: 0 });
+        const { firmId } = await createFirm(olive, { name: 'Acme' });
+        await setWorkItemWaitingOn(olive, full, { firmId });
+
+        const asked = [full, bare, ids.live!];
+        const [beside, related] = await runInTenantReadContext(olive, async (db) => [
+            await WorkItemRepository.rowsByIds(db, olive, { kind: 'ALL' }, asked),
+            await db.workItem.findMany({ where: { id: { in: asked } }, select: workItemListSelectWithValues }),
+        ]);
+        const byId = <T extends { id: string }>(rows: readonly T[]) => [...rows].sort((a, b) => a.id.localeCompare(b.id));
+        expect(byId(beside)).toEqual(byId(related).map((r) => ({ ...r, reviewRounds: [], glance: { agentStatus: null, files: 0 } })));
+
+        const row = (await listWorkItems(olive, { projectId })).items.find((i) => i.id === full)!;
+        expect(row).toMatchObject({
+            labelIds: [...labelIds].sort(),
+            repeats: true,
+            waitingOnFirm: { id: firmId, name: 'Acme' },
+            customFields: { [number.id]: 123456789.123456, [date.id]: '2026-02-28', [several.id]: several.options.map((o) => o.id) },
+        });
+        expect(row).not.toHaveProperty('glance');
+        expect(row).not.toHaveProperty('waitingOnFirmId');
     });
 
     it('refuses more than 100 ids and a guest', async () => {

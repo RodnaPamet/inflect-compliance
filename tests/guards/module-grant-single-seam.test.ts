@@ -10,7 +10,8 @@
  * its workspace was refused. This guard holds the shape over the source:
  *
  *   - only `src/app-layer/usecases/org-module-grants.ts` writes either table,
- *     through any client, and no raw SQL in `src/` names either;
+ *     through any client, and no raw SQL in `src/` names either, but the
+ *     gates' one read (`isGateFactsRead`);
  *   - only that file and `src/lib/server/module-grants.server.ts` read them
  *     (the usecase reads for the organization's settings page, never to decide
  *     access);
@@ -26,6 +27,7 @@
  *
  * The behaviour is in `tests/integration/org-module-grants.test.ts`.
  */
+import { isGateFactsRead } from '../helpers/gate-facts';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 import * as fs from 'node:fs';
@@ -79,11 +81,17 @@ describe('the module grant tables', () => {
         expect(delegateCalls(reader).filter((c) => WRITE_VERBS.has(c.verb))).toEqual([]);
     });
 
-    it('no raw SQL in src names either table', () => {
+    it('no raw SQL in src names either table, but the gates’ one read', () => {
         const offenders = sources
-            .filter((s) => /"(OrganizationModuleGrant|TenantModuleOptOut)"/.test(s.code))
+            .filter((s) => /"(OrganizationModuleGrant|TenantModuleOptOut)"/.test(s.code) && !isGateFactsRead(s))
             .map((s) => s.rel);
         expect(offenders).toEqual([]);
+        // It passes as a read alone: a second statement in its file, or one that changes a row, does not.
+        const read = sources.filter(isGateFactsRead);
+        expect(read).toHaveLength(1);
+        for (const more of ['prisma.$queryRaw`SELECT 1`', 'prisma.$executeRaw`x`', '`UPDATE "x" SET y = 1`', 'prisma.$queryRawUnsafe(x)']) {
+            expect(isGateFactsRead({ ...read[0]!, code: `${read[0]!.code}\n${more}` })).toBe(false);
+        }
     });
 
     it('the grant command is called from the platform route alone, which checks the key first', () => {
