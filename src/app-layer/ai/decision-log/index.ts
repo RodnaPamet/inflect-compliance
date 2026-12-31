@@ -239,7 +239,8 @@ export async function recordDecisionOutcome(
  * writers of `AUTONOMOUS` after insert: none takes an outcome, so no caller can
  * pass a human verdict through them.
  *
- * Keyed by the run id, which every run-written row carries as `sessionRef`.
+ * Keyed by the run id, which every run-written row carries as `sessionRef`, or by
+ * the id of a module's answer that nobody could be shown (`usecases/module-answers.ts`).
  * One-way like the others: only PENDING rows move, and the DB trigger refuses
  * any second change. The CALLER decides that the run is finished and left no
  * pending proposal; see `settleRunDecisionLog` in `workflow-runs.ts` and the

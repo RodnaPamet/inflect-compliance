@@ -31,9 +31,11 @@ import { POST } from '@/app/api/mcp/route';
 import { PmProposalResultRepository } from '@/app-layer/repositories/pm/PmProposalResultRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
 import {
     approveAgentProposal,
+    bulkRejectAgentProposals,
     countAgentProposalsAwaitingReview,
     getAgentProposal,
     listAgentProposals,
@@ -41,6 +43,7 @@ import {
     rejectAgentProposal,
 } from '@/app-layer/usecases/agent-proposals';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
+import { overtakenProposals } from '@/app-layer/usecases/module-proposal-overtaken';
 import { PM_PROPOSAL_STALE, readWorkItemChangeProposal, readWorkItemProposal } from '@/app-layer/usecases/pm/agent-proposals';
 import { AGENT_SETUP_GOALS, getAgentWorkItem, getAgentWorkSetup } from '@/app-layer/usecases/pm/agent-reads';
 import { createCustomField, listCustomFields, setWorkItemCustomFieldValue, updateCustomField, updateCustomFieldOption } from '@/app-layer/usecases/pm/custom-field';
@@ -327,6 +330,39 @@ describeFn('what an agent proposes in the PM module', () => {
         await deleteWorkItem(olive(), item.id);
         await expect(approveAgentProposal(adam(), gone!)).rejects.toMatchObject({ status: 404 });
         await expectWaiting(gone!);
+    });
+
+    it('a refusal of what nobody could approve any more is told apart from one of its quality (H7)', async () => {
+        const [stands, moves, goes] = [await newItem('Order the chairs'), await newItem('Order the tables'), await newItem('Order the lamps')];
+        const ask = async (workItem: string) => (await propose(token, 'pm_propose_work_item_change', { workItem, title: 'Order nothing' }))[0]!;
+        const first = [await ask(stands.key), await ask(moves.key), await ask(goes.key)];
+        const second = [await ask(stands.key), await ask(moves.key), await ask(goes.key)];
+        const third = await ask(moves.key);
+        await updateWorkItem(olive(), moves.id, { title: 'Order the desks' }, await versionOf(moves.id));
+        await deleteWorkItem(olive(), goes.id);
+
+        for (const id of first) await rejectAgentProposal(adam(), id);
+        expect((await bulkRejectAgentProposals(adam(), second)).rejected).toHaveLength(3);
+        // Whoever may not approve it cannot say how the record stands: an ordinary refusal.
+        await rejectAgentProposal(as('nora', A, 'VIEWER', 'ADMIN'), third);
+        const rows = await prisma.agentProposal.findMany({ where: { id: { in: [...first, ...second, third] } }, select: { id: true, status: true, overtaken: true } });
+        const of = (ids: string[]) => ids.map((id) => rows.find((r) => r.id === id)).map((r) => [r!.status, r!.overtaken]);
+        const told = [['REJECTED', null], ['REJECTED', true], ['REJECTED', true]];
+        expect(of(first)).toEqual(told);
+        expect(of(second)).toEqual(told);
+        expect(of([third])).toEqual([['REJECTED', null]]);
+
+        // It could not be asked: the refusal goes through, and counts as an ordinary one.
+        const last = await ask(stands.key);
+        const lost = jest.spyOn(WorkItemRepository, 'getById').mockRejectedValue(new Error('the connection was lost'));
+        try {
+            expect(await overtakenProposals(adam(), [await getAgentProposal(adam(), last)])).toEqual(new Set());
+            expect(lost).toHaveBeenCalled();
+            await rejectAgentProposal(adam(), last);
+        } finally {
+            lost.mockRestore();
+        }
+        expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: last }, select: { status: true, overtaken: true } })).toEqual({ status: 'REJECTED', overtaken: null });
     });
 
     it('an assignment names both people, and may leave the item with nobody', async () => {
