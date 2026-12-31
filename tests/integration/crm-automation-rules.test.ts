@@ -22,6 +22,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -369,11 +370,14 @@ describe('the idle-deal rule', () => {
         expect(fresh.every((e) => e.event.data.revision === 2)).toBe(true);
         expect(fresh.map(eventDeal)).toContain(dealId);
         expect(fresh).toHaveLength(2);
-        for (const e of fresh) await runAutomationEventDispatch(e);
+        // The seller has no seat today, so nobody is given the follow-up yet (#6939).
+        await withSeatsFor(prisma, T1, 'CRM', [user.manager], async () => {
+            for (const e of fresh) await runAutomationEventDispatch(e);
+        });
         const [firing] = await firingsOf(fixture.ruleId, dealId);
         expect(firing.revisionId).toBe(revised.rule.current.id);
         const task = await prisma.task.findUniqueOrThrow({ where: { id: firing.createdTaskId } });
-        expect(task.title).toBe('Ring them');
+        expect(task).toMatchObject({ title: 'Ring them', assigneeUserId: null });
         // The deal followed up twice was followed up once per period.
         const again = fresh.map(eventDeal).find((d) => d !== dealId)!;
         const periods = await firingsOf(fixture.ruleId, again);
