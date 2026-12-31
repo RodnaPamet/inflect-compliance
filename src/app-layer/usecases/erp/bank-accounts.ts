@@ -99,9 +99,7 @@ export async function lockBankAccount(db: PrismaTx, bankAccountId: string): Prom
 }
 
 /** The book's lock, which every posting takes. Take the account's first where both are needed. */
-export async function lockErpBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
-}
+export { lockErpBook } from './book-lock';
 
 export function assertBankAccountActive(account: { accountStatus: string }): void {
     if (account.accountStatus !== 'ACTIVE') {

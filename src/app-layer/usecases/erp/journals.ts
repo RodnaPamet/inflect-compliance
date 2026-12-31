@@ -60,6 +60,7 @@ import {
     isErpRecordId,
     recordErpDenial,
 } from './policy';
+import { lockErpBook } from './book-lock';
 
 // ─── Shapes ───────────────────────────────────────────────────────────────
 
@@ -193,11 +194,6 @@ async function subledgerOf(db: PrismaTx, ctx: RequestContext, journal: { source:
 }
 
 // ─── Reading the book ─────────────────────────────────────────────────────
-
-/** The book's advisory lock: the key the period close takes (P14.2a). */
-async function lockBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
-}
 
 async function readOpenBook(db: PrismaTx, ctx: RequestContext, bookId: string) {
     if (!isErpRecordId(bookId)) throw notFound('Book not found.');
@@ -566,7 +562,7 @@ export async function draftErpJournal(ctx: RequestContext, bookId: string, input
     const commandHash = erpFingerprint({ by: ctx.userId ?? null, bookId, ...input, commandId: undefined });
     const result = await runInTenantContext(ctx, async (db) => {
         await readOpenBook(db, ctx, bookId);
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const existing = await db.erpJournal.findFirst({ where: { tenantId: ctx.tenantId, bookId, commandKey }, select: { id: true, commandHash: true } });
         if (existing) {
             if (existing.commandHash !== commandHash) {
@@ -602,7 +598,7 @@ export async function postErpJournal(ctx: RequestContext, journalId: string, inp
     await assertErpPerson(ctx, 'accounting_manage', 'ErpJournal', journalId);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const first = await readJournal(db, ctx, journalId);
-        await lockBook(db, first.bookId);
+        await lockErpBook(db, first.bookId);
         const journal = await readJournal(db, ctx, journalId);
         if (journal.status === 'POSTED' && journal.version === input.expectedVersion + 1) {
             return { view: await fullView(db, ctx, journalId), replayed: true };
@@ -641,7 +637,7 @@ export async function discardErpJournal(ctx: RequestContext, journalId: string, 
     await assertErpPerson(ctx, 'accounting_manage', 'ErpJournal', journalId);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const first = await readJournal(db, ctx, journalId);
-        await lockBook(db, first.bookId);
+        await lockErpBook(db, first.bookId);
         const journal = await readJournal(db, ctx, journalId);
         if (journal.status === 'DISCARDED' && journal.version === input.expectedVersion + 1) {
             return { view: await fullView(db, ctx, journalId), replayed: true };
@@ -751,7 +747,7 @@ export async function reverseErpJournal(
             throw new ConflictError('A pay run\'s journal is corrected by a correction of the pay run, never reversed by hand.', { reason: 'ERP_PAYROLL_JOURNAL_USE_CORRECTION' });
         }
         await readOpenBook(db, ctx, original.bookId);
-        await lockBook(db, original.bookId);
+        await lockErpBook(db, original.bookId);
         const commandKey = `cmd:${commandId}`;
         const commandHash = erpFingerprint({ by: ctx.userId ?? null, reverses: journalId, entryDate: input.entryDate, memo: input.memo ?? null });
         const existing = await db.erpJournal.findFirst({ where: { tenantId: ctx.tenantId, bookId: original.bookId, commandKey }, select: { id: true, commandHash: true } });
@@ -843,7 +839,7 @@ export async function importErpOpening(ctx: RequestContext, bookId: string, inpu
     const payloadHash = erpFingerprint({ bookId, entryDate: input.entryDate, documentDate: input.documentDate ?? input.entryDate, memo: input.memo ?? null, lines: input.lines, controlTotals: declared });
     const result = await runInTenantContext(ctx, async (db) => {
         await readOpenBook(db, ctx, bookId);
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const live = await db.erpJournal.findFirst({
             where: { tenantId: ctx.tenantId, bookId, kind: 'OPENING', status: { not: 'DISCARDED' } },
             select: { id: true, status: true, commandHash: true },
@@ -949,7 +945,7 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
     const sourceDetails = { sourceSystem: input.sourceSystem, documentType: input.documentType, revision: input.revision, effectType: input.effectType };
     const outcome = await runInTenantContext(ctx, async (db) => {
         await readOpenBook(db, ctx, bookId);
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const byEvent = await db.erpSourceEvent.findFirst({ where: { tenantId: ctx.tenantId, bookId, eventId }, select: { journalId: true, payloadHash: true } });
         if (byEvent) {
             if (byEvent.payloadHash !== payloadHash) {

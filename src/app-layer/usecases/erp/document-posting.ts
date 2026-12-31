@@ -45,6 +45,7 @@ import { postErpSourceEvent } from './journals';
 import { ERP_SALES_SOURCE_SYSTEM, getErpSalesDocument } from './sales-documents';
 import { getErpSupplierBill } from './supplier-bills';
 import { assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
+import { lockErpBook } from './book-lock';
 
 /** The source system a supplier bill's journal is posted under. */
 export const ERP_BILLS_SOURCE_SYSTEM = 'ERP_BILLS';
@@ -77,10 +78,6 @@ export interface ErpBillPostingInput {
 
 function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
-}
-
-async function lockBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
 }
 
 function cleanCode(field: string, raw: unknown): string {
@@ -221,7 +218,7 @@ export async function postErpSalesDocument(ctx: RequestContext, documentId: stri
     const billing = effects.find((e) => e.effectType === 'BILLING') as PostedEffect;
 
     const stamped = await runInTenantContext(ctx, async (db) => {
-        await lockBook(db, doc.bookId);
+        await lockErpBook(db, doc.bookId);
         const now = await db.erpSalesDocument.findFirst({ where: { id: doc.id, tenantId: ctx.tenantId }, select: { journalId: true, version: true } });
         if (!now) throw notFound('Sales document not found.');
         if (now.journalId) return false;
@@ -330,7 +327,7 @@ export async function postErpSupplierBill(ctx: RequestContext, billId: string, i
     const billing = effects[0];
 
     const stamped = await runInTenantContext(ctx, async (db) => {
-        await lockBook(db, bill.bookId);
+        await lockErpBook(db, bill.bookId);
         const now = await db.erpSupplierBill.findFirst({ where: { id: bill.id, tenantId: ctx.tenantId }, select: { journalId: true, version: true } });
         if (!now) throw notFound('Supplier bill not found.');
         if (now.journalId) return false;

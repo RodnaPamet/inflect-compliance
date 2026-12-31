@@ -46,6 +46,7 @@ import { ERP_ROUTING_INTAKE_ACTIVE } from '@/lib/erp/routing-brake';
 import { readPolicyInForceInTx } from './books';
 import { correctionNeedsSecondApproverInTx } from './correction-approval';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
+import { lockErpBook } from './book-lock';
 
 const SOURCE_REF = /^[A-Za-z0-9._:-]{1,64}$/;
 const EVENT_ID = /^[A-Za-z0-9._:-]{8,100}$/;
@@ -77,10 +78,6 @@ function routeView(r: RouteRow) {
 
 function bindingView(b: BindingRow) {
     return { ...b, documentDay: dateAsDay(b.documentDay) };
-}
-
-async function lockBook(db: PrismaTx, bookId: string) {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
 }
 
 async function readBookOrThrow(db: PrismaTx, ctx: RequestContext, bookId: string) {
@@ -144,7 +141,7 @@ export async function createErpIssuerRoute(
     return runInTenantContext(ctx, async (db) => {
         const book = await readBookOrThrow(db, ctx, bookId);
         if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const routes = await readRoutes(db, ctx, bookId);
         const last = routes[routes.length - 1];
         if (last && last.effectiveFrom === input.effectiveFrom && last.issuer === input.issuer) return { ...last, replayed: true };
@@ -237,7 +234,7 @@ export async function bindErpSource(ctx: RequestContext, input: ErpSourceInput) 
 
     return runInTenantContext(ctx, async (db) => {
         const book = await readBookOrThrow(db, ctx, input.bookId);
-        await lockBook(db, input.bookId);
+        await lockErpBook(db, input.bookId);
         const byEvent = await db.erpRoutedSource.findFirst({ where: { tenantId: ctx.tenantId, eventId: input.eventId }, select: bindingSelect });
         if (byEvent) {
             if (same(byEvent)) return { ...bindingView(byEvent), replayed: true };
@@ -329,7 +326,7 @@ export async function recordErpExternalResult(
     }
     return runInTenantContext(ctx, async (db) => {
         const b = await readBinding(db, ctx, bindingId);
-        await lockBook(db, b.bookId);
+        await lockErpBook(db, b.bookId);
         const fresh = await readBinding(db, ctx, bindingId);
         // A replay repeats the same answer: the same document, or the same
         // unresolved hold. Another document for the same revision is never
@@ -387,7 +384,7 @@ export async function reviewErpRoutedSource(
     }
     return runInTenantContext(ctx, async (db) => {
         const b = await readBinding(db, ctx, bindingId);
-        await lockBook(db, b.bookId);
+        await lockErpBook(db, b.bookId);
         const fresh = await readBinding(db, ctx, bindingId);
         if (fresh.status === 'REVIEWED' && fresh.reviewCode === input.decision && fresh.reviewedByUserId === ctx.userId) {
             return { ...bindingView(fresh), awaitsSecondApproval: false, replayed: true };

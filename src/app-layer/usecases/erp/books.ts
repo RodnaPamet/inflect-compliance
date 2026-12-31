@@ -40,6 +40,7 @@ import {
 import { readCloseScopeInTx } from './close/scope';
 import { readCloseSourcesInTx } from './close/sources';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
+import { lockErpBook } from './book-lock';
 
 const BOOK_CODE = /^[A-Z0-9]{2,12}$/;
 const TAXPAYER = /^[0-9]{9}([0-9]{4})?$/;
@@ -82,10 +83,6 @@ function policyView(p: PolicyRow, viewerUserId?: string) {
         documentSeries: series as unknown as DocumentSeries[],
         canDecide: p.status === 'DRAFT' && !!viewerUserId && viewerUserId !== p.draftedByUserId,
     };
-}
-
-async function lockBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
 }
 
 async function readBook(db: PrismaTx, ctx: RequestContext, bookId: string) {
@@ -181,7 +178,7 @@ export async function openErpFiscalPeriod(ctx: RequestContext, bookId: string, i
     return runInTenantContext(ctx, async (db) => {
         const book = await readBook(db, ctx, bookId);
         if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const existing = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: input.periodCode }, select: periodSelect });
         if (existing) return { ...periodView(existing), replayed: true };
         const latest = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId }, orderBy: { startsOn: 'desc' }, select: { periodCode: true } });
@@ -229,7 +226,7 @@ export async function closeErpFiscalPeriod(ctx: RequestContext, periodId: string
     return runInTenantContext(ctx, async (db) => {
         const period = await db.erpFiscalPeriod.findFirst({ where: { id: periodId, tenantId: ctx.tenantId }, select: periodSelect });
         if (!period) throw notFound('Period not found.');
-        await lockBook(db, period.bookId);
+        await lockErpBook(db, period.bookId);
         const current = await db.erpFiscalPeriod.findFirst({ where: { id: periodId, tenantId: ctx.tenantId }, select: periodSelect });
         if (!current) throw notFound('Period not found.');
         if (current.status === 'CLOSED') {
@@ -300,7 +297,7 @@ export async function draftErpAccountingPolicy(ctx: RequestContext, bookId: stri
         if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
         const timeZone = input.timeZone ?? book.timeZone;
         if (!isKnownTimeZone(timeZone)) throw badRequest('Unknown time zone.', { reason: 'ERP_FIELD_INVALID', field: 'timeZone' });
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const last = await db.erpAccountingPolicy.findFirst({ where: { tenantId: ctx.tenantId, bookId }, orderBy: { revision: 'desc' }, select: { revision: true } });
         const revision = (last?.revision ?? 0) + 1;
         const contentHash = policyContentHash({
@@ -341,7 +338,7 @@ export async function decideErpAccountingPolicy(ctx: RequestContext, policyId: s
     return runInTenantContext(ctx, async (db) => {
         const found = await db.erpAccountingPolicy.findFirst({ where: { id: policyId, tenantId: ctx.tenantId }, select: policySelect });
         if (!found) throw notFound('Policy not found.');
-        await lockBook(db, found.bookId);
+        await lockErpBook(db, found.bookId);
         const policy = await db.erpAccountingPolicy.findFirst({ where: { id: policyId, tenantId: ctx.tenantId }, select: policySelect });
         if (!policy) throw notFound('Policy not found.');
         if (policy.contentHash !== input.contentHash) {

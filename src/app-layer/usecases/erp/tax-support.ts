@@ -25,10 +25,8 @@ export function asJson(value: unknown): Prisma.InputJsonValue {
     return value as Prisma.InputJsonValue;
 }
 
-/** One tax command per book at a time, with sales, bills and postings. */
-export async function lockTaxBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
-}
+/** One tax command per book at a time, with sales, bills and postings: the book's own lock. */
+export { lockErpBook as lockTaxBook } from './book-lock';
 
 export async function readTaxBook(db: PrismaTx, ctx: RequestContext, bookId: string) {
     if (!isErpRecordId(bookId)) throw notFound('Book not found.');
