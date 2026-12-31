@@ -515,10 +515,10 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     orgApis: [],
     navigation: [
         { href: 'erp', labelKey: 'erp.nav.home' },
-        { href: 'erp/invoices', labelKey: 'erp.nav.invoices' },
-        { href: 'erp/bills', labelKey: 'erp.nav.bills' },
-        { href: 'erp/customers', labelKey: 'erp.nav.customers' },
-        { href: 'erp/suppliers', labelKey: 'erp.nav.suppliers' },
+        { href: 'erp/invoices', labelKey: 'erp.nav.invoices', permission: 'erp_accounting.view' },
+        { href: 'erp/bills', labelKey: 'erp.nav.bills', permission: 'erp_accounting.view' },
+        { href: 'erp/customers', labelKey: 'erp.nav.customers', permission: 'erp_accounting.view' },
+        { href: 'erp/suppliers', labelKey: 'erp.nav.suppliers', permission: 'erp_accounting.view' },
         { href: 'erp/ledger', labelKey: 'erp.nav.ledger' },
         { href: 'erp/journals', labelKey: 'erp.nav.journals' },
         { href: 'erp/bank', labelKey: 'erp.nav.bank', permission: 'erp.bank_view' },
@@ -539,7 +539,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         { href: 'erp/hr/payroll/own', labelKey: 'erp.nav.ownPayslips', permission: 'erp_hr.team_view' },
         { href: 'erp/payments', labelKey: 'erp.nav.payments', permission: 'erp.treasury_view' },
         { href: 'erp/cash', labelKey: 'erp.nav.cash', permission: 'erp.treasury_view' },
-        { href: 'erp/books', labelKey: 'erp.nav.books' },
+        { href: 'erp/books', labelKey: 'erp.nav.books', permission: 'erp_accounting.view' },
     ],
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).
