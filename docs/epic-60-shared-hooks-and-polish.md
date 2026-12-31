@@ -26,7 +26,7 @@ serializer/deserializer for `Date` / `BigInt` / `Map`.
 | Column visibility, filter presets, sidebar collapsed state, any preference that should survive a reload | One-off form draft, ephemeral modal state |
 | Two tabs open on the same dashboard need to agree | Single-session state that resets on reload is fine |
 
-Already wrapped: `useColumnVisibility` (don't re-implement column
+Already wrapped: `useColumnsDropdown` (don't re-implement column
 visibility yourself — use it). Approved direct `localStorage`
 callers: `src/lib/filters/filter-presets.ts` (quota-aware),
 `src/components/theme/ThemeProvider.tsx` (SSR-guarded), and
