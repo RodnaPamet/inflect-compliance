@@ -17,7 +17,8 @@
  */
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { OrgRole, Role, type PrismaClient } from '@prisma/client';
 import { expect } from '@playwright/test';
 import { inventoryWorld } from '../../tests/helpers/inventory-world';
@@ -186,7 +187,8 @@ async function main(): Promise<void> {
     const people = await seedPeople(prisma);
     await settle(prisma, people, BUSINESS_SLUGS.people, owner.id, RESTRICTED_KEYS);
     await settle(prisma, await seedStock(prisma), BUSINESS_SLUGS.stock, owner.id, []);
-    writeFileSync(BUSINESS_BOOKING_TOKEN_FILE, sales.bookingToken);
+    mkdirSync(dirname(BUSINESS_BOOKING_TOKEN_FILE), { recursive: true });
+    writeFileSync(BUSINESS_BOOKING_TOKEN_FILE, sales.bookingToken, { mode: 0o600 });
     await prisma.$disconnect();
 }
 

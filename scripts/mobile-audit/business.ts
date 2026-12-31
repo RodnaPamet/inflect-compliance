@@ -4,8 +4,7 @@
  * the same addresses, which `tests/guards/mobile-audit-schedule.test.ts` holds.
  * Each workspace's organization has the workspace's own address.
  */
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 
 export const BUSINESS_SLUGS = {
     /** CRM. */
@@ -36,5 +35,5 @@ export function businessSlugOf(pattern: string): string | null {
     return ROOTS.find(([root]) => pattern === root || pattern.startsWith(`${root}/`))?.[1] ?? null;
 }
 
-/** Where the seed leaves the customer's booking link, which is shown once and never stored readable. */
-export const BUSINESS_BOOKING_TOKEN_FILE = join(tmpdir(), 'mobile-audit-booking-token');
+/** Where the seed leaves the customer's booking link, which is shown once and never stored readable: git-ignored, and never in the shared temporary folder. */
+export const BUSINESS_BOOKING_TOKEN_FILE = resolve(__dirname, '..', '..', 'tmp', 'mobile-audit-booking-token');
