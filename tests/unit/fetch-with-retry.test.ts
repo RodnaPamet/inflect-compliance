@@ -265,4 +265,117 @@ describe('fetchWithRetry', () => {
         ).rejects.toThrow('Failed after 4 retries');
         expect(mockFetch).toHaveBeenCalledTimes(4);
     });
+
+    it.each([
+        [429, 'Failed after 2 retries. Last answer: HTTP 429 (too many requests)'],
+        [503, 'Failed after 2 retries. Last answer: HTTP 503 (server error)'],
+    ])('names the last status when every attempt was answered %i', async (status, message) => {
+        mockFetch
+            .mockResolvedValueOnce(res({ ok: false, status: 500 }))
+            .mockResolvedValueOnce(res({ ok: false, status }));
+
+        await expect(
+            runWithTimers(fetchWithRetry('https://x.test', undefined, { maxRetries: 2, retryDelay: 5 })),
+        ).rejects.toThrow(message);
+    });
+
+    // ── The waits ──────────────────────────────────────────────────
+
+    it('waits longer after each attempt, by the square of its number, and not after the last', async () => {
+        const start = Date.now();
+        const askedAt: number[] = [];
+        mockFetch.mockImplementation(async () => {
+            askedAt.push(Date.now() - start);
+            return res({ ok: false, status: 503 });
+        });
+
+        const p = fetchWithRetry('https://x.test', undefined, { maxRetries: 4, retryDelay: 100 });
+        let failedAt: number | undefined;
+        p.catch(() => {
+            failedAt = Date.now() - start;
+        });
+        await jest.advanceTimersByTimeAsync(10_000);
+
+        // 100, then 100 + 50 x 1, then 100 + 50 x 4.
+        expect(askedAt).toEqual([0, 100, 250, 550]);
+        expect(failedAt).toBe(550);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    // ── The time limit and the caller's own signal ─────────────────
+
+    /** A server that never answers: `fetch` ends only when its signal aborts. */
+    function neverAnswers(_input: unknown, init: RequestInit): Promise<Response> {
+        return new Promise((_resolve, reject) => {
+            const signal = init.signal!;
+            if (signal.aborted) reject(signal.reason);
+            signal.addEventListener('abort', () => reject(signal.reason));
+        });
+    }
+
+    it('gives every attempt its own time limit, and tries again after it', async () => {
+        mockFetch.mockImplementationOnce(neverAnswers).mockImplementationOnce(neverAnswers);
+        mockFetch.mockResolvedValueOnce(res({ ok: true, status: 200 }));
+
+        const p = fetchWithRetry('https://x.test', undefined, { timeout: 1000, retryDelay: 10 });
+        await jest.advanceTimersByTimeAsync(999);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(11);
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+        await jest.advanceTimersByTimeAsync(2000);
+        expect((await p).ok).toBe(true);
+        expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('says that the time ran out when it did on the last attempt', async () => {
+        mockFetch.mockImplementation(neverAnswers);
+        await expect(
+            runWithTimers(
+                fetchWithRetry('https://x.test', undefined, { timeout: 1000, maxRetries: 2, retryDelay: 5 }),
+            ),
+        ).rejects.toThrow('Failed after 2 retries. Last error: No answer within 1000 ms');
+    });
+
+    it("ends the request and throws the caller's reason when the caller aborts", async () => {
+        mockFetch.mockImplementation(neverAnswers);
+        const caller = new AbortController();
+        const p = fetchWithRetry('https://x.test', { signal: caller.signal });
+        const settled = expect(p).rejects.toThrow('the page was closed');
+
+        await jest.advanceTimersByTimeAsync(100);
+        caller.abort(new Error('the page was closed'));
+        await settled;
+
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('ends a wait between two attempts when the caller aborts', async () => {
+        mockFetch.mockResolvedValue(res({ ok: false, status: 503 }));
+        const caller = new AbortController();
+        const p = fetchWithRetry('https://x.test', { signal: caller.signal }, { retryDelay: 5000 });
+        const settled = expect(p).rejects.toThrow('no longer needed');
+
+        await jest.advanceTimersByTimeAsync(100);
+        caller.abort(new Error('no longer needed'));
+        await settled;
+
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('sends the body of a Request again on the next attempt', async () => {
+        const bodies: string[] = [];
+        mockFetch.mockImplementation(async (request: Request) => {
+            bodies.push(await request.text());
+            return res(bodies.length === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 });
+        });
+        await runWithTimers(
+            fetchWithRetry(new Request('https://x.test', { method: 'POST', body: 'payload' }), undefined, {
+                retryDelay: 5,
+            }),
+        );
+        expect(bodies).toEqual(['payload', 'payload']);
+    });
 });
