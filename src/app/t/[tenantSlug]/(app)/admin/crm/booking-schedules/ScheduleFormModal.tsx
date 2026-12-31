@@ -203,6 +203,7 @@ export function ScheduleFormModal({
                                 <FormField label={t('crm.settings.bookingSchedules.hostField')} description={t('crm.settings.bookingSchedules.hostHint')} required>
                                     <UserCombobox
                                         tenantSlug={tenantSlug}
+                                        seatsOf="CRM"
                                         id="crm-booking-schedule-host"
                                         selectedId={form.hostUserId}
                                         disabled={disabled || !calendar}
