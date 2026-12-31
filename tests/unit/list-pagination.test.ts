@@ -241,11 +241,8 @@ describe('Epic 52 adoption — migrated pages wire column visibility', () => {
 
     it.each(MIGRATED)('%s wires column visibility with a namespaced storage key', (page) => {
         const src = read(`src/app/t/[tenantSlug]/(app)/${page.dir}/${page.client}`);
-        // R10-PR6 unified the gear behind `useColumnsDropdown`; the
-        // older `useColumnVisibility` is still a valid lower-level
-        // hook. Accept either name — the storage-key contract is
-        // what we lock.
-        expect(src).toMatch(/useColumns?(Visibility|Dropdown)/);
+        // R10-PR6 unified the gear behind `useColumnsDropdown`.
+        expect(src).toMatch(/useColumnsDropdown/);
         expect(src).toContain(`'${page.storageKey}'`);
     });
 
