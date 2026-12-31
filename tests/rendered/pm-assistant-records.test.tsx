@@ -8,7 +8,7 @@
  * As in `assistant-sheet.test.tsx`, `fetch` answers with a real stream and the
  * real hook reads it; the module's own reads answer beside it.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import React from 'react';
 import { ReadableStream } from 'node:stream/web';
@@ -91,11 +91,13 @@ interface Answers {
     list?: ShownList | number;
     /** Hold the module's reads until this settles. */
     until?: Promise<void>;
+    /** What the server found in the answer and in nothing the turn read (gate H7). */
+    notRead?: string[];
 }
 
 /** The stream answers `text` with `records`; the module's reads answer `answers`. */
-function answer(text: string, records: AnswerRecords[], { refs = [], projects = [], pages = [], list = 404, until }: Answers = {}) {
-    const events: AssistantStreamEvent[] = [{ type: 'answer', text }, ...(records.length > 0 ? [{ type: 'records' as const, records }] : []), { type: 'done', truncatedAny: false }];
+function answer(text: string, records: AnswerRecords[], { refs = [], projects = [], pages = [], list = 404, until, notRead }: Answers = {}) {
+    const events: AssistantStreamEvent[] = [{ type: 'answer', text }, ...(records.length > 0 ? [{ type: 'records' as const, records }] : []), ...(notRead ? [{ type: 'notRead' as const, said: notRead }] : []), { type: 'done', truncatedAny: false }];
     const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
     global.fetch = jest.fn(async (url: string) => {
         const path = String(url);
@@ -340,6 +342,21 @@ describe('the answer\'s own text', () => {
         ]);
         // A list of links is no reason to fetch every page behind them.
         for (const a of within(said()).getAllByRole('link')) expect(a).toHaveAttribute('data-prefetch', 'false');
+    });
+
+    it('has beside it what it says and did not read, as text, and nothing where all of it was read (gate H7)', async () => {
+        answer('ENG-1 is due on 9 March and blocks ENG-99.', [{ module: 'PM', items: [item(1)] }], { refs: [readable(1)], notRead: ['9 March', 'ENG-99'] });
+        await ask();
+        await lists();
+        const note = screen.getByTestId('assistant-not-read');
+        expect(note).toHaveTextContent('Not in what the assistant read, so worked out by it or mistaken: 9 March · ENG-99. Check before you rely on it.');
+        expect(within(note).queryByRole('link')).toBeNull();
+        cleanup();
+
+        answer('ENG-1 is late.', [{ module: 'PM', items: [item(1)] }], { refs: [readable(1)] });
+        await ask();
+        await lists();
+        expect(screen.queryByTestId('assistant-not-read')).toBeNull();
     });
 
     it('links nothing, draws nothing and reads nothing when no records came', async () => {
