@@ -23,10 +23,10 @@
  * (`offerInitiative`) and there is one to choose; 8.4d "Private": seen by whoever makes
  * it, the people chosen here and the Owners, from its first moment.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import Link from '@/components/pm/links';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';

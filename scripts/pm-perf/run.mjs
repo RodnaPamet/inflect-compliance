@@ -183,8 +183,11 @@ export function runners(s, w, api, slug) {
     const together = async (paths) => {
         const started = performance.now();
         const answers = await Promise.all(paths.map((p) => call(s, 'GET', p)));
+        const ms = performance.now() - started;
         const bad = answers.find((r) => !isOk(r.status));
-        return { ok: !bad, status: bad?.status ?? 200, ms: performance.now() - started };
+        // A list that was refused is `null` among the others, and is no measurement.
+        const refused = !bad && answers.some((r) => bodyOf(r)?.lists?.includes(null));
+        return { ok: !bad && !refused, status: bad?.status ?? 200, ms, ...(refused ? { problem: 'a list of the page was refused' } : {}) };
     };
     /** A page: its document, then what its first screen reads. */
     const page = (document, paths) => async () => {
@@ -193,6 +196,8 @@ export function runners(s, w, api, slug) {
         const reads = await together(paths.map(api));
         return { ...reads, ms: doc.ms + reads.ms };
     };
+    /** Several lists in one request, as a screen asks for them (`read-lists-together.ts`). */
+    const lists = (queries) => `/work-items/lists?${queries.map((q) => `list=${encodeURIComponent(q)}`).join('&')}`;
     const versions = new Map(w.items.map((x) => [x.id, x.version]));
     const write = async (method, p, body, headers) => {
         const r = await call(s, method, api(p), { body, headers });
@@ -218,12 +223,12 @@ export function runners(s, w, api, slug) {
         'list-custom-field-sort': get(`/work-items?projectId=${p}&order=cf:${w.fieldId}&limit=50`, items),
         'list-q': get(`/work-items?q=${encodeURIComponent(SEARCH_QUERY)}&order=manual&limit=50`, items),
         'board-column': get(`/work-items?projectId=${w.big.id}&stateId=${w.todoId}&order=manual&limit=50`, items),
-        'board-load': page(`/projects/${w.big.keyPrefix}`, w.boardStateIds.map((id) => `/work-items?projectId=${w.big.id}&stateId=${id}&order=manual&limit=50`)),
+        'board-load': page(`/projects/${w.big.keyPrefix}`, [lists(w.boardStateIds.map((id) => `projectId=${w.big.id}&stateId=${id}&order=manual&limit=50`))]),
         search: get(`/search?q=${encodeURIComponent(SEARCH_QUERY)}&limit=20`, some('hits', 'the search')),
         'search-files': get(`/search/files?q=${encodeURIComponent(FILE_QUERY)}&limit=20`, some('hits', 'the file search (is PM_FILES=1?)')),
         detail: get(`/work-items/${w.items[10].id}`, (b) => (b?.id === w.items[10].id ? null : 'the detail answered another item')),
         'detail-sheet': () => together([`/work-items/${w.items[10].id}`, `/work-items/${w.items[10].id}/comments`, `/work-items/${w.items[10].id}/activity`, `/work-items?parentId=${w.items[10].id}&order=manual&limit=100`, `/projects/${p}/custom-fields`].map(api)),
-        'my-work': page('', ['agentAsks=me&order=asked', 'reviewerId=me', 'assigneeId=me', 'waitingOnId=me', 'createdById=me', 'watching=me', 'assigneeId=me&due=soon'].map((q) => `/work-items?${q.replace('Id=me', `Id=${q.startsWith('assignee') || q.startsWith('created') ? s.userId : 'me'}`)}&stateCategory=${OPEN}&limit=50`)),
+        'my-work': page('', [lists(['agentAsks=me&order=asked', 'reviewerId=me', `assigneeId=${s.userId}`, 'waitingOnId=me', `createdById=${s.userId}`, 'watching=me', `assigneeId=${s.userId}&due=soon`].map((q) => `stateCategory=${OPEN}&${q}${q.includes('order=') ? '' : '&order=manual'}&limit=25`))]),
         timeline: get(`/work-items/timeline?projectId=${w.big.id}&stateCategory=${OPEN}`, some('rows', 'the timeline')),
         calendar: get(`/work-items/calendar?projectId=${w.big.id}&from=${day(Date.now() - 14 * DAY_MS)}&to=${day(Date.now() + 27 * DAY_MS)}`, some('items', 'the calendar')),
         roadmap: get('/roadmap', some('projects', 'the roadmap')),

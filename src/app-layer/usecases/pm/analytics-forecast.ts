@@ -21,7 +21,8 @@
  *     refusal with its counts (decision 319), returned as a 200, never a date.
  *   - **The scope's own record** (decision 325): the same question replayed
  *     from weekly origins over the last 52 weeks, the history as it stood
- *     then, shown with at least 10 scorable origins.
+ *     then, shown with at least 10 scorable origins. Read only when asked for
+ *     (`record`): it takes most of the read's time.
  *
  * Nothing is stored, cached, audited or logged per scope; no description,
  * comment, field value or estimate is read.
@@ -72,10 +73,12 @@ export type ForecastQuery = Omit<ListWorkItemsQuery, 'order' | 'dir' | 'cursor' 
     basedOn?: ForecastBasedOn;
     /** With `basedOn=projects`: a subset of the scope's projects. */
     historyProjectIds?: readonly string[];
+    /** With the scope's own record: some fifty forecasts more, so only for a reader that shows it. */
+    record?: boolean;
 };
 
 /** The list filters a forecast's scope key holds (the seed's `scope`), sorted by the canonical JSON. */
-const SCOPE_KEY_OMIT = new Set(['historyWeeks', 'share', 'basedOn', 'historyProjectIds']);
+const SCOPE_KEY_OMIT = new Set(['historyWeeks', 'share', 'basedOn', 'historyProjectIds', 'record']);
 
 function single(value: string | undefined): string | null {
     if (!value) return null;
@@ -138,7 +141,7 @@ async function recordOf(
 /** When the scope's open items are likely to be done (see the module's header). */
 export async function getForecast(ctx: RequestContext, query: ForecastQuery, now: Date = new Date()): Promise<ForecastResponse> {
     await assertCanViewAnalytics(ctx);
-    const { historyWeeks = DEFAULT_FORECAST_HISTORY_WEEKS, share = 100, basedOn: askedBasedOn, historyProjectIds, ...filters } = query;
+    const { historyWeeks = DEFAULT_FORECAST_HISTORY_WEEKS, share = 100, basedOn: askedBasedOn, historyProjectIds, record: withRecord = false, ...filters } = query;
     await assertMayFilterByGoals(ctx, filters);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
@@ -273,10 +276,11 @@ export async function getForecast(ctx: RequestContext, query: ForecastQuery, now
         const outcome = forecastCompletion({ calendar: calendar.compiled, today, sample: sample.counts, remaining, sharePercent: share, seed, dueDate: due });
 
         // The scope's own record (decision 325), only beside a forecast that gave dates.
-        const record: ForecastRecord =
-            outcome.refused || firstDay === null
-                ? { status: 'NONE' }
-                : await recordOf(db, ctx, recordScope, { calendar, today, firstDay, weeks: historyWeeks, size: recordSize(remaining, share), scopeKey, now });
+        const record: ForecastRecord = !withRecord
+            ? { status: 'NOT_ASKED' }
+            : outcome.refused || firstDay === null
+              ? { status: 'NONE' }
+              : await recordOf(db, ctx, recordScope, { calendar, today, firstDay, weeks: historyWeeks, size: recordSize(remaining, share), scopeKey, now });
 
         const histogram = outcome.refused ? null : histogramOf(outcome.distribution);
         return {

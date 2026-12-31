@@ -159,7 +159,9 @@ function HowComputed({ f }: { f: ForecastResponse }) {
             ? tHow('record.SHOWN', { scorable: r.p85.scorable, held: r.p85.held, size: r.size, p50Held: r.p50.held, p50: r.p50.scorable, p95Held: r.p95.held, p95: r.p95.scorable })
             : r.status === 'TOO_LARGE'
               ? tHow('record.TOO_LARGE', { limit: r.limit })
-              : tHow(`record.${r.status}`);
+              : r.status === 'NOT_ASKED'
+                ? null
+                : tHow(`record.${r.status}`);
     return (
         <section aria-labelledby={`${id}-how`} className="space-y-tight text-sm text-content-muted" data-testid="pm-forecast-how">
             <Heading level={3} as="h2" id={`${id}-how`}>
@@ -179,7 +181,7 @@ function HowComputed({ f }: { f: ForecastResponse }) {
             </p>
             {/* The seed is a name, not a quantity: written as it is sent. */}
             <p data-testid="pm-forecast-seed">{tHow('trials', { trials: f.trials, seed: String(f.seed) })}</p>
-            <p data-testid="pm-forecast-record">{record}</p>
+            {record !== null && <p data-testid="pm-forecast-record">{record}</p>}
         </section>
     );
 }
@@ -196,7 +198,7 @@ export interface ForecastPanelProps {
 
 export function ForecastPanel({ filters, choices, onChoices, detailed = false, compact = false }: ForecastPanelProps) {
     const t = useTranslations('modules.pm.analytics.forecast');
-    const read = useForecast(filters, choices);
+    const read = useForecast(filters, choices, { record: detailed });
     const f = read.data;
     if (read.tooLarge) {
         return (
