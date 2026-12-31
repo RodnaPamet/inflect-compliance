@@ -897,7 +897,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Make the test" on the form, "Save" on the document that is open, "Save the
 // conclusion" or "Review", and the last button of the set-aside window. "Add a
 // document" and "Look for it" are secondary.
-const MAX_PRIMARY_COUNT = 372;
+// 2026-12-31 — paying for modules by card (8.7b): 372 -> 373. One is earned: "Go to
+// payment", the one commit of the dialog that chooses the seats. "Buy by card" and
+// "Manage payment" on the page are secondary.
+const MAX_PRIMARY_COUNT = 373;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
