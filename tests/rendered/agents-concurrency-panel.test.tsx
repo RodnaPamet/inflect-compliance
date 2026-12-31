@@ -5,10 +5,10 @@
  * rendered test can cover and nothing else does is the part where the two
  * values that mean OPPOSITE things have to survive a form:
  *
- *   - An EMPTY input means "no cap". A `0` means "no agentic run may start".
- *     A control that initialised the empty state to `'0'`, or submitted `''`
- *     as `0`, would turn one into the other — and the one that turns "stop"
- *     into "unlimited" is the dangerous direction.
+ *   - An EMPTY input means "nobody set a number", and the deployment's default
+ *     holds. A `0` means "no agentic run may start". A control that initialised
+ *     the empty state to `'0'`, or submitted `''` as `0`, would turn one into
+ *     the other.
  *   - The PATCH body carries `null` for empty, not an omitted field: the route
  *     distinguishes clearing from setting, and a missing key would be neither.
  */
@@ -33,7 +33,7 @@ afterEach(() => {
 function renderPanel(cap: number | null, inFlight = 0, canEdit?: boolean) {
     return render(
         <NextIntlClientProvider locale="en" messages={EN}>
-            <ConcurrencyPanel cap={cap} inFlight={inFlight} tenantSlug="acme" canEdit={canEdit} />
+            <ConcurrencyPanel cap={cap} defaultCap={2} inFlight={inFlight} tenantSlug="acme" canEdit={canEdit} />
         </NextIntlClientProvider>,
     );
 }
@@ -48,28 +48,24 @@ function mockFetch(ok = true, body: unknown = { cap: 3 }) {
 }
 
 describe('the concurrent-run cap panel', () => {
-    it('shows NO CAP, and quotes NO COUNT, when none is configured', () => {
-        // The server only COUNTS when a cap is set — the read short-circuits
-        // otherwise, the same way `evaluateConcurrencyForRun` does on the
-        // run-start path. So a figure here would be a false zero, and the
-        // sentence deliberately omits it. Asserted by passing a count the
-        // panel must NOT show.
-        renderPanel(null, 2);
-        expect(screen.getByTestId('agents-concurrency-state')).toHaveTextContent(/no cap/i);
-        expect(screen.getByTestId('agents-concurrency-state')).not.toHaveTextContent('2');
-        // The input is EMPTY, not '0'. Initialising it to zero would offer an
-        // operator a form that reads "stop every run" for a tenant with no cap.
+    it('says which number holds, and how many runs count against it, when none is configured', () => {
+        // Before launch gate H7 no number meant no limit, and nothing was counted.
+        renderPanel(null, 1);
+        expect(screen.getByTestId('agents-concurrency-state')).toHaveTextContent(
+            'No number is set here, so the default of this installation holds: up to 2 at work at once, with 1 at work now. Runs that wait for a person do not count.',
+        );
+        // The input is EMPTY, not '2': what holds is not what somebody set.
         expect(screen.getByTestId('agents-concurrency-input')).toHaveValue(null);
     });
 
-    it('DOES quote the count once a cap exists — that is where it has a denominator', () => {
+    it('says the cap and the count once one is set', () => {
         renderPanel(4, 2);
         const state = screen.getByTestId('agents-concurrency-state');
         expect(state).toHaveTextContent('4');
         expect(state).toHaveTextContent('2');
     });
 
-    it('shows a cap of ZERO as zero, not as "no cap"', () => {
+    it('shows a cap of ZERO as zero, not as nothing set', () => {
         renderPanel(0, 0);
         const input = screen.getByTestId('agents-concurrency-input');
         expect(input).toHaveValue(0);

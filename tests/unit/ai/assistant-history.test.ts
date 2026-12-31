@@ -27,7 +27,7 @@ jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({
 }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),
-    recordGeneration: jest.fn(),
+    takeGeneration: jest.fn(async () => async () => undefined),
 }));
 const appendAuditEntryMock = jest.fn(async (_entry: unknown) => undefined);
 jest.mock('@/lib/audit', () => {
@@ -103,7 +103,7 @@ import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import { assistantTools, parseProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { isSealedByServer, sealAssistantAnswer } from '@/app-layer/ai/assistant/answer-seal';
 import { createAgentProposal } from '@/app-layer/usecases/agent-proposals';
-import { recordGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
+import { takeGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { scanInjection } from '@/app-layer/ai/guard';
 import { ForbiddenError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -295,7 +295,7 @@ describe('history passes the same input guard as the question', () => {
         expect(complete).not.toHaveBeenCalled();
         expect(assistantTools).not.toHaveBeenCalled();
         expect(createAgentProposal).not.toHaveBeenCalled();
-        expect(recordGeneration).not.toHaveBeenCalled();
+        expect(takeGeneration).not.toHaveBeenCalled();
 
         // One guard row, naming the history as the field, with rule ids only.
         const rows = guardRows();

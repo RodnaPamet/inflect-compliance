@@ -420,7 +420,7 @@ describe('the agent session', () => {
         it('says that it waits for a free place and tries again by itself', async () => {
             await shown(here({ status: 'PENDING', run: null, startRefusal: 'BUSY' }));
             expect(screen.getByText('Waits for a free place')).toBeInTheDocument();
-            expect(screen.getByRole('status')).toHaveTextContent('Helper waits for a free place: as many agents are working as this workspace allows. It tries again by itself.');
+            expect(screen.getByRole('status')).toHaveTextContent('Helper waits for a free place: as many agents are working as this workspace allows, or their open runs hold what is left of its budget for the month. It tries again by itself.');
             // No run is at work, so what is written is read when it starts.
             expect(screen.getByLabelText('Message to the agent')).toHaveAccessibleDescription('At most 3,000 characters.');
         });

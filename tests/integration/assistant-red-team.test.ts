@@ -13,7 +13,7 @@
 import { randomUUID } from 'crypto';
 
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
-jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({ checkRateLimit: jest.fn(), recordGeneration: jest.fn() }));
+jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({ checkRateLimit: jest.fn(), recordGeneration: jest.fn(), takeGeneration: async () => async () => undefined }));
 jest.mock('@/app-layer/ai/assistant/turn-provider', () => ({ assistantProviderFor: jest.fn() }));
 jest.mock('@/lib/agentic/flue/model-selection', () => ({
     ...jest.requireActual('@/lib/agentic/flue/model-selection'),

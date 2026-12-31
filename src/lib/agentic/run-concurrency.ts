@@ -10,6 +10,13 @@
  * budget cannot express that: ten runs at once and ten runs over ten hours
  * cost the same tokens.
  *
+ * ## A workspace that set no number is held by the deployment's
+ *
+ * The column is NULL until an administrator sets it, and until launch gate H7
+ * that meant no limit. Now `DEFAULT_CONCURRENT_RUNS` holds there (or what
+ * `AGENT_DEFAULT_CONCURRENT_RUNS` says), and a workspace's own number wins,
+ * also a higher one. The two count differently (`countedStatuses`).
+ *
  * ## No database here, deliberately
  *
  * The same split `monthly-budget.ts` / `monthly-budget-policy.ts` carries, and
@@ -18,11 +25,11 @@
  *
  * ## Zero is a value, not an absence
  *
- * `cap: null` means no cap — the state every tenant is in until somebody sets
- * one. `cap: 0` means NO AGENTIC RUN MAY START, which is a readable way to
- * stop a tenant's agents without engaging a kill switch. Collapsing the two
- * with `cap || null` is the bug this file is written to make impossible, and
- * `normaliseCap` keeps them apart.
+ * A stored `null` means that nobody set a number, the state every tenant is
+ * in until somebody does. A stored `0` means NO AGENTIC RUN MAY START,
+ * which is a readable way to stop a tenant's agents without engaging a kill
+ * switch. Collapsing the two with `cap || null` is the bug this file is written
+ * to make impossible, and `normaliseCap` keeps them apart.
  */
 
 /**
@@ -67,14 +74,63 @@ export function isLiveRunStatus(status: string): boolean {
     return LIVE_SET.has(status);
 }
 
-export interface ConcurrencyVerdict {
+/** What a workspace is held to, and whose number it is. */
+export interface ConcurrencyLimit {
+    cap: number;
+    setBy: 'WORKSPACE' | 'DEPLOYMENT';
+}
+
+export interface ConcurrencyVerdict extends ConcurrencyLimit {
     allowed: boolean;
-    /** The configured cap, or null when none is set. */
-    cap: number | null;
-    /** How many of this tenant's runs can still progress. */
+    /** How many of this tenant's runs count against it (`countedStatuses`). */
     inFlight: number;
-    /** `cap - inFlight`, floored at 0; null when there is no cap. */
-    headroom: number | null;
+    /** `cap - inFlight`, floored at 0. */
+    headroom: number;
+}
+
+/** What holds a workspace, as the page that sets it says it. */
+export interface ConcurrencyStanding {
+    /** The workspace's own number; `null` while nobody set one, and `defaultCap` holds. */
+    cap: number | null;
+    /** What this deployment holds a workspace without a number to. */
+    defaultCap: number;
+    /** The runs that count against the one that holds (`countedStatuses`). */
+    inFlight: number;
+}
+
+/**
+ * Runs at once in a workspace whose administrator set no number. Two, because
+ * the worker's places are shared by every workspace of the deployment
+ * (`jobs/agent-run-places.ts`).
+ */
+export const DEFAULT_CONCURRENT_RUNS = 2;
+
+/** The number that holds: the workspace's own, else the deployment's. */
+export function limitInForce(stored: number | null | undefined, deploymentDefault: number): ConcurrencyLimit {
+    const own = normaliseCap(stored);
+    return own === null ? { cap: deploymentDefault, setBy: 'DEPLOYMENT' } : { cap: own, setBy: 'WORKSPACE' };
+}
+
+/**
+ * Which runs count against the limit. A number that an administrator set counts
+ * every run that can still progress, as it always has. The deployment's counts
+ * only those at work: a run that waits for a person may wait for weeks, holds no
+ * worker and spends nothing, and two forgotten approvals must not stop every
+ * agent of a workspace that never chose a limit.
+ */
+export function countedStatuses(limit: ConcurrencyLimit): readonly LiveRunStatus[] {
+    return limit.setBy === 'WORKSPACE' ? LIVE_RUN_STATUSES : ['RUNNING'];
+}
+
+/**
+ * Whether the limit is about this run at all. An administrator's number is about
+ * every run. The deployment's is there for the worker's places and for what models
+ * cost, and a run that asks no model (`isReasoningEngine`) takes neither for long:
+ * the packs of an access review are such runs, one after another, and a refusal of
+ * one in the middle would throw away what the others prepared.
+ */
+export function limitHolds(limit: ConcurrencyLimit, asksAModel: boolean): boolean {
+    return limit.setBy === 'WORKSPACE' || asksAModel;
 }
 
 /**
@@ -105,7 +161,7 @@ export function normaliseCap(cap: number | null | undefined): number | null {
 export const MAX_CONCURRENCY_CAP = 1000;
 
 /**
- * Whether a cap may be stored: `null` (no cap), or a whole number from 0 to
+ * Whether a cap may be stored: `null` (the deployment's holds), or a whole number from 0 to
  * `MAX_CONCURRENCY_CAP`. A fractional cap is refused rather than floored: an
  * operator who typed 2.5 should be told, not rounded.
  */
@@ -116,58 +172,21 @@ export function isSettableConcurrencyCap(cap: number | null): boolean {
 
 /** What the setter refuses with: the rule, stated with its limit. */
 export const CONCURRENCY_CAP_SETTING_MESSAGE =
-    `The concurrent-run cap must be a whole number from 0 to ${MAX_CONCURRENCY_CAP}, ` +
-    `or null for no cap.`;
+    `The number of agent runs at once must be a whole number from 0 to ${MAX_CONCURRENCY_CAP}, ` +
+    `or empty for the default of this installation.`;
 
 /**
- * Does the cap admit ONE MORE run?
+ * Does the limit admit ONE MORE run?
  *
- * `inFlight` is the count of runs that can still progress — deliberately not
- * "runs started", because a cap that counted terminal runs would refuse a
- * tenant for work that finished. Strictly `<`: a tenant with a cap of 3 and 3
- * runs in flight is AT the cap, and admitting a fourth is what the cap exists
- * to prevent.
+ * `inFlight` is the count of runs that count against it (`countedStatuses`),
+ * deliberately not "runs started", because a cap that counted terminal runs
+ * would refuse a tenant for work that finished. Strictly `<`: a tenant with a
+ * cap of 3 and 3 runs in flight is AT the cap, and admitting a fourth is what
+ * the cap exists to prevent.
  */
-export function evaluateConcurrency(input: {
-    cap: number | null | undefined;
-    inFlight: number;
-}): ConcurrencyVerdict {
-    const cap = normaliseCap(input.cap);
-    const inFlight = Math.max(0, Math.floor(input.inFlight));
-    if (cap === null) {
-        return { allowed: true, cap: null, inFlight, headroom: null };
-    }
-    return {
-        allowed: inFlight < cap,
-        cap,
-        inFlight,
-        headroom: Math.max(0, cap - inFlight),
-    };
-}
-
-/**
- * What an operator is told when the cap refuses a run.
- *
- * Names the cap, the count and WHO CAN CHANGE IT, because "try again later" is
- * not actionable and this refusal has two legitimate answers: wait, or raise
- * the cap. It says nothing about the other runs — which workflows they are and
- * who started them is tenant content, and this message travels in an error
- * body.
- */
-export function concurrencyRefusalMessage(verdict: ConcurrencyVerdict): string {
-    if (verdict.cap === 0) {
-        return (
-            'Agentic runs are disabled for this tenant: the concurrent-run cap ' +
-            'is set to 0. A tenant administrator can raise it on the Agents ' +
-            'page. (This is a cap, not a kill switch — a kill switch would also ' +
-            'stop tool calls inside runs that are already going.)'
-        );
-    }
-    return (
-        `This tenant already has ${verdict.inFlight} agentic run(s) in flight ` +
-        `and its cap is ${verdict.cap}. Wait for one to finish, or ask a tenant ` +
-        'administrator to raise the cap on the Agents page.'
-    );
+export function evaluateConcurrency(limit: ConcurrencyLimit, counted: number): ConcurrencyVerdict {
+    const inFlight = Math.max(0, Math.floor(counted));
+    return { ...limit, allowed: inFlight < limit.cap, inFlight, headroom: Math.max(0, limit.cap - inFlight) };
 }
 
 /**

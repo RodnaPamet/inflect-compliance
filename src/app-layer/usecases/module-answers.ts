@@ -36,7 +36,7 @@ import { logAiDecision, recordDecisionOutcome, type AiDecisionOutcome } from '@/
 import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanEgress, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
 import { joinTexts } from '@/app-layer/ai/guard/own-texts';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
-import { checkRateLimit, LIMITS, recordGeneration, type AiBudget } from '@/app-layer/ai/risk-assessment/rate-limiter';
+import { checkRateLimit, LIMITS, takeGeneration, type AiBudget } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { structuredCall, type StructuredCallResult } from '@/app-layer/ai/structured-call';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
@@ -261,9 +261,10 @@ export async function askModuleQuestion<Input>(
     const { sent, message } = await factsFor(ctx, question, input, language);
     const guarded = await guardWhatLeaves(ctx, source, sent, message);
 
-    // Counted before the call, whatever comes of it: a call takes up to two
-    // minutes, and every click in them would find the last free place.
-    await recordGeneration(ctx.tenantId, ctx.userId, MODULE_ANSWERS_BUDGET);
+    // Its place is taken before the call, in the step that compares, and kept
+    // whatever comes of it: a call takes up to two minutes, and every click in
+    // them would find the last free place.
+    await takeGeneration(ctx.tenantId, ctx.userId, MODULE_ANSWERS_BUDGET);
     const model = agentFlueModel();
     const shape = answerShape(question.parts);
     const startedAt = Date.now();
