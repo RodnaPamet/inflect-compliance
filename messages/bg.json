@@ -32,6 +32,10 @@
       "goToDashboard": "Към таблото",
       "tryAgain": "Опитай отново"
     },
+    "support": {
+      "stuck": "Имате нужда от помощ? Пишете на",
+      "errorSubject": "Грешка {id}"
+    },
     "filterGroups": {
       "attributes": "Атрибути",
       "people": "Хора",
@@ -635,6 +639,7 @@
     "brandHomeNamed": "{initials}: Inflect Compliance — към таблото",
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — към таблото",
     "help": "Помощ",
+    "contactSupport": "Връзка с поддръжката",
     "accountMenu": "Меню на акаунта",
     "noBreadcrumbs": "Няма навигационна пътека",
     "openOrgNavigationMenu": "Отвори навигационното меню на организацията",
@@ -24986,7 +24991,8 @@
         "quoted": "„{text}“",
         "dayCount": "{count, plural, one {# ден} other {# дни}}",
         "daysCount": "{count, plural, one {# ден} other {# дни}}",
-        "version": " (версия {number})"
+        "version": " (версия {number})",
+        "support": "Имате въпрос или нещо не е наред? Пишете на {address}."
       },
       "evidenceExpiring": {
         "subject": "{urgency}Доказателство изтича след {days}: {title}",
