@@ -33,7 +33,7 @@ import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import type { RequestContext } from '@/app-layer/types';
-import { recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { recordModuleAnswerOutcome, recordModuleAnswerUnseen } from '@/app-layer/usecases/module-answers';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { REQUEST_TRIAGE } from '@/lib/modules/pm/questions/request-triage';
@@ -92,17 +92,17 @@ export async function suggestAcceptance(ctx: RequestContext, id: string, { langu
         const request = await openRequest(db, ctx, v, id);
         return readSuggestion(answer.claims, request, await choicesOf(db, ctx, v));
     }).catch(async (err: unknown) => {
-        await recordOutcome(ctx, answer.answerId, 'REJECTED');
+        await recordOutcome(ctx, answer.answerId, 'UNSEEN');
         throw err;
     });
     // Nothing to fill the dialog with, so nobody will decide about it.
-    if (!suggestion.project && !suggestion.type && !suggestion.priority && suggestion.labels.length === 0) await recordOutcome(ctx, answer.answerId, 'REJECTED');
+    if (!suggestion.project && !suggestion.type && !suggestion.priority && suggestion.labels.length === 0) await recordOutcome(ctx, answer.answerId, 'UNSEEN');
     return { ...suggestion, answerId: answer.answerId, model: answer.model };
 }
 
 /** The log's own failure never undoes, or hides, what the person did. */
-async function recordOutcome(ctx: RequestContext, answerId: string, outcome: 'ACCEPTED' | 'EDITED' | 'REJECTED'): Promise<void> {
-    await recordModuleAnswerOutcome(ctx, answerId, outcome).catch((err: unknown) => {
+async function recordOutcome(ctx: RequestContext, answerId: string, outcome: 'ACCEPTED' | 'EDITED' | 'REJECTED' | 'UNSEEN'): Promise<void> {
+    await (outcome === 'UNSEEN' ? recordModuleAnswerUnseen(ctx, answerId) : recordModuleAnswerOutcome(ctx, answerId, outcome)).catch((err: unknown) => {
         logger.warn('the outcome of a suggestion was not recorded', { component: 'pm-intake', tenantId: ctx.tenantId, outcome, error: err instanceof Error ? err.name : 'unknown' });
     });
 }
@@ -112,11 +112,14 @@ export async function recordSuggestionAccepted(ctx: RequestContext, answerId: st
     await recordOutcome(ctx, answerId, suggestionOutcome(shown, accepted));
 }
 
-/** The person closed the dialog, or left the request, without accepting from the suggestion. */
-export async function dismissSuggestion(ctx: RequestContext, id: string, answerId: string): Promise<void> {
+/**
+ * The person closed the dialog, or left the request, without accepting from the
+ * suggestion. That is a word on it only if the dialog had shown it to them, and while the
+ * request could still be accepted.
+ */
+export async function dismissSuggestion(ctx: RequestContext, id: string, { answerId, shown }: { answerId: string; shown: boolean }): Promise<void> {
     await assertCanAcceptIntake(ctx, id);
-    await runInPmReadContext(ctx, async (db) => {
-        if (!(await IntakeRepository.getRequest(db, ctx, await visibleProjects(ctx, db), id))) throw notFound('Request not found');
-    });
-    await recordOutcome(ctx, answerId, 'REJECTED');
+    const request = await runInPmReadContext(ctx, async (db) => IntakeRepository.getRequest(db, ctx, await visibleProjects(ctx, db), id));
+    if (!request) throw notFound('Request not found');
+    await recordOutcome(ctx, answerId, shown && !checkTriage('accept', request.status) ? 'REJECTED' : 'UNSEEN');
 }
