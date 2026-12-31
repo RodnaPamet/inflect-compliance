@@ -513,7 +513,9 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // kit), 'RO' < 'f2' < 'req', +12/-0; recomputed
         // with the guard's own `keyOrderSha`.
         // +docs/runbooks/app-domain-move.md: one entry, inserted in its place.
-        keyOrderSha: 'c09c43121abb42124ef2316796162d00d1e898e9076151d2b8115941a06ddde9',
+        // Moved 2026-12-31 by one sorted addition, docs/security-copy.md, between
+        // docs/sap/… and docs/security-hardening.md: +3/-0.
+        keyOrderSha: '90fe4bdc522677903c47ccfe5d0288df7ef0a8a9d60ec57c8d0e4199990a1655',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
