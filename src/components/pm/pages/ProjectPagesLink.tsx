@@ -6,9 +6,9 @@
  * licensor; its owner decision 341), in the page header's actions beside the
  * milestones link, offered only to a reader of pages (asked on the server).
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import Link from '@/components/pm/links';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PROJECT_LINK_CLASS } from '../projects/project-link';

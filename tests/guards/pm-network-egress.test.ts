@@ -65,6 +65,8 @@ const BROWSER_DOORS: Readonly<Record<string, readonly string[]>> = {
     'src/components/pm/live/change-notice-stream.ts': ['a browser channel'],
     'src/lib/pm/collab/shared-socket.ts': ['a browser channel'],
     'src/lib/pm/data/api-client.ts': ['fetch'],
+    // The module's own reads, several of one moment in one request (`GET pm/together`).
+    'src/lib/pm/reads-together.ts': ['fetch'],
 };
 const DOORS = { ...SERVER_DOORS, ...BROWSER_DOORS };
 

@@ -9,9 +9,9 @@
  */
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useId, useState } from 'react';
 
+import Link from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
