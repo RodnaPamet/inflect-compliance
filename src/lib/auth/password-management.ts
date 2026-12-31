@@ -51,6 +51,7 @@ import { announceSessionsRevoked } from '@/lib/modules/access-changes';
 import prisma from '@/lib/prisma';
 import { env } from '@/env';
 import { sendEmail } from '@/lib/mailer';
+import { supportLine } from '@/lib/support/support-line';
 import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -156,6 +157,7 @@ export async function issuePasswordReset(
     const base = accountEmailOrigin(opts.brand, env.APP_URL);
     const product = accountEmailProductName(opts.brand);
     const resetUrl = `${base}/reset-password?token=${encodeURIComponent(raw)}`;
+    const support = supportLine();
 
     try {
         await sendEmail({
@@ -169,12 +171,14 @@ export async function issuePasswordReset(
                 resetUrl,
                 '',
                 "If you didn't request this, you can safely ignore this message — your password will not change until the link is used.",
+                ...support.text,
             ].join('\n'),
             html: [
                 `<p>We received a request to reset your ${product} password.</p>`,
                 '<p>Click the link below to choose a new password. The link expires in 1 hour and can only be used once.</p>',
                 `<p><a href="${resetUrl}">Reset password</a></p>`,
                 "<p>If you didn't request this, you can safely ignore this message — your password will not change until the link is used.</p>",
+                support.html,
             ].join(''),
         });
     } catch (err) {
