@@ -36,6 +36,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { logger } from '@/lib/observability/logger';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { localDateOf } from '@/lib/tasks/deadline';
 import { nextLocalDay } from '@/lib/crm/booking-slots';
 import { CRM_AUTOMATION_ACTIVE } from '@/lib/crm/automation-brake';
@@ -193,7 +194,7 @@ async function fireAsAuthor(
             assigneeUserId = deal.account.ownerUserId;
         } else if (deal.ownerUserId) {
             const member = await db.tenantMembership.findFirst({
-                where: { tenantId: author.tenantId, userId: deal.ownerUserId, status: 'ACTIVE' },
+                where: { tenantId: author.tenantId, userId: deal.ownerUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
                 select: { id: true },
             });
             assigneeUserId = member ? deal.ownerUserId : null;
