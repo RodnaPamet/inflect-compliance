@@ -33,6 +33,7 @@ import {
     isToleratedPseudonymization,
 } from './erasure-record';
 import { AUDIT_APPEND_TX_OPTIONS } from '../db/concurrency-limits';
+import { endSharedRead } from '../db/shared-read';
 import { newAuditEntryId } from './audit-entry-id';
 
 /**
@@ -192,6 +193,9 @@ export async function appendAuditEntry(input: AppendAuditInput, client?: PrismaC
     const entry: AppendAuditInput = { ...input, userId: auditUserIdOrNull(input.userId) };
 
     const db = client || getDefaultPrisma();
+
+    // A refused read of a request that carries several is recorded between two of them.
+    await endSharedRead();
 
     // AUDIT_APPEND_TX_OPTIONS is DECLARED, not inherited (#2653).
     //
