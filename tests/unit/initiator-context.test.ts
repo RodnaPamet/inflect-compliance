@@ -13,9 +13,14 @@
  *     on 2026-10-26 that a job matches the request, and the last block records
  *     that this is the only thing that moved for a built-in role.
  */
+import { gateFactsRow } from '../helpers/gate-facts';
+
 const prismaMock = {
     tenant: { findUnique: jest.fn() },
     tenantMembership: { findUnique: jest.fn(), findFirst: jest.fn() },
+    tenantCustomRole: { findFirst: jest.fn() },
+    // What the workspace and the person hold, asked in one statement.
+    $queryRaw: async () => [gateFactsRow()],
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: prismaMock, prisma: prismaMock }));
 
@@ -53,7 +58,9 @@ function customRole(baseRole: Role, permissionsJson: unknown, isActive = true) {
 /** What a request from this membership resolves to. */
 async function requestAuthority(membership: ReturnType<typeof row>) {
     prismaMock.tenant.findUnique.mockResolvedValue({ id: 'tenant-A', slug: 'acme', deletedAt: null });
-    prismaMock.tenantMembership.findUnique.mockResolvedValue(membership);
+    const { customRole: linked, ...member } = membership;
+    prismaMock.tenantMembership.findUnique.mockResolvedValue(member);
+    prismaMock.tenantCustomRole.findFirst.mockResolvedValue(linked);
     const t = await resolveTenantContext({ tenantId: 'tenant-A' }, 'user-1');
     return { role: t.role, permissions: t.permissions, appPermissions: t.appPermissions };
 }
