@@ -1,64 +1,88 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useReducer, useSyncExternalStore } from "react";
 
-function getDevice(): "mobile" | "tablet" | "desktop" | null {
-  if (typeof window === "undefined") return null;
+export type Device = "mobile" | "tablet" | "desktop";
 
-  return window.matchMedia("(min-width: 1024px)").matches
-    ? "desktop"
-    : window.matchMedia("(min-width: 640px)").matches
-      ? "tablet"
-      : "mobile";
+export interface UseMediaQueryResult {
+    /** Null on the server and in the render that hydrates its markup. */
+    device: Device | null;
+    /** The window's inner size in CSS pixels, undefined while `device` is null. */
+    width: number | undefined;
+    height: number | undefined;
+    isMobile: boolean;
+    isTablet: boolean;
+    isDesktop: boolean;
 }
 
-function getDimensions() {
-  if (typeof window === "undefined") return null;
+const TABLET_UP = "(min-width: 640px)";
+const DESKTOP_UP = "(min-width: 1024px)";
 
-  return { width: window.innerWidth, height: window.innerHeight };
+const UNKNOWN: UseMediaQueryResult = {
+    device: null,
+    width: undefined,
+    height: undefined,
+    isMobile: false,
+    isTablet: false,
+    isDesktop: false,
+};
+
+function currentDevice(): Device {
+    if (window.matchMedia(DESKTOP_UP).matches) return "desktop";
+    if (window.matchMedia(TABLET_UP).matches) return "tablet";
+    return "mobile";
 }
 
-export function useMediaQuery() {
-  // Start as `null` on both SSR and first client render so React's
-  // hydration check passes cleanly, then resolve to the real device on
-  // mount. Without this, SSR renders with `device=null` (treated as
-  // desktop) while a 375px-viewport client renders with `device="mobile"`,
-  // and any consumer that branches on `isMobile` (popover.tsx swaps
-  // Radix Popover for Vaul Drawer) hits a className hydration mismatch.
-  const [device, setDevice] = useState<"mobile" | "tablet" | "desktop" | null>(
-    null,
-  );
-  const [dimensions, setDimensions] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
+/**
+ * The last answer, shared by every caller. React compares snapshots by
+ * identity, so an unchanged window has to give back the same object.
+ */
+let last = UNKNOWN;
 
-  // Before the paint, not after it: a consumer that branches on `isMobile`
-  // REPLACES its element when the device is known (popover.tsx again), so a
-  // control shown first and replaced later loses the tap or the focus it took
-  // in between.
-  useLayoutEffect(() => {
-    const checkDevice = () => {
-      setDevice(getDevice());
-      setDimensions(getDimensions());
-    };
+function readWindow(): UseMediaQueryResult {
+    if (typeof window.matchMedia !== "function") return UNKNOWN;
+    const device = currentDevice();
+    const { innerWidth: width, innerHeight: height } = window;
+    if (last.device !== device || last.width !== width || last.height !== height) {
+        last = {
+            device,
+            width,
+            height,
+            isMobile: device === "mobile",
+            isTablet: device === "tablet",
+            isDesktop: device === "desktop",
+        };
+    }
+    return last;
+}
 
-    // Initial detection
-    checkDevice();
+function readServer(): UseMediaQueryResult {
+    return UNKNOWN;
+}
 
-    // Listener for windows resize
-    window.addEventListener("resize", checkDevice);
+function onWindowResize(notify: () => void): () => void {
+    window.addEventListener("resize", notify);
+    return () => window.removeEventListener("resize", notify);
+}
 
-    // Cleanup listener
-    return () => {
-      window.removeEventListener("resize", checkDevice);
-    };
-  }, []);
+/**
+ * Which kind of screen this is, and the window's size, kept up to date while
+ * the window is resized.
+ *
+ * The server cannot know the screen, so the server render and the client
+ * render that hydrates it both say "unknown". The device is known before the
+ * next paint: callers swap a popover for a drawer by it, and a control that is
+ * shown and then replaced loses the tap or the focus it took.
+ */
+export function useMediaQuery(): UseMediaQueryResult {
+    const viewport = useSyncExternalStore(onWindowResize, readWindow, readServer);
 
-  return {
-    device,
-    width: dimensions?.width,
-    height: dimensions?.height,
-    isMobile: device === "mobile",
-    isTablet: device === "tablet",
-    isDesktop: device === "desktop",
-  };
+    // After hydration React compares the snapshot again only in a passive
+    // effect, which may run after a paint. Rendering again from a layout
+    // effect reads the window before it.
+    const [, renderAgain] = useReducer((count: number) => count + 1, 0);
+    const unknown = viewport.device === null;
+    useLayoutEffect(() => {
+        if (unknown) renderAgain();
+    }, [unknown]);
+
+    return viewport;
 }

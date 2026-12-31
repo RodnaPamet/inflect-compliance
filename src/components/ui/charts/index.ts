@@ -3,7 +3,7 @@
  *
  * 21 neutral chart primitives moved into `@inflect/ui` (#3046). This file
  * re-exports them, so every existing `@/components/ui/charts` import keeps
- * working unchanged, and declares the seven that stayed.
+ * working unchanged, and declares the six that stayed.
  *
  * WHY EACH ONE STAYED — the compiler decided this, not a preference:
  *
@@ -11,8 +11,7 @@
  *                   need `button` / `typography` / `card`. A later batch.
  *   LineChart,      each wraps ChartFrame.
  *   RadarChart,
- *   GanttChart,
- *   FunnelChart
+ *   GanttChart
  *   LossExceedanceCurve,  both import `@/lib/risk-coherence` — this repo's
  *   AleHistogram          risk model, which a vendored package must not carry.
  *
@@ -23,8 +22,6 @@
  */
 
 export * from '@inflect/ui/components/ui/charts';
-
-export * from './funnel-chart';
 
 // ─── Roadmap-16 — ChartFrame wrapper ────────────────────────────────
 //
