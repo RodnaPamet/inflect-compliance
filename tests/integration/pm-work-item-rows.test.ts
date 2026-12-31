@@ -21,8 +21,9 @@ import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createWorkItem, deleteWorkItem, listWorkItems, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
-import { setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
+import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
+import { addComment, deleteComment, watchWorkItem } from '@/app-layer/usecases/pm/work-item-collab';
+import { addWorkItemLabels, setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
 import { getWorkItemRows } from '@/app-layer/usecases/pm/work-item-rows';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { runInTenantReadContext } from '@/lib/db-context';
@@ -162,6 +163,78 @@ describeFn('the rows read', () => {
         });
         expect(row).not.toHaveProperty('glance');
         expect(row).not.toHaveProperty('waitingOnFirmId');
+    });
+
+    it("what the details' own statement brings is what the relations hold: the project, state, type, labels, a live parent and the counts", async () => {
+        const olive = as('olive');
+        const typeId = (await listWorkItemTypes(olive))[0]!.id;
+        const make = async (title: string, parentId?: string) => (await createWorkItem(olive, { projectId, typeId, title, ...(parentId ? { parentId } : {}) })).id;
+        const top = await make('Top');
+        const item = await make('Middle', top);
+        const [kept, dropped] = [await make('Kept', item), await make('Dropped', item)];
+        await deleteWorkItem(olive, dropped);
+        const labelIds: string[] = [];
+        for (const name of ['Second', 'First']) labelIds.push((await createLabel(olive, { name: `${name} ${SUITE}`, color: '#1d4ed8' })).id);
+        await setWorkItemLabels(olive, item, labelIds);
+        await addComment(olive, item, { body: 'Stays' });
+        await deleteComment(olive, item, (await addComment(olive, item, { body: 'Goes' })).id);
+        await watchWorkItem(olive, item);
+        const { firmId } = await createFirm(olive, { name: 'Waited for' });
+        await setWorkItemWaitingOn(olive, item, { firmId });
+
+        // As the details were read before: relation by relation.
+        const relations = (id: string) => runInTenantReadContext(olive, async (db) => {
+            const r = await db.workItem.findFirstOrThrow({
+                where: { id },
+                select: {
+                    ...workItemListSelectWithValues,
+                    description: true,
+                    descriptionJson: true,
+                    project: { select: { id: true, name: true, keyPrefix: true, archivedAt: true } },
+                    state: { select: { id: true, name: true, category: true } },
+                    type: { select: { id: true, name: true, icon: true, color: true } },
+                    parent: { select: { id: true, number: true, title: true, deletedAt: true, project: { select: { keyPrefix: true } } } },
+                    labels: { select: { labelId: true, label: { select: { id: true, name: true, color: true } } }, orderBy: { labelId: 'asc' } },
+                    _count: { select: { subItems: { where: { deletedAt: null } }, comments: { where: { deletedAt: null } }, watchers: true } },
+                },
+            });
+            const { _count: counts, parent, ...rest } = r;
+            const live = parent && !parent.deletedAt ? { id: parent.id, number: parent.number, title: parent.title, keyPrefix: parent.project.keyPrefix } : null;
+            return { ...rest, counts, parent: live, reviewRounds: [], glance: { agentStatus: null, files: 0 } };
+        });
+        const details = (id: string) => runInTenantReadContext(olive, (db) => WorkItemRepository.getById(db, olive, { kind: 'ALL' }, id));
+
+        const read = await details(item);
+        expect(read).toEqual(await relations(item));
+        expect(read).toMatchObject({ parent: { id: top, title: 'Top', keyPrefix: 'PLT' }, counts: { subItems: 1, comments: 1 }, waitingOnFirm: { id: firmId, firmName: 'Waited for' } });
+        expect(read!.labels.map((l) => l.labelId)).toEqual([...labelIds].sort());
+        // With nothing beside it, with a value, and in an archived project.
+        for (const id of [top, ids.live!, ids.archived!]) expect(await details(id)).toEqual(await relations(id));
+        // A parent that was deleted while its sub-item stayed is not named.
+        await prisma.workItem.update({ where: { id: item }, data: { deletedAt: new Date() } });
+        expect((await details(kept))!.parent).toBeNull();
+        expect(await details(kept)).toEqual(await relations(kept));
+        // A deleted item, a missing one and another workspace's have no details.
+        for (const id of [item, 'missing', ids.foreign!]) expect(await details(id)).toBeNull();
+    });
+
+    it('a list shows the first twenty labels of an item, and its details show every one', async () => {
+        const olive = as('olive');
+        const { id } = await createWorkItem(olive, { projectId, typeId: (await listWorkItemTypes(olive))[0]!.id, title: 'Labelled' });
+        const names = Array.from({ length: 60 }, (_, i) => `L${i} ${SUITE}`);
+        await prisma.label.createMany({ data: names.map((name) => ({ tenantId: A, name, sortKey: name.toLowerCase(), color: '#1d4ed8' })) });
+        const labels = (await prisma.label.findMany({ where: { tenantId: A, name: { in: names } }, select: { id: true }, orderBy: { id: 'asc' } })).map((l) => l.id);
+        for (const some of [labels.slice(0, 50), labels.slice(50)]) await addWorkItemLabels(olive, id, some);
+        expect((await getWorkItem(olive, id)).labelIds).toEqual(labels);
+        const { rows } = await getWorkItemRows(olive, [id]);
+        expect(rows[0]).toMatchObject({ labelIds: labels.slice(0, 20) });
+    });
+
+    it('a new item leaves its own entries in the audit trail, and none for the counter its number came from', async () => {
+        const olive = as('olive');
+        const { id } = await createWorkItem(olive, { projectId, typeId: (await listWorkItemTypes(olive))[0]!.id, title: 'Numbered' });
+        expect(await prisma.auditLog.count({ where: { tenantId: A, entity: 'WorkItem', entityId: id, userId: users.olive } })).toBeGreaterThan(0);
+        expect(await prisma.auditLog.count({ where: { tenantId: A, entity: 'ProjectKeySequence' } })).toBe(0);
     });
 
     it('refuses more than 100 ids and a guest', async () => {
