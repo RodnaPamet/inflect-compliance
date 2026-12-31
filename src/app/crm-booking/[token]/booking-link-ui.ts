@@ -63,3 +63,8 @@ export const BOOKING_LINK_STATUS_VARIANT: Record<BookingLinkStatus, StatusBadgeV
 export function linkCanAct(view: BookingLinkView): boolean {
     return view.can.confirm || view.can.reschedule || view.can.cancel;
 }
+
+/** A link to move a meeting that still stands but can no longer be moved online: its schedule stopped, or its host is gone. */
+export function cannotMove(view: BookingLinkView): boolean {
+    return view.purpose === 'RESCHEDULE' && !view.linkUsed && view.upcoming && !view.can.reschedule;
+}
