@@ -239,6 +239,12 @@ export const STOCK_NOTIFICATIONS = sentences({
         title: 'Most of the AI for {module} is used',
         body: '{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.',
     },
+    // A skill of a module that people here mostly refused (H7), told to owners and admins.
+    MODULE_SKILL_PAUSED: {
+        type: 'GENERAL',
+        title: 'One kind of AI proposal in {module} is paused',
+        body: 'People here refused most of what one AI skill of {module} proposed, so it proposes nothing new for now. What already waits can still be decided. Admin, AI features shows which skill it is, and you can let it propose again there.',
+    },
 });
 
 export type StockNotificationKind = keyof typeof STOCK_NOTIFICATIONS;
