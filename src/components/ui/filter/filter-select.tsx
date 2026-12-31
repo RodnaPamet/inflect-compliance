@@ -306,7 +306,7 @@ export function FilterSelect({
                 className={cn(
                     "relative",
                     HIT_AREA_CLASS,
-                    "flex h-10 max-w-full items-center gap-2 rounded-lg border border-border-default bg-bg-default px-3",
+                    "flex h-10 max-w-full items-center gap-tight rounded-lg border border-border-default bg-bg-default px-3",
                     "text-sm text-content-emphasis transition hover:bg-bg-muted pointer-coarse:min-h-11",
                     "outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     "motion-safe:active:scale-[0.98] motion-reduce:transition-none",

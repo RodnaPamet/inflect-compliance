@@ -17,9 +17,10 @@ into "Today", in the same pull request as the work or in one of its own.
 What still stands between today and the launch:
 
 1. What the owner has still to decide in part 2: the monthly limit first.
-2. Selling, which is not built (part 3).
-3. Five checks that need a person: a restore, a screen reader, a walk in a browser,
-   an outside penetration test, and one real run of each connection (parts 1 and 5).
+2. Selling. Paying by card is built and switched off until the terms of sale are
+   approved and a payment has been walked through in a Stripe sandbox (part 3).
+3. Checks that need a person: a screen reader, what is left of the walk in a browser,
+   an outside penetration test, and one real run of each connection (part 5).
 4. Two trials: bringing files back from their second copy, and opening a database with the
    second copy of its key. Both copies exist since the end of December 2026.
 5. A support address, a status page and a price page. How the first two are set up is
@@ -33,21 +34,23 @@ What still stands between today and the launch:
 |---|---|---|---|
 | `app`, `worker`, `a2a-grpc` and `collab` run one release, the newest | Operator | `VM check`: `containers` | Not checked |
 | Pages can be edited live: the Compose file is applied, then the Caddyfile | Operator | `VM apply`: `apply`, then `caddy-apply`. Write in a page ([deployment.md](../deployment.md), "The collaboration server (`collab`)") | Not checked |
-| The database can be restored, the module's tables and records with it | Owner approves the run | `Restore drill`, mode `drill`: `PASS` on "tables" and on "project module" | It passed once, on 24 December 2026, without comparing tables or the module's records. It runs by itself on the 1st of each month |
-| Uploaded files have a second copy | Owner approves the run | `VM check`: `continuous-backup` says ON. `Restore drill`, mode `continuous`, passes | On since 28 December 2026. Bringing files back from it has not been tried ([disaster-recovery.md](../disaster-recovery.md)) |
+| The database can be restored, the module's tables and records with it | Owner approves the run | `Restore drill`, mode `drill`: `PASS` on "tables" and on "project module" | It passed on 24 December 2026, and on 28 December from the continuous backup: all tables match the live database, 124 of them the module's. The module held no record from before that backup, so its records are still to be compared. It runs by itself on the 1st of each month |
+| Uploaded files have a second copy | Owner approves the run | `VM check`: `continuous-backup` says ON. `Restore drill`, mode `continuous`, passes | On since 28 December 2026. The drill of that day passed: every file that the restored database lists is in the bucket, at its full size. Bringing one back from the second copy has not been tried ([disaster-recovery.md](../disaster-recovery.md)) |
 | The key that opens encrypted text is kept in a second place. Without it a restored database cannot be read | Owner | A dated note in [disaster-recovery.md](../disaster-recovery.md): that there is one, never where or what | Yes, since 29 December 2026 ([the note](../disaster-recovery.md#the-copy-of-the-encryption-key)). No database has been restored with it yet |
 | Somebody hears of it when the app is down | Operator | The probe and the container alerts, `infra/alerts/` | Recorded as running for the whole app. One person, no rotation. None is the module's own |
 | Our own workspaces use the module every day for some weeks | Owner | The weekly numbers in the business dashboard; "Send feedback" in the module | Not checked |
 
 ### 2. What the owner decides
 
-Twelve answers, of 26, 29 and 31 December 2026, stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, 858 to 864 and 867,
+Fifteen answers, of 26, 29 and 31 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, 858 to 867 and 869,
 each as recommended but for 862. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
 |---|---|---|
 | Sold by the seat, the use of AI in it up to a monthly limit (853); a seat costs EUR 12 a month before VAT (859, 29 December 2026) | The size of the limit | Selling (part 3), the price page |
+| A seat of CRM costs EUR 12, of ERP EUR 15, of both together EUR 22 a month before VAT (869, 31 December 2026) | Nothing | Nothing |
+| Paying by card is built before the other open parts (865); a company that buys during its free 30 days is charged once they end (866, both 31 December 2026) | The terms of sale | The switch of paying by card (part 3) |
 | A guest from another company needs no seat, up to five for each paid seat (860, 29 December 2026) | Nothing | Nothing |
 | A new company starts by invitation at first: the operator turns the module on for it (861, 29 December 2026) | When it is opened to everyone | Nothing |
 | A company may use it together with CRM or ERP (862, 29 December 2026) | Nothing | Nothing |
@@ -73,7 +76,7 @@ Not decided yet:
 | A roadmap or a page can be shown by a link that ends | `tests/integration/pm-public-links.test.ts` | Built (8.4e), and closed until the operator opens it (part 6) |
 | It stands beside CRM and ERP in one workspace, and none of them changes what the others give a person | `tests/integration/pm-beside-business-modules.test.ts` | Built. Each of them also asks for its own preview flag |
 | Guests from outside, in the projects they are named in and nowhere else | The permission table, `tests/integration/pm-permission-matrix.test.ts`, with guests in it | Built (8.4f, 8.4g, [guests.md](guests.md)), and closed until the operator opens it (part 6). Their firms, and an item that waits on one, too (8.4h) |
-| A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Buying is not built |
+| A customer can read the offer, buy, pay, lose a seat and get money back | The offer's page; the Platform's billing tests with this module in them | The offer can be read (8.1a). Paying by card, changing seats and plan, and what follows a payment that fails are built (8.7) and tested with events that Stripe's own library signed; money is given back by hand, in Stripe. Switched off. No payment has been walked through in a Stripe sandbox ([billing.md](../billing.md), "Turning on payment by card") |
 | Somebody without a seat is offered no work in the module and hears nothing from it; what is theirs keeps their name, and a form that names them can be saved | `tests/integration/pm-people-without-seat.test.ts` | Built (8.1d). It answers from the day a plan counts seats |
 | The use of AI in a month is counted, and a limit holds it | `tests/integration/module-ai-use.test.ts`, `tests/integration/pm-ai-use.test.ts` | Built (8.1c). Owners and Admins read it in Settings, AI use. There is no limit until its size is decided (part 2) and entered |
 | One calendar connection for the whole product, not one of the module's own | `tests/integration/pm-calendar-sync.test.ts`, "one connection for the whole product" | Built (decisions 825 and 856) |
@@ -89,8 +92,8 @@ and "(H8, …)".
 | Gate | Asks | Today |
 |---|---|---|
 | H0 | Licences, and where copied code came from | Held on every pull request. Before the launch somebody other than its writer reads [PROVENANCE.md](../../PROVENANCE.md) and `NOTICE` once: not done |
-| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026, started by hand. On `main` it passed as the module's owner and as its reader, signed in, in the nights of 29 and 30 December 2026. In both nights some of the other roles ran out of time, because each built the application for itself; since then it is built once for all of them. The restore: part 1 |
-| H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. The night of 28 December 2026 passed; the two before it ran out of time while they made their data. At 100,000 three more reads are over their limit |
+| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026, started by hand. On `main` it passed as the module's owner and as its reader, signed in, in the nights of 29 and 30 December 2026. In both nights some of the other roles ran out of time, because each built the application for itself. Since then it is built once for all of them, and in the night of 31 December every role passed. The restore: part 1 |
+| H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. Every night from 28 to 31 December 2026 passed; the two before them ran out of time while they made their data. At 100,000 three more reads are over their limit |
 | H3 | The scheduler, forecasts, calendar sync | Proved by tests |
 | H4 | Live editing, uploads | Proved by tests |
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |

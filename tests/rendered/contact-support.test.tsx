@@ -40,7 +40,7 @@ function openMenu(address: string | undefined) {
                         appPermissions: getPermissionsForRole('EDITOR'), modules: { processCanvas: false },
                     }}
                 >
-                    <AppShell user={user}>page</AppShell>
+                    <AppShell user={user} appName="Inflect">page</AppShell>
                 </TenantProvider>
             </TooltipProvider>
         </SupportEmailProvider>,

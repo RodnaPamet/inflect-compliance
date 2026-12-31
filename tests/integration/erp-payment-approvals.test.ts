@@ -13,6 +13,7 @@ import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { cmd } from '../helpers/erp-bank-fixture';
 import { PAY_BIC, TREASURY_KEYS, payDay, paymentBook, paymentTables, type PaymentBook } from '../helpers/erp-payment-fixture';
+import { withSeatsFor } from '../helpers/module-seats';
 import { runInTenantContext } from '@/lib/db-context';
 import { createErpPaymentBatch, editErpPaymentBatch, readErpPaymentBatch, readPaymentBatchInTx, cancelErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
 import { assertReleasableInTx, decideErpPaymentBatch, submitErpPaymentBatch } from '@/app-layer/usecases/erp/payment-approvals';
@@ -184,6 +185,8 @@ describe('what changed since', () => {
         expect(await refused({ role: 'EDITOR' })).toBe('ERP_PAYMENT_APPROVER_STANDING');
         expect(await refused({ restrictedAccess: ['erp.bank_view'] })).toBe('ERP_PAYMENT_APPROVER_STANDING');
         expect(await refused({ status: 'DEACTIVATED' })).toBe('ERP_PAYMENT_APPROVER_STANDING');
+        // A seat taken back takes nothing from what was approved while they had one (#6939).
+        expect(await withSeatsFor(prisma, w.T1, 'ERP', [w.user.owner], () => reasonOf(releasable(batch.id)))).toBe('resolved');
         expect(await reasonOf(releasable(batch.id))).toBe('resolved');
     });
 
@@ -430,6 +433,8 @@ describe('the approval task', () => {
         for (const who of [w.user.owner, w.user.clerk, w.user.reader, w.user.owner2]) {
             expect(await reasonOf(submit(batch, 'clerk', who))).toBe('ERP_PAYMENT_APPROVER_INVALID');
         }
+        // Nor somebody without a seat, where ERP is bought by the seat (#6939).
+        expect(await withSeatsFor(prisma, w.T1, 'ERP', [w.user.clerk], () => reasonOf(submit(batch, 'clerk', w.user.controller)))).toBe('ERP_PERSON_WITHOUT_SEAT');
         expect((await submit(batch, 'clerk')).status).toBe('SUBMITTED');
         expect(await openTasks(batch.id)).toEqual([]);
     });

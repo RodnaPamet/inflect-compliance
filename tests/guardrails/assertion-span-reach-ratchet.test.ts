@@ -238,8 +238,9 @@ const UNBOUNDED_INTERIOR_SPAN_BASELINE = 132;
 // 289 -> 288 (2026-12-26): a bounded span in a test of the virus check went with
 //   the check. Measured.
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
-// 286 -> 275 (2026-12-31). The same scan of the combobox. Measured.
-const INTERIOR_SPAN_BASELINE = 275;
+// 286 -> 284 (2026-12-31): the filter picker's source scans, as above. Measured.
+// 284 -> 273 (2026-12-31). The same scan of the combobox. Measured.
+const INTERIOR_SPAN_BASELINE = 273;
 
 /**
  * `toMatch` arguments whose pattern this detector could not recover.

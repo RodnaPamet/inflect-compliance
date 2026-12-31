@@ -27,6 +27,7 @@ import { minorAsText } from '@/lib/erp/ledger';
 import { ERP_BATCH_RETURN_CODES, ERP_LINE_RESERVING, ERP_LINE_RETRYABLE, auditMoney, limitDecision } from '@/lib/erp/payments';
 import { permissionsForMembership } from '@/lib/permissions';
 import { deriveSubkey } from '@/lib/security/encryption';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertBankAccountActive, isUnique, readBankAccount, readBankBook } from './bank-accounts';
 import {
     bookTodayInTx, contentHashOfBatchInTx, disputedItemsInTx, invalidPayment, itemDisputed, moveBatchInTx, onPaymentBatch, paymentBatchView, paymentRoomInTx,
@@ -72,7 +73,11 @@ function sealHolds(d: SealedDecision & { approvalSeal: string }): boolean {
 
 // ─── Who may approve ──────────────────────────────────────────────────────
 
-/** The people of `userIds` who are active here now and hold what approving a batch of this kind takes. */
+/**
+ * The people of `userIds` who are active here now and hold what approving a batch of this
+ * kind takes. A seat is asked for where one is named to approve, never here: an approval
+ * given with a seat stands when the seat is taken back.
+ */
 async function ableApproversInTx(db: PrismaTx, ctx: RequestContext, batchKind: string, userIds: readonly string[]): Promise<ReadonlySet<string>> {
     if (userIds.length === 0) return new Set();
     const rows = await db.tenantMembership.findMany({
@@ -188,8 +193,10 @@ export async function submitErpPaymentBatch(ctx: RequestContext, batchId: string
         const { limit, requiredApprovals } = await assertPayableInTx(db, ctx, b, lines, now, true);
         const preparedByUserIds = [...new Set([...b.preparedByUserIds, me])];
         const approver = input.approverUserId;
-        if (approver !== undefined && (preparedByUserIds.includes(approver) || !(await ableApproversInTx(db, ctx, b.batchKind, [approver])).has(approver))) {
-            throw conflict('ERP_PAYMENT_APPROVER_INVALID', 'Name somebody who may approve payments and did not prepare this batch.', { field: 'approverUserId' });
+        if (approver !== undefined) {
+            const invalid = conflict('ERP_PAYMENT_APPROVER_INVALID', 'Name somebody who may approve payments and did not prepare this batch.', { field: 'approverUserId' });
+            if (preparedByUserIds.includes(approver) || !(await ableApproversInTx(db, ctx, b.batchKind, [approver])).has(approver)) throw invalid;
+            await assertSeatsInTx(db, ctx, 'ERP', [approver], invalid);
         }
         const after = await moveBatchInTx(db, ctx, b, input.expectedVersion, {
             batchStatus: 'SUBMITTED', contentHash, limitId: limit.id, requiredApprovals, submittedByUserId: me, submittedAt: now, preparedByUserIds,

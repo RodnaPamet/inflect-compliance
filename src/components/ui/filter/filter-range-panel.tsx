@@ -185,7 +185,7 @@ export function FilterRangePanel({
                 )}
             </div>
             <FilterScroll ref={scrollRef}>
-                <div className="flex items-center gap-2 p-3">
+                <div className="flex items-center gap-tight p-3">
                     {box("min")}
                     <span className="shrink-0 text-sm text-content-muted">{t("rangeTo")}</span>
                     {box("max")}

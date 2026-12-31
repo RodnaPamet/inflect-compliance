@@ -16,7 +16,7 @@ type Value = FilterOption["value"];
 
 /** One row of a filter menu. Grey behind it says that Enter picks it. */
 export const MENU_ROW = cn(
-    "flex cursor-pointer select-none items-center gap-3 rounded-md px-3 py-2 text-left text-sm text-content-default",
+    "flex cursor-pointer select-none items-center gap-compact rounded-md px-3 py-2 text-left text-sm text-content-default",
     "data-[selected=true]:bg-bg-muted data-[selected=true]:text-content-emphasis pointer-coarse:min-h-11",
 );
 
@@ -70,7 +70,7 @@ export function MenuBox({
     };
 
     return (
-        <div className="flex items-center gap-2 border-b border-border-subtle px-4">
+        <div className="flex items-center gap-tight border-b border-border-subtle px-4">
             <Command.Input
                 autoFocus={autoFocus}
                 value={text}
@@ -117,7 +117,7 @@ function CheckBox({ on }: { on: boolean }) {
             aria-hidden="true"
             className={cn(
                 "flex size-4 shrink-0 items-center justify-center rounded border",
-                on ? "border-brand-emphasis bg-brand-emphasis text-content-inverted" : "border-border-default",
+                on ? "border-brand-emphasis bg-brand-emphasis text-content-inverted" : "border-border-strong",
             )}
         >
             {on && <Check className="size-3.5" />}

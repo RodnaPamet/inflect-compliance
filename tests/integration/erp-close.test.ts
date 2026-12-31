@@ -7,6 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { closeCommand, closeLine, closeWorld, type CloseCompany } from '../helpers/erp-close';
+import { withSeatsFor } from '../helpers/module-seats';
 import { closeErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { draftErpJournal, postErpJournal } from '@/app-layer/usecases/erp/journals';
 import { freezeErpCloseRun, getErpCloseSnapshot, lockErpCloseRun } from '@/app-layer/usecases/erp/close/lock';
@@ -149,6 +150,9 @@ describe('who may do what', () => {
         const other = await cw.company(['2026-01']);
         expect(await reasonOf(startErpCloseRun(other.owner, { bookId: other.bookId, periodCode: '2026-01', assigneeUserId: w.user.owner2, commandId: closeCommand() })))
             .toBe('ERP_CLOSE_ASSIGNEE_UNKNOWN');
+        // With a seat, where ERP is bought by the seat (#6939).
+        const start = () => startErpCloseRun(other.owner, { bookId: other.bookId, periodCode: '2026-01', assigneeUserId: w.user.controller, commandId: closeCommand() });
+        expect(await withSeatsFor(prisma, other.owner.tenantId, 'ERP', [other.owner.userId as string], () => reasonOf(start()))).toBe('ERP_PERSON_WITHOUT_SEAT');
     });
 
     it('closes a month without a close only while it is empty', async () => {

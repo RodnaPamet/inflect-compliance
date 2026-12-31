@@ -17,6 +17,7 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { runInTenantContext } from '@/lib/db-context';
@@ -43,6 +44,7 @@ import { createCrmPerson, getCrmPerson, listCrmPeople, updateCrmPerson } from '@
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { moveCrmDeal } from '@/app-layer/usecases/crm/deal-moves';
 import { addCrmNote, listCrmTimeline } from '@/app-layer/usecases/crm/timeline';
+import { listAssignableUsers } from '@/app-layer/usecases/tenant-admin';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -491,6 +493,20 @@ describe('who works a lead', () => {
         await expect(assignCrmLead(manager, lead.id, { ownerUserId: user.owner3, version: lead.version })).rejects.toMatchObject({
             details: { reason: 'CRM_OWNER_NOT_MEMBER' },
         });
+        // Nor to somebody without a seat, where CRM is bought by the seat (#6939). A key is not told why.
+        await withSeatsFor(prisma, manager.tenantId, 'CRM', [manager.userId as string], async () => {
+            const give = (ctx: typeof manager) => assignCrmLead(ctx, lead.id, { ownerUserId: user.seller2, version: lead.version });
+            await expect(give(manager)).rejects.toMatchObject({ status: 400, details: { reason: 'CRM_PERSON_WITHOUT_SEAT' } });
+            await expect(give({ ...manager, apiKeyId: 'a-key' })).rejects.toMatchObject({ status: 400, details: { reason: 'CRM_OWNER_NOT_MEMBER' } });
+        });
+        // The picker's list marks them, for whoever holds CRM and only while seats are counted.
+        const marked = async (ctx: typeof manager) => (await listAssignableUsers(ctx, { seatsOf: 'CRM' })).filter((u) => u.withoutSeat).map((u) => u.id);
+        await withSeatsFor(prisma, manager.tenantId, 'CRM', [manager.userId as string, user.seller1], async () => {
+            expect(await marked(manager)).toEqual(expect.arrayContaining([user.seller2]));
+            expect(await marked(manager)).not.toContain(user.seller1);
+            expect(await marked({ ...manager, heldModules: [] })).toEqual([]);
+        });
+        expect(await marked(manager)).toEqual([]);
         const assigned = await assignCrmLead(manager, lead.id, { ownerUserId: user.seller2, version: lead.version });
         expect(assigned.ownerUserId).toBe(user.seller2);
         expect((await listCrmLeads(seller2, { queue: 'mine' })).items.map((l) => l.id)).toContain(lead.id);

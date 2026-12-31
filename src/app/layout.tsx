@@ -163,9 +163,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     during SSR — 500-ing every route, including /login. */}
                 <CatalogueScope partial={partial}>
                     <MessagesProvider locale={locale} timeZone={timeZone} now={now} texts={texts}>
-                        <SupportEmailProvider address={supportEmail()}>
-                            <Providers>{children}</Providers>
-                        </SupportEmailProvider>
+                        <Providers>
+                            <SupportEmailProvider address={supportEmail()}>{children}</SupportEmailProvider>
+                        </Providers>
                     </MessagesProvider>
                 </CatalogueScope>
             </body>

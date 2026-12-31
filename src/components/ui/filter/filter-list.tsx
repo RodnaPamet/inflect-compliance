@@ -205,7 +205,7 @@ function Pill({
                     type="button"
                     // Nothing to choose from: free text is changed in the picker.
                     disabled={!isRange && !filter.options?.length}
-                    className={cn(SEGMENT_BUTTON, "min-w-0 gap-2 px-3 py-2")}
+                    className={cn(SEGMENT_BUTTON, "min-w-0 gap-tight px-3 py-2")}
                 >
                     {isRange ? (
                         <PillText text={rangeText(filter, token, { min: tCommon("noMin"), max: tCommon("noMax") })} />
@@ -267,8 +267,8 @@ export function FilterList({
 
     return (
         <AnimatedSizeContainer height className="w-full">
-            <div className="flex w-full flex-wrap items-center gap-2 sm:flex-nowrap">
-                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-tight sm:flex-nowrap">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-tight">
                     {/* The pills a page opens with are simply there. */}
                     <AnimatePresence initial={false}>
                         {pills.map(({ filter, active }) => (
@@ -289,7 +289,7 @@ export function FilterList({
                         data-testid="filter-list-clear"
                         onClick={() => onRemoveAll()}
                         className={cn(
-                            "flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm text-content-muted",
+                            "flex h-9 shrink-0 items-center gap-tight whitespace-nowrap rounded-lg px-3 text-sm text-content-muted",
                             "transition hover:bg-bg-muted hover:text-content-emphasis pointer-coarse:min-h-11",
                             "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                             "motion-safe:active:scale-[0.98] motion-reduce:transition-none",

@@ -16,6 +16,7 @@ import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
+import { withSeatsFor } from '../helpers/module-seats';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { createErpItem, createErpSupplier, createErpUnit } from '@/app-layer/usecases/erp/master-records';
@@ -32,7 +33,7 @@ import {
     type ErpPurchaseOrderContentInput,
     type ErpPurchaseOrderView,
 } from '@/app-layer/usecases/erp/purchase-orders';
-import { getErpPurchaseOrderForDesk } from '@/app-layer/usecases/erp/purchasing-screens';
+import { getErpPurchaseOrderForDesk, readErpPurchasingDesk } from '@/app-layer/usecases/erp/purchasing-screens';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -285,6 +286,12 @@ describe('submission and approval', () => {
         for (const userId of [w.user.clerk, w.user.reader, w.user.owner2, 'nobody']) {
             expect(await reasonOf(submitErpPurchaseOrder(clerk, order.id, { expectedVersion: 1, approverUserId: userId }))).toBe('ERP_PURCHASE_APPROVER_INELIGIBLE');
         }
+        // Nor somebody without a seat, where ERP is bought by the seat (#6939): refused, and not offered.
+        await withSeatsFor(prisma, w.T1, 'ERP', [w.user.clerk, w.user.owner], async () => {
+            expect(await reasonOf(submitErpPurchaseOrder(clerk, order.id, { expectedVersion: 1, approverUserId: w.user.controller }))).toBe('ERP_PERSON_WITHOUT_SEAT');
+            expect((await readErpPurchasingDesk(clerk)).approvers.map((p) => p.id)).toEqual([w.user.owner]);
+        });
+        expect((await readErpPurchasingDesk(clerk)).approvers.map((p) => p.id)).toContain(w.user.controller);
         expect(await prisma.task.count({ where: { tenantId: w.T1, links: { some: { entityId: order.id } } } })).toBe(0);
     });
 
