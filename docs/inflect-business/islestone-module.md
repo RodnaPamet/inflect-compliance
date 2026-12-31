@@ -10135,3 +10135,13 @@ December 2026, and closed.
 - B. No public links: the part stays closed and its button goes before the launch.
 - *Decided on 29 December 2026, as recommended: A.* It is opened on the server with the
   operator's switch (`PM_PUBLIC_LINKS`), which the owner is asked about again.
+
+**864. Whether the limits chosen while gate H7 was built stay as they are until the launch.** Two agent
+runs at once in a workspace that set no number; a rule hands at most 20 items an hour to agents and all rules
+of a workspace 60; agent runs take three of the worker's five places; a workspace's AI skill is paused once
+people decided 20 of its proposals within 30 days and refused more than half.
+- A. Keep them.
+- B. Twice the runs and the items: four runs at once, 40 items an hour for a rule.
+- C. The same limits, and no pause for a poor skill.
+- *Decided on 31 December 2026, as recommended: A.* The first is for every agent of inflect, not only this
+  module's (`AGENT_DEFAULT_CONCURRENT_RUNS`).
