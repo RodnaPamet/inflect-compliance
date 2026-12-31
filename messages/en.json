@@ -390,7 +390,9 @@
       "erpFilings": "Tax filings",
       "pmWebhooks": "Webhooks",
       "pmNotificationPreferences": "Notification preferences",
-      "auditComparisons": "Counts on another day"
+      "auditComparisons": "Counts on another day",
+      "erpInvoices": "Invoices",
+      "erpBills": "Supplier bills"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -34628,7 +34630,12 @@
         "warehouse": "Warehouse work",
         "purchasing": "Purchasing",
         "payments": "Payments",
-        "cash": "Cash"
+        "cash": "Cash",
+        "invoices": "Invoices",
+        "bills": "Supplier bills",
+        "customers": "Customers",
+        "suppliers": "Suppliers",
+        "setup": "Books set-up"
       },
       "overview": {
         "title": "ERP",
@@ -45621,7 +45628,11 @@
           "erp_suggest_bank_matches": "Looking up what a transaction may have paid",
           "erp_propose_bank_match": "Proposing a bank match"
         }
-      }
+      },
+      "setup": {},
+      "parties": {},
+      "invoices": {},
+      "bills": {}
     },
     "org": {
       "switcherTrigger": "Switch module in {org}",

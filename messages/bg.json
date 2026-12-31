@@ -390,7 +390,9 @@
       "erpFilings": "Данъчни подавания",
       "pmWebhooks": "Уебхукове",
       "pmNotificationPreferences": "Предпочитания за известия",
-      "auditComparisons": "Преброявания в друг ден"
+      "auditComparisons": "Преброявания в друг ден",
+      "erpInvoices": "Фактури",
+      "erpBills": "Фактури от доставчици"
     },
     "sections": {
       "accessReviews": "Прегледи на достъпа",
@@ -34628,7 +34630,12 @@
         "warehouse": "Работа в склада",
         "purchasing": "Доставки",
         "payments": "Плащания",
-        "cash": "Парични средства"
+        "cash": "Парични средства",
+        "invoices": "Фактури",
+        "bills": "Фактури от доставчици",
+        "customers": "Клиенти",
+        "suppliers": "Доставчици",
+        "setup": "Счетоводни настройки"
       },
       "overview": {
         "title": "ERP",
@@ -45621,7 +45628,11 @@
           "erp_suggest_bank_matches": "Преглед на това какво може да е платено с транзакцията",
           "erp_propose_bank_match": "Предлагане на банково съпоставяне"
         }
-      }
+      },
+      "setup": {},
+      "parties": {},
+      "invoices": {},
+      "bills": {}
     },
     "org": {
       "switcherTrigger": "Смяна на модул в {org}",
