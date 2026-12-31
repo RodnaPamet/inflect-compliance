@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { utc } from '@/lib/agentic/run-budgets-policy';
 import { PrismaTx } from '@/lib/db-context';
 import { buildCursorWhere, computePageInfo, CURSOR_ORDER_BY } from '@/lib/pagination';
 import { auditPersonKey, type AuditPersonKind, type AuditPersonRef } from '@/lib/audit/audit-person';
@@ -68,6 +69,24 @@ export class AuditLogRepository {
                AND "id" IN (${Prisma.join([...entryIds])})
                AND "metadataJson"->>'via' IN ('agent-automatic', 'agent-proposal')`);
         return new Map(rows.map((r) => [r.id, { agentId: r.via === 'agent-automatic' ? r.agentId : null }]));
+    }
+
+    /**
+     * Whether the caller changed one of these of a record themselves after that moment,
+     * not an agent in their name nor by approving its proposal. Each is named as the
+     * record's entries name it: by a field of `changedFields`, or by an action of its own.
+     */
+    static async changedByCaller(db: PrismaTx, ctx: RequestContext, entityId: string, after: Date, what: readonly string[]): Promise<boolean> {
+        const names = [...what];
+        const found = await db.$queryRaw<unknown[]>(Prisma.sql`
+            SELECT 1
+              FROM "public"."AuditLog"
+             WHERE "tenantId" = ${ctx.tenantId} AND "entityId" = ${entityId} AND "createdAt" > ${utc(after)}
+               AND "userId" = ${ctx.userId} AND "actorType" = 'USER'
+               AND COALESCE("metadataJson"->>'via', '') NOT IN ('agent-automatic', 'agent-proposal')
+               AND ("action" = ANY(${names}) OR jsonb_exists_any("detailsJson"->'changedFields', ${names}))
+             LIMIT 1`);
+        return found.length > 0;
     }
 
     /**
