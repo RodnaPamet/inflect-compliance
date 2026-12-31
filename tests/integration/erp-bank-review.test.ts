@@ -340,7 +340,8 @@ describe('boundaries', () => {
         // The bank adds no background job, no search and no export route of its own.
         const bankApis = ERP_MANIFEST.apis.filter((a) => /bank/i.test(a));
         expect(bankApis.length).toBeGreaterThan(0);
-        expect([ERP_MANIFEST.jobs.filter((j) => /bank/i.test(j)), ERP_MANIFEST.search, bankApis.filter((a) => /export|download|csv/i.test(a))]).toEqual([[], [], []]);
+        // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
+        expect([ERP_MANIFEST.jobs.filter((j) => /bank/i.test(j)), ERP_MANIFEST.search, bankApis.filter((a) => /export|download|csv/i.test(a))]).toEqual([[], ['erp.search.quick'], []]);
         // Another workspace that holds ERP and the bank key sees nothing of this one.
         const other = await w.ctxOf(w.T2, 'owner2');
         for (const refused of [() => getErpBankReconciliation(other, b.bankAccountId), () => getErpBankMatch(other, m.id), () => readErpBankFeed(other, feed.id)]) {

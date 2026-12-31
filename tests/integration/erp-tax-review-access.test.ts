@@ -256,7 +256,8 @@ describe('who reaches a tax route', () => {
     });
 
     test('nothing of a return is found by search, listed as an export or run as a job', async () => {
-        expect(ERP_MANIFEST.search).toEqual([]);
+        // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
+        expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
         expect(ERP_MANIFEST.jobs.filter((job) => /tax|vat|vies/i.test(typeof job === 'string' ? job : JSON.stringify(job)))).toEqual([]);
         const search = (await import('@/app/api/t/[tenantSlug]/search/route')) as unknown as Record<string, Handler>;
         for (const [tenant, person] of [[w.T1, 'owner'], [w.T3, 'owner3']] as const) {
