@@ -10,12 +10,12 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { seesProject, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { CustomFieldValueRow } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
-import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
-import { WorkItemRepository, type WorkItemGateRow, type WorkItemListRow } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type ListedWorkItemRow, type WorkItemGateRow, type WorkItemListRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { readModuleAgentNames } from '@/app-layer/usecases/module-agents';
 import type { PrismaTx } from '@/lib/db-context';
+import { onceInRead } from '@/lib/db/shared-read';
 import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
-import type { DelegateGlance } from '@/lib/pm/delegate/types';
+import type { DelegateGlance, LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 
@@ -94,7 +94,7 @@ export function reviewSummaryOfRows(rounds: WorkItemListRow['reviewRounds']): Re
 
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
-    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, waitingOnFirm, ...all } = row;
+    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, waitingOnFirm, glance: _glance, ...all } = row;
     // A row read with its description never carries the stored text out here:
     // the detail read answers the description as a document. Nor does the bare
     // id of its agent: `withDelegates` answers the agent, where a read shows it.
@@ -102,6 +102,7 @@ export function toWorkItemDto(row: WorkItemListRow) {
     void _text;
     void _json;
     void _agent;
+    void _glance;
     return {
         ...rest,
         /** The firm it waits on (8.4h), by name: whoever sees the item sees whom it waits on, a guest too. */
@@ -127,8 +128,10 @@ export type WorkItemDto = ReturnType<typeof toWorkItemDto>;
 export type WorkItemListDto = WorkItemDto & { delegate: DelegateGlance | null; attachmentCount?: number };
 
 /** One page's rows as a list answers them. */
-export async function toWorkItemListDtos(db: PrismaTx, ctx: RequestContext, rows: readonly WorkItemListRow[]): Promise<WorkItemListDto[]> {
-    return withAttachmentCounts(db, ctx, await withDelegates(db, ctx, rows));
+export async function toWorkItemListDtos(db: PrismaTx, ctx: RequestContext, rows: readonly ListedWorkItemRow[]): Promise<WorkItemListDto[]> {
+    const dtos = await withDelegates(db, ctx, rows);
+    if (!isPmFilesOpen()) return dtos;
+    return dtos.map((dto, i) => ({ ...dto, attachmentCount: rows[i]!.glance.files }));
 }
 
 /** One row as its reader is answered it: a guest (8.4f) is told no cycle and no goal, since those stand in lists that are closed to them. */
@@ -138,30 +141,23 @@ export function answeredDto(ctx: Pick<RequestContext, 'projectGuest'>, row: Work
 
 /**
  * The rows with the agent each is handed to: its name in the register and where
- * its live session stands (6.3b). Two reads for the page, and none when no row
- * of it has an agent. A guest (8.4f) is told no agent either.
+ * its live session stands (6.3b). A read for the names, one for the sessions of
+ * rows that a list did not bring (`WorkItemBesideRepository`), and none when no
+ * row of it has an agent. A guest (8.4f) is told no agent either.
  */
 export async function withDelegates(db: PrismaTx, ctx: RequestContext, rows: readonly WorkItemListRow[]): Promise<Array<WorkItemDto & { delegate: DelegateGlance | null }>> {
     if (ctx.projectGuest) return rows.map((r) => ({ ...answeredDto(ctx, r), delegate: null }));
     const delegated = rows.filter((r) => r.delegateAgentId !== null);
     if (delegated.length === 0) return rows.map((r) => ({ ...toWorkItemDto(r), delegate: null }));
-    const names = await readModuleAgentNames(db, ctx, delegated.map((r) => r.delegateAgentId!));
-    const statuses = await DelegateRepository.liveStatusOfItems(db, ctx, delegated.map((r) => r.id));
+    const agentIds = [...new Set(delegated.map((r) => r.delegateAgentId!))].sort();
+    // A board asks for a list a column, and the same few agents stand in all of them.
+    const names = await onceInRead(db, `agentNames:${agentIds.join()}`, () => readModuleAgentNames(db, ctx, agentIds));
+    const unread = delegated.filter((r) => !r.glance);
+    const statuses = unread.length === 0 ? new Map<string, LiveDelegateStatus>() : await DelegateRepository.liveStatusOfItems(db, ctx, unread.map((r) => r.id));
     return rows.map((r) => ({
         ...toWorkItemDto(r),
-        delegate: r.delegateAgentId ? { agentId: r.delegateAgentId, name: names.get(r.delegateAgentId) ?? null, status: statuses.get(r.id) ?? null } : null,
+        delegate: r.delegateAgentId ? { agentId: r.delegateAgentId, name: names.get(r.delegateAgentId) ?? null, status: r.glance ? r.glance.agentStatus : (statuses.get(r.id) ?? null) } : null,
     }));
-}
-
-/**
- * The files of one page's items, counted in one grouped read after the page
- * (A31b; Islestone's decision 517), for the lists' paperclip. Nothing is read
- * while `PM_FILES` is closed.
- */
-async function withAttachmentCounts<T extends { id: string }>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<Array<T & { attachmentCount?: number }>> {
-    if (!isPmFilesOpen()) return [...rows];
-    const counts = await FileRepository.countListedByItems(db, ctx, rows.map((r) => r.id));
-    return rows.map((r) => ({ ...r, attachmentCount: counts.get(r.id) ?? 0 }));
 }
 
 /**
