@@ -107,6 +107,14 @@ Type your email address in the box at the bottom and click **{{ui:login.resend}}
 | {{ui:login.tooManyRegistrations}} | Too many accounts were created from your network in the last hour | Wait an hour, then try again |
 | **{{ui:login.registrationFailed}}** | The account was not created, for another reason | Try again |
 
+## Contact support
+
+If nothing here gets you in, write to support. Where your service names an address, it stands under the form after **{{ui:common.support.stuck}}**, and pressing it opens a new email.
+
+Once you are signed in, click your picture or initials at the top right of any page and choose **{{ui:nav.contactSupport}}**. On a page that says something went wrong, the address under the message puts the error's number into the subject for you.
+
+A question about your own workspace, such as who may open it, is quicker to ask one of its administrators: support cannot give you access to it.
+
 ## Related
 
 - [{{ui:auth.forgot.resetTitle}}](forgot-password.md), if you have forgotten your password.

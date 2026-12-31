@@ -159,6 +159,11 @@
   "derivation": "audited",
   "reason": "Trivially generic: a boolean React context with a provider and a reader, 31 lines, no strings and no imports beyond react."
  },
+ "src/components/layout/support-email.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "A React context for one email address the host hands down, and a line with a mailto link to it. Both strings go through next-intl (`common.support`), it names no product and no domain, holds no storage key and no brand token, and imports `@/components/ui/text-link` only."
+ },
  "src/components/layout/tenant-switcher.tsx": {
   "classification": "MIXED",
   "derivation": "audited",

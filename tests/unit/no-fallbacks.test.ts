@@ -79,6 +79,10 @@ describe('Static Analysis: No process.env fallbacks', () => {
             // 2026-09-03 with nothing surfacing it. This module exists so
             // there is one address to set rather than two to keep in sync.
             if (file.endsWith('sender-identity.ts')) continue;
+            // Where somebody who is stuck is sent. The emails that carry it are
+            // built in the same bundled chunks as the sender address above, so it
+            // is read as that is, in this one module. `env.ts` checks its form.
+            if (path.relative(repoRoot, file) === 'src/lib/support/support-email.ts') continue;
             // Edge middleware reads CSP_REPORT_ONLY before env validation (optional runtime toggle)
             if (file.endsWith('middleware.ts') && !file.includes('pii-middleware')) continue;
             // Dub-ported utility files use process.env by upstream design
