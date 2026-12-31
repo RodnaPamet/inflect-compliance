@@ -18,6 +18,7 @@ import { changeBenefitDocument, readBenefitDocument, withdrawBenefitDocument } f
 import { activateNoiMandate, assertNoiMandateLiveInTx, listBenefitEmployers, listNoiMandates, requestNoiMandate, revokeNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
 import { certificateForAttemptInTx, settleCertificateInTx } from '@/app-layer/usecases/erp/hr/benefits/settle';
 import { payrollBrakes } from '../helpers/erp-declaration-brakes';
+import { withSeatsFor } from '../helpers/module-seats';
 import { runInTenantContext } from '@/lib/db-context';
 import type { Annex10, Annex9 } from '@/lib/erp/benefits/certificates';
 import { encryptWithKey } from '@/lib/security/encryption';
@@ -186,6 +187,9 @@ describe('who may do what', () => {
         expect(await requestNoiMandate(shop.preparer, ask, NOW)).toMatchObject({ id: m.id, replayed: true });
         expect(await reasonOf(requestNoiMandate(shop.preparer, { ...ask, validTo: null }, NOW))).toBe('ERP_HR_COMMAND_REUSED');
         expect(await reasonOf(requestNoiMandate(shop.preparer, { ...ask, signerUserId: 'nobody', commandId: randomUUID() }, NOW))).toBe('ERP_FIELD_INVALID');
+        // Whoever signs needs a seat, where ERP is bought by the seat (#6939).
+        expect(await withSeatsFor(prisma, shop.preparer.tenantId, 'ERP', [shop.preparer.userId as string], () =>
+            reasonOf(requestNoiMandate(shop.preparer, { ...ask, commandId: randomUUID() }, NOW)))).toBe('ERP_PERSON_WITHOUT_SEAT');
         // Whoever only approves has an employer to choose as well.
         expect(await listBenefitEmployers(shop.approver)).toEqual([{ id: shop.ws.bookId, code: expect.any(String), name: expect.any(String) }]);
         // Neither who asked nor whom it names.
