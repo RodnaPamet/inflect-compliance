@@ -2432,6 +2432,7 @@ api	pm/timesheets/[timesheetId]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/return	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/week	GET	REFUSE	REFUSE	REFUSE
+api	pm/together	GET	REFUSE	REFUSE	REFUSE
 api	pm/uploads	POST	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	HEAD	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	PATCH	REFUSE	REFUSE	REFUSE
