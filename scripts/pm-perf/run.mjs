@@ -18,6 +18,8 @@
  * and, with `--enforce`, kept its budget; 1 when one measured nothing, or
  * missed its budget twice with `--enforce`; 2 on a usage error or when it
  * cannot sign in.
+ *
+ * `launch.mjs` borrows its people from here: many of them at once, in many workspaces.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -41,13 +43,13 @@ function usage(message) {
     process.exit(2);
 }
 
-const agent = new Agent({ keepAliveTimeout: 60_000, connections: 32 });
+const agent = new Agent({ keepAliveTimeout: 60_000, connections: 256 });
 /** Streams hold a connection each, so the scenarios' requests never wait behind one. */
-const streamAgent = new Agent({ keepAliveTimeout: 1_000, connections: 64 });
+const streamAgent = new Agent({ keepAliveTimeout: 1_000, connections: 2_000, bodyTimeout: 120_000 });
 const isOk = (status) => status >= 200 && status < 300;
 
 /** One request, timed to the last byte of its body (gzip accepted, as a browser does). */
-async function call(s, method, urlPath, { body, headers = {} } = {}) {
+export async function call(s, method, urlPath, { body, headers = {} } = {}) {
     const started = performance.now();
     const res = await request(`${s.base}${urlPath}`, {
         method,
@@ -80,7 +82,7 @@ function keepCookies(headers, jar) {
 }
 
 /** The credentials flow as the sign-in page posts it: the session's cookies and its person. */
-async function signIn(base, email, password) {
+export async function signIn(base, email, password) {
     const jar = new Map();
     const csrf = await request(`${base}/api/auth/csrf`, { dispatcher: agent });
     let cookie = keepCookies(csrf.headers, jar);
@@ -94,12 +96,12 @@ async function signIn(base, email, password) {
     cookie = keepCookies(res.headers, jar);
     await res.body.dump();
     const session = await (await request(`${base}/api/auth/session`, { dispatcher: agent, headers: { cookie } })).body.json();
-    if (session?.user?.email !== email) usage(`could not sign in at ${base} (is the seeded database behind it, and the server's DATA_ENCRYPTION_KEY the seed's?)`);
+    if (session?.user?.email !== email) throw new Error(`could not sign in at ${base} (is the seeded database behind it, and the server's DATA_ENCRYPTION_KEY the seed's?)`);
     return { base, cookie, userId: session.user.id };
 }
 
-/** Open the change-notice stream and hand every notice to whoever waits for it. */
-async function openStream(s, urlPath) {
+/** Open the change-notice stream and hand every notice to whoever waits for it; `onEnd` hears that it closed. */
+export async function openStream(s, urlPath, onEnd = () => undefined) {
     const res = await request(`${s.base}${urlPath}`, { method: 'GET', dispatcher: streamAgent, headers: { cookie: s.cookie, accept: 'text/event-stream' } });
     if (res.statusCode !== 200) {
         await res.body.dump();
@@ -119,6 +121,7 @@ async function openStream(s, urlPath) {
         }
     });
     res.body.on('error', () => undefined);
+    res.body.once('close', onEnd);
     const waitFor = (accepts, timeoutMs = 10_000) =>
         new Promise((resolve) => {
             const w = {
@@ -136,16 +139,16 @@ async function openStream(s, urlPath) {
 }
 
 /** What the scenarios read and write, found through the API as a person's screens find it. */
-async function findWorld(s, api) {
+export async function findWorld(s, api) {
     const get = async (p) => {
         const r = await call(s, 'GET', api(p));
-        if (r.status !== 200) usage(`GET ${p} answered ${r.status}: ${String(plainOf(r)).slice(0, 200)}`);
+        if (r.status !== 200) throw new Error(`GET ${p} answered ${r.status}: ${String(plainOf(r)).slice(0, 200)}`);
         return bodyOf(r);
     };
     const projects = await get('/projects');
     const big = projects.find((p) => p.keyPrefix === 'AA');
     const small = projects.find((p) => p.keyPrefix === 'AB');
-    if (!big || !small) usage('the seeded projects AA and AB are missing');
+    if (!big || !small) throw new Error('the seeded projects AA and AB are missing');
     const states = await get(`/teams/${small.teamId}/workflow-states`);
     const boardStates = await get(`/teams/${big.teamId}/workflow-states`);
     const items = (await get(`/work-items?projectId=${small.id}&stateCategory=${OPEN}&order=manual&limit=100`)).items;
@@ -170,7 +173,7 @@ async function findWorld(s, api) {
 }
 
 /** One runner a scenario of `budgets.json`, by id. */
-function runners(s, w, api, slug) {
+export function runners(s, w, api, slug) {
     const get = (p, problemOf) => async () => {
         const r = await call(s, 'GET', api(p));
         const problem = isOk(r.status) ? problemOf(bodyOf(r)) : null;

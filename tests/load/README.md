@@ -264,6 +264,23 @@ for: a signed-out or empty answer is quick, and no measurement.
 | `THINK_SECONDS`    | `1`     | How long each waits between turns                        |
 | `DURATION`, `RAMP_UP`, `RAMP_DOWN` | `2m`, `15s`, `5s` | As above                       |
 
+### A launch day
+
+What all customers together may ask on the first day is another question: many small
+workspaces, and people who look at what they open. `scripts/pm-perf/launch.mjs` asks it
+without k6, because each of its people also keeps the stream open that tells a page of
+changes. It needs a seed of its own, the shape `launch`.
+
+```bash
+export MODULE_PREVIEW_PM_TENANTS=$(seq -s, -f 'pm-perf-launch-%g' 1 50)
+npm run seed:pm-scale -- --shape launch --workspaces 50
+PM_FILES=1 AUTH_TEST_MODE=1 RATE_LIMIT_ENABLED=0 PORT=3006 npm start
+npm run perf:pm-launch -- --base-url http://localhost:3006 --workspaces 50 --people 200
+```
+
+Every Sunday `PM launch load` (`.github/workflows/pm-launch-load.yml`) runs it. What they
+do and how long they may wait stands in `scripts/pm-perf/launch-lib.mjs`.
+
 ## Result artifacts
 
 Each run writes a JSON summary to `tests/load/results/`:
