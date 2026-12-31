@@ -288,7 +288,7 @@ describe("a goal's page", () => {
     });
 
     it("shows the forecast of its open items when the server offers it, and never on an archived goal (A23c)", async () => {
-        mockReads[`${API}/analytics/forecast?goalId=g-root`] = FORECAST;
+        mockReads[`${API}/analytics/forecast?goalId=g-root&record=0`] = FORECAST;
         const { unmount } = show(<GoalView initialDetail={DETAIL} goalOptions={OPTIONS} affordances={READER} forecast />);
         expect(await within(await screen.findByRole('region', { name: 'Forecast' })).findByText('Nothing left to forecast: no open items.')).toBeInTheDocument();
         unmount();
@@ -369,10 +369,10 @@ describe("the Initiatives page and an initiative's page", () => {
 
     it('shows the forecast of its open items when the server offers it (A23c)', async () => {
         mockReads[`${API}/initiatives/i-1`] = INITIATIVE_DETAIL;
-        mockReads[`${API}/analytics/forecast?initiativeId=i-1`] = FORECAST;
+        mockReads[`${API}/analytics/forecast?initiativeId=i-1&record=0`] = FORECAST;
         show(<InitiativeView initialDetail={INITIATIVE_DETAIL} goalOptions={OPTIONS} projects={[]} teams={TEAMS} affordances={READER} forecast />);
         expect(await within(await screen.findByRole('region', { name: 'Forecast' })).findByText('Nothing left to forecast: no open items.')).toBeInTheDocument();
-        expect(forecastReads()).toEqual([`${API}/analytics/forecast?initiativeId=i-1`]);
+        expect(forecastReads()).toEqual([`${API}/analytics/forecast?initiativeId=i-1&record=0`]);
     });
 
     it('links a project through its own route, offering none that is already here', async () => {

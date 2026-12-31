@@ -17,8 +17,8 @@ import { useTranslations } from 'next-intl';
 
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { TextLink } from '@/components/ui/text-link';
 import { PageHeader, type PageHeaderBack } from '@/components/layout/PageHeader';
+import { TextLink } from '@/components/pm/links';
 import { PUBLIC_LINKS_OFFERED } from '@/lib/pm/public-links/config';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
