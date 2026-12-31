@@ -1509,9 +1509,9 @@ trimming the page cache, at the same speed and with no OOM kill.
 **The CPU cap** is two of the host's four cores at half the CPU weight, so the
 request path keeps the other two and wins any contest for these. On one core of
 the VM, 50 passages took 16.4 s p50 (2026-12-31), past the seam's 15 s deadline,
-after which a search keeps its first order; a second core halved the time on the
-machines it was measured on, and the pool went from 50 to 30. `VM check` →
-`tei-rerank-timing` times it on the VM. The figures are in
+after which a search keeps its first order. With two cores and a pool of 30 it
+takes 3.7 s p50 there, and 11.9 s at the slowest for passages as long as the
+model reads. `VM check` → `tei-rerank-timing` times it on the VM. The figures are in
 `docs/ai-architecture/nemotron-retriever.md`.
 
 **Reaching the VM** is the `tei-embed` order: `VM apply` → `preflight` (the
@@ -1991,6 +1991,10 @@ a choice rather than a command, and a new check is a pull request. The
 repository is public, and so are the runs' logs: every check prints names,
 states, versions and counts, never a log line, a database row or a credential.
 `tests/guards/vm-check-workflow.test.ts` holds these properties.
+
+`VM check` runs go one at a time, in the order they were dispatched, and up to
+100 wait in line (`queue: max`). A run that waits for approval holds the line, so
+GitHub offers the next run's approval only once it ends.
 
 `file-store` is the one check that starts a container and the one that writes
 anywhere. The container is a one-off of the `worker` service on the image already

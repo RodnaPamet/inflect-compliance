@@ -30,7 +30,6 @@ import {
     clampLimit,
     computePageInfo,
 } from '@/lib/pagination';
-import { escapeLike } from '@/lib/search/like';
 import {
     assertCanReadExternalAuditArea,
     externalAuditAssetWhere,
@@ -48,6 +47,7 @@ import {
 import type { RequestContext } from '../types';
 import { buildSharedPackView } from './audit-readiness/sharing';
 import { serveEvidenceFileInTx } from './evidence';
+import { escapeLike } from '@/lib/db/like-text';
 
 export interface ExternalAuditListQuery {
     cursor?: string | null;

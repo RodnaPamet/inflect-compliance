@@ -409,16 +409,21 @@ export function DataTableCards<T extends TableRowData>({
                                 {selectCell && (
                                     <div
                                         data-testid="data-table-card-select"
-                                        // A 44px hit area around the 20px
+                                        // A 44px hit area around the 24px
                                         // circle, pulled into the padding so
-                                        // the row does not grow by it.
+                                        // the row does not grow by it. The
+                                        // circle is the target axe measures
+                                        // (the wrapper is presentational), and
+                                        // 24px passes `target-size` whatever
+                                        // sits beside it: at 20px the card's
+                                        // title link was too near.
                                         className={cn(
                                             "-my-2 -ml-2 size-11 shrink-0",
                                             // Faint-proof: `border-border-strong`
                                             // is 3.5:1 in both themes; the
                                             // column's own `border-border-emphasis`
                                             // is 1.6:1 on the light theme's card.
-                                            "[&_[role=checkbox]]:size-5 [&_[role=checkbox]]:border-border-strong",
+                                            "[&_[role=checkbox]]:size-6 [&_[role=checkbox]]:border-border-strong",
                                         )}
                                     >
                                         {render(selectCell)}

@@ -9,7 +9,7 @@
  * figures nobody can find in what was read, for the window to show beside it.
  *
  * WHAT IS LEFT ALONE, because a right answer has it too: a number in words, a
- * weekday, a time of day, a version or another word that holds a digit; a whole
+ * weekday, a time of day, an id, a version or another word that holds a digit; a whole
  * number no larger than the records that were read (they may have been counted),
  * or that numbers a key that was read ("ENG-12, 13"); the days between today and
  * a date that was read, and yesterday's and tomorrow's own dates; a share or a
@@ -21,7 +21,7 @@
  * WHAT IT CANNOT SEE: a figure that was read, said of the wrong thing; an invented
  * count that is small enough; and every claim that holds no figure at all.
  */
-import { LooseGrounds, mayHoldFigures } from './grounds-loosely';
+import { LooseGrounds, mayHoldFigures, withoutIds } from './grounds-loosely';
 import { normal, plain, saidIn, type Said } from './grounds-reader';
 
 export interface WhatWasRead {
@@ -43,8 +43,13 @@ const MAX_VALUES = 200_000;
 const DAY_MS = 86_400_000;
 const RECORD_KEY = /^(\p{Lu}[\p{Lu}\p{N}]*)-\d+$/u;
 const KEYS_IN = /(?<![\p{L}\p{N}])(\p{Lu}[\p{Lu}\p{N}]*)-(\d+)(?![\p{L}\p{N}])/gu;
-/** "1." and "2)" at the start of a line, also in a heading or in bold, number the answer's own list; "24/7" is a word. */
-const NO_FIGURE = /^[ \t>#*_]*\d{1,3}[.)](?=[\s*_])|(?<![\d/])24\/7(?![\d/])/gmu;
+/**
+ * "1." and "2)" at the start of a line, also in a heading or in bold, number the
+ * answer's own list; "24/7" is a word; "в 14 ч." and "at 2 pm" are a time of day.
+ */
+const NO_FIGURE = /^[ \t>#*_]*\d{1,3}[.)](?=[\s*_])|(?<![\d/])24\/7(?![\d/])|(?<=(?<![\p{L}\p{N}])(?:[вВ]|[кК]ъм) )(?:[01]?\d|2[0-3])(?= ?(?:ч|часа)(?![\p{L}\p{N}]))|(?<![\p{L}\p{N}.,:])(?:0?\d|1[0-2])(?= ?[ap]\.?m(?![\p{L}\p{N}]))/gmu;
+/** "77лв", "48ч", "48h": a figure written against its unit is the figure it is with a space between them. */
+const AGAINST_ITS_UNIT = /(?<![\p{L}\p{N}.,-])\d+(?:[.,]\d+)*(?=(?:ч|h|hrs?|лв|eur|мин|min)(?![\p{L}\p{N}]))/giu;
 const STAMP = /^(\d{4}-\d{2}-\d{2})T(\d{2}):\d{2}/;
 
 /** Every text and number of a result, and how many records its longest list holds. */
@@ -93,16 +98,20 @@ function daysFrom(today: string | undefined, values: Iterable<string>): Set<numb
     return between;
 }
 
-/** Whether a figure is one of `figures` in another form: a share as a percentage, or rounded to as many places as it has. */
+/**
+ * Whether a figure is one of `figures` in another form: a share as a percentage,
+ * or rounded to as many places as it has. An estimate of 5 is no share: it does
+ * not stand for 500.
+ */
 function isOneOf(figure: string, figures: readonly number[]): boolean {
     const places = figure.split('.')[1]?.length ?? 0;
     const n = Number(figure);
-    return figures.some((f) => [f, f * 100].some((g) => Math.abs(g - n) < 0.5 * 10 ** -places + 1e-9));
+    return figures.some((f) => (f > 1 && Number.isInteger(f) ? [f] : [f, f * 100]).some((g) => Math.abs(g - n) < 0.5 * 10 ** -places + 1e-9));
 }
 
 /** What `answer` says and `read` holds nowhere, as the answer writes it: each once, in its order, at most `MAX_NOT_READ`. */
 export function notReadIn(answer: string, read: WhatWasRead): string[] {
-    const text = normal(answer.replace(NO_FIGURE, ' '));
+    const text = normal(withoutIds(answer).replace(NO_FIGURE, ' ')).replace(AGAINST_ITS_UNIT, '$& ');
     const claims = saidIn(text).filter((said) => /\d/.test(said.as));
     if (claims.length === 0) return [];
 

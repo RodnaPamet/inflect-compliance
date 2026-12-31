@@ -230,6 +230,14 @@ describe('FilterList: taking filters away', () => {
         expect(onRemoveAll).toHaveBeenCalledTimes(1);
     });
 
+    it('Escape takes a search away that no filter stands beside', () => {
+        render(<FilterList filters={[status]} activeFilters={[]} onRemove={onRemove} onRemoveAll={onRemoveAll} hasSearch />, { wrapper: KeyboardShortcutProvider });
+        // Only what can be seen as a filter has a button.
+        expect(screen.queryByTestId('filter-list-clear')).toBeNull();
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(onRemoveAll).toHaveBeenCalledTimes(1);
+    });
+
     it('the clear button shows where the keyboard focus is', () => {
         render(list(status, two));
         const clear = screen.getByTestId('filter-list-clear');

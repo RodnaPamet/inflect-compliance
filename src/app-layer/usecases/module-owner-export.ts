@@ -114,7 +114,13 @@ export type ModuleExportStatus =
           /** `null` when no kind asks for such a key, or the person may not give one. */
           readonly ownAccess: OwnRestrictedAccess | null;
       }
-    | { readonly module: GrantedModuleId; readonly open: false; readonly reason: ModuleExportRefusal };
+    | {
+          readonly module: GrantedModuleId;
+          readonly open: false;
+          readonly reason: ModuleExportRefusal;
+          /** After the window closed: the restricted access the owner still holds and may take back. */
+          readonly ownAccess?: OwnRestrictedAccess;
+      };
 
 export interface ModuleExportPageResult {
     readonly contract: string;
@@ -230,9 +236,10 @@ export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue:
     await assertExportingPerson(ctx, moduleId);
     const exporter = moduleExporter(moduleId);
     const standing = await standingOf(ctx.tenantId, moduleId, exporter);
-    if (!standing.open) return { module: moduleId, open: false, reason: standing.reason };
+    if (!standing.open && standing.reason !== 'MODULE_EXPORT_WINDOW_CLOSED') return { module: moduleId, open: false, reason: standing.reason };
     const own = exporter?.needs ? await ownRestrictedAccess(ctx) : null;
     const mayGive = ctx.role === 'OWNER' && ctx.appPermissions?.admin?.owner_management === true;
+    if (!standing.open) return { module: moduleId, open: false, reason: standing.reason, ...(mayGive && own && own.held.length > 0 && { ownAccess: own }) };
     return {
         module: moduleId,
         open: true,

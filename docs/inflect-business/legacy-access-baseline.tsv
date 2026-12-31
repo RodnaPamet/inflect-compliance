@@ -932,6 +932,8 @@ api	audits/inventory/cut-off/[testId]/document	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/cut-off/[testId]/documents	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/cut-off/[testId]/review	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/facets	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/follow-ups	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/follow-ups	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/item	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/items	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/ledger	GET	REFUSE	REFUSE	ADMIT

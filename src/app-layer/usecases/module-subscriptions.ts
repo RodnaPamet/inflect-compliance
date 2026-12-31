@@ -330,7 +330,8 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
     const repeated = await answerRecorded(org, input, fingerprint);
     if (repeated) return repeated;
 
-    if ((await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
+    // An end is recorded there too: a card that paid before the edition changed has to be able to stop.
+    if (input.kind !== 'ENDED' && (await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
         throw new ConflictError('An audit-edition organization is not offered a module.', {
             reason: MODULE_NOT_OFFERED_TO_EDITION,
         });
@@ -896,7 +897,7 @@ export async function applyCardPayments(input: {
         select: SUBSCRIPTION_SELECT,
         take: MODULE_OFFERS.length,
     });
-    const { events, paidForNothing } = cardPaymentEvents(input.subscriptions, rows as (SubscriptionRow & { offer: ModuleOfferId })[], offerOfPrice);
+    const { events, paidForNothing } = cardPaymentEvents(input.subscriptions, rows as (SubscriptionRow & { offer: ModuleOfferId })[], offerOfPrice, input.readAt);
     const refused = new Map<ModuleOfferId, PaidForNothing>();
     /** Offers moved by this reading: `rows` no longer says how they stand. */
     const moved = new Set<ModuleOfferId>();
@@ -915,6 +916,7 @@ export async function applyCardPayments(input: {
                     kind: e.kind,
                     occurredAt,
                     ...(e.seats !== undefined && { seats: e.seats }),
+                    ...(e.graceDays !== undefined && { graceDays: e.graceDays }),
                     stripeSubscriptionId: e.stripeSubscriptionId,
                     requestId: `stripe:${input.stripeEventId}`,
                 }));

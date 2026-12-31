@@ -1496,6 +1496,17 @@ new tenant-membership creation path).
   every read (`lib/audit-inventory/cutoff.ts`), net and gross per currency, an error of no
   known value counted apart, never as a zero. `AuditInventoryCutoffRepository` is the one
   writer of its two tables; its sign-offs are the judgement repository's, source `CUTOFF`.
+  **What an exception is raised as** (7f part 1, #6260;
+  `docs/implementation-notes/2026-12-31-audit-inventory-follow-ups.md`): 1 to 50 lines of a
+  count (`isRaisableLine`) or found rows of one calculation (`RAISABLE_OUTCOMES`) become ONE
+  finding or ONE draft request, written by the same `createFindingInTx` /
+  `createEvidenceRequestInTx` the other writers use, in the transaction that adds the links
+  (`AuditInventoryExceptionLink`, added and never changed, one writer
+  `AuditInventoryExceptionLinkRepository`). Each exception is read from the database, never taken
+  from the request, under the count's or the run's own hold and a turn per exception; one held
+  by a LIVE follow-up of the same kind (a finding not in the bin, a request not cancelled) is
+  409 `ALREADY_RAISED`. The finding's title names the kind and the count, never an item; the
+  request names no sample, method or threshold. The audit row names ids and a count only.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
@@ -7931,7 +7942,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and assets for `erp_accounting.view`; a holder of one gets its groups alone.
   Employees, pay, the bank and payments are never searched, no figure is ever in
   the answer, and a customer's or supplier's name finds their orders, because
-  neither has a page. Prisma sends a text to LIKE as it is: escape it (`escapeLike`).
+  neither has a page. 
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,
@@ -8966,6 +8977,11 @@ stands for that PR only — not as a precedent.
   one row and is listed; neither carries what a cell said. An amount or a day is
   read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
   A damaged UTF-8 file is refused with its line, never read in another code page.
+- **A text sent to LIKE goes through `escapeLike`** (`src/lib/db/like-text.ts`).
+  Prisma sends `contains`, `startsWith`, `endsWith` and a case-insensitive
+  `equals` / `not` as LIKE and escapes nothing, so `%` finds any text and `_` any
+  letter. The lint rule `local/like-text-is-escaped` refuses anything but a
+  constant of the code. Never escape an `in`: it is compared with `LOWER(…)`.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions

@@ -70,8 +70,13 @@ on:
                     - file-store
 
 # One at a time: two runs staging the script on the VM at once would race.
+# `queue: max` keeps every waiting run in line. By default GitHub keeps ONE
+# pending run per group and cancels it when another is dispatched, and a run
+# waiting for the owner's approval holds the group, so a second session's
+# check silently cancelled the first's (2026-12-31).
 concurrency:
     group: vm-check
+    queue: max
     cancel-in-progress: false
 
 permissions:

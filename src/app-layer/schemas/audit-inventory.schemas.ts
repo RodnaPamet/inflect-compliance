@@ -9,6 +9,7 @@ import { RESULTS_LISTED_MAX, RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } fro
 import { AGEING_DAYS_MAX, AGEING_DECISION_CODES, AGEING_FOUND, AGEING_OUTCOMES, MOVEMENT_FILES_MAX } from '@/lib/audit-inventory/ageing';
 import { GROUPS_CHOSEN_MAX, LATER_DAYS_MAX, VALUATION_FOUND, VALUATION_OUTCOMES } from '@/lib/audit-inventory/valuation';
 import { CUTOFF_DAYS_PROPOSED, CUTOFF_DOC_NO_MAX, CUTOFF_FLOWS, CUTOFF_NOTE_MAX } from '@/lib/audit-inventory/cutoff';
+import { FOLLOW_UPS_PER_ACT, FOLLOW_UP_KINDS, FOLLOW_UP_TEXT_MAX, FOLLOW_UP_TITLE_MAX } from '@/lib/audit-inventory/follow-ups';
 import { COMPARISON_DECISION_CODES, COMPARISON_FOUND, COMPARISON_MOVEMENT_FILES_MAX, COMPARISON_OUTCOMES } from '@/lib/audit-inventory/count-comparison';
 
 /** Postgres keeps no NUL. */
@@ -436,3 +437,33 @@ export const RecordCutoffCheckSchema = z
     .strict()
     .refine(({ movedOn, notProduced }) => notProduced === (movedOn === null), { message: 'Give the day the goods moved, or say that the paper was not produced.' });
 export type RecordCutoffCheckInput = z.infer<typeof RecordCutoffCheckSchema>;
+
+// ─── A finding or a request from inventory exceptions (7f) ─────────────────
+
+const followUpText = {
+    kind: z.enum(FOLLOW_UP_KINDS),
+    title: plainText(FOLLOW_UP_TITLE_MAX, 1),
+    description: plainText(FOLLOW_UP_TEXT_MAX),
+    /** Of a finding: chosen by the auditor, never proposed. */
+    severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).nullable().default(null),
+    type: z.enum(['NONCONFORMITY', 'OBSERVATION', 'OPPORTUNITY']).default('OBSERVATION'),
+    commandKey,
+};
+const followUpRows = <T extends z.ZodTypeAny>(row: T) => z.array(row).min(1).max(FOLLOW_UPS_PER_ACT);
+
+/** Raise up to 50 exceptions of one count, or of one calculation, as one finding or one request. */
+export const RaiseInventoryFollowUpSchema = z
+    .discriminatedUnion('source', [
+        z.object({ source: z.literal('COUNT_LINE'), countId: id, lineIds: followUpRows(id), ...followUpText }).strict(),
+        z.object({ source: z.literal('RESULT'), runId: id, rows: followUpRows(z.object({ outcome: plainText(40, 1), rank: z.number().int().min(1) }).strict()), ...followUpText }).strict(),
+    ])
+    .refine(({ kind, severity }) => kind !== 'FINDING' || severity !== null, { message: 'Choose how serious the finding is.', path: ['severity'] });
+export type RaiseInventoryFollowUpInput = z.infer<typeof RaiseInventoryFollowUpSchema>;
+
+/** What was raised: of a finding, of a request, or every live one of an audit. */
+export const InventoryFollowUpsQuerySchema = z.union([
+    z.object({ findingId: id }).strict(),
+    z.object({ requestId: id }).strict(),
+    z.object({ auditId: id }).strict(),
+]);
+export type InventoryFollowUpsQuery = z.infer<typeof InventoryFollowUpsQuerySchema>;

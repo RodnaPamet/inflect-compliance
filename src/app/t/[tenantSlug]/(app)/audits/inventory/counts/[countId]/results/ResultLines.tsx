@@ -1,7 +1,7 @@
 'use client';
 
 /** The lines of a count as they came out (Infleqt Audit 7b-2): the book, what was counted, the difference and what was decided of it. */
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -10,10 +10,12 @@ import { DataTable, createColumns } from '@/components/ui/table';
 import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { Heading } from '@/components/ui/typography';
 import type { ResultLine } from '@/app-layer/usecases/audit-inventory-count-results';
+import { isRaisableLine, type FollowUpKind } from '@/lib/audit-inventory/follow-ups';
 import { RESULT_GROUPS, howManyIn, linesOf, wayOf, withoutSign, type ResultGroup } from '@/lib/audit-inventory/result-groups';
 
 import { wholeChoice } from '../../../../datasets/_components/dataset-ui';
 import { useCountWords } from '../../_components/count-ui';
+import { RaisedMark, useFollowUpActions, type FollowUpAsk, type FollowUps } from '../../../_components/follow-ups';
 
 const SHOWN_AT_ONCE = 100;
 /** Every column is on a screen of 1280 px: what is said wraps, and only a number stands whole. */
@@ -74,9 +76,40 @@ function NoneToShow({ lines, group, onGroup }: { lines: readonly ResultLine[]; g
     );
 }
 
-export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, onMore, onOpen }: { lines: readonly ResultLine[]; currency: string | null; hasBook: boolean; group: ResultGroup; /** Pages of 100. */ shown: number; onGroup: (group: ResultGroup) => void; onMore: () => void; onOpen: (lineId: string) => void }) {
+/** What a finding or a request says of a line: the item and what the count found of it. */
+function lineSaid(words: ReturnType<typeof useCountWords>, l: ResultLine, said: (key: string, values: Record<string, string>) => string): string {
+    const item = l.name && l.code ? `${l.name} (${l.code})` : (l.name ?? l.code ?? '');
+    if (l.state === 'NOT_COUNTED') return said('line.notCounted', { item });
+    const [counted, difference] = [words.pieces(l.counted!, l.unit), words.pieces(l.difference!, l.unit)];
+    return l.bookQuantity === null ? said('line.counted', { item, counted, difference }) : said('line.countedAgainstBook', { item, counted, book: words.pieces(l.bookQuantity, l.unit), difference });
+}
+
+export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, onMore, onOpen, raise }: {
+    lines: readonly ResultLine[];
+    currency: string | null;
+    hasBook: boolean;
+    group: ResultGroup;
+    /** Pages of 100. */
+    shown: number;
+    onGroup: (group: ResultGroup) => void;
+    onMore: () => void;
+    onOpen: (lineId: string) => void;
+    /** Given to whoever may raise a finding or ask the client; else the lines cannot be chosen. */
+    raise?: { countId: string; followUps: FollowUps; said: (key: string, values: Record<string, string>) => string; onAsk: (kind: FollowUpKind, ask: FollowUpAsk) => void };
+}) {
     const words = useCountWords();
     const { t, tInventory, number, pieces } = words;
+    const pick = useCallback(
+        (chosen: ResultLine[], kind: FollowUpKind): FollowUpAsk | null => {
+            if (!raise) return null;
+            const rows = chosen
+                .filter((l) => isRaisableLine(l) && !raise.followUps.of({ source: 'COUNT_LINE', countId: raise.countId, lineId: l.id }).some((one) => one.kind === kind))
+                .map((l) => ({ lineId: l.id, line: lineSaid(words, l, raise.said) }));
+            return { source: 'COUNT_LINE', countId: raise.countId, rows };
+        },
+        [raise, words],
+    );
+    const batchActions = useFollowUpActions<ResultLine>({ enabled: raise !== undefined, pick, onAsk: raise?.onAsk ?? (() => {}) });
     const its = useMemo(() => linesOf(group, lines), [group, lines]);
     const options = RESULT_GROUPS.map((value) => ({ value, count: howManyIn(value, lines) }))
         .filter(({ value, count }) => count > 0 || value === group || value === 'ALL' || value === 'DIFFERENCE')
@@ -93,6 +126,7 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                         <span className="block min-w-0 wrap-anywhere md:min-w-40 md:max-w-56 md:whitespace-normal md:[&_.truncate]:whitespace-normal">
                             <TableTitleButton onClick={() => onOpen(l.id)}>{l.name ?? l.code}</TableTitleButton>
                             {((l.name && l.code) || l.place) && <span className="block text-xs text-content-muted">{[l.name && l.code, l.place].filter(Boolean).join(', ')}</span>}
+                            {raise && <RaisedMark raised={raise.followUps.of({ source: 'COUNT_LINE', countId: raise.countId, lineId: l.id })} />}
                         </span>
                     ),
                 },
@@ -111,7 +145,7 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                     cell: ({ row: { original: l } }) => <div className={WRAPS}><DecisionSaid line={l} /></div>,
                 },
             ]),
-        [words, t, pieces, currency, hasBook, onOpen],
+        [words, t, pieces, currency, hasBook, onOpen, raise],
     );
     return (
         <section className="space-y-default" aria-labelledby="count-result-lines-heading" id="count-result-lines">
@@ -129,7 +163,8 @@ export function ResultLines({ lines, currency, hasBook, group, shown, onGroup, o
                 columns={columns}
                 getRowId={(line) => line.id}
                 onRowClick={(row) => onOpen(row.original.id)}
-                selectionEnabled={false}
+                selectionEnabled={raise !== undefined}
+                batchActions={batchActions}
                 resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')}
                 emptyState={<NoneToShow lines={lines} group={group} onGroup={onGroup} />}
             />

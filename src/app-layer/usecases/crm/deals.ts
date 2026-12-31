@@ -23,7 +23,6 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
 import { formatMinorAsDecimal, normaliseCurrency, parseAmountToMinor } from '@/lib/crm/money';
-import { escapeLike } from '@/lib/search/like';
 import {
     assertCrm,
     assertMayWorkDeal,
@@ -35,6 +34,7 @@ import {
 } from './policy';
 import { appendTimeline, pageSize, staleVersion } from './records';
 import { ensureDefaultPipelineInTx } from './pipelines';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** A deal title's longest form, in characters. */
 export const CRM_DEAL_TITLE_MAX = 300;

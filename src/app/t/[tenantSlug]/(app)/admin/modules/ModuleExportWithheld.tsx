@@ -5,7 +5,8 @@
  * treasury or medical data, which no role shows, an owner's included, and the access each
  * needs. An owner changes their own access here, in the dialog of the Members page, because
  * that page offers it only while the workspace holds ERP and the export outlives it. So the
- * button stays once nothing is withheld: what was given for an export is taken back here.
+ * button stays once nothing is withheld, and after the window closed while the owner holds
+ * such access: what was given for an export is taken back here.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';

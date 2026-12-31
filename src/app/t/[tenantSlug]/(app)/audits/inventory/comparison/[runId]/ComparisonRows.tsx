@@ -2,7 +2,7 @@
 
 /** The lines one comparison lists, the largest difference first (Infleqt Audit 7e). Its own file, as the ageing's, so the page's frame stays apart from the table's columns. */
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -17,6 +17,7 @@ import { wholeChoice } from '../../../datasets/_components/dataset-ui';
 import { WHICH, type Which } from '../../valuation/_components/valuation-ui';
 import { useResults } from '../../valuation/[runId]/use-run';
 import { useComparisonWords, type ComparisonWords } from '../_components/comparison-ui';
+import { RunRaisedMark, useRunFollowUpActions, type RunRaise } from '../../_components/follow-ups';
 
 export const canBeDecided = (outcome: ComparisonOutcome): outcome is ComparisonFound => COMPARISON_FOUND.some((one) => one === outcome);
 const WRAPS = 'block min-w-0 md:max-w-44 md:whitespace-normal wrap-anywhere';
@@ -41,9 +42,11 @@ export function RolledSaid({ row, words }: { row: ComparisonResultRow; words: Co
     );
 }
 
-export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: ComparisonRunView; outcome: ComparisonOutcome; which: Which; results: ReturnType<typeof useResults<ComparisonResultRow>>; onShow: (outcome: ComparisonOutcome, which: Which) => void; onOpen: (row: ComparisonResultRow) => void }) {
+export function Rows({ run, outcome, which, results, onShow, onOpen, raise }: { run: ComparisonRunView; outcome: ComparisonOutcome; which: Which; results: ReturnType<typeof useResults<ComparisonResultRow>>; onShow: (outcome: ComparisonOutcome, which: Which) => void; onOpen: (row: ComparisonResultRow) => void; /** Given to whoever may raise a finding or ask the client. */ raise?: RunRaise }) {
     const words = useComparisonWords();
     const { t, tInventory, tData, number, cents, pieces } = words;
+    const lineOf = useCallback((row: ComparisonResultRow) => `${row.name && row.code ? `${row.name} (${row.code})` : (row.name ?? row.code ?? '')}: ${t(`outcome.${row.outcome}`)}${row.about === null ? '' : `, ${pieces(row.about, row.unit)}`}`, [t, pieces]);
+    const batchActions = useRunFollowUpActions<ComparisonResultRow>(raise, lineOf);
     const { currency } = run.list;
     const options = COMPARISON_OUTCOMES.map((value) => ({ value, label: t('lines.group', { outcome: t(`outcome.${value}`), count: number(run.figures.outcomes[value].lines) }) }));
     const chosen = options.find(({ value }) => value === outcome) ?? null;
@@ -60,6 +63,7 @@ export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: Co
                             <TableTitleButton onClick={() => onOpen(row)}>{row.name ?? row.code ?? '—'}</TableTitleButton>
                             {row.name && row.code && <span className="block text-xs text-content-muted">{row.code}</span>}
                             <span className="block text-xs text-content-muted">{words.place(row.place)}</span>
+                            <RunRaisedMark raise={raise} row={row} />
                         </span>
                     ),
                 },
@@ -95,7 +99,7 @@ export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: Co
                     ? [{ id: 'decision', header: t('lines.decision'), accessorFn: (row: ComparisonResultRow) => row.decisions.length, cell: ({ row: { original: row } }: { row: { original: ComparisonResultRow } }) => <div className={WRAPS}><DecisionSaid row={row} words={words} /></div> }]
                     : []),
             ]),
-        [words, t, outcome, currency, cents, pieces, onOpen],
+        [words, t, outcome, currency, cents, pieces, onOpen, raise],
     );
     return (
         <section className="space-y-default" aria-labelledby="comparison-rows-heading" id="comparison-rows">
@@ -118,7 +122,8 @@ export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: Co
                 columns={columns}
                 getRowId={(row) => `${row.outcome}-${row.rank}`}
                 onRowClick={(row) => onOpen(row.original)}
-                selectionEnabled={false}
+                selectionEnabled={raise !== undefined}
+                batchActions={batchActions}
                 loading={results.loading}
                 error={results.error ? extractMutationError(results.error, tData('loadFailed')) : undefined}
                 resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')}

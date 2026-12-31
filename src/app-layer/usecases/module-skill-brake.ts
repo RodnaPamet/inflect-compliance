@@ -123,7 +123,7 @@ export async function pausePoorModuleSkills({ tenantId, now = new Date() }: { re
     const holding = new Map<string, GrantedModuleId[]>();
     for (const moduleId of GRANTED_MODULES) {
         if (skillsOf(moduleId).length === 0) continue;
-        // guardrail-allow: n+1 — one bounded read for each of the three modules.
+        // One bounded read for each of the three modules.
         const { tenantIds, truncated } = await listWorkspacesHoldingModule(moduleId);
         if (truncated) logger.warn('module-skill-brake.truncated', { component: 'jobs', moduleId });
         for (const id of tenantIds) if (tenantId === undefined || id === tenantId) holding.set(id, [...(holding.get(id) ?? []), moduleId]);
@@ -132,7 +132,7 @@ export async function pausePoorModuleSkills({ tenantId, now = new Date() }: { re
     let failed = 0;
     for (const [id, modules] of holding) {
         try {
-            // guardrail-allow: n+1 — a transaction for each workspace: row-level security counts one at a time.
+            // A transaction for each workspace: row-level security counts one at a time.
             paused += await pauseIn(id, modules, now);
         } catch (err) {
             failed += 1;
@@ -153,7 +153,7 @@ async function pauseIn(tenantId: string, modules: readonly GrantedModuleId[], no
         });
         const bells = await writeModuleSkillPaused(db, tenantId, rows);
         for (const row of rows) {
-            // guardrail-allow: n+1 — one audit row for each skill paused, a handful at most.
+            // One audit row for each skill paused, a handful at most.
             await logEvent(db, ctx, {
                 action: 'MODULE_SKILL_PAUSED',
                 entityType: 'ModuleSkillPause',

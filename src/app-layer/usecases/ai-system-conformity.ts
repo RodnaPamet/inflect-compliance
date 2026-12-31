@@ -28,6 +28,7 @@ import { resolvePolicyCardPin } from '@/lib/agentic/policy-card-pin';
 import { getAiSystem } from './ai-system';
 import { GenerateConformityDraftSchema } from '../schemas/ai-system.schemas';
 import type { RequestContext } from '../types';
+import { escapeLike } from '@/lib/db/like-text';
 
 type ConformitySystem = Awaited<ReturnType<typeof getAiSystem>>;
 
@@ -187,7 +188,7 @@ export async function listConformityDrafts(ctx: RequestContext, aiSystemId: stri
     const prefix = `${CONFORMITY_ORIGIN_PREFIX}:${aiSystemId}:`;
     const rows = await runInTenantContext(ctx, (db) =>
         db.agentProposal.findMany({
-            where: { tenantId: ctx.tenantId, kind: 'POLICY', proposedBySessionRef: { startsWith: prefix } },
+            where: { tenantId: ctx.tenantId, kind: 'POLICY', proposedBySessionRef: { startsWith: escapeLike(prefix) } },
             orderBy: { createdAt: 'desc' },
             take: 30,
             select: { id: true, status: true, createdAt: true, proposedBySessionRef: true },

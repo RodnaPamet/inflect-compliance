@@ -67,6 +67,7 @@ model Audit {
   inventoryCutoffTests    AuditInventoryCutoffTest[]
   // Infleqt Audit 7b-2 — what the auditor makes of the inventory work.
   inventoryDecisions      AuditInventoryDecision[]
+  inventoryExceptionLinks AuditInventoryExceptionLink[]
   inventorySignOffs       AuditInventorySignOff[]
   inventoryEvidence       AuditInventoryEvidence[]
 
@@ -951,6 +952,8 @@ model AuditEvidenceRequest {
   relationsAsSecond  AuditEvidenceRequestRelation[]   @relation("RelationSecond")
   comments           Comment[]
   datasets           AuditDataset[]
+
+  inventoryExceptionLinks AuditInventoryExceptionLink[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, auditId, number])

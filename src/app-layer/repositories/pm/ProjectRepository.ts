@@ -13,11 +13,12 @@ import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
-import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
-import { containsPattern, escapeLike, prefixPattern } from '@/lib/search/like';
+import { containsPattern } from '@/lib/db/like-text';
+import { SEARCH_ROW_CAP, prefixPattern } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
 import { deletedProjectVisibilityWhere, projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { projectNotices } from './work-item-notices';
+import { escapeLike } from '@/lib/db/like-text';
 
 export const PROJECT_LIST_TAKE = 200;
 /** How many projects of one team are read to say what keeps it from being deleted; past it the count is a floor. */

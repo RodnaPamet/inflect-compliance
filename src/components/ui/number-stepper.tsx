@@ -119,6 +119,9 @@ export function NumberStepper({
             event.preventDefault();
             if (!atMax) stepBy(step);
         } else if (event.key === "Enter") {
+            // The first Enter says that the number is typed, and shows what
+            // became of it. In a form a second one sends it.
+            if (typed !== null) event.preventDefault();
             setTyped(null);
         } else if (event.key === "Escape") {
             setTyped(null);

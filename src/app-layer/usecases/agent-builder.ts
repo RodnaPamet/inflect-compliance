@@ -62,7 +62,6 @@ import { moduleOfSkill } from '@/lib/modules/agent-skills';
 import { BUILDER_VERSION_DEFAULTS } from '@/lib/modules/agent-template-types';
 import { agentTemplateFor, agentTemplatesFor } from '@/lib/modules/agent-templates';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import { escapeLike } from '@/lib/search/like';
 import type { AgentDataAccessScope, AgentProfileVersionStatus, AgentRiskTier, AgentStatus } from '@prisma/client';
 
 import type { RequestContext } from '../types';
@@ -93,6 +92,7 @@ import {
     getAgentRiskAssessmentState,
     saveAgentAssessmentAnswer,
 } from './agent-risk-assessment';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** At most this many agents are listed; one more is read to say there are more. */
 export const BUILDER_AGENT_LIST_CAP = 100;

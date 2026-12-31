@@ -27,8 +27,8 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { erpCountryCode, erpCurrency, erpDecimal, erpNameKey, erpRegistrationNumber } from '@/lib/erp/normalize';
-import { escapeLike } from '@/lib/search/like';
 import { assertErp, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
+import { escapeLike } from '@/lib/db/like-text';
 
 // ─── Shapes ──────────────────────────────────────────────────────────────
 

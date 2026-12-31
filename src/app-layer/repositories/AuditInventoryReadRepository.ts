@@ -21,8 +21,8 @@ import { DATASET_KIND_SPECS, columnTypeOf, valueSql, type DatasetColumn } from '
 import { DATASETS_PER_AUDIT } from '@/lib/audit-datasets/limits';
 import { UNIT_KEY } from '@/lib/audit-datasets/summaries';
 import { COUNT_LINES_MAX, type DrawRound, type LeftOut } from '@/lib/audit-inventory/draw';
+import { containsPattern } from '@/lib/db/like-text';
 import { type RegisterLook, type RegisterOrder, type RegisterSearch, type StoredItem } from '@/lib/audit-inventory/register';
-import { containsPattern } from '@/lib/search/like';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;

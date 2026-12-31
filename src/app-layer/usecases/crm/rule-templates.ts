@@ -46,10 +46,10 @@ import {
     templateValuesRefusal,
     type CrmRuleTemplateValues,
 } from '@/lib/crm/rule-templates';
-import { escapeLike } from '@/lib/search/like';
 import { CRM_COMMAND_KEY } from './deals';
 import { isRecordId } from './policy';
 import { isUniqueViolation } from './records';
+import { escapeLike } from '@/lib/db/like-text';
 
 export type CrmRuleTemplateStatus = 'ACTIVE' | 'RETIRED';
 

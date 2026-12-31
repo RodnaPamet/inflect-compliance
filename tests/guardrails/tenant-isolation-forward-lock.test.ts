@@ -263,6 +263,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditInventoryResult: 'tests/integration/audit-inventory-runs.test.ts',
     AuditInventoryCutoffTest: 'tests/integration/audit-inventory-cutoff.test.ts',
     AuditInventoryCutoffCheck: 'tests/integration/audit-inventory-cutoff.test.ts',
+    AuditInventoryExceptionLink: 'tests/integration/audit-inventory-follow-ups.test.ts',
     AuditDatasetItem: 'tests/integration/audit-dataset-summaries.test.ts',
     AuditDatasetItemMonth: 'tests/integration/audit-dataset-summaries.test.ts',
     AuditDatasetGroupMonth: 'tests/integration/audit-dataset-summaries.test.ts',

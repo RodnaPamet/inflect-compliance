@@ -249,6 +249,25 @@ describe('<Combobox /> keys', () => {
         await isClosed();
     });
 
+    it.each(LISTS)('%s: know the arrows of a terminal and of a Mac, and no other key held with Ctrl, Alt or Cmd', async (_, options) => {
+        const onChange = jest.fn();
+        const { user } = await open(<One options={options} onChange={onChange} />);
+        await user.keyboard('{Control>}nn{/Control}');
+        expect(highlighted()).toBe('Cherry');
+        await user.keyboard('{Control>}p{/Control}');
+        expect(highlighted()).toBe('Banana');
+        await user.keyboard('{Meta>}{ArrowDown}{/Meta}');
+        await waitFor(() => expect(highlighted()).toBe(options[options.length - 1]!.label));
+        await user.keyboard('{Meta>}{ArrowUp}{/Meta}');
+        await waitFor(() => expect(highlighted()).toBe('Apple'));
+        // The page around may mean these.
+        expect(fireEvent.keyDown(searchBox(), { key: 'k', ctrlKey: true })).toBe(true);
+        expect(fireEvent.keyDown(searchBox(), { key: 'ArrowDown', altKey: true })).toBe(true);
+        expect(highlighted()).toBe('Apple');
+        await user.keyboard('{Shift>}{Enter}{/Shift}');
+        expect(onChange).toHaveBeenCalledWith(FRUITS[0]);
+    });
+
     it('Space picks too when there is no search box', async () => {
         const onChange = jest.fn();
         const { user } = await open(<One hideSearch onChange={onChange} />);
@@ -580,6 +599,30 @@ describe('<Combobox onCreate />', () => {
         await user.keyboard('ch');
         expect(rows()).toEqual(['Cherry', 'Create "ch"']);
         expect(highlighted()).toBe('Cherry');
+    });
+});
+
+describe('<Combobox /> height', () => {
+    /** The room that the screen leaves, as the strip that wears the class would measure it. */
+    const roomOf = (px: number) =>
+        jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.dataset.comboboxRoom === undefined ? 0 : px;
+        });
+
+    it.each([
+        ['a long list fits a low window', 120, '120px'],
+        ['and is no taller than it needs to be', 250, '250px'],
+    ])('%s', async (_, px, height) => {
+        const measured = roomOf(px);
+        try {
+            await open(<One options={LONG} />);
+            expect(listbox()).toHaveStyle({ height });
+            // The same rule as a short list's, so both leave room for the search box.
+            const strip = document.querySelector('[data-combobox-room]')!;
+            expect(strip).toHaveClass('max-h-[min(50vh,250px,calc(var(--radix-popper-available-height,100vh)-3.5rem))]');
+        } finally {
+            measured.mockRestore();
+        }
     });
 });
 

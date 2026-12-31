@@ -360,6 +360,7 @@
     "api:audits/inventory/counts/[countId]/evidence/[attachmentId]": {"owner": "AUDIT", "note": "Evidence taken off a test count: the audit edition's (audit-inventory-count-evidence refuses elsewhere)."},
     "api:audits/inventory/counts/[countId]/export": {"owner": "AUDIT", "note": "A test count as an Excel file: the audit edition's (audit-inventory-count-export refuses elsewhere)."},
     "api:audits/inventory/counts/[countId]/print": {"owner": "AUDIT", "note": "The printed sheet of a test count: the audit edition's (audit-inventory-count-print refuses elsewhere)."},
+    "api:audits/inventory/follow-ups": {"owner": "AUDIT", "note": "Findings and requests raised from inventory exceptions: the audit edition's (audit-inventory-follow-ups refuses elsewhere)."},
     "api:audits/inventory/cut-off": {"owner": "AUDIT", "note": "The cut-off tests of an audit: the audit edition's (audit-inventory-cutoff refuses elsewhere)."},
     "api:audits/inventory/cut-off/[testId]": {"owner": "AUDIT", "note": "One cut-off test: the audit edition's (audit-inventory-cutoff refuses elsewhere)."},
     "api:audits/inventory/cut-off/[testId]/documents": {"owner": "AUDIT", "note": "The documents of a cut-off test's window: the audit edition's (audit-inventory-cutoff refuses elsewhere)."},

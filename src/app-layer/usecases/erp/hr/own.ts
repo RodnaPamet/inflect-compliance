@@ -16,10 +16,10 @@ import type { Prisma } from '@prisma/client';
 import { runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { emailKey } from '@/lib/identity/email-key';
-import { escapeLike } from '@/lib/search/like';
 import { isErpRecordId } from '../policy';
 import { openEmploymentWhere, refuseHr } from './policy';
 import { actorId } from './records';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** More employments, or directory rows under one address, than one person has. */
 const OWN_TAKE = 50;
@@ -45,7 +45,7 @@ export async function ownEmployeeIdsInTx(db: PrismaTx, ctx: RequestContext): Pro
         select: { id: true, workEmail: true },
         take: OWN_TAKE,
     });
-    // The key decides, whatever the database found.
+    // The database only ignores case; the key decides.
     for (const e of listed) if (emailKey(e.workEmail) === address) own.add(e.id);
     return own;
 }

@@ -23,9 +23,9 @@ import { parseBarcode } from '@/lib/erp/barcode';
 import { erpNameKey } from '@/lib/erp/normalize';
 import { purchaseOrderLabel } from '@/lib/erp/purchasing';
 import { salesOrderLabel } from '@/lib/erp/sales-orders';
-import { escapeLike } from '@/lib/search/like';
 import type { ModuleSearchAnswer, ModuleSearchHit } from '@/lib/search/module-search';
 import { erpGate, holdsErpInventoryKey, holdsErpKey, recordErpDenial } from './policy';
+import { escapeLike } from '@/lib/db/like-text';
 
 export const ERP_QUICK_SEARCH_PER_TYPE = 5;
 /** As the palette: one letter finds nothing. */

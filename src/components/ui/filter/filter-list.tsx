@@ -36,6 +36,8 @@ export interface FilterListProps {
     /** Takes a whole filter away at once. Without it its values go one by one. */
     onRemoveFilter?: (key: string) => void;
     onRemoveAll: () => void;
+    /** A text is searched for beside the filters: Escape takes it away too, also when it is all there is. */
+    hasSearch?: boolean;
 }
 
 /** A longer value is cut here; the menu under it shows the whole name. */
@@ -242,6 +244,7 @@ export function FilterList({
     onRemove,
     onRemoveFilter,
     onRemoveAll,
+    hasSearch = false,
 }: FilterListProps) {
     const t = useTranslations("ui.filterList");
 
@@ -261,7 +264,7 @@ export function FilterList({
     useKeyboardShortcut("Escape", () => onRemoveAll(), {
         // A selection in the table and anything that is open come first.
         priority: 1,
-        enabled: pills.length > 0,
+        enabled: pills.length > 0 || hasSearch,
         description: t("shortcutClearAll"),
     });
 

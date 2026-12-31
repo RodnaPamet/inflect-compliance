@@ -262,6 +262,7 @@ export function FilterToolbar({
                 <FilterUI.List
                     filters={filters}
                     activeFilters={activeFilters}
+                    hasSearch={search !== ''}
                     // Without onSelect, the active-pill value dropdown
                     // could only REMOVE values — picking a different
                     // value did nothing (single-select filters like

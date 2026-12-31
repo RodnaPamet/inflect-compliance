@@ -10,7 +10,7 @@ import { PrismaClient } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
 import { deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
-import { MODULE_PLAN_DEFAULTS, type ModuleOfferId } from '@/lib/billing/module-plans';
+import { MODULE_PLAN_DEFAULTS, commercialTermsOf, type ModuleOfferId } from '@/lib/billing/module-plans';
 import { applyModuleCardEvent, compareCardPayments } from '@/app-layer/usecases/module-card-payments';
 import { applyCardPayments, recordModuleBillingEvent } from '@/app-layer/usecases/module-subscriptions';
 import type { CardSubscription } from '@/lib/billing/module-card-payments';
@@ -207,6 +207,30 @@ describe('a card that pays', () => {
         expect(await row('BUSINESS')).toMatchObject({ status: 'ENDED' });
     });
 
+    it('changing the plan while a payment is owed gives no new days of grace, and no more seats', async () => {
+        // Paid twenty days ago and owed for ten: the days are over, and CRM is read only.
+        const crm = (status: string): CardSubscription => ({ id: 'sub_CRM', status, namedOffer: null, items: [{ priceId: PRICES.CRM, quantity: 3 }] });
+        for (const [status, days] of [['active', 20], ['past_due', 10]] as const) {
+            await applyCardPayments({ organizationId, stripeEventId: nextEventId(), readAt: new Date(Date.now() - days * DAY), subscriptions: [crm(status)] });
+        }
+        const access = async (module: 'CRM' | 'ERP') => commercialTermsOf(await prisma.organizationModuleSubscription.findMany({ where: { organizationId } }), new Date(), 'SAAS', ['CRM', 'ERP']).find((t) => t.module === module)?.access;
+        expect(await access('CRM')).toBe('READ_ONLY');
+
+        has(pays('CRM', 500, { status: 'past_due', items: [[PRICES.ERP, 500]] }));
+        expect(await deliver('customer.subscription.updated')).toBe(200);
+        expect(await row('ERP')).toMatchObject({ status: 'PAST_DUE', seats: 3, stripeSubscriptionId: 'sub_CRM' });
+        expect(await access('ERP')).toBe('READ_ONLY');
+        // And back again.
+        has(pays('CRM', 3, { status: 'past_due' }));
+        expect(await deliver('customer.subscription.updated')).toBe(200);
+        expect(await access('CRM')).toBe('READ_ONLY');
+
+        has(pays('CRM', 8));
+        await deliver('invoice.payment_succeeded');
+        expect(await row('CRM')).toMatchObject({ status: 'ACTIVE', seats: 8 });
+        expect(await access('CRM')).toBe('FULL');
+    });
+
     it('two checkouts that were both paid give the seats of both, and the end of one leaves the other', async () => {
         has(pays('CRM', 5), pays('CRM', 3, { id: 'sub_second' }));
         await deliver('checkout.session.completed');
@@ -226,6 +250,33 @@ describe('what the operator decided', () => {
         await deliver('customer.subscription.deleted');
         expect(await row('CRM')).toMatchObject({ status: 'ENDED' });
         expect(await row('ERP')).toMatchObject({ status: 'ACTIVE', provider: 'OPERATOR', seats: null });
+    });
+
+    it('a plan ended by hand stays ended when the owner changes it in the portal, and the operator is told', async () => {
+        has(pays('CRM', 5));
+        await deliver('checkout.session.completed');
+        await operator('CRM', 'ENDED');
+        has(pays('CRM', 5, { items: [[PRICES.BUSINESS, 5]] }));
+        for (const _ of [1, 2]) {
+            mockWarn.mockClear();
+            expect(await deliver('customer.subscription.updated')).toBe(200);
+            expect(mockWarn).toHaveBeenCalledWith(FOR_NOTHING, expect.objectContaining({ payments: [{ stripeSubscriptionId: 'sub_CRM', offer: 'BUSINESS', why: 'ENDED_BY_HAND' }] }));
+        }
+        expect(await row('BUSINESS')).toBeNull();
+        expect(await row('CRM')).toMatchObject({ status: 'ENDED', provider: 'OPERATOR', stripeSubscriptionId: 'sub_CRM' });
+        // Stopped in Stripe as well, nothing pays for it any more.
+        has();
+        await deliver('customer.subscription.deleted');
+        expect(await row('CRM')).toMatchObject({ status: 'ENDED', stripeSubscriptionId: null });
+    });
+
+    it('an end is recorded for an organization of the audit edition too, whose card paid before', async () => {
+        has(pays('CRM', 5));
+        await deliver('checkout.session.completed');
+        await prisma.organization.update({ where: { id: organizationId }, data: { productEdition: 'AUDIT' } });
+        has();
+        expect(await deliver('customer.subscription.deleted')).toBe(200);
+        expect(await row('CRM')).toMatchObject({ status: 'ENDED', stripeSubscriptionId: null });
     });
 
     it('a suspension stays through the month’s next payment, and lifting it keeps the card behind it', async () => {

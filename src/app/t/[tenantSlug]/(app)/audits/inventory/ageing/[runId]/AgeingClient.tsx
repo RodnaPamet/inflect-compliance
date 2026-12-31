@@ -26,6 +26,7 @@ import { keepInAddress } from '../../_components/inventory-ui';
 import { runPath, type Which } from '../../valuation/_components/valuation-ui';
 import { useResults } from '../../valuation/[runId]/use-run';
 import { ageingHref, thresholdsSaid, useAgeingCrumbs, useAgeingWords } from '../_components/ageing-ui';
+import { RunFollowUpDialog, useRunFollowUps } from '../../_components/follow-ups';
 import { ExportAgeing, SetAgeingAside } from './AgeingAside';
 import { AgeingConclusion } from './AgeingConclusion';
 import { Rows } from './AgeingRows';
@@ -121,6 +122,7 @@ function Found({ run, onShow }: { run: AgeingRunView; onShow: (outcome: AgeingOu
 
 function Results({ tenantSlug, run, onRun, readRun, initialShow, initialItem }: { tenantSlug: string; run: AgeingRunView; onRun: (next: AgeingRunView) => void; readRun: () => void } & Address) {
     const { t, name } = useAgeingWords();
+    const follow = useRunFollowUps(run.audit.id, run.id, run.can.record && !run.setAside);
     const [outcome, setOutcome] = useState<AgeingOutcome>(() => AGEING_OUTCOMES.find((one) => one === initialShow) ?? firstOutcome(run));
     const [open, setOpen] = useState<OpenAgeingItem | null>(() => (initialItem && /^[1-9]\d{0,5}$/.test(initialItem) ? { outcome, rank: Number(initialItem) } : null));
     const [which, setWhich] = useState<Which>('ALL');
@@ -153,7 +155,8 @@ function Results({ tenantSlug, run, onRun, readRun, initialShow, initialItem }: 
                 </InlineNotice>
             )}
             <Found run={run} onShow={showBelow} />
-            <Rows run={run} outcome={outcome} which={which} results={results} onShow={show} onOpen={openRow} />
+            <Rows run={run} outcome={outcome} which={which} results={results} onShow={show} onOpen={openRow} raise={follow.raise} />
+            <RunFollowUpDialog at={follow} outcomeWord={(outcome) => t(`outcome.${outcome}`)} />
             <AgeingConclusion at={at} onShow={(next) => showBelow(next, 'no')} />
             {open && (
                 <AgeingItemSheet

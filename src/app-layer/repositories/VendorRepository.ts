@@ -6,7 +6,7 @@ import { validateVendorTags } from '../schemas/json-columns.schemas';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { parseEnumListFilter } from '../domain/list-filter';
 import { CRITICAL_FUNCTION_CRITICALITIES } from '@/lib/dora/critical-function';
-import { escapeLike } from '@/lib/search/like';
+import { escapeLike } from '@/lib/db/like-text';
 
 export interface VendorFilters {
     status?: string;

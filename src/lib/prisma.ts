@@ -97,6 +97,8 @@ const EXCLUDED_MODELS = new Set([
     'AuditInventoryRun', 'AuditInventoryRunSource', 'AuditInventoryResult',
     // The cut-off tests and what the auditor read of each document (7e), the same way.
     'AuditInventoryCutoffTest', 'AuditInventoryCutoffCheck',
+    // What an exception was raised as (7f): ids only; the finding or request writes its own row.
+    'AuditInventoryExceptionLink',
     // The knowledge store's passages: cut from a record by the index job and made again at will, so an entry named no
     // person and no record ("batch"), once for every text indexed. What is done to the record, its purge among it, has
     // its own entries, and the purges remove the passages with raw SQL, which was never told here.

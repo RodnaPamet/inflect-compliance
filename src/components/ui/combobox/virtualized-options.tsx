@@ -20,6 +20,7 @@ import {
     VirtualizedList,
     type VirtualizedListHandle,
 } from "@/components/ui/virtualized-list";
+import { cn } from "@inflect/ui/lib/cn";
 
 import type { ComboboxOption } from "./index";
 import { OptionRow } from "./option-row";
@@ -123,6 +124,8 @@ export interface VirtualizedComboboxOptionsProps<TMeta> {
     optionDescription?: (option: ComboboxOption<TMeta>) => React.ReactNode;
     /** What makes the scrolling element the listbox: its id, role and name. */
     listProps: React.HTMLAttributes<HTMLDivElement>;
+    /** The greatest height the list may have, as the class a short list wears. */
+    roomClassName: string;
 }
 
 export function VirtualizedComboboxOptions<TMeta>({
@@ -137,6 +140,7 @@ export function VirtualizedComboboxOptions<TMeta>({
     optionRight,
     optionDescription,
     listProps,
+    roomClassName,
 }: VirtualizedComboboxOptionsProps<TMeta>) {
     const listRef = React.useRef<VirtualizedListHandle>(null);
 
@@ -155,6 +159,24 @@ export function VirtualizedComboboxOptions<TMeta>({
         });
         ro.observe(el);
         return () => ro.disconnect();
+    }, []);
+
+    // The list wants its height as a number, and the class says how much room the
+    // screen leaves: a strip beside the rows wears the class and is measured.
+    const roomRef = React.useRef<HTMLDivElement>(null);
+    const [room, setRoom] = React.useState(MAX_VIEWPORT_PX);
+    React.useLayoutEffect(() => {
+        const strip = roomRef.current;
+        if (!strip) return;
+        // Not what is painted: the popover grows into its place.
+        const measure = () => {
+            if (strip.offsetHeight > 0) setRoom(Math.min(MAX_VIEWPORT_PX, strip.offsetHeight));
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(strip);
+        return () => observer.disconnect();
     }, []);
 
     React.useEffect(() => {
@@ -201,16 +223,22 @@ export function VirtualizedComboboxOptions<TMeta>({
         listRef.current?.resetAfterIndex(0);
     }, [getItemSize]);
 
-    // Cap viewport at MAX_VIEWPORT_PX; sum the leading rows' heights (bounded —
+    // Cap viewport at the room there is; sum the leading rows' heights (bounded —
     // stops once the cap is reached) so a short list shows fewer rows.
     let viewportHeight = 0;
-    for (let i = 0; i < options.length && viewportHeight < MAX_VIEWPORT_PX; i++) {
+    for (let i = 0; i < options.length && viewportHeight < room; i++) {
         viewportHeight += getItemSize(i);
     }
-    viewportHeight = Math.min(MAX_VIEWPORT_PX, viewportHeight);
+    viewportHeight = Math.min(room, viewportHeight);
 
     return (
-        <div ref={containerRef} className="p-1">
+        <div ref={containerRef} className="relative p-1">
+            <div
+                ref={roomRef}
+                aria-hidden="true"
+                data-combobox-room=""
+                className={cn("pointer-events-none invisible absolute left-0 top-0 h-[250px] w-px", roomClassName)}
+            />
             <VirtualizedList
                 ref={listRef}
                 itemCount={options.length}

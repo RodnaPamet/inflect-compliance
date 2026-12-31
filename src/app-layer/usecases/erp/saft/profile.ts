@@ -18,9 +18,9 @@ import {
 } from '@/lib/erp/saft/profile-rules';
 import type { SaftPartyKind, SaftPartyListItem } from '@/lib/erp/saft/contract';
 import { erpNameKey } from '@/lib/erp/normalize';
-import { escapeLike } from '@/lib/search/like';
 import { assertErp, assertErpPerson, erpPageSize, holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
 import { lockTaxBook, oneOf, readTaxBook } from '../tax-support';
+import { escapeLike } from '@/lib/db/like-text';
 
 const PARTY_KINDS = ['CUSTOMER', 'SUPPLIER'] as const;
 

@@ -70,7 +70,7 @@ import { resetExternalWriteForNewAddress } from './external-write-policy';
 import { lockHrisConnections } from './hris-connection-lock';
 import { assertMayChangeIdentityConnection, identityTrustChanges } from './identity-connection-trust';
 import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
-import { escapeLike } from '@/lib/search/like';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
 const IDENTITY_SYNC_PROVIDERS = new Set(['okta', 'google-workspace', 'entra-id', 'active-directory']);
@@ -1158,7 +1158,7 @@ export async function syncConnection(
     // Run every control wired to this provider's automation keys (`provider.check`).
     const controls = await runInTenantContext(ctx, (db) =>
         db.control.findMany({
-            where: { tenantId: ctx.tenantId, deletedAt: null, automationKey: { startsWith: `${connection.provider}.` } },
+            where: { tenantId: ctx.tenantId, deletedAt: null, automationKey: { startsWith: escapeLike(`${connection.provider}.`) } },
             select: { id: true },
             take: 200,
         })

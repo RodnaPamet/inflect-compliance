@@ -89,6 +89,21 @@ function rowAfterKey(key: string, rows: number[], current: number, wraps: boolea
 const MOVE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 
 /**
+ * What a key asks of the list; null when it is not for the list. Ctrl with N
+ * and P are the arrows of a terminal, and the browser would print the page;
+ * Cmd with an arrow goes to the end, as in a text on a Mac.
+ */
+function keyFor(event: KeyboardEvent) {
+    const { key, shiftKey, ctrlKey, altKey, metaKey } = event;
+    if (key === "Enter") return key;
+    if (!shiftKey && !ctrlKey && !altKey && !metaKey) return key;
+    if (shiftKey || altKey) return null;
+    if (ctrlKey && !metaKey) return { n: "ArrowDown", p: "ArrowUp" }[key.toLowerCase()] ?? null;
+    if (metaKey && !ctrlKey) return { ArrowDown: "End", ArrowUp: "Home" }[key] ?? null;
+    return null;
+}
+
+/**
  * Whole class names, as Tailwind finds them by reading this file. The room
  * left on the screen counts because a phone's keyboard takes half of it; the
  * search box needs 3.5rem of that room and so does the "Create" row. A bottom
@@ -225,18 +240,19 @@ export function ComboboxPanel<TMeta>({
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         // Keys that an input method (for Chinese, say) uses to write a word.
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-        if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+        const key = keyFor(event);
+        if (key === null) return;
 
-        const isMove = MOVE_KEYS.includes(event.key);
-        const isPick = event.key === "Enter" || (hideSearch && event.key === " ");
-        const isLeave = event.key === "Backspace" && !hideSearch && search === "";
+        const isMove = MOVE_KEYS.includes(key);
+        const isPick = key === "Enter" || (hideSearch && key === " ");
+        const isLeave = key === "Backspace" && !hideSearch && search === "";
         if (!isMove && !isPick && !isLeave) return;
 
         // The page around the picker is not meant, and React would tell it.
         event.stopPropagation();
         if (isMove) {
             event.preventDefault();
-            const row = rowAfterKey(event.key, reachable, activeRow, !isLong);
+            const row = rowAfterKey(key, reachable, activeRow, !isLong);
             if (row !== undefined) highlightRow(row, false);
             return;
         }
@@ -313,6 +329,7 @@ export function ComboboxPanel<TMeta>({
                         optionRight={optionRight}
                         optionDescription={optionDescription}
                         listProps={listProps}
+                        roomClassName={canCreate ? LIST_HEIGHT_OVER_CREATE : LIST_HEIGHT}
                     />
                 ) : (
                     <ScrollContainer

@@ -1,54 +1,81 @@
 /**
- * A search finds the text as it was typed, on a real Postgres (#6918): `%`, `_` and `\` stand
- * for themselves in the lists and in the palette. The guard of the same name holds every
- * place to it; `scanner-asset-link.test.ts` has the case of an equality.
+ * What a person types is found AS THEY TYPED IT, against the real database
+ * (#6918): `%`, `_` and `\` are text, not "anything" and "any letter".
+ *
+ * One pair per list: the record asked for, and the one its pattern would also
+ * have matched. The lint rule `local/like-text-is-escaped` holds the rest.
  */
 import { randomUUID } from 'crypto';
-
-import { listAssets } from '@/app-layer/usecases/asset';
-import { listEmployees } from '@/app-layer/usecases/personnel';
-import { getUnifiedSearch } from '@/app-layer/usecases/search';
-import type { RequestContext } from '@/app-layer/types';
-import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
-
-import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { hashForLookup } from '@/lib/security/encryption';
+import { listAssets } from '@/app-layer/usecases/asset';
+import { listControls } from '@/app-layer/usecases/control/queries';
+import { listEmployees } from '@/app-layer/usecases/personnel';
+import { listRisks } from '@/app-layer/usecases/risk';
+import { getUnifiedSearch } from '@/app-layer/usecases/search';
+import { listVendors } from '@/app-layer/usecases/vendor';
 
-const prisma = prismaTestClient();
-const NAMES = ['Disk 100% full', 'Disk 1000 files', 'Host web_1', 'Host web-1', 'Path C:\\temp', 'Path C:temp'];
-let ctx: RequestContext;
+const prisma: PrismaClient = prismaTestClient();
+const tenantId = `lit-${randomUUID()}`;
+const userId = `lit-${randomUUID()}`;
+const ctx = makeRequestContext('ADMIN', { tenantId, userId, tenantSlug: tenantId });
+const sorted = (names: string[]) => [...names].sort();
 
 beforeAll(async () => {
-    const mark = randomUUID().slice(0, 8);
-    const tenant = await createTenantWithDek({ name: mark, slug: `literal-${mark}` });
-    ctx = makeRequestContext('ADMIN', { tenantId: tenant.id, tenantSlug: tenant.slug, userId: 'nobody' });
-    await prisma.asset.createMany({ data: NAMES.map((name) => ({ tenantId: tenant.id, name, type: 'APPLICATION' as const })) });
-    await prisma.employee.createMany({ data: NAMES.map((fullName, i) => ({ tenantId: tenant.id, fullName, workEmail: `p${i}-${mark}@example.com` })) });
+    const email = `${userId}@example.test`;
+    await prisma.tenant.create({ data: { id: tenantId, name: 'Literal', slug: tenantId } });
+    await prisma.user.create({ data: { id: userId, email, emailHash: hashForLookup(email) } });
+    await prisma.tenantMembership.create({ data: { tenantId, userId, role: 'ADMIN', status: 'ACTIVE' } });
+    for (const name of ['Backup 100% done', 'Backup 1000 done', 'srv_a', 'srvXa', 'share\\hr', 'share-hr']) {
+        await prisma.asset.create({ data: { tenantId, name, type: 'SYSTEM' } });
+        await prisma.control.create({ data: { tenantId, name } });
+        await prisma.risk.create({ data: { tenantId, title: name } });
+        await prisma.vendor.create({ data: { tenantId, name } });
+    }
+    for (const name of ['john_doe', 'johnXdoe']) {
+        await prisma.employee.create({ data: { tenantId, fullName: name, workEmail: `${name}@example.test` } });
+    }
 });
+
 afterAll(async () => {
-    const tenantId = ctx.tenantId;
-    await prisma.employee.deleteMany({ where: { tenantId } });
-    await prisma.asset.deleteMany({ where: { tenantId } });
-    await deleteAuditRowsForTenants(prisma, tenantId);
-    await prisma.tenant.delete({ where: { id: tenantId } });
+    const where = { tenantId };
+    for (const table of [prisma.asset, prisma.control, prisma.risk, prisma.vendor, prisma.employee] as { deleteMany(a: object): Promise<unknown> }[]) {
+        await table.deleteMany({ where });
+    }
+    await deleteAuditRowsForTenants(prisma, [tenantId]);
+    await prisma.tenantMembership.deleteMany({ where });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    await prisma.user.deleteMany({ where: { id: userId } });
     await prisma.$disconnect();
 });
 
 describe.each([
-    ['%', '100%', ['Disk 100% full']],
-    ['_', 'WEB_1', ['Host web_1']],
-    ['a backslash', 'C:\\t', ['Path C:\\temp']],
-    // As a pattern, a text that ends in one is no pattern at all.
-    ['a backslash at the end', 'C:\\', ['Path C:\\temp']],
-])('%s', (_sign, typed, found) => {
-    it('in a list', async () => {
-        expect((await listAssets(ctx, { q: typed })).map((a) => a.name)).toEqual(found);
-        expect((await listEmployees(ctx, { search: typed })).employees.map((e) => e.fullName)).toEqual(found);
+    ['assets', async (q: string) => (await listAssets(ctx, { q })).map((r) => r.name)],
+    ['controls', async (q: string) => (await listControls(ctx, { q })).map((r) => r.name)],
+    ['risks', async (q: string) => (await listRisks(ctx, { q })).map((r) => r.title)],
+    ['suppliers', async (q: string) => (await listVendors(ctx, { q })).map((r) => r.name)],
+])('the list of %s', (_what, search) => {
+    it.each([
+        ['100%', ['Backup 100% done']],
+        ['srv_a', ['srv_a']],
+        // A text that ends in a backslash was an invalid pattern.
+        ['share\\', ['share\\hr']],
+        // And an ordinary text finds what it always did, whatever its case.
+        ['BACKUP', ['Backup 100% done', 'Backup 1000 done']],
+    ])('finds %s as it is written', async (q, names) => {
+        expect(sorted(await search(q))).toEqual(sorted(names));
     });
+});
 
-    it('in the palette', async () => {
-        const { hits } = await getUnifiedSearch(ctx, typed);
-        expect(hits.filter((h) => h.type === 'asset').map((h) => h.title)).toEqual(found);
-    });
+it('an address with an underscore is one person’s', async () => {
+    const found = await listEmployees(ctx, { search: 'john_doe@' });
+    expect(found.employees.map((e) => e.fullName)).toEqual(['john_doe']);
+});
+
+it('the main search reads the same way', async () => {
+    const titles = (await getUnifiedSearch(ctx, 'srv_a')).hits.map((h) => h.title);
+    expect(new Set(titles)).toEqual(new Set(['srv_a']));
 });

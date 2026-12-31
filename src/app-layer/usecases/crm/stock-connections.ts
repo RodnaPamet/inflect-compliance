@@ -30,9 +30,9 @@ import { nameKey } from '@/lib/crm/normalize';
 import { CRM_STOCK_PROVIDERS, type CrmStockProviderName } from '@/lib/crm/stock/contract';
 import { offeredStockProviders } from '@/lib/crm/stock/resolve';
 import type { SyntheticStockBalance, SyntheticStockSource } from '@/lib/crm/stock/synthetic';
-import { escapeLike } from '@/lib/search/like';
 import { assertCrmStockManager, isRecordId } from './policy';
 import { staleVersion } from './records';
+import { escapeLike } from '@/lib/db/like-text';
 
 export const CRM_STOCK_LABEL_MAX = 80;
 /** The most stock connections one workspace keeps, stopped ones included. */

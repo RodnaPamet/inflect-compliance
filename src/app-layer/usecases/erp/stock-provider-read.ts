@@ -31,9 +31,9 @@ import type {
     ModuleStockOrderMovementLine,
     ModuleStockScope,
 } from '@/lib/modules/stock-read-types';
-import { escapeLike } from '@/lib/search/like';
 import { isErpRecordId } from './policy';
 import { quantityText, warehousesWithWriter } from './stock-reads';
+import { escapeLike } from '@/lib/db/like-text';
 
 const itemSelect = { id: true, sku: true, itemLabel: true, unit: { select: { unitCode: true } } } as const;
 

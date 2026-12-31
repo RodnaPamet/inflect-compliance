@@ -81,6 +81,42 @@ describe('what stands nowhere is named as the answer writes it', () => {
     });
 });
 
+describe('what a machine writes beside a record is no figure', () => {
+    /** An id as the database makes them, another for each number, with digits all over it. */
+    const id = (n: number) => `cm${Array.from({ length: 23 }, (_, i) => (n * 7919 + i * 104_729 + n * i * i * 31).toString(36).at(-1)).join('')}`;
+    const uuid = (n: number) => `3f${n}504e0-4f${n % 10}9-41d3-9a${n}-0305e82c${n}01`.replace(/^(.{8}).*?(-.{4}-.{4}-.{4}-.{12}).*$/, '$1$2');
+    const items = Array.from({ length: 25 }, (_, i) => ({
+        id: id(i + 1), projectId: id(100), assigneeId: id(200 + i), run: uuid(40 + i), link: `/t/acme/pm/items/${id(i + 1)}`,
+        key: `ENG-${600 + i}`, createdAt: `2026-10-${17 + (i % 8)}T14:3${i % 10}:07.123Z`,
+    }));
+    const late = (n: number) => notReadIn(`${n} items are late.`, { results: [{ args: {}, data: { items } }], texts: [], today: undefined });
+
+    it('names every count that is larger than the records, whatever the ids and the moments hold', () => {
+        const larger = Array.from({ length: 400 }, (_, i) => 26 + i);
+        expect(larger.filter((n) => late(n).length === 0)).toEqual([]);
+        expect(late(25)).toEqual([]);
+    });
+
+    it('still reads the day of a moment, and leaves an id that the answer repeats alone', () => {
+        const given: WhatWasRead = { results: [{ args: {}, data: { items } }], texts: [] };
+        expect(notReadIn(`Made on 17 October 2026: ${id(3)}, run 3f2504e0-4389-41d3-9a0c-0305e82c3301.`, given)).toEqual([]);
+        expect(notReadIn('Made on 27 October 2026.', given)).toEqual(['27 October 2026']);
+    });
+
+    it('an estimate is no share: 5 does not stand for 500, and 0.42 does for 42', () => {
+        const given: WhatWasRead = { results: [{ args: {}, data: { items: [{ estimate: 5, done: 0.42, all: 1 }] } }], texts: [] };
+        expect(notReadIn('It costs 500 euro.', given)).toEqual(['500']);
+        expect(notReadIn('42% is done, and 100% of the other.', given)).toEqual([]);
+    });
+
+    it('a figure written against its unit is looked for, and a time of day is not', () => {
+        const nothing: WhatWasRead = { results: ['nothing'], texts: [] };
+        expect(notReadIn('Остават 77ч и 1250лв, or 77h.', nothing)).toEqual(['77', '1250']);
+        expect(notReadIn('Срещата е в 14 ч., към 15 часа или в 16ч, at 11 am or 2pm, a 3D model.', nothing)).toEqual([]);
+        expect(notReadIn('Остават 14 часа.', nothing)).toEqual(['14']);
+    });
+});
+
 describe('a text says a thing in one way and the answer in another', () => {
     /** What a draft says and its source does not, with nothing else that was read but the day the source was written. */
     const nowhere = (source: string, draft: string) => notReadIn(draft, { results: ['2026-06-02T09:00:00.000Z'], texts: ['ENG-1', source] });

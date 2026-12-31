@@ -22,9 +22,13 @@ const row = (offer: ModuleOfferId, stripeSubscriptionId: string | null, over: Pa
     status: 'ACTIVE',
     provider: stripeSubscriptionId === null ? 'OPERATOR' : 'STRIPE',
     stripeSubscriptionId,
+    seats: 3,
+    graceEndsAt: null,
     ...over,
 });
-const read = (subs: CardSubscription[], rows: CardPaidRow[] = []) => cardPaymentEvents(subs, rows, byPrice);
+const NOW = new Date('2027-02-10T09:00:00Z');
+const inHours = (hours: number) => new Date(NOW.getTime() + hours * 60 * 60 * 1000);
+const read = (subs: CardSubscription[], rows: CardPaidRow[] = []) => cardPaymentEvents(subs, rows, byPrice, NOW);
 
 describe('what the customer pays for', () => {
     it.each(['active', 'trialing'])('%s: the offer, with the seats bought', (status) => {
@@ -107,6 +111,35 @@ describe('a plan that begins owed', () => {
     });
 });
 
+describe('a plan changed while a payment is owed', () => {
+    const owed = sub('sub_1', 'past_due', [['price_erp', 500]]);
+    /** What ERP begins with, after CRM stood like this. */
+    const after = (crm: Partial<CardPaidRow>) => {
+        const [ended, begun, failed, ...more] = read([owed], [row('CRM', 'sub_1', crm)]).events;
+        expect(ended).toEqual({ offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null });
+        expect(more).toEqual([]);
+        return { seats: begun?.seats, graceDays: failed?.graceDays };
+    };
+
+    it('has the whole days that are left of the grace, and no more seats than before', () => {
+        expect(after({ status: 'PAST_DUE', graceEndsAt: inHours(24 * 5 + 7) })).toEqual({ seats: 3, graceDays: 5 });
+        expect(after({ status: 'PAST_DUE', graceEndsAt: inHours(23) })).toEqual({ seats: 3, graceDays: 0 });
+        expect(after({ status: 'PAST_DUE', graceEndsAt: inHours(-100) })).toEqual({ seats: 3, graceDays: 0 });
+        expect(after({ status: 'PAST_DUE', graceEndsAt: inHours(48), seats: null })).toEqual({ seats: 500, graceDays: 2 });
+        // Ended by the daily job for not being paid.
+        expect(after({ status: 'ENDED', provider: 'LIFECYCLE', graceEndsAt: null })).toEqual({ seats: 3, graceDays: 0 });
+        // In good standing until now, the change itself is what was not paid.
+        expect(after({ status: 'ACTIVE' })).toEqual({ seats: 500, graceDays: undefined });
+    });
+
+    it('is a plan like any other once it is paid, with the seats bought', () => {
+        expect(read([sub('sub_1', 'active', [['price_erp', 500]])], [row('CRM', 'sub_1', { status: 'PAST_DUE', graceEndsAt: inHours(-100) })]).events).toEqual([
+            { offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null },
+            { offer: 'ERP', kind: 'ACTIVATED', seats: 500, stripeSubscriptionId: 'sub_1' },
+        ]);
+    });
+});
+
 describe('a payment for nothing', () => {
     const pays = [sub('sub_1', 'active', [['price_erp', 3]])];
     const nothing = (why: string, offer = 'ERP') => ({ events: [], paidForNothing: [{ stripeSubscriptionId: 'sub_1', offer, why }] });
@@ -130,6 +163,16 @@ describe('a payment for nothing', () => {
         }
         // Bought anew after that: another subscription.
         expect(read(pays, [row('ERP', 'sub_0', { status: 'ENDED', provider: 'OPERATOR' })]).events.map((e) => e.kind)).toEqual(['ACTIVATED']);
+    });
+
+    it('does not bring back under another offer what the operator ended, and knows it again until Stripe ends it', () => {
+        const ended = row('CRM', 'sub_1', { status: 'ENDED', provider: 'OPERATOR' });
+        expect(read(pays, [ended])).toEqual(nothing('ENDED_BY_HAND'));
+        expect(read([sub('sub_1', 'past_due', [['price_erp', 3]])], [ended])).toEqual(nothing('ENDED_BY_HAND'));
+        // Over in Stripe too, nothing stands behind it any more.
+        expect(read([sub('sub_1', 'canceled', [['price_erp', 3]])], [ended]).events).toEqual([{ offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null }]);
+        // Another subscription, bought since, is no part of it.
+        expect(read([sub('sub_2', 'active', [['price_erp', 3]])], [ended]).events.map((e) => [e.offer, e.kind])).toEqual([['CRM', 'ENDED'], ['ERP', 'ACTIVATED']]);
     });
 
     it('is one for an offer that is not on sale, and the rest is read all the same', () => {

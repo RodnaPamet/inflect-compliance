@@ -50,6 +50,23 @@ describe('NumberStepper: typing', () => {
         expect(field()).toHaveFocus();
     });
 
+    it('in a form, the first Enter shows the number and the second one sends it', async () => {
+        const user = userEvent.setup();
+        const sent = jest.fn((event: React.FormEvent) => event.preventDefault());
+        render(
+            <form onSubmit={sent}>
+                <Stepper min={1} max={100} />
+                <button type="submit">Save</button>
+            </form>,
+        );
+        await user.click(field());
+        await user.keyboard('500{Enter}');
+        expect(field()).toHaveValue('100');
+        expect(sent).not.toHaveBeenCalled();
+        await user.keyboard('{Enter}');
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
+
     it('holds a number under the lower bound too, and shows it on leaving the field', async () => {
         const user = userEvent.setup();
         render(<Stepper min={3} max={10} />);

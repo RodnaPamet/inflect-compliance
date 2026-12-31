@@ -4,8 +4,8 @@ import { Prisma, AssetType, AssetStatus, Criticality } from '@prisma/client';
 import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '@/lib/pagination';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { withDeleted } from '@/lib/soft-delete';
-import { escapeLike } from '@/lib/search/like';
 import { parseEnumListFilter } from '../domain/list-filter';
+import { escapeLike } from '@/lib/db/like-text';
 
 export interface AssetKpiCounts {
     total: number;

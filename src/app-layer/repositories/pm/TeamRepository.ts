@@ -8,10 +8,10 @@ import type { EstimateUnit, Prisma, WorkflowStateCategory } from '@prisma/client
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
-import { escapeLike } from '@/lib/search/like';
 import type { RequestContext } from '@/app-layer/types';
 import type { LockedWorkItemIds } from './work-item-locks';
 import { itemNotices } from './work-item-notices';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** A team's workflow is small; a page this size holds any real one. */
 export const TEAM_STATES_TAKE = 100;

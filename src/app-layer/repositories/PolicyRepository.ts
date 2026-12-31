@@ -4,8 +4,8 @@ import { RequestContext } from '../types';
 import { Prisma, PolicyStatus } from '@prisma/client';
 import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '@/lib/pagination';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
-import { escapeLike } from '@/lib/search/like';
 import { parseEnumListFilter, parseIdListFilter } from '../domain/list-filter';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** Counts backing the six KPI filter cards on the Policies list page. */
 export interface PolicyKpiCounts {

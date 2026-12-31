@@ -525,7 +525,7 @@ customer exists.
   | Stripe's status | Here |
   | --- | --- |
   | `active`, `trialing` | ACTIVE, with the seats bought |
-  | `past_due`, `unpaid`, `paused`, one this build does not know | PAST_DUE: full use for 7 days from the first failure, then reading only. The seats stay as they were until it is paid. Where nothing stood here for it (a change of plan that the card declined) it begins with the seats asked for |
+  | `past_due`, `unpaid`, `paused`, one this build does not know | PAST_DUE: full use for 7 days from the first failure, then reading only. The seats stay as they were until it is paid. Where nothing stood here for it (a change of plan that the card declined) it begins with the seats asked for. The 7 days belong to the debt: an owner who owes already and then changes the plan has what is left of them, in whole days, and no more seats than before |
   | `incomplete` | nothing yet: the first payment is open |
   | gone, `canceled`, `incomplete_expired` | ENDED, with 30 days to export |
 
@@ -538,7 +538,8 @@ customer exists.
     Business) is suspended from the start. To lift it, send `ACTIVATED` for the
     plan that is paid for and `ENDED` for the one left behind.
   - A plan ended by hand stays ended while the card goes on paying, and the
-    operator is told every day. Cancel the subscription in Stripe as well.
+    operator is told every day, also when the owner changes the plan in the
+    portal: it is the same subscription in Stripe. Cancel it there as well.
   - The number of seats of a plan paid by card is the card's. One given by hand
     lasts until Stripe is read again: change the quantity in Stripe.
   - To move a customer from card to invoice, cancel in Stripe first, and give the
@@ -549,6 +550,12 @@ customer exists.
   `GIVEN_BY_HAND`, `ENDED_BY_HAND`, `NOT_GRANTED` (a payment grants no module, and
   the portal offers every customer the same plans), or `REFUSED` (a payment of a
   shared module is held). Settle it here or refund it in Stripe.
+* **The audit edition.** An organization cannot move to it while a card pays for a
+  module: cancel the plan in Stripe first.
+* **A disputed payment.** No event about a dispute at the bank is listened for, so
+  a customer who disputes a payment keeps the module until the subscription is
+  cancelled in Stripe. Stripe writes to the account about each dispute: settle it
+  there, and cancel the subscription where the money is not coming back.
 * **The wrong key.** A customer that Stripe does not know at all is no customer
   who stopped paying: nothing is ended, and each reading fails until the key is
   right again.
@@ -610,6 +617,9 @@ as of 2026-12-31.
    failed or is about to expire, and **the reminder before a free trial ends**,
    which the card networks ask for because a plan bought during a trial is charged
    when its free days are over. Inflect sends none about a card.
+   The free days are of the whole purchase: Inflect Business bought during a
+   trial of CRM is charged when that trial ends, ERP with it. It can happen once
+   for each organization, because CRM and ERP can each be tried once.
    Under Stripe's public business details, name the address of `SUPPORT_EMAIL`:
    it stands on every receipt.
 7. **Walk it in the sandbox**, on a deployment with the sandbox's keys and

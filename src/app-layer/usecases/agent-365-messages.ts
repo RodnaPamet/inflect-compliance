@@ -50,7 +50,6 @@ import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { AppError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { CONFINED_ROLES } from '@/lib/roles';
-import { escapeLike } from '@/lib/search/like';
 import { buildSystemContext, resolveMemberContextWithReason } from '../context-system';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
@@ -58,6 +57,7 @@ import { ENTRA_GUID_SHAPE } from '../integrations/config-schema';
 import { readAgentActivity, type AgentMessageActivity } from '../integrations/providers/microsoft-agent-365/activity';
 import { verifyBotFrameworkToken } from '../integrations/providers/microsoft-agent-365/bot-framework-token';
 import { readAgent365Connection, resolveOwnerSponsor, type WithDb } from './agent-entra-identity';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** The roles that run no agent: their reach is a namespace of their own, or the projects that name them. */
 const ROLES_THAT_RUN_NO_AGENT: ReadonlySet<string> = new Set(CONFINED_ROLES);

@@ -20,7 +20,6 @@ import { addCalendarDays } from '@/lib/working-days';
 import { CONFINED_ROLES } from '@/lib/roles';
 import { dateAsDay, dayAsDate, ERP_DEFAULT_TIME_ZONE } from '@/lib/erp/books';
 import type { EmploymentCreateInput, EmploymentDetail, EmploymentRow, EmploymentStatus, HrPage, TerminationInput } from '@/lib/erp/hr/wire';
-import { escapeLike } from '@/lib/search/like';
 import { assertErpCommandId, erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
 import { assertSignedForRegister, checkPay, checkTerms, contractDigest, insertVersionInTx, refuseApprovedMonthsInTx } from './contracts';
 import {
@@ -32,6 +31,7 @@ import { assertErpHr, assertPayrollView, holdsPayrollView, openEmploymentWhere }
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from './records';
 import { restrictStepsInTx } from './steps';
 import { checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** The only kind of employment this build may keep: a private-sector labour contract. */
 const SUPPORTED_PROFILE: EmploymentCreateInput['profile'] = 'PRIVATE_SECTOR_LABOUR_CONTRACT';

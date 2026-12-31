@@ -10,8 +10,12 @@
 import { Grounds, MONTH_NAMES, monthNamed, normal, NUMBER_OF, numbersOf, plain, type Day, type Said } from './grounds-reader';
 
 const TIME = /(?<!\d)(\d{1,2}):(\d{2})(?!\d)/g;
-/** "24ч", "750лв", "48h", "€50k": a figure and its unit without a space. */
-const BEFORE_LETTERS = /(?<![\d.,])(\d+(?:[.,]\d+)*)(\p{L}+)/gu;
+/** "24ч", "750лв", "48h", "€50k": a figure and its unit without a space, and not the 47 inside a word such as "a47k". */
+const BEFORE_LETTERS = /(?<![\p{L}\d.,])(\d+(?:[.,]\d+)*)(\p{L}+)/gu;
+/** A moment as a machine writes it. Its day is read as a date; nobody meant the 17 of its "17T" or its hour in UTC as a figure. */
+const STAMP_ALONE = /^\s*\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\s*$/;
+/** An address of a row: a UUID, or an unbroken word of twenty and more letters and digits. */
+const ROW_ID = /(?<![\p{L}\p{N}])(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?=[a-z]*\d)(?=\d*[a-z])[a-z\d]{20,})(?![\p{L}\p{N}])/giu;
 const VERSION = /(?<!\p{L})v(\d+(?:\.\d+)*)/giu;
 const DAY = '\\d{1,2}(?:st|nd|rd|th|-(?:ви|ри|ти|и|ма))?';
 /** At most a dozen days before one month: more is a table of figures. */
@@ -35,6 +39,9 @@ const IN_WORDS = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WORD})(?:(?:-|\\s(?:and\\s|
 
 /** Whether a text can say a figure at all: in digits or in words. */
 export const mayHoldFigures = (text: string): boolean => /\d/.test(text) || text.search(IN_WORDS) >= 0;
+
+/** A text without the ids of rows in it: the digits of one say nothing, and every record that is read brings ten. */
+export const withoutIds = (text: string): string => text.replace(ROW_ID, ' ');
 
 /** The number that words in a row make up, and each of them alone: "two three" is no 5, and nothing here can tell. */
 function valuesInWords(words: string): number[] {
@@ -81,12 +88,13 @@ function mayAlsoSay(text: string): { readonly days: readonly Day[]; readonly num
     return { days: days.filter(isDay), numbers };
 }
 
-
 /** What a set of texts gives to stand on where any meaning they may have will do. */
 export class LooseGrounds extends Grounds {
-    constructor(texts: readonly string[]) {
+    constructor(given: readonly string[]) {
+        const texts = given.map(withoutIds);
         super(texts);
         for (const text of texts) {
+            if (STAMP_ALONE.test(text)) continue;
             const also = mayAlsoSay(normal(text));
             for (const day of also.days) this.addDay(day);
             for (const n of also.numbers) this.numbers.add(n);

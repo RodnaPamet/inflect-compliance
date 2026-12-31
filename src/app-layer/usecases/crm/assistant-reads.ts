@@ -18,13 +18,13 @@ import { formatMinorAsDecimal } from '@/lib/crm/money';
 import { nameKey } from '@/lib/crm/normalize';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
-import { escapeLike } from '@/lib/search/like';
 
 import { salesOrderReference } from './order-policy';
 import { visibleOrderWhere } from './orders';
 import { assertCrm, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { quoteReference } from './quote-views';
 import { readOrderFulfilmentInTx } from './stock-fulfilment';
+import { escapeLike } from '@/lib/db/like-text';
 
 /**
  * Rows on a page. One result shows the model at most 24,000 bytes, and what is
