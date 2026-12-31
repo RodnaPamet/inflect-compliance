@@ -15,6 +15,7 @@ import {
     applicabilityStateWhere,
     type ApplicabilityState,
 } from '@/lib/controls/control-applicability';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** Counts backing the four KPI filter cards on the Controls list page. */
 export interface ControlKpiCounts {
@@ -353,9 +354,9 @@ export class ControlRepository {
         if (filters?.q) {
             and.push({
                 OR: [
-                    { name: { contains: filters.q, mode: 'insensitive' } },
-                    { code: { contains: filters.q, mode: 'insensitive' } },
-                    { objective: { contains: filters.q, mode: 'insensitive' } },
+                    { name: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                    { code: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                    { objective: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                     // A query typed in the reader's language finds the
                     // catalogue rows still holding the English (#5996).
                     ...translatedSearchConditions(filters.q, ['name', 'objective']),

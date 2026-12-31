@@ -1935,6 +1935,10 @@ repository is public, and so are the runs' logs: every check prints names,
 states, versions and counts, never a log line, a database row or a credential.
 `tests/guards/vm-check-workflow.test.ts` holds these properties.
 
+`VM check` runs go one at a time, in the order they were dispatched, and up to
+100 wait in line (`queue: max`). A run that waits for approval holds the line, so
+GitHub offers the next run's approval only once it ends.
+
 `file-store` is the one check that starts a container and the one that writes
 anywhere. The container is a one-off of the `worker` service on the image already
 on the VM, removed when it ends, so a key just added to `.env.prod` is seen with

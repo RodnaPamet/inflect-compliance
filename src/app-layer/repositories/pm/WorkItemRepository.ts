@@ -30,7 +30,8 @@ import {
     type SortSpec,
 } from '@/lib/pm/pagination';
 import { firmOfKey } from '@/lib/pm/firms/firm';
-import { SEARCH_ROW_CAP, containsPattern, escapeLike, prefixPattern } from '@/lib/pm/search/query';
+import { containsPattern, escapeLike } from '@/lib/db/like-text';
+import { SEARCH_ROW_CAP, prefixPattern } from '@/lib/pm/search/query';
 import { CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
 import { DEFAULT_SORT_DIRECTION, type ListSort, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { WORK_ITEM_IDS_FILTER_MAX } from '@/lib/pm/work-items/rows';

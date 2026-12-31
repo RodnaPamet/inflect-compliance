@@ -25,6 +25,7 @@ import { assetSelect, assetView, readAssetInTx } from './assets';
 import { assetEventSelect, assetEventView } from './events';
 import { loadRegisterInTx, REGISTER_ASSETS_MAX, requireRegisterInTx } from './register';
 import { ASSET_CURRENCY, audit, refuseBeforeEuro } from './support';
+import { escapeLike } from '@/lib/db/like-text';
 
 export const ASSET_STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'ACTIVE', 'DISPOSED', 'REJECTED', 'WITHDRAWN'] as const;
 /** Every charge there is, whatever month it is of. */
@@ -44,7 +45,7 @@ export async function listErpAssets(
     const where: Prisma.FixedAssetWhereInput = {
         tenantId: ctx.tenantId, bookId, ...(query.assetStatus ? { assetStatus: oneOf(query.assetStatus, ASSET_STATUSES, 'assetStatus') } : {}),
         ...(query.classId ? { classId: query.classId } : {}), ...(query.itAssetId ? { itAssetId: query.itAssetId } : {}),
-        ...(search ? { label: { contains: search, mode: 'insensitive' } } : {}),
+        ...(search ? { label: { contains: escapeLike(search), mode: 'insensitive' } } : {}),
     };
     return runInTenantContext(ctx, async (db) => {
         await readTaxBook(db, ctx, bookId);

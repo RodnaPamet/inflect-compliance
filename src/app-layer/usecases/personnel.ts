@@ -18,6 +18,7 @@ import { emailKey } from '@/lib/identity/email-key';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { PERSONNEL_ROSTER_CAP } from '@/lib/personnel-roster';
 import type { Prisma } from '@prisma/client';
+import { escapeLike } from '@/lib/db/like-text';
 
 const EMPLOYEE_STATUSES = ['ACTIVE', 'ONBOARDING', 'OFFBOARDING', 'TERMINATED', 'LEAVE'] as const;
 
@@ -91,8 +92,8 @@ export async function listEmployees(
         const search = filters.search?.trim();
         if (search) {
             where.OR = [
-                { fullName: { contains: search, mode: 'insensitive' } },
-                { workEmail: { contains: search, mode: 'insensitive' } },
+                { fullName: { contains: escapeLike(search), mode: 'insensitive' } },
+                { workEmail: { contains: escapeLike(search), mode: 'insensitive' } },
             ];
         }
         const rows = await db.employee.findMany({

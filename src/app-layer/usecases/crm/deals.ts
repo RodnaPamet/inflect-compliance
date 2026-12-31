@@ -34,6 +34,7 @@ import {
 } from './policy';
 import { appendTimeline, pageSize, staleVersion } from './records';
 import { ensureDefaultPipelineInTx } from './pipelines';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** A deal title's longest form, in characters. */
 export const CRM_DEAL_TITLE_MAX = 300;
@@ -387,7 +388,7 @@ export function dealListWhere(ctx: RequestContext, pipelineId: string | null, f:
     const currency = filterCurrency(f.currency);
     if (currency) and.push({ currency });
     const q = nameKey(f.q ?? '');
-    if (q) and.push({ OR: [{ titleKey: { contains: q } }, { account: { nameKey: { contains: q } } }] });
+    if (q) and.push({ OR: [{ titleKey: { contains: escapeLike(q) } }, { account: { nameKey: { contains: escapeLike(q) } } }] });
     if (f.closedFrom || f.closedTo) {
         and.push({ closedAt: { not: null, ...(f.closedFrom ? { gte: f.closedFrom } : {}), ...(f.closedTo ? { lte: f.closedTo } : {}) } });
     }

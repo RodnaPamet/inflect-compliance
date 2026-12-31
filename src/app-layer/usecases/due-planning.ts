@@ -12,6 +12,7 @@ import { assertCanReadTests, assertCanManageTestPlans } from '../policies/test.p
 import { logEvent } from '../events/audit';
 import { runInTenantContext, runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
 import { parseEnumListFilter } from '../domain/list-filter';
+import { escapeLike } from '@/lib/db/like-text';
 
 // ─── Authoritative "due" signal (PR-Q) ───
 //
@@ -323,7 +324,7 @@ export async function listAllTestPlans(ctx: RequestContext, filters: TestPlanFil
             ];
         }
         if (filters.q) {
-            where.name = { contains: filters.q, mode: 'insensitive' };
+            where.name = { contains: escapeLike(filters.q), mode: 'insensitive' };
         }
 
         return db.controlTestPlan.findMany({

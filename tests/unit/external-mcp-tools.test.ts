@@ -64,6 +64,7 @@ import {
 } from '@/app-layer/usecases/external-mcp-tools';
 import { externalToolName } from '@/lib/mcp/external-tool-name';
 import { hashToolManifest } from '@/lib/mcp/tool-manifest';
+import { escapeLike } from '@/lib/db/like-text';
 
 const CONN = 'cmconnaaa';
 const ctx = { tenantId: 'tnt_1' } as never;
@@ -135,7 +136,7 @@ describe('qualification and attestation', () => {
     it('scopes the pin query to this connection only', async () => {
         await listExternalMcpTools(ctx, CONN);
         const where = mockTx.mcpToolManifestPin.findMany.mock.calls[0][0].where;
-        expect(where.toolName).toEqual({ startsWith: `mcp__${CONN}__` });
+        expect(where.toolName).toEqual({ startsWith: escapeLike(`mcp__${CONN}__`) });
         expect(where.tenantId).toBe('tnt_1');
     });
 });
