@@ -15,11 +15,11 @@
  */
 import { FolderPlus } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import Link from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { ChecklistCard, type ChecklistStep } from '@/components/ui/checklist-card';

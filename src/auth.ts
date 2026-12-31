@@ -29,7 +29,7 @@
  *     `as`-casts the v5-beta type drift required.
  */
 
-import { cache } from 'react';
+import { oncePerRequest } from '@/lib/server/request-once';
 import type { Account, NextAuthOptions, Session, User } from 'next-auth';
 import type { Adapter } from 'next-auth/adapters';
 import { coerceEdition } from '@/lib/edition/edition';
@@ -1495,10 +1495,10 @@ export const authOptions: NextAuthOptions = {
 // make the dependency explicit at each call site.
 //
 // The layouts around a page and the page itself each ask who is signed in: one render
-// asks the database once. `cache` lives for that render alone and does nothing outside
-// one, so an API route, and a server action, reads at every call as before.
+// asks the database once, and so does one request that carries several reads. Any other
+// API route, and a server action, reads at every call as before.
 
-const sessionOnce = cache((): Promise<Session | null> => getServerSession(authOptions));
+const sessionOnce = oncePerRequest((): Promise<Session | null> => getServerSession(authOptions));
 
 export async function auth(): Promise<Session | null> {
     return sessionOnce();

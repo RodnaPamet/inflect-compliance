@@ -9,7 +9,7 @@
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 
-import { TextLink } from '@/components/ui/text-link';
+import { TextLink } from '@/components/pm/links';
 import type { AnswerRecord, DraftedAnswer } from '@/lib/pm/answer/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 

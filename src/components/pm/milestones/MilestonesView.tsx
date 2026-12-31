@@ -16,10 +16,10 @@ import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { TextLink } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { Button } from '@/components/ui/button';
-import { TextLink } from '@/components/ui/text-link';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { percentDone } from '@/app-layer/domain/pm/progress';
 import { useTenantHref } from '@/lib/tenant-context-provider';
