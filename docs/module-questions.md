@@ -96,6 +96,9 @@ The module never sees a provider, a model's key, a prompt or an answer that fail
 8. **File it.** Show the claims as a draft the person can change, never over words of their
    own, and say that a model wrote it (`answer.model`). When they decide, call
    `recordModuleAnswerOutcome(ctx, answer.answerId, 'ACCEPTED' | 'EDITED' | 'REJECTED')`.
+   An answer that is shown to nobody after all, because the record was decided meanwhile or
+   there is nothing in it to show, takes `recordModuleAnswerUnseen` instead: `REJECTED` is a
+   person's word, and the brake below counts it.
    What a browser sends back with the text is the `answerId` alone: `moduleAnswerModel` says
    which model gave it, and `null` if it was not this question, asked by this person.
 
@@ -115,6 +118,7 @@ Before the call nothing is counted or paid for, and down to the limits no fact i
 | `AI_STOPPED` | A stop is in force, for the workspace or the product |
 | `LOCAL_ONLY_RESIDENCY` | The workspace keeps AI inside the deployment |
 | `MODEL_NOT_CONFIGURED` | The deployment has no key for a model |
+| `AI_QUESTION_PAUSED` | People in this workspace refused more than half of at least 20 answers in 30 days, so the daily pass paused the question here until an Owner or Admin allows it again (`usecases/module-skill-brake.ts`) |
 | `AI_MONTH_USED_UP` | What the module's plan includes for the month is used up (`src/lib/billing/module-ai-allowance.ts`). There is no such limit today, for anybody |
 | `AI_DAILY_LIMIT_REACHED`, `AI_TOO_MANY_REQUESTS` | The workspace's day (`ANSWERS_A_DAY`) or the person's minute is used up |
 | `AI_NO_FACTS`, `AI_TOO_MANY_FACTS` | Nothing to rest on, or more than one draft takes in |

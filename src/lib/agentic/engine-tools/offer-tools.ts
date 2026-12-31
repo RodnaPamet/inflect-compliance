@@ -70,6 +70,8 @@ export function asToolArgs(data: unknown): Record<string, unknown> {
  * record for the deployment's retriever revision (vector store Phase 3.5).
  * `SKILL_NOT_EVALUATED` is the same of a module's proposing tool: the skill it
  * stands behind has no passing evaluation record (Islestone module 6.6e).
+ * `SKILL_PAUSED` is a module's proposing tool that this workspace paused, because
+ * people here refused most of what it proposed (`agentic/module-skill-brake.ts`).
  * `CODE_EXECUTION_OFF` is `run_code`, named by the run's profile, which the
  * engine kept out of the manifest because the deployment or the workspace has
  * turned agent code execution off (agent code execution, Step 4).
@@ -86,6 +88,7 @@ export type ToolOmissionReason =
     | 'CONNECTION_READ_ONLY'
     | 'RETRIEVER_NOT_EVALUATED'
     | 'SKILL_NOT_EVALUATED'
+    | 'SKILL_PAUSED'
     | 'CODE_EXECUTION_OFF'
     | 'MEMORY_OFF';
 
@@ -361,7 +364,7 @@ export function offerToolSet<T>(
     // candidates — nothing that has not shown it works is offered — but named,
     // so the run records why a granted tool is missing.
     const unmountedOmitted: OfferedToolSet<T>['omitted'] = unmountedTools(inv).filter((t) => profileTools === null || profileTools.has(t.name));
-    const withheld = profileTools === null ? [] : withheldToolNames();
+    const withheld = profileTools === null ? [] : withheldToolNames(inv);
 
     // ── A READ-ONLY RUN IS OFFERED NO EXTERNAL WRITE EITHER (#5365) ─────────
     //
