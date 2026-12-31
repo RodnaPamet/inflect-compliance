@@ -339,8 +339,10 @@ the measurements are still to run.
         `memory.peak` 1,590 MiB before and after, no OOM kill.
       - [x] 0.5b The reranker (`mmarco-mMiniLMv2-L12-H384-v1` since D-L4-3's
         amendment of 2026-12-11, a 1 × 50 rerank). Done 2026-12-31: `VM check`
-        `tei-rerank-timing`, run 52918000961. **It is over both limits.** The
-        same host; `tei-rerank` is capped at 1.0 CPU and 2,048 MiB.
+        `tei-rerank-timing`, run 52918000961. **It was over both limits**, and
+        is inside both since the remedy of the same day (measured again,
+        below). The same host; `tei-rerank` was capped at 1.0 CPU and
+        2,048 MiB.
 
         | 50 passages of | Runs | min | p50 | max | Within 6 s p50 | Within 15 s |
         | --- | --- | --- | --- | --- | --- | --- |
@@ -363,6 +365,19 @@ the measurements are still to run.
         answer in the dense order. That follows from the code and these
         timings; no real search was timed. A small workspace is not affected:
         the search read on 2026-12-17 reranked in 157 ms.
+        **Measured again 2026-12-31 on two cores with 30 passages** (2.4
+        below), after the second core was applied: run 53006668131. **It is
+        inside both limits.**
+
+        | 30 passages of | Runs | min | p50 | max | Within 6 s p50 | Within 15 s |
+        | --- | --- | --- | --- | --- | --- | --- |
+        | 1,200 characters (189 tokens) | 10 | 3.54 s | **3.70 s** | 5.03 s | yes | yes |
+        | the model's 512 tokens | 3 | 10.75 s | 10.77 s | 11.93 s | (not judged) | yes |
+
+        `memory.peak` 1,585 MiB before and after, no OOM kill; 148.5
+        core-seconds in 76 s, so it used both cores. The spread of the first
+        run did not come back. The passages are generated text: no real search
+        was timed here either.
 - [x] 0.6 Dependency governance: TEI is a runtime image (digest), the model
       weights are a volume (`deploy/` volume + a checksum of the snapshot
       recorded in the note); no Python enters the app image.
@@ -710,25 +725,21 @@ the mount gate can see.
         8-bit file read 0.929 at 50 on another runner, so its figures move by
         about 0.006 with the processor.
 
-      Applied to the VM's 16.36 s (an estimate, not a measurement there): two
-      cores take about 8.5 s for 50 passages and 4.8 s for 30; two cores with
-      the 8-bit file about 6.8 s for 50 and 5.3 s for 40; a pool of 30 on one
-      core about 9.2 s.
+      Applied to the VM's 16.36 s (an estimate made before the choice, not a
+      measurement there): two cores take about 8.5 s for 50 passages and 4.8 s
+      for 30; two cores with the 8-bit file about 6.8 s for 50 and 5.3 s for
+      40; a pool of 30 on one core about 9.2 s.
 
       **Decided (owner, 2026-12-31): two cores and 30 passages** (D-L4-10).
       `tei-rerank`'s `cpus` goes from 1.0 to 2.0 at the same half weight, and
       `KNOWLEDGE_RERANK_POOL` from 50 to 30. Recall@10 moves by 0.023 overall
-      and 0.036 on the Bulgarian questions, inside the margin. What is not yet
-      verified:
-
-      - the speed on the VM. The 4.8 s is an estimate; `tei-rerank-timing`
-        judges it after the operator's `VM apply`. By the same arithmetic a
-        pool of passages at the model's 512 tokens, as long tables are, takes
-        about 12 s and may still pass the 15 s now and then, which keeps the
-        dense order.
-      - the answers end to end. The pool is not a term of the retriever
-        revision, so the committed RAG record, measured with 50, keeps the gate
-        open; the first scheduled RAG eval after the merge measures 30.
+      and 0.036 on the Bulgarian questions, inside the margin. Applied to the VM
+      the same day (`VM apply`, run 52985888362) and timed there: **3.70 s
+      p50**, faster than the estimate, and 11.93 s at the slowest for passages
+      at the model's 512 tokens, as long tables are (0.5b above). What is not
+      yet verified is the answers end to end. The pool is not a term of the
+      retriever revision, so the committed RAG record, measured with 50, keeps
+      the gate open; the first scheduled RAG eval after the merge measures 30.
 
       **Decided (owner, 2026-12-11): D-L4-3's reranker is amended to
       `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a pool of 50**, pinned at
