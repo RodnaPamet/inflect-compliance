@@ -1,31 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any --
- * The `any` DEFAULT on `TValue` below is load-bearing, and it is the same
- * default this file carried under v8 (`ColumnDef<T, any>[]`). A column's
- * cell renderer reads `getValue()`, whose return type is `TValue`; with
- * `unknown` there, every `cell: ({ getValue }) => <span>{getValue()}</span>`
- * in the product stops compiling — measured at 44 errors across 15 pages.
- * Narrowing it is a real cleanup, but it is a per-column-def change on every
- * page, not part of a library migration.
- */
 /**
- * Project-local, feature-bound aliases over TanStack Table's public types,
- * plus the prop contracts for `useTable` / `<Table>`.
+ * The types of the table platform.
  *
- * ── The seam ────────────────────────────────────────────────────────────
- * TanStack Table v9 made the table's FEATURE SET the first type parameter
- * of nearly every public type — `ColumnDef<TFeatures, TData, TValue>`,
- * `Row<TFeatures, TData>`, `Table<TFeatures, TData>`. Every call site that
- * wrote `ColumnDef<MyRow>` under v8 would otherwise have to write
- * `ColumnDef<typeof dataTableFeatures, MyRow>` under v9.
- *
- * This module binds `DataTableFeatures` (see `./features`) once and
- * re-exports the SAME NAMES with the v8 arity. App pages therefore change
- * their import source — `@tanstack/react-table` → `@/components/ui/table`
- * — and nothing else; the next time the library reshapes its generics,
- * this file absorbs it instead of every list page.
- *
- * These aliases are re-exported by the table barrel (`./index`), so the
- * canonical app-side import is `@/components/ui/table`.
+ * TanStack Table v9 puts a table's feature set first in nearly every one of its
+ * types. Ours is always the one of `./features`, so the names below have it
+ * filled in, and a page writes `ColumnDef<MyRow>`.
  */
 import type {
   Cell as TanstackCell,
@@ -34,218 +12,181 @@ import type {
   ColumnPinningState,
   ColumnResizeMode,
   ColumnVisibilityState,
-  ExpandedState,
   PaginationState,
-  RowData,
   Row as TanstackRow,
+  RowData,
   RowSelectionState,
   Table as TanstackTable,
 } from "@tanstack/react-table";
-import {
+import type {
   Dispatch,
   HTMLAttributes,
   MouseEvent,
-  PropsWithChildren,
   ReactNode,
   SetStateAction,
 } from "react";
 import type { DataTableFeatures } from "./features";
 
-/**
- * The constraint TanStack v9 places on a table's row type — an object or an
- * array, i.e. not a primitive. v8 effectively allowed anything (its `RowData`
- * widened to `unknown`), so every generic in this platform that reaches a
- * TanStack type now has to carry the bound. Concrete row types — interfaces, type
- * aliases, classes — all satisfy it; only an UNCONSTRAINED generic does not,
- * which is why the platform's own `<T>` parameters name it explicitly.
- */
-export type TableRowData = RowData;
-
-/**
- * Column definition bound to the platform's feature set.
- *
- * `TValue` defaults to `any` rather than TanStack's `unknown` — see the
- * file-header note. This preserves the exact ergonomics of the v8-era
- * `ColumnDef<T, any>` the platform used everywhere.
- */
-export type ColumnDef<
-  TData extends TableRowData,
-  TValue = any,
-> = TanstackColumnDef<DataTableFeatures, TData, TValue>;
-
-/** A row instance bound to the platform's feature set. */
-export type Row<TData extends TableRowData> = TanstackRow<
-  DataTableFeatures,
-  TData
->;
-
-/** A cell instance bound to the platform's feature set. */
-export type Cell<
-  TData extends TableRowData,
-  TValue = any,
-> = TanstackCell<DataTableFeatures, TData, TValue>;
-
-/** A column instance bound to the platform's feature set. */
-export type Column<
-  TData extends TableRowData,
-  TValue = any,
-> = TanstackColumn<DataTableFeatures, TData, TValue>;
-
-/**
- * A table instance bound to the platform's feature set.
- *
- * Named `TableInstance`, not `Table`, because `./table` already exports a
- * `<Table>` React component and the barrel re-exports both with `export *`
- * — two `Table` exports would collide and silently drop the name.
- */
-export type TableInstance<TData extends TableRowData> = TanstackTable<
-  DataTableFeatures,
-  TData
->;
-
-/**
- * Un-parameterised state slices, re-exported so consumers have ONE import
- * source for the table platform. `ColumnVisibilityState` is v9's name for
- * what v8 called `VisibilityState`; the platform adopted the new name
- * rather than keeping an alias, so there is exactly one name for it.
- */
 export type {
-  ColumnPinningState,
-  ColumnResizeMode,
   ColumnVisibilityState,
   ExpandedState,
   RowSelectionState,
-};
+} from "@tanstack/react-table";
+
+// ── TanStack's types with our features ──────────────────────────────
+
+/** What a row may hold: every `T` below extends it. */
+export type TableRowData = RowData;
 
 /**
- * `PaginationState` is deliberately NOT re-exported.
- *
- * `./pagination-utils` already exports its own `PaginationState` (the
- * cursor/offset shape the list APIs return, unrelated to TanStack's
- * `{ pageIndex, pageSize }`), and the barrel re-exports both modules with
- * `export *`. Two exports of one name are ambiguous and the symbol is
- * silently dropped. The three platform modules that need TanStack's shape
- * import it from the library directly.
+ * The one `any` of the platform. The columns of a table hold values of
+ * different types in one array, and a cell renderer paints what `getValue()`
+ * gives it. With `unknown` here every renderer would need a cast.
  */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type ColumnDef<T extends TableRowData, TValue = any> = TanstackColumnDef<
+  DataTableFeatures,
+  T,
+  TValue
+>;
 
-type BaseTableProps<T extends TableRowData> = {
-  columns: ColumnDef<T>[];
+export type Column<T extends TableRowData, TValue = unknown> = TanstackColumn<
+  DataTableFeatures,
+  T,
+  TValue
+>;
+
+export type Cell<T extends TableRowData, TValue = unknown> = TanstackCell<
+  DataTableFeatures,
+  T,
+  TValue
+>;
+
+export type Row<T extends TableRowData> = TanstackRow<DataTableFeatures, T>;
+
+export type TableInstance<T extends TableRowData> = TanstackTable<
+  DataTableFeatures,
+  T
+>;
+
+// ── Props ───────────────────────────────────────────────────────────
+
+/**
+ * The page is the caller's: with `pagination` it also gives the row count of
+ * all pages and takes the new page. Without it there is no footer.
+ */
+type PaginationProps =
+  | {
+      /** `pageIndex` counts from 1. */
+      pagination: PaginationState;
+      onPaginationChange: Dispatch<SetStateAction<PaginationState>>;
+      rowCount: number;
+    }
+  | {
+      pagination?: undefined;
+      onPaginationChange?: undefined;
+      rowCount?: undefined;
+    };
+
+interface CommonTableProps<T extends TableRowData> {
   data: T[];
-  loading?: boolean;
-  error?: string;
-  emptyState?: ReactNode;
-  resourceName?: (plural: boolean) => string;
-  /** The scroll region's name. Defaults to `common.table.tableContents`. */
-  "aria-label"?: string;
-
+  columns: ColumnDef<T>[];
+  /** Laid under every column definition, for sizes and flags they share. */
   defaultColumn?: Partial<ColumnDef<T>>;
-  columnPinning?: ColumnPinningState;
-  cellRight?: (cell: Cell<T>) => ReactNode;
 
-  // Sorting
-  sortableColumns?: string[];
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
-  onSortChange?: (props: {
-    sortBy?: string;
-    sortOrder?: "asc" | "desc";
-  }) => void;
+  // ── What stands in place of the rows ──
 
-  // Column resizing
-  enableColumnResizing?: boolean;
-  columnResizeMode?: ColumnResizeMode;
+  /** Lays a spinner over the table. */
+  loading?: boolean;
+  /** Shown instead of the rows. A text is set in the platform's error state. */
+  error?: ReactNode;
+  /** Shown when there are no rows. The default names `resourceName`. */
+  emptyState?: ReactNode;
+  /** What the rows are called, for the empty state and the footer. */
+  resourceName?: (plural: boolean) => string;
 
-  // Column visibility
-  columnVisibility?: ColumnVisibilityState;
-  onColumnVisibilityChange?: (visibility: ColumnVisibilityState) => void;
+  // ── Rows ──
 
-  // Row selection — R12-PR1 made the select column DEFAULT-ON. Pages
-  // opt out by passing `selectionEnabled={false}` (rare: card-list
-  // dashboards, single-row admin panels). Bulk actions still wire
-  // through `selectionControls`; without them, the checkboxes just
-  // toggle row state. Premium products (Linear, Stripe, Vercel)
-  // always render the select column on row-record tables so the
-  // selection affordance is at least visible.
+  /** Needed for selection: a selected row is remembered by this id. */
   getRowId?: (row: T) => string;
-  onRowSelectionChange?: (rows: Row<T>[]) => void;
-  selectedRows?: RowSelectionState;
-  selectionControls?: (table: TableInstance<T>) => ReactNode;
   /**
-   * Opt out of the default-on select column. Pass `false` for tables
-   * that are deliberately read-only at the row level (sub-component
-   * sub-tables that the parent doesn't bulk-select, etc.).
+   * Opens a row. It runs on a click when selection is off and on a double
+   * click when it is on, because the click then selects.
    */
-  selectionEnabled?: boolean;
-
-  // Misc. row props
-  onRowClick?: (row: Row<T>, e: MouseEvent) => void;
-  onRowAuxClick?: (row: Row<T>, e: MouseEvent) => void;
-  /**
-   * Expandable rows. When `getRowCanExpand(row)` returns true the row shows a
-   * leading chevron; toggling it renders `renderAlignedSubRows(row, ...)`
-   * beneath it. Default OFF — without `renderAlignedSubRows` no chevron
-   * renders and behaviour is unchanged, so every existing table is unaffected.
-   */
-  getRowCanExpand?: (row: Row<T>) => boolean;
-  /**
-   * Aligned expandable sub-rows: the consumer returns real `<tr>`/`<td>` rows
-   * rendered as direct `<tbody>` siblings, so the browser's table layout
-   * aligns their cells with the parent COLUMNS. `columnIds` is the ordered
-   * list of currently-visible column ids — render one `<td>` per id so the
-   * sub-row cells land under the matching columns (empty `<td>` for columns
-   * a sub-row has no value for). Used by list pages that nest child rows
-   * aligning on category / status / owner / attachment.
-   *
-   * There used to be a SECOND expansion slot, `renderExpandedRow`, which
-   * rendered one full-width `colSpan` cell. It had no consumer in the product
-   * — this one exists precisely because a colSpan cell cannot align with the
-   * columns — so it was two mechanisms and one behaviour. Removed 2026-08-08
-   * (roadmap P3.2). If a full-width slot is genuinely wanted again, a consumer
-   * can render a single `<td colSpan>` row from here.
-   */
-  renderAlignedSubRows?: (row: Row<T>, columnIds: string[]) => ReactNode;
-  /**
-   * Infinite-scroll (load-on-scroll). When set, a zero-height sentinel
-   * renders inside the scroll wrapper at the bottom of the rows; it
-   * fires `onReachEnd` when scrolled into view (with a pre-load margin)
-   * so the consumer's windowing hook can append the next batch. Pass
-   * `onReachEnd={hasMore ? loadMore : undefined}` so the sentinel — and
-   * its observer — go away at the end of the data. Replaces the manual
-   * `<TableLoadMoreFooter>` "Load more" button.
-   */
-  onReachEnd?: () => void;
+  onRowClick?: (row: Row<T>, event: MouseEvent) => void;
+  /** A click with another button, to open the row in a new tab for example. */
+  onRowAuxClick?: (row: Row<T>, event: MouseEvent) => void;
+  /** Attributes for the `<tr>`, the same for all rows or made for each. */
   rowProps?:
     | HTMLAttributes<HTMLTableRowElement>
     | ((row: Row<T>) => HTMLAttributes<HTMLTableRowElement>);
+  /** Gives a row a chevron that opens and closes it. */
+  getRowCanExpand?: (row: Row<T>) => boolean;
+  /**
+   * The rows under an open row. They are `<tr>`s of the same table; the ids of
+   * the visible columns say which cells they need.
+   */
+  renderAlignedSubRows?: (row: Row<T>, columnIds: string[]) => ReactNode;
+  /** Called near the last row. Leave it out when there is nothing more to load. */
+  onReachEnd?: () => void;
 
-  // Table styles
+  // ── Sorting ──
+
+  /** The ids of the columns whose header sorts. The caller sorts the data. */
+  sortableColumns?: string[];
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  onSortChange?: (sort: { sortBy?: string; sortOrder?: "asc" | "desc" }) => void;
+
+  // ── Selection ──
+
+  /** The column of checkboxes. On unless this is false. */
+  selectionEnabled?: boolean;
+  /** The selected rows by id. A new value replaces the table's own state. */
+  selectedRows?: RowSelectionState;
+  onRowSelectionChange?: (rows: Row<T>[]) => void;
+  /** What the toolbar over the header offers while rows are selected. */
+  selectionControls?: (table: TableInstance<T>) => ReactNode;
+
+  // ── Columns ──
+
+  /** False hides a column. A new value replaces the table's own state. */
+  columnVisibility?: ColumnVisibilityState;
+  onColumnVisibilityChange?: (visibility: ColumnVisibilityState) => void;
+  /** The ids of the columns that stay in view while the others scroll. */
+  columnPinning?: Partial<ColumnPinningState>;
+  /** Puts a handle on each header that drags the column's width. */
+  enableColumnResizing?: boolean;
+  /** Whether a drag resizes as it goes (the default) or when it ends. */
+  columnResizeMode?: ColumnResizeMode;
+
+  // ── Places for a class or an element ──
+
+  /** On the `<table>`. */
   className?: string;
+  /** On the frame around everything. */
   containerClassName?: string;
+  /** On the region that scrolls. */
   scrollWrapperClassName?: string;
+  /** On the box of the empty state and of the error. */
   emptyWrapperClassName?: string;
   thClassName?: string | ((columnId: string) => string);
   tdClassName?: string | ((columnId: string, row: Row<T>) => string);
+  /** Set at the right end of each cell. */
+  cellRight?: (cell: Cell<T>) => ReactNode;
+  /** Under the table, inside the region that scrolls. */
+  children?: ReactNode;
+  /** Makes the row count in the footer a link to a page with all rows. */
+  paginationAllRowsHref?: string;
+  /** The name of the region that scrolls. */
+  "aria-label"?: string;
+}
+
+/** What `useTable` takes. */
+export type UseTableProps<T extends TableRowData> = CommonTableProps<T> &
+  PaginationProps;
+
+/** What `<Table>` takes: the same, and the instance that `useTable` made of it. */
+export type TableProps<T extends TableRowData> = UseTableProps<T> & {
+  table: TableInstance<T>;
 };
-
-export type UseTableProps<T extends TableRowData> = BaseTableProps<T> &
-  (
-    | {
-        pagination?: PaginationState;
-        onPaginationChange?: Dispatch<SetStateAction<PaginationState>>;
-        rowCount: number;
-      }
-    | { pagination?: never; onPaginationChange?: never; rowCount?: never }
-  );
-
-export type TableProps<T extends TableRowData> = BaseTableProps<T> &
-  PropsWithChildren<{
-    table: TableInstance<T>;
-  }> &
-  (
-    | {
-        pagination?: PaginationState;
-        paginationAllRowsHref?: string;
-        rowCount: number;
-      }
-    | { pagination?: never; paginationAllRowsHref?: never; rowCount?: never }
-  );
