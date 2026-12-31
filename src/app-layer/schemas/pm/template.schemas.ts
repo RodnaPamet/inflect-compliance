@@ -80,6 +80,13 @@ export const UpdateWorkItemTemplateSchema = z
 /** A text in a content document: an item-text document, or a plain string read by its lines. */
 const ContentText = z.union([z.string().max(TEMPLATE_LIMITS.descriptionLength), z.record(z.string(), z.unknown())]);
 
+/**
+ * Whether the item it was taken from says that its words came from outside
+ * (6.3e2). Content saved before the question has none, and then nobody knows:
+ * what is made of it counts as from outside.
+ */
+const FromOutside = z.boolean().optional();
+
 const ContentItemBase = {
     title: Title,
     description: ContentText.nullable(),
@@ -94,7 +101,8 @@ const ContentItemBase = {
      */
     estimatePoints: EstimatePointsSchema.nullable().optional(),
     estimateMinutes: EstimateMinutesSchema.nullable().optional(),
-    subItems: SubItems,
+    subItems: z.array(z.object({ title: Title, fromOutside: FromOutside }).strict()).max(TEMPLATE_LIMITS.subItems),
+    fromOutside: FromOutside,
 };
 
 /**
