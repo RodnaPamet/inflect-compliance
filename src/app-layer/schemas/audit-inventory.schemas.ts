@@ -8,7 +8,6 @@ import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice }
 import { RESULTS_LISTED_MAX, RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } from '@/lib/audit-inventory/runs';
 import { AGEING_DAYS_MAX, AGEING_DECISION_CODES, AGEING_FOUND, AGEING_OUTCOMES, MOVEMENT_FILES_MAX } from '@/lib/audit-inventory/ageing';
 import { GROUPS_CHOSEN_MAX, LATER_DAYS_MAX, VALUATION_FOUND, VALUATION_OUTCOMES } from '@/lib/audit-inventory/valuation';
-import { CUTOFF_DAYS_PROPOSED, CUTOFF_DOC_NO_MAX, CUTOFF_FLOWS, CUTOFF_NOTE_MAX } from '@/lib/audit-inventory/cutoff';
 import { COMPARISON_DECISION_CODES, COMPARISON_FOUND, COMPARISON_MOVEMENT_FILES_MAX, COMPARISON_OUTCOMES } from '@/lib/audit-inventory/count-comparison';
 
 /** Postgres keeps no NUL. */
@@ -382,57 +381,3 @@ export const DecideComparisonResultSchema = z
 export type DecideInventoryResultInput = z.infer<typeof DecideInventoryResultSchema>;
 export type DecideAgeingResultInput = z.infer<typeof DecideAgeingResultSchema>;
 export type DecideComparisonResultInput = z.infer<typeof DecideComparisonResultSchema>;
-
-// ─── A cut-off test (7e part 2) ───
-
-export const CutoffTestsQuerySchema = z.object({ auditId: id }).strict();
-export type CutoffTestsQuery = z.infer<typeof CutoffTestsQuerySchema>;
-
-export const MakeCutoffTestSchema = z
-    .object({
-        auditId: id,
-        /** The file of movements. */
-        datasetId: id,
-        /** The last day of the period. */
-        periodEndOn: calendarDay,
-        daysBefore: z.number().int().min(1).max(366).default(CUTOFF_DAYS_PROPOSED),
-        daysAfter: z.number().int().min(1).max(366).default(CUTOFF_DAYS_PROPOSED),
-        /** A count whose day the window may reach, and whose last documents are looked for. */
-        countId: id.nullable().default(null),
-        commandKey,
-    })
-    .strict();
-export type MakeCutoffTestInput = z.infer<typeof MakeCutoffTestSchema>;
-
-export const CutoffDocumentsQuerySchema = z
-    .object({
-        /** Where the last page ended, as the server gave it. */
-        after: z.string().max(400).optional(),
-    })
-    .strict();
-export type CutoffDocumentsQuery = z.infer<typeof CutoffDocumentsQuerySchema>;
-
-export const CutoffNumberQuerySchema = z.object({ docNo: plainText(CUTOFF_DOC_NO_MAX, 1), flow: z.enum(CUTOFF_FLOWS) }).strict();
-export type CutoffNumberQuery = z.infer<typeof CutoffNumberQuerySchema>;
-
-export const RecordCutoffCheckSchema = z
-    .object({
-        docNo: plainText(CUTOFF_DOC_NO_MAX, 1),
-        flow: z.enum(CUTOFF_FLOWS),
-        /** The day the file booked it on; null for a document in no line of the file. */
-        bookedOn: calendarDay.nullable(),
-        /** The day the goods were received or shipped, read from the paper. */
-        movedOn: calendarDay.nullable(),
-        notProduced: z.boolean().default(false),
-        /** These may be several documents under one number. */
-        severalDocuments: z.boolean().default(false),
-        /** The part on the wrong side, or what a document nobody booked is worth. Null: the whole. */
-        wrongValue: typedNumber.nullable().default(null),
-        note: plainText(CUTOFF_NOTE_MAX).nullable().default(null),
-        /** How many checks of this document were read: 0 when none. */
-        after: z.number().int().min(0),
-        commandKey,
-    })
-    .strict()
-    .refine(({ movedOn, notProduced }) => notProduced === (movedOn === null), { message: 'Give the day the goods moved, or say that the paper was not produced.' });
-export type RecordCutoffCheckInput = z.infer<typeof RecordCutoffCheckSchema>;

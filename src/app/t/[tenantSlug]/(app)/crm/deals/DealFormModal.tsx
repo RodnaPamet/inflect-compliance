@@ -242,6 +242,7 @@ export function DealFormModal({
                         <FormField label={t('crm.deals.field.owner')} description={editing ? undefined : t('crm.deals.form.ownerHint')}>
                             <UserCombobox
                                 tenantSlug={tenantSlug}
+                                seatsOf="CRM"
                                 id={`${prefix}-owner`}
                                 selectedId={draft.ownerUserId}
                                 placeholder={t('crm.deals.form.ownerPlaceholder')}

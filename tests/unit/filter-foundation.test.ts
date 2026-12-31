@@ -153,14 +153,12 @@ describe('AnimatedSizeContainer — foundational animated container', () => {
     });
 
     it('is exported by name (tree-shake friendly, no default export)', () => {
-        expect(src).toMatch(/export \{\s*AnimatedSizeContainer\s*\}/);
+        expect(src).toMatch(/export (function AnimatedSizeContainer\b|\{\s*AnimatedSizeContainer\s*\})/);
         expect(src).not.toMatch(/^export default/m);
     });
 
-    it('uses forwardRef so consumers can measure the outer container', () => {
-        expect(src).toMatch(/forwardRef</);
-        expect(src).toMatch(/AnimatedSizeContainer\.displayName\s*=\s*['"]AnimatedSizeContainer['"]/);
-    });
+    // That a ref reaches the outer box is held by behaviour, in
+    // tests/rendered/animated-size-container.test.tsx.
 
     it('accepts the documented width/height size-driving props', () => {
         expect(src).toMatch(/width\??: boolean/);
@@ -308,6 +306,7 @@ describe('Filter module — canonical file layout', () => {
         'filter-select.tsx',
         'filter-select-utils.ts',
         'filter-list.tsx',
+        'filter-option-menu.tsx',
         'filter-range-panel.tsx',
         'filter-range-utils.ts',
         'filter-scroll.tsx',

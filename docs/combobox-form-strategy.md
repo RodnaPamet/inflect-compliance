@@ -190,7 +190,8 @@ These remain on native `<select>` by design. The ratchet in `tests/guards/epic55
 ## Guardrails
 
 - **`tests/guards/epic55-native-select-ratchet.test.ts`** — fails CI if the `<select>` count grows; also asserts the 11 migrated surfaces stay migrated.
-- **`tests/unit/epic55-form-primitives.test.ts`**, **`epic55-combobox.test.ts`**, **`epic55-field-wrapper.test.ts`** — lock the primitive API shape.
+- **`tests/unit/epic55-form-primitives.test.ts`**, **`epic55-field-wrapper.test.ts`** — lock the primitive API shape.
+- **`tests/rendered/combobox-behaviour.test.tsx`** (with the other `tests/rendered/combobox*.test.tsx`) — what a page can count on from `<Combobox>`: opening, keys, choice, order, search, creating, names.
 - **`tests/unit/epic55-framework-picker-migration.test.ts`**, **`epic55-user-combobox.test.ts`**, **`epic55-enum-picker-migration.test.ts`** — lock each migration's contract.
 
 ## Future work

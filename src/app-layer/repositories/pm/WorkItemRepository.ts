@@ -30,7 +30,8 @@ import {
     type SortSpec,
 } from '@/lib/pm/pagination';
 import { firmOfKey } from '@/lib/pm/firms/firm';
-import { SEARCH_ROW_CAP, containsPattern, escapeLike, prefixPattern } from '@/lib/pm/search/query';
+import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
+import { containsPattern, escapeLike, prefixPattern } from '@/lib/search/like';
 import { CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
 import { DEFAULT_SORT_DIRECTION, type ListSort, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { WORK_ITEM_IDS_FILTER_MAX } from '@/lib/pm/work-items/rows';
@@ -1545,6 +1546,24 @@ export class WorkItemRepository {
             where: { tenantId_projectId_number: { tenantId: ctx.tenantId, projectId, number } },
             select: { workItemId: true },
         });
+    }
+
+    /**
+     * Which of these numbers a live item has, or had before it was moved, by
+     * project. The caller has asked whether the reader sees those projects; where
+     * a moved item stands now is asked here, or its old key would tell of it.
+     */
+    static async numbersHeld(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, at: ReadonlyArray<{ projectId: string; numbers: readonly number[] }>): Promise<Map<string, ReadonlySet<number>>> {
+        const held = new Map<string, Set<number>>();
+        const take = at.reduce((sum, { numbers }) => sum + numbers.length, 0);
+        if (take === 0) return held;
+        const where = { tenantId: ctx.tenantId, OR: at.map(({ projectId, numbers }) => ({ projectId, number: { in: [...numbers] } })) };
+        const now = await db.workItem.findMany({ where: { ...where, deletedAt: null }, take, select: { projectId: true, number: true } });
+        const before = await db.workItemKeyAlias.findMany({ where, take, select: { projectId: true, number: true, workItemId: true } });
+        const seen = before.length === 0 ? [] : await WorkItemRepository.findVisibleByIds(db, ctx, v, [...new Set(before.map((a) => a.workItemId))]);
+        const moved = before.filter((a) => seen.some((i) => i.id === a.workItemId));
+        for (const { projectId, number } of [...now, ...moved]) held.set(projectId, (held.get(projectId) ?? new Set()).add(number));
+        return held;
     }
 
     // ── Row locks for multi-item writes (Islestone's decision 173; `work-item-locks.ts`) ──

@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDetailPage } from '@/components/ui/skeleton';
+import { SkeletonDetailPage } from '@/components/pm/skeletons';
 
 /** A project's new checklist's loading skeleton (Islestone module A33c). */
 export default async function PmNewProjectChecklistLoading() {

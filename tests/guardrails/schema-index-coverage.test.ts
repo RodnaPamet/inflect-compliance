@@ -1394,6 +1394,23 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpNoiCertificate:
         'usecases/erp/hr/benefits/certificates.ts lists a book\'s certificates, newest first, a page at a time, served by ' +
         '[tenantId, bookId, certificateStatus], and one document\'s by [tenantId, documentId].',
+    // ── ERP's owner export (#6956) lists these tables whole: a page of ids after the last one, in one workspace ──
+    ErpTaxFilerProfile:
+        'usecases/erp/owner-export.ts pages the revisions of a book\'s filer (equality on tenantId, id after the cursor, ORDER BY id, bounded); a few in ' +
+        'a book\'s life, served by the unique [tenantId, bookId, revision].',
+    ErpTaxPackageFile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); three files a month and book, ' +
+        'served by [tenantId, packageId].',
+    ErpCitYear:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book and year, served by the unique [tenantId, bookId, taxYear].',
+    ErpSaftProfile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); a book has a few revisions, served by [tenantId, bookId].',
+    ErpPayrollPostingMap:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); a book has a few maps, served by [tenantId, bookId].',
+    ErpDeclarationEmployerDetail:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book, served by [tenantId].',
+    ErpDeclarationProtocol:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); one or two an attempt, served by [tenantId, attemptId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
@@ -2167,6 +2184,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // A module's request for an agent's run (Islestone module 6.3c): swept across tenants by what is due.
     ModuleAgentRun:
         'deliverModuleAgentRunResults reads the due rows ACROSS tenants (the system sweep) by closedAt IS NULL and nextAttemptAt <= now ordered by nextAttemptAt — the partial index ModuleAgentRun_due (SQL, migration 20270220100000); the prune by closedAt — the partial ModuleAgentRun_closed; a module reads its own requests by (tenantId, id) — @@unique([tenantId, id]); bounded take 50 and 1000.',
+    // A skill of a module paused in a workspace (Islestone module, H7).
+    ModuleSkillPause:
+        'every door reads what is paused here by tenantId and liftedAt IS NULL — @@index([tenantId, liftedAt]), bounded take 100; one skill by (tenantId, module, skill) among the open — the partial unique index ModuleSkillPause_open (SQL, migration 20270330100000); the count looks for a lift of the tenant\'s, a handful of rows.',
     // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
     Agent365TelemetryExport:
         'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
@@ -2555,12 +2575,6 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditInventoryResult:
         'paged for one run and outcome in the order of rank, which is the primary key [tenantId, runId, outcome, rank], and by ' +
         'a few item codes through @@index([tenantId, runId, itemCode]); at most 10,000 an outcome (Infleqt Audit 7c).',
-    AuditInventoryCutoffTest:
-        'listed by one audit, newest first, by the unique [tenantId, auditId, number], and by its file through ' +
-        '@@index([tenantId, datasetId]); at most a hundred an audit (Infleqt Audit 7e).',
-    AuditInventoryCutoffCheck:
-        'read for one test in the order recorded, and for a page of documents by @@index([tenantId, testId, docNo]) and the ' +
-        'unique (NULLS NOT DISTINCT) [tenantId, testId, docNo, flow, bookedOn, ordinal]; at most 5,000 a test (Infleqt Audit 7e).',
     AuditInventoryEvidence:
         'read whole for one count by the unique [tenantId, countId, entryId, evidenceId]; at most 200 a count (Infleqt Audit 7b-2).',
     AuditDataset:

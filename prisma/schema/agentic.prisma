@@ -216,6 +216,13 @@ model AgentProposal {
   /// A bare id, as `reviewedByUserId` is, for its reason.
   askedByUserId String?
 
+  /// Written with a refusal. True where nobody could have approved it any more:
+  /// what a module's proposal was about had gone or changed since, and the
+  /// module's own `check` said so then. That is no word on the skill that proposed
+  /// it, so the brake on poor skills counts false alone (`ModuleSkillPause`). NULL
+  /// on a row that nobody refused, or that a release before the column decided.
+  overtaken Boolean?
+
   createdAt DateTime                @default(now())
   updatedAt DateTime                @updatedAt
   tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1525,7 +1532,7 @@ model AgentPolicyCardVersion {
   /// 2026-12-18). The top rung, and the default every existing version took,
   /// is the engine's own 200,000, so the column changed no run. A CHECK holds
   /// it to the ladder; a value off it reads as the lowest rung.
-  maxTokensPerRun Int @default(200000)
+  maxTokensPerRun  Int @default(200000)
 
   /// Which refusal rules are worth waking somebody for, as the stable codes in
   /// `POLICY_CARD_RULES`. A refusal always audits; a refusal on a declared
@@ -5802,5 +5809,40 @@ model ModuleAgentRun {
   /// One open request per record, what is due and what is closed are partial
   /// indexes in SQL (`ModuleAgentRun_open_subject`, `ModuleAgentRun_due`,
   /// `ModuleAgentRun_closed`), each by a time column.
+  @@schema("public")
+}
+
+/// A SKILL OF A MODULE THAT THIS WORKSPACE PAUSED, because people here refused
+/// most of what it proposed. A skill is one thing of a module that an AI model
+/// proposes and a person decides: a proposing action (`AgentProposal.moduleAction`)
+/// or a question the module asks (`src/lib/modules/questions.ts`), each by its own
+/// name; no question is named like an action.
+///
+/// The daily pass (`usecases/module-skill-brake.ts`) writes a row and a person
+/// lifts it; `src/lib/agentic/module-skill-brake.ts` holds the numbers and is what
+/// every door asks. A lifted row stays, because the count begins again from
+/// `liftedAt`: the refusals that paused a skill do not pause it twice.
+model ModuleSkillPause {
+  id       String        @id @default(cuid())
+  tenantId String
+  module   GrantedModule
+  skill    String
+
+  pausedAt DateTime @default(now())
+  /// What the pass had counted: of so many decided, so many refused.
+  decided  Int
+  refused  Int
+
+  /// NULL while the skill is paused.
+  liftedAt       DateTime?
+  /// Who let it propose again. A bare id, as `AgentProposal.reviewedByUserId` is.
+  liftedByUserId String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// What is paused here now, which every list of tools asks, and what was lifted
+  /// lately. At most one open row a skill: the partial unique index
+  /// `ModuleSkillPause_open`, in the migration.
+  @@index([tenantId, liftedAt])
   @@schema("public")
 }

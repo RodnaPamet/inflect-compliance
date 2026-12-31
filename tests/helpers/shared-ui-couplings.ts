@@ -39,10 +39,10 @@ const APP_ROOTS = [
  *
  * ─── Why the package half is DERIVED and not typed out again ──────────
  *
- * Two guards carry a >450 floor on this population
+ * Two guards carry a >400 floor on this population
  * (`ui-core-classification.test.ts` and `shared-ui-coupling-ratchet.test.ts`),
  * though only ONE of them can fire on a shrink: in the classification guard the
- * `toBeGreaterThan(450)` sits immediately after
+ * `toBeGreaterThan(400)` sits immediately after
  * `expect({missing, stale}).toEqual(...)` in the same `it`, so a root removal
  * fails on 569 stale map entries and the floor line never executes. Stricter,
  * not weaker — but the count of independent floor detectors is one, measured by
@@ -50,7 +50,8 @@ const APP_ROOTS = [
  * count was 613 when this landed (margin 13 files). #5772 deleted the Nucleo
  * set (270 files) and added the 106-file `glyphs` set, taking the live count to
  * 462, so the floor moved from 600 to 450 in that diff, keeping a margin of
- * the same size. A floor is lowered only by a diff that DELETES files from
+ * the same size. Owner decision 868 deleted the icons no page draws (66 files),
+ * which left 416, and the floor went to 400. A floor is lowered only by a diff that DELETES files from
  * these roots, never by one that moves them out. The floor exists to catch a denominator that
  * shrinks while the assertion stays green, which is exactly what a file move
  * out of these roots would do — so §5.1 requires the roots to learn the

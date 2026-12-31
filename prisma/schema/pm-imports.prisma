@@ -180,22 +180,22 @@ model WorkImport {
 
 /// One source thing as the dry run read it (decision 731; "Staged copy", never shown as a noun).
 model ImportStagedEntity {
-  id                   String               @id @default(cuid())
-  tenantId             String
-  workImportId         String
+  id               String               @id @default(cuid())
+  tenantId         String
+  workImportId     String
   /// The write order: the import writes ordinal 0, 1, 2 …
-  ordinal              Int
-  entityKind           ImportEntityKind
-  sourceEntityId       String
+  ordinal          Int
+  entityKind       ImportEntityKind
+  sourceEntityId   String
   /// The `sourceEntityId` of the row it is a sub-item of, as the check found it; NULL for none.
   parentSourceEntityId String?
   /// ENCRYPTED (manifest): the source thing as read, its own JSON.
-  payloadEncrypted     String
+  payloadEncrypted String
   /// The hex SHA-256 of the payload.
-  contentHash          String
+  contentHash      String
   /// NULL until the import reaches it.
-  outcome              ImportEntityOutcome?
-  outcomeCode          String?
+  outcome          ImportEntityOutcome?
+  outcomeCode      String?
 
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   import WorkImport @relation(fields: [workImportId, tenantId], references: [id, tenantId], onDelete: Cascade)

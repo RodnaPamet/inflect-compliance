@@ -63,6 +63,24 @@ describe('sendInviteEmail', () => {
         expect(sendEmailMock).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        ['en', 'Questions, or something wrong? Write to help@example.com.'],
+        ['bg', 'Имате въпрос или нещо не е наред? Пишете на help@example.com.'],
+    ] as const)('ends with the support address, where the deployment names one (%s)', async (locale, line) => {
+        sendEmailMock.mockResolvedValue({ delivered: true });
+        await sendInviteEmail({ ...baseParams, locale });
+        expect(sendEmailMock.mock.calls[0][0].text).not.toContain('help@example.com');
+        process.env.SUPPORT_EMAIL = 'help@example.com';
+        try {
+            await sendInviteEmail({ ...baseParams, locale });
+        } finally {
+            delete process.env.SUPPORT_EMAIL;
+        }
+        const { text, html } = sendEmailMock.mock.calls[1][0];
+        expect(text.split('\n').at(-1)).toBe(line);
+        expect(html).toContain(line);
+    });
+
     it('handles a missing inviter name gracefully', async () => {
         sendEmailMock.mockResolvedValue({ delivered: true });
         await sendInviteEmail({ ...baseParams, invitedByName: null });

@@ -123,10 +123,12 @@ describe('the Forecast section', () => {
     });
 
     it('opens the details: the distribution and the curve with their tables, the marks, the seed and the record', async () => {
-        answer(dated);
+        const { calls } = answer(dated);
         renderTimeline(<ForecastSection filters={{ projectId: 'p1' }} />);
         fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
         const sheet = await screen.findByTestId('pm-forecast-detail');
+        // How earlier forecasts held is the costly part, and is asked for with the details alone.
+        expect(reads(calls)).toEqual(['projectId=p1', 'projectId=p1&record=1']);
         const histogram = await within(sheet).findByRole('region', { name: 'Distribution' });
         expect(within(histogram).getByRole('table', { name: 'Trials finishing per working day' })).toBeInTheDocument();
         expect(within(histogram).getByRole('rowheader', { name: '21 Dec 2026' })).toBeInTheDocument();
@@ -149,8 +151,8 @@ describe('the Forecast section', () => {
         await pick('50%');
         await pick('26 weeks');
         await pick('Core (team)');
-        await waitFor(() => expect(reads(calls)).toHaveLength(4));
-        expect(reads(calls)).toEqual(['projectId=p1', 'projectId=p1&share=50', 'projectId=p1&historyWeeks=26&share=50', 'projectId=p1&historyWeeks=26&share=50&basedOn=team']);
+        await waitFor(() => expect(reads(calls)).toHaveLength(5));
+        expect(reads(calls)).toEqual(['projectId=p1', 'projectId=p1&record=1', 'projectId=p1&share=50&record=1', 'projectId=p1&historyWeeks=26&share=50&record=1', 'projectId=p1&historyWeeks=26&share=50&basedOn=team&record=1']);
     });
 
     it("gives a refusal as its sentence with the counts, and no date", async () => {
@@ -198,7 +200,7 @@ describe("the list's Forecast action", () => {
         expect(reads(calls)).toEqual([]);
         fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
         expect(await screen.findByText('Set aside (a forecast counts open items whatever their status): Category, Due.')).toBeInTheDocument();
-        expect(reads(calls)).toEqual(['labelId=bug']);
+        expect(reads(calls)).toEqual(['labelId=bug&record=1']);
     });
 
     it('names a forecast over its bound', async () => {

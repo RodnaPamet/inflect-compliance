@@ -85,7 +85,6 @@ describe('the kind-to-page maps', () => {
         expect(unnamed(Object.values(TaskLinkEntityType), pageOfRecordKind)).toEqual([
             'ACCOUNT',
             'CLOSE_ITEM',
-            'CUTOVER_ITEM',
             'DEAL',
             'EMPLOYMENT',
             'FILE',

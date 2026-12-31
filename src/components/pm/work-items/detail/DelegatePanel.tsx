@@ -25,10 +25,10 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
 import { useProposalQueueHref } from '@/components/agentic/use-proposal-queue-href';
+import Link from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
@@ -114,6 +114,9 @@ function Entry({ entry, session, proposals, onOpenComment }: { entry: DelegateEn
                 <FromComment entry={entry} onOpen={onOpenComment} />
             </p>
             <p className="wrap-anywhere whitespace-pre-wrap text-sm">{said ? tEntry(`said.${said}`) : entry.text}</p>
+            {entry.unknownKeys && entry.unknownKeys.length > 0 && (
+                <p className="wrap-anywhere text-xs text-content-muted">{tEntry('unknownKeys', { keys: entry.unknownKeys.join(', ') })}</p>
+            )}
             {entry.proposalId && <ProposalLine proposalId={entry.proposalId} proposal={proposals.find((p) => p.id === entry.proposalId)} />}
         </ShadedRow>
     );

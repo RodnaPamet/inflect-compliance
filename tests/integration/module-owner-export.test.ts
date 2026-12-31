@@ -234,6 +234,9 @@ describe('while the organization holds CRM', () => {
             kinds: ['accounts', 'people', 'account-people', 'leads', 'deals', 'quote-revisions'],
             // CRM keeps no files.
             filesKind: null,
+            // Nor anything that asks for more than the owner's role.
+            withheld: [],
+            ownAccess: null,
         });
 
         const accounts = await exportAll('accounts');

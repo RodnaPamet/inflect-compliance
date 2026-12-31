@@ -23,8 +23,8 @@ export interface ForecastChoices {
     historyProjectIds?: readonly string[];
 }
 
-/** The forecast's tenant-relative path: equal filters and choices are one read. */
-export function forecastPath(filters: WorkItemListFilters, choices: ForecastChoices = {}): string {
+/** The forecast's tenant-relative path: equal filters and choices are one read. `record`: with how the scope's earlier forecasts held. */
+export function forecastPath(filters: WorkItemListFilters, choices: ForecastChoices = {}, { record = false }: { record?: boolean } = {}): string {
     const { order: _order, dir: _dir, ...rest } = normaliseFilters(filters);
     void _order;
     void _dir;
@@ -33,11 +33,12 @@ export function forecastPath(filters: WorkItemListFilters, choices: ForecastChoi
         share: choices.share ? String(choices.share) : undefined,
         basedOn: choices.basedOn,
         historyProjectIds: choices.historyProjectIds && choices.historyProjectIds.length > 0 ? [...choices.historyProjectIds].sort().join(',') : undefined,
+        record: record ? '1' : undefined,
     })}`;
 }
 
-export function useForecast(filters: WorkItemListFilters, choices: ForecastChoices = {}): AnalyticsRead<ForecastResponse> {
-    const { data, error, isLoading } = useTenantSWR<ForecastResponse>(forecastPath(filters, choices), {
+export function useForecast(filters: WorkItemListFilters, choices: ForecastChoices = {}, asked: { record?: boolean } = {}): AnalyticsRead<ForecastResponse> {
+    const { data, error, isLoading } = useTenantSWR<ForecastResponse>(forecastPath(filters, choices, asked), {
         // A new scope's failure must never show the previous scope's dates.
         keepPreviousData: false,
         shouldRetryOnError: (err: unknown) => tooLargeOf(err) === null,

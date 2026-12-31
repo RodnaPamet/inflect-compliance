@@ -7,6 +7,7 @@
  * Design decisions:
  *   - Permissions are computed from the tenant membership role
  */
+import { oncePerRequest } from '@/lib/server/request-once';
 import prisma from './prisma';
 import { notFound, forbidden } from '@/lib/errors/types';
 import type { Role, Tenant, TenantMembership, TenantCustomRole } from '@prisma/client';
@@ -18,7 +19,7 @@ import {
     type PermissionSet,
 } from '@/lib/permissions';
 import type { ModuleRoleRow, ModuleRoles } from '@/lib/modules/role-layers';
-import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
+import { readModuleAccess, readableModulesOf, type WorkspaceModuleAccess } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 // ─── Permission shape ───
@@ -52,6 +53,12 @@ export interface TenantContext {
      * `heldModules`. `resolveTenantContext` always sets it; absent reads as none.
      */
     readOnlyModules?: GrantedModuleId[];
+    /**
+     * The answer `heldModules` was made from, for this person. A context builder hands
+     * it to the API gate and keeps it for the data gates, so one request asks once.
+     * `resolveTenantContext` always sets it; absent is read.
+     */
+    moduleAccess?: WorkspaceModuleAccess;
     /**
      * The person's role in each held, role-layered module (owner decision
      * 802), read with the membership; `appPermissions` holds what it gives.
@@ -111,15 +118,30 @@ export async function resolveTenantContext(
     params: { tenantSlug?: string; tenantId?: string },
     userId: string
 ): Promise<TenantContext> {
+    return tenantContextOnce(params.tenantSlug, params.tenantId, userId);
+}
+
+/**
+ * The resolver by plain values, so that a page and the layouts around it, which each ask
+ * for the same person in the same workspace, read it once. So do the reads that travel in
+ * one request; in any other API route, and in a job, every call reads.
+ */
+const tenantContextOnce = oncePerRequest(readTenantContext);
+
+async function readTenantContext(
+    tenantSlug: string | undefined,
+    tenantId: string | undefined,
+    userId: string
+): Promise<TenantContext> {
     let tenant: Tenant | null = null;
 
-    if (params.tenantSlug) {
+    if (tenantSlug) {
         tenant = await prisma.tenant.findUnique({
-            where: { slug: params.tenantSlug },
+            where: { slug: tenantSlug },
         });
-    } else if (params.tenantId) {
+    } else if (tenantId) {
         tenant = await prisma.tenant.findUnique({
-            where: { id: params.tenantId },
+            where: { id: tenantId },
         });
     } else {
         throw notFound('Tenant identifier required');
@@ -195,6 +217,7 @@ export async function resolveTenantContext(
         appPermissions,
         heldModules,
         readOnlyModules: moduleAccess.readOnly,
+        moduleAccess,
         moduleRoles,
     };
 }

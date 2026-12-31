@@ -17,7 +17,7 @@
 /// is, the three keys say: an item or a page, exactly one of them (a CHECK), and
 /// with a comment the comment on it. Written only by `KnowledgeSourceRepository`.
 model KnowledgeSource {
-  id         String    @id @default(cuid())
+  id         String  @id @default(cuid())
   tenantId   String
   workItemId String?
   pageId     String?
@@ -39,9 +39,9 @@ model KnowledgeSource {
   indexedAt  DateTime?
   revision   String?
 
-  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem    WorkItem?  @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  page        Page?      @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem?  @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  page     Page?      @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
   /// The comment, on that item or that page: another record's cannot be stored.
   itemComment PmComment? @relation("PmKnowledgeSourceItemComment", fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
   pageComment PmComment? @relation("PmKnowledgeSourcePageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)

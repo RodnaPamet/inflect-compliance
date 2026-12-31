@@ -92,8 +92,6 @@ const EXCLUDED_MODELS = new Set([
     'AuditInventoryDecision', 'AuditInventorySignOff', 'AuditInventoryEvidence',
     // The calculations over a whole list and the items they list (7c), the same way.
     'AuditInventoryRun', 'AuditInventoryRunSource', 'AuditInventoryResult',
-    // The cut-off tests and what the auditor read of each document (7e), the same way.
-    'AuditInventoryCutoffTest', 'AuditInventoryCutoffCheck',
     // The knowledge store's passages: cut from a record by the index job and made again at will, so an entry named no
     // person and no record ("batch"), once for every text indexed. What is done to the record, its purge among it, has
     // its own entries, and the purges remove the passages with raw SQL, which was never told here.
@@ -298,6 +296,8 @@ function sameStoredValue(prior: unknown, next: unknown): boolean {
     }
     if (prior instanceof Date && next instanceof Date) return prior.getTime() === next.getTime();
     if (prior instanceof Date || next instanceof Date) return false;
+    // A BigInt column is read as a BigInt and may be written as a number.
+    if (typeof prior === 'bigint' && typeof next === 'number') return Number.isInteger(next) && prior === BigInt(next);
     // STRICT, and the loose version was a bug worth recording. An earlier
     // draft had `if (prior == null && next == null) return true;`, which is
     // redundant for null-against-null — `===` already says so — and WRONG when

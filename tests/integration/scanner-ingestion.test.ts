@@ -255,4 +255,14 @@ describeFn('scanner reconcile stays inside the scan that ran (#5077, #5206)', ()
         });
         expect(await scannerStatus('js/sqli')).toBe('FALSE_POSITIVE');
     });
+
+    it('a repository whose name differs by a sign that matches any letter is another one (#6918)', async () => {
+        const found = { ...HIGH_RESULT, ruleId: 'js/path', message: { text: 'Path traversal in download' } };
+        await ingestScannerRun(ctx, { sarif: sarifWith([found]), source: 'SEMGREP', repoRef: 'org/pay-api@sha1', materializeFindings: true });
+        const other = await ingestScannerRun(ctx, { sarif: sarifWith([]), source: 'SEMGREP', repoRef: 'org/pay_api@sha1', materializeFindings: true });
+        expect(other.findingsReconciledClosed).toBe(0);
+        expect(await scannerStatus('js/path')).toBe('OPEN');
+        const own = await ingestScannerRun(ctx, { sarif: sarifWith([]), source: 'SEMGREP', repoRef: 'org/pay-api@sha2', materializeFindings: true });
+        expect(own.findingsReconciledClosed).toBe(1);
+    });
 });

@@ -6,9 +6,9 @@
  * header's actions, offered only to a reader of checklists (asked on the server). A guest
  * of the project has its records, and not the checklists themselves (`recordsOnly`, 8.4g).
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import Link from '@/components/pm/links';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PROJECT_LINK_CLASS } from '../projects/project-link';

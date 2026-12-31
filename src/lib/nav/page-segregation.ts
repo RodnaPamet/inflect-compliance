@@ -427,9 +427,6 @@ export const SUBPAGES: readonly string[] = [
     '/audits/inventory/comparison', // Infleqt Audit 7e — counts on another day
     '/audits/inventory/comparison/new', // 7e — making one
     '/audits/inventory/comparison/[runId]', // 7e — one comparison
-    '/audits/inventory/cut-off', // 7e — the cut-off tests
-    '/audits/inventory/cut-off/new', // 7e — making one
-    '/audits/inventory/cut-off/[testId]', // 7e — one cut-off test
 
     // Auth (in-app)
     '/auth/mfa',

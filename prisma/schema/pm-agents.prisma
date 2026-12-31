@@ -8,17 +8,17 @@
 /// what was made. A proposed change of an item needs no row: it is refused, or
 /// already done, by what the item reads. Goes with the item and the comment.
 model PmProposalResult {
-  id               String   @id @default(cuid())
-  tenantId         String
+  id         String   @id @default(cuid())
+  tenantId   String
   /// The platform's `AgentProposal`; no FK, since the queue keeps its own rows.
-  proposalId       String
-  workItemId       String
-  commentId        String?
+  proposalId String
+  workItemId String
+  commentId  String?
   /// The agent that made this by itself, with nobody deciding (6.3e): the
   /// comment or the item then names it beside the person it worked for. NULL
   /// where a person approved it, whose own act it is.
   automaticAgentId String?
-  createdAt        DateTime @default(now())
+  createdAt  DateTime @default(now())
 
   tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   workItem WorkItem   @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
@@ -70,11 +70,11 @@ model PmPlanResultRecord {
   workItem   WorkItem?    @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
   milestone  Milestone?   @relation(fields: [milestoneId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
+  @@index([tenantId])
+  @@index([planResultId, tenantId])
   /// An item, and a milestone, is made by one plan at most.
   @@unique([workItemId, tenantId])
   @@unique([milestoneId, tenantId])
-  @@index([tenantId])
-  @@index([planResultId, tenantId])
   @@schema("pm")
 }
 

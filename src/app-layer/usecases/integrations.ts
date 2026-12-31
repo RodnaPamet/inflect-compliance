@@ -70,6 +70,7 @@ import { resetExternalWriteForNewAddress } from './external-write-policy';
 import { lockHrisConnections } from './hris-connection-lock';
 import { assertMayChangeIdentityConnection, identityTrustChanges } from './identity-connection-trust';
 import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
+import { escapeLike } from '@/lib/search/like';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
 const IDENTITY_SYNC_PROVIDERS = new Set(['okta', 'google-workspace', 'entra-id', 'active-directory']);
@@ -1440,9 +1441,9 @@ export async function listConnectedAccounts(
                 ...(q
                     ? {
                           OR: [
-                              { email: { contains: q, mode: 'insensitive' as const } },
-                              { displayName: { contains: q, mode: 'insensitive' as const } },
-                              { externalUserId: { contains: q, mode: 'insensitive' as const } },
+                              { email: { contains: escapeLike(q), mode: 'insensitive' as const } },
+                              { displayName: { contains: escapeLike(q), mode: 'insensitive' as const } },
+                              { externalUserId: { contains: escapeLike(q), mode: 'insensitive' as const } },
                           ],
                       }
                     : {}),

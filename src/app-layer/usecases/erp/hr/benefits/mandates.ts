@@ -15,6 +15,7 @@ import { CONFINED_ROLES } from '@/lib/roles';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { MANDATE_REVOCATION_CODES, type MandateRevocationCode } from '@/lib/erp/benefits/contract';
 import type { MandateState, NoiMandateView, RequestMandateInput } from '@/lib/erp/benefits/wire';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertErpCommandId, erpStaleVersion, isErpRecordId } from '../../policy';
 import { sofiaDay } from '../../tax-support';
 import { invalidField, readPayrollBookInTx, requireOneOf, requireReference } from '../payroll/setup';
@@ -97,7 +98,10 @@ export async function requestNoiMandate(ctx: RequestContext, input: RequestManda
         }
         const book = await readPayrollBookInTx(db, ctx, input.bookId, true);
         const signer = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, userId: input.signerUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { id: true } });
-        if (!signer) throw badRequest('Choose an active member of this workspace.', invalidField('signerUserId'));
+        const notAMember = badRequest('Choose an active member of this workspace.', invalidField('signerUserId'));
+        if (!signer) throw notAMember;
+        // Whoever signs hands the filing off here, so it takes a seat.
+        await assertSeatsInTx(db, ctx, 'ERP', [input.signerUserId], notAMember);
         const made = await db.erpNoiMandate.create({
             data: {
                 tenantId: ctx.tenantId, bookId: book.id, signerUserId: input.signerUserId, evidenceReference, evidenceSha256, validFrom: dayAsDate(validFrom),

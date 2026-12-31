@@ -186,7 +186,7 @@ model ErpBankStatementLine {
 /// carry it. Two of the same day and amount are two movements unless stable
 /// evidence says they are one. Written once; what it paid is a match's.
 model ErpBankMovement {
-  id                    String    @id @default(cuid())
+  id                    String   @id @default(cuid())
   tenantId              String
   /// Plain id of the book.
   bookId                String
@@ -194,8 +194,8 @@ model ErpBankMovement {
   /// Plain id of the line that first carried it (its texts are read there).
   firstLineId           String
   firstSource           String
-  bookingDay            DateTime  @db.Date
-  valueDay              DateTime  @db.Date
+  bookingDay            DateTime @db.Date
+  valueDay              DateTime @db.Date
   signedMinor           Int
   currency              String
   externalTransactionId String?
@@ -206,7 +206,7 @@ model ErpBankMovement {
   duplicateOfMovementId String?
   duplicateByUserId     String?
   duplicateAt           DateTime?
-  createdAt             DateTime  @default(now())
+  createdAt             DateTime @default(now())
 
   tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   account ErpBankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
@@ -314,55 +314,55 @@ model ErpBankFeedCheckpoint {
 /// requested and separately approved unmatch, which writes a linked reversal
 /// and reopens what it settled; a payment the bank returned marks it RETURNED.
 model ErpBankMatch {
-  id                       String    @id @default(cuid())
-  tenantId                 String
+  id                      String    @id @default(cuid())
+  tenantId                String
   /// Plain id of the book.
-  bookId                   String
+  bookId                  String
   /// `PROPOSED`, `APPROVED`, `REJECTED`, `UNMATCH_REQUESTED`, `UNMATCHED` or `RETURNED`.
-  matchStatus              String    @default("PROPOSED")
+  matchStatus             String    @default("PROPOSED")
   /// `PERSON` or `AGENT`.
-  proposalSource           String
+  proposalSource          String
   /// The person who proposed it; for an agent's, the person who put it forward.
-  proposedByUserId         String
+  proposedByUserId        String
   /// Why the evidence points here (closed codes), worked out by the server.
-  reasonCodes              String[]
-  matchScore               Int
+  reasonCodes             String[]
+  matchScore              Int
   /// The day it posts on: the latest booking day of its transactions, or later.
-  entryDay                 DateTime  @db.Date
+  entryDay                DateTime  @db.Date
   /// The book's currency on that day; every target is in it.
-  currency                 String
+  currency                String
   /// The cash effect in it, signed: the transactions' sum and the targets'.
-  bookMinor                Int
+  bookMinor               Int
   /// The fiscal receipt's own reference, when there is one. Distinct from the
   /// invoice and the payment, and no proof of any filing.
-  fiscalReceiptRef         String?
+  fiscalReceiptRef        String?
   /// The proposer's note (encrypted).
-  matchNote                String?
-  commandId                String
-  commandHash              String
-  decidedByUserId          String?
-  decidedAt                DateTime?
+  matchNote               String?
+  commandId               String
+  commandHash             String
+  decidedByUserId         String?
+  decidedAt               DateTime?
   /// One person prepared and approved it, as the workspace's setting allowed.
-  decidedAlone             Boolean   @default(false)
+  decidedAlone            Boolean   @default(false)
   /// A closed code when REJECTED.
-  rejectionCode            String?
+  rejectionCode           String?
   /// Plain id of the posted journal.
-  journalId                String?
+  journalId               String?
   /// The unmatch: why (a closed code), its day, who asked and who approved.
-  unmatchCode              String?
-  unmatchDay               DateTime? @db.Date
+  unmatchCode             String?
+  unmatchDay              DateTime? @db.Date
   unmatchRequestedByUserId String?
-  unmatchRequestedAt       DateTime?
-  unmatchedByUserId        String?
-  unmatchedAt              DateTime?
+  unmatchRequestedAt      DateTime?
+  unmatchedByUserId       String?
+  unmatchedAt             DateTime?
   /// One person asked for it to be undone and approved that.
-  unmatchedAlone           Boolean   @default(false)
+  unmatchedAlone          Boolean   @default(false)
   /// Plain id of the linked reversal.
-  reversalJournalId        String?
+  reversalJournalId       String?
   /// Plain id of the match that recorded the bank's return of it.
-  returnedByMatchId        String?
-  version                  Int       @default(1)
-  createdAt                DateTime  @default(now())
+  returnedByMatchId       String?
+  version                 Int       @default(1)
+  createdAt               DateTime  @default(now())
 
   tenant    Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   movements ErpBankMatchMovement[]
