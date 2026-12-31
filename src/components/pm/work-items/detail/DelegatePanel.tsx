@@ -114,6 +114,9 @@ function Entry({ entry, session, proposals, onOpenComment }: { entry: DelegateEn
                 <FromComment entry={entry} onOpen={onOpenComment} />
             </p>
             <p className="wrap-anywhere whitespace-pre-wrap text-sm">{said ? tEntry(`said.${said}`) : entry.text}</p>
+            {entry.unknownKeys && entry.unknownKeys.length > 0 && (
+                <p className="wrap-anywhere text-xs text-content-muted">{tEntry('unknownKeys', { keys: entry.unknownKeys.join(', ') })}</p>
+            )}
             {entry.proposalId && <ProposalLine proposalId={entry.proposalId} proposal={proposals.find((p) => p.id === entry.proposalId)} />}
         </ShadedRow>
     );

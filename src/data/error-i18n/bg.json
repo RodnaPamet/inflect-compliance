@@ -2931,6 +2931,7 @@
   "The close reads these accounts from their bank statements. Leave them out.": "Приключването чете тези сметки от банковите им извлечения. Не ги включвайте.",
   "The code for the kind of insured person has two digits.": "Кодът за вид осигурен има две цифри.",
   "The column mapping cannot be used.": "Съпоставянето на колоните не може да се използва.",
+  "The comment names {0}, and no work item has that key. Name only a work item that a tool returned to you.": "Коментарът споменава {0}, а няма работен елемент с такъв ключ. Споменавайте само работен елемент, който инструмент ви е върнал.",
   "The company cannot leave this component out on this ground.": "Дружеството не може да пропусне този компонент на това основание.",
   "The company has no such code.": "Дружеството няма такъв код.",
   "The components add up to more than one journal line takes.": "Сборът на компонентите е по-голям от допустимото за един ред на статия.",
