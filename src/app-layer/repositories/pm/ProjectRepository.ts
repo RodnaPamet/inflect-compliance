@@ -13,7 +13,8 @@ import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
-import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
+import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
+import { containsPattern, escapeLike, prefixPattern } from '@/lib/search/like';
 import type { RequestContext } from '@/app-layer/types';
 import { deletedProjectVisibilityWhere, projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { projectNotices } from './work-item-notices';
@@ -255,7 +256,7 @@ export class ProjectRepository {
 
     /** Every prefix the workspace has held that begins with `start`, at most `PREFIXES_TAKE`. */
     static async prefixesFrom(db: PrismaTx, ctx: RequestContext, start: string): Promise<string[]> {
-        const rows = await db.projectKeyPrefix.findMany({ where: { tenantId: ctx.tenantId, prefix: { startsWith: start } }, take: PREFIXES_TAKE, select: { prefix: true } });
+        const rows = await db.projectKeyPrefix.findMany({ where: { tenantId: ctx.tenantId, prefix: { startsWith: escapeLike(start) } }, take: PREFIXES_TAKE, select: { prefix: true } });
         return rows.map((r) => r.prefix);
     }
 

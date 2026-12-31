@@ -2,6 +2,7 @@
 import { runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import type { HrPersonOption } from '@/lib/erp/hr/wire';
+import { escapeLike } from '@/lib/search/like';
 import { assertErpHr, openEmploymentWhere } from './policy';
 
 const PEOPLE_TAKE = 20;
@@ -12,7 +13,7 @@ export async function searchHrPeople(ctx: RequestContext, q = ''): Promise<HrPer
     const text = q.trim();
     return runInTenantReadContext(ctx, async (db) => {
         const people = await db.employee.findMany({
-            where: { tenantId: ctx.tenantId, ...(text ? { fullName: { contains: text, mode: 'insensitive' as const } } : {}) },
+            where: { tenantId: ctx.tenantId, ...(text ? { fullName: { contains: escapeLike(text), mode: 'insensitive' as const } } : {}) },
             select: { id: true, fullName: true },
             orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
             take: PEOPLE_TAKE,

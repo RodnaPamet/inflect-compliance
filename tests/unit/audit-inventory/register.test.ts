@@ -1,5 +1,5 @@
 /** The inventory register's pure rules (Infleqt Audit 7a). */
-import { costPerPiece, groupChoice, likeText, lookAlikeSearch, readGroupChoice, readSearch, toRegisterItem, whyNoUnitCost, type StoredItem } from '@/lib/audit-inventory/register';
+import { costPerPiece, groupChoice, lookAlikeSearch, readGroupChoice, readSearch, toRegisterItem, whyNoUnitCost, type StoredItem } from '@/lib/audit-inventory/register';
 import { InventoryItemQuerySchema, InventoryItemsQuerySchema, InventoryListQuerySchema, RecordLedgerBalanceSchema } from '@/app-layer/schemas/audit-inventory.schemas';
 
 const bytes = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
@@ -32,10 +32,6 @@ describe('what is searched for', () => {
         // No other way to write these.
         expect([begins('1001'), begins('Ж-1'), begins('Z'), begins(' ')]).toEqual([null, null, null, null]);
         expect(lookAlikeSearch('A-1001')!.name).toBeNull();
-    });
-
-    it('takes no sign for one of the search’s own', () => {
-        expect(likeText('50%_a\\b')).toBe('%50\\%\\_a\\\\b%');
     });
 });
 
