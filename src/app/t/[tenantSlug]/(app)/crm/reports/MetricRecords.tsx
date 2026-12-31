@@ -5,7 +5,9 @@
  * counts, read from the API with the report's own query, so the drill-down
  * sums to the headline; the same rows as CSV, with the same permission; the
  * list where they are worked, when there is one; and how the figure is
- * counted, from the metric dictionary.
+ * counted, from the metric dictionary. What is unpaid and received on an
+ * invoice is finance's: anybody else reads whether it is paid, partly paid or
+ * unpaid.
  */
 import { useCallback, useMemo } from 'react';
 import Link from 'next/link';
@@ -52,6 +54,22 @@ const STANDING_VARIANT: Record<CrmInvoiceMetricStanding, StatusBadgeVariant> = {
     NOT_OBSERVED: 'info',
     STALE: 'info',
 };
+
+const PAYMENT_VARIANT: Record<'UNPAID' | 'PARTIAL' | 'PAID', StatusBadgeVariant> = { UNPAID: 'warning', PARTIAL: 'info', PAID: 'success' };
+
+/** Whether an invoice is paid, for a reader who is given no amount: void first, then what the latest reading says, stale or not. */
+function PaymentState({ row }: { row: CrmMetricInvoiceRecordRow }) {
+    const t = useCrmT();
+    const read = row.standing !== 'VOID' && row.payment !== 'NOT_OBSERVED' ? row.payment : null;
+    return (
+        <span className="flex flex-wrap items-center gap-compact">
+            <StatusBadge variant={read ? PAYMENT_VARIANT[read] : STANDING_VARIANT[row.standing]} size="sm">
+                {read ? t(`crm.finance.standing.payment.${read}`) : t(`crm.reports.standing.${row.standing}`)}
+            </StatusBadge>
+            {read && row.standing === 'STALE' && <span className="text-content-muted">{t('crm.reports.standing.STALE')}</span>}
+        </span>
+    );
+}
 
 /** A page the server has not read: the first page is always fetched for the figure's own query. */
 const NO_INITIAL = { path: '', page: { items: [], nextCursor: null } };
@@ -255,7 +273,17 @@ function AcceptanceRecords({ metricId, query }: { metricId: CrmSalesMetricId; qu
     return <RecordsTable metricId={metricId} query={query} columns={columns} getRowId={(r) => r.revisionId} />;
 }
 
-function InvoiceRecords({ metricId, query, reviewsFinance }: { metricId: CrmSalesMetricId; query: CrmReportQuery; reviewsFinance: boolean }) {
+function InvoiceRecords({
+    metricId,
+    query,
+    reviewsFinance,
+    amountsWithheld,
+}: {
+    metricId: CrmSalesMetricId;
+    query: CrmReportQuery;
+    reviewsFinance: boolean;
+    amountsWithheld: boolean;
+}) {
     const t = useCrmT();
     const href = useCrmHref();
     const locale = useLocale();
@@ -289,32 +317,39 @@ function InvoiceRecords({ metricId, query, reviewsFinance }: { metricId: CrmSale
                     id: 'standing',
                     header: t('crm.reports.col.standing'),
                     accessorFn: (r) => r.standing,
-                    cell: ({ row }) => (
-                        <StatusBadge variant={STANDING_VARIANT[row.original.standing]} size="sm">
-                            {t(`crm.reports.standing.${row.original.standing}`)}
-                        </StatusBadge>
-                    ),
+                    cell: ({ row }) =>
+                        amountsWithheld ? (
+                            <PaymentState row={row.original} />
+                        ) : (
+                            <StatusBadge variant={STANDING_VARIANT[row.original.standing]} size="sm">
+                                {t(`crm.reports.standing.${row.original.standing}`)}
+                            </StatusBadge>
+                        ),
                 },
-                {
-                    id: 'unpaid',
-                    header: t('crm.reports.col.unpaid'),
-                    accessorFn: (r) => r.unpaidMinor,
-                    cell: ({ row }) => (
-                        <span className="whitespace-nowrap tabular-nums text-content-muted">
-                            {row.original.unpaidMinor === null ? t('crm.reports.notRead') : formatQuoteMinor(row.original.unpaidMinor, row.original.currency, locale)}
-                        </span>
-                    ),
-                },
-                {
-                    id: 'settled',
-                    header: t('crm.reports.col.received'),
-                    accessorFn: (r) => r.settledMinor,
-                    cell: ({ row }) => (
-                        <span className="whitespace-nowrap tabular-nums text-content-muted">
-                            {row.original.settledMinor === null ? t('crm.reports.notRead') : formatQuoteMinor(row.original.settledMinor, row.original.currency, locale)}
-                        </span>
-                    ),
-                },
+                ...(amountsWithheld
+                    ? []
+                    : [
+                        {
+                            id: 'unpaid',
+                            header: t('crm.reports.col.unpaid'),
+                            accessorFn: (r: CrmMetricInvoiceRecordRow) => r.unpaidMinor,
+                            cell: ({ row }: { row: { original: CrmMetricInvoiceRecordRow } }) => (
+                                <span className="whitespace-nowrap tabular-nums text-content-muted">
+                                    {row.original.unpaidMinor === null ? t('crm.reports.notRead') : formatQuoteMinor(row.original.unpaidMinor, row.original.currency, locale)}
+                                </span>
+                            ),
+                        },
+                        {
+                            id: 'settled',
+                            header: t('crm.reports.col.received'),
+                            accessorFn: (r: CrmMetricInvoiceRecordRow) => r.settledMinor,
+                            cell: ({ row }: { row: { original: CrmMetricInvoiceRecordRow } }) => (
+                                <span className="whitespace-nowrap tabular-nums text-content-muted">
+                                    {row.original.settledMinor === null ? t('crm.reports.notRead') : formatQuoteMinor(row.original.settledMinor, row.original.currency, locale)}
+                                </span>
+                            ),
+                        },
+                      ]),
                 {
                     id: 'reading',
                     header: t('crm.reports.col.reading'),
@@ -326,9 +361,18 @@ function InvoiceRecords({ metricId, query, reviewsFinance }: { metricId: CrmSale
                     ),
                 },
             ]),
-        [t, href, locale, reviewsFinance],
+        [t, href, locale, reviewsFinance, amountsWithheld],
     );
-    return <RecordsTable metricId={metricId} query={query} columns={columns} getRowId={(r) => r.intentId} />;
+    return (
+        <div className="space-y-default">
+            {amountsWithheld && (
+                <p className="text-sm text-content-muted" id="crm-report-records-withheld">
+                    {t('crm.common.financeSeesAmounts')}
+                </p>
+            )}
+            <RecordsTable metricId={metricId} query={query} columns={columns} getRowId={(r) => r.intentId} />
+        </div>
+    );
 }
 
 /** How a figure is counted, from its dictionary entry: the words people read, never a second definition. */
@@ -341,6 +385,7 @@ function HowCounted({ metricId }: { metricId: CrmSalesMetricId }) {
         [t('crm.reports.how.exclusions'), d.exclusions.map((e) => t(`crm.reports.how.exclusion.${e}`)).join(' · ')],
         [t('crm.reports.how.freshness'), t(`crm.reports.how.freshnessValue.${d.freshness}`)],
         [t('crm.reports.how.cash'), t(`crm.reports.how.cashValue.${d.cash}`)],
+        ...(d.amounts === 'FINANCE_ONLY' ? [[t('crm.reports.how.amounts'), t('crm.reports.how.amountsValue.FINANCE_ONLY')] as [string, string]] : []),
         [t('crm.reports.how.reopening'), t(`crm.reports.how.reopeningValue.${d.reopening}`)],
         [t('crm.reports.how.lateEvents'), t(`crm.reports.how.lateEventsValue.${d.lateEvents}`)],
         [t('crm.reports.how.owner'), t(`crm.reports.how.ownerValue.${d.owner}`)],
@@ -405,7 +450,7 @@ export function MetricRecords({
             {kind === 'DEALS' && <DealRecords metricId={metricId} query={query} />}
             {kind === 'TASKS' && <TaskRecords metricId={metricId} query={query} />}
             {kind === 'ACCEPTANCES' && <AcceptanceRecords metricId={metricId} query={query} />}
-            {kind === 'INVOICES' && <InvoiceRecords metricId={metricId} query={query} reviewsFinance={reviewsFinance} />}
+            {kind === 'INVOICES' && <InvoiceRecords metricId={metricId} query={query} reviewsFinance={reviewsFinance} amountsWithheld={report.metrics.outstanding_invoices.amounts === 'FINANCE_ONLY'} />}
             <HowCounted metricId={metricId} />
         </Card>
     );

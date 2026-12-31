@@ -25,6 +25,10 @@
  * observation or a fact recorded against a reference that was superseded
  * stays in the history and decides nothing.
  *
+ * THE AMOUNTS ARE FINANCE'S. Anybody who sees the entry reads whether its
+ * invoice is unpaid, partly paid or paid, as of when and from where; how much
+ * is unpaid or settled is shown to finance alone (`withoutAmounts`).
+ *
  * Pure and client-safe: the finance sheet reads the same rules the server
  * applies.
  */
@@ -246,6 +250,14 @@ export function invoiceDimensions(input: InvoiceDimensionsInput): CrmInvoiceDime
         void: factDimension(voided, voided ? 'VOID' : 'NOT_VOID'),
         dispute: factDimension(dispute, disputeStateOf(live)),
     };
+}
+
+/** Whether a reader is given what is unpaid and settled, or finance alone is. */
+export type CrmInvoiceAmounts = 'SHOWN' | 'FINANCE_ONLY';
+
+/** The dimensions as somebody other than finance reads them: the payment state, its time and its source, and no amount. */
+export function withoutAmounts(dimensions: CrmInvoiceDimensions): CrmInvoiceDimensions {
+    return { ...dimensions, payment: { ...dimensions.payment, amountMinor: null, unpaidMinor: null, settledMinor: null } };
 }
 
 /**

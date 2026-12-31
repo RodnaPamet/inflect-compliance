@@ -17,6 +17,8 @@
  * (`services/mapping-report-sources.ts`, `analyzeGaps`, `controlsOnTargets`);
  * nothing that counts coverage may. `services/unaligned-mappings.ts` reads it
  * too, only to name the mappings the coverage-side panels leave out.
+ * `services/paired-requirement-reach.ts` works out what counting them would do,
+ * and no product code calls it: the owner sees the figures first.
  *
  * An article that is only PART of its library row is marked, because the
  * mapping then speaks about more than the article: something overlapping

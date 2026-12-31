@@ -110,4 +110,12 @@ describe('CRM agent tools', () => {
         const page = (await crmListSalesMetricRecordsTool.run(ctx, { metricId: 'outstanding_invoices' })) as { items: unknown[] };
         expect(page.items).toMatchObject([{ unpaid: '400.50', settled: '0.00' }, { unpaid: '5000', settled: '0' }, { unpaid: null }]);
     });
+
+    it('an invoice whose amounts are finance’s says so and gives its payment state, never a zero', async () => {
+        const item = { currency: 'EUR', standing: 'OUTSTANDING', payment: 'PARTIAL', unpaidMinor: null, settledMinor: null };
+        (listCrmSalesMetricRecords as jest.Mock).mockResolvedValueOnce({ kind: 'INVOICES', amounts: 'FINANCE_ONLY', items: [item], nextCursor: null });
+        await expect(crmListSalesMetricRecordsTool.run(ctx, { metricId: 'outstanding_invoices' })).resolves.toEqual({
+            kind: 'INVOICES', amounts: 'FINANCE_ONLY', items: [{ ...item, unpaid: null, settled: null }], nextCursor: null,
+        });
+    });
 });

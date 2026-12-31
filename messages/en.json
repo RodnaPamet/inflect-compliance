@@ -30607,7 +30607,8 @@
           "FORM": "Intake form",
           "IMPORT": "Import",
           "PROVIDER_RECORD": "Mail provider's record"
-        }
+        },
+        "financeSeesAmounts": "Only finance sees the amounts."
       },
       "overview": {
         "title": "CRM",
@@ -32720,7 +32721,11 @@
           "title": "Finance",
           "status": {
             "QUEUED": "In the finance queue",
-            "HELD": "On hold for review"
+            "HELD": "On hold for review",
+            "HANDED_OFF": "Handed over for invoicing",
+            "ISSUING": "Invoice being issued",
+            "LINKED": "Invoice issued",
+            "IN_REVIEW": "Invoice in review"
           },
           "offeredAt": "Offered on {when} for {amount}",
           "holdReason": {
@@ -32748,7 +32753,9 @@
             "ORDER_REQUIRED": "This workspace hands quotes to finance through a confirmed sales order. Open one first.",
             "ORDER_NOT_CONFIRMED": "The sales order is not confirmed yet. Record the customer’s confirmation first.",
             "ORDER_CANCELLED": "The sales order was cancelled. Open a new one if the customer orders after all."
-          }
+          },
+          "invoice": "Invoice",
+          "invoiceAsOf": "As of {when}"
         },
         "history": {
           "decisionsTitle": "Revision {revision}: decisions",
@@ -34805,7 +34812,9 @@
           "noneOwed": "Nothing owed",
           "received": "Received",
           "noneReceived": "Nothing received",
-          "counts": "{issued, plural, one {# invoice} other {# invoices}} · {paid} paid · {voided} voided"
+          "counts": "{issued, plural, one {# invoice} other {# invoices}} · {paid} paid · {voided} voided",
+          "byPayment": "Issued invoices by payment",
+          "helpByPayment": "How many of the issued invoices are paid, partly paid or unpaid, by the latest balance reading of each. Only finance sees the amounts."
         },
         "unavailable": {
           "BALANCE_NOT_OBSERVED": "{count, plural, one {# invoice has} other {# invoices have}} no balance reading yet, so the total owed is not known.",
@@ -34902,6 +34911,10 @@
           "ownerValue": {
             "SALES_LEAD": "The sales lead",
             "FINANCE": "Finance"
+          },
+          "amounts": "Who sees the amounts",
+          "amountsValue": {
+            "FINANCE_ONLY": "Finance. Everybody else sees whether an invoice is paid"
           }
         }
       },

@@ -5,7 +5,8 @@
  * delivered, what is unpaid and as of when, void and disputed, each its own
  * fact, as the server derives them. A balance shows its source and its age,
  * and reads stale when its source time is more than a day old; no balance
- * read yet says so, never as a zero.
+ * read yet says so, never as a zero. Without the amounts (`FINANCE_ONLY`) it
+ * is the payment state alone, and says who sees them.
  *
  * Finance reads the balance from the book that issued the invoice, records
  * what its own books show, and records a delivery, a void or a dispute, each
@@ -73,6 +74,7 @@ export function InvoiceStanding({
     const [notice, setNotice] = useState<Notice | null>(null);
     const d = status.dimensions;
     const issued = d.issued === 'ISSUED';
+    const withheld = status.amounts === 'FINANCE_ONLY';
     const history = status.history;
     const correctable = history && linkId ? correctableObservationIds(history.observations, linkId) : new Set<string>();
     const retractable = history && linkId ? retractableFactIds(history.facts, linkId) : new Set<string>();
@@ -150,12 +152,14 @@ export function InvoiceStanding({
                                         <StatusBadge variant={PAYMENT_STATE_VARIANT[d.payment.state]} size="sm">
                                             {t(`crm.finance.standing.payment.${d.payment.state}`)}
                                         </StatusBadge>
-                                        <span className="tabular-nums">
-                                            {t('crm.finance.standing.balance', {
-                                                unpaid: money(d.payment.unpaidMinor, d.payment.currency),
-                                                amount: money(d.payment.amountMinor, d.payment.currency),
-                                            })}
-                                        </span>
+                                        {!withheld && (
+                                            <span className="tabular-nums">
+                                                {t('crm.finance.standing.balance', {
+                                                    unpaid: money(d.payment.unpaidMinor, d.payment.currency),
+                                                    amount: money(d.payment.amountMinor, d.payment.currency),
+                                                })}
+                                            </span>
+                                        )}
                                         {d.payment.stale && (
                                             <StatusBadge variant="warning" size="sm" id="crm-finance-standing-stale">
                                                 {t('crm.finance.standing.stale')}
@@ -168,7 +172,13 @@ export function InvoiceStanding({
                                             source: d.payment.source ? t(`crm.finance.standing.source.${d.payment.source}`) : '—',
                                         })}
                                     </span>
-                                    {d.payment.stale && <span className="block text-xs text-content-muted">{t('crm.finance.standing.staleHint')}</span>}
+                                    {withheld ? (
+                                        <span className="block text-xs text-content-muted" id="crm-finance-standing-withheld">
+                                            {t('crm.common.financeSeesAmounts')}
+                                        </span>
+                                    ) : (
+                                        d.payment.stale && <span className="block text-xs text-content-muted">{t('crm.finance.standing.staleHint')}</span>
+                                    )}
                                 </>
                             )}
                         </dd>
