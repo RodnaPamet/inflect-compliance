@@ -6,6 +6,7 @@ import { validateVendorTags } from '../schemas/json-columns.schemas';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { parseEnumListFilter } from '../domain/list-filter';
 import { CRITICAL_FUNCTION_CRITICALITIES } from '@/lib/dora/critical-function';
+import { escapeLike } from '@/lib/search/like';
 
 export interface VendorFilters {
     status?: string;
@@ -265,9 +266,9 @@ export class VendorRepository {
         }
         if (filters.q) {
             where.OR = [
-                { name: { contains: filters.q, mode: 'insensitive' } },
-                { legalName: { contains: filters.q, mode: 'insensitive' } },
-                { domain: { contains: filters.q, mode: 'insensitive' } },
+                { name: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                { legalName: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                { domain: { contains: escapeLike(filters.q), mode: 'insensitive' } },
             ];
         }
         if (filters.reviewDue === 'overdue') {

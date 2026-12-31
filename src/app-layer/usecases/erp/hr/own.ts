@@ -16,6 +16,7 @@ import type { Prisma } from '@prisma/client';
 import { runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { emailKey } from '@/lib/identity/email-key';
+import { escapeLike } from '@/lib/search/like';
 import { isErpRecordId } from '../policy';
 import { openEmploymentWhere, refuseHr } from './policy';
 import { actorId } from './records';
@@ -40,11 +41,11 @@ export async function ownEmployeeIdsInTx(db: PrismaTx, ctx: RequestContext): Pro
     const address = emailKey(member?.user.email);
     if (address === null) return own;
     const listed = await db.employee.findMany({
-        where: { tenantId: ctx.tenantId, workEmail: { equals: address, mode: 'insensitive' } },
+        where: { tenantId: ctx.tenantId, workEmail: { equals: escapeLike(address), mode: 'insensitive' } },
         select: { id: true, workEmail: true },
         take: OWN_TAKE,
     });
-    // The database compares by pattern, where `_` stands for any letter; the key decides.
+    // The key decides, whatever the database found.
     for (const e of listed) if (emailKey(e.workEmail) === address) own.add(e.id);
     return own;
 }

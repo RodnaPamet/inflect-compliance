@@ -31,6 +31,7 @@ import type {
     ModuleStockOrderMovementLine,
     ModuleStockScope,
 } from '@/lib/modules/stock-read-types';
+import { escapeLike } from '@/lib/search/like';
 import { isErpRecordId } from './policy';
 import { quantityText, warehousesWithWriter } from './stock-reads';
 
@@ -51,7 +52,7 @@ export async function listStockItems(
             itemKind: 'GOODS',
             status: 'ACTIVE',
             ...(input.search
-                ? { OR: [{ sku: { contains: input.search, mode: 'insensitive' as const } }, { itemLabel: { contains: input.search, mode: 'insensitive' as const } }] }
+                ? { OR: [{ sku: { contains: escapeLike(input.search), mode: 'insensitive' as const } }, { itemLabel: { contains: escapeLike(input.search), mode: 'insensitive' as const } }] }
                 : {}),
         },
         orderBy: [{ sku: 'asc' }, { id: 'asc' }],

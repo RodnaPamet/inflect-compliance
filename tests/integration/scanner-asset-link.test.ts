@@ -98,6 +98,15 @@ describeFn('scanner→asset linkage + soft-delete lifecycle (integration)', () =
         expect(row?.assetId).toBeNull();
     });
 
+    it('takes an underscore in the target as an underscore (#6918)', async () => {
+        const other = await prisma.asset.create({ data: { tenantId: ctxA.tenantId, name: 'Dash', type: 'APPLICATION', externalRef: 'acme/pay-app' } });
+        const own = await prisma.asset.create({ data: { tenantId: ctxA.tenantId, name: 'Underscore', type: 'APPLICATION', externalRef: 'ACME/pay_app' } });
+        await ingestScannerRun(ctxA, { sarif: sarif('js/underscore'), repoRef: 'acme/pay_app@000', materializeFindings: false });
+        const row = await prisma.scannerFinding.findFirst({ where: { tenantId: ctxA.tenantId, ruleId: 'js/underscore' } });
+        expect(row?.assetId).toBe(own.id);
+        expect(row?.assetId).not.toBe(other.id);
+    });
+
     it('prefers an externalRef match over a name match (deterministic resolution)', async () => {
         // Two assets collide on the same repo string — one matches by NAME, the
         // other by externalRef. externalRef is the harder key, so it must win

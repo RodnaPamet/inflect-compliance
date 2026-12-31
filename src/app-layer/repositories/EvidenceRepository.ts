@@ -5,6 +5,7 @@ import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { traceRepository } from '@/lib/observability/repository-tracing';
 import type { EvidenceRetentionMetrics } from '@/lib/evidence-review-currency';
+import { escapeLike } from '@/lib/search/like';
 import { evidenceReviewMarker } from '../domain/evidence-review-marker';
 import { parseEnumListFilter } from '../domain/list-filter';
 
@@ -366,7 +367,7 @@ export class EvidenceRepository {
         if (filters?.q) {
             andConditions.push({
                 OR: [
-                    { title: { contains: filters.q, mode: 'insensitive' } },
+                    { title: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                     // `content` is searched only where it is something a user
                     // wrote — a note's body, a link's address. For a FILE it
                     // holds the storage key (`tenants/<id>/evidence/<yyyy>/
@@ -376,9 +377,9 @@ export class EvidenceRepository {
                     // by its `content` until someone decides it should be.
                     {
                         type: { in: [EvidenceType.TEXT, EvidenceType.LINK] },
-                        content: { contains: filters.q, mode: 'insensitive' },
+                        content: { contains: escapeLike(filters.q), mode: 'insensitive' },
                     },
-                    { fileName: { contains: filters.q, mode: 'insensitive' } },
+                    { fileName: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                 ],
             });
         }

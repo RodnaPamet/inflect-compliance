@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { rollUpRequirementVerdict } from '@/lib/compliance/requirement-status-rollup';
 import { isCoverageQualifyingEvidence } from '@/lib/compliance/coverage-evidence';
 import { toCsv } from '@/lib/csv/format-csv';
+import { escapeLike } from '@/lib/search/like';
 import { LIVE_TEMPLATE_TASKS } from '../../repositories/ControlTemplateRepository';
 import { listFrameworks } from './catalog';
 import { partitionByScope, resolveRequirementScope, summariseScope } from './pack-scope';
@@ -252,8 +253,8 @@ export async function listTemplates(
     }
     if (filters.search) {
         where.OR = [
-            { code: { contains: filters.search } },
-            { title: { contains: filters.search } },
+            { code: { contains: escapeLike(filters.search) } },
+            { title: { contains: escapeLike(filters.search) } },
         ];
     }
 

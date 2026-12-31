@@ -49,6 +49,7 @@ import { mapCwes } from '../services/cwe-mapping';
 import { Prisma, type FindingSeverity } from '@prisma/client';
 import { drainPages, DRAIN_PAGE_SIZE } from '@/app-layer/jobs/drain-pages';
 import { recordScannerFindingsTruncated } from '@/lib/observability/integration-metrics';
+import { escapeLike } from '@/lib/search/like';
 
 /** Provenance tag on materialised Findings — the reconcile key space. */
 export const SCANNER_SOURCE_KIND = 'SCANNER';
@@ -246,12 +247,12 @@ export async function ingestScannerRun(
                 const stableOrder = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
                 const asset =
                     (await db.asset.findFirst({
-                        where: { tenantId: ctx.tenantId, externalRef: { equals: target, mode: 'insensitive' } },
+                        where: { tenantId: ctx.tenantId, externalRef: { equals: escapeLike(target), mode: 'insensitive' } },
                         orderBy: stableOrder,
                         select: { id: true },
                     })) ??
                     (await db.asset.findFirst({
-                        where: { tenantId: ctx.tenantId, name: { equals: target, mode: 'insensitive' } },
+                        where: { tenantId: ctx.tenantId, name: { equals: escapeLike(target), mode: 'insensitive' } },
                         orderBy: stableOrder,
                         select: { id: true },
                     }));
