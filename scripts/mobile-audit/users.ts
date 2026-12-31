@@ -16,3 +16,5 @@ export const CLIENT_USER = { email: 'client@acme.com', password: SEED_PASSWORD }
 export const CLIENT_FIRM_USER = { email: 'partner@acme.com', password: SEED_PASSWORD };
 /** The owner of the seed's PM workspace (`prisma/pm-workspace-seed.ts`), who opens the module's pages. */
 export const PM_OWNER_USER = { email: 'pm-owner@acme.com', password: SEED_PASSWORD };
+/** The owner of the audit's CRM and ERP workspaces (`business-seed.ts`), in person and with every view held per person. */
+export const BUSINESS_OWNER_USER = { email: 'business-owner@acme.com', password: SEED_PASSWORD };
