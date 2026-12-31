@@ -24,6 +24,7 @@ import { purchaseOrderLabel, purchaseStepAllowed } from '@/lib/erp/purchasing';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { ERP_STOCK_WRITES_ACTIVE } from '@/lib/erp/stock-brake';
 import { readModuleTaskInTx } from '@/app-layer/usecases/task-module';
+import { seatedOf } from '@/lib/server/module-seat-people';
 import { getErpBillMatch, listErpBillMatches, readOutdatedBillMatchesInTx, type ErpBillMatchListQuery, type ErpBillMatchView } from './bill-matches';
 import { readOpenOrdersInTx } from './bill-order-needs';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
@@ -68,7 +69,7 @@ export interface ErpPurchasingPerson {
 
 /**
  * The choices every purchasing page offers: suppliers and warehouses in use,
- * who may approve and who may buy, and what this reader may do at all. Read by
+ * who may approve and who may buy (with a seat, where seats are counted), and what this reader may do at all. Read by
  * the pages on the server; it has no route.
  */
 export async function readErpPurchasingDesk(ctx: RequestContext) {
@@ -90,7 +91,9 @@ export async function readErpPurchasingDesk(ctx: RequestContext) {
                 user: { select: { name: true, email: true } },
             },
         });
+        const seated = new Set(await seatedOf(db, ctx.tenantId, 'ERP', members.map((m) => m.userId)));
         const holding = (key: 'approve' | 'purchasing'): ErpPurchasingPerson[] => members
+            .filter((m) => seated.has(m.userId))
             .filter((m) => permissionsForMembership(m).erp_inventory[key])
             .map((m) => ({ id: m.userId, label: m.user.name ?? m.user.email }))
             // Names are encrypted, so they are ordered here and not by the database.

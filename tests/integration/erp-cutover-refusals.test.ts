@@ -9,6 +9,7 @@ import { CUTOVER_NOW, certificateRow, cutoverCommand, cutoverPath, type CutoverP
 import { reasonOf } from '../helpers/erp-ledger-fixture';
 import { duringRawRow, rawRows } from '../helpers/erp-raw-rows';
 import { stockWorld } from '../helpers/erp-stock-fixture';
+import { withSeatsFor } from '../helpers/module-seats';
 import type { RequestContext } from '@/app-layer/types';
 import { ERP_AREAS, type ErpArea } from '@/lib/erp/cutover/areas';
 import type { ErpCutoverCapacity } from '@/lib/erp/cutover/plan';
@@ -91,6 +92,11 @@ it('takes an answer only with what proves it, and only while the cutover is plan
     expect(await say('SERVICE_SIGN_OFF', { validUntil: 'soon' }, 'CIT_ANNUAL_RETURN')).toBe('ERP_FIELD_INVALID');
     expect(await say('DEADLINE_OWNER', { ownerUserId: p.w.user.clerk, backupUserId: p.w.user.clerk }, 'CIT_ANNUAL_RETURN')).toBe('ERP_CUTOVER_BACKUP_REQUIRED');
     expect(await say('DEADLINE_OWNER', { ownerUserId: p.w.user.clerk, backupUserId: p.w.user.owner2 }, 'CIT_ANNUAL_RETURN')).toBe('ERP_CUTOVER_NOT_A_MEMBER');
+    // Where ERP is bought by the seat, neither of them is somebody who could not open it.
+    const both = { ownerUserId: p.w.user.clerk, backupUserId: p.w.user.controller };
+    await withSeatsFor(prisma, p.w.T1, 'ERP', [p.w.user.clerk], async () => {
+        expect(await say('DEADLINE_OWNER', both, 'CIT_ANNUAL_RETURN')).toBe('ERP_PERSON_WITHOUT_SEAT');
+    });
     expect(await say('NUMBERS_CONTINUE')).toBe('ERP_CUTOVER_LAST_NUMBER');
     expect(await say('NUMBERS_CONTINUE', { lastNumber: 10_000_000_000 })).toBe('ERP_CUTOVER_LAST_NUMBER');
     expect(await say('BACKUP_RUNNING', { evidenceReference: '' })).toBe('ERP_FIELD_INVALID');

@@ -16,6 +16,7 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { stockCommand, stockTables, stockWorld, type StockItemRecord, type StockWarehouse, type StockWorld } from '../helpers/erp-stock-fixture';
+import { withSeatsFor } from '../helpers/module-seats';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { createErpSupplier } from '@/app-layer/usecases/erp/master-records';
@@ -317,6 +318,9 @@ describe('asking a warehouse', () => {
         for (const buyerUserId of [w.user.reader, w.user.owner2, 'nobody']) {
             expect(await reasonOf(requestErpReorderProposals(clerk, { warehouseId: low.warehouse.id, buyerUserId }))).toBe('ERP_REORDER_BUYER_INELIGIBLE');
         }
+        // With a seat, where ERP is bought by the seat (#6939).
+        expect(await withSeatsFor(prisma, w.T1, 'ERP', [w.user.clerk], () =>
+            reasonOf(requestErpReorderProposals(clerk, { warehouseId: low.warehouse.id, buyerUserId: w.user.owner })))).toBe('ERP_PERSON_WITHOUT_SEAT');
         expect(await prisma.erpReorderProposal.count({ where: { tenantId: w.T1, itemId: low.item.id } })).toBe(0);
     });
 });
