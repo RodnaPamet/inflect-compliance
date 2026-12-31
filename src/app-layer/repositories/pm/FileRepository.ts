@@ -543,21 +543,6 @@ export class FileRepository {
         });
     }
 
-    /**
-     * How many live files of its own (never a comment's) each item of one page
-     * of a list holds: one grouped read after the page (Islestone's decision
-     * 517). An item with none is absent.
-     */
-    static async countListedByItems(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[]): Promise<Map<string, number>> {
-        if (workItemIds.length === 0) return new Map();
-        const groups = await db.attachment.groupBy({
-            by: ['workItemId'],
-            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, parent: 'WORK_ITEM', deletedAt: null },
-            _count: { _all: true },
-        });
-        return new Map(groups.flatMap((g) => (g.workItemId ? [[g.workItemId, g._count._all] as const] : [])));
-    }
-
     /** One live attachment with its file; the caller asks what it is attached to. */
     static async attachment(db: PrismaTx, ctx: Ctx, id: string): Promise<AttachmentReadRow | null> {
         return db.attachment.findFirst({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: attachmentReadSelect });
