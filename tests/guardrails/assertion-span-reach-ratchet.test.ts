@@ -150,7 +150,9 @@ import { assertRatchetSlack, ratchetSlackFailure } from '../helpers/ratchet-slac
 //   `NAV_BAR_ICON_BUTTON_CLASS`. Measured.
 // 138 -> 136 (2026-12-26). The ZIP import's source scans went with the code they
 //   read; what they held is asserted by running it. Measured.
-const UNBOUNDED_INTERIOR_SPAN_BASELINE = 136;
+// 136 -> 134 (2026-12-31). The filter picker's source scans went with the code they
+//   read; what they held is asserted by rendering it. Measured.
+const UNBOUNDED_INTERIOR_SPAN_BASELINE = 134;
 
 /**
  * Interior spans of ANY boundedness, including `[\s\S]{0,200}`.
