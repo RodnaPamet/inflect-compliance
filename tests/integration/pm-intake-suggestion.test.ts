@@ -167,7 +167,7 @@ describeFn('a suggestion for accepting a request', () => {
             say = () => claimsJson();
             const suggestion = await suggest(await request('Hello', null));
             expect(suggestion).toMatchObject({ project: null, type: null, labels: [], priority: null, gone: [] });
-            expect(await outcome(suggestion.answerId)).toBe('REJECTED');
+            expect(await outcome(suggestion.answerId)).toBe('AUTONOMOUS');
         });
     });
 
@@ -215,7 +215,7 @@ describeFn('a suggestion for accepting a request', () => {
             await suggest(outside, member);
             expect(JSON.stringify(model.sent[1]!.body)).not.toMatch(/quixotic|QXT/i);
             expect(await refusal(suggest(inside, member))).toMatchObject({ status: 404 });
-            expect(await refusal(dismissSuggestion(member, inside, 'module-answer:x'))).toMatchObject({ status: 404 });
+            expect(await refusal(dismissSuggestion(member, inside, { answerId: 'module-answer:x', shown: true }))).toMatchObject({ status: 404 });
             expect(model.sent).toHaveLength(2);
         });
     });
@@ -235,7 +235,7 @@ describeFn('a suggestion for accepting a request', () => {
             return claimsJson(...everything(sent));
         };
         expect(await refusal(suggest(id))).toMatchObject({ status: 409, reason: 'ALREADY_DECIDED' });
-        expect((await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' } })).humanOutcome).toBe('REJECTED');
+        expect((await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' } })).humanOutcome).toBe('AUTONOMOUS');
     });
 
     describe('4. refused before a model is asked', () => {
@@ -316,6 +316,7 @@ describeFn('a suggestion for accepting a request', () => {
             const { id, answerId, shown, suggestion } = await filled();
             const input = accept(shown);
             const done = await acceptIntakeRequest(owner, id, { ...input, suggestion }, 1);
+            expect(await prisma.auditLog.findFirst({ where: { tenantId: w.tenantId, entityId: id, action: 'INTAKE_REQUEST_ACCEPTED' }, select: { metadataJson: true } })).toMatchObject({ metadataJson: { suggestionAnswerId: answerId } });
             expect(done.status).toBe('ACCEPTED');
             const item = await prisma.workItem.findUniqueOrThrow({ where: { id: done.workItemId! }, include: { labels: true } });
             // The item is what the person sent, and nobody was given it.
@@ -323,7 +324,7 @@ describeFn('a suggestion for accepting a request', () => {
             expect(item.labels.map((l) => l.labelId).sort()).toEqual([...(input.labelIds ?? [])].sort());
             expect(await outcome(answerId)).toBe(was);
             // Once.
-            await dismissSuggestion(owner, id, answerId);
+            await dismissSuggestion(owner, id, { answerId, shown: true });
             expect(await outcome(answerId)).toBe(was);
         });
 
@@ -331,8 +332,18 @@ describeFn('a suggestion for accepting a request', () => {
             const { id, answerId, shown, suggestion } = await filled();
             await expect(acceptIntakeRequest(owner, id, { ...shown, suggestion }, 9)).rejects.toMatchObject({ status: 409 });
             expect(await outcome(answerId)).toBe('PENDING');
-            await dismissSuggestion(owner, id, answerId);
+            await dismissSuggestion(owner, id, { answerId, shown: true });
             expect(await outcome(answerId)).toBe('REJECTED');
+        });
+
+        it('left before the dialog showed it, or after somebody else declined the request: nobody’s word on it', async () => {
+            const unseen = await filled();
+            await dismissSuggestion(owner, unseen.id, { answerId: unseen.answerId, shown: false });
+            expect(await outcome(unseen.answerId)).toBe('AUTONOMOUS');
+            const late = await filled();
+            await declineIntakeRequest(owner, late.id, { reason: 'SPAM' }, 1);
+            await dismissSuggestion(owner, late.id, { answerId: late.answerId, shown: true });
+            expect(await outcome(late.answerId)).toBe('AUTONOMOUS');
         });
 
         it('an accept is an accept, also when the log cannot say so', async () => {
@@ -397,8 +408,9 @@ describeFn('a suggestion for accepting a request', () => {
             expect(res.status).toBe(200);
             const { answerId } = (await res.json()) as { answerId: string };
             expect(model.sent[0]!.body.messages[0]!.content).toMatch(/^Write in Bulgarian\./);
-            expect((await post(id, '/dismiss', { answerId: '' })).status).toBe(400);
-            expect((await post(id, '/dismiss', { answerId })).status).toBe(200);
+            expect((await post(id, '/dismiss', { answerId: '', shown: true })).status).toBe(400);
+            expect((await post(id, '/dismiss', { answerId })).status).toBe(400);
+            expect((await post(id, '/dismiss', { answerId, shown: true })).status).toBe(200);
             expect(await outcome(answerId)).toBe('REJECTED');
             await post(id, '');
             expect(model.sent[1]!.body.messages[0]!.content).toMatch(/^Write in English\./);

@@ -31,6 +31,7 @@ export const PM_ASSISTANT: ModuleAssistant = {
     permission: 'pm.view',
     writes: ['pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.assign', 'pm_work_items.comment'],
     field: 'project management',
+    namesNotRead: true,
     subject: 'projects, work items, cycles and milestones, with their comments, written pages and progress',
     guidance: (me, besideCompliance, holds, offers = () => false) => [
         `PROJECT MANAGEMENT. This workspace ${besideCompliance ? 'also ' : ''}plans its work here, in projects and work items.`,
@@ -44,8 +45,9 @@ export const PM_ASSISTANT: ModuleAssistant = {
         '  "several" or "not-shown" is set, but its value is not given to you: say so when it matters.',
         ...(besideCompliance
             ? [
-                  '- A "task" may mean a work item. On a project management page, or where a key is named, read work',
-                  '  items; list_tasks reads the compliance tasks alone.',
+                  '- A "task" may mean a work item. On a project management page, or where a key is named, it does;',
+                  '  list_tasks returns the tasks of every other part of this workspace and no work item. Where neither',
+                  '  the page nor the words say which is meant, read both, and ask before you propose one.',
               ]
             : ['- A "task" means a work item.']),
         // What the assistant reads for a person alone (6.4e), each rule only beside its tool.

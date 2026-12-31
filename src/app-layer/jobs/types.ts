@@ -70,6 +70,8 @@ export interface JobRunResult {
      * puts it back for this long (`put-back.ts`), and no attempt is spent.
      */
     putBackMs?: number;
+    /** With `putBackMs`: the fields of the payload that change while it waits; an undefined one stays as it is. */
+    putBackWith?: Readonly<Record<string, unknown>>;
     /**
      * Set when a failure must NOT be retried by the queue.
      *
@@ -506,6 +508,8 @@ export interface AgentInvokeDispatchPayload {
     data: Record<string, unknown>;
     /** Recursion depth, mirroring `SubflowDispatchPayload.depth`. */
     depth?: number;
+    /** Epoch ms at which it first found the workspace full, set as it is put back to ask again. */
+    waitingSince?: number;
 }
 
 /** VR-7 — sub-flow invocation: run a sub-flow group's entry rule, linked to
@@ -927,9 +931,10 @@ export interface AgentRunExecutePayload {
     /** The `WorkflowRun` to execute. */
     runId: string;
     /**
-     * Epoch ms the engine's `RUNTIME_MS` clock is measured from, set ONLY by a
-     * person's resume of a reasoning-engine run (#5534). Absent on a start, so
-     * the clock runs from the run's own `startedAt`.
+     * Epoch ms the engine's `RUNTIME_MS` clock is measured from, set by a
+     * person's resume of a reasoning-engine run (#5534), and moved on by what the
+     * run waited for a place in the worker (`agent-run-places.ts`). Absent on a
+     * start that did not wait, so the clock runs from the run's own `startedAt`.
      *
      * In the PAYLOAD, not read off the row, because a BullMQ retry re-delivers
      * the same payload: a SIGTERM retry of a resumed segment keeps the resume's

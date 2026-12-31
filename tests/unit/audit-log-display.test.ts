@@ -8,8 +8,11 @@
  * lives in `detailsJson.summary` (every integration create/update/disable)
  * showed only that JSON.
  */
+import en from '../../messages/en.json';
+import bg from '../../messages/bg.json';
 import {
     auditEntityNounKey,
+    auditLogActor,
     auditLogDetailsText,
     readableAuditCode,
     withoutRequestContext,
@@ -96,5 +99,21 @@ describe('auditLogDetailsText', () => {
         expect(auditLogDetailsText('Context: {"requestId":"r"}', { summary: '   ' })).toBeNull();
         expect(auditLogDetailsText(null, ['summary'])).toBeNull();
         expect(auditLogDetailsText(null, { summary: 42 })).toBeNull();
+    });
+});
+
+describe('auditLogActor: whose rights a change was made with, and the agent behind it (H7)', () => {
+    const of = (admin: Record<string, unknown>) => (key: string, values: Record<string, string>) => (admin[key] as string).replace(/\{(\w+)\}/g, (_all, name: string) => values[name]!);
+
+    test.each([
+        ['nobody behind it', 'Ada', null, 'Ada', 'Ada'],
+        ['nobody at all', null, null, null, null],
+        ['an agent by itself', 'Ada', { approved: false, name: 'Helper' }, 'Helper (agent) for Ada, without an approval', 'Helper (агент) от името на Ada, без одобрение'],
+        ['one that left the register', 'Ada', { approved: false, name: null }, 'An agent for Ada, without an approval', 'Агент от името на Ada, без одобрение'],
+        ['a proposal somebody approved', 'Ada', { approved: true, name: null }, "Ada, carrying out an agent's approved proposal", 'Ada, по одобрено предложение на агент'],
+        ['an agent for somebody without a name', null, { approved: false, name: 'Helper' }, 'Helper (agent) for —, without an approval', 'Helper (агент) от името на —, без одобрение'],
+    ])('%s', (_what, userName, agent, inEnglish, inBulgarian) => {
+        expect(auditLogActor(of(en.admin), userName, agent)).toBe(inEnglish);
+        expect(auditLogActor(of(bg.admin), userName, agent)).toBe(inBulgarian);
     });
 });

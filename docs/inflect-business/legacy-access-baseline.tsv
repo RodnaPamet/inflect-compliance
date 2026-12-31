@@ -468,6 +468,8 @@ api	admin/agents/[agentId]/status	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/tools	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/tools/automatic	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/tools/automatic	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/a2a-signing-key	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/a2a-signing-key	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/agent-rule-scans	GET	ADMIT	ADMIT	REFUSE
@@ -706,6 +708,7 @@ api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/leaver-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/members/left-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
+api	admin/module-agent-usage	POST	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	DELETE	ADMIT	ADMIT	REFUSE

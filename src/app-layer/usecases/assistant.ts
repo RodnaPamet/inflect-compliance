@@ -13,7 +13,7 @@
  *
  * Governed-AI ordering mirrors risk-suggestions / questionnaire:
  *   enforceFeatureGate → requireAssistantAccess → checkRateLimit
- *   → guardUntrustedInput → answer/propose → recordGeneration → guardEgress.
+ *   → guardUntrustedInput → takeGeneration → answer/propose → guardEgress.
  *
  * WHAT IT IS ABOUT IS PER PERSON (Islestone module 6.4d). `AssistantAccess`
  * says whether that is the compliance product, held modules or both, and one
@@ -30,8 +30,10 @@ import type { RequestContext } from '../types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { proposalKindNoun } from '@/lib/agentic/proposal-labels';
 import { moduleProposalActionOfTool } from '@/lib/modules/agent-proposals';
+import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
+import { notReadIn, type WhatWasRead } from '@/lib/modules/not-read';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
-import { checkRateLimit, recordGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
+import { checkRateLimit, takeGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { recordAiGeneration } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 import { defangTurnMarkers } from '@/app-layer/ai/assistant/message-authority';
@@ -321,6 +323,12 @@ export interface AssistantAnswer {
      * reads returned, and no word of the records themselves. See `records.ts`.
      */
     records?: AnswerRecords[];
+    /**
+     * The keys, dates and figures in `message` that stand in nothing this turn
+     * read (gate H7), where a module whose records were read asks for it. Never
+     * a refusal: a right answer may work something out. See `not-read.ts`.
+     */
+    notRead?: string[];
     /** The charts and files this turn made from what its tools returned. See `answer-attachments.ts`. */
     attachments?: AnswerAttachment[];
 }
@@ -370,7 +378,7 @@ export async function askAssistant(
  *
  * ```
  * enforceFeatureGate -> requireAssistantAccess -> checkRateLimit
- *   -> guardUntrustedInput -> <produce> -> recordGeneration -> guardEgress
+ *   -> guardUntrustedInput -> takeGeneration -> <produce> -> guardEgress
  * ```
  *
  * Extracted when the streaming entry point arrived, because the alternative was
@@ -412,7 +420,7 @@ interface ProducedBy {
      * refusing agent runs because a human used the assistant, and every other
      * AI feature's spend would start counting too.
      *
-     * What bounds it instead: `checkRateLimit` already applies
+     * What bounds it instead: `takeGeneration` already applies
      * `AI_RISK_DAILY_QUOTA` (50 turns per tenant per day by default) and
      * `AI_RISK_USER_RPM` (5 per user per minute). With `MAX_TOKENS` at 8192 per
      * round-trip and the loop capped at 6 iterations, a turn's ceiling is
@@ -452,6 +460,8 @@ interface ProducedBy {
      * the turn was stopped.
      */
     readonly moduleReads: readonly ModuleReads[];
+    /** What each read of this turn asked for and returned, with what it recalled of earlier chats: what the answer may say. */
+    readonly read: readonly unknown[];
 }
 
 /** What the decision log says of an answer the outbound guard kept from the person. */
@@ -539,15 +549,19 @@ async function runGoverned(
         }
     }
 
+    // Counted before the model is called, in the step that compares, so of many
+    // questions at once only as many are asked as there are places. Every turn that
+    // ends stays counted: one whose provider failed is answered with that, and an
+    // answer that is withheld below cost the same (issue 6849). A turn that fails
+    // altogether was never counted, so it gives its place back.
+    const giveBack = await takeGeneration(ctx.tenantId, ctx.userId);
     const startedAt = Date.now();
     // `let`, not `const`: the guidance check below replaces the answer when it
     // names a route the nav cannot vouch for.
-    let { answer, by } = await produce(question, contextBlock, history, access, standing);
-
-    // Counted once the model has answered, whatever becomes of the answer: one
-    // that is withheld below cost the same (issue 6849). A call the provider
-    // failed throws above and is not counted.
-    await recordGeneration(ctx.tenantId, ctx.userId);
+    let { answer, by } = await produce(question, contextBlock, history, access, standing).catch(async (err: unknown) => {
+        await giveBack();
+        throw err;
+    });
     recordAiGeneration({ feature: 'assistant' }); // H6 — AI cost visibility
 
     // ── ART 12 RECORD: ONE ROW PER TURN (#3828) ──
@@ -666,7 +680,19 @@ async function runGoverned(
     } else if (!composedProposalOutcome) {
         const pages = pathTokensIn(answer.message).filter((p) => scope.routes.includes(p));
         const records = recordsNamedIn(answer.message, by.moduleReads);
-        answer = { ...answer, ...(pages.length > 0 ? { pages } : {}), ...(records.length > 0 ? { records } : {}) };
+        // Not `scope`'s modules: one that is held and was not read says nothing of this answer.
+        const notRead = by.moduleReads.some((r) => MODULE_ASSISTANTS[r.module]?.namesNotRead)
+            ? await notReadBy(ctx, answer.message, {
+                  results: by.read,
+                  texts: [question, contextBlock ?? '', standing.instructions ?? '', ...(standing.memory ?? []), ...history.flatMap((t) => [t.question, t.answer])],
+              })
+            : [];
+        answer = {
+            ...answer,
+            ...(pages.length > 0 ? { pages } : {}),
+            ...(records.length > 0 ? { records } : {}),
+            ...(notRead.length > 0 ? { notRead } : {}),
+        };
     }
 
     await record(answer.message);
@@ -776,6 +802,7 @@ const DETERMINISTIC: ProducedBy = {
     readPersonalData: false,
     quotedPaths: new Set(),
     moduleReads: [],
+    read: [],
 };
 
 /**
@@ -839,11 +866,26 @@ async function answerFromKeywords(ctx: RequestContext, q: string): Promise<Assis
     );
 }
 
-/** The person's day in their own zone, for a module whose questions turn on it (#6958). */
+/** The person's day in their own zone. */
+async function todayOf(ctx: RequestContext): Promise<string> {
+    return localDateOf(new Date(), await runInTenantContext(ctx, (db) => ownReminderTimeZone(db, ctx)));
+}
+
+/** That day, for a module whose questions turn on it (#6958). */
 async function withToday(ctx: RequestContext, scope: AssistantModuleScope): Promise<AssistantModuleScope> {
-    if (!scope.modules.some((m) => m.assistant.needsToday)) return scope;
-    const zone = await runInTenantContext(ctx, (db) => ownReminderTimeZone(db, ctx));
-    return { ...scope, today: localDateOf(new Date(), zone) };
+    return scope.modules.some((m) => m.assistant.needsToday) ? { ...scope, today: await todayOf(ctx) } : scope;
+}
+
+/** What an answer says and the turn did not read (gate H7). It is a note beside the answer, so the answer is not lost where it cannot be made. */
+async function notReadBy(ctx: RequestContext, answer: string, read: Omit<WhatWasRead, 'today'>): Promise<string[]> {
+    try {
+        const said = notReadIn(answer, { ...read, today: await todayOf(ctx) });
+        if (said.length > 0) logger.info('assistant.not_read', { component: 'assistant', tenantId: ctx.tenantId, count: said.length });
+        return said;
+    } catch (err) {
+        logger.error('assistant.not_read_failed', { component: 'assistant', tenantId: ctx.tenantId, error: err instanceof Error ? err.name : 'unknown' });
+        return [];
+    }
 }
 
 /**
@@ -1202,6 +1244,7 @@ async function answerFromToolLoop(
                 readPersonalData,
                 quotedPaths,
                 moduleReads: [],
+                read: [],
             },
         };
     }
@@ -1218,6 +1261,7 @@ async function answerFromToolLoop(
         readPersonalData,
         quotedPaths,
         moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
+        read: [...set.results().map(({ args, data }) => ({ args, data })), ...recalled],
     };
     if (result.text.trim() === '') return { answer: null, by: { ...by, moduleReads: [] } };
     // Stopped before the first call: the record of the turn names no model, since none was asked.
@@ -1337,6 +1381,7 @@ export async function streamAssistant(
             ...(answer.proposals === undefined ? {} : { proposals: answer.proposals }),
         });
         if (answer.records !== undefined) emit({ type: 'records', records: answer.records });
+        if (answer.notRead !== undefined) emit({ type: 'notRead', said: answer.notRead });
         if (answer.attachments !== undefined) emit({ type: 'attachments', attachments: answer.attachments });
         const { access, standing } = asked;
         if (input.chat !== undefined && access !== undefined && standing?.savesChats && !opts.signal?.aborted) {

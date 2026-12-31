@@ -107,11 +107,16 @@ describe('the command palette', () => {
                 </CommandPaletteProvider>
             </KeyboardShortcutProvider>,
         );
+        const before = asked().length;
         fireEvent.change(await screen.findByTestId('command-palette-input'), { target: { value } });
-        // The palette's debounce, and the lazy results' first load.
+        // Longer than the palette's debounce, for what must not be asked.
         await act(async () => {
             await new Promise((r) => setTimeout(r, 450));
         });
+        if (value.length < 2 || !heldModules.includes('PM')) return;
+        // The module's four searches begin when its lazy results have loaded, which takes as long as the machine is busy.
+        await waitFor(() => expect(asked()).toHaveLength(before + 4));
+        await waitFor(() => expect(screen.queryByText(/^(Searching|Търсене)…$/)).toBeNull());
     }
     const asked = () => calls.filter((u) => u.includes('/pm/'));
 

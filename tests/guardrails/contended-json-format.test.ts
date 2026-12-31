@@ -241,7 +241,7 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         //
         // Updated 2026-12-29: one entry added for `evaluation-switches.yml:read`,
         // the dispatch-only read of the three evaluation switches. 61 keys, +5/-0.
-        keyOrderSha: '24b3ca5125450f028265c156a2664e03d30cc51036f27b2d7a11592ed789ac28',
+        keyOrderSha: 'df75fe78f63f6f1df40cdde28be10722634408c108ce45e6851ef283d77a476f',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

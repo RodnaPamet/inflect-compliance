@@ -212,18 +212,20 @@ describe('a bad value is refused, never normalised, and nothing is written', () 
 
 describe('null resets, and the readers see what was written', () => {
     it('a cap of 0 refuses a run at the door, and the GET reports it', async () => {
-        await expect(assertWithinConcurrencyCap(ctxAs('admin'))).rejects.toMatchObject({ status: 403 });
+        await expect(assertWithinConcurrencyCap(ctxAs('admin'), true)).rejects.toMatchObject({ status: 403 });
         getTenantCtxMock.mockResolvedValue(ctxAs('admin'));
-        await expect((await GET(get(), routeArgs())).json()).resolves.toEqual({ cap: 0, inFlight: 0 });
+        await expect((await GET(get(), routeArgs())).json()).resolves.toEqual({ cap: 0, defaultCap: 2, inFlight: 0 });
     });
 
-    it('null clears it — "no cap", not zero — and is audited as such', async () => {
+    it('null clears it, so the default holds and not zero, and is audited as such', async () => {
         const res = await patchAs('owner', { cap: null });
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ cap: null });
         expect(await stored()).toBeNull();
         expect((await capEvents()).at(-1)?.detailsJson).toEqual({ previousCap: 0, cap: null });
-        await expect(assertWithinConcurrencyCap(ctxAs('admin'))).resolves.toMatchObject({ allowed: true, cap: null });
+        await expect(assertWithinConcurrencyCap(ctxAs('admin'), true)).resolves.toMatchObject({ allowed: true, cap: 2, setBy: 'DEPLOYMENT' });
+        getTenantCtxMock.mockResolvedValue(ctxAs('admin'));
+        await expect((await GET(get(), routeArgs())).json()).resolves.toEqual({ cap: null, defaultCap: 2, inFlight: 0 });
     });
 });
 
@@ -237,8 +239,8 @@ describe('two tenants', () => {
         expect((await PATCH(patch({ cap: 0 }, B), routeArgs(B))).status).toBe(200);
         expect(await stored(B)).toBe(0);
         expect(await stored(A)).toBe(3);
-        await expect(assertWithinConcurrencyCap(ctxAs('admin'))).resolves.toMatchObject({ allowed: true });
-        await expect(assertWithinConcurrencyCap(bCtx)).rejects.toMatchObject({ status: 403 });
+        await expect(assertWithinConcurrencyCap(ctxAs('admin'), true)).resolves.toMatchObject({ allowed: true });
+        await expect(assertWithinConcurrencyCap(bCtx, false)).rejects.toMatchObject({ status: 403 });
         // B's audit row is B's: A's trail shows only A's change.
         expect((await capEvents()).at(-1)?.detailsJson).toEqual({ previousCap: null, cap: 3 });
     });

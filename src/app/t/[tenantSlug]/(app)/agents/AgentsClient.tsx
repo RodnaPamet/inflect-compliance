@@ -57,7 +57,7 @@ import { InfoTooltip } from '@/components/ui/tooltip';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
 import { MonthlyBudgetFields, useMonthlyBudgetDraft } from '@/components/agentic/MonthlyBudgetFields';
 import type { AgentKpiCounts } from '@/app-layer/repositories/RegisteredAgentRepository';
-import { isSettableConcurrencyCap, MAX_CONCURRENCY_CAP } from '@/lib/agentic/run-concurrency';
+import { isSettableConcurrencyCap, MAX_CONCURRENCY_CAP, type ConcurrencyStanding } from '@/lib/agentic/run-concurrency';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { localizedCheckTitle } from '@/lib/agentic/agentic-check-titles';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
@@ -569,8 +569,7 @@ function AgentsInner({
                             <AssurancePanel assurance={assurance} tenantSlug={tenantSlug} canSchedule={canScheduleChecks} />
                         )}
                         <ConcurrencyPanel
-                            cap={governance.concurrency.cap}
-                            inFlight={governance.concurrency.inFlight}
+                            {...governance.concurrency}
                             tenantSlug={tenantSlug}
                             canEdit={canSetCapacity}
                         />
@@ -970,16 +969,11 @@ export interface GovernanceBannerInput {
     /**
      * #3484 — the concurrent-run cap and how much of it is in use.
      *
-     * `cap: null` is NO CAP and `cap: 0` means no agentic run may start. Two
-     * different states, kept apart all the way to the input below, because
-     * collapsing them would turn "stop" into "unlimited" on a form.
-     *
-     * `inFlight` is only COUNTED when a cap is set — the read short-circuits
-     * otherwise, so an uncapped tenant does not pay a query for a figure it
-     * has no denominator for. The panel's uncapped sentence therefore does not
-     * quote it.
+     * `cap: null` means that nobody set one, and the deployment's `defaultCap`
+     * holds; `cap: 0` means no agentic run may start. Two different states, kept
+     * apart all the way to the input below.
      */
-    concurrency: { cap: number | null; inFlight: number };
+    concurrency: ConcurrencyStanding;
     /**
      * #3777 — the monthly token budget and this UTC month's spend, summed only
      * when a budget is set. OPTIONAL here so a caller that predates it reads
@@ -1004,12 +998,11 @@ export interface GovernanceBannerInput {
  */
 export function ConcurrencyPanel({
     cap,
+    defaultCap,
     inFlight,
     tenantSlug,
     canEdit = true,
-}: {
-    cap: number | null;
-    inFlight: number;
+}: ConcurrencyStanding & {
     tenantSlug: string;
     /**
      * Whether this reader may SET the cap (`admin.agent_registry`, the route's
@@ -1021,7 +1014,7 @@ export function ConcurrencyPanel({
 }) {
     const t = useTranslations('agents');
     const router = useRouter();
-    // `''` is the EMPTY input, which submits as "no cap". `'0'` is a cap of
+    // `''` is the EMPTY input, which submits as "none set". `'0'` is a cap of
     // zero. The two are different strings here for the same reason they are
     // different values in the column.
     const [draft, setDraft] = useState(cap === null ? '' : String(cap));
@@ -1081,11 +1074,9 @@ export function ConcurrencyPanel({
                     // This is a status sentence, not an empty state, so the KEY
                     // was wrong rather than the copy.
                     //
-                    // And it quotes NO COUNT. The server only counts when a cap
-                    // is set, so the figure here would be a false zero — the
-                    // same distinction `spentThisMonth` draws about its own
-                    // short circuit.
-                    ? t('register.concurrency.uncapped')
+                    // The two sentences count differently, and each says how
+                    // (`countedStatuses`).
+                    ? t('register.concurrency.uncapped', { cap: defaultCap, inFlight })
                     : t('register.concurrency.capped', { cap, inFlight })}
             </p>
             {canEdit && (
@@ -1119,7 +1110,7 @@ export function ConcurrencyPanel({
             {/* The hint tells an editor what to type, so it goes with the input. */}
             {canEdit && (
                 <p className="text-xs text-content-muted" data-testid="agents-concurrency-hint">
-                    {t('register.concurrency.hint', { max: MAX_CONCURRENCY_CAP })}
+                    {t('register.concurrency.hint', { max: MAX_CONCURRENCY_CAP, cap: defaultCap })}
                 </p>
             )}
             {error && (

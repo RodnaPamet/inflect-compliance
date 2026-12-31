@@ -126,6 +126,20 @@ async function tryClaim(tenantId: string, runId: string, token: string, ttlMs: n
     return taken === 1;
 }
 
+/**
+ * A run that waits for a place in the worker (`jobs/agent-run-places.ts`) is held
+ * by nobody and makes no progress, which is how the reaper knows a dead one. This
+ * says that it is alive. False when the run is no longer RUNNING.
+ */
+export async function noteRunWaits(tenantId: string, runId: string): Promise<boolean> {
+    const noted = await withTenantDb(tenantId, (db) =>
+        db.$executeRaw`
+            UPDATE "WorkflowRun" SET "updatedAt" = (now() AT TIME ZONE 'UTC')
+             WHERE "id" = ${runId} AND "tenantId" = ${tenantId} AND "status" = 'RUNNING'`,
+    );
+    return noted === 1;
+}
+
 async function readLease(tenantId: string, runId: string): Promise<LeaseState> {
     const rows = await withTenantDb(tenantId, (db) =>
         db.$queryRaw<Array<{ status: string; leaseHolder: string | null; leaseExpiresAt: Date | null; dbNow: Date }>>`

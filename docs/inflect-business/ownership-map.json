@@ -710,6 +710,7 @@
     "KnowledgeChunk": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
     "KnowledgeChunkEmbedding": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
     "ModuleAgentRun": {"owner": "PLATFORM", "note": "Islestone module 6.3c: a module's request for an agent's run, beside the run it names; a module reaches it only through usecases/module-agent-runs.ts."},
+    "ModuleSkillPause": {"owner": "PLATFORM", "note": "Islestone module, H7: a skill of any module paused in one workspace; written and lifted in usecases/module-skill-brake.ts alone."},
     "OrgDashboardWidget": {"owner": "GRC"},
     "OrgInitiativeLink": {"owner": "GRC"},
     "OrgMaturityRating": {"owner": "GRC"},

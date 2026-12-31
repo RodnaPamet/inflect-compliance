@@ -87,6 +87,8 @@ describeFn('a run pins the skills it was taught (real DB)', () => {
         resetSkillCache();
         await prisma.$connect();
         await prisma.tenant.create({ data: { id: TENANT, name: TENANT, slug: TENANT } });
+        // Its runs stay at work, beside each other.
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: TENANT, agentMaxConcurrentRuns: 50 } });
         const email = `${TENANT}@example.test`;
         await prisma.user.create({ data: { id: USER, email, emailHash: hashForLookup(email) } });
         await prisma.tenantMembership.create({
@@ -106,6 +108,7 @@ describeFn('a run pins the skills it was taught (real DB)', () => {
             await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
             await tx.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, TENANT);
         }).catch(() => {});
+        await prisma.tenantSecuritySettings.deleteMany({ where: { tenantId: TENANT } });
         await prisma.tenant.deleteMany({ where: { id: TENANT } });
         await prisma.user.deleteMany({ where: { id: USER } });
         await prisma.$disconnect();

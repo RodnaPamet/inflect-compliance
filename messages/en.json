@@ -7425,7 +7425,28 @@
           "PROVENANCE_WIDENED": "It now depends on a third-party supplier.",
           "MODEL_CHANGED": "The model behind it changed."
         },
-        "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}"
+        "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}",
+        "withoutApproval": {
+          "asks": "A person approves what the agent asks for with this tool.",
+          "on": "Since {when}, what the agent asks for with this tool is made without an approval: on a work item it was handed, for the assignee who handed it over. A work item from outside still waits for a person, and so does one where somebody else has written to the agent, or anything it asks for after reading personal data in another module or in email.",
+          "onlyOwner": "Only the workspace’s Owner can let it do without.",
+          "cannot": "It cannot do without yet:",
+          "stillAsks": "A person approves it all the same:",
+          "obstacle": {
+            "NO_POLICY_CARD": "the agent has no policy card",
+            "POLICY_CARD": "its policy card asks for an approval",
+            "NOT_ASSESSED": "its risk has not been assessed",
+            "RISK_TIER": "its risk tier asks for two approvers",
+            "AUTONOMY_LEVEL": "it is registered to run unattended, which asks for two approvers"
+          },
+          "turnOn": "Do without an approval",
+          "turnOff": "Ask for an approval again",
+          "confirmTitle": "Let the agent write without an approval?",
+          "confirmBody": "When the assignee of a work item hands it to this agent, what the agent asks for with {toolName} on that item, or on a new one beneath it, is made at once in the assignee’s name. Nobody sees it first, and the project’s rules act on it as on any change. A work item that came from outside still waits for a person: a request, an import, a Slack message, whatever a program added with an API key, and any copy of these. So does an item where somebody else has written to the agent, and whatever the agent asks for once it has read personal data elsewhere, such as a CRM record or an email. An agent that works with a key of its own waits as soon as it has a tool that could read such data. The item’s activity and the audit log say that the agent did it and that nobody approved it.",
+          "done": "{toolName} no longer asks for an approval",
+          "undone": "{toolName} asks for an approval again",
+          "failed": "This could not be changed. Try again."
+        }
       },
       "coverage": {
         "summaryHeading": "Agentic risk coverage",
@@ -9131,6 +9152,9 @@
     "auditLogOlder": "Older entries",
     "auditLogNewest": "Newest entries",
     "auditLogPages": "Audit log pages",
+    "auditLogAgentFor": "{agent} (agent) for {person}, without an approval",
+    "auditLogAnAgentFor": "An agent for {person}, without an approval",
+    "auditLogApprovedProposal": "{person}, carrying out an agent's approved proposal",
     "billingLog": {
       "event": "Event",
       "time": "Time",
@@ -10666,6 +10690,23 @@
       "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
       "automatic": "Made without an approval: {count, plural, one {# proposal} other {# proposals}}.",
       "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
+      "skills": {
+        "title": "What people decided",
+        "rule": "Once a day each kind of proposal is looked at over the last {days} days. If people refused more than {percent} percent of it, out of at least {decided} decisions, it is paused in this workspace.",
+        "notCounted": "What ran out of time, or could not be made any more when it was refused, does not count as refused. Only a draft can be edited before it is used; a proposal is approved or refused as it stands.",
+        "empty": "Nothing was proposed here in the last {days} days.",
+        "counts": "{proposed} proposed: {approved} approved, {refused} refused, {waiting} waiting",
+        "draftCounts": "{proposed} drafted: {approved} used as written, {edited} used with edits, {refused} refused, {waiting} not decided",
+        "paused": "Paused",
+        "pausedWhy": "Paused on {date}, because people had refused {refused} of {decided}. Nothing new is proposed; what already waits can still be decided. Once it may propose again, it is counted from that moment.",
+        "lift": "Let it propose again",
+        "liftNamed": "Let it propose again: {skill}",
+        "liftFailed": "It is still paused, because the change did not go through. Try again."
+      },
+      "question": {
+        "pm-request-triage": "Suggestion for a request",
+        "pm-status-report": "Text for a status report"
+      },
       "module": {
         "CRM": "CRM",
         "ERP": "ERP",
@@ -14772,13 +14813,13 @@
       },
       "concurrency": {
         "heading": "Concurrent runs",
-        "uncapped": "No cap configured — any number of agentic runs may execute at once.",
-        "capped": "Cap {cap}, with {inFlight} in flight.",
+        "uncapped": "No number is set here, so the default of this installation holds: up to {cap} at work at once, with {inFlight} at work now. Runs that wait for a person do not count.",
+        "capped": "Cap {cap}, with {inFlight} open now. Runs that wait for a person count too.",
         "inputLabel": "Concurrent run cap",
-        "placeholder": "No cap",
+        "placeholder": "Default",
         "save": "Save cap",
-        "hint": "Leave empty for no cap, or enter a whole number up to {max}; 0 stops new agentic runs without engaging a kill switch. Separate from the monthly token budget, which bounds spend rather than simultaneity.",
-        "invalid": "Enter a whole number from 0 to {max}, or leave it empty for no cap.",
+        "hint": "Leave empty for the default of this installation ({cap}), or enter a whole number up to {max}; 0 stops new agentic runs without engaging a kill switch. Separate from the monthly token budget, which bounds spend rather than simultaneity.",
+        "invalid": "Enter a whole number from 0 to {max}, or leave it empty for the default.",
         "saveFailed": "Could not save the cap. Try again."
       },
       "budget": {
@@ -14838,7 +14879,7 @@
       "accessMessage": "You do not have permission to review agent proposals. Contact your workspace administrator to request access.",
       "crumb": "Agent proposals",
       "title": "Agent proposals",
-      "description": "Proposals waiting for a person to decide: from an agent's propose tools, from Inflect's own workflow runs, from a request somebody composed, and finding proposals raised when internal audit dissents from a sampled workpaper. Approve to make the change; reject to discard it. Nothing is written until a person approves.",
+      "description": "Proposals waiting for a person to decide: from an agent's propose tools, from Inflect's own workflow runs, from a request somebody composed, and finding proposals raised when internal audit dissents from a sampled workpaper. Approve to make the change; reject to discard it. Nothing listed here is written until a person approves.",
       "descriptionModules": "Changes your agents proposed, waiting for a person to decide. Approve to make the change; reject to discard it.",
       "approveFailed": "Failed to approve",
       "rejectFailed": "Failed to reject",
@@ -15157,7 +15198,7 @@
       "accessMessage": "You do not have permission to view agent runs. Contact your workspace administrator to request access.",
       "crumb": "Agent runs",
       "title": "Agent runs",
-      "description": "Multi-step agentic workflows. A change a run makes to this workspace is a proposal a person approves before it is applied. A write to a connected external system follows that connection's write mode, and at Automatic it is sent without a per-write approval.",
+      "description": "Multi-step agentic workflows. A change a run makes to this workspace is a proposal a person approves before it is applied, unless an Owner lets the agent use that tool without an approval. A write to a connected external system follows that connection's write mode, and at Automatic it is sent without a per-write approval.",
       "startWorkflow": "Start a workflow",
       "startFailed": "Failed to start",
       "resumeFailed": "Failed to resume",
@@ -17098,7 +17139,7 @@
         "effortHint": "How much the model reasons before it answers.",
         "maxTurnsHint": "The most model turns a run may take, from 1 to {max}.",
         "compactionHint": "When a run's next request would pass the threshold, the model summarises the earlier turns and the run carries on from the summary. The instructions, the skills it activated, refused calls, proposals and the last turn's results are always kept word for word. By default this happens at about {tokens} tokens. A version can turn it off or lower the threshold, never raise it.",
-        "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
+        "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. What is made without an approval stops no run. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
         "compactionThresholdLabel": "Threshold, in tokens",
         "compactionThresholdHint": "From {min} to {max} tokens.",
         "memoryHint": "Whether the agent recalls what it learnt in earlier runs, and keeps new things it learns. Memories belong to this agent alone. A version that uses memory also ticks recall_memory under Tools, which the agent must be granted.",
@@ -17106,7 +17147,7 @@
         "memoryRetentionHint": "A memory is deleted when this time has passed.",
         "memoryCategoriesLabel": "Kinds of memory",
         "memoryCategoriesHint": "What the agent recalls and keeps. The agent is told not to keep anything about a person’s private life or health.",
-        "outputKindHint": "Proposals are never applied by the agent. A person decides each one.",
+        "outputKindHint": "A person decides each proposal, unless an Owner lets the agent use that tool without an approval.",
         "triggersHint": "What may start a run of this profile.",
         "delegationHint": "Somebody hands it a work item in Islestone, and it starts at once.",
         "delegationLacksTool": "Without the tool {tool} the agent cannot read the work item, so nobody can hand it one.",
@@ -17898,6 +17939,7 @@
     "colAgentPack": "Reviewer pack",
     "agentPackMissing": "No pack yet",
     "agentPackUnused": "{unused} of {total} grants unused in the window",
+    "agentPackWithoutApproval": "May use {count, plural, one {# tool} other {# tools}} without an approval",
     "agentPackHarness": "Harness {level} ({drift})",
     "agentPackGuardFlags": "{count} guard flag(s)",
     "agentPackBreakerTripped": "breaker tripped",
@@ -21756,8 +21798,8 @@
     "conversationLabel": "This conversation",
     "emptyTitle": "Ask about what you are looking at",
     "emptyDescription": "The assistant reads this workspace's live data and names the page that shows it. What it proposes goes to the approval queue, where a person decides.",
-    "emptyDescriptionModule": "The assistant reads the work you can see here and names the page that shows it. What it proposes is shown under its answer, and nothing changes until a person approves it.",
-    "emptyDescriptionAnswersOnly": "The assistant reads the work you can see here and names the page that shows it. It only answers: what you want changed, you change yourself.",
+    "emptyDescriptionModule": "The assistant reads what you can see in {modules} and names the page that shows it. What it proposes is shown under its answer, and nothing changes until a person approves it.",
+    "emptyDescriptionAnswersOnly": "The assistant reads what you can see in {modules} and names the page that shows it. It only answers: what you want changed, you change yourself.",
     "phaseThinking": "Thinking…",
     "phaseCalling": "Reading {tool}…",
     "phaseAnswering": "Writing the answer…",
@@ -21765,6 +21807,7 @@
     "toolFailed": "{tool} — unavailable",
     "toolTruncated": "{tool} — partial result",
     "truncatedNotice": "Some results were too large to read in full, so this answer is based on a partial set. Treat totals as incomplete.",
+    "notRead": "Not in what the assistant read, so worked out by it or mistaken: {said}. Check before you rely on it.",
     "refusalTitle": "The assistant stopped",
     "haltTitle": "The assistant stopped early",
     "errorTitle": "Something went wrong",
@@ -22118,6 +22161,7 @@
       "CONNECTION_READ_ONLY": "Not offered: the tool writes and its connection takes no writes.",
       "RETRIEVER_NOT_EVALUATED": "Not offered: knowledge search is offered only once an evaluation record for this deployment’s retriever passes its floors, and none does yet.",
       "SKILL_NOT_EVALUATED": "Not offered: this tool is offered only once a model has passed the evaluation of the skill behind it, and none has yet.",
+      "SKILL_PAUSED": "Not offered: people in this workspace refused most of what this tool proposed, so it is paused here. An owner or administrator can let it propose again under Admin → AI features.",
       "CODE_EXECUTION_OFF": "Not offered: agent code execution is turned off for this workspace. An owner turns it on under Admin, AI features.",
       "AGENT_NOT_ACTIVE": "Not offered: the agent is not active, so none of its runs are admitted.",
       "BEYOND_CEILING": "Unreachable: the tool needs a higher autonomy rung than this agent’s ceiling.",
@@ -22462,6 +22506,8 @@
       "PM_AUTOMATION_RULE_HELD_SEAT": "Automation rule on hold",
       "PM_AUTOMATION_LIMIT_RULE": "Automation limit reached",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation limit reached",
+      "PM_AUTOMATION_AGENT_LIMIT_RULE": "Automation limit reached",
+      "PM_AUTOMATION_AGENT_LIMIT_WORKSPACE": "Automation limit reached",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "Automation rules to review",
       "PM_AUTOMATION_AUTHOR_LEFT": "Automation rules to review",
       "TASK_ASSIGNED": "You were assigned a task",
@@ -22514,7 +22560,8 @@
       "CLIENT_DATA_NOT_FINISHED": "Client data import not finished",
       "CLIENT_DATA_STOPPED": "Client data import stopped",
       "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used",
-      "SCIM_KEYS_AND_LINKS_STOPPED": "Your directory ended a membership, and keys or links stopped"
+      "SCIM_KEYS_AND_LINKS_STOPPED": "Your directory ended a membership, and keys or links stopped",
+      "MODULE_SKILL_PAUSED": "One kind of AI proposal in {module} is paused"
     }
   },
   "auditCodes": {
@@ -22590,6 +22637,7 @@
       "AGENT_PROPOSAL_APPROVAL_FAILED": "Agent proposal approval failed",
       "AGENT_PROPOSAL_APPROVAL_RECORDED": "Agent proposal approval recorded",
       "AGENT_PROPOSAL_APPROVED": "Agent proposal approved",
+      "AGENT_PROPOSAL_AUTOMATIC": "Agent proposal made without an approval",
       "AGENT_PROPOSAL_CREATED": "Agent proposal created",
       "AGENT_PROPOSAL_EXPIRED": "Agent proposal expired",
       "AGENT_PROPOSAL_QUARANTINED": "Agent proposal quarantined",
@@ -22624,6 +22672,8 @@
       "AGENT_STARTING_FACTS_ADDED": "Agent starting facts added",
       "AGENT_SUSPENDED": "Agent suspended",
       "AGENT_TOKEN_BUDGET_SET": "Agent's own monthly token budget set",
+      "AGENT_TOOL_AUTOMATIC_OFF": "Agent tool approval required again",
+      "AGENT_TOOL_AUTOMATIC_ON": "Agent tool approval waived",
       "AGENT_TOOL_GRANTED": "Agent tool granted",
       "AGENT_TOOL_REVOKED": "Agent tool revoked",
       "AGENT_TURN_CAPS_CHANGED": "Agent turn caps changed",
@@ -23210,6 +23260,8 @@
       "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
       "MODULE_RECORDS_EXPORTED": "Module records exported",
       "MODULE_FILE_EXPORTED": "File of a module exported",
+      "MODULE_SKILL_PAUSED": "AI skill paused in a module",
+      "MODULE_SKILL_RESUMED": "AI skill of a module may propose again",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
@@ -24338,6 +24390,7 @@
       "questionnaire_template": "Questionnaire template",
       "readiness_snapshot": "Readiness snapshot",
       "registered_agent": "Registered agent",
+      "module_skill_pause": "AI skill pause",
       "registered_agent_tool": "Registered agent tool",
       "reminder_history": "Reminder history",
       "report": "Report",
@@ -26312,9 +26365,12 @@
       "PM_AUTOMATION_RULE_HELD_SEAT": "The rule \"{rule}\" is on hold: somebody it names has no seat in Islestone. Turn it on again once they have one, or name somebody else.",
       "PM_AUTOMATION_LIMIT_RULE": "The rule \"{rule}\" reached its limit for this hour. Until the next hour it does nothing.",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.",
+      "PM_AUTOMATION_AGENT_LIMIT_RULE": "The rule \"{rule}\" has handed {limit} work items to an agent within an hour, which is the most a rule may. Until the next hour it hands over no more.",
+      "PM_AUTOMATION_AGENT_LIMIT_WORKSPACE": "Automation rules have handed {limit} work items to agents within an hour, which is the most they may together. Until the next hour they hand over no more.",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "The person who made the rules {rules} and {count} more left this workspace. The rules keep running.",
       "PM_AUTOMATION_AUTHOR_LEFT": "The person who made the rules {rules} left this workspace. The rules keep running.",
       "pmSomebody": "Someone",
+      "pmAnAgent": "An agent",
       "pmAWorkItem": "a work item",
       "pmDetail": {
         "commented": "new comment",
@@ -26436,7 +26492,8 @@
       "CLIENT_DATA_NOT_FINISHED": "An import you started could not be finished and nothing of the file was imported. Open it to see why.",
       "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.",
       "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
-      "SCIM_KEYS_AND_LINKS_STOPPED": "{who} was deactivated in this workspace by your identity provider (SCIM). Keys and links they had made that stopped for good: {number}. If a system still uses one of the keys, create a new one for it."
+      "SCIM_KEYS_AND_LINKS_STOPPED": "{who} was deactivated in this workspace by your identity provider (SCIM). Keys and links they had made that stopped for good: {number}. If a system still uses one of the keys, create a new one for it.",
+      "MODULE_SKILL_PAUSED": "People here refused most of what one AI skill of {module} proposed, so it proposes nothing new for now. What already waits can still be decided. Admin, AI features shows which skill it is, and you can let it propose again there."
     }
   },
   "agentMetrics": {
@@ -45562,6 +45619,7 @@
           },
           "archivedProject": "Archived project: read-only",
           "subItemOf": "Sub-item of",
+          "madeBy": "Made by: {who}",
           "deleteItem": "Delete work item",
           "sheetTitle": "Work item",
           "openFullPage": "Open full page",
@@ -45631,7 +45689,7 @@
           "nobody": "No agent",
           "search": "Search agents…",
           "handOverTitle": "Hand this work item to {agent}",
-          "handOverDescription": "The agent reads the item, works on it and writes back here. It changes the item only by a proposal that a person approves. You can write to it and stop it at any time.",
+          "handOverDescription": "The agent reads the item, works on it and writes back here. A person approves each change it asks for, unless the workspace’s Owner lets this agent make it at once. You can write to it and stop it at any time.",
           "replaces": "{agent} is working on this item now and will stop.",
           "becomesAssignee": "Nobody is assigned to this item, so it will be assigned to you: a person always answers for the work.",
           "ask": "What the agent should do",
@@ -45666,6 +45724,11 @@
             "HELD_BACK": "Its proposal was held back by the workspace's AI safety check",
             "AUTOMATIC": "Made at once, as {who}, and reviewed by nobody"
           },
+          "said": {
+            "proposed": "Proposed a change.",
+            "waits": "Proposed a change that waits for a person’s approval.",
+            "made": "Made a change by itself, without an approval."
+          },
           "startsHere": "Starts at once",
           "notThisMonth": "Cannot start this month",
           "worksElsewhere": "Works elsewhere, picks the work up when it looks",
@@ -45685,9 +45748,11 @@
           "needsAssignee": "Nobody is assigned to this item. Assign somebody first: a person always answers for the work.",
           "asked": "Asked {agent}",
           "askedRemoved": "Asked an agent that has been removed since",
+          "askedAnAgent": "Asked an agent",
           "openSession": "Open the agent session",
           "inComment": "In a comment",
           "inDeletedComment": "In a comment that has been deleted",
+          "unknownKeys": "Not the key of any work item here: {keys}",
           "openComment": "Open the comment",
           "run": {
             "STARTING": "Starting",
@@ -45701,11 +45766,11 @@
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
             "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
-            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
+            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows, or their open runs hold what is left of its budget for the month. It tries again by itself."
           },
           "notStarted": {
             "NOT_ALLOWED": "The person the agent works for has left the workspace or may not start agent runs.",
-            "NOT_RUNNABLE": "The agent is stopped or not active, it has no approved version that a work item may start, or this workspace keeps its AI inside the deployment, where no such agent can run.",
+            "NOT_RUNNABLE": "The agent is stopped or not active, it has no approved version that a work item may start, this workspace keeps its AI inside the deployment, where no such agent can run, or what it proposes is paused here because people refused most of it.",
             "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
@@ -45739,11 +45804,12 @@
             "NOT_STARTED": "Ended on {date}: the agent could not start",
             "RUN_FAILED": "Ended on {date}: the agent's run failed",
             "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
-            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent or held back its answer"
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check stopped the agent, or its answer is held back because it holds a secret or the agent read personal data outside Islestone"
           }
         },
         "delegateList": {
           "removedAgent": "Removed agent",
+          "anAgent": "An agent",
           "cardPrefix": "Agent {agent}:",
           "status": {
             "PENDING": "Waiting to start",
@@ -45866,7 +45932,8 @@
           "firmWaitEndedToo": "{what}, which ended the wait on {name}",
           "automation": "Automation: {name}",
           "automationRuleGone": "a removed rule",
-          "byAgent": "{agent} for {person} (without an approval)"
+          "byAgent": "{agent} for {person} (without an approval)",
+          "older": "Show older entries"
         },
         "relation": {
           "blocks": "Blocks",
@@ -48026,6 +48093,7 @@
         "question": "Question",
         "text": "Answer",
         "restsOn": "What it rests on",
+        "nowhere": "In no source below that you can open, nor in the question: {said}. Check it before you approve.",
         "page": "Page",
         "quoted": "“{line}”",
         "fromComment": "From a comment",
@@ -48049,6 +48117,7 @@
         "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
         "notEvaluated": "This is not open: the AI model used here has not passed its evaluation.",
         "stopped": "AI is stopped here for now. Try again later.",
+        "paused": "People here refused most of these answers, so the AI model is not asked for now. An owner or administrator can allow it again under Admin → AI features.",
         "monthUsedUp": "The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).",
         "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
         "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
@@ -49334,7 +49403,8 @@
             "heading": "You were mentioned",
             "comment": "{who} mentioned you in a comment on a work item:",
             "description": "{who} mentioned you in the description of a work item:",
-            "somebody": "Someone"
+            "somebody": "Someone",
+            "anAgent": "An agent"
           },
           "commented": {
             "subject": "New comment on {label}",
@@ -51263,6 +51333,7 @@
           "OUT_OF_SCOPE": "Outside the rule's project",
           "RULE_NOT_ON": "The rule was not on",
           "LIMIT_REACHED": "A limit on executions was reached",
+          "AGENT_LIMIT_REACHED": "The hourly limit on work items handed to agents was reached",
           "DEPTH_LIMIT": "Too many rules in one cascade",
           "PROJECT_ARCHIVED": "The project is archived or deleted",
           "CONFIG_INVALID": "The action's settings are not valid",

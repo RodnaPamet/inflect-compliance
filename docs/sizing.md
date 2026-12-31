@@ -144,6 +144,9 @@ per 60 seconds. No environment variable changes either.
 - If more than 50 jobs a minute arrive for long, the queue grows whatever the
   machine's size. Raising the limiter is a code change.
 - If jobs wait while host CPU is idle, raise `concurrency`, also in code.
+- At most 3 of the 5 places hold agent runs (`AGENT_RUN_PLACES`,
+  `src/app-layer/jobs/agent-run-places.ts`). A run beyond them waits its turn in
+  the queue. Raise the two together, and leave places for the other jobs.
 - If jobs wait and host CPU is busy, the machine is the constraint.
 
 The compose file defines one `worker` and has no replica setting.

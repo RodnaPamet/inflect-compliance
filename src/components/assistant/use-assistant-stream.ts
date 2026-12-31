@@ -42,6 +42,8 @@ export interface AssistantTurnState {
     pages: readonly string[];
     /** The held modules' records `answer` names: what may be linked in it, and drawn below it. */
     records: readonly AnswerRecords[];
+    /** The keys, dates and figures in `answer` that stand in nothing the assistant read for it (gate H7). */
+    notRead: readonly string[];
     /** The charts and files the answer came with. */
     attachments: readonly AnswerAttachment[];
     /** Of a saved turn: charts and files that were too large to keep with it. */
@@ -143,6 +145,7 @@ const IDLE: AssistantTurnState = {
     answerSentence: null,
     pages: [],
     records: [],
+    notRead: [],
     attachments: [],
     attachmentsLeftOut: 0,
     saved: null,
@@ -243,6 +246,8 @@ export function applyAssistantEvent(
             };
         case 'records':
             return { ...state, records: event.records };
+        case 'notRead':
+            return { ...state, notRead: event.said };
         case 'attachments':
             return { ...state, attachments: event.attachments, attachmentsLeftOut: event.leftOut ?? 0 };
         case 'remembered':

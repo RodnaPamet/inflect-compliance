@@ -70,6 +70,7 @@ import { DelegateProperty } from './detail/DelegateProperty';
 import { PropertyRow } from './detail/PropertyRow';
 import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
+import { useWhoWrote } from './detail/who-wrote';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
 
 /** The item's checklist records, and the record that opened it (A33c). */
@@ -122,6 +123,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     // While a review round is open the item waits on its open step's reviewers, read-only (A13d).
     const reviewWaitingOn = useReviewWaitingOn(item ? workItemId : null);
     const { byId: memberById } = useMembers();
+    const whoWrote = useWhoWrote();
     // A5c: the item's project's live fields, read wherever the detail opens.
     const projectFields = useProjectCustomFields(item?.projectId);
     const liveFields = useMemo(() => projectFields.filter((f) => !f.archived && f.projectId === item?.projectId), [projectFields, item?.projectId]);
@@ -435,7 +437,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             case 'activity':
                 return (
                     <div className="space-y-section">
-                        <ActivityPanel workItemId={item.id} />
+                        <ActivityPanel key={item.id} workItemId={item.id} />
                         {!guest && item.imported !== false && <ImportedChanges workItemId={item.id} />}
                     </div>
                 );
@@ -470,6 +472,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 )}
                 {!guest && <LazyItemHereNow key={item.id} workItemId={item.id} doing={doing} />}
             </div>
+            {/* 6.3e: its creator is the person the agent worked for, who never said yes to it. */}
+            {item.byAgent && <p className="text-xs text-content-muted">{t('detail.madeBy', { who: whoWrote(item.createdByUserId, item.byAgent) })}</p>}
         </div>
     );
 

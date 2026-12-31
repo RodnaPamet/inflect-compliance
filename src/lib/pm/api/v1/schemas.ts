@@ -165,6 +165,13 @@ export const Member = component(
     }),
 );
 
+/**
+ * The agent that made the item, or wrote the comment, with nobody approving it: the person
+ * beside it is whom it did so for. Null for everything else, also for what somebody approved.
+ * `name` is null once the agent is removed. Set in Islestone.
+ */
+const WrittenByAgent = z.object({ id: Id, name: z.string().nullable() }).nullable();
+
 const CustomFieldValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
 
 const workItemFields = {
@@ -212,6 +219,7 @@ export const WorkItem = component(
         ...workItemFields,
         description: ItemTextDocument.nullable(),
         descriptionText: z.string().nullable(),
+        writtenByAgent: WrittenByAgent,
     }),
 );
 
@@ -252,6 +260,7 @@ export const Comment = component(
         id: Id,
         workItemId: Id,
         authorId: Id,
+        writtenByAgent: WrittenByAgent,
         body: ItemTextDocument.nullable(),
         bodyText: z.string(),
         editedAt: Timestamp.nullable(),

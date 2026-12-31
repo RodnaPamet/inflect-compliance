@@ -1547,6 +1547,24 @@ export class WorkItemRepository {
         });
     }
 
+    /**
+     * Which of these numbers a live item has, or had before it was moved, by
+     * project. The caller has asked whether the reader sees those projects; where
+     * a moved item stands now is asked here, or its old key would tell of it.
+     */
+    static async numbersHeld(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, at: ReadonlyArray<{ projectId: string; numbers: readonly number[] }>): Promise<Map<string, ReadonlySet<number>>> {
+        const held = new Map<string, Set<number>>();
+        const take = at.reduce((sum, { numbers }) => sum + numbers.length, 0);
+        if (take === 0) return held;
+        const where = { tenantId: ctx.tenantId, OR: at.map(({ projectId, numbers }) => ({ projectId, number: { in: [...numbers] } })) };
+        const now = await db.workItem.findMany({ where: { ...where, deletedAt: null }, take, select: { projectId: true, number: true } });
+        const before = await db.workItemKeyAlias.findMany({ where, take, select: { projectId: true, number: true, workItemId: true } });
+        const seen = before.length === 0 ? [] : await WorkItemRepository.findVisibleByIds(db, ctx, v, [...new Set(before.map((a) => a.workItemId))]);
+        const moved = before.filter((a) => seen.some((i) => i.id === a.workItemId));
+        for (const { projectId, number } of [...now, ...moved]) held.set(projectId, (held.get(projectId) ?? new Set()).add(number));
+        return held;
+    }
+
     // ── Row locks for multi-item writes (Islestone's decision 173; `work-item-locks.ts`) ──
 
     /**
@@ -1723,7 +1741,7 @@ export class WorkItemRepository {
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             take: ids.length,
-            select: { version: true, type: { select: { name: true } }, ...dueReminderSelect },
+            select: { version: true, fromOutside: true, type: { select: { name: true } }, ...dueReminderSelect },
         });
     }
 
@@ -2047,8 +2065,15 @@ export class WorkItemRepository {
         return db.workItem.findFirst({
             // Deliberately not narrowed by `deletedAt`: a deleted source is a finding (it holds the rule).
             where: { id, tenantId: ctx.tenantId, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
-            select: { id: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true, archivedAt: true } }, type: { select: { archivedAt: true } } },
+            select: { id: true, projectId: true, teamId: true, deletedAt: true, fromOutside: true, project: { select: { keyPrefix: true, archivedAt: true } }, type: { select: { archivedAt: true } } },
         });
+    }
+
+    /** Which of these items say that their first words came from outside (6.3e2), for what is about to copy them. */
+    static async outsideAmong(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<ReadonlySet<string>> {
+        if (ids.length === 0) return new Set();
+        const rows = await db.workItem.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] }, fromOutside: true }, take: ids.length, select: { id: true } });
+        return new Set(rows.map((r) => r.id));
     }
 
     /**
@@ -2091,6 +2116,7 @@ export class WorkItemRepository {
                 milestoneId: true,
                 estimatePoints: true,
                 estimateMinutes: true,
+                fromOutside: true,
                 labels: { select: { labelId: true }, orderBy: { labelId: 'asc' } },
             },
         });
@@ -2348,6 +2374,8 @@ export class WorkItemRepository {
             occurrenceOn?: Date | null;
             /** A39a: when an imported item was made in its source; else now. */
             createdAt?: Date;
+            /** 6.3e2: its first words came from outside. */
+            fromOutside?: boolean;
         },
     ) {
         const row = await db.workItem.create({

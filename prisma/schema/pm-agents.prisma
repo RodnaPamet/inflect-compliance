@@ -197,7 +197,9 @@ model DelegateEntry {
   /// ENCRYPTED (manifest) and sanitised to plain text, at most 8,000
   /// characters. Untrusted: shown as text, never as HTML.
   entryText    String
-  /// An ACTION that queued a proposal names it (the Platform's `AgentProposal`; no FK).
+  /// An ACTION that queued a proposal names it (the Platform's `AgentProposal`; no
+  /// FK). The server writes it with the proposal (H7), found by the partial index
+  /// `DelegateEntry_proposal` in SQL; entries from before that may name one twice.
   proposalId   String?
   /// 6.3d: the comment a PROMPT was written in, naming the agent; no FK, since a
   /// comment may be deleted and what the agent was told stays. A comment asks one
