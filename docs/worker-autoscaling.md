@@ -17,7 +17,8 @@ container.
 - **One queue,** `inflect-jobs` (`QUEUE_NAME` in `src/app-layer/jobs/types.ts`).
 - **Two limits, both constants in `scripts/worker.ts`:** `concurrency: 5`, and
   a `limiter` of 50 jobs per 60 seconds. No environment variable changes
-  either.
+  either. At most 3 of the 5 places hold agent runs; the count is each worker
+  process's own (`src/app-layer/jobs/agent-run-places.ts`).
 - **A health check that needs work to happen.** The compose healthcheck runs
   `dist/worker-healthcheck.mjs`, which reads a heartbeat key that the worker
   refreshes each time it completes a job. A worker that is running but takes no

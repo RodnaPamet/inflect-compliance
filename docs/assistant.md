@@ -31,7 +31,10 @@ declares itself (`crm.view`, `erp.bank_view`, `pm.view`), and a turn then passes
 2. **Who has it, and what for** (`requireAssistantAccess`, below).
 3. **The rate limit** (`checkRateLimit`): a per-user burst limit
    (`AI_RISK_USER_RPM`, 5 a minute by default) and a daily quota per tenant
-   (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. `spend-ceiling.ts` derives the worst-case token cost this admits
+   (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. The turn is
+   counted right before the model is asked, in the step that compares, so of many
+   questions at once only as many are asked as there are places. With Redis down each
+   process counts for itself. `spend-ceiling.ts` derives the worst-case token cost this admits
    from the live constants; it is a statement of the bound, not a limiter.
 4. **The input guard** over the question, the person's standing instructions and
    every earlier turn (below).

@@ -31,7 +31,8 @@ export const MODULE_AGENT_RUN_RETENTION_DAYS = 90;
  *   - GROUP_BUDGET: the budget the module handed over with the request has none.
  *   - MODULE_ALLOWANCE: what the module's plan includes for the month is used up, over all the organization's
  *     workspaces (8.1c). Nobody has such an amount yet, so nothing answers this yet.
- *   - BUSY: as many runs as the workspace allows are at work. The one refusal that passes by itself.
+ *   - BUSY: as many runs as the workspace allows are at work, or those still open may use what is left of
+ *     its budget for the month. The one refusal that passes by itself.
  *   - OTHER: anything else, named in the log.
  */
 export const MODULE_RUN_REFUSALS = ['NOT_ALLOWED', 'NOT_RUNNABLE', 'TEXT_REFUSED', 'BUDGET', 'AGENT_BUDGET', 'GROUP_BUDGET', 'MODULE_ALLOWANCE', 'BUSY', 'OTHER'] as const;

@@ -351,6 +351,8 @@ describeFn('scripts/inspect-seed', () => {
         const m = second.tenants[t.slug];
         const tenantId = tenantIds[t.slug];
         const queued = enqueue as unknown as jest.Mock;
+        // None of these runs is executed here, so all stay at work beside each other. The evaluation runs one sample at a time.
+        await prisma.tenantSecuritySettings.update({ where: { tenantId }, data: { agentMaxConcurrentRuns: 50 } });
         for (const p of t.profiles) {
             queued.mockClear();
             const title = p.triggerTitles[0];

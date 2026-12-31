@@ -295,6 +295,18 @@ export class AutomationExecutionRepository {
 
 /** The defaults, which are also the most a workspace may set (CHECKs). */
 export const AUTOMATION_DEFAULT_LIMITS = { workspaceHourlyLimit: 5_000, ruleHourlyLimit: 500 } as const;
+/**
+ * How many work items an hour rules may hand to an agent, within the limits above
+ * (launch gate H7). An execution costs next to nothing; one of these starts an
+ * agent's run, which is paid for, and what sets a rule off may be a request from
+ * somebody nobody knows. Nobody sets these.
+ */
+export const AUTOMATION_AGENT_LIMITS = { workspaceHourlyLimit: 60, ruleHourlyLimit: 20 } as const;
+
+/** What an hour counts: every execution, or those that hand an item to an agent. */
+export type AutomationCount = 'executions' | 'agents';
+/** The key of a count: the workspace's (`ruleId` null) or a rule's. */
+const scopeOf = (what: AutomationCount, ruleId: string | null) => `${what === 'agents' ? 'agents:' : ''}${ruleId === null ? 'workspace' : `rule:${ruleId}`}`;
 
 const settingsSelect = { workspaceHourlyLimit: true, ruleHourlyLimit: true, version: true } satisfies Prisma.TenantAutomationSettingsSelect;
 
@@ -325,10 +337,10 @@ export class AutomationUsageRepository {
      * workspace's; then the workspace's, whose refusal gives the rule's back.
      * Answers which limit refused, or `null`.
      */
-    static async count(db: PrismaTx, ctx: Ctx, ruleId: string, hourStart: Date, limits: { workspaceHourlyLimit: number; ruleHourlyLimit: number }): Promise<'rule' | 'workspace' | null> {
-        const scope = `rule:${ruleId}`;
+    static async count(db: PrismaTx, ctx: Ctx, what: AutomationCount, ruleId: string, hourStart: Date, limits: { workspaceHourlyLimit: number; ruleHourlyLimit: number }): Promise<'rule' | 'workspace' | null> {
+        const scope = scopeOf(what, ruleId);
         if (!(await AutomationUsageRepository.take(db, ctx, scope, hourStart, limits.ruleHourlyLimit))) return 'rule';
-        if (await AutomationUsageRepository.take(db, ctx, 'workspace', hourStart, limits.workspaceHourlyLimit)) return null;
+        if (await AutomationUsageRepository.take(db, ctx, scopeOf(what, null), hourStart, limits.workspaceHourlyLimit)) return null;
         await db.$executeRaw`
             UPDATE "pm"."TenantAutomationUsage" SET "executionCount" = "executionCount" - 1
              WHERE "tenantId" = ${ctx.tenantId} AND "scope" = ${scope} AND "hourStart" = ${hourStart} AND "executionCount" > 0`;
@@ -336,9 +348,9 @@ export class AutomationUsageRepository {
     }
 
     /** Claim the hour's one bell about a limit reached (its decision 622): `true` once per hour and count, so a flood of refusals tells people once. */
-    static async claimLimitBell(db: PrismaTx, ctx: Ctx, refusedBy: 'rule' | 'workspace', ruleId: string, hourStart: Date, at: Date): Promise<boolean> {
+    static async claimLimitBell(db: PrismaTx, ctx: Ctx, what: AutomationCount, refusedBy: 'rule' | 'workspace', ruleId: string, hourStart: Date, at: Date): Promise<boolean> {
         const { count } = await db.tenantAutomationUsage.updateMany({
-            where: { tenantId: ctx.tenantId, scope: refusedBy === 'rule' ? `rule:${ruleId}` : 'workspace', hourStart, limitBellAt: null },
+            where: { tenantId: ctx.tenantId, scope: scopeOf(what, refusedBy === 'rule' ? ruleId : null), hourStart, limitBellAt: null },
             data: { limitBellAt: at },
         });
         return count > 0;

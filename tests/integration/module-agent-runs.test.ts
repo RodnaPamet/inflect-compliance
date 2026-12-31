@@ -68,6 +68,8 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
 
+/** Runs at once: enough that only the cases about that number meet it. */
+const MANY = 50;
 const SUITE = randomUUID().slice(0, 8);
 const A = `mar-a-${SUITE}`;
 const B = `mar-b-${SUITE}`;
@@ -177,7 +179,7 @@ beforeAll(async () => {
     await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
     for (const t of TENANTS) {
         await createTenantWithDek({ id: t, name: t, slug: t, organization: { connect: { id: orgId } } });
-        await prisma.tenantSecuritySettings.create({ data: { tenantId: t, agentDriver: 'TOOL_RUNNER' } });
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: t, agentDriver: 'TOOL_RUNNER', agentMaxConcurrentRuns: MANY } });
     }
     const people: Array<[string, string, Role]> = [
         ['olive', A, 'OWNER'], ['adam', A, 'ADMIN'], ['max', A, 'EDITOR'], ['vera', A, 'READER'], ['bea', B, 'OWNER'], ['ben', B, 'ADMIN'],
@@ -396,9 +398,9 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
                 await prisma.workflowRun.create({ data: { tenantId: A, workflowKey: 'at-work', status: 'RUNNING' } });
                 await settings({ agentMaxConcurrentRuns: 1 });
             },
-            () => settings({ agentMaxConcurrentRuns: null }),
+            () => settings({ agentMaxConcurrentRuns: MANY }),
         ],
-        ['OTHER', 'a workspace that allows no runs at all', {}, () => settings({ agentMaxConcurrentRuns: 0 }), () => settings({ agentMaxConcurrentRuns: null })],
+        ['OTHER', 'a workspace that allows no runs at all', {}, () => settings({ agentMaxConcurrentRuns: 0 }), () => settings({ agentMaxConcurrentRuns: MANY })],
     ])('%s: %s', async (refusal, _what, over, before, after) => {
         const req = request({
             ...over,
@@ -419,6 +421,18 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
         mockIdentityRefusal.mockResolvedValue(null);
         await clearRuns();
         expect(await startModuleAgentRun(olive(), request({ id: req.id, subjectId: req.subjectId }))).toMatchObject({ started: true });
+    });
+
+    it('of five at once in a workspace that set no number, the two its default allows', async () => {
+        await settings({ agentMaxConcurrentRuns: null });
+        try {
+            const all = await Promise.all(Array.from({ length: 5 }, () => startModuleAgentRun(olive(), request())));
+            expect(all.filter((r) => r.started)).toHaveLength(2);
+            expect(all.filter((r) => !r.started)).toEqual(Array(3).fill({ started: false, refusal: 'BUSY' }));
+            expect(await prisma.workflowRun.groupBy({ by: ['status', 'driver'], where: { tenantId: A }, _count: true })).toEqual([{ status: 'RUNNING', driver: 'TOOL_RUNNER', _count: 2 }]);
+        } finally {
+            await settings({ agentMaxConcurrentRuns: MANY });
+        }
     });
 
     it('a retry that is refused frees the record too', async () => {
