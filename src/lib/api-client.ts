@@ -56,6 +56,9 @@ export class ApiClientError extends Error {
     }
 }
 
+/** What reading an answer needs of a `Response`: a read that travelled with others in one request has no response of its own (`ApiReadsProvider`). */
+export type ApiAnswer = Pick<Response, 'ok' | 'status' | 'url' | 'json'>;
+
 // ─── Internals ───
 
 /**
@@ -73,7 +76,7 @@ export class ApiClientError extends Error {
  * this through the lenient reader turns both of those into silent behaviour
  * changes.
  */
-async function handleErrorResponse(res: Response): Promise<never> {
+async function handleErrorResponse(res: ApiAnswer): Promise<never> {
     let code = 'UNKNOWN';
     let message = `Request failed with status ${res.status}`;
     let details: unknown;
@@ -177,7 +180,11 @@ export async function apiGet<T>(
         method: 'GET',
         ...init,
     });
+    return apiAnswer<T>(res, schema);
+}
 
+/** What `apiGet` makes of an answer: its typed data, or the `ApiClientError` it stands for. */
+export async function apiAnswer<T>(res: ApiAnswer, schema?: ZodSchema<T>): Promise<T> {
     if (!res.ok) await handleErrorResponse(res);
 
     const data = await res.json();
