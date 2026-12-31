@@ -23,11 +23,11 @@ export const handleSummary = summaryOf('pm-board');
 export default function board(data) {
     const started = Date.now();
     const page = http.get(`${target.baseUrl}/t/${target.tenant}/pm/projects/${data.board.keyPrefix}`, { ...asked(data, 'board-page'), redirects: 0 });
-    const lists = data.board.stateIds.map((stateId) => `list=${encodeURIComponent(`projectId=${data.board.id}&stateId=${stateId}&order=manual&limit=50`)}`);
-    const columns = http.get(api(`/work-items/lists?${lists.join('&')}`), asked(data, 'board-load'));
+    const reads = data.board.stateIds.map((stateId) => `read=${encodeURIComponent(`work-items?projectId=${data.board.id}&stateId=${stateId}&order=manual&limit=50`)}`);
+    const columns = http.get(api(`/together?${reads.join('&')}`), asked(data, 'board-load'));
     const took = Date.now() - started;
-    // A column may be empty, so an answer that is a list is one; a refused one is `null`.
-    const good = answers(columns, 'board-load', 200, (body) => body.lists.length === lists.length && body.lists.every((list) => Array.isArray(list?.items)));
+    // A column may be empty, so an answer that is a list is one; a refused one has a status of its own.
+    const good = answers(columns, 'board-load', 200, (body) => body.answers.length === reads.length && body.answers.every((column) => column?.status === 200 && Array.isArray(column.body.items)));
     // A board that did not open has no time.
     if (page.status === 200 && good) boardLoad.add(took);
     sleep(target.pause);
