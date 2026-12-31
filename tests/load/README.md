@@ -247,7 +247,7 @@ account but the seed's.
 | Script         | One turn of one person                                                            | Limits at 10,000 items (`p95`)                                   |
 | -------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `pm-list.js`   | One of four lists: a project's, by due date, by a custom field, with words        | 250 ms, 375 ms, 438 ms, 338 ms                                   |
-| `pm-board.js`  | The board's page, then the first cards of every column together                   | 250 ms a column, 625 ms the whole (`pm_board_load`)              |
+| `pm-board.js`  | The board's page, then the first cards of every column in one request             | 625 ms for the columns, and for the page with them (`pm_board_load`) |
 | `pm-search.js` | Work items and files for a word, in English or Bulgarian                          | 313 ms each                                                      |
 | `pm-writes.js` | A new item, its title changed, moved to another column, put beside another        | 500 ms each                                                      |
 
