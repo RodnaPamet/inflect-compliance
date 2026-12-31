@@ -70,7 +70,7 @@ export function scopeOf(ctx: RequestContext, row: Pick<ExportRow, 'bookId' | 'st
 }
 
 /** A stored file's bytes, from whichever store holds it: the store may have changed since it was written. */
-export async function* storedBytes(ctx: RequestContext, key: string): AsyncGenerator<Uint8Array> {
+export async function* storedBytes(ctx: Pick<RequestContext, 'tenantId'>, key: string): AsyncGenerator<Uint8Array> {
     const object = await findObjectByKey(key, { tenantId: ctx.tenantId });
     if (!object) throw exportUnreadable();
     yield* object.open();
