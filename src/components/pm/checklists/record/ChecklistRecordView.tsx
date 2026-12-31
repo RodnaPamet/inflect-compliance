@@ -16,11 +16,11 @@
  * record. Every control follows the read's `viewer`, asked on the server.
  */
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useIsGuest } from '@/components/guest/guest-view';
+import Link, { TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
@@ -31,7 +31,6 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { ShadedRow } from '@/components/ui/shaded-row';
-import { TextLink } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import {
