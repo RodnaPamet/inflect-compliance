@@ -14793,13 +14793,13 @@
       },
       "concurrency": {
         "heading": "Concurrent runs",
-        "uncapped": "No cap configured — any number of agentic runs may execute at once.",
-        "capped": "Cap {cap}, with {inFlight} in flight.",
+        "uncapped": "No number is set here, so the default of this installation holds: up to {cap} at work at once, with {inFlight} at work now. Runs that wait for a person do not count.",
+        "capped": "Cap {cap}, with {inFlight} open now. Runs that wait for a person count too.",
         "inputLabel": "Concurrent run cap",
-        "placeholder": "No cap",
+        "placeholder": "Default",
         "save": "Save cap",
-        "hint": "Leave empty for no cap, or enter a whole number up to {max}; 0 stops new agentic runs without engaging a kill switch. Separate from the monthly token budget, which bounds spend rather than simultaneity.",
-        "invalid": "Enter a whole number from 0 to {max}, or leave it empty for no cap.",
+        "hint": "Leave empty for the default of this installation ({cap}), or enter a whole number up to {max}; 0 stops new agentic runs without engaging a kill switch. Separate from the monthly token budget, which bounds spend rather than simultaneity.",
+        "invalid": "Enter a whole number from 0 to {max}, or leave it empty for the default.",
         "saveFailed": "Could not save the cap. Try again."
       },
       "budget": {
@@ -22484,6 +22484,8 @@
       "PM_AUTOMATION_RULE_HELD_SEAT": "Automation rule on hold",
       "PM_AUTOMATION_LIMIT_RULE": "Automation limit reached",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation limit reached",
+      "PM_AUTOMATION_AGENT_LIMIT_RULE": "Automation limit reached",
+      "PM_AUTOMATION_AGENT_LIMIT_WORKSPACE": "Automation limit reached",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "Automation rules to review",
       "PM_AUTOMATION_AUTHOR_LEFT": "Automation rules to review",
       "TASK_ASSIGNED": "You were assigned a task",
@@ -26337,6 +26339,8 @@
       "PM_AUTOMATION_RULE_HELD_SEAT": "The rule \"{rule}\" is on hold: somebody it names has no seat in Islestone. Turn it on again once they have one, or name somebody else.",
       "PM_AUTOMATION_LIMIT_RULE": "The rule \"{rule}\" reached its limit for this hour. Until the next hour it does nothing.",
       "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.",
+      "PM_AUTOMATION_AGENT_LIMIT_RULE": "The rule \"{rule}\" has handed {limit} work items to an agent within an hour, which is the most a rule may. Until the next hour it hands over no more.",
+      "PM_AUTOMATION_AGENT_LIMIT_WORKSPACE": "Automation rules have handed {limit} work items to agents within an hour, which is the most they may together. Until the next hour they hand over no more.",
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "The person who made the rules {rules} and {count} more left this workspace. The rules keep running.",
       "PM_AUTOMATION_AUTHOR_LEFT": "The person who made the rules {rules} left this workspace. The rules keep running.",
       "pmSomebody": "Someone",
@@ -45731,7 +45735,7 @@
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
             "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
-            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
+            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows, or their open runs hold what is left of its budget for the month. It tries again by itself."
           },
           "notStarted": {
             "NOT_ALLOWED": "The person the agent works for has left the workspace or may not start agent runs.",
@@ -51293,6 +51297,7 @@
           "OUT_OF_SCOPE": "Outside the rule's project",
           "RULE_NOT_ON": "The rule was not on",
           "LIMIT_REACHED": "A limit on executions was reached",
+          "AGENT_LIMIT_REACHED": "The hourly limit on work items handed to agents was reached",
           "DEPTH_LIMIT": "Too many rules in one cascade",
           "PROJECT_ARCHIVED": "The project is archived or deleted",
           "CONFIG_INVALID": "The action's settings are not valid",

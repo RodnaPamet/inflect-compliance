@@ -14,7 +14,8 @@
  * every card. Reserving the engine ceiling therefore never UNDERSTATES a run's
  * worst case. It can overstate it for a narrowed agent, which refuses a run a
  * little earlier than the budget strictly requires: the safe direction, and
- * not worth a card read on the hot path of every run start.
+ * not worth a card read before anything else is known. The exact check, later,
+ * counts the run at its own cap.
  * `tests/unit/agent-monthly-budget.test.ts` asserts the inequality, so a card
  * that could ever RAISE the ceiling fails there rather than letting a run spend
  * past the budget this check reserved.
@@ -22,16 +23,16 @@
 import prisma from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
-import { badRequest, forbidden } from '@/lib/errors/types';
+import { badRequest, forbidden, type AppError } from '@/lib/errors/types';
 import { assertAgentGovernanceAdmin } from '@/app-layer/policies/agent-governance.policies';
 import { appendAuditEntry } from '@/lib/audit';
 import type { RequestContext } from '@/app-layer/types';
 
+import type { BudgetUse } from './run-budgets';
 import { ENGINE_RUN_CAPS } from './run-caps';
 import {
     evaluateMonthlyBudget,
     monthStartUtc,
-    monthlyBudgetRefusalMessage,
     monthlyBudgetSettingRefusal,
     MONTHLY_BUDGET_SETTING_MESSAGE,
     type MonthlyBudgetVerdict,
@@ -122,38 +123,43 @@ export async function evaluateMonthlyBudgetForRun(
 }
 
 /**
- * Enforce the budget. Throws a typed `forbidden` carrying both numbers.
+ * The refusal, in words for whoever asked for the run: what is used up, when it
+ * starts again or what to do. `held` is what the workspace's other live runs may
+ * still use, 0 where nobody counted it. The code travels as the `reason`.
  *
- * Call this BEFORE the run row is written. A refusal that happens after
- * `createSealedRun` leaves a RUNNING row nothing will ever advance, which the
- * `agentic-run-settlement` sweep would later have to reap as a crashed
- * executor — a refusal disguised as an outage.
+ * TWO CODES, BECAUSE ONLY ONE OF THEM PASSES. Where the run would fit beside what is
+ * used, only what the open runs hold is in its way, and they give back what they do not
+ * use when they end: HELD, and whoever may wait does (a rule's run, a module's). EXCEEDED
+ * stays so until the month ends or somebody raises the budget.
+ */
+export function overWorkspaceBudget(budgetTokens: number, { used, held }: BudgetUse, runTokenCap: number): AppError {
+    const details = { reason: 'MONTHLY_TOKEN_BUDGET_EXCEEDED' };
+    if (budgetTokens === 0) {
+        return forbidden('No agent run can start in this workspace, because its monthly token budget is set to 0. An administrator can change it on the Agents page.', details);
+    }
+    const passes = used + runTokenCap <= budgetTokens;
+    return forbidden(
+        passes
+            ? `The agents of this workspace have used ${used} of their ${budgetTokens} tokens for this month, and runs that are still open may use ${held} more, which leaves too little for another run. Try again when one has ended, or ask an administrator to raise the budget on the Agents page.`
+            : `The agents of this workspace have used ${used} of their ${budgetTokens} tokens for this month, which leaves too little for another run. The budget starts again on the first day of next month (UTC), and an administrator can raise it on the Agents page.`,
+        passes ? { reason: 'MONTHLY_TOKEN_BUDGET_HELD' } : details,
+    );
+}
+
+/**
+ * The EARLY check, at the door. Throws a typed `forbidden`.
  *
- * ── CHECKED, NOT RESERVED — AND THE BOUND ON THAT ───────────────────────────
+ * It is cheap and refuses most starts over a budget before any work is done, but
+ * it is not exact: `spentThisMonth` is read outside any lock and knows only what
+ * is RECORDED, and a run that works, or waits for a person for days, records
+ * what it uses as it goes. Until launch gate H7 it was the only check, so every
+ * start made while earlier runs were live read the same sum and passed, one at a
+ * time as well as together.
  *
- * `spentThisMonth` is an aggregate read outside any transaction, and nothing
- * is written to claim the headroom this verdict just granted. So N starts that
- * interleave between the read and their first charge all see the same spend
- * and all pass, and the month can end over budget by at most
- *
- *     (N - 1) x runTokenCap
- *
- * where N is the number of run starts overlapping one read. The verdict is
- * `spentThisMonth + runTokenCap > budgetTokens`, so each one individually was
- * honest about its own worst case; what no one of them could see was the
- * others.
- *
- * NOT FIXED HERE, deliberately. A reservation needs somewhere to hold the
- * claim — a counter row taken under a transaction, or an advisory lock on the
- * tenant — and releasing it correctly on every exit a run can take (completed,
- * failed, guard-halted, killed, reaped) is the part that goes wrong. That is a
- * schema and concurrency decision, not a tightening.
- *
- * What bounds the exposure meanwhile: the overshoot is proportional to
- * CONCURRENT STARTS, not to time, and the per-run cap bounds each term. A
- * tenant starting runs one at a time cannot overshoot at all, and the
- * governance pack reports spend against budget from the same column, so an
- * overshoot is visible rather than silent.
+ * What holds the workspace to its number is `assertWithinWorkspaceBudget`
+ * (`run-budgets-policy.ts`), in the transaction that creates the run and under
+ * the workspace's start lock: what the month's runs used and what the live ones
+ * may still use, this one with them. It is asked for the budget this answers.
  */
 export async function assertWithinMonthlyBudget(
     ctx: RequestContext,
@@ -168,7 +174,7 @@ export async function assertWithinMonthlyBudget(
             budgetTokens: verdict.budgetTokens,
             runTokenCap: verdict.runTokenCap,
         });
-        throw forbidden(monthlyBudgetRefusalMessage(verdict), { reason: 'MONTHLY_TOKEN_BUDGET_EXCEEDED' });
+        throw overWorkspaceBudget(verdict.budgetTokens ?? 0, { used: verdict.spentThisMonth, held: 0 }, verdict.runTokenCap);
     }
     return verdict;
 }

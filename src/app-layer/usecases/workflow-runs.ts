@@ -76,7 +76,7 @@ import {
     OPERATOR_ABORT_MESSAGE,
     readRunSettlementState,
 } from '@/lib/agentic/drivers/run-settlement';
-import { isLiveRunStatus, LIVE_RUN_STATUSES } from '@/lib/agentic/run-concurrency';
+import { isLiveRunStatus, LIVE_RUN_STATUSES, type ConcurrencyLimit } from '@/lib/agentic/run-concurrency';
 import { parseEnumListFilter } from '@/app-layer/domain/list-filter';
 import { assertCanRead, assertCanWrite } from '@/app-layer/policies/common';
 import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
@@ -113,7 +113,7 @@ import { resolveRunSkillMount } from '@/lib/agentic/flue/skills/tenant-mount';
 import { pinForRow, type MountedSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
 import { resolveDriverForRun } from '@/lib/agentic/agent-driver-policy';
 import { assertWithinMonthlyBudget } from '@/lib/agentic/monthly-budget-policy';
-import { assertWithinAgentBudget, readAgentMonthlyBudget } from '@/lib/agentic/run-budgets-policy';
+import { assertWithinAgentBudget, assertWithinWorkspaceBudget, readAgentMonthlyBudget } from '@/lib/agentic/run-budgets-policy';
 import {
     assertWithinConcurrencyCap,
     assertConcurrencyUnderLock,
@@ -421,7 +421,9 @@ export async function startWorkflowRun(
     // SINGLE run and halts it at the boundary; nothing accumulates across runs,
     // so a tenant can stay inside every per-run cap and still spend without
     // limit by starting more of them. This is the only axis that spans runs and
-    // it is checked exactly once, at the door.
+    // it is checked where a run starts and never during one. This is the cheap
+    // early refusal; the exact one, which counts what live runs may still use,
+    // is `assertWithinWorkspaceBudget` in the transaction that creates the row.
     //
     // It sits ABOVE `createSealedRun` deliberately: a refusal after the row
     // exists leaves a RUNNING run nothing will ever advance, which the
@@ -431,7 +433,7 @@ export async function startWorkflowRun(
     // No-ops for every tenant that has not configured a budget, which is all of
     // them until somebody sets one: a NULL column short-circuits before the
     // aggregate runs.
-    await assertWithinMonthlyBudget(ctx);
+    const workspaceBudget = (await assertWithinMonthlyBudget(ctx)).budgetTokens;
 
     // THE SECOND AXIS: how many runs may execute AT ONCE (#3484).
     //
@@ -444,14 +446,11 @@ export async function startWorkflowRun(
     // This is the EARLY, cheap refusal; it is not the exact one. Two requests
     // that both read "2 in flight, cap 3" both pass here. The exact gate is
     // `assertConcurrencyUnderLock`, inside the transaction that inserts the
-    // run row, where a per-tenant advisory lock serialises concurrent starts —
-    // see that function's header for why a concurrency cap cannot accept the
-    // overshoot the monthly budget deliberately tolerates.
+    // run row, where a per-tenant advisory lock serialises concurrent starts.
     //
-    // No-ops for every tenant that has not configured a cap, which is all of
-    // them until somebody sets one: a NULL column short-circuits before the
-    // count runs.
-    const concurrencyCap = (await assertWithinConcurrencyCap(ctx)).cap;
+    // A tenant that has not configured a cap is held to the deployment's
+    // (`DEFAULT_CONCURRENT_RUNS`), which is about runs that ask a model.
+    const concurrencyLimit = await assertWithinConcurrencyCap(ctx, isReasoningEngine(requestedDriver(def)));
 
     // PRE-FLIGHT: the run's own input, scanned for prompt injection (#3468).
     //
@@ -682,11 +681,11 @@ export async function startWorkflowRun(
     // the seal, not the authority question, and both pins have to be resolved
     // before the row exists because they are write-once at the database.
     const run = await createSealedRun(
-        ctx, workflowKey, context, policyCardVersion, chosenDriver, concurrencyCap,
+        ctx, workflowKey, context, policyCardVersion, chosenDriver, concurrencyLimit,
         opts.parentExecutionId ?? null, mountedSkills,
         def.profile ? { versionId: def.profile.versionId, instructionsHash: def.profile.instructionsHash } : null,
         runMayClaimWorkIq(ctx, opts),
-        { tokenCap, agentBudget },
+        { tokenCap, workspaceBudget, agentBudget },
         opts.withRunRow,
     );
 
@@ -1872,13 +1871,12 @@ async function createSealedRun(
     policyCardVersion: number,
     driver: AgentDriver,
     /**
-     * The tenant's concurrent-run cap, already read by the early check at the
-     * top of `startWorkflowRun`. Passed in rather than re-read: the value
-     * cannot have changed in the microseconds between, and a second settings
-     * query on the hot path buys nothing. `null` means no cap and the exact
-     * check below returns immediately.
+     * What holds the tenant's runs at once, already read by the early check at
+     * the top of `startWorkflowRun`. Passed in rather than re-read: a second
+     * settings query on the hot path buys nothing. The exact check below always
+     * takes the workspace's start lock, which its budget relies on.
      */
-    concurrencyCap: number | null,
+    concurrencyLimit: ConcurrencyLimit,
     /**
      * WHAT CAUSED THIS RUN (#3537), or null when nothing did.
      *
@@ -1908,10 +1906,11 @@ async function createSealedRun(
     claimsWorkIq: boolean,
     /**
      * The most tokens the run may use, written in the CREATE because the
-     * budgets count the row at it from the moment it is committed; and its
-     * agent's monthly budget, `null` for none (Islestone module 6.3f).
+     * budgets count the row at it from the moment it is committed; and the
+     * monthly budgets of its workspace (gate H7) and of its agent (Islestone
+     * module 6.3f), `null` for none.
      */
-    { tokenCap, agentBudget }: { tokenCap: number; agentBudget: number | null },
+    { tokenCap, workspaceBudget, agentBudget }: { tokenCap: number; workspaceBudget: number | null; agentBudget: number | null },
     /** `startWorkflowRun`'s own option: the caller's write beside the run's row. */
     withRunRow?: (db: PrismaTx, runId: string, startedAt: Date) => Promise<void>,
 ): Promise<{ id: string; startedAt: Date }> {
@@ -1923,7 +1922,7 @@ async function createSealedRun(
             // about the budget: a refusal after the row exists leaves a
             // RUNNING run nothing will ever advance, and the settlement sweep
             // later reaps it as a crashed executor.
-            await assertConcurrencyUnderLock(db, ctx, concurrencyCap);
+            await assertConcurrencyUnderLock(db, ctx, concurrencyLimit, isReasoningEngine(driver));
             const created = await db.workflowRun.create({
                 data: {
                     tenantId: ctx.tenantId,
@@ -1994,8 +1993,10 @@ async function createSealedRun(
                 // `startedAt` names the run's first segment's job (#5854).
                 select: { id: true, startedAt: true },
             });
-            // The agent's budget, over its runs of the month WITH this one: a
-            // refusal rolls the row back, so it too leaves none.
+            // The workspace's budget, under the lock taken above, then the
+            // agent's, each over its runs of the month WITH this one: a refusal
+            // rolls the row back, so it too leaves none.
+            await assertWithinWorkspaceBudget(db, ctx, workspaceBudget, { tokenCap, startedAt: created.startedAt });
             if (ctx.agentId) await assertWithinAgentBudget(db, ctx, ctx.agentId, agentBudget, created.startedAt);
             if (withRunRow) await withRunRow(db, created.id, created.startedAt);
             // THE WORK IQ CLAIM (Agent 365 Step 5b3): a person-started run of
