@@ -164,6 +164,7 @@ describe("a bell's key", () => {
         expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeld('t', 'PM_FILE_UNCHECKED', 'item-1', 'file-1', 'u'))).toEqual(item);
         expect(about('PM_AUTOMATION_RULE_HELD', bellKeys.ruleHeld('t', 'rule-1', 3, 'u'))).toEqual({ about: 'automationRules', id: 'rule-1' });
         expect(about('PM_AUTOMATION_LIMIT_REACHED', bellKeys.limitReached('t', 'workspace', `${DAY}T10`, 'u'))).toEqual({ about: 'automationRules', id: 'workspace' });
+        expect(about('PM_AUTOMATION_LIMIT_REACHED', bellKeys.agentLimitReached('t', 'rule-1', `${DAY}T10`, 'u'))).toEqual({ about: 'automationRules', id: 'rule-1' });
         expect(about('PM_AUTOMATION_AUTHOR_LEFT', bellKeys.ruleAuthorLeft('t', 'left-1', 'u'))).toEqual({ about: 'automationRules', id: 'left-1' });
         expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
         expect(about('PM_CHAT_CONNECTION_STOPPED', bellKeys.chatConnectionStopped('t', 'chat-1', new Date(0), 'u'))).toEqual({ about: 'chatConnection', id: 'chat-1' });

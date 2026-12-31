@@ -286,6 +286,16 @@ describe('refused', () => {
         expect(screen.queryByText(/BUDGET_EXHAUSTED/)).toBeNull();
     });
 
+    it.each([
+        'This workspace already has as many agent runs at work as it may have at once (2). Try again when one has ended, or ask an administrator to set a higher number on the Agents page.',
+        'Агентите в това работно пространство са използвали 60001 от своите 260000 токена за този месец и не остава достатъчно за ново изпълнение.',
+    ])('shows a full workspace or a used-up budget whole, as the server worded it: %s', async (message) => {
+        wireFetch(null, { postStatus: 403, postBody: { error: { code: 'FORBIDDEN', message } } });
+        render(<AskClient tenantSlug="acme" maxChars={MAX} />);
+        await ask();
+        expect(await screen.findByText(message)).toBeInTheDocument();
+    });
+
     it('cannot render a non-string reason, whatever shape the body arrives in', async () => {
         // The defect this pins is not a missing field but a WRONG TYPE
         // reaching JSX. `{ error: '<string>' }` is the shape the old cast

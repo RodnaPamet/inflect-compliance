@@ -36,7 +36,7 @@
 import { fromEpochDay, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { AutomationCreatedWorkItemRepository, AutomationReviewStepAdditionRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
+import { AUTOMATION_AGENT_LIMITS, AutomationCreatedWorkItemRepository, AutomationReviewStepAdditionRepository, AutomationUsageRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -44,6 +44,7 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import type { RequestContext } from '@/app-layer/types';
 import { readModuleAgentNames } from '@/app-layer/usecases/module-agents';
 import { env } from '@/env';
+import type { PrismaTx } from '@/lib/db-context';
 import { AppError } from '@/lib/errors/types';
 import type { ModuleRunRefusal } from '@/lib/modules/agent-run-types';
 import { logger } from '@/lib/observability/logger';
@@ -63,7 +64,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { webhookActorOf } from '@/lib/pm/webhooks/payload';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
-import { sendAutomationNotice, type AutomationNotice } from './bells';
+import { ringLimitReached, sendAutomationNotice, type AutomationNotice } from './bells';
 import { queueChannelPosts, type ChannelPostResult } from './chat-channel';
 import { setWorkItemCustomFieldValue } from './custom-field';
 import { setWorkItemCycle } from './cycle';
@@ -89,6 +90,8 @@ export interface ActionRun {
     ruleId: string;
     /** The rule's name, which its notice says. */
     ruleName: string;
+    /** The project of a project's own rule. */
+    ruleProjectId: string | null;
     executionId: string;
     action: AutomationActionConfig;
     /** Whoever saved a rule that hands work to an agent, last: whose rights the agent works with. Null for every other rule. */
@@ -111,6 +114,7 @@ export interface ItemSnapshot {
     archived: boolean;
 }
 
+const HOUR_MS = 3_600_000;
 const REASON = /^[A-Z][A-Z_]{1,63}$/;
 /** Somebody the rule names only lacks a seat. */
 const WITHOUT_SEAT = 'PERSON_WITHOUT_SEAT';
@@ -150,6 +154,9 @@ export async function readItemSnapshot(ctx: RequestContext, itemId: string): Pro
         return { ...item, key: formatKey(project.keyPrefix, number), stateName: state.name, archived: project.archivedAt !== null };
     });
 }
+
+/** The hour the limits of automations count in. */
+export const hourOf = (at: Date): Date => new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS);
 
 /** Put the item's key, title and state into a rule's text; without an item they read as nothing. */
 export function renderPlaceholders(text: string, item: Pick<ItemSnapshot, 'key' | 'title' | 'stateName'> | null): string {
@@ -428,6 +435,8 @@ const RUN_REFUSED: Readonly<Record<Exclude<ModuleRunRefusal, 'BUSY'>, string>> =
  *   - they do not see this item: it is left alone, and the rule goes on;
  *   - an agent is at work on it, nobody is assigned to it, or it is closed: left
  *     alone too;
+ *   - the rule or the workspace has handed over as many this hour as rules may: it is
+ *     left alone, and those who manage rules are told once (`AUTOMATION_AGENT_LIMITS`);
  *   - the agent cannot take work now: it fails, and the rule goes on. An agent that
  *     is stopped comes back by itself, and a rule held for it would stay off after
  *     that; ten failures in a row hold it. Only an agent that is no longer
@@ -450,11 +459,13 @@ async function handToAgent(ctx: RequestContext, run: ActionRun, config: HandToAg
         }
         return { status: 'FAILED', code: 'DELEGATE_ASKER_GONE', detail: 'The person whose rights the agent works with left the workspace or may no longer hand work to agents.', hold: 'SETTING_GONE' };
     }
-    let asked: AgentAsked | null;
+    let asked: AgentAsked | 'AT_LIMIT' | null;
     try {
         asked = await runInPmContext(ctx, async (db) => {
             if (!(await WorkItemRepository.findVisible(db, asker, await visibleProjects(asker, db), item.id))) return null;
             await WorkItemRepository.lockForWrite(db, ctx, [item.id]);
+            // In the transaction that hands it over, so an item that is left alone takes no place.
+            if (!(await takeAgentPlace(db, ctx, run))) return 'AT_LIMIT';
             return askAgentInTx(db, ctx, await visibleProjects(ctx, db), item.id, { agentId: config.agentId, text, invocation: 'AUTOMATION', asUserId: asker.userId, ruleId: run.ruleId });
         });
     } catch (err) {
@@ -466,8 +477,22 @@ async function handToAgent(ctx: RequestContext, run: ActionRun, config: HandToAg
         throw err;
     }
     if (!asked) return { status: 'SKIPPED', code: 'DELEGATE_ITEM_NOT_SEEN' };
+    if (asked === 'AT_LIMIT') return { status: 'SKIPPED', code: 'AGENT_LIMIT_REACHED' };
     await followAsk(ctx, asked);
     return handedOver(ctx, item, config.agentId, asked.sessionId);
+}
+
+/** Count one more item handed to an agent this hour, or tell those who manage rules that there may be no more. */
+async function takeAgentPlace(db: PrismaTx, ctx: RequestContext, { ruleId: id, ruleName: name, ruleProjectId: projectId }: ActionRun): Promise<boolean> {
+    const at = new Date();
+    const hourStart = hourOf(at);
+    const refusedBy = await AutomationUsageRepository.count(db, ctx, 'agents', id, hourStart, AUTOMATION_AGENT_LIMITS);
+    if (!refusedBy) return true;
+    if (await AutomationUsageRepository.claimLimitBell(db, ctx, 'agents', refusedBy, id, hourStart, at)) {
+        const [rule, limit] = refusedBy === 'rule' ? [{ id, name, projectId }, AUTOMATION_AGENT_LIMITS.ruleHourlyLimit] : [null, AUTOMATION_AGENT_LIMITS.workspaceHourlyLimit];
+        ringLimitReached(db, ctx, rule, hourStart, { limit });
+    }
+    return false;
 }
 
 const isRegistered = async (ctx: RequestContext, agentId: string): Promise<boolean> => runInPmReadContext(ctx, async (db) => (await readModuleAgentNames(db, ctx, [agentId])).has(agentId));

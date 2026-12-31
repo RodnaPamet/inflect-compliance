@@ -122,6 +122,8 @@ describe('what the module stores reads back', () => {
         PM_AUTOMATION_RULE_HELD_SEAT: { rule: 'Tell: "Legal"' },
         PM_AUTOMATION_LIMIT_RULE: { rule: 'Tell Legal' },
         PM_AUTOMATION_LIMIT_WORKSPACE: {},
+        PM_AUTOMATION_AGENT_LIMIT_RULE: { rule: 'Tell: "Legal"', limit: '20' },
+        PM_AUTOMATION_AGENT_LIMIT_WORKSPACE: { limit: '60' },
         PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },
         PM_AUTOMATION_AUTHOR_LEFT_MORE: { rules: '"One", "Two", "Three"', count: '4' },
         PM_WEBHOOK_HELD_FAILURES: { webhook: 'Billing (new): "main"', host: 'hooks.example.com' },
