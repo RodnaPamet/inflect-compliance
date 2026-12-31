@@ -6,18 +6,14 @@
  * with its reason, so a new column is decided about and not forgotten.
  *
  * A row keeps the module's own names and ids, so what one row says of another can
- * be followed in the files. `plainRow` writes the values:
- *
- *   - an instant is ISO text, and a date without a time (`DATE_ONLY`) is
- *     `YYYY-MM-DD`;
- *   - a decimal and a big whole number are text, so no reader rounds them;
- *   - a document the module stores as JSON text (`…Json`) is that document;
- *   - an encrypted column is readable text: the database client opens it as it
- *     reads.
+ * be followed in the files. `plainRow` writes the values as every module's export does
+ * (`src/lib/modules/export-rows.ts`).
  *
  * A change of a row's shape is a new contract, never an edit of this one.
  */
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
+
+import { rowWriter } from '@/lib/modules/export-rows';
 
 /** The person behind a user id, where the row outlives their membership. */
 const NAME = { select: { name: true } } as const;
@@ -738,29 +734,5 @@ export const DATE_ONLY: ReadonlySet<string> = new Set([
     'workDate',
 ]);
 
-/** A stored document's text as the document. Text that is no document stays text: an export refuses nothing it can hand over. */
-function documentOf(text: string): unknown {
-    try {
-        return JSON.parse(text) as unknown;
-    } catch {
-        return text;
-    }
-}
-
-function plainValue(key: string, value: unknown): unknown {
-    if (value === null || value === undefined) return null;
-    if (value instanceof Date) return DATE_ONLY.has(key) ? value.toISOString().slice(0, 10) : value.toISOString();
-    if (typeof value === 'bigint') return value.toString();
-    if (typeof value === 'string') return key.endsWith('Json') ? documentOf(value) : value;
-    if (Prisma.Decimal.isDecimal(value)) return value.toString();
-    // A JSON column is a document already, and its own keys are the module's text.
-    if (key.endsWith('Json')) return value;
-    if (Array.isArray(value)) return value.map((v) => plainValue('', v));
-    if (typeof value === 'object') return plainRow(value as Record<string, unknown>);
-    return value;
-}
-
 /** A stored row as the export writes it. */
-export function plainRow(row: Record<string, unknown>): Record<string, unknown> {
-    return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, plainValue(key, value)]));
-}
+export const plainRow = rowWriter({ dateOnly: DATE_ONLY });

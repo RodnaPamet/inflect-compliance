@@ -4,7 +4,7 @@
  * and who may read what, and what happens when the records move.
  */
 import { randomUUID } from 'crypto';
-import type { PrismaClient } from '@prisma/client';
+import { Role, type PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ACCOUNT, application, at, LIVES, MET, NOW, openBenefitShop, sickNote, type BenefitShop } from '../helpers/erp-benefits-fixtures';
 import { IBAN, reasonOf } from '../helpers/erp-payroll-fixtures';
@@ -18,6 +18,7 @@ import { changeBenefitDocument, readBenefitDocument, withdrawBenefitDocument } f
 import { activateNoiMandate, assertNoiMandateLiveInTx, listBenefitEmployers, listNoiMandates, requestNoiMandate, revokeNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
 import { certificateForAttemptInTx, settleCertificateInTx } from '@/app-layer/usecases/erp/hr/benefits/settle';
 import { payrollBrakes } from '../helpers/erp-declaration-brakes';
+import { exportedTo } from '../helpers/erp-owner-export';
 import { withSeatsFor } from '../helpers/module-seats';
 import { runInTenantContext } from '@/lib/db-context';
 import type { Annex10, Annex9 } from '@/lib/erp/benefits/certificates';
@@ -388,4 +389,33 @@ it('states nothing of its own about earlier service', async () => {
     // The employer's two days, and those after the service was reached.
     expect(said.lines.map((l) => l.workingDays)).toEqual([2, 3]);
     expect(said.sixMonths).toEqual({ state: 'NOT_MET', reachedOn: '2026-08-04' });
+});
+
+it('gives an Owner’s export each filing to НОИ only with every key its page asks for (#6956)', async () => {
+    const person = await shop.person('Synthetic Worker Export');
+    await shop.file(await shop.approved(await shop.paper(person)), { outcome: 'ACCEPTED' });
+    const export_ = async (label: string, keys: Parameters<typeof shop.ws.addMember>[2]) => exportedTo(await shop.ws.ctxOf(await shop.ws.addMember(label, Role.OWNER, keys)));
+    const payrollAlone = await export_('exports-pay', ['erp.payroll_view']);
+    const withoutBank = await export_('exports-health', ['erp.payroll_view', 'erp.medical_view']);
+    const all = await export_('exports-all', ['erp.payroll_view', 'erp.medical_view', 'erp.bank_view', 'erp.treasury_view']);
+
+    // The account a benefit is paid to stands in the employee's details and in the certificate.
+    expect(all.refused).toEqual([]);
+    expect(JSON.stringify(all.rows.filter((r) => r.kind === 'sick-pay' && r.record === 'insured-person'))).toContain(IBAN);
+    expect(JSON.stringify(all.rows.filter((r) => r.record === 'sick-pay-certificate'))).toContain(IBAN);
+    expect(all.rows.filter((r) => r.kind === 'sick-pay' && r.record === 'declaration-attempt').length).toBeGreaterThan(0);
+    for (const { rows, refused } of [payrollAlone, withoutBank]) {
+        expect(refused).toContain('sick-pay');
+        expect(JSON.stringify(rows)).not.toContain(IBAN);
+        expect(rows.filter((r) => (r.certificateId ?? null) !== null)).toEqual([]);
+    }
+    expect(payrollAlone.refused).toEqual(expect.arrayContaining(['absence', 'payslips']));
+    expect(withoutBank.rows.some((r) => r.record === 'sick-document')).toBe(true);
+
+    // Between them the two kinds hold every attempt and every set of details, each once.
+    const ids = (record: string) => all.rows.filter((r) => r.record === record).map((r) => r.id).sort();
+    const mine = { where: { tenantId: shop.ws.tenantId }, select: { id: true } };
+    expect(ids('declaration-attempt')).toEqual((await prisma.erpDeclarationAttempt.findMany(mine)).map((r) => r.id).sort());
+    expect(ids('insured-person')).toEqual((await prisma.erpInsuredPersonDetail.findMany(mine)).map((r) => r.id).sort());
+    expect(ids('declaration-protocol')).toEqual((await prisma.erpDeclarationProtocol.findMany(mine)).map((r) => r.id).sort());
 });
