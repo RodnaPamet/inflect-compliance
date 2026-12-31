@@ -8,7 +8,7 @@
  *
  * WHAT IS DELIBERATELY NOT HERE, and it is not an oversight:
  *
- *   ChartFrame, and so LineChart / RadarChart / GanttChart / FunnelChart
+ *   ChartFrame, and so LineChart / RadarChart / GanttChart
  *     ChartFrame renders the empty / error / loading chrome, so it needs
  *     `empty-state`, `error-state` and `skeleton` — flat primitives that in
  *     turn need `button`, `button-variants`, `typography`, `card` and
