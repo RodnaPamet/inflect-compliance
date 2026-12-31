@@ -18,6 +18,7 @@
 import type { ProductEdition } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sendEmail } from '@/lib/mailer';
+import { supportLine } from '@/lib/support/support-line';
 import { auditEditionSenderAddress } from '@/lib/email/sender-identity';
 import { rebaseAppLinks } from '@/lib/edition/workspace-email-links';
 import { logger } from '@/lib/observability/logger';
@@ -161,6 +162,7 @@ export async function sendInviteEmail(
     const subject = t('invite.subject', { space: spaceName });
     const sentenceKey = inviter ? `invite.invitedBy.${kind}` : `invite.invited.${kind}`;
     const quoted = t('common.quoted', { text: spaceName });
+    const support = supportLine((address) => t('common.support', { address }));
 
     const text = [
         t(sentenceKey, { inviter: inviter ?? '', space: quoted, role: roleText }),
@@ -170,6 +172,7 @@ export async function sendInviteEmail(
         '',
         t('invite.expires', { days }),
         t('invite.ignore'),
+        ...support.text,
     ].join('\n');
 
     // Every value is escaped: the workspace's name and the inviter's are
@@ -182,6 +185,7 @@ export async function sendInviteEmail(
         }, escapeHtml)}</p>`,
         `<p><a href="${escapeHtml(acceptUrl)}">${escapeHtml(t('invite.acceptLink'))}</a></p>`,
         `<p style="color:#667085;font-size:13px">${escapeHtml(`${t('invite.expires', { days })} ${t('invite.ignore')}`)}</p>`,
+        support.html,
     ].join('');
 
     try {
