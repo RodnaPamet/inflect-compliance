@@ -33,6 +33,8 @@ Two context helpers in `src/lib/db-context.ts` (re-exported from
   and marks it `READ ONLY`. Use ONLY for replica-tolerant reads. A write inside it
   fails fast (the replica rejects it, and `READ ONLY` rejects it on the primary
   too) — so the "no writes on the read path" rule is enforced at runtime.
+  `{ primary: true }` opens the same read-only transaction on the primary, for a read
+  that a screen repeats right after its own write (the module's Inbox, an item's time).
 
 > Why not `@prisma/extension-read-replicas`? This codebase is Prisma 7 with driver
 > adapters, and every tenant read runs inside an interactive `$transaction` (the

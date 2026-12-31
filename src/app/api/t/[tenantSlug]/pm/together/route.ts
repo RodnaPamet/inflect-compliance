@@ -7,7 +7,7 @@
  * permission key, the module's gate, a guest's level and project visibility are asked read
  * by read, as if it had come alone. What is saved is the asking itself: who is signed in
  * and what they hold is found out once for the request (`askTogether`), and the reads run
- * one after another, so one screen holds one database connection. The door asks only
+ * one after another through one database transaction (`readsInTurn`). The door asks only
  * `pm.view`, a person, and a budget by the number of reads.
  */
 import { NextRequest, NextResponse } from 'next/server';
@@ -23,7 +23,9 @@ import { GET as members } from '../members/route';
 import { GET as pageAttachments } from '../pages/[pageId]/attachments/route';
 import { GET as pageComments } from '../pages/[pageId]/comments/route';
 import { GET as pageMentions } from '../pages/[pageId]/mentions/route';
+import { GET as pageWatch } from '../pages/[pageId]/watch/route';
 import { GET as page } from '../pages/[pageId]/route';
+import { GET as pages } from '../pages/route';
 import { GET as projectCustomFields } from '../projects/[projectId]/custom-fields/route';
 import { GET as projectItemTemplates } from '../projects/[projectId]/item-templates/route';
 import { GET as projectMilestones } from '../projects/[projectId]/milestones/route';
@@ -59,6 +61,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { badRequest, forbidden } from '@/lib/errors/types';
 import { READS_TOGETHER_MAX, READS_TOGETHER_PARAM, readTogetherOf, type ReadTogether } from '@/lib/modules/pm/contract/reads-together';
 import { requirePermission } from '@/lib/security/permission-middleware';
+import { readsInTurn } from '@/lib/db/shared-read';
 import { PM_READS_TOGETHER_LIMIT } from '@/lib/security/rate-limit';
 import { enforceRateLimit, isRateLimitBypassed } from '@/lib/security/rate-limit-middleware';
 import { askTogether } from '@/lib/server/request-once';
@@ -93,10 +96,12 @@ const READERS: { readonly [Read in ReadTogether]: Reader<ParamIn<Read>> } = {
     'projects/[projectId]/milestones': projectMilestones,
     'projects/[projectId]/recipient-lists': projectRecipientLists,
     'projects/[projectId]/type-fields': projectTypeFields,
+    pages,
     'pages/[pageId]': page,
     'pages/[pageId]/attachments': pageAttachments,
     'pages/[pageId]/comments': pageComments,
     'pages/[pageId]/mentions': pageMentions,
+    'pages/[pageId]/watch': pageWatch,
     cycles,
     delegates,
     'delegates/in-use': delegatesInUse,
@@ -149,4 +154,4 @@ const readTogether = requirePermission<{ tenantSlug: string }>('pm.view', async 
     return new NextResponse(`{"answers":[${answers.join(',')}]}`, { headers: { 'content-type': 'application/json' } });
 });
 
-export const GET = withApiErrorHandling((req: NextRequest, args: { params: Promise<{ tenantSlug: string }> }) => askTogether(() => readTogether(req, args)));
+export const GET = withApiErrorHandling((req: NextRequest, args: { params: Promise<{ tenantSlug: string }> }) => askTogether(() => readsInTurn(() => readTogether(req, args))));
