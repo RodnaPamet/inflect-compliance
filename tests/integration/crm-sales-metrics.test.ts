@@ -351,12 +351,11 @@ describe('the gate', () => {
             items: [{ intentId, standing: 'OUTSTANDING', payment: 'PARTIAL', unpaidMinor: null, settledMinor: null, gross: '4800.00' }],
         });
         const { csv } = await exportCrmSalesMetricRecords(seller, 'outstanding_invoices', {}, { locale: 'en' });
-        const [header, row] = csv.replace(/^\uFEFF/, '').replace(/"/g, '').trim().split(/\r?\n/);
-        expect(header).toBe('quote,revision_number,currency,gross,standing,payment,reading_as_of');
-        expect(row).toContain('PARTIAL');
-        for (const answer of [JSON.stringify(sellers.outstanding_invoices), JSON.stringify(theirs), csv]) {
-            expect(answer).not.toMatch(/1800\.00|3000\.00|180000|300000/);
-        }
+        const csvLines = csv.replace(/^\uFEFF/, '').replace(/"/g, '').trim().split(/\r?\n/);
+        expect(csvLines[0]).toBe('quote,revision_number,currency,gross,standing,payment,reading_as_of');
+        expect(csvLines[1]).toContain('PARTIAL');
+        const everything = [JSON.stringify(sellers.outstanding_invoices), JSON.stringify(theirs), csv].join('\n');
+        expect(everything).not.toMatch(/1800\.00|3000\.00|180000|300000/);
         // Accepted value is still the acceptance, not the payment.
         expect(eur(sellers.accepted_value.totals)).toBe('4800.00');
     });
