@@ -48,6 +48,8 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
 
+/** Runs at once: enough that only the cases about that number meet it. */
+const MANY = 50;
 const SUITE = randomUUID().slice(0, 8);
 const A = `pm-drp-${SUITE}`;
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
@@ -99,7 +101,7 @@ beforeAll(async () => {
     orgId = (await prisma.organization.create({ data: { name: A, slug: A } })).id;
     await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
     await createTenantWithDek({ id: A, name: A, slug: A, organization: { connect: { id: orgId } } });
-    await prisma.tenantSecuritySettings.create({ data: { tenantId: A, agentDriver: 'TOOL_RUNNER' } });
+    await prisma.tenantSecuritySettings.create({ data: { tenantId: A, agentDriver: 'TOOL_RUNNER', agentMaxConcurrentRuns: MANY } });
     for (const [key, role] of [['olive', 'OWNER'], ['adam', 'ADMIN'], ['max', 'EDITOR']] as const) {
         const email = `pm-drp-${key}-${SUITE}@example.com`;
         users[key] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: key } })).id;
@@ -249,7 +251,7 @@ describe('a work item handed to an agent that runs here', () => {
         expect(await toldTo(next)).toContain('Then this');
         expect(await session(two.id)).toMatchObject({ status: 'ACTIVE', run: { state: 'WORKING' }, startRefusal: null });
         await stopDelegate(max(), two.id);
-        await prisma.tenantSecuritySettings.update({ where: { tenantId: A }, data: { agentMaxConcurrentRuns: null } });
+        await prisma.tenantSecuritySettings.update({ where: { tenantId: A }, data: { agentMaxConcurrentRuns: MANY } });
         await results();
     });
 

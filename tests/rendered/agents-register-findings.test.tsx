@@ -113,7 +113,7 @@ function renderRegister(props: Partial<React.ComponentProps<typeof AgentsClient>
                     enforcing: true,
                     unboundCredentials: 0,
                     unboundCredentialSamples: [],
-                    concurrency: { cap: null, inFlight: 0 },
+                    concurrency: { cap: null, defaultCap: 2, inFlight: 0 },
                 }}
                 assurance={null}
                 proposalsAwaitingReview={null}
@@ -175,7 +175,7 @@ describe('the not-enforcing banner names the page and the control that exist', (
                     enforcing: false,
                     unboundCredentials: 0,
                     unboundCredentialSamples: [],
-                    concurrency: { cap: null, inFlight: 0 },
+                    concurrency: { cap: null, defaultCap: 2, inFlight: 0 },
                 }}
             />,
         );

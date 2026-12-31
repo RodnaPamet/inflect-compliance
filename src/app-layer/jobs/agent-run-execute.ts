@@ -20,10 +20,19 @@
  * A genuine infrastructure failure DOES throw, and should: that is the case
  * BullMQ's retry exists for, and the usecase resumes from the ledger rather
  * than restarting.
+ *
+ * ── A RUN WAITS FOR A PLACE ─────────────────────────────────────────────────
+ *
+ * Agent runs may hold only some of the worker's places (`agent-run-places.ts`).
+ * One that finds none free is not executed and not failed: it says that it is
+ * alive, so that the reaper does not take a waiting run for a dead one, and the
+ * worker puts its job back. Its hour does not run meanwhile (`clockBase`).
  */
 import { executeQueuedWorkflowRun } from '@/app-layer/usecases/workflow-runs';
+import { noteRunWaits } from '@/lib/agentic/run-lease';
 import { logger } from '@/lib/observability/logger';
 
+import { leaveAgentRunQueue, takeAgentRunPlace } from './agent-run-places';
 import type { AgentRunExecutePayload } from './types';
 
 export interface AgentRunExecuteResult {
@@ -32,13 +41,24 @@ export interface AgentRunExecuteResult {
     /** The terminal status, when it executed. */
     status?: string;
     stepFailures?: number;
+    /** Set when no place was free: ask again after `ms`, with this clock. */
+    wait?: { ms: number; clockBase?: number };
 }
 
 export async function runAgentRunExecute(
     payload: AgentRunExecutePayload,
 ): Promise<AgentRunExecuteResult> {
     const { tenantId, runId, clockBase, segment, pausedAt } = payload;
-    const outcome = await executeQueuedWorkflowRun(tenantId, runId, { clockBase, segment, pausedAt });
+    const run = `${tenantId}:${runId}`;
+    const turn = takeAgentRunPlace(run, segment);
+    if ('waitMs' in turn) return waitForPlace(payload, turn, run);
+
+    let outcome: Awaited<ReturnType<typeof executeQueuedWorkflowRun>>;
+    try {
+        outcome = await executeQueuedWorkflowRun(tenantId, runId, { clockBase, segment, pausedAt });
+    } finally {
+        turn.release();
+    }
 
     if ('skipped' in outcome) {
         // INFO, not warn. Every one of these is a correct refusal — an
@@ -62,4 +82,17 @@ export async function runAgentRunExecute(
         stepFailures: outcome.stepFailures,
     });
     return { status: outcome.status, stepFailures: outcome.stepFailures };
+}
+
+async function waitForPlace(payload: AgentRunExecutePayload, turn: { waitMs: number }, run: string): Promise<AgentRunExecuteResult> {
+    if (!(await noteRunWaits(payload.tenantId, payload.runId))) {
+        // Stopped, or settled, while it waited: nothing is left to wait for.
+        leaveAgentRunQueue(run);
+        return { skipped: 'NOT_RUNNING' };
+    }
+    logger.info('agent-run-execute: no place is free, the run waits', { component: 'agentic', tenantId: payload.tenantId, runId: payload.runId, waitMs: turn.waitMs });
+    // Only this wait is added, never a fresh hour: a run that already worked keeps
+    // what it used. A job of a build that named no segment has no clock to move.
+    const base = payload.clockBase ?? payload.segment;
+    return { wait: { ms: turn.waitMs, ...(base === undefined ? {} : { clockBase: base + turn.waitMs }) } };
 }

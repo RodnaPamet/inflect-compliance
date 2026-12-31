@@ -1,9 +1,11 @@
 /**
- * The server half of the agent's and the group's monthly token budgets: the
- * sums, the locks and the two refusals. The rules, and what each kind of run
- * counts for, are in `./run-budgets.ts`.
+ * The server half of the monthly token budgets a start is held to: the
+ * workspace's, its agent's and its group's. The sums, the locks and the
+ * refusals. The rules, and what each kind of run counts for, are in
+ * `./run-budgets.ts`; the workspace's early check, its setting and its
+ * refusal's words in `./monthly-budget-policy.ts`.
  *
- * Both checks run INSIDE the transaction that creates the run, after its row
+ * The checks run INSIDE the transaction that creates the run, after its row
  * exists: the sum then counts the run being started like any other live one, at
  * its `tokenCap`, and a refusal rolls the row back, so a refused start leaves
  * nothing. The lock comes first and is held to the end of that transaction, so
@@ -19,7 +21,8 @@
  * sum reads one agent's or one group's runs of one month by an index
  * (`WorkflowRun(tenantId, agentId, startedAt)`,
  * `ModuleAgentRun(tenantId, groupId, createdAt)`), never the
- * workspace's history.
+ * workspace's history. The workspace's own reads its month's runs, as the check
+ * at the door does.
  */
 import { Prisma, type GrantedModule } from '@prisma/client';
 
@@ -30,6 +33,7 @@ import { logger } from '@/lib/observability/logger';
 import prisma from '@/lib/prisma';
 
 import { BUDGET_RUN_TOKEN_CEILING, MAX_MONTHLY_TOKEN_BUDGET, monthlyBudgetSettingRefusal, monthStartUtc } from './monthly-budget';
+import { overWorkspaceBudget } from './monthly-budget-policy';
 import { fitsMonthlyBudget, UNRECORDED_RUN_TOKEN_CAP, type BudgetUse } from './run-budgets';
 import { LIVE_RUN_STATUSES } from './run-concurrency';
 
@@ -71,6 +75,34 @@ export function assertSettableRunBudget(budgetTokens: number | null): void {
 export async function readAgentMonthlyBudget(tenantId: string, agentId: string): Promise<number | null> {
     const row = await prisma.registeredAgent.findFirst({ where: { id: agentId, tenantId }, select: { monthlyTokenBudget: true } });
     return row?.monthlyTokenBudget ?? null;
+}
+
+/** The workspace's runs that started this UTC month, by any agent or none. */
+async function workspaceMonthlyUse(db: PrismaTx, tenantId: string, now: Date): Promise<BudgetUse> {
+    const [use] = await db.$queryRaw<BudgetUse[]>(Prisma.sql`
+        SELECT ${SUMS}
+          FROM "WorkflowRun" r
+         WHERE r."tenantId" = ${tenantId} AND r."startedAt" >= ${utc(monthStartUtc(now))}`);
+    return use!;
+}
+
+/**
+ * Hold the run just created to its workspace's budget; `null` is no budget. The
+ * run is in the sum, at its `tokenCap`. It takes no lock: the caller holds the
+ * workspace's start lock (`assertConcurrencyUnderLock`) from before the row was
+ * written, so of two starts the second sums over the first's.
+ */
+export async function assertWithinWorkspaceBudget(
+    db: PrismaTx,
+    ctx: RequestContext,
+    budgetTokens: number | null,
+    run: { tokenCap: number; startedAt: Date },
+): Promise<void> {
+    if (budgetTokens === null) return;
+    const use = await workspaceMonthlyUse(db, ctx.tenantId, run.startedAt);
+    if (fitsMonthlyBudget(budgetTokens, use)) return;
+    logger.warn('run-budgets: run refused under the start lock', { component: 'agentic', tenantId: ctx.tenantId, requestId: ctx.requestId, budget: 'WORKSPACE', used: use.used, held: use.held });
+    throw overWorkspaceBudget(budgetTokens, { used: use.used, held: use.held - run.tokenCap });
 }
 
 /** The agent's runs that started this UTC month, whoever or whatever started them. */
@@ -118,7 +150,7 @@ export async function assertWithinAgentBudget(
     if (fitsMonthlyBudget(budgetTokens, use)) return;
     logger.warn('run-budgets: run refused under the budget lock', { component: 'agentic', tenantId: ctx.tenantId, requestId: ctx.requestId, budget: 'AGENT', used: use.used, held: use.held });
     throw forbidden(
-        `agent_monthly_token_budget_exceeded: This agent's budget for the month is ${budgetTokens} tokens. Its runs have used ${use.used}, and those still open, with this one, may use ${use.held} more.`,
+        `This agent's budget for the month is ${budgetTokens} tokens. Its runs have used ${use.used}, and those still open, with this one, may use ${use.held} more.`,
         { reason: 'AGENT_MONTHLY_TOKEN_BUDGET_EXCEEDED' },
     );
 }
@@ -137,7 +169,7 @@ export async function assertWithinGroupBudget(
     if (fitsMonthlyBudget(budgetTokens, use)) return;
     logger.warn('run-budgets: run refused under the budget lock', { component: 'agentic', tenantId: ctx.tenantId, requestId: ctx.requestId, budget: 'GROUP', used: use.used, held: use.held });
     throw forbidden(
-        `group_monthly_token_budget_exceeded: The monthly token budget of what this run was started for is ${budgetTokens} tokens. Its runs have used ${use.used}, and those still open, with this one, may use ${use.held} more.`,
+        `The monthly token budget of what this run was started for is ${budgetTokens} tokens. Its runs have used ${use.used}, and those still open, with this one, may use ${use.held} more.`,
         { reason: 'GROUP_MONTHLY_TOKEN_BUDGET_EXCEEDED' },
     );
 }
