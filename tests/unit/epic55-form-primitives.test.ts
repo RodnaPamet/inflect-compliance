@@ -55,7 +55,8 @@ interface PrimitiveSurface {
 const SHARED_CONTRACT: PrimitiveSurface[] = [
     { label: 'Input', src: INPUT_SRC, tokenized: true, cva: true },
     { label: 'Textarea', src: TEXTAREA_SRC, tokenized: true, cva: true },
-    { label: 'Label', src: LABEL_SRC, tokenized: true, cva: true },
+    // No variants, so no `cva(`: one set of classes for every label.
+    { label: 'Label', src: LABEL_SRC, tokenized: true, cva: false },
     { label: 'Checkbox', src: CHECKBOX_SRC, tokenized: true, cva: true },
     { label: 'RadioGroup', src: RADIO_SRC, tokenized: true, cva: true },
     { label: 'Switch', src: SWITCH_SRC, tokenized: true, cva: true },

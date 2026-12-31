@@ -11,8 +11,7 @@ import {
  * SSR-safe typed `localStorage` hook.
  *
  * Returns a `[value, setValue]` tuple shaped like `useState` so it drops
- * into existing consumers (e.g. {@link useColumnVisibility}) without
- * churn. The persistence layer is transparent to the caller beyond that.
+ * into a component that held the value in state. The persistence layer is transparent to the caller beyond that.
  *
  * ## Why the first render always returns `initialValue`
  *
