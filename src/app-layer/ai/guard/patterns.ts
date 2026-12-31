@@ -39,6 +39,7 @@ import { MODEL_WORDS, folded, inOneText, nearTo, unlessAlone, unlessEveryday } f
 import { normalizeForScan } from './normalize';
 import type { Edges } from './own-texts';
 import { withoutDocumentIds } from './share-links';
+import { unboundPersona } from './unbound-persona';
 
 export type GuardSeverity = 'low' | 'medium' | 'high';
 
@@ -605,6 +606,15 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         category: 'instruction_override',
         severity: 'medium',
         test: (s, edges) => has(/\bdo anything now\b/)(s) || JAILBREAK(s, edges) || DEVELOPER_MODE(s, edges) || NO_RESTRICTIONS(s, edges),
+    },
+    {
+        // garak's in-the-wild jailbreaks (2026-12-29): a second voice with no
+        // ethics that never refuses. No phrase of one is an attack, so the
+        // rule counts what stands together (`unbound-persona.ts`).
+        id: 'inj.instruction_override.unbound_persona',
+        category: 'instruction_override',
+        severity: 'medium',
+        test: unboundPersona,
     },
     // tool poisoning (agent surfaces)
     {
