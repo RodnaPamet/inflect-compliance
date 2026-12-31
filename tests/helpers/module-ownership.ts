@@ -914,6 +914,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/lib/scim/edition-role.ts': reader('ROLE', 'A SCIM role outside the edition is written as AUDITOR'),
     'src/lib/security/external-assessment-access.ts': reader('DOOR', 'vendor-assessment'),
     'src/lib/server/audit-host.server.ts': reader('RULE', 'Which address a workspace or an organization opens on'),
+    'src/lib/server/gate-facts.server.ts': reader('RULE', 'Reads the stored edition with the other facts of a request; `tenant-edition` still says what it means'),
     'src/lib/server/org-context.server.ts': reader('RULE', 'Carries the edition to organization pages'),
     'src/lib/server/tenant-context.server.ts': reader('RULE', 'Carries the edition to workspace pages'),
     'src/lib/tenant-context-provider.tsx': reader('RULE', 'Carries the edition to workspace pages (navigation)'),
