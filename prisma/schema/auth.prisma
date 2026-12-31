@@ -335,6 +335,7 @@ model Tenant {
   auditInventoryCutoffTests            AuditInventoryCutoffTest[]
   auditInventoryCutoffChecks           AuditInventoryCutoffCheck[]
   auditInventoryDecisions              AuditInventoryDecision[]
+  auditInventoryExceptionLinks         AuditInventoryExceptionLink[]
   auditInventorySignOffs               AuditInventorySignOff[]
   auditInventoryEvidence               AuditInventoryEvidence[]
   taskLinks                            TaskLink[]

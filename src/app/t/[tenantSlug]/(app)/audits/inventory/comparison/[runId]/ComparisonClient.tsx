@@ -26,6 +26,7 @@ import { keepInAddress } from '../../_components/inventory-ui';
 import { runPath, type Which } from '../../valuation/_components/valuation-ui';
 import { useResults } from '../../valuation/[runId]/use-run';
 import { newComparisonHref, useComparisonCrumbs, useComparisonWords } from '../_components/comparison-ui';
+import { RunFollowUpDialog, useRunFollowUps } from '../../_components/follow-ups';
 import { ExportComparison, SetComparisonAside } from './ComparisonAside';
 import { ComparisonConclusion } from './ComparisonConclusion';
 import { ComparisonLineSheet, type ComparisonAt, type OpenComparisonLine } from './ComparisonLine';
@@ -105,7 +106,9 @@ function Found({ run, onShow }: { run: ComparisonRunView; onShow: (outcome: Comp
 }
 
 function Results({ run, onRun, readRun, initialShow, initialItem }: { run: ComparisonRunView; onRun: (next: ComparisonRunView) => void; readRun: () => void } & Address) {
+    const { t } = useComparisonWords();
     const [outcome, setOutcome] = useState<ComparisonOutcome>(() => COMPARISON_OUTCOMES.find((one) => one === initialShow) ?? firstOutcome(run));
+    const follow = useRunFollowUps(run.audit.id, run.id, run.can.record && !run.setAside);
     const [open, setOpen] = useState<OpenComparisonLine | null>(() => (initialItem && /^[1-9]\d{0,5}$/.test(initialItem) ? { outcome, rank: Number(initialItem) } : null));
     const [which, setWhich] = useState<Which>('ALL');
     const results = useResults<ComparisonResultRow>(run.id, outcome, which);
@@ -133,7 +136,8 @@ function Results({ run, onRun, readRun, initialShow, initialItem }: { run: Compa
         <>
             <Found run={run} onShow={showBelow} />
             <ComparisonSays run={run} onOpen={openAt} onShow={showBelow} />
-            <Rows run={run} outcome={outcome} which={which} results={results} onShow={show} onOpen={openAt} />
+            <Rows run={run} outcome={outcome} which={which} results={results} onShow={show} onOpen={openAt} raise={follow.raise} />
+            <RunFollowUpDialog at={follow} outcomeWord={(outcome) => t(`outcome.${outcome}`)} />
             <ComparisonConclusion at={at} onShow={(next) => showBelow(next, next === 'NOT_COMPARED' ? 'ALL' : 'no')} />
             {open && (
                 <ComparisonLineSheet

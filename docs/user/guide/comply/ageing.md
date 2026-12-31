@@ -38,6 +38,10 @@ Beside the figures stand the choices it was made with, the days the movements co
 
 **{{ui:auditInventoryCount.conclusion.title}}.** What is still open, your conclusion and its review.
 
+## What you can do
+
+- **{{ui:auditInventoryExceptionLinks.raiseFinding}}** or **{{ui:auditInventoryExceptionLinks.askClient}}.** Tick rows in the table first. A row raised before shows where. See [Raise a finding or ask the client from the stock work](../../how-to/audit-firm/raise-a-finding-from-inventory.md).
+
 ## What the result does not say
 
 The program finds goods that do not move. Whether they must be written down is your judgement: it concludes nothing.

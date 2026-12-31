@@ -169,6 +169,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditInventoryRun', 'AuditInventoryRunSource', 'AuditInventoryResult',
         // And the cut-off tests (7e): ids, the way and the outcome, never a document's number.
         'AuditInventoryCutoffTest', 'AuditInventoryCutoffCheck',
+        // And what an exception was raised as (7f): ids only.
+        'AuditInventoryExceptionLink',
         // The firm's own request fields and their values (4Ug). They are the
         // organization's rows and are audited in the org trail, so a tenant
         // row naming one is not expected; were one written, it is the audit

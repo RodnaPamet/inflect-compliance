@@ -1,7 +1,7 @@
 'use client';
 
 /** The listed items of one outcome (Infleqt Audit 7c), the largest first. What is not listed is still in the figures, and that is said. */
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -17,6 +17,7 @@ import { extractMutationError } from '@/lib/mutations';
 
 import { wholeChoice } from '../../../datasets/_components/dataset-ui';
 import { WHICH, useValuationWords, type Which } from '../_components/valuation-ui';
+import { RunRaisedMark, useRunFollowUpActions, type RunRaise } from '../../_components/follow-ups';
 import type { useResults } from './use-run';
 
 /** Every column is on a screen of 1280 px: what is said wraps, and only a number stands whole. */
@@ -52,10 +53,12 @@ function NoneToShow({ run, outcome, which }: { run: RunView; outcome: ValuationO
     );
 }
 
-export function ResultRows({ run, outcome, which, results, onShow, onOpen }: { run: RunView; outcome: ValuationOutcome; which: Which; results: ReturnType<typeof useResults<ResultRow>>; onShow: (outcome: ValuationOutcome, which: Which) => void; onOpen: (row: ResultRow) => void }) {
+export function ResultRows({ run, outcome, which, results, onShow, onOpen, raise }: { run: RunView; outcome: ValuationOutcome; which: Which; results: ReturnType<typeof useResults<ResultRow>>; onShow: (outcome: ValuationOutcome, which: Which) => void; onOpen: (row: ResultRow) => void; /** Given to whoever may raise a finding or ask the client. */ raise?: RunRaise }) {
     const words = useValuationWords();
     const { t, tInventory, tData, number, money, day, amount, pieces } = words;
     const { currency } = run.list;
+    const lineOf = useCallback((row: ResultRow) => `${row.name && row.code ? `${row.name} (${row.code})` : (row.name ?? row.code)}: ${t(`outcome.${row.outcome}`)}${row.about === null ? '' : `, ${row.outcome === 'DOES_NOT_MULTIPLY' ? words.cents(row.about, currency) : amount(row.about, currency)}`}`, [words, t, currency, amount]);
+    const batchActions = useRunFollowUpActions<ResultRow>(raise, lineOf);
     const options = askedFor(run).map((value) => ({ value, label: t('lines.group', { outcome: t(`outcome.${value}`), count: number(howManyOf(run.figures, value)) }) }));
     const chosen = options.find(({ value }) => value === outcome) ?? null;
     const all = howManyOf(run.figures, outcome);
@@ -94,6 +97,7 @@ export function ResultRows({ run, outcome, which, results, onShow, onOpen }: { r
                         <TableTitleButton onClick={() => onOpen(row)}>{row.name ?? row.code}</TableTitleButton>
                         {row.name && <span className="block text-xs text-content-muted">{row.code}</span>}
                         {row.signs.length > 0 && <span className="block text-xs text-content-warning">{row.signs.map((sign) => t(`sign.${sign}`)).join('. ')}</span>}
+                        <RunRaisedMark raise={raise} row={row} />
                     </span>
                 ),
             },
@@ -117,7 +121,7 @@ export function ResultRows({ run, outcome, which, results, onShow, onOpen }: { r
                 ? [{ id: 'decision', header: t('lines.decision'), accessorFn: (row: ResultRow) => row.decisions.length, cell: ({ row: { original: row } }: { row: { original: ResultRow } }) => <div className={WRAPS}><DecisionSaid row={row} currency={currency} /></div> }]
                 : []),
         ]);
-    }, [words, t, outcome, currency, run.parameters.selling, money, day, amount, pieces, onOpen]);
+    }, [words, t, outcome, currency, run.parameters.selling, money, day, amount, pieces, onOpen, raise]);
     return (
         <section className="space-y-default" aria-labelledby="valuation-rows-heading" id="valuation-rows">
             <div className="flex flex-wrap items-end justify-between gap-default">
@@ -144,7 +148,8 @@ export function ResultRows({ run, outcome, which, results, onShow, onOpen }: { r
                 columns={columns}
                 getRowId={(row) => `${row.outcome}-${row.rank}`}
                 onRowClick={(row) => onOpen(row.original)}
-                selectionEnabled={false}
+                selectionEnabled={raise !== undefined}
+                batchActions={batchActions}
                 loading={results.loading}
                 error={results.error ? extractMutationError(results.error, tData('loadFailed')) : undefined}
                 resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')}

@@ -40,6 +40,7 @@ import { requestHistory } from '@/lib/audit-evidence-requests/history';
 
 import { RequestItemList } from '@/components/evidence-requests/RequestItemList';
 import { RequestHistoryList, RequestPageBody, type RequestTabKey } from '@/components/evidence-requests/RequestPageBody';
+import { useFromInventory } from '@/components/audits/FromInventory';
 import { RequestPeople, type RequestPerson } from '@/components/evidence-requests/RequestPeople';
 import { useToast } from '@/components/ui/hooks';
 import { sharedRequestRow, useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
@@ -87,6 +88,7 @@ export function RequestDetailClient({
     const push = useGuardedPush();
     const router = useRouter();
     const auditFeatures = useAuditRequestFeatures();
+    const fromInventory = useFromInventory(auditFeatures ? { requestId } : null);
     const r = useMemo(() => {
         const row = optimistic ?? data;
         return row && !auditFeatures ? sharedRequestRow(row) : row;
@@ -232,6 +234,8 @@ export function RequestDetailClient({
                                       },
                                   ]
                                 : []),
+                            // Raised from the inventory work (7f): the way back to it.
+                            ...(fromInventory ? [{ key: 'inventory', label: fromInventory.label, value: fromInventory.content }] : []),
                             {
                                 key: 'requesters',
                                 label: tp('fact.askedBy'),
