@@ -7365,6 +7365,22 @@ As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
   `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
   `tests/rendered/pm-send-feedback.test.tsx`.
 
+As built (9.2a, where a customer reaches support), 2026-12-31:
+
+- **One setting for every product** (`SUPPORT_EMAIL`, decisions 855 and 867). The root layout hands it to
+  every page (`SupportEmailProvider`), so the sign-in page and the error pages have it too, where somebody
+  stuck has no account menu. Unset, nothing is shown: the mailbox comes first.
+- **Where.** "Contact support" in the account menu, a line under the sign-in form, on the "no access" page
+  and on both error pages, and the last line of the five emails the product itself sends: verify an
+  address, reset a password, an invitation, a guest's place in a project, a reset second step. An email of
+  a workspace carries none, because its reader's questions are for that workspace.
+- **An error's number goes into the subject,** so support can find the fault without asking. Nothing else
+  is filled in, no name, workspace or page.
+- **Limits.** The page shown when the whole app fails to load (`global-error.tsx`) stands outside the root
+  layout and names no address. The verify and the reset emails are in English only, as they were.
+- **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/support-line.test.ts`,
+  `tests/unit/invite-email.test.ts`, `tests/unit/project-guest-email.test.ts`, `tests/unit/env.test.ts`.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
@@ -10144,8 +10160,8 @@ and by decision 831 the module calls no provider.
   its server, so that it stays up when inflect is down.
 - B. One address, and a status page of our own.
 - C. An address of the module's own, and a status page hosted outside.
-- *Decided, as recommended: A.* Open: the address, and the provider. Nothing is
-  bought.
+- *Decided, as recommended: A.* The address is decision 867. Open: the provider. Nothing
+  is bought.
 
 **856. Where compliance deadlines go once a person has one calendar connection
 (825.A).** Asked on 27 December 2026. Until then a deadline went into the person's
@@ -10233,6 +10249,13 @@ outside are built.
 - B. From the day it buys. The rest of the free days ends with the purchase.
 - *Decided on 31 December 2026, as recommended: A.* The plan and its seats begin with the purchase, only the
   charge waits (8.7b).
+
+**867. The one address customers write to for support (855).**
+- A. `support@infleqt.io`, beside the product's new home, `app.infleqt.io`.
+- B. `support@inflect.bg`, beside today's address.
+- C. None yet. The pages go on saying nothing about support.
+- *Decided on 31 December 2026, as recommended: A.* The owner creates the mailbox; the pages, the guide and
+  the emails name it once the deployment does (9.2a).
 
 **869. The price of a seat of CRM, of ERP, and of both together (853).** A month, before VAT.
 - A. CRM EUR 12, ERP EUR 15, both EUR 22.

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import * as Sentry from '@sentry/nextjs';
 import { ErrorState } from '@/components/ui/error-state';
 import { Card } from '@/components/ui/card';
+import { SupportLine } from '@/components/layout/support-email';
 
 /**
  * Global Error Boundary for the Next.js App Router.
@@ -60,6 +61,7 @@ export default function GlobalError({
                     }}
                     data-testid="global-error"
                 />
+                <SupportLine errorId={error.digest} className="pb-4 text-center text-sm text-content-muted" />
             </Card>
         </div>
     );

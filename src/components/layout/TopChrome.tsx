@@ -43,7 +43,7 @@ import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Popover } from '@/components/ui/popover';
-import { CircleQuestion, CircleUser, ShieldCheck, ShieldKeyhole, UserArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
+import { CircleQuestion, CircleUser, LifeRing, ShieldCheck, ShieldKeyhole, UserArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { useMediaQuery } from '@/components/ui/hooks';
 import { useCurrentBreadcrumbs } from './breadcrumbs-store';
@@ -74,6 +74,8 @@ interface TopChromeProps {
      * address is the host's, so this shared file names no help site.
      */
     helpHref?: string;
+    /** Where the menu's Contact support row goes, supplied by the host too. Absent, there is no such row. */
+    supportHref?: string;
     /**
      * Sign-out, handed down rather than imported. T08 (#3003) took `signOut`
      * out of `<UserMenu>` so a vendoring product does not inherit a
@@ -144,7 +146,7 @@ interface TopChromeProps {
  * variant + URL params: tenant → `/t/<slug>/dashboard`,
  * org → `/org/<slug>` (org root).
  */
-export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions, brand, helpHref }: TopChromeProps) {
+export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions, brand, helpHref, supportHref }: TopChromeProps) {
     const t = useTranslations('nav');
     const tSecurity = useTranslations('account.security');
     const tProfile = useTranslations('account.profile');
@@ -335,6 +337,21 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions,
                                             aria-hidden="true"
                                         />
                                         <span>{t('help')}</span>
+                                    </a>
+                                ) : null}
+                                {supportHref ? (
+                                    <a
+                                        href={supportHref}
+                                        role="menuitem"
+                                        id="user-menu-support"
+                                        onClick={close}
+                                        className={USER_MENU_ROW_CLASS}
+                                    >
+                                        <LifeRing
+                                            className="h-4 w-4 flex-shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{t('contactSupport')}</span>
                                     </a>
                                 ) : null}
                                 <Popover.Separator />
