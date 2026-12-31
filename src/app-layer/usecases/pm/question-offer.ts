@@ -15,9 +15,10 @@ import { holdsDottedKey } from '@/lib/modules/dotted-key';
 import type { ModuleQuestion } from '@/lib/modules/question-types';
 import type { QuestionOffer } from '@/lib/pm/question-offer';
 
-/** What passes by itself. The page says it when the button is pressed. */
+/** What passes by itself, or once an administrator allows it again. The page says it when the button is pressed. */
 const PASSES: ReadonlySet<string> = new Set([
     'AI_STOPPED',
+    'AI_QUESTION_PAUSED',
     'AI_MONTH_USED_UP',
     'AI_DAILY_LIMIT_REACHED',
     'AI_TOO_MANY_REQUESTS',
