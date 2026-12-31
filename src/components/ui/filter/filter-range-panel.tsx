@@ -1,426 +1,196 @@
 "use client";
 
-/* TODO(swr-migration): this file has fetch-on-mount + setState
- * patterns flagged by react-hooks/set-state-in-effect. Each call site
- * carries an inline disable directive; collectively they should
- * migrate to useTenantSWR (Epic 69 shape) so the rule can lift. */
-
-import { cn } from "@inflect/ui/lib/cn";
 import { ChevronLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
+
+import { cn } from "@inflect/ui/lib/cn";
+
 import { Tooltip } from "../tooltip";
 import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type MutableRefObject,
-  type Ref,
-} from "react";
-import { FilterScroll } from "./filter-scroll";
-import {
-  normalizeRangeBounds,
-  sanitizeNumericDraft,
-  storageToDraft,
+    draftToStorage,
+    normalizeRangeBounds,
+    sanitizeNumericDraft,
+    stepDraft,
+    storageToDraft,
 } from "./filter-range-utils";
+import { FilterScroll } from "./filter-scroll";
 import { encodeRangeToken, parseRangeToken, type Filter } from "./types";
 
-type RangeBound = "min" | "max";
-
-function FilterRangeHeader({
-  label,
-  onBack,
-  onClear,
-}: {
-  label: string;
-  onBack: () => void;
-  onClear?: () => void;
-}) {
-  const t = useTranslations("common.ui");
-  return (
-    <div className="flex items-center justify-between px-2 pt-2">
-      <div className="flex items-center gap-1">
-        <Tooltip content={t("backToFilterList")}>
-          <button
-            type="button"
-            className={cn(
-              "flex size-6 shrink-0 items-center justify-center rounded-md p-2 text-content-muted",
-              "transition-[transform,color,background-color] duration-150 ease-out motion-reduce:transition-none",
-              "hover:bg-bg-muted hover:text-content-emphasis",
-              "active:scale-[0.97] motion-reduce:active:scale-100",
-            )}
-            onClick={() => onBack()}
-            aria-label={t("backToFilterList")}
-          >
-            <ChevronLeft className="size-3 shrink-0" />
-          </button>
-        </Tooltip>
-
-        <span className="text-sm font-medium text-content-emphasis">{label}</span>
-      </div>
-
-      {onClear && (
-        <button
-          type="button"
-          className="text-content-emphasis hover:border-border-subtle flex h-7 items-center justify-center rounded-lg border border-transparent px-2.5 py-2 text-sm font-medium transition-colors"
-          onClick={onClear}
-          aria-label={t("clear")}
-        >
-          {t("clear")}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function RangeEndControl({
-  bound,
-  value,
-  unboundedLabel,
-  parseInput,
-  displayScale,
-  step,
-  onCommit,
-  inputRef,
-  onEmptyMinBackspace,
-  onFocusNextField,
-  onFocusPreviousField,
-  onEscapeCloseFilter,
-}: {
-  bound: RangeBound;
-  value: number | undefined;
-  unboundedLabel: string;
-  parseInput: (raw: string) => number;
-  displayScale: number;
-  step: number | string;
-  onCommit: (next: number | undefined) => void;
-  inputRef?: Ref<HTMLInputElement | null>;
-  onEmptyMinBackspace?: () => void;
-  onFocusNextField?: () => void;
-  onFocusPreviousField?: () => void;
-  onEscapeCloseFilter?: () => void;
-}) {
-  const t = useTranslations("common.ui");
-  const [draft, setDraft] = useState(() => storageToDraft(value, displayScale));
-
-  // Forwarded-ref bridge — same shape as TreeView. Setting `.current`
-  // on a forwarded ref is the documented contract for ref forwarding;
-  // the React Compiler immutability rule fires on the entire useCallback
-  // (declaration AND inner assignment AND deps array) — wrap the whole
-  // block in disable/enable to suppress all three.
-  /* eslint-disable react-hooks/immutability */
-  const setInputRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      if (!inputRef) {
-        return;
-      }
-      if (typeof inputRef === "function") {
-        inputRef(node);
-      } else {
-        (inputRef as MutableRefObject<HTMLInputElement | null>).current = node;
-      }
-    },
-    [inputRef],
-  );
-  /* eslint-enable react-hooks/immutability */
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft(storageToDraft(value, displayScale));
-  }, [value, displayScale]);
-
-  const commitDraft = useCallback(() => {
-    const raw = draft.trim();
-    if (raw === "") {
-      onCommit(undefined);
-      return;
-    }
-    const n = parseInput(raw);
-    if (!Number.isFinite(n)) {
-      setDraft(storageToDraft(value, displayScale));
-      return;
-    }
-    onCommit(n);
-  }, [draft, onCommit, parseInput, value, displayScale]);
-
-  const parsedStep = typeof step === "string" ? Number.parseFloat(step) : step;
-  const stepNum =
-    Number.isFinite(parsedStep) && parsedStep > 0 ? parsedStep : 1;
-
-  return (
-    <div
-      className={cn(
-        "border-border-subtle flex h-10 min-w-0 flex-1 items-stretch overflow-hidden rounded-lg border bg-bg-default",
-        "transition-[border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
-        "focus-within:border-border-emphasis focus-within:ring-4 focus-within:ring-ring",
-      )}
-    >
-      <input
-        ref={setInputRef}
-        type="text"
-        inputMode={displayScale === 1 ? "numeric" : "decimal"}
-        autoComplete="off"
-        aria-label={bound === "min" ? t("minValue") : t("maxValue")}
-        placeholder={unboundedLabel}
-        id={`filter-range-input-${bound}`}
-        className="min-w-0 flex-1 border-0 bg-transparent px-3 py-1 text-sm text-content-emphasis outline-none placeholder:text-content-subtle focus:ring-0"
-        value={draft}
-        onChange={(e) => {
-          setDraft(sanitizeNumericDraft(e.target.value, displayScale));
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-
-          if (e.key === "Backspace" && onEmptyMinBackspace && draft === "") {
-            e.preventDefault();
-            onEmptyMinBackspace();
-            return;
-          }
-
-          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-            e.preventDefault();
-            const raw = draft.trim();
-            const displayVal =
-              raw === ""
-                ? 0
-                : displayScale === 1
-                  ? Number.parseInt(raw, 10)
-                  : Number.parseFloat(raw);
-            if (!Number.isFinite(displayVal)) {
-              return;
-            }
-            const delta = e.key === "ArrowUp" ? stepNum : -stepNum;
-            const nextDisplay = Math.max(0, displayVal + delta);
-            const nextDraft =
-              displayScale === 1
-                ? String(Math.round(nextDisplay))
-                : String(Number(nextDisplay.toFixed(2)));
-            setDraft(nextDraft);
-            return;
-          }
-
-          const inputEl = e.currentTarget;
-          const rangeStart = inputEl.selectionStart;
-          const rangeEnd = inputEl.selectionEnd;
-          const hasCaret =
-            rangeStart !== null && rangeEnd !== null && rangeStart === rangeEnd;
-
-          // Only move between fields when we know caret position (`?? 0` would fake "at start" when APIs return null).
-          if (hasCaret) {
-            if (
-              bound === "min" &&
-              e.key === "ArrowRight" &&
-              onFocusNextField &&
-              rangeStart === draft.length
-            ) {
-              e.preventDefault();
-              onFocusNextField();
-              return;
-            }
-
-            if (
-              bound === "max" &&
-              (e.key === "ArrowLeft" || e.key === "Backspace") &&
-              onFocusPreviousField &&
-              rangeStart === 0
-            ) {
-              e.preventDefault();
-              onFocusPreviousField();
-              return;
-            }
-          }
-
-          if (e.key === "Escape" && onEscapeCloseFilter) {
-            e.preventDefault();
-            onEscapeCloseFilter();
-            return;
-          }
-
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commitDraft();
-          }
-        }}
-        onBlur={() => {
-          commitDraft();
-        }}
-      />
-    </div>
-  );
-}
-
-function FilterRangeContent({
-  filter,
-  activeToken,
-  onApply,
-  onNavigateBack,
-  onCloseFilter,
-}: {
-  filter: Filter;
-  activeToken: string | undefined;
-  onApply: (token: string) => void;
-  onNavigateBack: () => void;
-  /** When the applied range has both min and max, Escape closes the outer filter instead of going back. */
-  onCloseFilter?: () => void;
-}) {
-  const t = useTranslations("common.ui");
-  const { min, max } = parseRangeToken(activeToken);
-  const rangeFullyApplied = min != null && max != null;
-  const parse =
-    filter.parseRangeInput ??
-    ((raw: string) => {
-      const n = Number.parseInt(raw.replace(/[^\d-]/g, ""), 10);
-      return Number.isFinite(n) ? n : Number.NaN;
-    });
-
-  const displayScale = filter.rangeDisplayScale ?? 1;
-  const step = filter.rangeNumberStep ?? (displayScale === 1 ? 1 : 0.01);
-
-  const commitBoth = useCallback(
-    (nextMin?: number, nextMax?: number) => {
-      const { min: a, max: b } = normalizeRangeBounds(nextMin, nextMax);
-      onApply(encodeRangeToken(a, b));
-    },
-    [onApply],
-  );
-
-  const commitMin = useCallback(
-    (next: number | undefined) => {
-      const { min: a, max: b } = normalizeRangeBounds(next, max);
-      commitBoth(a, b);
-    },
-    [max, commitBoth],
-  );
-
-  const commitMax = useCallback(
-    (next: number | undefined) => {
-      const { min: a, max: b } = normalizeRangeBounds(min, next);
-      commitBoth(a, b);
-    },
-    [min, commitBoth],
-  );
-
-  const minInputRef = useRef<HTMLInputElement>(null);
-  const maxInputRef = useRef<HTMLInputElement>(null);
-
-  const focusMinAtEnd = useCallback(() => {
-    const el = minInputRef.current;
-    if (!el) {
-      return;
-    }
-    el.focus();
-    const len = el.value.length;
-    queueMicrotask(() => {
-      el.setSelectionRange(len, len);
-    });
-  }, []);
-
-  const focusMaxAtStart = useCallback(() => {
-    const el = maxInputRef.current;
-    if (!el) {
-      return;
-    }
-    el.focus();
-    queueMicrotask(() => {
-      el.setSelectionRange(0, 0);
-    });
-  }, []);
-
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      minInputRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-  return (
-    <div
-      className="flex w-full flex-col gap-compact p-2 sm:min-w-[282px] sm:max-w-[282px]"
-      onKeyDownCapture={(e) => {
-        if (e.key !== "Backspace" && e.key !== "Delete") {
-          return;
-        }
-        const t = e.target as HTMLElement;
-        if (t.closest("input, textarea, [contenteditable=true]")) {
-          return;
-        }
-        e.preventDefault();
-        onNavigateBack();
-      }}
-    >
-      <div className="flex items-end gap-tight">
-        <div className="min-w-0 flex-1">
-          <RangeEndControl
-            bound="min"
-            value={min}
-            unboundedLabel={t("noMin")}
-            parseInput={parse}
-            displayScale={displayScale}
-            step={step}
-            onCommit={commitMin}
-            inputRef={minInputRef}
-            onEmptyMinBackspace={onNavigateBack}
-            onFocusNextField={focusMaxAtStart}
-            onEscapeCloseFilter={rangeFullyApplied ? onCloseFilter : undefined}
-          />
-        </div>
-
-        <span className="shrink-0 pb-2.5 text-xs text-content-muted">{t("rangeTo")}</span>
-
-        <div className="min-w-0 flex-1">
-          <RangeEndControl
-            bound="max"
-            value={max}
-            unboundedLabel={t("noMax")}
-            parseInput={parse}
-            displayScale={displayScale}
-            step={step}
-            onCommit={commitMax}
-            inputRef={maxInputRef}
-            onFocusPreviousField={focusMinAtEnd}
-            onEscapeCloseFilter={rangeFullyApplied ? onCloseFilter : undefined}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export type FilterRangePanelProps = {
-  filter: Filter;
-  activeToken: string | undefined;
-  onApply: (token: string) => void;
-  onBack: () => void;
-  onClear?: () => void;
-  onCloseOuter?: () => void;
-  scrollRef?: Ref<HTMLDivElement | null>;
+    filter: Filter;
+    /** The range that is applied now. */
+    activeToken: string | undefined;
+    /** Gets the new range, `"|"` for none. */
+    onApply: (token: string) => void;
+    onBack: () => void;
+    /** Without it there is no Clear button. */
+    onClear?: () => void;
+    /** Escape while both bounds are applied: there is nothing left to do here. */
+    onCloseOuter?: () => void;
+    scrollRef?: Ref<HTMLDivElement | null>;
 };
 
+type Side = "min" | "max";
+
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const HEADER_BUTTON = cn(
+    "flex h-8 shrink-0 items-center justify-center rounded-md text-content-muted transition",
+    "hover:bg-bg-muted hover:text-content-emphasis pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+    "motion-safe:active:scale-[0.98] motion-reduce:transition-none",
+    FOCUS_RING,
+);
+
+function moveTo(box: HTMLInputElement | null, end: "start" | "end") {
+    if (!box) return;
+    const at = end === "start" ? 0 : box.value.length;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(at, at);
+}
+
+/**
+ * For a popover that is about to close over the panel. A box applies what it
+ * holds when it is left, but one that is taken off the page is never left.
+ */
+export function leaveRangeBox() {
+    const box = document.activeElement;
+    if (box instanceof HTMLInputElement && box.closest("[data-range-panel]")) box.blur();
+}
+
+/** The two bounds of a range filter. Enter or leaving a box applies it. */
 export function FilterRangePanel({
-  filter,
-  activeToken,
-  onApply,
-  onBack,
-  onClear,
-  onCloseOuter,
-  scrollRef,
+    filter,
+    activeToken,
+    onApply,
+    onBack,
+    onClear,
+    onCloseOuter,
+    scrollRef,
 }: FilterRangePanelProps) {
-  return (
-    <>
-      <FilterRangeHeader
-        label={filter.label}
-        onBack={onBack}
-        onClear={onClear}
-      />
-      <FilterScroll ref={scrollRef}>
-        <FilterRangeContent
-          filter={filter}
-          activeToken={activeToken}
-          onApply={onApply}
-          onNavigateBack={onBack}
-          onCloseFilter={onCloseOuter}
+    const t = useTranslations("common.ui");
+    const minBox = useRef<HTMLInputElement>(null);
+    const maxBox = useRef<HTMLInputElement>(null);
+    // What was typed and is not applied yet. A box without a draft shows the
+    // applied bound, so a range that changes from outside needs no copying.
+    const [drafts, setDrafts] = useState<{ [side in Side]?: string }>({});
+
+    const scale = filter.rangeDisplayScale ?? 1;
+    const step = filter.rangeNumberStep ?? (scale === 1 ? 1 : 0.01);
+    const applied = parseRangeToken(activeToken);
+    const textOf = (side: Side) => drafts[side] ?? storageToDraft(applied[side], scale);
+
+    useEffect(() => moveTo(minBox.current, "end"), []);
+
+    const apply = () => {
+        if (drafts.min === undefined && drafts.max === undefined) return;
+        const boundOf = (side: Side) => {
+            const draft = drafts[side];
+            if (draft === undefined) return applied[side];
+            const bound = draftToStorage(draft, scale, filter.parseRangeInput);
+            return bound === null ? applied[side] : bound;
+        };
+        const { min, max } = normalizeRangeBounds(boundOf("min"), boundOf("max"));
+        const token = encodeRangeToken(min, max);
+        setDrafts({});
+        if (token !== encodeRangeToken(applied.min, applied.max)) onApply(token);
+    };
+
+    const setDraft = (side: Side, text: string) => setDrafts((before) => ({ ...before, [side]: text }));
+
+    const handleBoxKey = (side: Side, event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+        const { value, selectionStart, selectionEnd } = event.currentTarget;
+        const caretAt = (at: number) => selectionStart === at && selectionEnd === at;
+        // Holding Backspace down empties this box and stops there.
+        const goesLeft = event.key === "ArrowLeft" || (event.key === "Backspace" && !event.repeat);
+
+        if (event.key === "Enter") {
+            apply();
+        } else if (event.key === "ArrowUp") {
+            setDraft(side, stepDraft(value, step, scale));
+        } else if (event.key === "ArrowDown") {
+            setDraft(side, stepDraft(value, -step, scale));
+        } else if (side === "min" && event.key === "ArrowRight" && caretAt(value.length)) {
+            moveTo(maxBox.current, "start");
+        } else if (side === "max" && goesLeft && caretAt(0)) {
+            moveTo(minBox.current, "end");
+        } else if (side === "min" && goesLeft && event.key === "Backspace" && value === "") {
+            apply();
+            onBack();
+        } else {
+            return;
+        }
+        event.preventDefault();
+    };
+
+    const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
+        const inBox = event.target instanceof HTMLInputElement;
+        // A popover around the panel hears Escape first, and says so.
+        if (event.key === "Escape" && !event.defaultPrevented) {
+            event.preventDefault();
+            const complete = applied.min !== undefined && applied.max !== undefined;
+            if (complete && onCloseOuter) onCloseOuter();
+            else onBack();
+        } else if (!inBox && !event.repeat && (event.key === "Backspace" || event.key === "Delete")) {
+            event.preventDefault();
+            onBack();
+        }
+        // What is typed is not for the page. Tab is for the popover, which
+        // keeps the focus inside.
+        if (inBox && event.key !== "Tab") event.stopPropagation();
+    };
+
+    const box = (side: Side) => (
+        <input
+            ref={side === "min" ? minBox : maxBox}
+            type="text"
+            inputMode={scale === 1 ? "numeric" : "decimal"}
+            autoComplete="off"
+            aria-label={side === "min" ? t("minValue") : t("maxValue")}
+            placeholder={side === "min" ? t("noMin") : t("noMax")}
+            value={textOf(side)}
+            onChange={(event) => setDraft(side, sanitizeNumericDraft(event.target.value, scale))}
+            onKeyDown={(event) => handleBoxKey(side, event)}
+            onBlur={apply}
+            className={cn(
+                "h-10 w-full min-w-0 flex-1 rounded-md border border-border-default bg-bg-default px-2.5 pointer-coarse:h-11",
+                // The words are smaller than the numbers: the Bulgarian ones are long.
+                "text-sm tabular-nums text-content-emphasis placeholder:text-xs placeholder:text-content-subtle",
+                FOCUS_RING,
+            )}
         />
-      </FilterScroll>
-    </>
-  );
+    );
+
+    return (
+        <div data-range-panel onKeyDown={handleKey} className="w-full sm:min-w-[282px] sm:max-w-[282px]">
+            <div className="flex items-center gap-1 border-b border-border-subtle p-1.5">
+                <Tooltip content={t("backToFilterList")}>
+                    <button
+                        type="button"
+                        aria-label={t("backToFilterList")}
+                        onClick={onBack}
+                        className={cn(HEADER_BUTTON, "w-8")}
+                    >
+                        <ChevronLeft className="size-4" aria-hidden="true" />
+                    </button>
+                </Tooltip>
+                <span className="min-w-0 flex-1 break-words text-sm font-medium text-content-emphasis">
+                    {filter.label}
+                </span>
+                {onClear && (
+                    <button type="button" onClick={onClear} className={cn(HEADER_BUTTON, "px-2.5 text-sm")}>
+                        {t("clear")}
+                    </button>
+                )}
+            </div>
+            <FilterScroll ref={scrollRef}>
+                <div className="flex items-center gap-2 p-3">
+                    {box("min")}
+                    <span className="shrink-0 text-sm text-content-muted">{t("rangeTo")}</span>
+                    {box("max")}
+                </div>
+            </FilterScroll>
+        </div>
+    );
 }
