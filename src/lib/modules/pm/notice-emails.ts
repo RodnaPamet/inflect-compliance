@@ -29,7 +29,7 @@ import { STATUS_REPORT_SECTIONS } from '@/lib/pm/status/report-types';
 import { sanitizeRichTextHtml } from '@/lib/security/sanitize';
 
 import { button, escapeHtml, field, htmlEmail, lines, oneLine, paragraph, text } from './email-html';
-import { PM_NOTIFICATION_SENTENCES } from './notification-sentences';
+import { PM_NOTIFICATION_SENTENCES, readWho } from './notification-sentences';
 
 /** When a due item falls, from the reader's today. In the digest's order. */
 export const DUE_GROUPS = ['OVERDUE', 'TODAY', 'SOON'] as const;
@@ -87,7 +87,8 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
     const t = await workspaceTranslator(locale, 'modules.pm.emails.notice');
     const greeting = t('greeting', { name: field(fields, 'name') });
     if (type === 'PM_NOTIFICATION_DIGEST') return digest(fields, greeting, t, locale);
-    const who = text(fields, 'who');
+    const by = text(fields, 'who');
+    const who = by && readWho(by, t('mentioned.anAgent'));
     const href = field(fields, 'link');
     if (type === 'PM_TIMESHEET_RETURNED') {
         const kind = text(fields, 'reopened') ? 'timesheet.reopened' : 'timesheet.returned';

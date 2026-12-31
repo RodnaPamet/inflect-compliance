@@ -55,6 +55,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
 import { listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
 import { askedAgentsOf } from '@/app-layer/usecases/pm/comment-agents';
+import { commentMailInTx } from '@/app-layer/usecases/pm/comment-mail';
 import { getWorkItemDelegate, stopDelegate } from '@/app-layer/usecases/pm/delegate';
 import { getDelegatedWork, reportDelegatedWork } from '@/app-layer/usecases/pm/delegated-work';
 import { updateMyPmNotificationPreferences } from '@/app-layer/usecases/pm/notification-preferences';
@@ -68,7 +69,7 @@ import { addComment, deleteComment, editComment, getWorkItemActivity, listCommen
 import { createWorkItemTemplate } from '@/app-layer/usecases/pm/work-item-template';
 import { addQuestionType, listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
-import { runInPmReadContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { DELEGATE_LIMITS, DELEGATE_TOOL_NAMES } from '@/lib/pm/delegate/types';
 import { encryptField, hashForLookup } from '@/lib/security/encryption';
 
@@ -423,6 +424,24 @@ describeFn('an agent asked by a comment', () => {
         await clear();
         await ask(max(), item.id, chip('helper'), words(' again'));
         expect(await rung()).toEqual(['ana: PM_DELEGATE_STARTED', 'ana: PM_WORK_ITEM_COMMENTED', 'olive: PM_WORK_ITEM_WATCH_UPDATE']);
+    });
+
+    it('its mail names the agent, and to a guest of the project says that it is one', async () => {
+        const saved = process.env.PM_EMAIL_COMMENTS;
+        process.env.PM_EMAIL_COMMENTS = '1';
+        try {
+            const email = `pm-cag-gus-${SUITE}@partner.test`;
+            users.gus = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: 'gus' } })).id;
+            await prisma.tenantMembership.create({ data: { tenantId: A, userId: users.gus, role: 'PROJECT_GUEST' } });
+            const item = await newItem('Boards');
+            const comment = await ask(max(), item.id, chip('helper'), words(' order them'));
+            const mailed = async (...to: string[]) => (await runInPmContext(max(), (db) => commentMailInTx(db, max(), { id: item.id, projectId }, comment.id, to))).text!.text;
+            expect(await mailed(users.ana!)).toContain('@helper order them');
+            expect(await mailed(users.ana!, users.gus)).toContain('@an agent order them');
+        } finally {
+            if (saved === undefined) delete process.env.PM_EMAIL_COMMENTS;
+            else process.env.PM_EMAIL_COMMENTS = saved;
+        }
     });
 
     it('another workspace learns nothing of it', async () => {

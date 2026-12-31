@@ -38,6 +38,15 @@ export class PmProposalResultRepository {
         return rows.flatMap(({ commentId, automaticAgentId }) => (commentId && automaticAgentId ? [{ commentId, agentId: automaticAgentId }] : []));
     }
 
+    /** The agent that made the work item by itself (6.3e), or null: one a person made, or approved, is theirs. */
+    static async automaticItem(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<string | null> {
+        const row = await db.pmProposalResult.findFirst({
+            where: { tenantId: ctx.tenantId, workItemId, commentId: null, automaticAgentId: { not: null } },
+            select: { automaticAgentId: true },
+        });
+        return row?.automaticAgentId ?? null;
+    }
+
     /** The proposal each of these comments came from, whoever decided it; a comment that came from none is absent. */
     static async proposalsOfComments(db: PrismaTx, ctx: RequestContext, commentIds: readonly string[]): Promise<Array<{ commentId: string; proposalId: string }>> {
         if (commentIds.length === 0) return [];

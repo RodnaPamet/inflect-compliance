@@ -240,7 +240,7 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
     const tAction = useTranslations('auditCodes.action');
     const nameOf = useWhoWrote();
     const config = useWorkConfig();
-    const { data, error } = useWorkItemActivity(workItemId);
+    const { items, error, hasOlder, loadingOlder, showOlder } = useWorkItemActivity(workItemId);
     const stateName = (id: unknown) => (typeof id === 'string' ? config.stateById.get(id)?.name : undefined);
     return (
         <section aria-labelledby={`activity-${workItemId}`} className="space-y-default">
@@ -249,7 +249,7 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
             </Heading>
             {error && <p role="alert">{tActivity('detail.loadFailed')}</p>}
             <ol className="space-y-tight" aria-label={tActivity('detail.activity')}>
-                {(data?.items ?? []).map((e) => {
+                {items.map((e) => {
                     let phrase: string;
                     if (e.kind === 'comment') phrase = tActivity('activity.commented');
                     else {
@@ -269,10 +269,12 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
                             {e.automation ? <AutomationActor automation={e.automation} /> : <span className="font-medium">{nameOf(e.actorUserId, e.byAgent)}</span>} {phrase}
                             <span className="text-content-muted"> · {formatDateTime(e.createdAt)}</span>
                             {e.kind === 'comment' && e.comment.body && <ItemRichText document={e.comment.body} askedAgent={e.comment.askedAgent} className="mt-1" />}
+                            {e.kind === 'comment' && e.comment.drafted && <DraftedLine drafted={e.comment.drafted} />}
                         </li>
                     );
                 })}
             </ol>
+            {hasOlder && <Button variant="ghost" size="sm" text={tActivity('activity.older')} loading={loadingOlder} onClick={showOlder} />}
         </section>
     );
 }
