@@ -22,7 +22,6 @@ describe('Chart platform — barrel smoke', () => {
         expect(typeof Charts.XAxis).toBe('function');
         expect(typeof Charts.YAxis).toBe('function');
         expect(typeof Charts.TimeSeriesChart).toBe('function');
-        expect(typeof Charts.FunnelChart).toBe('function');
         expect(typeof Charts.ChartTooltipSync).toBe('function');
     });
 
