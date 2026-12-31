@@ -7488,6 +7488,41 @@ As built (9.2g, a copy to test the security of; decision 874), 2026-12-31:
 - **Tests.** `tests/unit/security-copy.test.ts` holds each tool to the agents' registry, the settings to what a
   production server starts with, and the scope to the copy alone.
 
+As built (9.2h, a request asks the database less), 2026-12-31:
+
+- **What the launch load ran into.** With 200 people in 50 workspaces the one server process spent its time on the
+  number of questions to the database, about 110 for each turn of a person, not on pages or on slow statements.
+- **Who is asking** (`src/lib/tenant-context.ts`, `src/lib/server/gate-facts.server.ts`). The seven facts the gates
+  need beside the membership (module roles, grants, opt-outs, subscriptions, sign-in rule, edition) come in one
+  statement and travel with the request's context. The gates decide as before, on the same facts; a caller without
+  them reads its own. An offer that a build does not know still fails the read.
+- **Reads that come one after another share one read-only transaction** (`src/lib/db/shared-read.ts`,
+  `readsInTurn`). Only `GET pm/together` runs its reads so. They join only when workspace, person, modules and
+  options are the same, never two at once, and never one older than a second. A write lets go of it first, and so
+  does whatever asks the database by another way between two reads (the record of a refusal, the check of a
+  sign-in code), so that a request holds one connection at a time (`endSharedRead`).
+- **An answer asked twice in that transaction is asked once** (`onceInRead`): which projects are private to the
+  person, and whether the item may be seen. A transaction that writes asks each time.
+- **A list of work items is two statements** (`WorkItemBesideRepository`): the items, and one that brings what
+  stands beside them for the whole page (labels, field values, repeat, review, the agent's session, the number of
+  files). It was up to ten, and a board asks for a list a column. A firm's name is sealed, so it is read apart, and
+  only for a page that names one.
+- **What a screen asks within a moment goes out together.** The browser gathers for 20 ms (`GATHER_MS`) instead of
+  none: the parts of a page, a board or an item ask within 4 to 15 ms of each other. A page's watch and the pages
+  below it travel along now.
+- **Smaller reads.** A repeat no longer reads the whole item, the people of a workspace are read once instead of
+  once for each status, and the first steps fetch no page before anybody opens it.
+- **People arrive over five minutes in the load test,** not one: a sign-in checks the password twice on purpose,
+  close to half a second of a processor (`scripts/pm-perf/launch.mjs`).
+- **The launch load holds** with it, also with the app held to production's 1.5 processors and 2 GB: 95 of 100
+  pages within 0.6 seconds, lists and changes within 0.3. On GitHub's slower machine it holds too, with little to
+  spare for a change (0.97 of one second). A turn of a person is about 56 questions to the
+  database. The figures, and what happens when 200 people sign in within one minute, are in
+  `docs/sizing.md`.
+- **Tests.** `tests/integration/pm-work-item-rows.test.ts` compares the second statement with the relations; `tests/integration/gate-facts.test.ts` holds the one statement to what the tables say,
+  `tests/unit/shared-read.test.ts` the sharing, and `tests/integration/pm-reads-together.test.ts` compares every
+  read alone and together for an owner, a viewer, a guest and a private project.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
