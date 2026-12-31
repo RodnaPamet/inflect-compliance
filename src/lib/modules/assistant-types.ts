@@ -116,6 +116,11 @@ export interface ModuleAssistant {
     guidance(me: string, besideCompliance: boolean, holds: (permission: string) => boolean, offers?: (tool: string) => boolean): readonly string[];
     /** Its questions turn on today's date and none of its tools tells it, so the prompt does. */
     readonly needsToday?: true;
+    /**
+     * An answer made from its tools is held to what they returned (gate H7,
+     * `not-read.ts`): the keys, dates and figures it adds are named beside it.
+     */
+    readonly namesNotRead?: true;
     /** What a person typed into a search of its pages is not passed on: there it can be a telephone number or somebody's name. */
     readonly hidesSearch?: true;
     /** By the name of a parameter in the module's page templates (`workItemKey`). A page with one that is not here is not described. */
