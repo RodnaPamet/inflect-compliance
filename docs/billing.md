@@ -620,6 +620,8 @@ as of 2026-12-31.
    The free days are of the whole purchase: Inflect Business bought during a
    trial of CRM is charged when that trial ends, ERP with it. It can happen once
    for each organization, because CRM and ERP can each be tried once.
+   Under Stripe's public business details, name the address of `SUPPORT_EMAIL`:
+   it stands on every receipt.
 7. **Walk it in the sandbox**, on a deployment with the sandbox's keys and
    checkout on: buy three seats with a VAT number and without one and read the
    VAT on the invoice (`not_collecting` as its reason means that a registration is

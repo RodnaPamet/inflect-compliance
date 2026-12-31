@@ -40,6 +40,7 @@ import { Card } from '@/components/ui/card';
 import { workspacesEndedAsGuest } from '@/lib/auth/ended-guest';
 import { readSignInDestinations } from '@/lib/auth/sign-in-destinations';
 import { auditDestinations, mainProductOrigin } from '@/lib/edition/audit-address';
+import { SupportLine } from '@/components/layout/support-email';
 import { OrganizationLink } from './OrganizationLink';
 import { RefreshAccessButton } from './RefreshAccessButton';
 
@@ -174,6 +175,7 @@ export default async function NoTenantPage() {
                         {t('signOut')}
                     </Button>
                 </SignOutForm>
+                <SupportLine className="mt-6 text-sm text-content-muted" />
             </Card>
         </main>
     );

@@ -32,6 +32,10 @@
       "goToDashboard": "Go to Dashboard",
       "tryAgain": "Try again"
     },
+    "support": {
+      "stuck": "Need help? Write to",
+      "errorSubject": "Error {id}"
+    },
     "filterGroups": {
       "attributes": "Attributes",
       "people": "People",
@@ -635,6 +639,7 @@
     "brandHomeNamed": "{initials}: Inflect Compliance — go to dashboard",
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — go to dashboard",
     "help": "Help",
+    "contactSupport": "Contact support",
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
@@ -25022,7 +25027,8 @@
         "quoted": "\"{text}\"",
         "dayCount": "{count} day(s)",
         "daysCount": "{count} days",
-        "version": " (v{number})"
+        "version": " (v{number})",
+        "support": "Questions, or something wrong? Write to {address}."
       },
       "evidenceExpiring": {
         "subject": "{urgency}Evidence expiring in {days}: {title}",
