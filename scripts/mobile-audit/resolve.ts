@@ -251,12 +251,13 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/audits/cycles/[cycleId]/readiness`]: async ({ db, tenantId }) =>
         one('cycleId', 'audit cycle', (await db.auditCycle.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
-    // Infleqt Audit 6b, 7b to 7d: only an audit firm's client workspace holds these.
+    // Infleqt Audit 6b, 7b to 7e: only an audit firm's client workspace holds these.
     [`${T}/audits/datasets/[datasetId]`]: inBusiness('audits/datasets/[datasetId]', 'datasetId', 'imported client data', ({ db, tenantId }) => db.auditDataset.findFirst({ where: { tenantId, datasetKind: 'STOCK_LIST' }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/audits/inventory/counts/[countId]`]: inBusiness('audits/inventory/counts/[countId]', 'countId', 'test count', ({ db, tenantId }) => db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/audits/inventory/counts/[countId]/enter`]: inBusiness('audits/inventory/counts/[countId]/enter', 'countId', 'test count', ({ db, tenantId }) => db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/audits/inventory/valuation/[runId]`]: inBusiness('audits/inventory/valuation/[runId]', 'runId', 'valuation', ({ db, tenantId }) => db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'VALUATION' }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/audits/inventory/ageing/[runId]`]: inBusiness('audits/inventory/ageing/[runId]', 'runId', 'ageing', ({ db, tenantId }) => db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'AGEING' }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/audits/inventory/comparison/[runId]`]: inBusiness('audits/inventory/comparison/[runId]', 'runId', 'comparison', ({ db, tenantId }) => db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'COUNT_COMPARISON' }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/crm/accounts/[accountId]`]: inBusiness('crm/accounts/[accountId]', 'accountId', 'CRM account', ({ db, tenantId }) => db.crmAccount.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/crm/imports/[importId]`]: inBusiness('crm/imports/[importId]', 'importId', 'CRM import', ({ db, tenantId }) => db.crmImportBatch.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/crm/leads/[leadId]`]: inBusiness('crm/leads/[leadId]', 'leadId', 'CRM lead', ({ db, tenantId }) => db.crmLead.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),

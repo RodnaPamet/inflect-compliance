@@ -1,4 +1,4 @@
-/** What the inventory routes take (Infleqt Audit 7a to 7d). */
+/** What the inventory routes take (Infleqt Audit 7a to 7e). */
 import { z } from 'zod';
 import { COUNT_MOMENTS, COUNT_NOTE_MAX, ENTRY_KINDS, MEMO_ANSWERS, MEMO_NOTE_MAX, MEMO_QUESTIONS, PLACE_NAMES_MAX, PLACE_NOTE_MAX, PLACE_TEXT_MAX, REASON_MAX, REMARK_CODES, SET_ASIDE_CODES, SPOT_MAX, TYPED_MAX, hasQuantity } from '@/lib/audit-inventory/count';
 import { CERTAINTIES, COUNT_PLACES_CHOSEN_MAX } from '@/lib/audit-inventory/draw';
@@ -8,6 +8,7 @@ import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice }
 import { RESULTS_LISTED_MAX, RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } from '@/lib/audit-inventory/runs';
 import { AGEING_DAYS_MAX, AGEING_DECISION_CODES, AGEING_FOUND, AGEING_OUTCOMES, MOVEMENT_FILES_MAX } from '@/lib/audit-inventory/ageing';
 import { GROUPS_CHOSEN_MAX, LATER_DAYS_MAX, VALUATION_FOUND, VALUATION_OUTCOMES } from '@/lib/audit-inventory/valuation';
+import { COMPARISON_DECISION_CODES, COMPARISON_FOUND, COMPARISON_MOVEMENT_FILES_MAX, COMPARISON_OUTCOMES } from '@/lib/audit-inventory/count-comparison';
 
 /** Postgres keeps no NUL. */
 const plainText = (max: number, min = 0) => z.string().min(min).max(max).refine((text) => !text.includes('\u0000'));
@@ -243,7 +244,7 @@ export type AttachInventoryEvidenceInput = z.infer<typeof AttachInventoryEvidenc
 
 // ─── The calculations over whole lists (7c) ───
 
-export const InventoryRunsQuerySchema = z.object({ auditId: id, procedure: z.enum(['VALUATION', 'AGEING']) }).strict();
+export const InventoryRunsQuerySchema = z.object({ auditId: id, procedure: z.enum(['VALUATION', 'AGEING', 'COUNT_COMPARISON']) }).strict();
 export type InventoryRunsQuery = z.infer<typeof InventoryRunsQuerySchema>;
 
 /** Percent, 0 to 99.99. */
@@ -309,13 +310,30 @@ export const MakeAgeingRunSchema = z
     .strict();
 export type MakeAgeingRunInput = z.infer<typeof MakeAgeingRunSchema>;
 
+/** A test count brought to the day of a stock list (7e). Whether the list is the count's own is the server's to say. */
+export const MakeComparisonRunSchema = z
+    .object({
+        auditId: id,
+        procedure: z.literal('COUNT_COMPARISON'),
+        countId: id,
+        /** The stock list compared with. */
+        datasetId: id,
+        /** The files of movements of the days between. Empty when every line was counted at the list's day. */
+        movements: z.array(id).max(COMPARISON_MOVEMENT_FILES_MAX).refine((ids) => new Set(ids).size === ids.length),
+        /** The movement types that only correct the books after a count. In them, null is what has no type. */
+        leftOut: z.array(plainText(ITEM_CODE_MAX, 1).nullable()).max(GROUPS_CHOSEN_MAX).refine((types) => new Set(types).size === types.length),
+        commandKey,
+    })
+    .strict();
+export type MakeComparisonRunInput = z.infer<typeof MakeComparisonRunSchema>;
+
 /** What `POST …/runs` takes: one of them, by its procedure. */
-export const MakeAnyInventoryRunSchema = z.discriminatedUnion('procedure', [MakeInventoryRunSchema, MakeAgeingRunSchema]);
+export const MakeAnyInventoryRunSchema = z.discriminatedUnion('procedure', [MakeInventoryRunSchema, MakeAgeingRunSchema, MakeComparisonRunSchema]);
 
 export const SetInventoryRunAsideSchema = z.object({ setAside: z.object({ code: z.enum(RUN_SET_ASIDE_CODES), note: plainText(REASON_MAX).nullable().default(null) }).strict() }).strict();
 export type SetInventoryRunAsideInput = z.infer<typeof SetInventoryRunAsideSchema>;
 
-export const InventoryResultsQuerySchema = z.object({ outcome: z.enum([...VALUATION_OUTCOMES, ...AGEING_OUTCOMES.filter((outcome) => outcome !== 'NOT_TESTED')]), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
+export const InventoryResultsQuerySchema = z.object({ outcome: z.enum([...VALUATION_OUTCOMES, ...AGEING_OUTCOMES.filter((outcome) => outcome !== 'NOT_TESTED'), ...COMPARISON_OUTCOMES]), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
 export type InventoryResultsQuery = z.infer<typeof InventoryResultsQuerySchema>;
 
 export const DecideInventoryResultSchema = z
@@ -347,5 +365,19 @@ export const DecideAgeingResultSchema = z
     })
     .strict()
     .refine(({ code, explained }) => (code === 'ERROR') === (explained === null), { path: ['explained'] });
+/** About a difference of a count on another day, in quantity, as a test count's own. */
+export const DecideComparisonResultSchema = z
+    .object({
+        outcome: z.enum(COMPARISON_FOUND),
+        rank: z.number().int().min(1).max(RESULTS_LISTED_MAX),
+        after: z.number().int().min(0),
+        code: z.enum(COMPARISON_DECISION_CODES),
+        explained: typedNumber.nullable().default(null),
+        note: plainText(DECISION_NOTE_MAX),
+        commandKey,
+    })
+    .strict()
+    .refine(({ code, explained }) => (code === 'ERROR') === (explained === null), { path: ['explained'] });
 export type DecideInventoryResultInput = z.infer<typeof DecideInventoryResultSchema>;
 export type DecideAgeingResultInput = z.infer<typeof DecideAgeingResultSchema>;
+export type DecideComparisonResultInput = z.infer<typeof DecideComparisonResultSchema>;

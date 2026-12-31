@@ -295,7 +295,8 @@ model AuditInventoryDecision {
   /// 1, 2, 3 of what it is about.
   ordinal               Int
   /// The difference it speaks of; of a count line, in quantity. Minus: a shortage.
-  /// Of a row of a run, an amount in the currency of the list.
+  /// Of a row of a run, an amount in the currency of the list; of a row of a count
+  /// compared on another day (7e), in quantity again.
   about                 Decimal  @db.Decimal(50, 6)
   /// How much of it is no error, with the same sign: 0 says it is one.
   explained             Decimal  @db.Decimal(50, 6)
@@ -544,6 +545,8 @@ model AuditInventoryResult {
   countLineId      String?
   movedQuantity    Decimal?  @db.Decimal(30, 6)
   adjustedQuantity Decimal?  @db.Decimal(30, 6)
+  /// The day it was brought to the end of, from the count's own moment (7e).
+  edgeOn           DateTime? @db.Date
   atListDay        Decimal?  @db.Decimal(30, 6)
   listQuantity     Decimal?  @db.Decimal(30, 6)
   listValue        Decimal?  @db.Decimal(30, 6)

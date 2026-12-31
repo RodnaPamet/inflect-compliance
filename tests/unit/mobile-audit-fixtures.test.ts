@@ -510,6 +510,7 @@ describe('the CRM, ERP and client-data pages', () => {
         expect(await url('/t/[tenantSlug]/erp/hr')).toBe('/t/acme-people/erp/hr');
         expect(await url('/t/[tenantSlug]/crm/leads/[leadId]', { crmLead: { id: 'l1' } })).toBe('/t/acme-sales/crm/leads/l1');
         expect(await url('/t/[tenantSlug]/audits/inventory/ageing/[runId]', { auditInventoryRun: { id: 'r1' } })).toBe('/t/acme-stock/audits/inventory/ageing/r1');
+        expect(await url('/t/[tenantSlug]/audits/inventory/comparison/[runId]', { auditInventoryRun: { id: 'r2' } })).toBe('/t/acme-stock/audits/inventory/comparison/r2');
         expect(await url('/t/[tenantSlug]/crm/leads/[leadId]')).toBe('the database holds no CRM lead');
     });
 

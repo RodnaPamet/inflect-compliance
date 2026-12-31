@@ -389,7 +389,8 @@
       "erpFinancialStatements": "Financial statements",
       "erpFilings": "Tax filings",
       "pmWebhooks": "Webhooks",
-      "pmNotificationPreferences": "Notification preferences"
+      "pmNotificationPreferences": "Notification preferences",
+      "auditComparisons": "Counts on another day"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -26154,6 +26155,90 @@
           "lastOld": "The last, given before the last change",
           "last": "The last"
         }
+      },
+      "comparisonWorkbook": {
+        "sheets": {
+          "record": "Summary",
+          "lines": "Lines",
+          "decisions": "Decisions",
+          "conclusions": "Conclusions"
+        },
+        "yes": "Yes",
+        "no": "No",
+        "record": {
+          "client": "Client",
+          "firm": "Audit firm",
+          "audit": "Audit",
+          "name": "Calculation",
+          "count": "Test count",
+          "countChanged": "Recorded in the count since",
+          "list": "Stock list",
+          "listOwn": "The count's own list",
+          "listFile": "File of the stock list",
+          "listHash": "SHA-256 of that file",
+          "movements": "Movements",
+          "movementsFile": "File of the movements",
+          "movementsHash": "SHA-256 of that file",
+          "leftOut": "Movement types left out",
+          "none": "None",
+          "warning": "Note",
+          "days": "Days the movements were read for",
+          "noDays": "None: every line was counted on the list's day",
+          "lastDay": "Last day with a movement",
+          "lines": "Lines of the count",
+          "linesOf": "lines",
+          "value": "difference in value",
+          "comparedBy": "Compared",
+          "usedLines": "Movement lines used",
+          "usedValue": "Their value",
+          "notTested": "Not tested here",
+          "notTestedSaid": "Whether the client's movements are true: they are taken as recorded.",
+          "leftOutLines": "Movement lines left out",
+          "leftOutQuantity": "Quantity left out",
+          "firstDayReceipts": "Lines whose first-day receipts equal the list",
+          "projection": "Projected misstatement",
+          "projectionNone": "Not worked out: not the count's own list",
+          "limit": "Upper limit",
+          "madeBy": "Calculated by",
+          "setAside": "Set aside",
+          "exportedAt": "This file was made, UTC"
+        },
+        "columns": {
+          "what": "What",
+          "value": "Value",
+          "rank": "No.",
+          "code": "Code",
+          "name": "Name",
+          "place": "Place",
+          "unit": "Unit",
+          "counted": "Counted",
+          "edgeOn": "At the end of",
+          "adjusted": "At that day's end",
+          "moved": "Moved until the list's day",
+          "atListDay": "At the list's day",
+          "listQuantity": "In the list",
+          "difference": "Difference",
+          "differenceValue": "Difference in value",
+          "comparedBy": "Compared",
+          "whyNot": "Why not compared",
+          "signs": "Notes",
+          "decision": "Last decision",
+          "explained": "No error",
+          "left": "Left as an error",
+          "note": "Note",
+          "outcome": "Found as",
+          "number": "Number",
+          "about": "Difference it is about",
+          "by": "By",
+          "at": "At, UTC",
+          "conclusion": "Conclusion",
+          "reviewedBy": "Reviewed by",
+          "reviewedAt": "Reviewed at, UTC",
+          "standing": "Standing",
+          "replaced": "Replaced by a later one",
+          "lastOld": "The last, given before the last change",
+          "last": "The last"
+        }
       }
     },
     "erpStockException": {
@@ -27760,7 +27845,8 @@
       "later": "The test count, the valuation and slow-moving stock can be done here now. Cut-off comes later, and this shows what to collect for it.",
       "toCounts": "Open the test counts",
       "toValuations": "Open the valuations",
-      "toAgeings": "Open the ageings"
+      "toAgeings": "Open the ageings",
+      "toComparisons": "Open the counts on another day"
     },
     "why": {
       "NO_STOCK_LIST": "There is no stock list in this audit.",
@@ -28566,7 +28652,7 @@
         "lines": "Lines with an answer: {answered} of {all}. Lines with an error: {errors}.",
         "aside": "Set aside: {why}."
       },
-      "whatToCompare": "If the day was recorded wrongly, correct it under Places and memo. Otherwise compare these lines yourself with the movements between the two days, and write it in your conclusion.",
+      "whatToCompare": "If the day was recorded wrongly, correct it under Places and memo. Otherwise bring the count to the list's day through the client's movements.",
       "toPlaces": "Open Places and memo",
       "inTheBooks": "In the books",
       "noneAmong": "No difference in the lines that could be compared: {compared} of {all}. The rest were not compared, so this is not the same as no difference.",
@@ -28585,7 +28671,8 @@
       "askAgainDiscards": "The decision you began to write is not saved and will be discarded.",
       "correctedBy": "Corrected by {name} on {at}, to {quantity}",
       "correctedToNone": "Corrected by {name} on {at}",
-      "replacedByCount": "Another count replaced it"
+      "replacedByCount": "Another count replaced it",
+      "toComparison": "Bring it to the list's day"
     },
     "conclusion": {
       "title": "Conclusion",
@@ -29476,6 +29563,312 @@
       "RUNS_MAX_KEPT": "This audit already keeps {max} calculations, the most it can, those set aside included.",
       "CALCULATION_TOO_LONG": "This took too long and was stopped. Choose fewer product groups or fewer files, or try again later.",
       "OUTCOME_UNKNOWN": "This ageing has no such result."
+    }
+  },
+  "auditInventoryComparison": {
+    "name": "Comparison {number}",
+    "countName": "Count {number}: {label}",
+    "title": "Counts on another day",
+    "description": "A test count brought to the day of a stock list through the client's movements of the days between, line by line. What the differences mean is yours to judge.",
+    "newAction": "Comparison",
+    "resourceSingular": "comparison",
+    "resourcePlural": "comparisons",
+    "lines": {
+      "count": "{count, plural, one {{lines} line} other {{lines} lines}}",
+      "title": "Line by line",
+      "show": "Show",
+      "group": "{outcome} ({count})",
+      "which": "Which",
+      "decided": {
+        "ALL": "All",
+        "no": "Not decided",
+        "yes": "Decided"
+      },
+      "undecided": "Not decided",
+      "partExplained": "{decision}: {explained} of {all}",
+      "counted": "Counted",
+      "rolled": "Brought to the list's day",
+      "atEdge": "{quantity} at {day}",
+      "moved": "Moved between: {quantity}",
+      "atListDay": "At the list's day",
+      "inList": "In the list: {quantity}",
+      "whyNot": "Why not compared",
+      "difference": "Difference",
+      "differenceValue": "Difference in value",
+      "noValue": "No value",
+      "decision": "Decision",
+      "none": {
+        "SHORTAGE": "No shortage was found.",
+        "SURPLUS": "No surplus was found.",
+        "EQUAL": "No line agrees with the list.",
+        "NOT_COMPARED": "Every line was compared.",
+        "yes": "No line here has a decision yet.",
+        "no": "Every line shown here has a decision."
+      },
+      "more": "Show more",
+      "moreFailed": "These could not be read. Try again."
+    },
+    "form": {
+      "noType": "Without a type",
+      "crumb": "New comparison",
+      "title": "Bring a count to another day",
+      "description": "Choose the count, the stock list whose day it is brought to, and the client's movements of the days between.",
+      "needsOpenAudit": "A comparison is made in an audit that is in progress.",
+      "mayNot": "You can read the comparisons of this audit, but not make one.",
+      "whatSection": "What is compared",
+      "countsMissing": "This audit has no test count that is in use. Make a count first.",
+      "count": "Test count",
+      "toData": "Open the client data",
+      "sameDay": "The count was made on the list's day, {day}: lines counted on that day need no movements.",
+      "days": "The count was made on {counted}, the list is of {list}. Each line is brought from the day it was counted to the list's day.",
+      "notOwnList": "This is not the list the count was drawn from, so the comparison says nothing of the whole.",
+      "movementsSection": "Movements of the days between",
+      "movementsText": "The client's receipts and issues between the count and the list. A line counted on the list's day needs none.",
+      "movementsMissing": "This audit has no stock movements yet.",
+      "files": "Files of movements",
+      "filesHint": "Up to {max}. Together they have to cover every day between the count and the list, once.",
+      "leftOut": "Movement types that only correct the books after a count",
+      "leftOutHint": "Tick a type that records the count's own differences in the books. It is left out, and shown as left out. Nothing is left out unless you tick it.",
+      "tooManyTypes": "A file has too many movement types to show. Every movement is used.",
+      "typeSaid": "{flow}, {lines} lines, {quantity} in all",
+      "make": "Compare",
+      "stop": "Stop waiting",
+      "leaveConfirm": "Leave this page? What you chose here is lost.",
+      "need": {
+        "count": "Choose a count.",
+        "tooManyFiles": "Choose at most {max} files."
+      }
+    },
+    "flow": {
+      "IN": "in",
+      "OUT": "out",
+      "TRANSFER": "transfer",
+      "OPENING": "opening balance"
+    },
+    "waiting": {
+      "ANOTHER_CALCULATION": "Another calculation is running in this workspace. Yours starts by itself when it ends.",
+      "CLIENT_DATA": "Client data is being imported or added up. Yours starts by itself when that ends.",
+      "LOST": "No answer came. The page asks again, and nothing is worked out twice.",
+      "gaveUp": "It could not start for four minutes. Your choices are kept here. Try again in a while.",
+      "stopped": "You stopped waiting. If the comparison had already begun, it is among the comparisons of this audit in a few minutes.",
+      "QUIET_HOURS": "Long lists are not worked out at night. Try again after {time}. Your choices are kept while this page is open.",
+      "HOUR_IS_FULL": "This workspace started as many calculations as it can in an hour. Try again after {time}. Your choices are kept while this page is open."
+    },
+    "warning": {
+      "DATA_ENDS_EARLIER": "The movements end on {day}, before the last day the comparison needs. Days after that are taken as days with no movement.",
+      "ADJUSTMENTS_NOT_TOLD_APART": "The movements have no type, so a correction of the books after the count cannot be left out. It counts as a movement.",
+      "FLOW_READ_BY_SIGN": "The movements were read by their sign, so a transfer between places looks like a receipt or an issue.",
+      "FIRST_DAY_RECEIPTS": "On the first day of the movements, the receipts of {lines} lines equal their quantity in the list. If the file holds the opening stock as receipts, those lines are wrong.",
+      "ANOTHER_LIST": "This is not the list the count was drawn from, so the comparison says nothing of the whole."
+    },
+    "closed": {
+      "COMPLETED": "This audit is completed. Its comparisons can be read and downloaded, and nothing can be recorded.",
+      "CANCELLED": "This audit is cancelled. Its comparisons can be read and downloaded, and nothing can be recorded."
+    },
+    "empty": {
+      "title": "There is no comparison in this audit yet",
+      "text": "Bring a test count made on another day to the day of a stock list.",
+      "read": "Somebody who works on the audit can make one.",
+      "closed": "None was made before the audit was completed or cancelled."
+    },
+    "howMany": {
+      "withoutConclusion": "{count, plural, one {# comparison has no conclusion.} other {# comparisons have no conclusion.}}",
+      "conclusionOutOfDate": "{count, plural, one {# conclusion about a comparison was given before the last change.} other {# conclusions about comparisons were given before the last change.}}",
+      "notReviewed": "{count, plural, one {# conclusion about a comparison is not reviewed.} other {# conclusions about comparisons are not reviewed.}}"
+    },
+    "list": {
+      "name": "Comparison",
+      "count": "Count",
+      "changed": "Something was recorded in the count since",
+      "stockList": "Stock list",
+      "anotherList": "Not the count's own list",
+      "found": "Found",
+      "differences": "Shortages {shortage}, surpluses {surplus}",
+      "notCompared": "Not compared: {lines}",
+      "made": "Made",
+      "setAside": "Set aside"
+    },
+    "outcome": {
+      "SHORTAGE": "Shortage",
+      "SURPLUS": "Surplus",
+      "EQUAL": "Agrees",
+      "NOT_COMPARED": "Not compared"
+    },
+    "why": {
+      "TO_COUNT": "It has not been counted yet.",
+      "WITHDRAWN": "It was withdrawn from the count.",
+      "NOT_IN_THIS_LIST": "It is not in this stock list.",
+      "ITEM_HAS_SEVERAL_UNITS": "The list holds it in more than one unit.",
+      "UNITS_DIFFER": "It was counted in another unit than the list's.",
+      "PARTS_ON_DIFFERENT_DAYS": "Its parts were counted on different days.",
+      "TRANSFERS_IN_PERIOD": "It was moved between places in the days between, and the transfers do not add up to nothing.",
+      "MOVEMENTS_WITHOUT_PLACE": "Its movements name no place, and it is held in more than one.",
+      "PLACES_ADDED_DIFFER": "Its places were brought to the list's day together, and they were not all counted on the same day."
+    },
+    "by": {
+      "SAME_DAY": "Counted on the list's day.",
+      "NO_MOVEMENT": "Nothing moved in the days between.",
+      "PLACE": "By the movements of its place.",
+      "ITEM": "By the movements of the item, held in one place only.",
+      "ALL_PLACES": "Every place of the item together.",
+      "NOT_COUNTED": "Not counted, so all of it is missing."
+    },
+    "sign": {
+      "NOT_COUNTED": "Not counted, so taken as nothing found.",
+      "CHECKED_OTHERWISE": "Checked another way.",
+      "ITEM_TOTAL": "Compared as the total of its places."
+    },
+    "projection": {
+      "why": {
+        "NO_LIST": "Nothing is said of the whole: every line was typed or picked by hand.",
+        "LINES_TO_COUNT": "Nothing is said of the whole: some drawn lines are still to be counted.",
+        "COUNT_NEEDS_COMPARISON": "Nothing is said of the whole: some drawn lines were not compared.",
+        "VALUE_MISSING": "Nothing is said of the whole: an item of the list has no value.",
+        "NOTHING_OF_VALUE": "Nothing is said of the whole: what was drawn is worth nothing."
+      }
+    },
+    "decision": {
+      "ERROR": "An error",
+      "GOODS_IN_TRANSIT": "Goods on the way",
+      "MOVED_DURING_COUNT": "Moved during the count",
+      "UNIT_DIFFERENCE": "Counted in another unit",
+      "CORRECTED_AFTER_COUNT": "Corrected in the books after the count",
+      "OTHER": "Another explanation"
+    },
+    "decisionHint": {
+      "ERROR": "The difference stands as an error.",
+      "GOODS_IN_TRANSIT": "Goods were between the client and somebody else on one of the two days.",
+      "MOVED_DURING_COUNT": "Goods moved while the place was being counted.",
+      "UNIT_DIFFERENCE": "The number was in another unit than the list's.",
+      "CORRECTED_AFTER_COUNT": "The client corrected the books for this difference after the count, under a type you did not leave out.",
+      "OTHER": "Say what it is in your note."
+    },
+    "result": {
+      "count": "Count",
+      "list": "Stock list",
+      "deleted": "{label} (deleted since)",
+      "made": "Made by {name} on {at}.",
+      "anotherList": "This is not the list the count was drawn from, so nothing is said of the whole.",
+      "movements": "Movements",
+      "covered": "Read from {from} to {to}",
+      "movementsNotNeeded": "No movements were needed: every line was counted on the list's day.",
+      "leftOut": "Left out as only correcting the books: {types}. {lines} lines, {quantity} in all.",
+      "comparedBy": "{how} {lines}.",
+      "found": "What was found",
+      "withoutValue": "{count} without a value",
+      "whyNot": "{why} {lines}",
+      "state": "State",
+      "setAside": "Set aside",
+      "inUse": "In use",
+      "countChanged": "Something was recorded in the count after this comparison was made, so it may no longer be what the count says.",
+      "compareAgain": "Compare again",
+      "formulasChanged": "The way this is worked out has changed since. The figures here stay as they were. Make a new comparison to work it out the way it is done now.",
+      "excel": "Excel",
+      "excelFailed": "The Excel file could not be made. Try again.",
+      "excelRefused": "The Excel file could not be made: {why}"
+    },
+    "says": {
+      "title": "What it says of the whole",
+      "anotherList": "This is not the list the count was drawn from, so the differences are about these lines only.",
+      "notCompared": "Nothing is said of the whole while drawn lines are not compared. Not compared: {count}.",
+      "sameRules": "Worked out by the same rules as the count's results, from the differences at the list's day and what you decided about them."
+    },
+    "line": {
+      "counted": "Counted: {quantity}.",
+      "atEdge": "That is {quantity} at {day}.",
+      "moved": "Moved until {day}: {quantity}.",
+      "atListDay": "So {quantity} at {day}.",
+      "inList": "The list holds {quantity}.",
+      "gone": "This line is no longer there.",
+      "listValue": "Value in the list",
+      "outcome": "Found as",
+      "notCompared": "Not compared: {why}",
+      "decide": "Your decision",
+      "leaveTitle": "Close this line?",
+      "leaveText": "What you typed here is not saved.",
+      "leaveConfirm": "Discard what you typed"
+    },
+    "decide": {
+      "whatIsIt": "The difference is {quantity}. What is it?",
+      "howMuch": "How much of the difference is no error",
+      "howMuchHint": "All of it, or a part. The rest stays as an error.",
+      "all": "All, {quantity}",
+      "part": "A part",
+      "inQuantity": "How much, {unit}",
+      "inQuantityHint": "With the same sign as the difference.",
+      "noteHint": "What you saw, and where. Your note is kept with the decision.",
+      "explained": "{explained} of {all} is no error",
+      "left": "Left as an error: {quantity}.",
+      "decidedWhile": "{name} has just decided about this line: {decision}. Save yours only if you judge otherwise.",
+      "typedStays": "What you typed stays here until you close the line."
+    },
+    "conclusion": {
+      "noneYet": "Nobody has concluded from this comparison.",
+      "yoursHint": "What you conclude about the count brought to the list's day, in your own words. The program concludes nothing.",
+      "open": {
+        "undecided": "{outcome}: {count} not decided.",
+        "notCompared": "Not compared: {count}, of them drawn {drawn}."
+      },
+      "show": "Show them",
+      "then": "When it was given: shortages {shortage}, surpluses {surplus}, not compared {notCompared}; decided {decided}.",
+      "countChanged": "Something was recorded in the count since. Compare again before you conclude again."
+    },
+    "aside": {
+      "action": "Set aside",
+      "title": "Set this comparison aside",
+      "text": "What it found stays and can be read, but no longer counts. It cannot be used again. The client data it was made from can then be deleted.",
+      "why": "Why",
+      "confirm": "Set aside",
+      "isAside": "This comparison was set aside",
+      "by": "{name} set it aside on {at}: {why}.",
+      "code": {
+        "WRONG_DATA": "wrong client data",
+        "WRONG_SETTINGS": "wrong settings",
+        "OTHER_REASON": "another reason"
+      }
+    },
+    "refused": {
+      "OTHER": "This could not be saved. Try again.",
+      "NOT_FOUND": "This comparison or line is no longer there.",
+      "AUDIT_CLOSED": "This audit is completed or cancelled, so nothing can be recorded in it.",
+      "COMMAND_KEY_REUSED": "This was already recorded with other answers. Reload the page.",
+      "RUN_SET_ASIDE": "This comparison was set aside, so nothing can be recorded in it.",
+      "NOT_FIELDWORK": "You can read this, but not change it.",
+      "NOTE_NEEDED": "Say what the reason is.",
+      "CODE_NEEDED": "Choose a reason.",
+      "AMOUNT_INVALID": "This is not a number.",
+      "EXPLAINED_NEEDED": "Write how much of the difference is no error.",
+      "EXPLAINED_TOO_MUCH": "This is more than the difference.",
+      "NOTHING_TO_DECIDE": "This line has no difference, so there is nothing to decide.",
+      "DECISION_CHANGED": "Somebody decided about this line meanwhile. Read their decision first.",
+      "DECISIONS_MAX": "This line already holds {max} decisions, the most it can.",
+      "CONCLUSION_NEEDED": "Write your conclusion.",
+      "RESULTS_CHANGED": "Something was recorded meanwhile. Read the results again, then save.",
+      "CONCLUSION_CHANGED": "Somebody gave a conclusion or a review meanwhile. Read it first.",
+      "SIGN_OFFS_MAX": "This comparison already holds {max} conclusions and reviews, the most it can.",
+      "NOT_CONCLUDED": "There is no conclusion to review.",
+      "OWN_CONCLUSION": "You gave this conclusion, so somebody else has to review it.",
+      "CONCLUSION_OUT_OF_DATE": "Something was recorded after this conclusion, so it cannot be reviewed. Somebody has to conclude again.",
+      "ALREADY_REVIEWED": "This conclusion is already reviewed.",
+      "NOT_A_STOCK_LIST": "This is not a stock list.",
+      "DATASET_NOT_COMPLETE": "This client data was not imported completely.",
+      "DATASET_LINES_REMOVED": "The rows of this client data were removed. Import the client's file again first.",
+      "DATASET_NOT_SUMMARISED": "This list is still being added up. Try again in a few minutes.",
+      "DATASET_SUMMARY_FAILED": "This list could not be added up. A partner or a manager can have it added up again.",
+      "WRONG_KIND_OF_DATA": "This client data is not stock movements.",
+      "COUNT_SET_ASIDE": "This count was set aside, so it is compared with nothing.",
+      "COUNT_HAS_NO_LINES": "This count has no lines, so there is nothing to compare.",
+      "MOVEMENTS_NEEDED": "Some lines were counted on another day than the list's. Choose the movements from {from} to {to}.",
+      "DAYS_TOO_MANY": "The count and the list are more than a year apart ({from} to {to}). Compare with a list nearer the count.",
+      "PERIOD_NOT_COVERED": "The movements do not cover {from} to {to}. Import a file for those days, or choose the files again.",
+      "DATASETS_OVERLAP": "Two of these files cover the same days, so their movements would count twice.",
+      "TOO_MANY_LINES": "The list has too many lines for the items of this count to compare.",
+      "TOO_MANY_MOVEMENTS": "There are too many movements of these items in the days between to compare. Compare with a list nearer the count.",
+      "OPENING_READ_AS_RECEIPTS": "On {day}, the first day of the movements, the receipts of {lines} of {of} lines equal their quantity in the list: the file holds the opening stock as receipts. Import it again with its movement types, so that the opening balance is told apart.",
+      "RUNS_MAX_LIVE": "This audit already has {max} comparisons. Set one aside first.",
+      "RUNS_MAX_KEPT": "This audit already keeps {max} calculations, the most it can, those set aside included.",
+      "CALCULATION_TOO_LONG": "This took too long and was stopped. Choose fewer files of movements, or try again later.",
+      "OUTCOME_UNKNOWN": "This comparison has no such result."
     }
   },
   "externalAudit": {
