@@ -64,9 +64,10 @@ describe("Dropdowns never truncate an option name", () => {
     });
 
     describe("Filter system — value option list", () => {
-        const src = read("src/components/ui/filter/filter-list.tsx");
-        it("option labels render in full (no JS truncate on optionLabel)", () => {
-            expect(src).not.toMatch(/truncate\(\s*optionLabel/);
+        // One menu for the picker and for the pill of a filter that is on.
+        const src = read("src/components/ui/filter/filter-option-menu.tsx");
+        it("option labels render in full (no truncate, in JS or in CSS)", () => {
+            expect(src).not.toMatch(/truncate/);
             expect(src).toMatch(/className="flex-1 break-words"/);
         });
     });

@@ -1,50 +1,38 @@
 "use client";
 
-import {
-  forwardRef,
-  MutableRefObject,
-  PropsWithChildren,
-  RefCallback,
-  useCallback,
-  useRef,
-} from "react";
+import { useImperativeHandle, useRef, type PropsWithChildren, type Ref } from "react";
+
 import { useScrollProgress } from "@inflect/ui/components/ui/hooks/use-scroll-progress";
 
-export const FilterScroll = forwardRef<
-  HTMLDivElement | null,
-  PropsWithChildren
->(({ children }, forwardedRef) => {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const { scrollProgress, updateScrollProgress } = useScrollProgress(ref);
+export type FilterScrollProps = PropsWithChildren<{
+    /** Reaches the element that scrolls. */
+    ref?: Ref<HTMLDivElement | null>;
+}>;
 
-  const setRef: RefCallback<HTMLDivElement> = useCallback(
-    (node) => {
-      ref.current = node;
-      if (typeof forwardedRef === "function") {
-        forwardedRef(node);
-      } else if (forwardedRef) {
-        (forwardedRef as MutableRefObject<HTMLDivElement | null>).current =
-          node;
-      }
-    },
-    [forwardedRef],
-  );
+/**
+ * Scrolls a menu that is taller than half the screen. It shows no scroll bar,
+ * so a fade at the bottom says that there is more, until the end is near.
+ */
+export function FilterScroll({ ref, children }: FilterScrollProps) {
+    const scroller = useRef<HTMLDivElement>(null);
+    useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(ref, () => scroller.current, []);
+    const { scrollProgress, updateScrollProgress } = useScrollProgress(scroller);
 
-  return (
-    <>
-      <div
-        className="scrollbar-hide max-h-[50vh] w-screen max-w-[calc(100vw-0.5rem)] overflow-y-scroll sm:w-auto sm:max-w-none"
-        ref={setRef}
-        onScroll={updateScrollProgress}
-      >
-        {children}
-      </div>
-      <div
-        className="pointer-events-none absolute bottom-0 left-0 hidden h-16 w-full bg-gradient-to-t from-white sm:block"
-        style={{ opacity: 1 - Math.pow(scrollProgress, 2) }}
-      />
-    </>
-  );
-});
-
-FilterScroll.displayName = "FilterScroll";
+    return (
+        <div className="relative">
+            <div
+                ref={scroller}
+                onScroll={updateScrollProgress}
+                className="max-h-[50vh] overflow-y-scroll scrollbar-hide"
+            >
+                {children}
+            </div>
+            <div
+                aria-hidden="true"
+                data-scroll-fade
+                className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-16 rounded-b-lg bg-gradient-to-t from-bg-default sm:block"
+                style={{ opacity: 1 - scrollProgress ** 2 }}
+            />
+        </div>
+    );
+}
