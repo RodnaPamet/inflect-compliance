@@ -2,7 +2,7 @@
  * TWO COMBOBOX GAPS FOUND BY projectZ WHILE VENDORING IT BYTE-IDENTICAL.
  *
  * 1. With the list open, axe reported `scrollable-region-focusable` (serious)
- *    on the div that scrolled around cmdk's `role="listbox"`. No option is
+ *    on the div that scrolled around the `role="listbox"`. No option is
  *    focusable — focus stays in the search box and `aria-activedescendant`
  *    walks the options — and axe exempts exactly that pattern, but only when
  *    the scrolling element IS the combobox's listbox popup. The listbox is now
@@ -76,7 +76,7 @@ describe('Combobox — the option list is the scroller', () => {
 
         // The search box is the combobox that controls this listbox — the
         // relationship axe's exemption checks.
-        const input = document.querySelector('[cmdk-input]');
+        const input = document.querySelector('input[role="combobox"]');
         expect(input).not.toBeNull();
         expect(input).toHaveAttribute('role', 'combobox');
         expect(input).toHaveAttribute('aria-controls', listbox.id);
@@ -103,7 +103,7 @@ describe('Combobox — the phone sheet opens into its search box', () => {
         const sheet = await screen.findByRole('dialog');
         expect(sheet).toHaveAttribute('data-popover-drawer');
 
-        const input = sheet.querySelector('[cmdk-input]');
+        const input = sheet.querySelector('input[role="combobox"]');
         expect(input).toHaveFocus();
 
         await user.keyboard('squ{Enter}');
@@ -116,6 +116,6 @@ describe('Combobox — the phone sheet opens into its search box', () => {
 
         await user.click(screen.getByRole('combobox', { name: 'Sport' }));
         await screen.findByRole('listbox');
-        expect(document.querySelector('[cmdk-input]')).toHaveFocus();
+        expect(document.querySelector('input[role="combobox"]')).toHaveFocus();
     });
 });

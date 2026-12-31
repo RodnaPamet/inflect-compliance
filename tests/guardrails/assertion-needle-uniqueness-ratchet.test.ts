@@ -713,7 +713,9 @@ const HIGH_MULTIPLICITY = 5;
 // `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
 // 1075 -> 1074 on 2026-12-31. The small shared UI files were written anew, and one
 // of them now names what its test looks for in one place only. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1074;
+// 1074 -> 1064 on 2026-12-31. The source scan of the combobox went with the code it
+// read; what it held is asserted by opening the picker. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1064;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -1380,7 +1382,8 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 140;
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
 // 1355 -> 1354 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
 // unlinking of evidence in its own handler's block. Measured.
-const UNANALYSABLE_READ_BASELINE = 1354;
+// 1354 -> 1349 on 2026-12-31. The same scan of the combobox. Measured.
+const UNANALYSABLE_READ_BASELINE = 1349;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.
