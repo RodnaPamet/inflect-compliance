@@ -38,6 +38,7 @@ import crypto from 'node:crypto';
 import prisma from '@/lib/prisma';
 import { env } from '@/env';
 import { sendEmail } from '@/lib/mailer';
+import { supportLine } from '@/lib/support/support-line';
 import { logger } from '@/lib/observability/logger';
 import { recordVerificationEmailDelivery } from '@/lib/observability/metrics';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -153,6 +154,7 @@ export async function issueEmailVerification(
     const base = accountEmailOrigin(opts.brand, env.APP_URL);
     const product = accountEmailProductName(opts.brand);
     const verifyUrl = `${base}/api/auth/verify-email?token=${encodeURIComponent(raw)}`;
+    const support = supportLine();
 
     const flow = opts.flow ?? 'register';
     try {
@@ -167,12 +169,14 @@ export async function issueEmailVerification(
                 verifyUrl,
                 '',
                 "If you didn't request this, you can ignore this message — the link won't do anything until you click it.",
+                ...support.text,
             ].join('\n'),
             html: [
                 `<p>Welcome to ${product}.</p>`,
                 '<p>Click the link below to verify your email address. The link expires in 24 hours.</p>',
                 `<p><a href="${verifyUrl}">Verify email</a></p>`,
                 "<p>If you didn't request this, you can ignore this message — the link won't do anything until you click it.</p>",
+                support.html,
             ].join(''),
         });
         recordVerificationEmailDelivery({ outcome: 'sent', flow });
