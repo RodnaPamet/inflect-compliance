@@ -68,7 +68,7 @@ export function ModuleRecordsSection() {
             {shown.length > 0 && (
                 <ul className="space-y-default">
                     {shown.map((status) => (
-                        <ModuleExportRow key={status.module} status={status} />
+                        <ModuleExportRow key={status.module} status={status} onChanged={() => void reads[status.module].mutate()} />
                     ))}
                 </ul>
             )}

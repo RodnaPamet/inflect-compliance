@@ -39,7 +39,7 @@ module.
 | File | Role |
 | --- | --- |
 | `src/lib/modules/export-types.ts` | The exporter contract a module declares |
-| `src/lib/modules/exports.ts` | The registry: CRM's exporter; ERP none yet; PM none |
+| `src/lib/modules/exports.ts` | The registry of the modules' exporters |
 | `src/lib/modules/crm/exports.ts` | CRM's exporter, `inflect-crm-export/1`, its six kinds |
 | `src/app-layer/usecases/crm/owner-export.ts` | CRM's page reads under its own visibility rules |
 | `src/app-layer/usecases/crm/policy.ts` | The visibility wheres take only the person's id |
@@ -88,3 +88,18 @@ module.
   is not sold by the module has no term, so its grant alone decides. An exporter may wait
   for a switch of its own (`ModuleExporter.isOpen`, PM's `PM_WORKSPACE_EXPORT`); closed, it
   answers `MODULE_EXPORT_NOT_RELEASED`.
+- 2026-12-31 (#6956): ERP declares an exporter too, `inflect-erp-export/1`
+  (`src/lib/modules/erp/exports.ts`), so every module has one.
+  - **A kind is an area** (books, stock, payroll), and each row says in `record` which of the
+    area's sorts it is. A cursor is `<record>:<id>`, so a page goes from one sort to the next.
+  - **What no role shows asks for its key.** An exporter names the restricted keys a kind needs
+    (`ModuleExporter.needs`). The Platform reads them from the owner's own membership, lists the
+    kinds they do not reach (`withheld`) and refuses each (403 `MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS`,
+    with an `AUTHZ_DENIED` row). A kind is handed out whole or not at all. So salaries paid through
+    the bank are in a kind apart from the other payments.
+  - **An owner gives themselves the access beside the export.** `setMembershipRestrictedAccess`
+    asked that the workspace holds ERP; the exit window counts as well now, or an owner of a
+    workspace whose plan ended could never take its payroll away.
+  - **What is left out is named** in `src/lib/erp/export/left-out.ts`, and
+    `tests/guards/erp-export-covers-the-schema.test.ts` fails a table or a column that is in
+    neither list. PM's guard reads the same helper, `tests/helpers/export-coverage.ts`.
