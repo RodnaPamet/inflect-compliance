@@ -7,7 +7,7 @@
  */
 import { useTranslations } from 'next-intl';
 
-import { TextLink } from '@/components/ui/text-link';
+import { TextLink } from '@/components/pm/links';
 import type { SearchHit } from '@/lib/pm/search/types';
 
 /** A hit found in a text, not in its title or key: the row says where. */
