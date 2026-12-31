@@ -60,6 +60,7 @@ import { prisma } from '@/lib/prisma';
 import { encryptWithKey, hashForLookup } from '@/lib/security/encryption';
 import { getTenantDek } from '@/lib/security/tenant-key-manager';
 
+import { isAbout } from './draws';
 import { ensureFirms, firmOf, verifyFirms } from './firms';
 import { ensureGoals, goalOf, verifyGoals } from './goals';
 import { seedHistory, verifyHistory } from './history';
@@ -638,14 +639,14 @@ export async function verifyWork(tenantId: string, slug: string, shape: Shape): 
     const holidays = await prisma.workingCalendarHoliday.count({ where: { tenantId } });
     if (calendars !== 2 || holidays !== 24) problems.push(`${slug} has ${calendars} working calendars with ${holidays} holidays, the seed 2 with 24`);
     const aimed = await prisma.workItem.count({ where: { tenantId, milestoneId: { not: null } } });
-    if (aimed < count * IN_MILESTONE * 0.8 || aimed > count * IN_MILESTONE * 1.2) problems.push(`${slug} has ${aimed} items in a milestone, about ${Math.round(count * IN_MILESTONE)} expected`);
+    if (!isAbout(aimed, count * IN_MILESTONE, 0.2)) problems.push(`${slug} has ${aimed} items in a milestone, about ${Math.round(count * IN_MILESTONE)} expected`);
     // A10a: about a tenth of the open items wait on somebody, and no closed one does (the CHECK).
     const openItems = await prisma.workItem.count({ where: { tenantId, stateCategory: { in: ['BACKLOG', 'UNSTARTED', 'STARTED'] } } });
     const waiting = await prisma.workItem.count({ where: { tenantId, waitingOnUserId: { not: null } } });
-    if (waiting < openItems * WAITING_ON * 0.7 || waiting > openItems * WAITING_ON * 1.3) problems.push(`${slug} has ${waiting} items waiting on somebody, about ${Math.round(openItems * WAITING_ON)} expected`);
+    if (!isAbout(waiting, openItems * WAITING_ON, 0.3)) problems.push(`${slug} has ${waiting} items waiting on somebody, about ${Math.round(openItems * WAITING_ON)} expected`);
     // 8.4h: the firms, and about three in a hundred of the open items that wait on one.
     problems.push(...(await verifyFirms(tenantId, slug, openItems)));
-    if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
+    if (!isAbout(planned, count * IN_CYCLE, 0.2)) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
     // A6b: the back-dated record, ending on every item's picture.
     problems.push(...(await verifyHistory(tenantId, slug, count)));
     // A19c: about three entries a live item, none past a day's 24 hours.
