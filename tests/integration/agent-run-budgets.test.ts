@@ -1,7 +1,8 @@
 /**
  * The agent's and the project's monthly token budgets, where a run starts
- * (Islestone module 6.3f), on real rows with row-level security live: the
- * module's sessions, the Platform's admission and the sums over both.
+ * (Islestone module 6.3f), and the workspace's with them (launch gate H7), on
+ * real rows with row-level security live: the module's sessions, the Platform's
+ * admission and the sums over both.
  *
  *   - of two starts at once on a remainder that fits one run, one starts, for
  *     an agent and for a project alike;
@@ -16,7 +17,9 @@
  *     the execution of a rule as well;
  *   - what the plan includes for a month (8.1c) holds nobody today. With a stand-in
  *     amount it stops the next start and no run at work, and those who look after the
- *     module hear once that most of it is used.
+ *     module hear once that most of it is used;
+ *   - the workspace's budget holds as the two others do, and the default number of
+ *     runs at once does so for starts that arrive together.
  *
  * Runs are admitted and queued, never executed: a run's end is written as the
  * engines write it. What the live ones are counted at is `WorkflowRun.tokenCap`.
@@ -44,12 +47,14 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 import { Prisma, type PrismaClient, type Role, type WorkflowRunStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
+import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
 import { approveAgentProfileVersion, createAgentProfile, submitAgentProfileVersion } from '@/app-layer/usecases/agent-profiles';
 import { getRegisteredAgent, setAgentMonthlyTokenBudget } from '@/app-layer/usecases/agent-registry';
 import { deliverModuleAgentRunResults } from '@/app-layer/usecases/module-agent-run-results';
 import { readModuleGroupRunUse, readModuleSubjectRunTokens, startModuleAgentRun } from '@/app-layer/usecases/module-agent-runs';
 import { delegateWorkItem, getWorkItemDelegate, listDelegateOptions, promptDelegate } from '@/app-layer/usecases/pm/delegate';
+import { sweepDelegateSessions } from '@/app-layer/usecases/pm/delegated-work';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { getProjectTokenBudget, setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -58,9 +63,11 @@ import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { startWorkflowRun } from '@/app-layer/usecases/workflow-runs';
 import { monthStartUtc } from '@/lib/agentic/monthly-budget';
-import { agentMonthlyUse } from '@/lib/agentic/run-budgets-policy';
+import { spentThisMonth } from '@/lib/agentic/monthly-budget-policy';
+import { agentMonthlyUse, assertWithinWorkspaceBudget } from '@/lib/agentic/run-budgets-policy';
 import { registerWorkflow } from '@/lib/agentic/workflow-registry';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { translateErrorMessage } from '@/lib/error-i18n/translate';
 import type { AppError } from '@/lib/errors/types';
 import { runPmAutomationEventDispatch } from '@/lib/modules/pm/jobs';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
@@ -86,6 +93,8 @@ const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
 const PARKS = `agb-wf-${SUITE}`;
 /** What a run without a policy card may use: the engine's ceiling. */
 const CAP = 200_000;
+/** Runs at once: enough that no test but the one about that number meets it. */
+const MANY = 50;
 const users: Record<string, string> = {};
 /** `one` and `two` run here; `narrow` too, under a card of 50,000 tokens a run; `other` is workspace B's. */
 const agents: Record<string, string> = {};
@@ -112,6 +121,7 @@ const session = async (itemId: string) => (await getWorkItemDelegate(max(), item
 // Both set as a person sets them (6.3f2): by whoever holds the register, and by whoever may edit the project.
 const agentBudget = (agent: string, budget: number | null) => setAgentMonthlyTokenBudget(as('adam'), agents[agent]!, { budget });
 const projectBudget = (project: string, budget: number | null) => setProjectTokenBudget(max(), projects[project]!, { budget });
+const workspace = (data: { agentMonthlyTokenBudget?: number | null; agentMaxConcurrentRuns?: number | null }) => prisma.tenantSecuritySettings.update({ where: { tenantId: A }, data });
 const runsOf = (agent: string) => prisma.workflowRun.findMany({ where: { tenantId: A, agentId: agents[agent] }, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }] });
 const newest = async (agent = 'one') => (await runsOf(agent)).at(-1)!;
 /** A run's end, or where it stands, as the engines write it. */
@@ -119,6 +129,8 @@ const settle = (id: string, costTokens: number, status: WorkflowRunStatus = 'COM
 const refusal = (p: Promise<unknown>) => p.then(() => 'started', (e: AppError) => (e.details as { reason?: string } | undefined)?.reason ?? String(e));
 /** A run of the agent that no module asked for: as a key bound to it starts one. */
 const startAlone = (agent = 'one', over: Partial<RequestContext> = {}) => refusal(startWorkflowRun(as('olive', { agentId: agents[agent], ...over }), PARKS, {}));
+/** The job that starts the runs that waited. */
+const sweep = async () => sweepDelegateSessions(await buildTenantSystemJobContext({ tenantId: A, job: 'pm-delegate-sessions' }));
 const groupUse = (project: string) => runInTenantContext(as('olive'), (db) => readModuleGroupRunUse(db, as('olive'), 'PM', projects[project]!));
 const drain = async () => {
     for (let job = mockQueue.shift(); job; job = mockQueue.shift()) if (job.name === 'pm-automation-event-dispatch') await runPmAutomationEventDispatch(job.data as never);
@@ -174,7 +186,7 @@ describeFn('the monthly budgets of an agent and of a project', () => {
         orgId = (await prisma.organization.create({ data: { name: A, slug: A } })).id;
         await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
         for (const id of [A, B]) await createTenantWithDek({ id, name: id, slug: id, organization: { connect: { id: orgId } } });
-        await prisma.tenantSecuritySettings.create({ data: { tenantId: A, agentDriver: 'TOOL_RUNNER' } });
+        await prisma.tenantSecuritySettings.create({ data: { tenantId: A, agentDriver: 'TOOL_RUNNER', agentMaxConcurrentRuns: MANY } });
         for (const [key, [role, pmRole]] of Object.entries(PEOPLE)) {
             const email = `agb-${key}-${SUITE}@example.com`;
             users[key] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: key } })).id;
@@ -208,6 +220,7 @@ describeFn('the monthly budgets of an agent and of a project', () => {
         await prisma.workflowRun.deleteMany(mine);
         await prisma.registeredAgent.updateMany({ ...mine, data: { monthlyTokenBudget: null } });
         await prisma.project.updateMany({ ...mine, data: { agentMonthlyTokenBudget: null } });
+        await workspace({ agentMonthlyTokenBudget: null, agentMaxConcurrentRuns: MANY });
     });
 
     afterAll(async () => {
@@ -275,6 +288,115 @@ describeFn('the monthly budgets of an agent and of a project', () => {
             // The refused request is gone with its run, so its item can be handed over again.
             expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(1);
         });
+    });
+
+    describe("the workspace's own budget (launch gate H7)", () => {
+        const spent = () => spentThisMonth(as('olive'), new Date());
+        const refused = (over: Partial<RequestContext> = {}) => startWorkflowRun(as('olive', { agentId: agents.one, ...over }), PARKS, {}).then(() => 'started', (e: AppError) => e.message);
+
+        it('of eight starts at once, by two agents and by none, admits the two there is room for', async () => {
+            await workspace({ agentMonthlyTokenBudget: 2 * CAP });
+            const by = [agents.one, agents.two, undefined];
+            const outcomes = await Promise.all(Array.from({ length: 8 }, (_, i) => startAlone('one', { agentId: by[i % 3] })));
+            expect(outcomes.filter((o) => o === 'started')).toHaveLength(2);
+            expect(outcomes.filter((o) => o === 'MONTHLY_TOKEN_BUDGET_HELD')).toHaveLength(6);
+            expect(await prisma.workflowRun.count({ where: { tenantId: A } })).toBe(2);
+        });
+
+        it('holds what a live run may still use, though nothing of it is recorded, and lets go of the rest when it ends', async () => {
+            await workspace({ agentMonthlyTokenBudget: CAP + 60_000 });
+            expect(await startAlone()).toBe('started');
+            const run = await newest();
+            // It waits for a person. What is recorded says that the month is unused, which is all the check at the door knows.
+            expect(run).toMatchObject({ status: 'AWAITING_APPROVAL', costTokens: 0 });
+            expect(await spent()).toBe(0);
+            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_HELD');
+            await settle(run.id, 45_000, 'RUNNING');
+            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_HELD');
+            // More than another run would leave room for: the end of this one no longer helps.
+            await settle(run.id, 60_001, 'RUNNING');
+            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_EXCEEDED');
+            await settle(run.id, 45_000, 'RUNNING');
+            // The figure the pages show stays what was used.
+            expect(await spent()).toBe(45_000);
+            await settle(run.id, 60_000);
+            expect(await startAlone('two')).toBe('started');
+        });
+
+        it('counts a run at its own cap, and no run of another workspace or of the month before', async () => {
+            await workspace({ agentMonthlyTokenBudget: CAP + 50_000 });
+            await prisma.workflowRun.create({ data: { tenantId: B, workflowKey: PARKS, costTokens: 5 * CAP, status: 'COMPLETED', tokenCap: CAP } });
+            await prisma.workflowRun.create({ data: { tenantId: A, workflowKey: PARKS, costTokens: 0, status: 'PAUSED', tokenCap: CAP, startedAt: new Date(monthStartUtc(new Date()).getTime() - 1) } });
+            const item = await newItem();
+            expect((await hand(item.id, 'narrow')).run).not.toBeNull();
+            expect(await startAlone()).toBe('started');
+            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_HELD');
+        });
+
+        it("a module's start waits while the runs still open only hold it, and starts when they gave back what they did not use", async () => {
+            await workspace({ agentMonthlyTokenBudget: CAP });
+            const [first, second] = [await newItem(), await newItem()];
+            const sessions = [await hand(first.id, 'one'), await hand(second.id, 'two')];
+            expect(sessions[0]!.run).not.toBeNull();
+            expect(sessions[1]).toMatchObject({ endReason: null, run: null, startRefusal: 'BUSY' });
+            expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(1);
+            // The job asks again: as long as nothing ended, in vain.
+            await sweep();
+            expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(1);
+            await settle((await newest()).id, 0);
+            await sweep();
+            expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(2);
+        });
+
+        it("ends a module's start as the door does where the budget is used up: the session says which it was, and nothing is left", async () => {
+            await workspace({ agentMonthlyTokenBudget: CAP });
+            await hand((await newItem()).id, 'one');
+            await settle((await newest()).id, 1);
+            expect(await hand((await newItem()).id, 'two')).toMatchObject({ run: null, status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: 'BUDGET' });
+            expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(1);
+        });
+
+        it('says what is used up and what to do about it, in both languages and without a code', async () => {
+            await workspace({ agentMonthlyTokenBudget: 0 });
+            const none = await refused();
+            await workspace({ agentMonthlyTokenBudget: CAP + 60_000 });
+            await startAlone();
+            const run = await newest();
+            await settle(run.id, 45_000, 'PAUSED');
+            const held = await refused();
+            await settle(run.id, 60_001);
+            const used = await refused();
+            expect([none, held, used]).toEqual([
+                'No agent run can start in this workspace, because its monthly token budget is set to 0. An administrator can change it on the Agents page.',
+                'The agents of this workspace have used 45000 of their 260000 tokens for this month, and runs that are still open may use 155000 more, which leaves too little for another run. Try again when one has ended, or ask an administrator to raise the budget on the Agents page.',
+                'The agents of this workspace have used 60001 of their 260000 tokens for this month, which leaves too little for another run. The budget starts again on the first day of next month (UTC), and an administrator can raise it on the Agents page.',
+            ]);
+            expect([none, held, used].map((m) => translateErrorMessage('bg', m))).toEqual([
+                expect.stringMatching(/^В това работно пространство не може да започне изпълнение на агент, защото месечният му бюджет/),
+                expect.stringMatching(/^Агентите .* 45000 от своите 260000 токена .* още 155000, /),
+                expect.stringMatching(/^Агентите .* 60001 от своите 260000 токена .* се подновява на първия ден/),
+            ]);
+        });
+
+        it('that nobody set costs no sum', async () => {
+            const db = { $queryRaw: () => { throw new Error('summed'); } } as unknown as PrismaTx;
+            const run = { tokenCap: CAP, startedAt: new Date() };
+            await expect(assertWithinWorkspaceBudget(db, as('olive'), null, run)).resolves.toBeUndefined();
+            await expect(assertWithinWorkspaceBudget(db, as('olive'), CAP, run)).rejects.toThrow('summed');
+        });
+    });
+
+    it('two runs at once are the most of a workspace that set no number, of eight that arrive together as well', async () => {
+        await workspace({ agentMaxConcurrentRuns: null });
+        const ask = () => startModuleAgentRun(as('olive'), { id: randomUUID(), module: 'PM', subjectId: randomUUID(), agentId: agents.one!, asUserId: users.max!, text: 'Go on.' });
+        const outcomes = await Promise.all(Array.from({ length: 8 }, ask));
+        expect(outcomes.filter((o) => o.started)).toHaveLength(2);
+        // Busy is a wait and no failure: the module asks again for what a person wanted.
+        expect(outcomes.filter((o) => !o.started && o.refusal === 'BUSY')).toHaveLength(6);
+        expect(await prisma.workflowRun.findMany({ where: { tenantId: A }, select: { status: true } })).toEqual([{ status: 'RUNNING' }, { status: 'RUNNING' }]);
+        // One that ended, or that waits for a person now, makes room.
+        await settle((await newest()).id, 0, 'AWAITING_APPROVAL');
+        expect(await ask()).toMatchObject({ started: true });
     });
 
     describe('what a run counts for', () => {

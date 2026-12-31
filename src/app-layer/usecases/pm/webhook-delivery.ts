@@ -192,7 +192,7 @@ export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event:
         const itemId = itemIdOf(event);
         const workItem = itemId ? await readItemNames(db, ctx, itemId) : undefined;
         const workspaceSlug = await WebhookRepository.workspaceSlug(db, ctx.tenantId);
-        const actor = webhookActorOf(event.actorType, event.actorUserId, isTenantSystemUserId);
+        const actor = webhookActorOf(event.actorType, event.actorUserId, isTenantSystemUserId, event.data.viaAgentId);
         const data = await dataToSend(db, ctx, event.projectId, event.data);
         const rows = live.map((w): DeliveryInsert => {
             const deliveryKey = computeDeliveryId({ tenantId: ctx.tenantId, webhookId: w.id, eventKey: `${event.event}:${event.stableKey}` });

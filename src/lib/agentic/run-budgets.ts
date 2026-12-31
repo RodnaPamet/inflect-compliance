@@ -7,13 +7,12 @@
  * ## The run's own row is the reservation
  *
  * A budget is worth its number only if two starts at once cannot both take what
- * is left for one of them, which the workspace's check at the door does not
- * promise (`assertWithinMonthlyBudget` says by how much it may be passed). These
- * two are asked in the transaction that creates the run, under a lock of the
- * agent's or the group's, over the runs there are: a run that ended counts what
- * it used, one that is still live the most it may use (`WorkflowRun.tokenCap`).
- * So there is no counter to keep, and what a run did not use is free the moment
- * it ends, however it ended.
+ * is left for one of them. So these two, and since launch gate H7 the workspace's
+ * with them, are asked in the transaction that creates the run, under a lock of
+ * the agent's, the group's or the workspace's, over the runs there are: a run
+ * that ended counts what it used, one that is still live the most it may use
+ * (`WorkflowRun.tokenCap`). So there is no counter to keep, and what a run did
+ * not use is free the moment it ends, however it ended.
  *
  * ## What counts, run by run
  *

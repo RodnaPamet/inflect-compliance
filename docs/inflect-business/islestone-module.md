@@ -9561,6 +9561,58 @@ As built (H7, S: every change of an agent stands in its session), 2026-12-29:
   session after the run's rows are deleted.
 - What an agent proposes through its key stands in no session that runs here and waits for a person.
 
+As built (H7, B: limits on what agents may use), 2026-12-29:
+
+- **The workspace's monthly budget holds as the agent's and the project's do.** It was asked once, before the run existed, of
+  what was recorded; a run that worked or waited for a person had recorded little, so the next start passed too. Now it is
+  asked again as the run's row is written, under the workspace's start lock, over what runs used and what live ones may still
+  use. The pages show what was used, as before. No budget is still no limit, and costs nothing. Where only what the open runs
+  may still use is in the way (`MONTHLY_TOKEN_BUDGET_HELD`), the start waits, as for a free place: a session here for its day,
+  a rule's run for its six hours. A budget that is used up ends it, as before.
+- **Two runs at work at once** where an administrator set no number (`AGENT_DEFAULT_CONCURRENT_RUNS` changes it for the
+  installation). It counts only runs at work, not those that wait for a person: two forgotten approvals must not stop a
+  workspace that never chose a limit. Nor does it count or refuse a run that asks no model: preparing an access review is a
+  row of those, and one refused in the middle would lose the others' work. It is asked at the start alone, so a run that goes
+  on after an approval may be the third at work; the worker's places bound that. An administrator's own number is about
+  every run, as before, and wins, a higher one too. A2A still asks for both numbers to be set.
+- **A rule's run waits for its turn.** `INVOKE_AGENT`, inflect's own action, starts a run with nobody there to ask again, and
+  its three tries were spent within fifteen seconds. Where the workspace is full it now goes back in the queue, asks less and
+  less often, and is refused as `agent_runs_full` after six hours. Every ask takes one of the fifty jobs a minute that all
+  workspaces share, so a run also asks the less often the more of its own workspace's wait in front of it, once an hour at
+  least: five hundred after an import ask about eleven times a minute together.
+- **Agent runs hold at most 3 of a worker's 5 places** (`agent-run-places.ts`). A further one is put back in the queue without
+  spending an attempt; the oldest goes first, however many newer ones ask. While it waits it says that it is alive, so the
+  reaper leaves it, and its hour does not run.
+- **A refused start says what is used up and what to do,** in both languages and without a code in front, on the Runs and the
+  Ask page too. The code travels as the error's `reason`.
+- **Rules hand at most 20 items an hour to an agent each, and 60 together** (`AUTOMATION_AGENT_LIMITS`), within the 500 and
+  5,000 for executions. What is over is skipped as `AGENT_LIMIT_REACHED`, with a bell of its own once an hour. That bounds a
+  request from outside that becomes an item, which goes to an agent.
+- **The assistant and the module's questions take their place before the call,** in the step that compares
+  (`takeGeneration`). With Redis down each process counts for itself; it used to let everything through.
+
+As built (H7, M: what an agent wrote is named as such), 2026-12-29:
+
+- **An agent's own act is named wherever the person's name stands for it:** `writtenByAgent` on an item's own answer and
+  on a comment in the public API, "Made by: Helper for Ada (without an approval)" on the item's page, the User column of
+  the Audit log, `via: "agent"` with `agentId` beside `memberId` in a webhook, and in the module's export. Each has
+  the person beside it, whose rights it had. What a person approved is still that person's (6365, 8735, 7005): only the
+  Audit log says that they carried out an agent's proposal, and the export names the proposal.
+- **An item asks one row more** (`PmProposalResult` by the item), and the agent's name only where there is one. A list of
+  items does not ask, so `WorkItemSummary` leaves the field out.
+- **The Audit log reads two words of an entry's metadata,** `via` and `agentId` (`AuditLogRepository.agentsBehind`).
+- **The outbox's row carries `viaAgentId`** beside the event's ids. A container of the release before sends it on
+  inside `data` for the minutes that both run; this one takes it out and says it of the actor.
+- **The export** nests `pmProposalResults` in an item and a comment, so an entry's `proposalId` leads to what was made.
+- **The Activity goes back a page at a time,** each page from the end of the one before, so nothing is skipped when the
+  first one moves. A drafted answer says so there too.
+- **A guest is told "an agent"** on the page, in the bell and in the mail, also of a comment that asks one. Bells and mails
+  gave its name until now, against 8.4f. An agent that left the register is the same in a bell: "An agent (Ada)".
+- An accepted request's audit entry keeps the id of the suggestion its dialog was filled from.
+- **Left out on purpose:** `pm_get_work_item` and `pm_list_work_item_comments`, whose answers stand in the evaluation sets of
+  eight texts: a field more there is measured with the next paid run. A copy made by a repeat or a template does not
+  say that an agent wrote its source: nothing on an item holds that, and the source says it.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

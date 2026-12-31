@@ -14,8 +14,22 @@
  * `WorkflowRun` row for a refused start, because a row left RUNNING with
  * nothing to advance it is reaped later as a crashed executor — a refusal
  * wearing the costume of an outage.
+ *
+ * And what holds a workspace nobody set a number for (launch gate H7): the
+ * deployment's default, over the runs at work. That it holds for starts that
+ * arrive together too is in `agent-run-budgets.test.ts`, whose runs stay at work.
  */
-import { PrismaClient } from '@prisma/client';
+const envOverride: Record<string, string | undefined> = {};
+jest.mock('@/env', () => {
+    const actual = jest.requireActual('@/env') as { env: Record<string, unknown> };
+    return {
+        env: new Proxy(actual.env, {
+            get: (target, key) => (typeof key === 'string' && key in envOverride ? envOverride[key] : Reflect.get(target, key)),
+        }),
+    };
+});
+
+import { PrismaClient, type AgentDriverMode, type WorkflowRunStatus } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
 
@@ -23,7 +37,7 @@ import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { hashForLookup } from '@/lib/security/encryption';
 import { registerWorkflow } from '@/lib/agentic/workflow-registry';
 import { startWorkflowRun } from '@/app-layer/usecases/workflow-runs';
-import { inFlightRunCount } from '@/lib/agentic/run-concurrency-policy';
+import { deploymentConcurrentRuns, readConcurrencyStanding } from '@/lib/agentic/run-concurrency-policy';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
@@ -37,6 +51,8 @@ const TENANT = `t-${SUITE}`;
 const USER = `u-${SUITE}`;
 /** Parks at a checkpoint, so a started run STAYS in flight. */
 const WF = `conc-wf-${SUITE}`;
+/** The same, asked of an engine with a model. This deployment permits none, so past the door it is walked without one. */
+const WF_MODEL = `conc-wf-model-${SUITE}`;
 
 const ctx = () =>
     makeRequestContext('ADMIN', { tenantId: TENANT, tenantSlug: TENANT, userId: USER });
@@ -48,6 +64,10 @@ async function setCap(cap: number | null) {
         update: { agentMaxConcurrentRuns: cap },
     });
 }
+
+/** A run that stands at `status`, as the engines leave it. */
+const runAt = (status: WorkflowRunStatus, driver: AgentDriverMode = 'TOOL_RUNNER') => prisma.workflowRun.create({ data: { tenantId: TENANT, workflowKey: WF, status, driver, startedByUserId: USER } });
+const inFlight = async () => (await readConcurrencyStanding(ctx())).inFlight;
 
 async function clearRuns() {
     await prisma.workflowStep.deleteMany({ where: { tenantId: TENANT } });
@@ -69,15 +89,18 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
         // AWAITING_APPROVAL and it is still in flight when the next start
         // arrives. A workflow that completed immediately would leave nothing to
         // count and every assertion below would pass vacuously.
-        registerWorkflow({
-            key: WF,
-            name: 'Parks at a checkpoint',
-            description: 'stays in flight',
-            steps: [
-                { kind: 'HUMAN_CHECKPOINT', label: 'review', approvalWindow: '24h' },
-                { kind: 'SYNTHESIS', label: 'summary', synthesize: () => ({ text: 'done' }) },
-            ],
-        });
+        for (const [key, driver] of [[WF, undefined], [WF_MODEL, 'tool-runner']] as const) {
+            registerWorkflow({
+                key,
+                driver,
+                name: 'Parks at a checkpoint',
+                description: 'stays in flight',
+                steps: [
+                    { kind: 'HUMAN_CHECKPOINT', label: 'review', approvalWindow: '24h' },
+                    { kind: 'SYNTHESIS', label: 'summary', synthesize: () => ({ text: 'done' }) },
+                ],
+            });
+        }
     });
 
     afterAll(async () => {
@@ -98,28 +121,80 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
     });
 
     it('a started run really STAYS in flight — otherwise every cap below is vacuous', async () => {
-        await setCap(null);
+        await setCap(10);
         const { runId } = await startWorkflowRun(ctx(), WF, {});
         const row = await prisma.workflowRun.findUniqueOrThrow({
             where: { id: runId },
             select: { status: true },
         });
         expect(row.status).toBe('AWAITING_APPROVAL');
-        expect(await inFlightRunCount(ctx())).toBe(1);
+        expect(await inFlight()).toBe(1);
     });
 
-    it('no cap configured — a tenant starts as many as it likes', async () => {
-        await setCap(null);
-        await startWorkflowRun(ctx(), WF, {});
-        await startWorkflowRun(ctx(), WF, {});
-        await startWorkflowRun(ctx(), WF, {});
-        expect(await prisma.workflowRun.count({ where: { tenantId: TENANT } })).toBe(3);
+    describe('with no number set', () => {
+        afterEach(() => { delete envOverride.AGENT_DEFAULT_CONCURRENT_RUNS; });
+
+        it("holds the runs at work to the deployment's default, and leaves no row for the one over it", async () => {
+            await setCap(null);
+            await runAt('RUNNING');
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).resolves.toBeDefined();
+            await runAt('RUNNING', 'MANAGED_AGENTS');
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).rejects.toMatchObject({
+                status: 403,
+                details: { reason: 'AGENT_RUN_CAP_REACHED' },
+                message: 'This workspace already has as many agent runs at work as it may have at once (2). Try again when one has ended, or ask an administrator to set a higher number on the Agents page.',
+            });
+            expect(await prisma.workflowRun.count({ where: { tenantId: TENANT } })).toBe(3);
+            expect(await readConcurrencyStanding(ctx())).toEqual({ cap: null, defaultCap: 2, inFlight: 2 });
+        });
+
+        it('counts no run that waits for a person: it holds no worker, and may wait for weeks', async () => {
+            await setCap(null);
+            for (const status of ['AWAITING_APPROVAL', 'PAUSED', 'AWAITING_APPROVAL'] as const) await runAt(status);
+            await runAt('RUNNING');
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).resolves.toBeDefined();
+        });
+
+        it("is not about a run that asks no model, as an access review's packs are: such a one starts, and counts for no other", async () => {
+            await setCap(null);
+            for (let i = 0; i < 2; i++) await runAt('RUNNING');
+            await expect(startWorkflowRun(ctx(), WF, {})).resolves.toBeDefined();
+            await clearRuns();
+            for (let i = 0; i < 3; i++) await runAt('RUNNING', 'STATIC');
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).resolves.toBeDefined();
+            expect(await inFlight()).toBe(0);
+            // An administrator's own number is about every run, as it always has been.
+            await setCap(3);
+            for (const key of [WF, WF_MODEL]) await expect(startWorkflowRun(ctx(), key, {})).rejects.toMatchObject({ details: { reason: 'AGENT_RUN_CAP_REACHED' } });
+        });
+
+        it("lets the administrator's own number win, a higher one too", async () => {
+            for (let i = 0; i < 2; i++) await runAt('RUNNING');
+            await setCap(3);
+            await expect(startWorkflowRun(ctx(), WF, {})).resolves.toBeDefined();
+            // Its own number counts the one that waits as well, as it always has.
+            await expect(startWorkflowRun(ctx(), WF, {})).rejects.toMatchObject({ details: { reason: 'AGENT_RUN_CAP_REACHED' } });
+        });
+
+        it('takes the default from the deployment where it names one', async () => {
+            await setCap(null);
+            await runAt('RUNNING');
+            envOverride.AGENT_DEFAULT_CONCURRENT_RUNS = '1';
+            expect(deploymentConcurrentRuns()).toBe(1);
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).rejects.toMatchObject({ details: { reason: 'AGENT_RUN_CAP_REACHED' } });
+            // With validation skipped an empty line is '', which names none.
+            envOverride.AGENT_DEFAULT_CONCURRENT_RUNS = '';
+            expect(deploymentConcurrentRuns()).toBe(2);
+        });
     });
 
     it('a cap of 1 refuses the second start, and leaves NO row behind', async () => {
         await setCap(1);
         await startWorkflowRun(ctx(), WF, {});
-        await expect(startWorkflowRun(ctx(), WF, {})).rejects.toThrow(/cap is 1|in flight/i);
+        await expect(startWorkflowRun(ctx(), WF, {})).rejects.toMatchObject({
+            details: { reason: 'AGENT_RUN_CAP_REACHED' },
+            message: 'This workspace already has as many open agent runs as it may have at once (1), those that wait for a person included. Try again when one has ended, or ask an administrator to raise the number on the Agents page.',
+        });
         // The refusal is not a half-created run. A row left RUNNING with
         // nothing to advance it is reaped later as a crashed executor.
         expect(await prisma.workflowRun.count({ where: { tenantId: TENANT } })).toBe(1);
@@ -127,7 +202,10 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
 
     it('a cap of 0 refuses the FIRST start', async () => {
         await setCap(0);
-        await expect(startWorkflowRun(ctx(), WF, {})).rejects.toThrow(/disabled/i);
+        await expect(startWorkflowRun(ctx(), WF, {})).rejects.toMatchObject({
+            details: { reason: 'AGENT_RUNS_CAPPED_AT_ZERO' },
+            message: 'No agent run can start in this workspace, because the number of runs at once is set to 0. An administrator can change it on the Agents page.',
+        });
         expect(await prisma.workflowRun.count({ where: { tenantId: TENANT } })).toBe(0);
     });
 
@@ -166,7 +244,7 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
             where: { id: runId },
             data: { status: 'COMPLETED' },
         });
-        expect(await inFlightRunCount(ctx())).toBe(0);
+        expect(await inFlight()).toBe(0);
         await expect(startWorkflowRun(ctx(), WF, {})).resolves.toBeDefined();
     });
 
@@ -186,7 +264,7 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
                     startedByUserId: USER,
                 },
             });
-            expect(await inFlightRunCount(ctx())).toBe(0);
+            expect(await inFlight()).toBe(0);
             await expect(startWorkflowRun(ctx(), WF, {})).resolves.toBeDefined();
         } finally {
             await prisma.workflowRun.deleteMany({ where: { tenantId: other } }).catch(() => {});
