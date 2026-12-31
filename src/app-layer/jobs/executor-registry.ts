@@ -1925,20 +1925,26 @@ executorRegistry.register('task-reminder-rebuild', async (payload) => {
 // context). Refuses nothing: an ending the brake paused, a subscription a
 // later event moved first, and a notice already sent are the pass working,
 // each counted; a subscription or organization that failed is counted and
-// left for the next day.
+// left for the next day, an organization that Stripe could not be asked about
+// (8.7c) as well.
 
 executorRegistry.register('module-subscription-lifecycle', async () => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runModuleSubscriptionLifecycle } = await import('./module-subscription-lifecycle');
     const r = await runModuleSubscriptionLifecycle();
-    const failed = r.offboarding.failed + r.failedOrganizations;
+    const failed = r.cardPayments.failed + r.offboarding.failed + r.failedOrganizations;
     return makeResult(
         'module-subscription-lifecycle', startedAt, startMs,
-        r.subscriptions, r.offboarding.ended + r.bells, failed,
+        r.subscriptions, r.cardPayments.recorded + r.offboarding.ended + r.bells, failed,
         {
             organizations: r.organizations,
             truncated: r.truncated,
+            cardPaymentsCompared: r.cardPayments.compared,
+            cardPaymentsRecorded: r.cardPayments.recorded,
+            cardPaymentsForNothing: r.cardPayments.paidForNothing,
+            cardPaymentsFailed: r.cardPayments.failed,
+            cardPaymentsGaveUp: r.cardPayments.gaveUp,
             offboardingPaused: r.offboarding.paused,
             ended: r.offboarding.ended,
             notEnded: r.offboarding.notEnded,

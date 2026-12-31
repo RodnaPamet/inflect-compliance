@@ -24,7 +24,10 @@
  *     through one command of the writer, called by the owner's trial route
  *     alone, which takes `canManageModules`; the command asks for an owner
  *     before it calls the event command, and names `SANDBOX` and
- *     `TRIAL_STARTED` itself, so the route chooses neither.
+ *     `TRIAL_STARTED` itself, so the route chooses neither;
+ *   - what a card pays for (8.7a) reaches the writer through one command that
+ *     names `STRIPE` itself, called by the payment webhook alone, after it has
+ *     checked Stripe's signature.
  *
  * The behaviour is in `tests/integration/module-subscriptions.test.ts`.
  */
@@ -40,6 +43,9 @@ const ACCESS_READER = 'src/lib/server/module-grants.server.ts';
 const LIFECYCLE_JOB = 'src/app-layer/jobs/module-subscription-lifecycle.ts';
 /** The owner's trial (P12.2d). */
 const OWNER_TRIAL_ROUTE = 'src/app/api/org/[orgSlug]/module-plans/trials/route.ts';
+/** What an organization pays for by card (8.7a), from Stripe's webhook. */
+const CARD_USECASE = 'src/app-layer/usecases/module-card-payments.ts';
+const PAYMENT_WEBHOOK = 'src/app/api/stripe/webhook/route.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -127,5 +133,26 @@ describe('the module subscription tables', () => {
         expect(writeAt).toBeGreaterThan(ownerAt);
         expect(command).toContain("provider: 'SANDBOX'");
         expect(command).toContain("kind: 'TRIAL_STARTED'");
+    });
+
+    it('what a card pays for goes through the writer, from the payment webhook, its signature checked first, and the daily comparison', () => {
+        const callersOf = (command: string, own: string) =>
+            sources.filter((s) => s.rel !== own && new RegExp(`\\b${command}\\b`).test(s.code)).map((s) => s.rel);
+        expect(callersOf('applyCardPayments', WRITER)).toEqual([CARD_USECASE]);
+        expect(callersOf('applyModuleCardEvent', CARD_USECASE)).toEqual([PAYMENT_WEBHOOK]);
+        // The daily comparison reads Stripe itself, so it needs no signature.
+        expect(callersOf('compareCardPayments', CARD_USECASE)).toEqual([LIFECYCLE_JOB]);
+        expect(callersOf('readCardPayingOrganizations', CARD_USECASE)).toEqual([LIFECYCLE_JOB]);
+        const route = sources.find((s) => s.rel === PAYMENT_WEBHOOK)?.code ?? '';
+        const post = route.slice(route.indexOf('export async function POST'));
+        const signatureAt = post.indexOf('constructWebhookEvent(');
+        const applyAt = post.indexOf('applyModuleCardEvent(');
+        expect(signatureAt).toBeGreaterThan(-1);
+        expect(applyAt).toBeGreaterThan(signatureAt);
+        // The one place that names the provider: no other command can write as Stripe.
+        const command = functionBodyOf(sources.find((s) => s.rel === WRITER)?.code ?? '', 'applyCardPayments');
+        expect(command).toContain("provider: 'STRIPE'");
+        const naming = sources.filter((s) => /provider: 'STRIPE'/.test(s.code)).map((s) => s.rel);
+        expect(naming).toEqual([WRITER]);
     });
 });
