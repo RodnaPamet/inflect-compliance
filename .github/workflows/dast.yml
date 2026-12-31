@@ -47,15 +47,72 @@ permissions:
   issues: write
 
 jobs:
+  # The application is built once and every role scans that build. Until
+  # 29 December 2026 each of the seven jobs built its own: 9 to 15 minutes of the
+  # job's 20, for one and the same result, and that night three roles were cut off
+  # in the middle of their scan.
+  build:
+    name: Build the scanned app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SKIP_ENV_VALIDATION: '1'
+      # What the scans start the app with, so this is the build each of them made
+      # for itself before. There is no database here: a build reads none.
+      DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public&pgbouncer=true
+      DIRECT_DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
+      REDIS_URL: redis://localhost:6379
+      AUTH_TEST_MODE: '1'
+      SYNTHETIC_TEST_HARNESS: '1'
+      RATE_LIMIT_ENABLED: '0'
+      AUTH_SECRET: ci-dast-secret-do-not-use-in-prod
+      NEXTAUTH_URL: http://localhost:3006
+      NEXTAUTH_SECRET: ci-dast-secret-do-not-use-in-prod
+      DATA_ENCRYPTION_KEY: ci-dast-data-encryption-key-32bytes
+      MODULE_PREVIEW_PM_TENANTS: acme-projects
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node + Prisma client
+        uses: ./.github/actions/setup-node-prisma
+        with:
+          node-version: '24'
+
+      - name: Build app
+        env:
+          NODE_ENV: production
+          # The same heap the Dockerfile and ci.yml's builds give `next build`.
+          # Node's default (about 4 GB here) no longer fits: nightly builds died with
+          # "JavaScript heap out of memory" in late October 2026.
+          # tests/guards/app-build-heap-bound.test.ts holds every app build to it.
+          NODE_OPTIONS: "--max-old-space-size=8192"
+        run: npm run build
+
+      # As ci.yml's "Upload .next for reuse": the cache is what only a build reads.
+      - name: Hand the build to the scans
+        uses: actions/upload-artifact@v7
+        with:
+          name: dast-build
+          path: |
+            .next
+            !.next/cache
+          retention-days: 1
+          include-hidden-files: true
+          if-no-files-found: error
+
   zap-baseline:
     name: "ZAP Baseline (${{ matrix.user.role }})"
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     # One scan per seeded role. fail-fast: false so one role's scan
     # failing never cancels the others. The seven jobs run in parallel
-    # (isolated runners + services), so wall-clock ≈ a single scan;
-    # runner-minutes are ~7×. (No distinct ADMIN-role seed user exists —
+    # (isolated runners + services). (No distinct ADMIN-role seed user exists —
     # OWNER covers the admin tier; add an admin@ seed if ADMIN-specific
     # surface coverage is later needed.)
     strategy:
@@ -160,15 +217,11 @@ jobs:
           npx prisma migrate deploy
           npm run db:seed
 
-      - name: Build app
-        env:
-          NODE_ENV: production
-          # The same heap the Dockerfile and ci.yml's builds give `next build`.
-          # Node's default (about 4 GB here) no longer fits: nightly builds died with
-          # "JavaScript heap out of memory" in late October 2026.
-          # tests/guards/app-build-heap-bound.test.ts holds every app build to it.
-          NODE_OPTIONS: "--max-old-space-size=8192"
-        run: npm run build
+      - name: Fetch the build
+        uses: actions/download-artifact@v8
+        with:
+          name: dast-build
+          path: .next
 
       - name: Start app (background)
         env:
