@@ -55,7 +55,7 @@ jest.mock('@/lib/observability/metrics', () => ({ recordAgentInvokeDepth: (...a:
 import { runAgentInvokeDispatch, MAX_AGENT_INVOKE_DEPTH } from '@/app-layer/jobs/agent-invoke-dispatch';
 import { prisma } from '@/lib/prisma';
 import { resolveTenantContext } from '@/lib/tenant-context';
-import { ForbiddenError } from '@/lib/errors/types';
+import { forbidden, ForbiddenError } from '@/lib/errors/types';
 
 const mockPrisma = prisma as any;
 
@@ -290,5 +290,47 @@ describe('an automation rule invoking an agent', () => {
         expect(refusal).toBe('agent_not_active');
         expect(resolveKillState).not.toHaveBeenCalled();
         expect(readBreakerLatch).not.toHaveBeenCalled();
+    });
+
+    // Launch gate H7. A workspace has two runs at once where nobody set a number, so a
+    // rule that several events set off at once asks for more than there are places. Each
+    // refusal used to spend one of the job's three tries, all within fifteen seconds.
+    describe('in a workspace that has as many runs as it may', () => {
+        const full = () => forbidden('This workspace already has as many agent runs at work as it may have at once (2).', { reason: 'AGENT_RUN_CAP_REACHED' });
+        const at = new Date('2026-12-31T09:00:00Z').getTime();
+        const HOUR = 3_600_000;
+        beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(at));
+        afterEach(() => jest.spyOn(Date, 'now').mockRestore());
+
+        it.each([
+            ['when it first asks', undefined, 60_000, at],
+            ['a minute later', at - 60_000, 60_000, at - 60_000],
+            ['less and less often', at - 5 * 60_000, 5 * 60_000, at - 5 * 60_000],
+            ['but every quarter of an hour at least', at - 5 * HOUR, 15 * 60_000, at - 5 * HOUR],
+        ])('waits for its turn, %s', async (_when, waitingSince, waitMs, since) => {
+            startWorkflowRun.mockRejectedValueOnce(full());
+            const { result, refusal, runId } = await runAgentInvokeDispatch(payload({ waitingSince }) as never);
+            expect({ refusal, runId, putBackMs: result.putBackMs, putBackWith: result.putBackWith }).toEqual({ refusal: null, runId: null, putBackMs: waitMs, putBackWith: { waitingSince: since } });
+            expect(result.itemsActioned).toBe(0);
+        });
+
+        it('is refused by name after six hours, and asks no more', async () => {
+            startWorkflowRun.mockRejectedValueOnce(full());
+            const { result, refusal } = await runAgentInvokeDispatch(payload({ waitingSince: at - 6 * HOUR }) as never);
+            expect(refusal).toBe('agent_runs_full');
+            expect(result.putBackMs).toBeUndefined();
+        });
+
+        it('asks every question again when its turn comes, and is counted once', async () => {
+            await runAgentInvokeDispatch(payload({ waitingSince: at - HOUR }) as never);
+            expect(startWorkflowRun).toHaveBeenCalledTimes(1);
+            expect(readBreakerLatch).toHaveBeenCalledTimes(1);
+            expect(recordAgentInvokeDepth).not.toHaveBeenCalled();
+        });
+
+        it('waits for nothing else: another refusal is thrown as before', async () => {
+            startWorkflowRun.mockRejectedValueOnce(forbidden('No agent run can start in this workspace.', { reason: 'AGENT_RUNS_CAPPED_AT_ZERO' }));
+            await expect(runAgentInvokeDispatch(payload() as never)).rejects.toThrow('No agent run can start');
+        });
     });
 });

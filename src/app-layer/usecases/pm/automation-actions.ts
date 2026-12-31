@@ -416,7 +416,7 @@ const ITEM_LEFT_ALONE: ReadonlySet<string> = new Set(['DELEGATE_AT_WORK', 'DELEG
 /** An agent's run that could not start, in the words the execution keeps. The item stays handed over, and its page says the same. */
 const RUN_REFUSED: Readonly<Record<Exclude<ModuleRunRefusal, 'BUSY'>, string>> = {
     NOT_ALLOWED: 'The person whose rights the agent works with may not start agent runs.',
-    NOT_RUNNABLE: 'The agent is stopped or not active, or has no approved version that a work item may start.',
+    NOT_RUNNABLE: 'The agent is stopped or not active, has no approved version that a work item may start, or what it proposes is paused here because people refused most of it.',
     TEXT_REFUSED: "The workspace's AI safety check held back what the rule asks the agent.",
     BUDGET: "The workspace's agent budget for this month is used up.",
     AGENT_BUDGET: "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",

@@ -23,13 +23,20 @@
  * infrastructure fault. Throwing would put the job into retry and turn one bad
  * rule into sustained queue pressure — the argument `subflow-dispatcher` makes
  * about its own depth cap.
+ *
+ * ── A FULL WORKSPACE IS NO REFUSAL, FOR A WHILE ─────────────────────────────
+ *
+ * A workspace may have only so many runs at once, two where nobody set a number
+ * (launch gate H7). A rule set off by five events in a minute asks for five, and
+ * nobody stands there to ask again for the other three. So the job goes back in
+ * the queue, asks less and less often, and is refused by name after six hours.
  */
 import { runJob } from '@/lib/observability/job-runner';
 import { recordAgentInvokeDepth } from '@/lib/observability/metrics';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { resolveTenantContext } from '@/lib/tenant-context';
-import { ForbiddenError } from '@/lib/errors/types';
+import { AppError, ForbiddenError } from '@/lib/errors/types';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
 import type { RequestContext } from '@/app-layer/types';
@@ -80,7 +87,17 @@ export type AgentInvokeRefusal =
     | 'agent_not_active'
     | 'agent_unscored'
     | 'agent_kill_switched'
-    | 'agent_breaker_latched';
+    | 'agent_breaker_latched'
+    | 'agent_runs_full';
+
+/** How long a rule's run waits for its turn in a workspace that has as many as it may. */
+const LONGEST_WAIT_MS = 6 * 3_600_000;
+const FIRST_WAIT_MS = 60_000;
+/** Every ask is a job taken from the queue, and those are bounded per minute for all jobs together. */
+const ASK_AT_LEAST_EVERY_MS = 15 * 60_000;
+
+const isFull = (err: unknown): boolean =>
+    err instanceof AppError && (err.details as { reason?: unknown } | undefined)?.reason === 'AGENT_RUN_CAP_REACHED';
 
 export async function runAgentInvokeDispatch(
     payload: AgentInvokeDispatchPayload,
@@ -95,7 +112,8 @@ export async function runAgentInvokeDispatch(
         // distribution at the cap: the data could then only ever say that
         // nothing exceeded the ceiling, never that the ceiling is too low, and
         // a depth above it is precisely the sample worth having.
-        recordAgentInvokeDepth({ depth });
+        // Once for each invoke: one that asks again was counted when it arrived.
+        if (payload.waitingSince === undefined) recordAgentInvokeDepth({ depth });
 
         /**
          * The job's own result row, built the way `subflow-dispatcher` builds
@@ -228,13 +246,27 @@ export async function runAgentInvokeDispatch(
         // this payload since #3471 — copied from `subflow-dispatcher`, which
         // carries it for exactly this purpose — and was read by nothing, so the
         // lineage lived in the queue and vanished when the job completed.
-        const started = await startWorkflowRun(ctx, runKey, projectInput(payload), {
-            parentExecutionId: payload.parentExecutionId,
-            // An `INVOKE_AGENT` rule is the AUTOMATION trigger (#5367): a profile
-            // key runs from here only when its version allows it. Ignored for a
-            // registered workflow key.
-            profileTrigger: 'AUTOMATION',
-        });
+        let started: Awaited<ReturnType<typeof startWorkflowRun>>;
+        try {
+            started = await startWorkflowRun(ctx, runKey, projectInput(payload), {
+                parentExecutionId: payload.parentExecutionId,
+                // An `INVOKE_AGENT` rule is the AUTOMATION trigger (#5367): a profile
+                // key runs from here only when its version allows it. Ignored for a
+                // registered workflow key.
+                profileTrigger: 'AUTOMATION',
+            });
+        } catch (err) {
+            if (!isFull(err)) throw err;
+            const now = Date.now();
+            const waitingSince = payload.waitingSince ?? now;
+            const waited = now - waitingSince;
+            if (waited >= LONGEST_WAIT_MS) return refuse('agent_runs_full');
+            const putBackMs = Math.min(Math.max(waited, FIRST_WAIT_MS), ASK_AT_LEAST_EVERY_MS);
+            logger.info('agent-invoke: the workspace has as many runs as it may, the rule waits', {
+                component: 'automation', tenantId, agentId, waitMs: putBackMs,
+            });
+            return { result: { ...done('Waits: agent_runs_full'), putBackMs, putBackWith: { waitingSince } }, runId: null };
+        }
         logger.info('agent-invoke: dispatched', {
             component: 'automation', tenantId, agentId, workflowKey, depth, runId: started.runId,
         });

@@ -508,6 +508,8 @@ export interface AgentInvokeDispatchPayload {
     data: Record<string, unknown>;
     /** Recursion depth, mirroring `SubflowDispatchPayload.depth`. */
     depth?: number;
+    /** Epoch ms at which it first found the workspace full, set as it is put back to ask again. */
+    waitingSince?: number;
 }
 
 /** VR-7 — sub-flow invocation: run a sub-flow group's entry rule, linked to

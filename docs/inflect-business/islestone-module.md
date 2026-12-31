@@ -9564,6 +9564,9 @@ As built (H7, B: limits on what agents may use), 2026-12-29:
   installation). It counts only runs at work, not those that wait for a person: two forgotten approvals must not stop a
   workspace that never chose a limit. An administrator's own number counts both, as before, and wins, a higher one too. A2A
   still asks for both numbers to be set.
+- **A rule's run waits for its turn.** `INVOKE_AGENT`, inflect's own action, starts a run with nobody there to ask again, and
+  its three tries were spent within fifteen seconds. Where the workspace is full it now goes back in the queue, asks less and
+  less often, and is refused as `agent_runs_full` after six hours.
 - **Agent runs hold at most 3 of a worker's 5 places** (`agent-run-places.ts`). A further one is put back in the queue without
   spending an attempt; the oldest goes first, however many newer ones ask. While it waits it says that it is alive, so the
   reaper leaves it, and its hour does not run.
@@ -9596,6 +9599,26 @@ As built (H7, M: what an agent wrote is named as such), 2026-12-29:
 - **Left out on purpose:** `pm_get_work_item` and `pm_list_work_item_comments`, whose answers stand in the evaluation sets of
   eight texts: a field more there is measured with the next paid run. A copy made by a repeat or a template does not
   say that an agent wrote its source: nothing on an item holds that, and the source says it.
+
+As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
+
+- **A skill is one thing a module's AI proposes and a person decides:** a proposing action or a question. Admin, AI features
+  shows for each, over 30 days, how many were proposed, approved, used with edits (only a question's draft can be), refused and
+  still wait. What ran out of time is no refusal, nor is what nobody could have approved any more when it was refused: the
+  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`). An answer that nobody was shown
+  counted as refused and no longer does.
+- **Once a day (`agent-proposal-expiry`) a skill of which people refused more than half of at least 20 is paused in that
+  workspace alone.** The numbers stand in `MODULE_SKILL_BRAKE` with their reasons, proposed to the owner. Owners and Admins get
+  one notice. Whoever has `admin.manage` can let it propose again on that page, and its count begins at that moment. Both acts
+  are in the audit log; the table is the Platform's (`ModuleSkillPause`).
+- **What a pause closes:** the tool is in no list a model gets (runs, `/api/mcp`, the assistant, all by `buildMcpInvocation`) and
+  a call of it is refused, read afresh each time, so a run at work goes on without it. An agent that is taught the skill behind
+  the tool starts no run, by whichever way (`pinSkillsOrRefuse`: schedule, rule, mention, hand-over, by hand); a test run may.
+  A question says so in words.
+- **What it leaves:** grants, the builder, approved versions and what waits for a decision. A pause passes, and must not take
+  an agent's set-up apart.
+- **A failed read of the pause fails the request,** as the reads of grants and the policy card beside it do: it neither opens
+  a stopped skill nor says that colleagues stopped one. A tool list pays one indexed read, and none without a module.
 
 ### Retirement of Islestone
 
