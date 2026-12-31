@@ -572,6 +572,7 @@ const EXEMPT: Record<string, string> = {
     cleanClientItemDescription: PURE,
     cleanClientLinkUrl: PURE,
     readVisibleEvidenceRequestPeople: IN_TX,
+    createEvidenceRequestInTx: IN_TX,
     recordReleaseFailureInTx: IN_TX,
     countRequestNotes: IN_TX,
     addTagsInTx: IN_TX,
