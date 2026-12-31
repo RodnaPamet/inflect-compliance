@@ -177,7 +177,7 @@ describe('a download that meets trouble', () => {
             setTimeout(() => this.onerror?.(new ProgressEvent('error') as ProgressEvent<FileReader>), 0);
         });
         start();
-        expect(await screen.findByTestId('module-export-failed-CRM')).toHaveTextContent(records.noRoom);
+        expect(await screen.findByTestId('module-export-failed-CRM')).toHaveTextContent(records.diskFull);
         expect(createObjectURL).not.toHaveBeenCalled();
         lost.mockRestore();
     });

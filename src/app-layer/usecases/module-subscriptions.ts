@@ -969,6 +969,21 @@ export interface LifecycleSubscriptionRow extends LifecycleSubscriptionFacts {
 }
 
 /**
+ * The offers of this organization that a card still pays for in Stripe, for the
+ * switch to the audit edition: an audit firm has no way to its plans, so they
+ * are cancelled before it moves.
+ */
+export async function readOffersPaidByCard(organizationId: string): Promise<string[]> {
+    const rows = await prisma.organizationModuleSubscription.findMany({
+        where: { organizationId, stripeSubscriptionId: { not: null } },
+        select: { offer: true },
+        orderBy: { offer: 'asc' },
+        take: MODULE_OFFERS.length,
+    });
+    return rows.map((r) => r.offer);
+}
+
+/**
  * One page of every organization's subscriptions, by id, for the lifecycle
  * job (`module-subscription-lifecycle`). A suspended subscription carries the
  * time of its latest applied suspension, read from the event log in one

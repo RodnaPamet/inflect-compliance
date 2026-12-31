@@ -82,23 +82,23 @@ export function ModuleExportRow({ status, onChanged }: { readonly status: Module
             setRunning(null);
             setOutcome({ kind: 'DONE', exportKind, rows, leftOut });
         };
-        const noRoom = () => {
+        const diskFull = () => {
             setRunning(null);
-            setOutcome({ kind: 'FAILED', message: t('modules.records.noRoom') });
+            setOutcome({ kind: 'FAILED', message: t('modules.records.diskFull') });
         };
         const how = { onUnanswered: setUnanswered };
         let result;
         if (exportKind === EVERYTHING && status.open) {
             result = await collectWholeModuleExport(status, pageOf, (_kind, rows) => setRunning({ exportKind, rows }), how);
             if (result.ok) {
-                if (!(await piecesAreKept(result.file.lines))) return noRoom();
+                if (!(await piecesAreKept(result.file.lines))) return diskFull();
                 downloadWholeModuleExport(result.file);
                 return done(result.file.rowCount, status.withheld.length);
             }
         } else {
             result = await collectModuleExport(status.module, exportKind, (cursor) => pageOf(exportKind, cursor), (rows) => setRunning({ exportKind, rows }), how);
             if (result.ok) {
-                if (!(await piecesAreKept(result.file.rows))) return noRoom();
+                if (!(await piecesAreKept(result.file.rows))) return diskFull();
                 downloadModuleExport(result.file);
                 return done(result.file.rowCount);
             }

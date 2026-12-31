@@ -23,8 +23,8 @@ import { ConflictError, notFound } from '@/lib/errors/types';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
 import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
-import { MODULE_OFFERS } from '@/lib/billing/module-plans';
 import { readOrganizationLiveGrants, readTenantModulePolicy } from '@/lib/server/module-grants.server';
+import { readOffersPaidByCard } from './module-subscriptions';
 
 /** The refusal code for moving an organization to the audit edition with something still to clear. */
 export const EDITION_SWITCH_NOT_CLEAR = 'EDITION_SWITCH_NOT_CLEAR' as const;
@@ -44,15 +44,10 @@ export interface OrgProductEditionResult {
  * the first kind found; `details` names every one, so one call shows them all.
  */
 async function assertClearForAuditEdition(organizationId: string): Promise<void> {
-    const [policy, modules, cards, workspaces] = await Promise.all([
+    const [policy, modules, paidByCard, workspaces] = await Promise.all([
         readTenantModulePolicy({ organizationId }),
         readOrganizationLiveGrants(organizationId),
-        prisma.organizationModuleSubscription.findMany({
-            where: { organizationId, stripeSubscriptionId: { not: null } },
-            select: { offer: true },
-            orderBy: { offer: 'asc' },
-            take: MODULE_OFFERS.length,
-        }),
+        readOffersPaidByCard(organizationId),
         prisma.tenant.findMany({
             where: {
                 organizationId,
@@ -84,7 +79,6 @@ async function assertClearForAuditEdition(organizationId: string): Promise<void>
         ];
         return directions.length > 0 ? [{ workspace: w.slug, directions }] : [];
     });
-    const paidByCard = cards.map((c) => c.offer);
     const details = { reason: EDITION_SWITCH_NOT_CLEAR, explicitModuleMode, modules, paidByCard, connections, identityAutomation };
 
     if (explicitModuleMode) {
