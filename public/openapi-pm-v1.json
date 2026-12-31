@@ -3791,6 +3791,33 @@
             "type": "string",
             "minLength": 1
           },
+          "writtenByAgent": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "body": {
             "anyOf": [
               {
@@ -3818,6 +3845,7 @@
           "id",
           "workItemId",
           "authorId",
+          "writtenByAgent",
           "body",
           "bodyText",
           "editedAt",
@@ -5319,6 +5347,33 @@
               "string",
               "null"
             ]
+          },
+          "writtenByAgent": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -5350,7 +5405,8 @@
           "createdAt",
           "updatedAt",
           "description",
-          "descriptionText"
+          "descriptionText",
+          "writtenByAgent"
         ],
         "additionalProperties": false
       },

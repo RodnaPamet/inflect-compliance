@@ -3,8 +3,8 @@
  *
  * Every case here is a way the obvious implementation goes wrong:
  *
- *   - `cap || null` collapses 0 into "no cap", turning the one value that
- *     means "stop" into the one that means "unlimited".
+ *   - `cap || null` collapses 0 into "nobody set one", turning the one value
+ *     that means "stop" into the one that means "the default holds".
  *   - `inFlight <= cap` admits one more run than the cap allows, and passes
  *     every test that only checks a tenant far from its cap.
  *   - A negative stored cap read as "unlimited" turns a typo into a bypass.
@@ -15,19 +15,23 @@ import { WorkflowRunStatus } from '@prisma/client';
 
 import {
     CONCURRENCY_CAP_SETTING_MESSAGE,
+    concurrencyRefusalReason,
+    countedStatuses,
+    DEFAULT_CONCURRENT_RUNS,
     evaluateConcurrency,
+    isLiveRunStatus,
     isSettableConcurrencyCap,
+    limitHolds,
+    limitInForce,
+    LIVE_RUN_STATUSES,
     MAX_CONCURRENCY_CAP,
     normaliseCap,
-    concurrencyRefusalMessage,
-    isLiveRunStatus,
-    LIVE_RUN_STATUSES,
 } from '@/lib/agentic/run-concurrency';
 
 describe('normaliseCap', () => {
     it('keeps NULL and ZERO apart — they are opposite instructions', () => {
         // `cap ?? null` is right and `cap || null` is the bug: the latter turns
-        // "no agentic run may start" into "no limit at all".
+        // "no agentic run may start" into "nobody set a number".
         expect(normaliseCap(null)).toBeNull();
         expect(normaliseCap(undefined)).toBeNull();
         expect(normaliseCap(0)).toBe(0);
@@ -51,26 +55,39 @@ describe('normaliseCap', () => {
     });
 });
 
-describe('evaluateConcurrency', () => {
-    it('allows everything when no cap is configured', () => {
-        const v = evaluateConcurrency({ cap: null, inFlight: 1_000 });
-        expect(v.allowed).toBe(true);
-        // `headroom` is NULL and not a number: an unlimited tenant has no
-        // headroom figure, and reporting one would invite a progress bar
-        // against a denominator that does not exist.
-        expect(v.headroom).toBeNull();
+describe('limitInForce', () => {
+    it("holds a workspace without a number to the deployment's, and says whose it is", () => {
+        expect(DEFAULT_CONCURRENT_RUNS).toBe(2);
+        for (const unset of [null, undefined]) expect(limitInForce(unset, 2)).toEqual({ cap: 2, setBy: 'DEPLOYMENT' });
     });
+
+    it("lets the workspace's own number win, a higher one and 0 too", () => {
+        for (const cap of [0, 1, 50]) expect(limitInForce(cap, 2)).toEqual({ cap, setBy: 'WORKSPACE' });
+    });
+
+    it("counts every live run against the workspace's own, and only those at work against the default", () => {
+        expect(countedStatuses(limitInForce(3, 2))).toEqual(LIVE_RUN_STATUSES);
+        expect(countedStatuses(limitInForce(null, 2))).toEqual(['RUNNING']);
+    });
+
+    it("the workspace's own is about every run, and the default about those that ask a model", () => {
+        expect([limitInForce(3, 2), limitInForce(null, 2)].map((l) => [limitHolds(l, true), limitHolds(l, false)])).toEqual([[true, true], [true, false]]);
+    });
+});
+
+describe('evaluateConcurrency', () => {
+    const cap = (n: number) => limitInForce(n, DEFAULT_CONCURRENT_RUNS);
 
     it('refuses AT the cap, not one past it', () => {
         // The off-by-one that `<=` produces. A tenant with 3 in flight and a
         // cap of 3 is AT the cap; a fourth is what the cap exists to prevent.
-        expect(evaluateConcurrency({ cap: 3, inFlight: 2 }).allowed).toBe(true);
-        expect(evaluateConcurrency({ cap: 3, inFlight: 3 }).allowed).toBe(false);
-        expect(evaluateConcurrency({ cap: 3, inFlight: 4 }).allowed).toBe(false);
+        expect(evaluateConcurrency(cap(3), 2).allowed).toBe(true);
+        expect(evaluateConcurrency(cap(3), 3).allowed).toBe(false);
+        expect(evaluateConcurrency(cap(3), 4).allowed).toBe(false);
     });
 
     it('a cap of ZERO refuses the first run', () => {
-        const v = evaluateConcurrency({ cap: 0, inFlight: 0 });
+        const v = evaluateConcurrency(cap(0), 0);
         expect(v.allowed).toBe(false);
         expect(v.headroom).toBe(0);
     });
@@ -78,46 +95,19 @@ describe('evaluateConcurrency', () => {
     it('reports headroom, floored at zero when a tenant is over its cap', () => {
         // Over-cap is reachable: the cap can be LOWERED while runs are in
         // flight. A negative headroom would render as "-2 remaining".
-        expect(evaluateConcurrency({ cap: 5, inFlight: 2 }).headroom).toBe(3);
-        expect(evaluateConcurrency({ cap: 2, inFlight: 5 }).headroom).toBe(0);
+        expect(evaluateConcurrency(cap(5), 2).headroom).toBe(3);
+        expect(evaluateConcurrency(cap(2), 5).headroom).toBe(0);
     });
 
-    it('floors a nonsense inFlight rather than trusting it', () => {
-        expect(evaluateConcurrency({ cap: 1, inFlight: -3 }).inFlight).toBe(0);
-    });
-});
-
-describe('concurrencyRefusalMessage', () => {
-    it('names the cap, the count, and who can change it', () => {
-        const msg = concurrencyRefusalMessage(
-            evaluateConcurrency({ cap: 3, inFlight: 3 }),
-        );
-        expect(msg).toContain('3');
-        expect(msg).toMatch(/administrator/i);
-        // "try again later" is not actionable; this refusal has two legitimate
-        // answers and the message offers both.
-        expect(msg).toMatch(/wait/i);
+    it('floors a nonsense count rather than trusting it', () => {
+        expect(evaluateConcurrency(cap(1), -3).inFlight).toBe(0);
     });
 
-    it('a cap of zero gets its own message, and distinguishes itself from a kill switch', () => {
-        // Reusing the plural message would read "already has 0 run(s) in
-        // flight and its cap is 0", which tells an operator nothing about what
-        // to do. And the distinction from a kill switch matters: a kill switch
-        // also stops tool calls inside runs already going.
-        const msg = concurrencyRefusalMessage(
-            evaluateConcurrency({ cap: 0, inFlight: 0 }),
-        );
-        expect(msg).toMatch(/disabled/i);
-        expect(msg).toMatch(/kill switch/i);
-    });
-
-    it('says nothing about the OTHER runs', () => {
-        // Which workflows they are and who started them is tenant content, and
-        // this message travels in an error body.
-        const msg = concurrencyRefusalMessage(
-            evaluateConcurrency({ cap: 1, inFlight: 1 }),
-        );
-        expect(msg).not.toMatch(/workflow|user|started by/i);
+    it('gives a cap of 0 a reason of its own: waiting never ends it', () => {
+        // What a run of a module's own does with each is in tests/unit/agentic/ad-hoc-question-ask.test.ts;
+        // the sentences are asserted where they are thrown, in the integration suite.
+        expect(concurrencyRefusalReason(evaluateConcurrency(cap(0), 0))).toBe('AGENT_RUNS_CAPPED_AT_ZERO');
+        expect(concurrencyRefusalReason(evaluateConcurrency(cap(1), 1))).toBe('AGENT_RUN_CAP_REACHED');
     });
 });
 
@@ -156,7 +146,7 @@ describe('LIVE_RUN_STATUSES', () => {
 });
 
 describe('isSettableConcurrencyCap (#4471)', () => {
-    it('admits no cap, zero, and every whole number up to the limit', () => {
+    it('admits none, zero, and every whole number up to the limit', () => {
         expect(isSettableConcurrencyCap(null)).toBe(true);
         expect(isSettableConcurrencyCap(0)).toBe(true);
         expect(isSettableConcurrencyCap(7)).toBe(true);

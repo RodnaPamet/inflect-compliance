@@ -32,11 +32,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
-import { logAiDecision, recordDecisionOutcome, type AiDecisionOutcome } from '@/app-layer/ai/decision-log';
+import { logAiDecision, recordDecisionOutcome, recordRunDecisionsUnreviewed, type AiDecisionOutcome } from '@/app-layer/ai/decision-log';
 import { assertNoReviewRequired, guardEgress, guardUntrustedInput, scanEgress, scanInjection, type GuardOutcome } from '@/app-layer/ai/guard';
 import { joinTexts } from '@/app-layer/ai/guard/own-texts';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
-import { checkRateLimit, LIMITS, recordGeneration, type AiBudget } from '@/app-layer/ai/risk-assessment/rate-limiter';
+import { checkRateLimit, LIMITS, takeGeneration, type AiBudget } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { structuredCall, type StructuredCallResult } from '@/app-layer/ai/structured-call';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
@@ -45,6 +45,7 @@ import { agentFlueModel, RESIDENCY_SELECT } from '@/lib/agentic/flue/model-selec
 import { evaluatedQuestion } from '@/lib/agentic/flue/skills/resolve';
 import { inSpan, startModelCallSpan } from '@/lib/agentic/gen-ai-spans';
 import { moduleAiStanding } from '@/lib/agentic/module-ai-use';
+import { isModuleSkillPaused } from '@/lib/agentic/module-skill-brake';
 import { runInTenantContext } from '@/lib/db-context';
 import { AppError, ConflictError, forbidden, internal } from '@/lib/errors/types';
 import { moduleOfSkill } from '@/lib/modules/agent-skills';
@@ -118,6 +119,9 @@ async function mayAsk<Input>(ctx: RequestContext, question: ModuleQuestion<Input
         throw forbidden('This workspace keeps AI inside the deployment, and the model for this draft is outside it.', { reason: 'LOCAL_ONLY_RESIDENCY' });
     }
     if (!env.ANTHROPIC_API_KEY) throw new ConflictError('No AI model is configured in this deployment.', { reason: 'MODEL_NOT_CONFIGURED' });
+    if (await isModuleSkillPaused(ctx.tenantId, owner, name)) {
+        throw new ConflictError('People in this workspace refused most of these drafts, so asking for one is paused here. An owner or administrator can allow it again under Admin, AI features.', { reason: 'AI_QUESTION_PAUSED' });
+    }
     if ((await moduleAiStanding(ctx.tenantId, owner))?.standing === 'USED_UP') {
         throw new ConflictError('The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).', { reason: 'AI_MONTH_USED_UP' });
     }
@@ -261,9 +265,10 @@ export async function askModuleQuestion<Input>(
     const { sent, message } = await factsFor(ctx, question, input, language);
     const guarded = await guardWhatLeaves(ctx, source, sent, message);
 
-    // Counted before the call, whatever comes of it: a call takes up to two
-    // minutes, and every click in them would find the last free place.
-    await recordGeneration(ctx.tenantId, ctx.userId, MODULE_ANSWERS_BUDGET);
+    // Its place is taken before the call, in the step that compares, and kept
+    // whatever comes of it: a call takes up to two minutes, and every click in
+    // them would find the last free place.
+    await takeGeneration(ctx.tenantId, ctx.userId, MODULE_ANSWERS_BUDGET);
     const model = agentFlueModel();
     const shape = answerShape(question.parts);
     const startedAt = Date.now();
@@ -336,4 +341,14 @@ export async function recordModuleAnswerOutcome(ctx: RequestContext, answerId: s
     // The log holds the other features' rows too, and each has a way of its own to be decided.
     if (!answerId.startsWith(ANSWER_ID) || !isPersonContext(ctx)) return false;
     return (await runInTenantContext(ctx, (db) => recordDecisionOutcome(db, ctx, answerId, outcome))) > 0;
+}
+
+/**
+ * The module could show this answer to nobody after all: what it was about had gone, or
+ * it held nothing that the page could use. Nobody decided it, so its row says that, as a
+ * dropped answer's does, and the count of refusals (`module-skill-brake.ts`) has none of it.
+ */
+export async function recordModuleAnswerUnseen(ctx: RequestContext, answerId: string): Promise<void> {
+    if (!answerId.startsWith(ANSWER_ID) || !isPersonContext(ctx)) return;
+    await runInTenantContext(ctx, (db) => recordRunDecisionsUnreviewed(db, ctx, answerId));
 }

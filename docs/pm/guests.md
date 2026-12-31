@@ -27,7 +27,7 @@ On the project's page about its people (`/pm/projects/<key>/people`). The rules 
 - **Who.** An Owner or Admin of the module who sees the project, signed in as a person. Never an API key, an agent or a job. A Member who may add colleagues to a private project lets nobody in from outside.
 - **One invitation for an address.** It is Platform's: bound to the address, used once, good for seven days, counted in the shared budget of invitations an hour. A second project for the same address joins the one that waits, under a new link.
 - **Somebody who is a guest already** gets the project at once, and an email that says so. **Somebody of the workspace** is refused: they are added to the project's people instead. A guest who was deactivated has to be removed on the Members page first: a project does not undo what an administrator of the workspace did.
-- **How many.** 50 in a project and 200 in a workspace, waiting invitations among them; where the module is bought by the seat, five for each paid seat of the organization (question 39). `src/lib/pm/guests/config.ts` holds the numbers.
+- **How many.** 50 in a project and 200 in a workspace, waiting invitations among them; where the module is bought by the seat, five for each paid seat of the organization (decision 860). `src/lib/pm/guests/config.ts` holds the numbers.
 - **Their files** take at most a tenth of the workspace's file space each (`GUEST_FILE_SHARE`, there too), or one guest could fill it for everybody (413 `GUEST_FILE_LIMIT_REACHED`). It is asked as an upload starts, under the counter's lock, and of a guest alone. What they removed counts until its purge, as it does for the workspace.
 - **What it opens is asked when it is used**, not when it was sent (`guest-invitation.ts`): the project is there, the level is still given, and whoever offered it could offer it now. An Admin who left takes the invitations they sent with them. Where nothing opens, nobody becomes a member.
 - **The email** names who invites, the project, the workspace and the level, and nothing of the project itself. When none could be sent, the link is shown to the inviter once.
@@ -85,7 +85,7 @@ A new route or page is closed to guests by itself. `tests/guards/pm-guest-routes
 - **People by name.** Those whom something in their projects names, and never an address or a picture. Whoever gave no name has none.
 - **What is outside their projects** as a number, without a name: a blocker, a parent, a linked item. A status report leaves out the names of other projects.
 - **Nothing of the workspace's own**, which belongs to no project: its pages, saved views, checklists and labels that their projects do not use. Another team's status, label or cycle, named by its id, is answered as an id that nobody has; whoever is of the workspace reads every team's and is told whose it is.
-- **No agent's name.** That an agent wrote a comment is said.
+- **No agent's name.** That an agent wrote a comment, made an item or was asked something is said, as "an agent", on the page, in the bell and in the mail.
 - **Live notices** of their projects alone, and of the kinds they may read.
 
 They get nothing of workload, analytics, goals, cycles, the time of others, automations, webhooks, agents, the assistant, settings, exports or the search of the workspace.

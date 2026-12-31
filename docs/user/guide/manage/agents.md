@@ -37,7 +37,7 @@ Use the register to answer two questions: which agents may act in this workspace
 
 - **Whether registration is enforced.** A warning when it is not: the register is then a record only, and suspending an agent here stops nothing. A warning naming the credentials that are bound to no agent, when registration is enforced and some are; each of them is refused. Otherwise a blue note that registration is enforced.
 - **{{ui:agents.register.assurance.heading}}.** How many registered agents have an assessed risk tier, how often a second reviewer disagreed with a sampled approval over the last 90 days, and the latest result of four scheduled agent checks, as **{{ui:controlTests.result.PASS}}**, **{{ui:controlTests.result.FAIL}}** or **{{ui:controlTests.result.INCONCLUSIVE}}**. An inconclusive check is shown as a warning rather than a failure: it could not decide. A check that is scheduled but has never run reads **{{ui:agents.register.assurance.checkNeverRun}}**, and one that no test plan runs reads **{{ui:agents.register.assurance.checkNotScheduled}}**. Retired agents are left out of the coverage line.
-- **{{ui:agents.register.concurrency.heading}}.** How many agent runs may execute at once, and how many are running now.
+- **{{ui:agents.register.concurrency.heading}}.** How many agent runs there may be at once, whose number that is, and how many count against it now.
 - **{{ui:agents.register.budget.heading}}.** How many tokens agent runs may use in a calendar month (UTC), and how many have been used this month.
 
 **Summary cards.** Four cards sit above the table:
@@ -91,7 +91,9 @@ When one of the four checks under **{{ui:agents.register.assurance.heading}}** r
 
 ### Set the concurrent-run cap
 
-Under **{{ui:agents.register.concurrency.heading}}**, type a whole number up to 1,000 and click **{{ui:agents.register.concurrency.save}}**. Leave the box empty for no cap. A cap of 0 stops new agent runs from starting without stopping the ones already running.
+Under **{{ui:agents.register.concurrency.heading}}**, type a whole number up to 1,000 and click **{{ui:agents.register.concurrency.save}}**. Every run that is not over counts against it, those that wait for a person included. A cap of 0 stops new agent runs from starting without stopping the ones already running.
+
+Leave the box empty and the default of your installation holds, which the panel names. It is usually 2 runs at work at once, and it does not count runs that wait for a person. Your own number replaces it, whether lower or higher.
 
 ### Choose the agent that answers on {{ui:agents.ask.title}}
 
@@ -99,7 +101,7 @@ Open the agent and click **{{ui:admin.agentDetail.interactive.use}}**. From then
 
 ### Set the monthly token budget
 
-Under **{{ui:agents.register.budget.heading}}**, choose **{{ui:agents.register.budget.useNone}}** or **{{ui:agents.register.budget.useSet}}**, then click **{{ui:agents.register.budget.save}}**. Each run is charged its full token ceiling when it starts, so a budget is either 0, which refuses every new run, or at least one run's ceiling. The panel says what that ceiling is.
+Under **{{ui:agents.register.budget.heading}}**, choose **{{ui:agents.register.budget.useNone}}** or **{{ui:agents.register.budget.useSet}}**, then click **{{ui:agents.register.budget.save}}**. Each run is charged its full token ceiling when it starts, so a budget is either 0, which refuses every new run, or at least one run's ceiling. The panel says what that ceiling is. A run that is still open keeps holding what it may yet use, also while it waits for a person; what it did not use is free again when it ends. The panel shows only what was used.
 
 ## What happens next
 

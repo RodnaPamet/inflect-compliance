@@ -15,9 +15,16 @@ and token exchange are in the [API consumer guide](./api-consumer-guide.md).
   work. The agent stands beside them.
 - It **reads** work items, comments, projects, milestones, cycles and custom
   fields, as far as its key reaches.
-- It **changes nothing by itself**. A new item, a changed field, an assignment
-  and a comment are proposals. A person approves each, and it is then made in
-  that person's name.
+- It **proposes** every change. A new item, a changed field, an assignment and a
+  comment are proposals. A person approves each, and it is then made in that
+  person's name.
+- A workspace's Owner may let one agent make one or more of those four kinds of
+  change **without an approval**, on an item that its assignee handed to it. What
+  came from outside (a request, an import, an API key) always waits for a person.
+  Such a change is made in the assignee's name and marked as the agent's: on the
+  item, in its comments and Activity, in the Audit log, in the project REST API
+  (`writtenByAgent`), in webhooks (`via`) and in the module's export. The answer
+  to the agent's call says what was made and what waits.
 - It writes one thing directly: the entries of its own **session**, the record of
   its work on one item, which everybody who sees the item can read.
 - It does not use the project REST API. `/api/t/<slug>/pm/v1` answers an agent's
@@ -112,7 +119,7 @@ closed the item, or gave it to somebody else.
 | `kind` | When | Then |
 |---|---|---|
 | `THOUGHT` | What you make of the task, a plan | The session goes on |
-| `ACTION` | Something you did. With `proposalId` when it was a proposal | The session goes on |
+| `ACTION` | Something you did. With `proposalId` when it is about a proposal | The session goes on |
 | `QUESTION` | Only a person can answer it | The session waits: `AWAITING_INPUT` |
 | `RESPONSE` | Your result | The session ends: `COMPLETE` |
 | `ERROR` | You cannot do it, and why | The session ends: `ERROR` |
@@ -137,8 +144,11 @@ For code, the usual end is a pull request in your own repository:
    people find one from the other.
 2. If the change belongs on the item, propose it. `pm_propose_comment` with the
    pull request's address puts it where people discuss the item, once somebody
-   approves it. Then write an `ACTION` with the `proposalId`, so that the
-   proposal stands in the session, ready to be approved there.
+   approves it. What you propose about the item, or beneath it, stands in the
+   session by itself, ready to be approved there. The `rationale` you send with it
+   is for whoever reviews it: to tell the people on the item why, write an `ACTION`
+   with the `proposalId`. Do so as well for a proposal about anything else, which
+   only then stands in the session.
 3. Finish with a `RESPONSE`: the pull request's address, what you did, how you
    tested it, and what you left open.
 

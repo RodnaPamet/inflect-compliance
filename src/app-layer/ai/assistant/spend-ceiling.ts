@@ -10,7 +10,7 @@
  * agent runs because a human used the assistant.
  *
  * The justification then names a replacement bound — the daily quota in
- * `checkRateLimit`, which governs this path from `runGoverned` and therefore
+ * `takeGeneration`, which governs this path from `runGoverned` and therefore
  * covers BOTH `askAssistant` and `streamAssistant`. That argument is sound.
  *
  * What it did not say was how large the bound is (#3918), and "bounded" without
@@ -28,7 +28,7 @@
  * ═══ WHAT THIS IS NOT ═══
  *
  * Not a limiter. Nothing reads these numbers to refuse a turn — the refusing is
- * done by `checkRateLimit` and `DEFAULT_LOOP_BOUNDS`. This module exists so the
+ * done by `takeGeneration` and `DEFAULT_LOOP_BOUNDS`. This module exists so the
  * size of the accepted exposure is stated somewhere a reader will find it, next
  * to the reasoning that accepted it.
  *

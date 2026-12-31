@@ -5,7 +5,9 @@
  * risk/control/policy/finding. The proposal lands here as PENDING; a human
  * reviews it and, on approval, THE REAL create-usecase runs — never the agent.
  * This is the load-bearing safety property of the MCP effort: a hallucinating
- * or prompt-injected agent cannot create a live compliance record.
+ * or prompt-injected agent cannot create a live compliance record. What an
+ * agent may make by itself, for a module that allows it, is asked and written in
+ * `agent-proposal-automatic.ts`, never here.
  *
  * Boundary controls (AISVS C9/C10):
  *   - propose: validate the content against the SAME Zod create-schema the REST
@@ -50,6 +52,7 @@ import {
     resolveApprovalRequirement,
     type ApprovalPinState,
     type ApprovalRequirement,
+    type ApprovalTierInputs,
 } from '@/lib/agentic/approval-tiering';
 import { isProposalExpired, proposalExpiresAt } from '@/lib/agentic/proposal-expiry';
 import { reviewIdFromDissentOriginRef } from '@/lib/agentic/workpaper-review-sampling';
@@ -105,6 +108,8 @@ import {
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { isAboutClosed, withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
+import { runsWithPersonalDataBeyond } from '@/app-layer/services/personal-run-text';
+import { overtakenProposals } from '@/app-layer/usecases/module-proposal-overtaken';
 import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
 import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
 import { hasPermission } from '@/lib/security/permission-key';
@@ -169,6 +174,29 @@ function moduleActionOfRow(row: { sourceModule: string | null; moduleAction: str
         throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
     }
     return action;
+}
+
+/**
+ * A stored MODULE row as its action reads it: the action, and the payload
+ * through the module's own schema. A row this release cannot read is refused
+ * before anything is decided about it.
+ */
+export function readModuleProposal(row: { sourceModule: string | null; moduleAction: string | null; payloadJson: string }): {
+    action: RegisteredProposalAction;
+    stored: Record<string, unknown>;
+} {
+    const action = moduleActionOfRow(row);
+    let storedJson: unknown;
+    try {
+        storedJson = JSON.parse(row.payloadJson);
+    } catch {
+        storedJson = undefined;
+    }
+    const stored = action.storedSchema.safeParse(storedJson);
+    if (!stored.success) {
+        throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
+    }
+    return { action, stored: stored.data };
 }
 
 /**
@@ -427,64 +455,70 @@ async function refuseQuarantined(
  * to do when it proposed" and "what is it allowed to do now" differ precisely
  * when somebody has edited the card, which is the case a review exists to find.
  */
-async function resolveRequirementForRow(
+export async function resolveRequirementForRow(
     ctx: RequestContext,
-    row: {
-        agentId: string | null;
-        policyCardVersion: number | null;
-        proposedViaKeyId: string | null;
-    },
+    row: ApprovalPinnedRow,
 ): Promise<ApprovalRequirement> {
-    return runInTenantContext(ctx, async (db) => {
-        const agent = row.agentId
-            ? await db.registeredAgent.findFirst({
-                  where: { id: row.agentId, tenantId: ctx.tenantId },
-                  select: { riskTier: true, autonomyLevel: true },
+    return resolveApprovalRequirement(await runInTenantContext(ctx, (db) => approvalInputsOf(db, ctx, row)));
+}
+
+/** What a proposal's row says of the rules it was made under. */
+export interface ApprovalPinnedRow {
+    agentId: string | null;
+    policyCardVersion: number | null;
+    proposedViaKeyId: string | null;
+}
+
+/** What the approval ladder is composed from, for a row or for what an agent would propose under a card's version. */
+export async function approvalInputsOf(db: PrismaTx, ctx: RequestContext, row: ApprovalPinnedRow): Promise<ApprovalTierInputs> {
+    const agent = row.agentId
+        ? await db.registeredAgent.findFirst({
+              where: { id: row.agentId, tenantId: ctx.tenantId },
+              select: { riskTier: true, autonomyLevel: true },
+          })
+        : null;
+
+    // The three states of `policyCardVersion`, kept apart. See
+    // `policy-card-pin.ts`: NULL is "we do not know", 0 is "asked, and the
+    // answer was none", >= 1 is a real version. Collapsing them is how a
+    // governance gap becomes a bypass.
+    const pinState: ApprovalPinState =
+        row.policyCardVersion === null
+            ? 'UNPINNED'
+            : row.policyCardVersion === NO_POLICY_CARD
+              ? 'NO_CARD'
+              : 'PINNED';
+
+    let pinnedRung: ApprovalRung | null = null;
+    if (pinState === 'PINNED' && row.agentId) {
+        const card = await db.agentPolicyCard.findFirst({
+            where: { tenantId: ctx.tenantId, agentId: row.agentId },
+            select: { id: true },
+        });
+        const version = card
+            ? await db.agentPolicyCardVersion.findFirst({
+                  where: {
+                      tenantId: ctx.tenantId,
+                      cardId: card.id,
+                      version: row.policyCardVersion ?? NO_POLICY_CARD,
+                  },
+                  select: { approvalRung: true },
               })
             : null;
+        // A pin naming a version that cannot be read is a BROKEN policy, not
+        // an absent one — `null` here, which the resolver reads as the
+        // strictest rung. Same call `loadPolicyCardInForce` makes when a
+        // card's head points at a version row that is not there.
+        pinnedRung = version ? narrowApprovalRung(version.approvalRung) : null;
+    }
 
-        // The three states of `policyCardVersion`, kept apart. See
-        // `policy-card-pin.ts`: NULL is "we do not know", 0 is "asked, and the
-        // answer was none", >= 1 is a real version. Collapsing them is how a
-        // governance gap becomes a bypass.
-        const pinState: ApprovalPinState =
-            row.policyCardVersion === null
-                ? 'UNPINNED'
-                : row.policyCardVersion === NO_POLICY_CARD
-                  ? 'NO_CARD'
-                  : 'PINNED';
-
-        let pinnedRung: ApprovalRung | null = null;
-        if (pinState === 'PINNED' && row.agentId) {
-            const card = await db.agentPolicyCard.findFirst({
-                where: { tenantId: ctx.tenantId, agentId: row.agentId },
-                select: { id: true },
-            });
-            const version = card
-                ? await db.agentPolicyCardVersion.findFirst({
-                      where: {
-                          tenantId: ctx.tenantId,
-                          cardId: card.id,
-                          version: row.policyCardVersion ?? NO_POLICY_CARD,
-                      },
-                      select: { approvalRung: true },
-                  })
-                : null;
-            // A pin naming a version that cannot be read is a BROKEN policy, not
-            // an absent one — `null` here, which the resolver reads as the
-            // strictest rung. Same call `loadPolicyCardInForce` makes when a
-            // card's head points at a version row that is not there.
-            pinnedRung = version ? narrowApprovalRung(version.approvalRung) : null;
-        }
-
-        return resolveApprovalRequirement({
-            agent,
-            agentNamed: row.agentId !== null,
-            pinState,
-            pinnedRung,
-            viaApiKey: row.proposedViaKeyId !== null,
-        });
-    });
+    return {
+        agent,
+        agentNamed: row.agentId !== null,
+        pinState,
+        pinnedRung,
+        viaApiKey: row.proposedViaKeyId !== null,
+    };
 }
 
 /**
@@ -1176,6 +1210,36 @@ async function prepareProposalState(
 }
 
 /**
+ * Let the module write down, with the proposal, which work of the agent it belongs
+ * to (`ModuleProposalAction.queued`). Not asked for a person's own proposal, for an
+ * agent's in the assistant, nor for one made in a run the module did not ask for:
+ * the module has no record of those.
+ */
+async function toldAsQueued(
+    db: PrismaTx,
+    ctx: RequestContext,
+    { moduleAction, input, sanitized, rationale, guard }: PreparedProposalState,
+    proposalId: string,
+): Promise<(() => Promise<void>) | undefined> {
+    const action = moduleAction && moduleProposalAction(moduleAction.module, moduleAction.action);
+    const { agentId } = ctx;
+    if (!action?.queued || !agentId) return undefined;
+    const stored = sanitized as Record<string, unknown>;
+    const runId = input.origin?.runId ?? null;
+    if (runId === null) {
+        if (!ctx.apiKeyId) return undefined;
+        return action.queued(db, ctx, stored, { proposalId, by: { agentId, runRequestId: null }, runSubjectId: null, rationale: null });
+    }
+    const request = await db.moduleAgentRun.findFirst({
+        where: { tenantId: ctx.tenantId, runId, agentId, module: action.module },
+        select: { id: true, subjectId: true },
+    });
+    if (!request) return undefined;
+    const mayShow = rationale !== null && !guard.quarantined && !(await runsWithPersonalDataBeyond(db, ctx.tenantId, [runId], action.module)).has(runId);
+    return action.queued(db, ctx, stored, { proposalId, by: { agentId, runRequestId: request.id }, runSubjectId: request.subjectId, rationale: mayShow ? rationale : null });
+}
+
+/**
  * Create a PENDING proposal from an agent. Validates the payload against the
  * kind's create-schema, sanitises all free text, and writes ONE AgentProposal
  * row. Does NOT create the real entity. Attributed to the API key.
@@ -1216,7 +1280,7 @@ export async function createAgentProposal(
 
     // 3. Persist the proposal (RLS-scoped). NOT the real entity — and, when the
     // guard quarantined it, not a queued one either.
-    const proposal = await runInTenantContext(ctx, async (db) => {
+    const { row: proposal, told } = await runInTenantContext(ctx, async (db) => {
         // The REVIEW WINDOW, pinned now. Its LENGTH comes from the approval
         // rung of the card version this call was authorized under — two humans
         // to find is a longer window than one — and its START is this instant
@@ -1352,8 +1416,10 @@ export async function createAgentProposal(
             agentProposalId: row.id,
         }).catch(() => undefined);
 
-        return row;
+        // Last, so that what the module holds for it is held for the shortest time.
+        return { row, told: await toldAsQueued(db, ctx, state, row.id) };
     });
+    await told?.();
 
     await appendAuditEntry({
         tenantId: ctx.tenantId,
@@ -1957,6 +2023,61 @@ function logStampFailure(
     });
 }
 
+// ─── The steps every commit of a proposal takes ───────────────────────────
+//
+// Shared by the approval below and by a write that nobody decided
+// (`agent-proposal-automatic.ts`, Islestone module 6.3e), so the two cannot come
+// to scan, claim or record differently.
+
+/** The last scan of what is about to become a record: a malicious verdict in strict mode, or a secret, stops it. */
+export async function assertGuardAllowedToCommit(ctx: RequestContext, kind: AgentProposalKind, payload: Record<string, unknown>): Promise<void> {
+    const committed = JSON.stringify(payload);
+    assertGuardAllowed(
+        await guardUntrustedInput(ctx, committed, {
+            edges: stringEdges(committed),
+            source: `agent-proposal-approve:${kind}`,
+        }),
+    );
+    assertGuardAllowed(
+        await guardEgress(ctx, payload, { source: `agent-proposal-approve:${kind}:egress` }),
+    );
+}
+
+/** Take a waiting proposal whose window is open, once: of two that race for it one is told that it did not. */
+export async function claimWaitingProposal(
+    db: PrismaTx,
+    ctx: RequestContext,
+    id: string,
+    decided:
+        | { status: 'ACCEPTED' | 'EDITED'; reviewedByUserId: string; reviewedAt: Date }
+        | { status: 'AUTOMATIC'; automaticForUserId: string },
+): Promise<boolean> {
+    const claim = await db.agentProposal.updateMany({
+        where: {
+            id,
+            tenantId: ctx.tenantId,
+            status: 'PENDING',
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        data: decided,
+    });
+    return claim.count > 0;
+}
+
+/** Name the record a claimed proposal made. Predicated on the claim's own status, so it cannot revive a row somebody else has moved. */
+export async function nameWhatProposalMade(
+    db: PrismaTx,
+    ctx: RequestContext,
+    id: string,
+    status: 'ACCEPTED' | 'EDITED' | 'AUTOMATIC',
+    createdEntityId: string,
+): Promise<void> {
+    await db.agentProposal.updateMany({
+        where: { id, tenantId: ctx.tenantId, status },
+        data: { createdEntityId },
+    });
+}
+
 /**
  * Approve a PENDING proposal — a privileged HUMAN action. Merges any edits,
  * runs the REAL create-usecase for the kind (which re-validates + re-sanitises
@@ -2072,18 +2193,7 @@ export async function approveAgentProposal(
                 { reason: MODULE_PROPOSAL_NOT_EDITABLE },
             );
         }
-        const action = moduleActionOfRow(proposal);
-        let storedJson: unknown;
-        try {
-            storedJson = JSON.parse(proposal.payloadJson);
-        } catch {
-            storedJson = undefined;
-        }
-        const stored = action.storedSchema.safeParse(storedJson);
-        if (!stored.success) {
-            throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
-        }
-        preparedModule = { action, stored: stored.data };
+        preparedModule = readModuleProposal(proposal);
     }
 
     // ═══ AN EVIDENCE FILE IS APPROVED EXACTLY AS IT WAS ASKED FOR (Step 5) ═══
@@ -2207,16 +2317,7 @@ export async function approveAgentProposal(
     // re-scan the merged payload (base + reviewer edits) one last time: a
     // strict-mode malicious verdict or a secret-leak egress hit blocks the
     // commit before the real create-usecase runs.
-    const approved = JSON.stringify(merged);
-    assertGuardAllowed(
-        await guardUntrustedInput(ctx, approved, {
-            edges: stringEdges(approved),
-            source: `agent-proposal-approve:${kind}`,
-        }),
-    );
-    assertGuardAllowed(
-        await guardEgress(ctx, merged, { source: `agent-proposal-approve:${kind}:egress` }),
-    );
+    await assertGuardAllowedToCommit(ctx, kind, merged);
 
     const status: 'ACCEPTED' | 'EDITED' = parsedEdits ? 'EDITED' : 'ACCEPTED';
 
@@ -2381,18 +2482,10 @@ export async function approveAgentProposal(
     // earlier and go on to create the record. Expressed as an OR because NULL
     // means NO DEADLINE RECORDED, which is not expired; `expiresAt: { gt: now }`
     // alone would drop every pre-migration row and refuse it as a lost race.
-    const claim = await runInTenantContext(ctx, (db) =>
-        db.agentProposal.updateMany({
-            where: {
-                id,
-                tenantId: ctx.tenantId,
-                status: 'PENDING',
-                OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-            },
-            data: { status, reviewedByUserId: ctx.userId, reviewedAt: new Date() },
-        }),
+    const claimed = await runInTenantContext(ctx, (db) =>
+        claimWaitingProposal(db, ctx, id, { status, reviewedByUserId: ctx.userId, reviewedAt: new Date() }),
     );
-    if (claim.count === 0) {
+    if (!claimed) {
         // Lost the race, or the proposal moved between the read above and
         // here. Either way nothing has been created, which is the point.
         throw badRequest('Proposal is no longer pending');
@@ -2559,14 +2652,8 @@ export async function approveAgentProposal(
         throw err;
     }
 
-    // Attach the created entity to the claim we already hold. Predicated on
-    // that same status so this cannot revive a row someone else has moved.
-    await runInTenantContext(ctx, (db) =>
-        db.agentProposal.updateMany({
-            where: { id, tenantId: ctx.tenantId, status },
-            data: { createdEntityId },
-        }),
-    );
+    // Attach the created entity to the claim we already hold.
+    await runInTenantContext(ctx, (db) => nameWhatProposalMade(db, ctx, id, status, createdEntityId));
 
     // Human action, with agent attribution in structured metadata.
     await appendAuditEntry({
@@ -2687,10 +2774,11 @@ export async function rejectAgentProposal(ctx: RequestContext, id: string): Prom
     if (proposal.status !== 'PENDING') {
         throw badRequest(`Proposal is already ${proposal.status}`);
     }
+    const overtaken = (await overtakenProposals(ctx, [proposal])).has(proposal.id);
     await runInTenantContext(ctx, async (db) => {
         const moved = await db.agentProposal.updateMany({
             where: { id, tenantId: ctx.tenantId, status: 'PENDING' },
-            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: new Date() },
+            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: new Date(), overtaken },
         });
         // The claim decides (#5111). The status read above is a snapshot; an
         // approval landing between it and this write leaves nothing PENDING to
@@ -2819,6 +2907,10 @@ export async function bulkRejectAgentProposals(
                 guardInputDigest: true,
                 proposedBySessionRef: true,
                 runId: true,
+                sourceModule: true,
+                moduleAction: true,
+                payloadJson: true,
+                createdAt: true,
             },
         }),
     );
@@ -2874,6 +2966,7 @@ export async function bulkRejectAgentProposals(
     if (accepted.length === 0) return { rejected: [], skipped };
 
     const acceptedIds = accepted.map((r) => r.id);
+    const overtaken = await overtakenProposals(ctx, accepted);
     // ONE transaction for the whole accepted subset, status write and decision
     // log together — the same pairing `rejectAgentProposal` makes for one row,
     // for the same reason.
@@ -2883,7 +2976,7 @@ export async function bulkRejectAgentProposals(
             // classification above ran on a read taken before it, so this is
             // what stops a row decided in between from being overwritten.
             where: { id: { in: acceptedIds }, tenantId: ctx.tenantId, status: 'PENDING' },
-            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: now },
+            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: now, overtaken: false },
         });
         // WHICH rows moved, read back rather than inferred from a count.
         //
@@ -2905,6 +2998,8 @@ export async function bulkRejectAgentProposals(
             select: { id: true },
         });
         const ids = new Set(written.map((r) => r.id));
+        const stale = written.flatMap((r) => (overtaken.has(r.id) ? [r.id] : []));
+        if (stale.length > 0) await db.agentProposal.updateMany({ where: { id: { in: stale }, tenantId: ctx.tenantId }, data: { overtaken: true } });
         for (const row of accepted) {
             if (ids.has(row.id)) {
                 await recordDecisionOutcomeForProposal(
