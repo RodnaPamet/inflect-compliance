@@ -10263,6 +10263,7 @@ outside are built.
 - B. Ask for legal advice first.
 - C. Leave them.
 - *Decided on 31 December 2026, as recommended: A,* in small parts, the icons first.
+- *Written anew so far:* the icons, the time series chart with its axes, areas and hover.
 
 **869. The price of a seat of CRM, of ERP, and of both together (853).** A month, before VAT.
 - A. CRM EUR 12, ERP EUR 15, both EUR 22.
