@@ -15,7 +15,7 @@ jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: 
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),
-    recordGeneration: jest.fn(),
+    takeGeneration: jest.fn(async () => async () => undefined),
 }));
 const appendAuditEntryMock = jest.fn(async (_entry: unknown) => undefined);
 jest.mock('@/lib/audit', () => {

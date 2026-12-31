@@ -9,7 +9,9 @@
  * per-run cap and still spend without limit by starting runs, because nothing
  * accumulates across them.
  *
- * So this axis is checked ONCE, at the door, and never again during the run.
+ * So this axis is checked where the run starts, and never again during the run:
+ * at the door against what is recorded, then exactly, with what live runs may
+ * still use, as the run's row is written (`assertWithinWorkspaceBudget`).
  * Truncating a run mid-flight because a monthly total tipped over is the worst
  * of both: the tokens are already spent, the work is half-done, and the partial
  * state is exactly what `WorkflowRun`'s context chain exists to avoid.
@@ -28,9 +30,8 @@
  * another name.
  *
  * It follows that a tenant whose budget is smaller than a single run's token
- * cap can never start a run at all. That is a correct refusal, reported with
- * both numbers so an operator can see immediately that the budget, not the
- * usage, is what needs changing.
+ * cap can never start a run at all, which is why the setter takes none
+ * (`monthlyBudgetSettingRefusal`).
  *
  * ## NULL means NO BUDGET CONFIGURED, and that is unlimited
  *
@@ -137,23 +138,6 @@ export function monthStartUtc(now: Date): Date {
     return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
 }
 
-/**
- * The refusal message, with both numbers in it.
- *
- * A refusal that says only "budget exceeded" leaves an operator guessing
- * between "this tenant is using too much" and "this budget is set below one
- * run's ceiling" — and the second is a configuration mistake that no amount of
- * reduced usage will clear. Both figures appear so the two are distinguishable
- * on sight.
- */
-export function monthlyBudgetRefusalMessage(verdict: MonthlyBudgetVerdict): string {
-    return (
-        `monthly_token_budget_exceeded: this run's ceiling of ${verdict.runTokenCap} tokens ` +
-        `on top of ${verdict.spentThisMonth} already spent this month would reach ` +
-        `${verdict.worstCaseTotal}, above the configured budget of ${verdict.budgetTokens}`
-    );
-}
-
 // ─── What a person may set (#3777) ──────────────────────────────────────────
 
 /**
@@ -172,9 +156,8 @@ export const MAX_MONTHLY_TOKEN_BUDGET = 2_000_000_000;
  *
  * `BELOW_ONE_RUN` is the one that is not a typo check. The gate compares a
  * run's worst case, so a budget above 0 and below one run's ceiling refuses
- * EVERY run while reading as a budget — the configuration mistake the refusal
- * message above exists to expose after the fact. At the door it is refused
- * before it is stored. 0 is legal: it says "no runs" plainly.
+ * EVERY run while reading as a budget, so it is refused before it is stored.
+ * 0 is legal: it says "no runs" plainly.
  */
 export type MonthlyBudgetSettingRefusal = 'NOT_A_WHOLE_NUMBER' | 'NEGATIVE' | 'ABOVE_MAXIMUM' | 'BELOW_ONE_RUN';
 
