@@ -26,7 +26,7 @@ import { approvedAloneInTx } from '../close/approver';
 import { assertErpEffectsOpenInTx } from '../cutover/authority';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf } from '../tax-support';
-import { exportAltered, exportSelect, exportUnreadable, exportView, readExportRow, storedBytes, worksOnExports, type ExportPins, type ExportProgress, type ExportRow } from './exports-records';
+import { exportAltered, exportSelect, exportUnreadable, exportView, progressOf, readExportRow, storedBytes, worksOnExports, type ExportPins, type ExportProgress, type ExportRow } from './exports-records';
 import { EXPORT_START } from './exports-rows';
 import {
     assertStockExportActive, audit, cleanCostingDay, COSTING_CLOSED_CODES, dayInZone, lockCostingBook, readCostingBook, refuseOwnApproval, runCostingTx, type CostingClosedCode,
@@ -355,9 +355,8 @@ export async function readErpStockExportFile(ctx: RequestContext, exportId: stri
         throw exportAltered('FILE_HASH', kind);
     }
     await logDownload(ctx, row, kind, file.sha256, 'ERP_STOCK_EXPORT_DOWNLOADED');
-    const code = exportView(row, ctx).exportCode;
     return {
-        fileName: `${released ? '' : 'NOT-APPROVED-'}${code}-${file.name}`, mimeType: file.mimeType, sha256: file.sha256, byteLength: file.byteLength, released,
+        fileName: `${released ? '' : 'NOT-APPROVED-'}${stockEvidenceFileName(row, file.name)}`, mimeType: file.mimeType, sha256: file.sha256, byteLength: file.byteLength, released,
         stream: Readable.from(guarded(file.open(), file.sha256, kind)),
     };
 }
@@ -366,6 +365,28 @@ function storedFile(ctx: RequestContext, row: ExportRow, kind: StockExportKind) 
     const f = row.files.find((one) => one.fileKind === kind);
     if (!f || row.files.length !== STOCK_EXPORT_KINDS.length) throw exportAltered('FILE_MISSING', kind);
     return { name: f.exportFileName, mimeType: 'text/csv; charset=utf-8', sha256: f.contentSha256, byteLength: f.byteLength, open: () => storedBytes(ctx, f.fileStorageKey) };
+}
+
+/** What a file is called once it has left ERP. */
+export const stockEvidenceFileName = (row: Pick<ExportRow, 'progressJson'>, name: string): string => `${progressOf(row).pins.exportCode}-${name}`;
+
+/**
+ * A released file by its own id, for the export of ERP's records (#6956), whose door has asked who
+ * takes it and records that. `null`: no such file, or its export is not released, or no longer.
+ */
+export async function findStockEvidenceFile(db: PrismaTx, tenantId: string, fileId: string) {
+    const file = await db.erpStockExportFile.findFirst({
+        where: { id: fileId, tenantId, export: { exportStatus: 'APPROVED' } },
+        select: { fileKind: true, exportFileName: true, contentSha256: true, byteLength: true, fileStorageKey: true, export: { select: { progressJson: true } } },
+    });
+    if (!file) return null;
+    const open = () => storedBytes({ tenantId }, file.fileStorageKey);
+    return {
+        read: async () => {
+            if (await digestOf(open(), file.fileKind) !== file.contentSha256) throw exportAltered('FILE_HASH', file.fileKind);
+            return { body: Readable.from(guarded(open(), file.contentSha256, file.fileKind)), byteCount: file.byteLength, fileName: stockEvidenceFileName(file.export, file.exportFileName) };
+        },
+    };
 }
 
 async function digestOf(bytes: AsyncIterable<Uint8Array>, kind: string): Promise<string> {
