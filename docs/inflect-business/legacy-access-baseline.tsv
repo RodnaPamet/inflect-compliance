@@ -708,6 +708,7 @@ api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/leaver-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/members/left-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
+api	admin/module-agent-usage	POST	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	DELETE	ADMIT	ADMIT	REFUSE

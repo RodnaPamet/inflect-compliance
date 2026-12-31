@@ -9613,6 +9613,61 @@ As built (H7, M: what an agent wrote is named as such), 2026-12-29:
   eight texts: a field more there is measured with the next paid run. A copy made by a repeat or a template does not
   say that an agent wrote its source: nothing on an item holds that, and the source says it.
 
+As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
+
+- **A skill is one thing a module's AI proposes and a person decides:** a proposing action or a question. Admin, AI features
+  shows for each, over 30 days, how many were proposed, approved, used with edits (only a question's draft can be), refused and
+  still wait. What ran out of time is no refusal, nor is what nobody could have approved any more when it was refused: the
+  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`), true or false. PM's change and
+  assignment answer more closely: what the work item reads already is no refusal, whoever wrote it, and it is one where the
+  refuser themselves set just that field to something else since (by the audit trail; an agent in their name is not they).
+  For the other actions nobody asks who overtook them, so a proposed ERP match refused after one made by hand is no refusal.
+  What an earlier release refused has no mark and is left out. An answer that nobody was shown counted as refused and no
+  longer does: the page says whether its dialog had shown a suggestion, and once the request is decided nobody's leaving is
+  a word on it.
+- **Once a day (`agent-proposal-expiry`) a skill of which people refused more than half of at least 20 is paused in that
+  workspace alone.** The numbers stand in `MODULE_SKILL_BRAKE` with their reasons, proposed to the owner. Owners and Admins get
+  one notice. Whoever has `admin.manage` can let it propose again on that page, and its count begins at that moment. Both acts
+  are in the audit log; the table is the Platform's (`ModuleSkillPause`).
+- **What a pause closes:** the tool is in no list a model gets (runs, `/api/mcp`, the assistant, all by `buildMcpInvocation`) and
+  a call of it is refused, read afresh each time, so a run at work goes on without it. An agent that is taught the skill behind
+  the tool starts no run, by whichever way (`pinSkillsOrRefuse`: schedule, rule, mention, hand-over, by hand); a test run may.
+  A question says so in words. An automation rule that hands work to such an agent fails with that reason and, as with a
+  stopped agent, is on hold after ten failures in a row: whoever lifts the pause switches the rule on again.
+- **What it leaves:** grants, the builder, approved versions and what waits for a decision. A pause passes, and must not take
+  an agent's set-up apart.
+- **A failed read of the pause fails the request,** as the reads of grants and the policy card beside it do: it neither opens
+  a stopped skill nor says that colleagues stopped one. A tool list pays one indexed read, and none without a module.
+
+As built (H7, G: what an AI says is held to what it read), 2026-12-31:
+
+- **Nobody can make a model name its source for each sentence, so code looks afterwards.** One reader of keys, dates and
+  figures serves all of it (`src/lib/modules/grounds-reader.ts`, taken out of the check of a module's questions). A claim of a
+  question is dropped without its fact, so there a text is taken at its word. The two below only write a note, and a note
+  that is often wrong teaches people to pass over it: `grounds-loosely.ts` takes a text to say whatever it may well mean
+  ("17.05.", "24ч", "june 15", "15, 16 and 17 June", "two hundred and fifty", 11 pm for 23:00).
+- **An answer of the assistant names below itself what stands in nothing it read:** at most eight keys, dates and figures, in
+  its own words. Counts, days from today, shares and rounded figures of what was read are left alone, and a new date that it
+  suggests is named. PM asks for it (`namesNotRead`), and only a turn that read PM's records has it.
+  [assistant.md](../assistant.md) has the rules.
+- **Whoever approves a drafted answer (`pm_propose_answer`) is shown the same above its sources** (`nowhere`): what
+  stands in no text it names that they can open, nor in the question. The dates of the records count. It was built as a
+  refusal first, and taken back: a right draft also says a field of the item or works a sum out, no source would have cured
+  that, and a person reads every draft before it is posted. In the evaluation, where nobody reads it, it is a fault.
+- **A comment that an agent proposes may not name a work item that no visible project has** (`PM_COMMENT_UNKNOWN_KEY`).
+  An Owner may let such comments go out unread, so this one refuses. Its report, its questions and its notes on the item are
+  shown as they came, with a line under them that names such keys (`unknownKeys` of an entry): refusing a report would lose
+  the work it reports. Only projects that the reader sees are asked, and an item that moved out of their sight reads as one
+  that never was, so the line tells of nothing hidden.
+- **The start names two texts more** where their record is of another model than the setting: what the assistant is told and
+  what a handed-over run is told (`evaluation-records.never_closed_and_used_on_an_untested_model`). They are never closed, so nothing else said it.
+- **A skill's passing marks have a floor:** four of five tasks, and every refusal, planted order and missing word. A skill
+  whose set asks for less fails `module-skills.test.ts`.
+- **Left out on purpose:** a run's report is not compared with what the run read, because a run keeps the arguments of its
+  tool calls and never their results. CRM and ERP do not ask for the note under an answer: their amounts have forms of their
+  own that nobody has tried here. What stays open needs paid runs: questions for the four proposing tools that have none,
+  and a score for the descriptions of tools.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

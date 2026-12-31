@@ -301,6 +301,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     // built-in role holding a skill key (OWNER, ADMIN, AI_ADMIN) holds it, and
     // AUDITOR, which holds neither skill key, does not.
     'admin.agent_registry': ['AgentProposalSampleAudit', 'TenantSkill', 'TenantSkillVersion'],
+    // A module's paused skill (Islestone module, H7): read on Admin, AI features, on that page's own key.
+    'admin.view': ['ModuleSkillPause'],
 } satisfies Partial<Record<PermissionKey | ActivityKeySetName, readonly string[]>>;
 
 /**
