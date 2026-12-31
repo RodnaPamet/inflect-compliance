@@ -109,7 +109,6 @@ function riskFilterDefsInput(t: T, tGroup: TGroup) {
             icon: Activity,
             options: null,
             type: 'range',
-            hideOperator: true,
             rangeNumberStep: 1,
             formatRangeBound: (n) => String(n),
             formatRangePillLabel: (token) => {
@@ -130,6 +129,9 @@ function riskFilterDefsInput(t: T, tGroup: TGroup) {
             group: tGroup('quantitative'),
             icon: Activity,
             options: null,
+            offered: false,
+            // "L3xI4" reads as "3 × 4".
+            getOptionLabel: (value) => String(value).replace(/^L(\d+)xI(\d+)$/, '$1 × $2'),
             multiple: true,
             resetBehavior: 'clearable',
         },
@@ -142,7 +144,6 @@ function riskFilterDefsInput(t: T, tGroup: TGroup) {
             icon: Activity,
             options: null,
             type: 'range',
-            hideOperator: true,
             rangeNumberStep: 1,
             formatRangeBound: (n) => String(n),
             formatRangePillLabel: (token) => {
