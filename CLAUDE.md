@@ -7049,8 +7049,17 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   the row is the intent's, about one of its links, a correction or retraction
   names a row of the same invoice; no DELETE for `app_user`), and the notes
   are encrypted (`observationNote`, `factNote`) and in no audit row. The
-  intent's detail carries the dimensions for every reader of the intent and
-  the history for finance only. Only a count of the book's closing operations
+  intent's detail carries the dimensions for every reader of the intent, and
+  the AMOUNTS and the history for finance only (owner decision, 2026-12-31):
+  `withoutAmounts` takes what is unpaid and settled away in `invoiceStatusInTx`
+  for anybody `isCrmFinanceReviewer` refuses, an API key included, who reads
+  paid, partly paid or unpaid with its time and source
+  (`status.amounts: 'FINANCE_ONLY'`). The quote's finance card
+  (`finance.invoice`) carries that state alone, for every reader. A new read of
+  an observation asks the same, and joins the sweep in
+  `crm-evidence-chain-side-doors.test.ts`. ERP's own receivables are not covered:
+  `erp_accounting.view` opens them, and an Editor holds it. Only a count of the
+  book's closing operations
   is kept, never what each one means: units, offsets, reversals and
   timestamp semantics are an accountant's question (CRM.md). Nothing here
   issues, voids or sends anything in a book.
@@ -7764,7 +7773,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   one is named. A period is `from`/`to` (days in the caller's own zone) or
   `days` (1 to 366, default 90) ending today, so a saved relative period
   stays relative. Finance reads every issued invoice, anybody else those of
-  deals they see. Nothing is stored: every figure is rebuilt from source rows
+  deals they see, and there counts by payment state and no amount: the
+  outstanding and settled totals and each record's are null
+  (`amounts: 'FINANCE_ONLY'`, in the dictionary and on the answer), and the CSV
+  has no such column. Nothing is stored: every figure is rebuilt from source rows
   on each read. An export (at most 10,000 rows, `toCsv`) is audited
   `CRM_METRIC_RECORDS_EXPORTED` with the metric and the row count.
   The screen (P11.2) is `crm/reports`, a CRM rail destination (MAIN, no

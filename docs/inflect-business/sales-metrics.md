@@ -6,10 +6,10 @@ defined once. The definitions live in code, in `CRM_SALES_METRIC_DICTIONARY`
 `tests/unit/crm/sales-metric-dictionary-doc.test.ts` reads both and fails when
 a value in a table below differs from the code, so the two cannot drift.
 
-Dictionary version: `1` (`CRM_SALES_METRIC_DICTIONARY_VERSION`). A change to
+Dictionary version: `2` (`CRM_SALES_METRIC_DICTIONARY_VERSION`). A change to
 any definition raises it, and the report answers the version it used.
 
-## The four rules
+## The five rules
 
 - **Money is per currency.** Every amount is a list of one total per currency,
   EUR first, then by code. Nothing is converted.
@@ -23,6 +23,9 @@ any definition raises it, and the report answers the version it used.
   and its drill-down lists the records of exactly that clause with the same
   filters, so the rows add up to the headline. The export writes the same rows
   under the same permission (`crm.view`).
+- **What a customer paid is finance's.** Finance reads what is owed and settled
+  on issued invoices. Anybody else reads how many are paid, partly paid and
+  unpaid, and no amount.
 
 ## Reading the tables
 
@@ -45,6 +48,9 @@ any definition raises it, and the report answers the version it used.
   time, and a reading older than a day is stale.
 - **Cash**: `NEVER` means no part of the figure is money received;
   `SETTLED_ONLY` means only its settled part is.
+- **Amounts**: who is given them. `EVERY_READER` is everybody who reads the
+  figure; `FINANCE_ONLY` is a person holding `crm.finance_review`, never an API
+  key or an agent, and the answer then says `amounts: 'FINANCE_ONLY'`.
 - **Reopening** and **Late events**: what a record moving back, or an event
   recorded after the fact, does to the figure.
 - **Filters**: which report filters the figure honours. A figure that does not
@@ -65,6 +71,7 @@ What the open deals of one pipeline are worth today.
 | Freshness | `LIVE` |
 | Per currency | `yes` |
 | Cash | `NEVER` |
+| Amounts | `EVERY_READER` |
 | Reopening | `COUNTED_WHILE_OPEN` |
 | Late events | `READ_NOW` |
 | Records | `DEALS` |
@@ -87,6 +94,7 @@ Deals won, over deals won or lost, among those that closed in the period.
 | Freshness | `LIVE` |
 | Per currency | `yes` |
 | Cash | `NEVER` |
+| Amounts | `EVERY_READER` |
 | Reopening | `LEAVES_UNTIL_CLOSED_AGAIN` |
 | Late events | `CLOSE_TIME_IS_THE_MOVE` |
 | Records | `DEALS` |
@@ -114,6 +122,7 @@ How long the open deals have sat in their current stage, per stage.
 | Freshness | `LIVE` |
 | Per currency | `no` |
 | Cash | `NEVER` |
+| Amounts | `EVERY_READER` |
 | Reopening | `AGE_RESTARTS` |
 | Late events | `READ_NOW` |
 | Records | `DEALS` |
@@ -139,6 +148,7 @@ CRM's open tasks whose deadline has passed, out of its open tasks.
 | Freshness | `LIVE` |
 | Per currency | `no` |
 | Cash | `NEVER` |
+| Amounts | `EVERY_READER` |
 | Reopening | `COUNTED_WHILE_OPEN` |
 | Late events | `READ_NOW` |
 | Records | `TASKS` |
@@ -163,6 +173,7 @@ The gross of quote revisions accepted, by when CRM recorded the acceptance.
 | Freshness | `LIVE` |
 | Per currency | `yes` |
 | Cash | `NEVER` |
+| Amounts | `EVERY_READER` |
 | Reopening | `ACCEPTANCE_IS_FINAL` |
 | Late events | `COUNTED_WHEN_RECORDED` |
 | Records | `ACCEPTANCES` |
@@ -188,6 +199,7 @@ What the books say is still owed on issued invoices, and what is settled.
 | Freshness | `OBSERVED` |
 | Per currency | `yes` |
 | Cash | `SETTLED_ONLY` |
+| Amounts | `FINANCE_ONLY` |
 | Reopening | `LATEST_READING_DECIDES` |
 | Late events | `SOURCE_TIME_DECIDES` |
 | Records | `INVOICES` |
@@ -204,7 +216,11 @@ settled total counts only invoices that received money, and the outstanding
 total only those that still owe some, so a reading of nothing paid adds no
 settled entry.
 Finance reads every issued invoice; anybody else reads the invoices of deals
-they see.
+they see, counted by payment state: paid, partly paid, unpaid, not read yet,
+read more than a day ago, voided. For them the owed and settled totals are
+null, never 0, each record gives its payment state with null amounts, and the
+export has a `payment` column in place of `unpaid` and `settled`. The gross
+stays: it is the accepted quote's own total.
 
 ## The API
 

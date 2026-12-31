@@ -23,6 +23,12 @@ There is no switch for it. It is there wherever your workspace has {{ui:modules.
 
 An API key cannot open it. Other people do not see the button, and the page tells them it is for finance reviewers.
 
+## Who sees what a customer paid
+
+In CRM, how much of an invoice is paid, and how much is still owed, is shown to finance reviewers only. If your workspace also keeps its books in ERP, people who can open those books see there what customers owe.
+
+Everybody else who can see the deal sees whether the invoice is **{{ui:modules.crm.finance.standing.payment.PAID}}**, **{{ui:modules.crm.finance.standing.payment.PARTIAL}}** or **{{ui:modules.crm.finance.standing.payment.UNPAID}}**, and when that was read. They see it on the quote's page, under **{{ui:modules.crm.quotes.finance.title}}**, and in **{{ui:modules.crm.reports.metric.outstanding_invoices.title}}** in the sales report, where invoices are counted by state. The screen says **{{ui:modules.crm.common.financeSeesAmounts}}** where an amount would be. The total of the quote itself is still shown, because it is the seller's own figure.
+
 ## What it is for
 
 After a customer accepts a quote, several things should follow: finance receives it, an invoice is issued, its number is attached, and somebody records whether it was delivered or paid. The evidence chain finds where that stopped.
