@@ -178,9 +178,9 @@ describe("DataTable phone cards — layout", () => {
         expect(within(select).getByRole("checkbox")).toBeInTheDocument();
         expect(within(titleRow).getByText("SOC 2 report")).toBeInTheDocument();
         expect(select).toHaveClass("size-11", "shrink-0");
-        // Faint-proof in the light theme: the strong border token, 20px.
+        // Faint-proof in the light theme: the strong border token, 24px (axe's `target-size`).
         expect(select.className).toContain("[&_[role=checkbox]]:border-border-strong");
-        expect(select.className).toContain("[&_[role=checkbox]]:size-5");
+        expect(select.className).toContain("[&_[role=checkbox]]:size-6");
     });
 
     it("ticking the checkbox selects the row and does not open it", () => {

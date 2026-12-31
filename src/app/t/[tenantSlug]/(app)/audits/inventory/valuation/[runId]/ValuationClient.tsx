@@ -21,6 +21,7 @@ import { datasetHref } from '../../../datasets/_components/dataset-ui';
 import { standingOfConclusion } from '../../counts/_components/count-ui';
 import { keepInAddress } from '../../_components/inventory-ui';
 import { runPath, useValuationCrumbs, useValuationWords, valuationHref, valuationsPath, type Which } from '../_components/valuation-ui';
+import { RunFollowUpDialog, useRunFollowUps } from '../../_components/follow-ups';
 import { ConclusionSection } from './ConclusionSection';
 import { ExportValuation } from './ExportValuation';
 import { Found } from './Found';
@@ -139,6 +140,7 @@ export function ValuationClient({ tenantSlug, runId, ...address }: { tenantSlug:
 
 function Results({ tenantSlug, run, onRun, readRun, initialShow, initialItem }: { tenantSlug: string; run: RunView; onRun: (next: RunView) => void; readRun: () => void } & Address) {
     const { t, name } = useValuationWords();
+    const follow = useRunFollowUps(run.audit.id, run.id, run.can.record && !run.setAside);
     const [outcome, setOutcome] = useState<ValuationOutcome>(() => VALUATION_OUTCOMES.find((one) => one === initialShow) ?? firstOutcome(run));
     const [open, setOpen] = useState<OpenItem | null>(() => (initialItem && /^[1-9]\d{0,5}$/.test(initialItem) ? { outcome, rank: Number(initialItem) } : null));
     const [which, setWhich] = useState<Which>('ALL');
@@ -180,7 +182,8 @@ function Results({ tenantSlug, run, onRun, readRun, initialShow, initialItem }: 
                 onShow={(next) => showBelow(next, 'ALL')}
                 onOpen={openItem}
             />
-            <ResultRows run={run} outcome={outcome} which={which} results={results} onShow={show} onOpen={openRow} />
+            <ResultRows run={run} outcome={outcome} which={which} results={results} onShow={show} onOpen={openRow} raise={follow.raise} />
+            <RunFollowUpDialog at={follow} outcomeWord={(outcome) => t(`outcome.${outcome}`)} />
             <ConclusionSection at={at} onShow={showBelow} />
             <OtherValuations tenantSlug={tenantSlug} runs={others} />
             {open && (

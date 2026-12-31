@@ -897,7 +897,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Make the test" on the form, "Save" on the document that is open, "Save the
 // conclusion" or "Review", and the last button of the set-aside window. "Add a
 // document" and "Look for it" are secondary.
-const MAX_PRIMARY_COUNT = 372;
+// 2026-12-31 — Infleqt Audit 7f follow-ups: 372 -> 373. The one window that raises a
+// finding or asks the client from inventory exceptions has its own Save, the one primary act
+// in it; the tables that open it add none.
+const MAX_PRIMARY_COUNT = 373;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

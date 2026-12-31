@@ -55,5 +55,6 @@ Below them:
 ## What you can do
 
 - See [Value a client's stock](../../how-to/audit-firm/value-the-stock.md) for the steps.
+- **{{ui:auditInventoryExceptionLinks.raiseFinding}}** or **{{ui:auditInventoryExceptionLinks.askClient}}.** Tick rows in the table first. A row raised before shows where. See [Raise a finding or ask the client from the stock work](../../how-to/audit-firm/raise-a-finding-from-inventory.md).
 - **{{ui:auditInventoryValuation.result.excel}}** downloads everything, with the numbers in full.
 - **{{ui:auditInventoryValuation.aside.action}}** when the data or a choice was wrong. It cannot be taken back. The client data it was made from can then be deleted.

@@ -20,6 +20,8 @@ jest.setTimeout(60_000);
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: {} }));
 
 jest.mock('@/lib/tenant-context-provider', () => ({
+    // The finding's panel asks the edition (7f); outside a provider there is none.
+    useStoredEdition: () => undefined,
     useTenantApiUrl: () => (p: string) => `/api/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantHref: () => (p: string) => `/t/acme${p}`,
     useTenantContext: () => ({ tenantSlug: 'acme', tenantName: 'Acme', permissions: {} }),

@@ -23725,6 +23725,7 @@
       "INVENTORY_CUTOFF_TEST_MADE": "Cut-off test made",
       "INVENTORY_CUTOFF_TEST_SET_ASIDE": "Cut-off test set aside",
       "INVENTORY_CUTOFF_CHECKED": "Document of a cut-off test checked",
+      "INVENTORY_FOLLOW_UP_RAISED": "Raised from inventory",
       "INVENTORY_EVIDENCE_ATTACHED": "Evidence attached to a test count",
       "INVENTORY_EVIDENCE_DETACHED": "Evidence taken off a test count",
       "AUDIT_DATASET_REFUSED": "Import of client data refused",
@@ -24207,6 +24208,7 @@
       "audit_inventory_result": "Item a calculation lists",
       "audit_inventory_cutoff_test": "Cut-off test",
       "audit_inventory_cutoff_check": "Document checked in a cut-off test",
+      "audit_inventory_exception_link": "Inventory exception raised as a finding or request",
       "audit_inventory_ledger_balance_list": "Stock list the balance covers",
       "audit_evidence_request_note": "Evidence request note",
       "audit_evidence_request_evidence": "Evidence given for a request",
@@ -30137,6 +30139,74 @@
       "CONCLUSION_OUT_OF_DATE": "This conclusion was given before the last change. It has to be given again first.",
       "ALREADY_REVIEWED": "This conclusion was already reviewed.",
       "SIGN_OFFS_MAX": "A cut-off test holds up to {max} conclusions and reviews."
+    }
+  },
+  "auditInventoryExceptionLinks": {
+    "raiseFinding": "Raise a finding",
+    "askClient": "Ask the client",
+    "nothingToRaise": "None of the chosen rows can be raised: choose rows the work found something about, which were not raised this way before.",
+    "tooMany": "Choose at most {most} rows at once.",
+    "raised": {
+      "FINDING": "Finding raised",
+      "REQUEST": "Asked in request {number}"
+    },
+    "made": {
+      "FINDING": "Finding raised about {count, plural, one {# item} other {# items}}."
+    },
+    "proposed": {
+      "COUNT_LINE": "Differences between the count and the books ({count, plural, one {# line} other {# lines}})",
+      "RESULT": "{outcome} ({count, plural, one {# item} other {# items}})"
+    },
+    "line": {
+      "notCounted": "{item}: could not be counted",
+      "counted": "{item}: counted {counted}, difference {difference}",
+      "countedAgainstBook": "{item}: counted {counted}, in the books {book}, difference {difference}"
+    },
+    "finding": {
+      "title": "Raise a finding",
+      "description": "{count, plural, one {# chosen item stays} other {# chosen items stay}} linked to the finding. It is made as a draft for review, like any finding of the audit.",
+      "save": "Raise the finding"
+    },
+    "request": {
+      "title": "Ask the client",
+      "description": "A draft request is made about {count, plural, one {# chosen item} other {# chosen items}}, with you as its requester. Its form opens next, to choose whom to ask and send it.",
+      "proposedTitle": "Please explain {count, plural, one {# item} other {# items}} of the stock",
+      "proposedText": "Please explain what is listed below and send the documents that support it.",
+      "save": "Make the request"
+    },
+    "fields": {
+      "title": "Title",
+      "titleHint": "The title is read in the list of findings. It names what was found and how many, not an item.",
+      "description": "Description",
+      "descriptionHint": "The items and what the work found of them. Add what the finding means.",
+      "requestText": "What to ask",
+      "requestTextHint": "The client reads this. It names the items, never how they were chosen."
+    },
+    "need": {
+      "title": "Give it a title.",
+      "severity": "Choose how serious the finding is."
+    },
+    "refused": {
+      "ALREADY_RAISED": "Some of these were raised this way while you were choosing. Read the page again to see where.",
+      "NOT_AN_EXCEPTION": "One of the chosen rows is no longer something the work found. Read the page again.",
+      "NAMED_TWICE": "A row is chosen twice. Choose again.",
+      "AUDIT_CLOSED": "The audit is closed, so nothing more is raised in it.",
+      "COUNT_SET_ASIDE": "The count was set aside, so nothing is raised from it.",
+      "RUN_SET_ASIDE": "The calculation was set aside, so nothing is raised from it.",
+      "CALCULATION_WAITS": "Something else is being recorded on these rows. Try again in a moment.",
+      "COMMAND_KEY_REUSED": "This was already sent with other choices. Close the window and choose again.",
+      "TITLE_NEEDED": "Give it a title.",
+      "NOT_IN_EDITION": "Findings and requests from inventory are part of the audit edition.",
+      "OTHER": "It could not be raised. Try again."
+    },
+    "back": {
+      "title": "From inventory",
+      "description": "Exceptions of the inventory work linked here: {count}.",
+      "truncated": "Only the first ones are listed.",
+      "COUNT": "Test count {number}: {label}",
+      "VALUATION": "Valuation {number}",
+      "AGEING": "Ageing {number}",
+      "COUNT_COMPARISON": "Comparison {number}"
     }
   },
   "externalAudit": {

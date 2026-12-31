@@ -138,70 +138,78 @@ export async function getFinding(ctx: RequestContext, id: string) {
 export async function createFinding(ctx: RequestContext, data: CreateFindingInput) {
     assertCanCreateFinding(ctx);
     assertFieldworkFindingLeavesClientFields(ctx, data);
+    return runInTenantContext(ctx, (db) => createFindingInTx(db, ctx, data));
+}
 
-    return runInTenantContext(ctx, async (db) => {
-        const riskIds = await validateFindingRefs(db, ctx, {
-            assigneeUserId: data.assigneeUserId,
-            controlId: data.controlId,
-            compensatingControlId: data.compensatingControlId,
-            riskIds: data.riskIds,
-        });
-
-        const finding = await FindingRepository.create(db, ctx, {
-            auditId: data.auditId || null,
-            severity: data.severity as FindingSeverity,
-            type: data.type as FindingType,
-            // Epic D.2 — sanitise free-text before persistence. Encryption
-            // protects confidentiality at rest; sanitisation protects
-            // every downstream renderer (UI, PDF, audit-pack, SDK) that
-            // reads the row verbatim.
-            title: sanitizePlainText(data.title),
-            description: data.description ? sanitizePlainText(data.description) : '',
-            rootCause: data.rootCause ? sanitizePlainText(data.rootCause) : data.rootCause,
-            correctiveAction: data.correctiveAction
-                ? sanitizePlainText(data.correctiveAction)
-                : data.correctiveAction,
-            analysis: data.analysis ? sanitizePlainText(data.analysis) : data.analysis,
-            owner: data.owner ? sanitizePlainText(data.owner) : data.owner,
-            assigneeUserId: data.assigneeUserId || null,
-            controlId: data.controlId || null,
-            compensatingControlId: data.compensatingControlId || null,
-            dueDate: data.dueDate ? new Date(data.dueDate) : null,
-            status: 'OPEN',
-            sourceKind: data.sourceKind ?? null,
-            sourceRef: data.sourceRef ?? null,
-            // #6036 — who raised it, and, for a finding raised in an audit,
-            // the audit team's review track, which starts at DRAFT.
-            raisedByUserId: ctx.userId,
-            reviewState: data.auditId ? 'DRAFT' : null,
-        });
-
-        if (riskIds.length > 0) {
-            await db.findingRisk.createMany({
-                data: riskIds.map((riskId) => ({
-                    findingId: finding.id,
-                    riskId,
-                    tenantId: ctx.tenantId,
-                })),
-            });
-        }
-
-        await logEvent(db, ctx, {
-            action: 'CREATE',
-            entityType: 'Finding',
-            entityId: finding.id,
-            details: `Created finding: ${finding.title}`,
-            detailsJson: {
-                category: 'entity_lifecycle',
-                entityName: 'Finding',
-                operation: 'created',
-                after: { title: finding.title, severity: data.severity, type: data.type },
-                summary: `Created finding: ${finding.title}`,
-            },
-        });
-
-        return finding;
+/**
+ * Inside the caller's transaction: what `createFinding` writes, its references
+ * checked, its text sanitised and its audit row. The caller asks the permission
+ * (`assertCanCreateFinding`, `assertFieldworkFindingLeavesClientFields`) first;
+ * the inventory follow-ups (Infleqt Audit 7f) write their links in the same
+ * transaction, so a refused link leaves no finding.
+ */
+export async function createFindingInTx(db: PrismaTx, ctx: RequestContext, data: CreateFindingInput) {
+    const riskIds = await validateFindingRefs(db, ctx, {
+        assigneeUserId: data.assigneeUserId,
+        controlId: data.controlId,
+        compensatingControlId: data.compensatingControlId,
+        riskIds: data.riskIds,
     });
+
+    const finding = await FindingRepository.create(db, ctx, {
+        auditId: data.auditId || null,
+        severity: data.severity as FindingSeverity,
+        type: data.type as FindingType,
+        // Epic D.2 — sanitise free-text before persistence. Encryption
+        // protects confidentiality at rest; sanitisation protects
+        // every downstream renderer (UI, PDF, audit-pack, SDK) that
+        // reads the row verbatim.
+        title: sanitizePlainText(data.title),
+        description: data.description ? sanitizePlainText(data.description) : '',
+        rootCause: data.rootCause ? sanitizePlainText(data.rootCause) : data.rootCause,
+        correctiveAction: data.correctiveAction
+            ? sanitizePlainText(data.correctiveAction)
+            : data.correctiveAction,
+        analysis: data.analysis ? sanitizePlainText(data.analysis) : data.analysis,
+        owner: data.owner ? sanitizePlainText(data.owner) : data.owner,
+        assigneeUserId: data.assigneeUserId || null,
+        controlId: data.controlId || null,
+        compensatingControlId: data.compensatingControlId || null,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        status: 'OPEN',
+        sourceKind: data.sourceKind ?? null,
+        sourceRef: data.sourceRef ?? null,
+        // #6036 — who raised it, and, for a finding raised in an audit,
+        // the audit team's review track, which starts at DRAFT.
+        raisedByUserId: ctx.userId,
+        reviewState: data.auditId ? 'DRAFT' : null,
+    });
+
+    if (riskIds.length > 0) {
+        await db.findingRisk.createMany({
+            data: riskIds.map((riskId) => ({
+                findingId: finding.id,
+                riskId,
+                tenantId: ctx.tenantId,
+            })),
+        });
+    }
+
+    await logEvent(db, ctx, {
+        action: 'CREATE',
+        entityType: 'Finding',
+        entityId: finding.id,
+        details: `Created finding: ${finding.title}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'Finding',
+            operation: 'created',
+            after: { title: finding.title, severity: data.severity, type: data.type },
+            summary: `Created finding: ${finding.title}`,
+        },
+    });
+
+    return finding;
 }
 
 const CLOSED_AUDIT_FINDING_MESSAGE: Record<AuditReadOnlyReason, string> = {

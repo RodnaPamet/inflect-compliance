@@ -215,9 +215,10 @@ model AuditInventoryCountLine {
   commandKey    String?  @db.VarChar(64)
   createdAt     DateTime @default(now())
 
-  count     AuditInventoryCount        @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  count     AuditInventoryCount           @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
   entries   AuditInventoryCountEntry[]
   decisions AuditInventoryDecision[]
+  followUps AuditInventoryExceptionLink[]
 
   @@unique([tenantId, countId, id])
   @@unique([tenantId, countId, itemCode, place])
@@ -557,8 +558,9 @@ model AuditInventoryResult {
   listValue         Decimal?  @db.Decimal(30, 6)
   comparedBy        String?
 
-  run       AuditInventoryRun        @relation(fields: [tenantId, runId, procedure], references: [tenantId, id, procedure], onDelete: Cascade)
+  run       AuditInventoryRun             @relation(fields: [tenantId, runId, procedure], references: [tenantId, id, procedure], onDelete: Cascade)
   decisions AuditInventoryDecision[]
+  followUps AuditInventoryExceptionLink[]
 
   @@id([tenantId, runId, outcome, rank])
   @@index([tenantId, runId, itemCode])
@@ -658,5 +660,49 @@ model AuditInventoryCutoffCheck {
   // NULLS NOT DISTINCT in the migration: Prisma declares the index and cannot say so.
   @@unique([tenantId, testId, docNo, flow, bookedOn, ordinal], map: "AuditInventoryCutoffCheck_document_ordinal_key")
   @@index([tenantId, testId, docNo])
+  @@schema("public")
+}
+
+/// An exception of the inventory work raised as a finding or asked of the client
+/// (Infleqt Audit 7f): one row per exception, written with the finding or the request,
+/// in one transaction. Only added; a finding in the bin or a cancelled request is read
+/// as no longer holding it.
+model AuditInventoryExceptionLink {
+  id              String   @id @default(cuid())
+  tenantId        String
+  auditId         String
+  /// `COUNT_LINE`, `RESULT` (part 1); `ITEM`, `LEDGER`, `CUTOFF` (part 2).
+  source          String
+  countId         String?
+  countLineId     String?
+  runId           String?
+  resultOutcome   String?
+  resultRank      Int?
+  ledgerBalanceId String?
+  cutoffCheckId   String?
+  datasetId       String?
+  itemCode        String?
+  docNo           String?
+  /// Exactly one of the two.
+  findingId       String?
+  requestId       String?
+  /// The act that raised it; one act raises up to 50 rows, so not unique.
+  commandKey      String   @db.VarChar(64)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant  Tenant                   @relation(fields: [tenantId], references: [id])
+  audit   Audit                    @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  line    AuditInventoryCountLine? @relation(fields: [tenantId, countId, countLineId], references: [tenantId, countId, id], onDelete: Cascade)
+  result  AuditInventoryResult?    @relation(fields: [tenantId, runId, resultOutcome, resultRank], references: [tenantId, runId, outcome, rank], onDelete: Cascade)
+  finding Finding?                 @relation(fields: [findingId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  request AuditEvidenceRequest?    @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, findingId])
+  @@index([tenantId, requestId])
+  @@index([tenantId, auditId, itemCode])
+  @@index([tenantId, countId, countLineId])
+  @@index([tenantId, runId, resultOutcome, resultRank])
+  @@index([tenantId, commandKey])
   @@schema("public")
 }

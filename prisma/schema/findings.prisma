@@ -3,7 +3,7 @@
 // Enums live in enums.prisma; relations resolve across the schema folder.
 
 model Finding {
-  id                           String               @id @default(cuid())
+  id                           String                        @id @default(cuid())
   tenantId                     String
   auditId                      String?
   severity                     FindingSeverity
@@ -24,7 +24,7 @@ model Finding {
   // A compensating control that mitigates the finding.
   compensatingControlId        String?
   dueDate                      DateTime?
-  status                       FindingStatus        @default(OPEN)
+  status                       FindingStatus                 @default(OPEN)
   verificationNotes            String?
   verifiedBy                   String?
   verifiedAt                   DateTime?
@@ -60,26 +60,27 @@ model Finding {
   // plain id: purging an original never blocks on, or cascades into, its
   // copy. A partial unique index (migration) holds one copy per original.
   carriedForwardFromId         String?
-  createdAt                    DateTime             @default(now())
-  updatedAt                    DateTime             @updatedAt
+  createdAt                    DateTime                      @default(now())
+  updatedAt                    DateTime                      @updatedAt
   deletedAt                    DateTime?
   deletedByUserId              String?
-  audit                        Audit?               @relation(fields: [auditId, tenantId], references: [id, tenantId])
-  auditCycle                   AuditCycle?          @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
-  tenant                       Tenant               @relation(fields: [tenantId], references: [id])
+  audit                        Audit?                        @relation(fields: [auditId, tenantId], references: [id, tenantId])
+  auditCycle                   AuditCycle?                   @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
+  tenant                       Tenant                        @relation(fields: [tenantId], references: [id])
   // Auditor step 8 (#6037) — discussion on the finding. Cascades with it.
   comments                     Comment[]
-  assignee                     User?                @relation("FindingAssignee", fields: [assigneeUserId], references: [id])
-  control                      Control?             @relation("FindingControl", fields: [controlId], references: [id], onDelete: SetNull)
-  compensatingControl          Control?             @relation("FindingCompensatingControl", fields: [compensatingControlId], references: [id], onDelete: SetNull)
+  assignee                     User?                         @relation("FindingAssignee", fields: [assigneeUserId], references: [id])
+  control                      Control?                      @relation("FindingControl", fields: [controlId], references: [id], onDelete: SetNull)
+  compensatingControl          Control?                      @relation("FindingCompensatingControl", fields: [compensatingControlId], references: [id], onDelete: SetNull)
   evidenceLinks                FindingEvidence[]
   riskLinks                    FindingRisk[]
   assetLinks                   FindingAsset[]
   // Vulnerabilities converted into this finding (#4465). SET NULL on purge.
-  convertedFromVulnerabilities AssetVulnerability[] @relation("VulnerabilityConvertedFinding")
+  convertedFromVulnerabilities AssetVulnerability[]          @relation("VulnerabilityConvertedFinding")
   // TP-3 — remediation tasks auto-created from this finding (audit
   // checklist / NIS2 gap materializers). SetNull on this side.
-  tasks                        Task[]               @relation("FindingTasks")
+  tasks                        Task[]                        @relation("FindingTasks")
+  inventoryExceptionLinks      AuditInventoryExceptionLink[]
 
   @@unique([id, tenantId])
   @@index([tenantId])
