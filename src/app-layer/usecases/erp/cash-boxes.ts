@@ -246,6 +246,7 @@ export async function getErpCashBox(ctx: RequestContext, cashBoxId: string): Pro
     return runInTenantContext(ctx, async (db) => (await boxViews(db, ctx, [await readCashBox(db, ctx, cashBoxId)]))[0]);
 }
 
+/** A custodian holds the money and does nothing in ERP, so no seat is asked for (#6939). */
 async function assertCustodian(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
     const member = isErpRecordId(userId) ? await db.tenantMembership.findFirst({
         where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { id: true },

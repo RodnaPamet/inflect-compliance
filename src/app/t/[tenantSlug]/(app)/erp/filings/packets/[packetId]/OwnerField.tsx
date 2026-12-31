@@ -11,7 +11,7 @@ export function OwnerField({ id, value, onChange }: { id: string; value: string 
     const { tenantSlug } = useTenantContext();
     return (
         <FormField label={t('erp.filings.calendar.colOwner')} description={t('erp.filings.attempt.ownerHint')} required>
-            <UserCombobox id={id} tenantSlug={tenantSlug} selectedId={value} onChange={(userId) => onChange(userId)} required forceDropdown matchTriggerWidth />
+            <UserCombobox id={id} tenantSlug={tenantSlug} seatsOf="ERP" selectedId={value} onChange={(userId) => onChange(userId)} required forceDropdown matchTriggerWidth />
         </FormField>
     );
 }

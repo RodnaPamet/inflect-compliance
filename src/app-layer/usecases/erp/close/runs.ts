@@ -11,6 +11,7 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { closeItemsOf, isYearEndPeriod, type ErpCloseItemCode } from '@/lib/erp/close/codes';
 import { figureMatches } from '@/lib/erp/close/contract';
 import { CONFINED_ROLES } from '@/lib/roles';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion } from '../policy';
 import { asJson, cleanPeriodCode, lockTaxBook, readTaxBook } from '../tax-support';
 import {
@@ -26,7 +27,9 @@ async function assertAssignee(db: PrismaTx, ctx: RequestContext, userId: string)
     const member = await db.tenantMembership.findFirst({
         where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { id: true },
     });
-    if (!member) throw badRequest('The tasks go to an active member of this workspace.', { reason: 'ERP_CLOSE_ASSIGNEE_UNKNOWN' });
+    const unknown = badRequest('The tasks go to an active member of this workspace.', { reason: 'ERP_CLOSE_ASSIGNEE_UNKNOWN' });
+    if (!member) throw unknown;
+    await assertSeatsInTx(db, ctx, 'ERP', [userId], unknown);
 }
 
 /** The run with its checklist, each line read now while the run still takes work. */
