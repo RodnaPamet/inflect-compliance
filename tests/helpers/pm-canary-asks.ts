@@ -68,6 +68,7 @@ export const QUERIES: Readonly<Record<string, QueriesOf>> = {
     'time-totals': () => ['project', 'person', 'item', 'week'].map((by) => `${window}&groupBy=${by}`),
     'time-totals/export': (m) => [window, `${window}&projectId=${m.projectId}`],
     'timesheets/week': (_m, s) => [`week=${monday(-7)}`, `week=${monday(-7)}&userId=${s.memberId}`],
+    together: (m, _s, word) => [['work-items', `work-items?q=${word}`, `work-items/${m.workItemId}`, `work-items/${m.workItemId}/comments`, 'projects', `projects/${m.projectId}`, `pages/${m.pageId}`].map((read) => `read=${encodeURIComponent(read)}`).join('&')],
     views: everythingAndOf,
     'work-items': (m, s, word) => ['', `q=${word}`, `projectId=${m.projectId}`, `cycleId=${s.cycleId}`, `goalId=${s.goalId}`, `parentId=${m.workItemId}`, `milestoneId=${m.milestoneId}`],
     'work-items/calendar': () => [`from=${day(-20)}&to=${day(20)}`],

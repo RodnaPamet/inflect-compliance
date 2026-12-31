@@ -10,12 +10,12 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
+import { TableTitleCell } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { createColumns } from '@/components/ui/table';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
 import type { ChecklistSummary } from '@/lib/pm/checklists/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
