@@ -10,9 +10,9 @@ import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
+import { TextLink } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
-import { TextLink } from '@/components/ui/text-link';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
 import { intakeReference } from '@/lib/pm/intake/reference';
 import type { IntakeRequestRow, OpenIntakeForm } from '@/lib/pm/intake/types';
