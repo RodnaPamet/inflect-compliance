@@ -30,8 +30,8 @@ export function screensOf(of) {
                         mine({ agentAsks: 'me', order: 'asked' }),
                         ...[{ reviewerId: 'me' }, { assigneeId: of.userId }, { waitingOnId: 'me' }, { createdById: of.userId }, { watching: 'me' }, { assigneeId: of.userId, due: 'soon' }].map((filters) => mine({ ...filters, order: 'manual' })),
                         'delegates/in-use',
+                        'workload?weeks=2&userId=me',
                     ],
-                    'workload?weeks=2&userId=me',
                 ],
             ],
         },
@@ -40,9 +40,8 @@ export function screensOf(of) {
             moments: [
                 [
                     `analytics/forecast?projectId=${of.projectId}&record=0`,
-                    [`intake/requests/count?projectId=${of.projectId}`, `views?projectId=${of.projectId}`, ...of.boardStateIds.map((stateId) => listOf({ projectId: of.projectId, stateId, order: 'manual' }))],
+                    [`intake/requests/count?projectId=${of.projectId}`, `views?projectId=${of.projectId}`, ...of.boardStateIds.map((stateId) => listOf({ projectId: of.projectId, stateId, order: 'manual' })), 'members', 'delegates/in-use'],
                 ],
-                [['members', 'delegates/in-use']],
             ],
         },
         'detail-sheet': {
@@ -57,7 +56,7 @@ export function screensOf(of) {
         },
         'page-open': {
             page: `/pages/${of.pageId}`,
-            moments: [[[`${page}/attachments`, `${page}/comments`], `${page}/watch`, `pages?projectId=${of.pageProjectId}&parentId=${of.pageId}`, page, { post: `${page}/collaboration-token` }], ['members']],
+            moments: [[[`${page}/watch`, `pages?projectId=${of.pageProjectId}&parentId=${of.pageId}`, `${page}/attachments`, `${page}/comments`, 'members', page], { post: `${page}/collaboration-token` }]],
         },
     };
 }
