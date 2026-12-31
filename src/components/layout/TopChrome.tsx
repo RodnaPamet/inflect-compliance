@@ -43,9 +43,10 @@ import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Popover } from '@/components/ui/popover';
-import { CircleQuestion, CircleUser, ShieldCheck, ShieldKeyhole, UserArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
+import { CircleQuestion, CircleUser, LifeRing, ShieldCheck, ShieldKeyhole, UserArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { useMediaQuery } from '@/components/ui/hooks';
+import { supportMailto, useSupportEmail } from '@/components/support/support-email';
 import { useCurrentBreadcrumbs } from './breadcrumbs-store';
 // PR-2 — OrgIdentityPill retired in favour of OrgWorkspaceSwitcher
 // (interactive popover); the passive pill stays exported from
@@ -148,6 +149,7 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions,
     const t = useTranslations('nav');
     const tSecurity = useTranslations('account.security');
     const tProfile = useTranslations('account.profile');
+    const support = useSupportEmail();
     const breadcrumbs = useCurrentBreadcrumbs();
     const params = useParams();
     // Below `sm` both switch pills are hidden, so the account menu lists the
@@ -335,6 +337,21 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions,
                                             aria-hidden="true"
                                         />
                                         <span>{t('help')}</span>
+                                    </a>
+                                ) : null}
+                                {support ? (
+                                    <a
+                                        href={supportMailto(support)}
+                                        role="menuitem"
+                                        id="user-menu-support"
+                                        onClick={close}
+                                        className={USER_MENU_ROW_CLASS}
+                                    >
+                                        <LifeRing
+                                            className="h-4 w-4 flex-shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{t('contactSupport')}</span>
                                     </a>
                                 ) : null}
                                 <Popover.Separator />

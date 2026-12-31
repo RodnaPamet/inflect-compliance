@@ -16,6 +16,7 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/auth/password-li
 import { EMAIL_NOT_VERIFIED_SIGN_IN_ERROR, isRegisterRefusal } from '@/lib/auth/register-refusals';
 import { loginErrorKey, ssoRequiredWorkspace } from './login-error';
 import { SsoSignIn } from './SsoSignIn';
+import { SupportLine } from '@/components/support/support-email';
 import { InfleqtAuditMark } from '@/components/layout/InfleqtAuditMark';
 
 function extractErrorMessage(value: unknown, fallback: string): string {
@@ -424,6 +425,9 @@ function LoginForm() {
                             </div>
                         </>
                     )}
+
+                    {/* Whoever cannot get in has no account menu to ask from. */}
+                    <SupportLine className="mt-6 text-center text-sm text-content-muted" />
 
                     {/* AISVS L2 compliance badge — the shield mark relocated
                         here as a trust signal below the sign-in options.
