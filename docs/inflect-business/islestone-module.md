@@ -9657,7 +9657,10 @@ before ERP is sold by card (decision 865).
   number missing from the books is one of these. The monthly SAF-T file holds all entries and comes with payroll as well, a cash
   voucher for a salary with the salary payments. Totals by account stay with a month's closing.
 - **A page ends where the rows under its records are 5,000**, one record at least: a month of depreciation has a line for every asset.
-- **Not yet:** more than 100,000 records of one area (#7019).
+- **A million records of an area** make one file (#7019). The browser puts it together in pieces, at 85 pages a minute so that the owner's
+  other pages keep their share of the read limit: a full one takes about an hour. A lost connection or a release in the middle is
+  waited out for five minutes. The page says that the file is made, not that it is saved: only the browser knows that.
+- **The access an Owner took for the export can be given back after the window closed too**, on the same line of the page.
 
 Left, and not of the combination: nothing. ERP's items, orders, accounts and assets are in the search since #6957.
 
