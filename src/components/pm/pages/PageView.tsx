@@ -24,12 +24,12 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { OverflowAction } from '@/components/layout/PageActions';
 import { useIsGuest } from '@/components/guest/guest-view';
+import Link from '@/components/pm/links';
 import { PrivateMark } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
